@@ -10,6 +10,7 @@
 
 #include "core/apply/moments.hpp"
 #include "core/career/hub_calendar_logic.hpp"
+#include "core/guards/tracks/track_list_guard_logic.hpp"
 
 // Career hub calendar diagnostic (hub_calendar_logic.hpp). When SessionStateCareerHub enters, the core logs the
 // human's calendar activities running today and what the game's calendar check makes of them. When StateSession ends
@@ -413,6 +414,30 @@ template <class D = g::ActivityDef> uint8_t def_type(uintptr_t def)
         return 0xff;
 }
 
+void more_weekends(const hc::Weekend &w)
+{
+    namespace tl = runtime::track_list_guard;
+    static std::string last;
+    uintptr_t schedule = component("ScheduleComponent");
+    if (!schedule)
+        return;
+    mem::Trust trust(runtime::HEAP_TRUST_MS);
+    size_t weekends = tl::race_weekends(schedule, [](uintptr_t at, auto &out) { return mem::read(at, out); });
+    std::string group;
+    char name[128] = {};
+    if (auto t = runtime::career_content_table();
+        t && t->data_group && t->data_group(nullptr, name, sizeof name) == SWOFTY_ASSET_OK)
+        group = name;
+    std::string line = hc::more_weekends_line(
+        weekends, w, rd<uint32_t>(schedule + tl::SEASON_INDEX), tl::season_events(rd<uint32_t>(schedule + tl::SEASON_EVENTS)),
+        tl::entries(rd<uintptr_t>(schedule + tl::CALENDAR_BEGIN), rd<uintptr_t>(schedule + tl::CALENDAR_END)), group,
+        group.empty() ? std::string() : runtime::career_content_owner(group));
+    if (line.empty() || line == last)
+        return;
+    last = line;
+    swofty::log("%s", line.c_str());
+}
+
 }
 
 namespace runtime {
@@ -452,6 +477,7 @@ void hub_calendar_team_hq()
     else
         swofty::log("[career] Team HQ weekend: %s", hc::describe(w).c_str());
     team_hq_calendar();
+    more_weekends(w);
 }
 
 void hub_calendar_load_loop()

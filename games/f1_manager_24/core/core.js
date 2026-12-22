@@ -1,7 +1,7 @@
 // Swofty Core: the loader behind Swofty Std for F1 Manager 2024. Every Gameface view loads it through the pak's
 // js/config/RequireConfig.js. It reads swofty/registry.json, applies the runtime registries (strings, images, colours, fonts,
 // ui elements, menu pages and entries), loads each addon's entry module and hands it its std object.
-define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/data", "./lib/events", "./lib/style", "./lib/screens", "./lib/slots", "./lib/menu", "./lib/entry", "./lib/guard", "./lib/bridge", "./lib/http", "./lib/home", "./std/native", "./std/wrappers", "./std/race", "./std/strings", "./std/images", "./std/colours", "./std/fonts", "./std/elements", "./std/tracks", "./std/career", "./std/progressive", "./lib/picker", "./lib/options", "./lib/stop", "./std/gate"], function (require, exports, log, quiet, game, data, events, style, screens, slots, menu, entry, guard, bridge, http, home, native, wrappers, race, strings, images, colours, fonts, elements, tracks, career, progressive, picker, optionRows, stop, gate) {
+define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/data", "./lib/events", "./lib/style", "./lib/screens", "./lib/slots", "./lib/menu", "./lib/entry", "./lib/guard", "./lib/bridge", "./lib/http", "./lib/home", "./std/native", "./std/wrappers", "./std/race", "./std/strings", "./std/images", "./std/colours", "./std/fonts", "./std/elements", "./std/tracks", "./std/career", "./std/progressive", "./std/waiting", "./std/unloaded", "./std/left", "./lib/picker", "./lib/options", "./lib/stop", "./std/gate"], function (require, exports, log, quiet, game, data, events, style, screens, slots, menu, entry, guard, bridge, http, home, native, wrappers, race, strings, images, colours, fonts, elements, tracks, career, progressive, waiting, unloaded, left, picker, optionRows, stop, gate) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
 
@@ -752,6 +752,13 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         const gated = registry.records.track.map((r) => trackIdOf(r.data || {})).filter((id) => id !== null && tracks.needsSlots(id));
         if (asking.length) {
             const orderer = status.view === "RaceWeekend" ? asking.find((a) => a.native.indexOf("race.control") >= 0) : null;
+            native.onConnection((c) => {
+                if (c.state === "open")
+                    tellScreen();
+            });
+            screens.onNavigate(tellScreen);
+            waiting.install(native);
+            unloaded.listen(native);
             native.start({ keep: true, orders: orderer ? orderer.id : null });
             log.core.info("Swofty Std native asked for by " + asking.map((a) => a.id + " (" + a.native.join(", ") + ")").join(", ") + (orderer ? "; race orders are reported for " + orderer.id : ""));
         }
@@ -1279,11 +1286,21 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         return weekendScreen !== null && UNCOVERED.indexOf(weekendScreen) < 0;
     }
 
+    // The native side loads a career only over a screen that stands still, so it hears of every step the player takes, one
+    // between two screens of the same name too.
+    const screenTeller = screens.teller(() => screens.nativeId(screen, readWeekendScreen()), (id) => native.tell("screen", { id }));
+
+    function tellScreen() {
+        screenTeller.say();
+    }
+
     function detectScreen() {
         const next = screens.detect();
         const nextWeekend = readWeekendScreen();
-        if (next === screen && nextWeekend === weekendScreen)
+        if (next === screen && nextWeekend === weekendScreen) {
+            screenTeller.check();
             return;
+        }
         const previous = screen;
         const previousWeekend = weekendScreen;
         weekendScreen = nextWeekend;
@@ -1293,6 +1310,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
             slots.setScreen(next);
             entry.setScreen(next);
         }
+        tellScreen();
         bus.emit("screen", { id: next, previous, view: status.view, weekend: nextWeekend, previousWeekend, covered: covered() });
     }
 
@@ -1489,12 +1507,19 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
             return picker.install({ uiRoot: uiRoot(), base: baseUrl() }).catch((e) => log.core.error("the season picker failed to install", e));
         career.resolveLoaded(null);
         career.resumeCreated();
+        const notice = unloaded.install({ modules }).catch((e) => log.core.error("the notice for a room's career that did not load failed to install", e));
         if (status.view === "TeamManagement")
             return Promise.all([
+                notice,
                 stop.install({ modules, registry, tracks, trackIdOf, data }).catch((e) => log.core.error("the weekend stop failed to install", e)),
                 progressive.install({ modules }).catch((e) => log.core.error("the progressive notice failed to install", e)),
             ]);
-        return null;
+        if (status.view === "RaceWeekend")
+            return Promise.all([
+                notice,
+                left.install({ modules, native }).catch((e) => log.core.error("the notice for a room that was left failed to install", e)),
+            ]);
+        return notice;
     }
 
     const CAREER_FIRST_WAIT_MS = 3000;

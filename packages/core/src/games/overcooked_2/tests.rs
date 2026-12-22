@@ -1392,6 +1392,12 @@ fn a_windows_game_is_found_running_by_the_pid_its_session_recorded_and_swept_onc
     assert!(game.join("winhttp.dll").exists());
     pinger.kill().ok();
     pinger.wait().ok();
+    for _ in 0..250 {
+        if running_sessions(&store).is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     assert!(running_sessions(&store).is_empty());
     assert_eq!(placed::sweep_here(&store).cleared, [session]);
     assert!(!game.join("winhttp.dll").exists());

@@ -59,13 +59,14 @@ std::string read_marker(const wchar_t *name)
     return {};
 }
 
-bool take_marker(const wchar_t *name)
+bool take_marker(const wchar_t *name, bool &cleared)
 {
     bool had = false;
     for (const auto &d : marker_folders)
         if (GetFileAttributesW((d + name).c_str()) != INVALID_FILE_ATTRIBUTES) {
             had = true;
-            DeleteFileW((d + name).c_str());
+            if (!DeleteFileW((d + name).c_str()))
+                cleared = false;
         }
     return had;
 }
@@ -89,31 +90,31 @@ std::string newest_in(const std::wstring &dir)
     return newest_report(names);
 }
 
-}
-
-bool prior_session_removed(const char **how)
-{
-    if (take_marker(L"dred.flag")) {
-        *how = "dred.flag";
-        return true;
-    }
-    std::string checked = read_marker(L"dred.checked");
-    while (!checked.empty() && (checked.back() == '\n' || checked.back() == '\r'))
-        checked.pop_back();
+struct MarkerFiles {
     std::wstring found_dir;
     std::string newest;
-    for (const auto &d : marker_folders) {
-        std::string c = newest_in(d);
-        if (c > newest)
-            newest = c, found_dir = d;
+
+    bool take_flag(bool &cleared) { return take_marker(L"dred.flag", cleared); }
+    std::string read_checked() { return read_marker(L"dred.checked"); }
+    void write_checked(const std::string &text) { put_marker(L"dred.checked", text); }
+    std::string newest_name()
+    {
+        for (const auto &d : marker_folders) {
+            std::string c = newest_in(d);
+            if (c > newest)
+                newest = c, found_dir = d;
+        }
+        return newest;
     }
-    if (newest.empty() || newest == checked)
-        return false;
-    put_marker(L"dred.checked", newest + "\n");
-    if (!should_arm_from(checked, newest, read_file(found_dir + widen(newest), 4 << 20)))
-        return false;
-    *how = "the newest crash report";
-    return true;
+    std::string read_report() { return read_file(found_dir + widen(newest), 4 << 20); }
+};
+
+}
+
+Prior prior_session_removed()
+{
+    MarkerFiles files;
+    return prior_removal_from(files);
 }
 
 void write_flag() { put_marker(L"dred.flag", "removed\n"); }

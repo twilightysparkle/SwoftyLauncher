@@ -229,6 +229,8 @@ pub struct SessionOption {
     pub kind: OptionType,
     pub binds: Binds,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
     #[serde(default)]
     pub description: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -361,6 +363,7 @@ impl SessionSettings {
                         kind: o.kind,
                         binds: o.binds,
                         label: o.title().to_owned(),
+                        section: o.section.clone(),
                         description: o.description.clone().unwrap_or_default(),
                         in_session: o.in_session,
                         current: o.index(&on.value(profile, m, o)).unwrap_or(0),

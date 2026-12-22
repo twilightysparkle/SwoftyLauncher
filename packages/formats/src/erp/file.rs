@@ -79,6 +79,26 @@ impl ErpFile {
         Ok(out)
     }
 
+    /// The data of one fragment of `res`, read without the others from `file`, this archive opened.
+    pub fn fragment_data(&self, file: &mut std::fs::File, res: &Resource, index: usize) -> Result<Vec<u8>> {
+        let mut f = res
+            .fragments
+            .get(index)
+            .ok_or_else(|| Error::Format(format!("{}: no fragment {index}", res.name)))?
+            .clone();
+        let (packed, _) = f.stored()?;
+        let len = file.metadata().map_err(crate::io_at(&self.path))?.len();
+        let at = self.data_off.saturating_add(f.offset);
+        if at.checked_add(packed).is_none_or(|end| end > len) {
+            return Err(crate::io_at(&self.path)(std::io::ErrorKind::UnexpectedEof.into()));
+        }
+        file.seek(SeekFrom::Start(at)).map_err(crate::io_at(&self.path))?;
+        let mut raw = vec![0; packed as usize];
+        file.read_exact(&mut raw).map_err(crate::io_at(&self.path))?;
+        f.payload = Payload::Stored { packed, raw };
+        f.data()
+    }
+
     /// Writes `entries` to `dst`, copying stock resources from this archive and compressing any owned
     /// fragment still pending first.
     pub fn write(&self, entries: Vec<Entry<'_>>, dst: &Path) -> Result<()> {

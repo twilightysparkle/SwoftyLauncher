@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::spinner::Spinner;
@@ -30,7 +30,7 @@ impl Shell {
         let starting =
             self.rooms.game.launching || self.launching.launch.is_some() || self.game.build.is_some();
         let after = game_after_room(state.phase.is_over(), starting)
-            .map(|text| div().text_size(px(13.)).text_color(p.text_muted).child(text));
+            .map(|text| div().text_size(font_px(13.)).text_color(p.text_muted).child(text));
         if let Some(card) = StepCard::of(state, self.rooms.leaving) {
             let headline = st
                 .problem
@@ -48,7 +48,7 @@ impl Shell {
             .flex_wrap()
             .children(STEPS.iter().enumerate().map(|(i, step)| {
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(if i == current && !over {
                         p.text
                     } else if i < current && !over {
@@ -106,24 +106,27 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .gap(px(3.))
-                    .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child(
-                        if m.leaving && !over {
-                            tr("Leaving the room…").to_owned()
-                        } else {
-                            headline
-                        },
-                    ))
+                    .child(
+                        div()
+                            .text_size(font_px(17.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(if m.leaving && !over {
+                                tr("Leaving the room…").to_owned()
+                            } else {
+                                headline
+                            }),
+                    )
                     .children(
                         st.hint
                             .filter(|_| !m.leaving)
-                            .map(|h| div().text_size(px(13.)).text_color(p.text_muted).child(h)),
+                            .map(|h| div().text_size(font_px(13.)).text_color(p.text_muted).child(h)),
                     )
                     .children(
                         st.problem
                             .as_ref()
                             .and_then(|problem| problem.detail.clone().filter(|d| !repeats(d, &problem.text)))
                             .filter(|_| !m.leaving)
-                            .map(|d| div().text_size(px(13.)).text_color(p.text_muted).child(d)),
+                            .map(|d| div().text_size(font_px(13.)).text_color(p.text_muted).child(d)),
                     )
                     .children(reopened.then(|| reopen_note(p))),
             )
@@ -350,10 +353,10 @@ impl Shell {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(14.))
+                                .text_size(font_px(14.))
                                 .child(tr("F1 2026 cars")),
                         )
-                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(text)),
+                        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(text)),
                 )
         });
         let ad = self.page_ad(false, self.layout.content_width - 2. * GUTTER, p);
@@ -379,7 +382,7 @@ impl Shell {
                             ))
                             .child(if players.is_empty() {
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text_muted)
                                     .child(tr("Nobody is here yet."))
                                     .into_any_element()
@@ -410,7 +413,12 @@ impl Shell {
                             .child(div().flex_1().min_w_0().truncate().display(36.).child(title))
                             .child(actions),
                     )
-                    .child(div().text_size(px(14.)).text_color(p.text_muted).child(subtitle)),
+                    .child(
+                        div()
+                            .text_size(font_px(14.))
+                            .text_color(p.text_muted)
+                            .child(subtitle),
+                    ),
             )
             .child(
                 h_flex()
@@ -497,13 +505,13 @@ impl Shell {
             .children(add)
             .children(round_trip_ms(m).map(|ms| {
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(trf!("{ms} ms", ms = ms))
             }))
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(match tone {
                         Tone::Good => p.success,
                         Tone::Blocked => p.warning,
@@ -522,7 +530,7 @@ struct ProblemButtons {
 
 fn reopen_note(p: Palette) -> Div {
     div()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_muted)
         .child(tr("F1 25 is open. It restarts for this session."))
 }

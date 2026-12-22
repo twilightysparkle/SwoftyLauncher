@@ -181,6 +181,63 @@ fn run(t: &Tree, stock: &FakeStock, core: Option<&CoreDir>) -> Built {
 }
 
 #[test]
+fn a_background_build_gives_way_to_a_waiting_addon_change() {
+    use crate::games::f1_manager_24::{manifest::Manifest, play};
+    use crate::games::store::Shelved;
+
+    let t = Tree::new("gives-way");
+    let core = t.core();
+    t.addon("swofty.hello", "ui".into(), json!({}));
+    t.enable(&["swofty.hello"]);
+    let built = || {
+        build(
+            &build_dir(&t.data()),
+            &Folder::new(&t.data()),
+            &FakeStock::pages(),
+            &game("stock 1"),
+            &std_of(Some(&core)),
+        )
+    };
+    let held = play::applying();
+    let change = std::thread::spawn(|| drop(Manifest::changing_addons()));
+    while !play::change_waits() {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let yielding = play::yielding();
+    assert_eq!(built().unwrap_err().to_string(), play::GAVE_WAY);
+    drop(yielding);
+    drop(held);
+    change.join().unwrap();
+    assert!(!built().unwrap().reused);
+}
+
+#[test]
+fn a_build_stopped_between_career_databases_is_built_again_whole() {
+    use crate::games::f1_manager_24::play;
+
+    let t = Tree::new("gives-way-late");
+    let (stock, std_lib) = season_fixture(&t, true);
+    let built = || {
+        build(
+            &build_dir(&t.data()),
+            &Folder::new(&t.data()),
+            &stock,
+            &game("stock 1"),
+            &std_lib,
+        )
+    };
+    play::CHANGE_AFTER.set(Some(4));
+    let yielding = play::yielding();
+    assert_eq!(built().unwrap_err().to_string(), play::GAVE_WAY);
+    drop(yielding);
+    assert!(build_dir(&t.data()).join(careers::DIR).is_dir());
+    assert!(saved(&build_dir(&t.data())).is_none());
+    let whole = built().unwrap();
+    assert!(!whole.reused);
+    assert_eq!(whole.careers.len(), 2);
+}
+
+#[test]
 fn the_registry_names_the_options_bridge_and_a_new_bridge_url_rebuilds() {
     let t = Tree::new("bridge");
     let core = t.core();
@@ -2090,6 +2147,102 @@ fn container_volta(built: &Built, dir: &Path) -> (Vec<(i64, String, i64)>, Store
     )
 }
 
+/// SQL that adds a trigger the game's SQLite can't read.
+const UNREADABLE: &str = "CREATE TRIGGER X AFTER INSERT ON Races_Tracks BEGIN \
+                          DELETE FROM Races_Tracks AS r WHERE r.Laps = 0; END";
+
+#[test]
+fn an_addon_with_sql_the_game_cannot_read_stops_neither_the_build_nor_the_other_addons() {
+    let t = Tree::new("unreadable");
+    let stock = volta_stock(&t);
+    let laps = |laps: u32| format!("UPDATE Races_Tracks SET Laps = {laps} WHERE TrackID = 16");
+    for (id, requires, parts) in [
+        (
+            "a.old",
+            json!([]),
+            vec![
+                ("before", laps(1)),
+                ("bad", UNREADABLE.into()),
+                ("after", "INSERT INTO Nowhere VALUES (1)".into()),
+            ],
+        ),
+        ("b.good", json!([]), vec![("laps", laps(50))]),
+        (
+            "c.needs",
+            json!([{ "id": "a.old", "version": "*" }]),
+            vec![("laps", laps(2))],
+        ),
+    ] {
+        t.addon(id, "ui".into(), json!({ "requires": requires }));
+        let records: Vec<Value> = parts
+            .iter()
+            .map(|(key, sql)| json!({ "registry": "db", "key": key, "data": { "sql": [sql] } }))
+            .collect();
+        record_file(&t, id, "db.json", Value::Array(records));
+    }
+    t.enable(&["a.old", "b.good", "c.needs"]);
+    let built = run(&t, &stock, None);
+    assert!(built.problems.is_empty(), "{:?}", built.problems);
+    has(&built.lines, "database: 1 change(s) from b.good");
+    has(
+        &built.warnings,
+        "a.old/bad: the game can't read its database change",
+    );
+    assert_eq!(built.left_out.len(), 2, "{:?}", built.left_out);
+    let line = &built.left_out[0];
+    assert!(
+        line.starts_with("Addon a.old ") && line.contains("part bad ") && line.contains("won't have them"),
+        "{line}"
+    );
+    let line = &built.left_out[1];
+    assert!(line.starts_with("Addon c.needs needs Addon a.old,"), "{line}");
+    t.enable(&["b.good"]);
+    assert!(run(&t, &stock, None).left_out.is_empty());
+}
+
+#[test]
+fn a_season_with_sql_the_game_cannot_read_starts_no_new_career_but_keeps_what_its_saved_ones_need() {
+    let t = Tree::new("closedseason");
+    let (stock, std_lib) = season_fixture(&t, true);
+    record_file(
+        &t,
+        "s.season",
+        "bad.json",
+        json!([{ "registry": "db", "key": "bad", "when": { "career": "2021" }, "data": { "sql": [UNREADABLE] } }]),
+    );
+    let built = run_std(&t, &stock, &std_lib);
+    assert!(built.problems.is_empty(), "{:?}", built.problems);
+    assert!(built.careers.is_empty(), "{:?}", built.careers);
+    assert!(!build_dir(&t.data()).join("careers/s.season").exists());
+    assert_eq!(built.left_out.len(), 1, "{:?}", built.left_out);
+    assert!(
+        built.left_out[0].contains("no new career of it can be started"),
+        "{:?}",
+        built.left_out
+    );
+    has(&built.lines, "database: 1 change(s) from t.track");
+
+    let pak = read_pak(&built.files[0].src);
+    let registry: registry::Registry = serde_json::from_slice(&pak[&ui_path(registry::PATH)]).unwrap();
+    let types: Vec<_> = registry
+        .careers
+        .iter()
+        .map(|c| (c.id.as_str(), c.closed))
+        .collect();
+    assert_eq!(types, [("s.season/2020", true), ("s.season/2021", true)]);
+    assert!(
+        registry.records["string"]
+            .iter()
+            .any(|r| r.data["when"] == json!({ "career": "2021" }))
+    );
+    assert!(pak.contains_key(&ui_path("swofty/addons/s.season/career/2020/card.png")));
+
+    std::fs::remove_file(t.0.join("data/games/f1_manager_24/addons/s.season/registry/bad.json")).unwrap();
+    let fixed = run_std(&t, &stock, &std_lib);
+    assert_eq!(fixed.careers.len(), 2);
+    assert!(fixed.left_out.is_empty());
+}
+
 #[test]
 fn db_records_each_run_in_a_savepoint_and_legacy_database_files_still_apply() {
     let t = Tree::new("dbrecords");
@@ -2576,7 +2729,8 @@ fn a_career_scoped_record_of_an_addon_that_is_off_is_left_out_and_an_unscoped_db
         "r.json",
         json!([
             { "registry": "string", "key": "A", "when": { "career": "off.addon/2022" }, "data": { "en": "A" } },
-            { "registry": "string", "key": "B", "when": { "career": ["off.addon/2022", "s.season/2021"] }, "data": { "en": "B" } }
+            { "registry": "string", "key": "B", "when": { "career": ["off.addon/2022", "s.season/2021"] }, "data": { "en": "B" } },
+            { "registry": "string", "key": "C", "when": { "career": "s.season/2021", "save_has": "Custom_Juniors" }, "data": { "en": "C" } }
         ]),
     );
     record_file(
@@ -2600,6 +2754,8 @@ fn a_career_scoped_record_of_an_addon_that_is_off_is_left_out_and_an_unscoped_db
         .map(|r| r.key.as_str())
         .collect();
     assert!(keys.contains(&"B") && !keys.contains(&"A"), "{keys:?}");
+    let c = registry.records["string"].iter().find(|r| r.key == "C");
+    assert!(c.is_some(), "{keys:?}");
     let names = rows_of(
         &built.careers[0].path,
         "SELECT Name, CAST(Laps AS TEXT) FROM Races_Tracks WHERE TrackID = 1",

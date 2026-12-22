@@ -11,7 +11,7 @@ use swofty_i18n::{tr, trf};
 use super::add_friend::Offer;
 use super::session::now_ms;
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 /// How many recent players the server is asked for.
@@ -101,7 +101,7 @@ impl Shell {
             .gap(px(8.))
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text_placeholder)
                     .child(tr("Recently played with").to_uppercase()),
@@ -109,7 +109,7 @@ impl Shell {
             .child(match players.is_empty() {
                 true => div()
                     .py(px(6.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(tr("Race with people in Multiplayer and they'll show up here"))
                     .into_any_element(),
@@ -155,7 +155,7 @@ impl Shell {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(super::friends::display_name(u)),
@@ -163,7 +163,7 @@ impl Shell {
                             .when(!u.handle.is_empty(), |d| {
                                 d.child(
                                     div()
-                                        .text_size(px(12.))
+                                        .text_size(font_px(12.))
                                         .text_color(p.text_muted)
                                         .truncate()
                                         .child(format!("@{}", u.handle)),
@@ -172,7 +172,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(line),
                     ),

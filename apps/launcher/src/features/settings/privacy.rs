@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::switch::Switch;
@@ -499,14 +499,14 @@ impl Shell {
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(14.))
+                                .text_size(font_px(14.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(user.name.clone()),
                         )
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_muted)
                                 .child(format!("@{}", user.handle)),
                         ),

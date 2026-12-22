@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The order rules of the weather setup chain (docs/std/systems/weather.md). Career Mode Editor wraps
@@ -26,6 +28,32 @@ namespace swofty_core::weather {
 inline constexpr int PRIORITY = -100;
 inline constexpr int CAREER_MODE_EDITOR_PRIORITY = 0;
 inline constexpr unsigned DATASETS = 8;
+
+// Why the core wraps the weather setup, or "" when it does not. variable: SWOFTY_WEATHER_CHAIN ("" unset), where 0
+// keeps the wrap off and 1 asks for it. addons: who has a handler on session.weather.setup.
+inline std::string arm_reason(std::string_view variable, const std::string &addons)
+{
+    if (variable == "0")
+        return "";
+    if (variable == "1")
+        return "SWOFTY_WEATHER_CHAIN=1";
+    return addons.empty() ? std::string() : "session.weather.setup handler from " + addons;
+}
+
+// Why a setup is left to the game without firing session.weather.setup, or "" when the weather is this PC's alone. A
+// change made on one PC of a shared session would not be on the others, so only the listed game modes pass: every
+// online lobby mode reads as unknown (apply/facts.hpp).
+inline const char *shared_session(std::string_view mode, bool in_room)
+{
+    if (in_room)
+        return "this game is in a room";
+    if (mode == "online_career")
+        return "an online career";
+    for (std::string_view local : {"grand_prix", "split_screen", "driver_career", "my_team", "story", "f1_world", "time_trial"})
+        if (mode == local)
+            return "";
+    return "an online or unrecognised game mode";
+}
 
 enum class SeedAction : uint8_t {
     none,

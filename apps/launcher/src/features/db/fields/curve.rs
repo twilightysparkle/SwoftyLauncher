@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
@@ -35,7 +35,7 @@ impl Shell {
             .child(
                 div()
                     .w(px(18.))
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .text_color(p.text_placeholder)
                     .child((i + 1).to_string()),
             )
@@ -98,7 +98,7 @@ impl Shell {
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .text_color(p.text_placeholder)
                     .child(div().w(px(18.)))
                     .child(div().flex_1().child(tr("X")))
@@ -134,7 +134,7 @@ impl Shell {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text_placeholder)
                             .child(head.join(" · ")),
                     ),

@@ -1,5 +1,5 @@
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -118,7 +118,7 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(rgb(0xa3a9ba))
                             .child(match self.social.my_handle() {
                                 Some(h) => format!("@{h} · {status_line}"),
@@ -174,7 +174,12 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .child(div().font_weight(FontWeight::MEDIUM).child(label))
-                        .child(div().text_size(px(12.5)).text_color(rgb(0xa3a9ba)).child(line)),
+                        .child(
+                            div()
+                                .text_size(font_px(12.5))
+                                .text_color(rgb(0xa3a9ba))
+                                .child(line),
+                        ),
                 )
                 .when(chosen, |d| {
                     d.child(Icon::new(IconName::Check).size(px(16.)).text_color(p.accent_hi))
@@ -214,7 +219,7 @@ impl Shell {
                     .px(px(12.))
                     .pt(px(8.))
                     .pb(px(4.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_placeholder)
                     .child(tr("Set your status")),
             )
@@ -317,7 +322,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .child(match tab {
                                 NoticeTab::Social => tr("Nothing from your friends yet"),
@@ -369,7 +374,7 @@ impl Shell {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(15.))
+                                    .text_size(font_px(15.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(tr("Notifications")),
                             )
@@ -443,8 +448,8 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(13.))
-                    .line_height(px(18.))
+                    .text_size(font_px(13.))
+                    .line_height(line_px(18.))
                     .child(n.text),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -467,7 +472,7 @@ impl Shell {
         };
         let action = e.note.action.clone();
         let time = div()
-            .text_size(px(11.))
+            .text_size(font_px(11.))
             .text_color(p.text_placeholder)
             .flex_shrink_0()
             .child(crate::ui::format::ago(e.at.elapsed().as_secs_f64()));
@@ -502,8 +507,8 @@ impl Shell {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(13.))
-                                    .line_height(px(18.))
+                                    .text_size(font_px(13.))
+                                    .line_height(line_px(18.))
                                     .font_weight(if body.is_some() {
                                         FontWeight::SEMIBOLD
                                     } else {
@@ -515,8 +520,8 @@ impl Shell {
                     )
                     .children(body.map(|m| {
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(17.))
                             .text_color(p.text_muted)
                             .child(m)
                     }))
@@ -743,14 +748,14 @@ impl Shell {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(toast.title.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.))
-                                    .line_height(px(18.))
+                                    .text_size(font_px(13.))
+                                    .line_height(line_px(18.))
                                     .text_color(p.text_muted)
                                     .line_clamp(2)
                                     .child(toast.body.clone()),

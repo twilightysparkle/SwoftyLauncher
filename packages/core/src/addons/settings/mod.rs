@@ -25,6 +25,32 @@ pub const SETTINGS_FILE: &str = "swofty/settings.json";
 pub const RESTART_COMMAND: &str = "swofty_restart";
 pub const UI_DIR: &str = "swofty/ui";
 
+/// Group visible options for display only. Loose options come before any heading.
+/// Named sections and their members keep the order of their first appearance.
+pub fn option_sections<T>(
+    options: &[T],
+    section: impl Fn(&T) -> Option<&str>,
+) -> Vec<(Option<&str>, Vec<&T>)> {
+    let mut sections = Vec::new();
+    let mut indices = BTreeMap::new();
+    let mut loose = Vec::new();
+    for option in options {
+        if let Some(name) = section(option).map(str::trim) {
+            let i = *indices.entry(name).or_insert_with(|| {
+                sections.push((Some(name), Vec::new()));
+                sections.len() - 1
+            });
+            sections[i].1.push(option);
+        } else {
+            loose.push(option);
+        }
+    }
+    if !loose.is_empty() {
+        sections.insert(0, (None, loose));
+    }
+    sections
+}
+
 /// The addons on in a build, each with its version: what an op's `when.addon` and an option's `needs`
 /// are checked against.
 #[derive(Debug, Clone, Default, PartialEq)]

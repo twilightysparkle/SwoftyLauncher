@@ -14314,6 +14314,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_Replay_LoadFullReplay: Binding = Binding {
+        id: "Game_Replay_LoadFullReplay",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_Replay_LoadSavedReplayJob: Binding = Binding {
         id: "Game_Replay_LoadSavedReplayJob",
         kind: "func",
@@ -14516,6 +14521,11 @@ pub mod bindings {
     };
     pub const Game_SeasonUI_SetupChampionshipVariables: Binding = Binding {
         id: "Game_SeasonUI_SetupChampionshipVariables",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_Season_CompleteSeason: Binding = Binding {
+        id: "Game_Season_CompleteSeason",
         kind: "func",
         status: Status::Experimental,
     };
@@ -25499,6 +25509,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_ChampionshipMode_ParticipantOrder: Binding = Binding {
+        id: "site_Game_ChampionshipMode_ParticipantOrder",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_CrewWorkingOnCar_TeamRecord: Binding = Binding {
         id: "site_Game_CrewWorkingOnCar_TeamRecord",
         kind: "site",
@@ -25669,6 +25684,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_GridRundown_TeamLogoBind: Binding = Binding {
+        id: "site_Game_GridRundown_TeamLogoBind",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_LobbySuperReadyHumanCount: Binding = Binding {
         id: "site_Game_LobbySuperReadyHumanCount",
         kind: "site",
@@ -25691,6 +25711,16 @@ pub mod bindings {
     };
     pub const site_Game_MyTeamVehicleBases_SaveRecord: Binding = Binding {
         id: "site_Game_MyTeamVehicleBases_SaveRecord",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_ParameterStudioSystem_VehicleLoopNext: Binding = Binding {
+        id: "site_Game_ParameterStudioSystem_VehicleLoopNext",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_ParameterStudioSystem_VehicleSlotIndex: Binding = Binding {
+        id: "site_Game_ParameterStudioSystem_VehicleSlotIndex",
         kind: "site",
         status: Status::Experimental,
     };
@@ -25864,6 +25894,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_SeasonDocument_EmptyTrackRow: Binding = Binding {
+        id: "site_Game_SeasonDocument_EmptyTrackRow",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_SeasonDocument_MissingTrack: Binding = Binding {
         id: "site_Game_SeasonDocument_MissingTrack",
         kind: "site",
@@ -25981,6 +26016,11 @@ pub mod bindings {
     };
     pub const site_Game_TrackInfoHeightTileGrowLimit: Binding = Binding {
         id: "site_Game_TrackInfoHeightTileGrowLimit",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_TrackInformationSystem_CarCountStore: Binding = Binding {
+        id: "site_Game_TrackInformationSystem_CarCountStore",
         kind: "site",
         status: Status::Experimental,
     };

@@ -21,9 +21,10 @@ use super::build::{Built, Placed};
 use crate::{Error, Result, io_err};
 
 /// The capabilities of std-native 1.0, in the order the core lists them.
-pub const CAPABILITIES: [&str; 19] = [
+pub const CAPABILITIES: [&str; 20] = [
     "game",
     "career.live",
+    "career.import_file",
     "career.humans",
     "career.flow",
     "career.looks",
@@ -129,7 +130,13 @@ const STOCK_TRACK_NAMES: [&str; 32] = [
     "MAX",
 ];
 /// The capabilities some methods of which need the session grant.
-pub const SESSION_SCOPED: [&str; 4] = ["career.live", "career.humans", "race.control", "race.puppet"];
+pub const SESSION_SCOPED: [&str; 5] = [
+    "career.live",
+    "career.import_file",
+    "career.humans",
+    "race.control",
+    "race.puppet",
+];
 /// The one build the core's database knows (`native/f1m/re/db/builds/`); on any other exe every capability is
 /// unavailable: build.
 pub const STEAM_1_11_0: &str = "1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356";
@@ -400,22 +407,29 @@ struct ExeHash {
     sha256: String,
 }
 
-/// The SHA-256 of `exe`, hashed again only when its size or time changed since the record in `cache_dir`.
-pub fn exe_sha256(cache_dir: &Path, exe: &Path) -> Result<String> {
-    let meta = std::fs::metadata(exe).map_err(io_err(exe))?;
-    let modified = meta
-        .modified()
+fn modified_nanos(meta: &std::fs::Metadata) -> u128 {
+    meta.modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_nanos());
-    let record = cache_dir.join(EXE_HASH_FILE);
-    if let Ok(saved) = crate::read_json::<ExeHash>(&record)
-        && saved.exe == exe
-        && saved.size == meta.len()
-        && saved.modified == modified
-    {
-        return Ok(saved.sha256);
+        .map_or(0, |d| d.as_nanos())
+}
+
+/// The SHA-256 the record in `cache_dir` has for `exe` as it is now; none when it has to be hashed ([`exe_sha256`]).
+pub fn recorded_sha256(cache_dir: &Path, exe: &Path) -> Option<String> {
+    let meta = std::fs::metadata(exe).ok()?;
+    let saved = crate::read_json::<ExeHash>(&cache_dir.join(EXE_HASH_FILE)).ok()?;
+    (saved.exe == exe && saved.size == meta.len() && saved.modified == modified_nanos(&meta))
+        .then_some(saved.sha256)
+}
+
+/// The SHA-256 of `exe`, hashed again only when its size or time changed since the record in `cache_dir`.
+pub fn exe_sha256(cache_dir: &Path, exe: &Path) -> Result<String> {
+    if let Some(sha256) = recorded_sha256(cache_dir, exe) {
+        return Ok(sha256);
     }
+    let meta = std::fs::metadata(exe).map_err(io_err(exe))?;
+    let modified = modified_nanos(&meta);
+    let record = cache_dir.join(EXE_HASH_FILE);
     let sha256 = crate::game_folder::baseline::sha256_file(exe)?;
     std::fs::create_dir_all(cache_dir).map_err(io_err(cache_dir))?;
     crate::write_json(
@@ -1215,6 +1229,24 @@ pub fn write_grant(
     g.owner = Owner::current();
     write_grant_file(game_dir, &g)?;
     Ok(g)
+}
+
+/// Makes this launcher the owner of the copy's session grant `grant`, which an earlier launcher left with its game
+/// open. The game goes on with what it read when it started.
+pub fn take_grant(game_dir: &Path, grant: &Grant) -> Result<()> {
+    let mine = Grant {
+        owner: Owner::current(),
+        ..grant.clone()
+    };
+    write_grant_file(game_dir, &mine).map(drop)
+}
+
+/// Whether the core in the copy in `game_dir` is the one in the native files `dist`, byte for byte. While the game
+/// runs nothing replaces the copy's, so this is the core the game runs with.
+pub fn core_is_of(game_dir: &Path, dist: &Path) -> bool {
+    let sha = |path: PathBuf| crate::game_folder::baseline::sha256_file(&path).ok();
+    let placed = sha(native_dir(game_dir).join(CORE));
+    placed.is_some() && placed == sha(under(dist, NATIVE_DIR).join(CORE))
 }
 
 /// Takes the copy's session grant out; true when there was one.

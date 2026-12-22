@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
-use super::{advance, dates, shift};
+use super::{advance, dates, juniors, shift};
 use crate::games::f1_manager_24::build::careers::TABLE as MARKER;
 use crate::games::f1_manager_24::career::db::Db;
 use crate::games::f1_manager_24::career::describe;
@@ -570,6 +570,48 @@ fn repair_feeder_noted(
     Ok(true)
 }
 
+/// What [`repair_listed`] calls [`repair_juniors`].
+const JUNIORS: &str = "junior standings trigger";
+
+/// Replaces the season packs' broken junior trigger in every database of the save at `path` (see [`juniors`]), the
+/// save before kept next to it as `.swofty-pre-trigger`.
+pub(super) fn repair_juniors(root: &Path, path: &Path, running: &dyn Fn() -> bool) -> Result<bool> {
+    let (mut save, held) = saves::read_held(path)?;
+    let mut changed = false;
+    for bytes in std::iter::once(&mut save.db).chain(&mut save.older) {
+        if !juniors::may_hold(bytes) {
+            continue;
+        }
+        let db = Db::open(bytes)?;
+        if !juniors::is_broken(&db.conn)? {
+            continue;
+        }
+        let sound = quick_check(&db)?;
+        juniors::mend(&db.conn)?;
+        if sound == "ok" && quick_check(&db)? != "ok" {
+            return Err(Error::Other(
+                "the repaired database fails its integrity check".into(),
+            ));
+        }
+        *bytes = db.bytes()?;
+        changed = true;
+    }
+    if changed {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut backup = path.with_file_name(format!("{name}.swofty-pre-trigger"));
+        let mut n = 1;
+        while backup.exists() {
+            n += 1;
+            backup = path.with_file_name(format!("{name}.swofty-pre-trigger-{n}"));
+        }
+        saves::write_repair(root, path, &save, &held, &backup, running)?;
+    }
+    Ok(changed)
+}
+
 pub fn repair_feeder_all(
     root: &Path,
     saves_dir: &Path,
@@ -592,6 +634,21 @@ fn repair_listed(
     let mut skipped: Vec<String> = Vec::new();
     let mut by_repair: Vec<(&'static str, Vec<String>)> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
+    let mut mended = Vec::new();
+    for s in &listed {
+        match repair_juniors(root, &s.path, running) {
+            Ok(true) => mended.push(s.name.clone()),
+            Ok(false) => {}
+            Err(_) if saves::read(&s.path).is_err() => {}
+            Err(e) => skipped.push(format!(
+                "{}: the junior line-ups' rule was not repaired, left as it was ({e})",
+                s.name
+            )),
+        }
+    }
+    if !mended.is_empty() {
+        by_repair.push((JUNIORS, mended));
+    }
     let packs = advance::built_packs(root);
     for (s, of) in listed.into_iter().filter_map(|s| {
         let of = saves::read(&s.path).ok().and_then(|r| career_of(&r).ok())?;
@@ -633,6 +690,9 @@ pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: 
     let describe = |what: &str| match what {
         advance::ADVANCED => {
             "moved the career into the new season: its real teams, line-ups, ratings, car pace, calendar and rules for the year the game just rolled into"
+        }
+        JUNIORS => {
+            "replaced a rule from the season's Formula 2 and 3 line-ups that the game can't read, so the career opens again instead of closing the game. Each save before is kept next to it as .swofty-pre-trigger"
         }
         shift::FEEDER => {
             "gave last season's Formula 2 and 3 standings their positions, so the scouting email on 21 April and 13 September no longer hangs the game"

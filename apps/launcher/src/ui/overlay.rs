@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use crate::shell::BAR_HEIGHT;
 use crate::ui::motion::{self, Enter, Motion};
-use crate::ui::scale::{fixed, px};
+use crate::ui::scale::{fixed, font_px, px};
 use crate::ui::theme::Palette;
 
 type Dismiss = Box<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -111,7 +111,7 @@ pub(crate) fn takeover(id: impl Into<ElementId>, p: Palette) -> Stateful<Div> {
         .overflow_hidden()
         .bg(p.background)
         .text_color(p.text)
-        .text_size(px(14.))
+        .text_size(font_px(14.))
 }
 
 pub(crate) fn title_bar(p: Palette) -> TitleBar {

@@ -13,7 +13,7 @@ use super::*;
 use crate::shell::Shell;
 use crate::ui::format;
 use crate::ui::kit::{DisplayText, surface};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{ProgressBar, badge, tag};
 
@@ -86,7 +86,7 @@ fn stat_notes(a: &Addon, p: Palette) -> Div {
         .gap(px(2.))
         .children(notes.into_iter().map(|n| {
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .truncate()
                 .child(n)
@@ -121,7 +121,7 @@ fn card_note(id: String, icon: IconName, color: Hsla, text: String) -> Stateful<
     h_flex()
         .id(SharedString::from(id))
         .gap(px(6.))
-        .text_size(px(12.))
+        .text_size(font_px(12.))
         .text_color(color)
         .child(Icon::new(icon).size(px(12.)))
         .child(div().flex_1().min_w_0().truncate().child(text))
@@ -154,7 +154,7 @@ fn coop_badge(id: String, only: bool, p: Palette) -> Stateful<Div> {
         .rounded(px(4.))
         .bg(tint.opacity(0.14))
         .text_color(tint)
-        .text_size(px(11.))
+        .text_size(font_px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
         .child(Icon::new(IconName::Users).size(px(11.)))
@@ -185,7 +185,7 @@ impl Shell {
             .bg(if on { p.warning.opacity(0.16) } else { p.hover })
             .cursor_pointer()
             .hover(move |s| s.bg(p.border))
-            .text_size(px(13.5))
+            .text_size(font_px(13.5))
             .font_weight(FontWeight::MEDIUM)
             .text_color(if on {
                 p.warning.blend(p.text.opacity(0.5))
@@ -389,9 +389,9 @@ impl Shell {
                             .gap(px(3.))
                             .child(
                                 div()
-                                    .text_size(px(16.))
+                                    .text_size(font_px(16.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .line_height(px(21.))
+                                    .line_height(line_px(21.))
                                     .text_color(p.text)
                                     .max_h(px(42.))
                                     .overflow_hidden()
@@ -407,7 +407,7 @@ impl Shell {
                                     .children(version.map(|v| {
                                         div()
                                             .flex_shrink_0()
-                                            .text_size(px(13.5))
+                                            .text_size(font_px(13.5))
                                             .text_color(p.text_placeholder)
                                             .child(format!(", {v}"))
                                     })),
@@ -418,8 +418,8 @@ impl Shell {
             .child(
                 div()
                     .h(px(63.))
-                    .text_size(px(14.))
-                    .line_height(px(21.))
+                    .text_size(font_px(14.))
+                    .line_height(line_px(21.))
                     .text_color(p.text_muted)
                     .line_clamp(3)
                     .text_ellipsis()
@@ -456,7 +456,7 @@ impl Shell {
             .when(!also.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_placeholder)
                         .truncate()
                         .child(trf!("Also installs: {names}", names = also.join(", "))),
@@ -527,7 +527,7 @@ impl Shell {
                     tr("Downloads, last 30 days"),
                     Some(
                         div()
-                            .text_size(px(13.5))
+                            .text_size(font_px(13.5))
                             .text_color(p.text_placeholder)
                             .child(trn(total as usize, "{count} download", "{count} downloads"))
                             .into_any_element(),
@@ -545,7 +545,7 @@ impl Shell {
                     h_flex()
                         .mt(px(8.))
                         .justify_between()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_placeholder)
                         .child(trend.days.first().map(|d| day(d)).unwrap_or_default())
                         .child(trend.days.last().map(|d| day(d)).unwrap_or_default()),

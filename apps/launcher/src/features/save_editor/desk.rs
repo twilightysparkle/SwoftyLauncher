@@ -20,7 +20,7 @@ use super::Place;
 use super::page::nav_row;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, Chip, EmptyState, label, tag};
 
@@ -283,7 +283,7 @@ impl Shell {
         let bar = h_flex()
             .gap(px(8.))
             .flex_wrap()
-            .child(div().text_size(px(13.)).text_color(p.text_muted).child(trf!(
+            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(trf!(
                 "{count} · {unread} unread",
                 count = count,
                 unread = unread
@@ -328,7 +328,7 @@ impl Shell {
         let clear = (!read_deletable.is_empty()).then(|| {
             let mut row = h_flex().gap(px(6.)).flex_wrap().items_center().child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(tr("Clear read mail:")),
             );
@@ -429,7 +429,7 @@ impl Shell {
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .truncate()
                             .when(unread, |d| d.font_weight(FontWeight::SEMIBOLD))
                             .child(m.subject.clone()),
@@ -437,7 +437,7 @@ impl Shell {
                     .child(
                         h_flex()
                             .gap(px(6.))
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(m.from.clone())
                             .child("·")
@@ -507,7 +507,7 @@ impl Shell {
             .pb(px(14.))
             .pl(px(66.))
             .gap(px(10.))
-            .text_size(px(13.));
+            .text_size(font_px(13.));
         if let Some(role) = &l.role {
             body = body.child(div().text_color(p.text_muted).child(role.clone()));
         }
@@ -519,7 +519,7 @@ impl Shell {
             if let Some(image) = &s.image {
                 part = part.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .child(trf!("Picture: {path}", path = image.clone())),
                 );
@@ -585,12 +585,13 @@ impl Shell {
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_size(px(13.)).truncate().child(b.subject.clone()))
-                            .child(div().text_size(px(12.)).text_color(p.text_muted).child(format!(
-                                "{} · {}",
-                                b.from,
-                                names::date(b.day)
-                            ))),
+                            .child(div().text_size(font_px(13.)).truncate().child(b.subject.clone()))
+                            .child(
+                                div()
+                                    .text_size(font_px(12.))
+                                    .text_color(p.text_muted)
+                                    .child(format!("{} · {}", b.from, names::date(b.day))),
+                            ),
                     )
                     .child(
                         Button::new(SharedString::from(format!("inbox-restore-{id}")))
@@ -617,7 +618,7 @@ impl Shell {
             .when(rows.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(tr("Nothing deleted.")),
                 )
@@ -643,7 +644,7 @@ impl Shell {
             .iter()
             .map(|o| {
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .child(trf!(
                         "{career}: {texts}, {binned}",
                         career = o.career.clone(),
@@ -661,7 +662,7 @@ impl Shell {
             .border_color(p.border_variant)
             .bg(p.surface)
             .child(label(tr("DELETED CAREERS' TEXTS"), p))
-            .child(div().text_size(px(13.)).text_color(p.text_muted).child(body))
+            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(body))
             .children(rows)
             .when(!gone.is_empty(), |d| {
                 d.child(
@@ -882,7 +883,7 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .truncate()
                             .children(preview.map(|(who, headline, date)| {

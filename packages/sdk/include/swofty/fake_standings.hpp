@@ -77,6 +77,7 @@ public:
     {
         SwoftyStandingsRow &r = add(drivers_, rounds);
         r.driver = driver;
+        r.driver_kind = SWOFTY_STANDINGS_KIND_DATABASE;
         r.team = team;
         r.race_number = race_number;
         return r;

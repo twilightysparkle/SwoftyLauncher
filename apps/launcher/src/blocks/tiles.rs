@@ -1,4 +1,4 @@
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use swofty_core::view::{Fit, Image as ImageBlock, Meter, Tile};
@@ -40,8 +40,8 @@ impl Shell {
                         .items_baseline()
                         .child(
                             div()
-                                .text_size(px(24.))
-                                .line_height(px(30.))
+                                .text_size(font_px(24.))
+                                .line_height(line_px(30.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(value_color)
                                 .truncate()
@@ -50,7 +50,7 @@ impl Shell {
                         .when_some(t.delta.clone(), |d, delta| {
                             d.child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(tone(t.delta_tone(), p))
                                     .whitespace_nowrap()
@@ -61,7 +61,7 @@ impl Shell {
                 .when_some(t.hint.clone(), |d, h| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .truncate()
                             .child(h),
@@ -117,7 +117,7 @@ impl Shell {
                     }),
             )
             .when_some(i.caption.clone(), |d, c| {
-                d.child(div().text_size(px(12.)).text_color(p.text_muted).child(c))
+                d.child(div().text_size(font_px(12.)).text_color(p.text_muted).child(c))
             })
             .into_any_element()
     }
@@ -136,13 +136,13 @@ impl Shell {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text)
                                     .child(m.label.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_muted)
                                     .whitespace_nowrap()
                                     .child(m.text()),

@@ -55,6 +55,11 @@
         "not": {
           "description": "the record applies while the option differs from this"
         },
+        "save_has": {
+          "type": "string",
+          "minLength": 1,
+          "description": "with career: the record applies in a loaded career only when its save has this table (Custom_ tables only); a career being created counts as having it"
+        },
         "career": {
           "description": "a career type that the record applies in: a key of the same addon's career records, a full <addon id>/<key>, or a list of either (any of them). With option, both must hold.",
           "oneOf": [

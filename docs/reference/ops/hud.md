@@ -104,7 +104,7 @@ One HUD unit is one pixel of a 640x360 frame, the origin is the dial centre and 
 }
 ```
 
-Every element hangs off `boundless_customisation`, so the HUD editor's move and resize apply to it.
+Every element hangs off `boundless_customisation`, so the HUD editor's move and resize apply to it. The dial's selection box covers the records that overlap the stock dial's box; one drawn elsewhere on screen moves with the dial but is left out of it, so the box stays on screen.
 
 ## Element kinds
 

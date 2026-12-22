@@ -2297,7 +2297,10 @@ mod career {
             opens(false, &new).contains("once the host has created the career"),
             "a partner's game has nothing to open before that"
         );
-        assert!(last(true, &new).contains("wait in its lobby until your partner joins"));
+        assert_eq!(
+            last(true, &new),
+            "At \"Add Friend to Game\" choose Skip, then confirm to the end. Your partner joins by themselves once you're in the lobby."
+        );
         assert!(last(true, &saved).contains("wait in its lobby until your partner joins"));
         assert_eq!(last(false, &new), "Then make your driver if F1 25 asks.");
         assert_eq!(last(false, &saved), last(false, &new));
@@ -2511,17 +2514,19 @@ mod career {
         };
         let lobby = "Wait in the career's lobby until your partner joins.";
         let by_hand = career_by_hand();
+        let skip = "At \"Add Friend to Game\" choose Skip, then confirm to the end. Your partner joins by themselves once you're in the lobby.";
+        let host_skips = "They need to choose Skip at \"Add Friend to Game\" and confirm to the end.";
         let create = "Open Two Player Career in F1 25 and create the career";
         let host_new = at_lobby(true, None, menu());
         let wizard = "F1 25 opens the new career wizard by itself: create the career there.";
-        assert_eq!(lines(&host_new, create, false), [wizard, lobby, by_hand]);
+        assert_eq!(lines(&host_new, create, false), [wizard, skip, by_hand]);
         assert_eq!(
             lines(
                 &host_new,
                 "Use the wizard F1 25 opened to create the career",
                 false
             ),
-            [wizard, lobby, by_hand],
+            [wizard, skip, by_hand],
             "told by where the game is, so a session module that words its wait anew gets the same lines"
         );
         assert_eq!(
@@ -2530,7 +2535,7 @@ mod career {
                 create,
                 false
             ),
-            [wizard, lobby, by_hand],
+            [wizard, skip, by_hand],
             "also once the game opened the mode"
         );
         let host_saved = at_lobby(true, Some("4411"), menu());
@@ -2568,7 +2573,7 @@ mod career {
             lines(&host_new, create, true),
             [
                 "Two Player Career is under Career: create the career there.",
-                lobby
+                skip
             ]
         );
 
@@ -2579,12 +2584,17 @@ mod career {
             let partner_new = at_lobby(false, None, menu());
             assert_eq!(
                 lines(&partner_new, wait, false),
-                ["F1 25 opens Two Player Career by itself after that."],
+                [host_skips, "F1 25 opens Two Player Career by itself after that."],
                 "{wait}"
             );
             assert_eq!(
+                lines(&partner, wait, false),
+                ["F1 25 opens Two Player Career by itself after that."],
+                "{wait}: a saved career has no wizard"
+            );
+            assert_eq!(
                 lines(&partner_new, wait, true),
-                ["You join the career in F1 25 after that."],
+                [host_skips, "You join the career in F1 25 after that."],
                 "{wait}"
             );
         }

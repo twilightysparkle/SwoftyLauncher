@@ -1,6 +1,7 @@
 //! Watching loader.log after launch for version.dll attaching, or being refused.
 
-use std::path::PathBuf;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::session::LogMark;
@@ -30,6 +31,8 @@ pub(super) const ATTACH_WINDOW_NO_STUB: Duration = Duration::from_secs(90);
 /// which the crash report covers.
 pub(super) const SHORTEST_RUN: Duration = Duration::from_secs(10);
 pub(super) const POLL: Duration = Duration::from_secs(1);
+/// How much of each end of a log a look reads: the lines it wants are a fresh log's first or an old one's last.
+const LOG_END: u64 = 512 << 10;
 /// How long after the stub's patching line the session looks inside the game
 /// for the loader, while the game is still running: a game that closes within
 /// the attach window is gone by the time the verdict comes.
@@ -171,12 +174,12 @@ impl AttachWatch {
     }
 
     fn read(&mut self, now: Instant) -> Option<bool> {
-        if let Some(fallback) = self.fallback.as_ref().and_then(|f| std::fs::read(f).ok())
+        if let Some(fallback) = self.fallback.as_ref().and_then(|f| ends(f, LOG_END).ok())
             && attached(&String::from_utf8_lossy(&fallback)) == Some(true)
         {
             return Some(true);
         }
-        let text = std::fs::read(&self.log).ok()?;
+        let text = ends(&self.log, LOG_END).ok()?;
         let text = String::from_utf8_lossy(&text);
         if self.patched.is_none() && text.contains(PATCHING) {
             self.patched = Some(now);
@@ -186,4 +189,18 @@ impl AttachWatch {
         }
         attached(&text)
     }
+}
+
+/// The whole file when it is at most twice `end` bytes, else its first and its last `end` bytes.
+pub(super) fn ends(path: &Path, end: u64) -> std::io::Result<Vec<u8>> {
+    let mut file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let mut data = Vec::new();
+    if len > 2 * end {
+        (&mut file).take(end).read_to_end(&mut data)?;
+        data.push(b'\n');
+        file.seek(SeekFrom::Start(len - end))?;
+    }
+    file.take(2 * end).read_to_end(&mut data)?;
+    Ok(data)
 }

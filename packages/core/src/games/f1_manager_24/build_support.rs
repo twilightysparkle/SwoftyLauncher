@@ -29,6 +29,9 @@ pub struct KnownBuild {
     pub image_size: u32,
     /// The capabilities every row of which resolves on this build, in the core's order.
     pub capabilities: &'static [&'static str],
+    /// Whether the core can write another player's race into this build (`race.puppet.writes`), which a room's live race
+    /// weekends need.
+    pub live_weekends: bool,
 }
 
 impl KnownBuild {
@@ -86,6 +89,8 @@ pub enum Support {
         /// `Steam` or `Epic`.
         distribution: &'static str,
         capabilities: &'static [&'static str],
+        /// [`KnownBuild::live_weekends`].
+        live_weekends: bool,
     },
     Unsupported,
     Unreadable,
@@ -97,6 +102,7 @@ impl Support {
             version: build.label(),
             distribution: build.distribution,
             capabilities: build.capabilities,
+            live_weekends: build.live_weekends,
         }
     }
 
@@ -114,6 +120,17 @@ impl Support {
     /// Whether `capability` works on this copy; false on a build the database lacks or an exe that can't be read.
     pub fn has(&self, capability: &str) -> bool {
         matches!(self, Self::Supported { capabilities, .. } if capabilities.contains(&capability))
+    }
+
+    /// Whether a room's race weekends can be live on this copy.
+    pub fn live_weekends(&self) -> bool {
+        matches!(
+            self,
+            Self::Supported {
+                live_weekends: true,
+                ..
+            }
+        )
     }
 
     /// `Steam 1.11.0`, `Epic 1.10.0` or `unknown build`.
@@ -186,6 +203,8 @@ mod tests {
                 && current.has("race.read")
         );
         assert!(check(Path::new("/nonexistent/F1Manager24.exe")) == Support::Unreadable);
+        assert!(Support::of(steam).live_weekends() && !Support::of(epic).live_weekends());
+        assert!(!Support::Unsupported.live_weekends());
         assert!(Support::of(current).is_epic() && !Support::of(steam).is_epic());
         assert!(by_sha("00").is_none() && by_identity(553_445_376, 1).is_none());
     }

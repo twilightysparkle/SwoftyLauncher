@@ -56,6 +56,7 @@ pub(crate) struct HowArgs {
 fn note(n: ClientNote) {
     match n {
         ClientNote::Log(line) => crate::console::output::say("info", &line),
+        ClientNote::Warn(line) => crate::console::output::say("warn", &line),
         ClientNote::Stage(text) => crate::console::output::say("info", text),
         ClientNote::RunAsAdmin(program) => crate::console::output::say(
             "warn",
@@ -97,6 +98,13 @@ pub(crate) fn start(
         direct: how.direct,
         start_store: invocation.store.config().launch.start_store,
     };
+    let fix = launch.fix_stuck_career(root, dir);
+    for line in fix.log {
+        note(ClientNote::Log(line));
+    }
+    for line in [fix.repaired, fix.tutorial, fix.warning].into_iter().flatten() {
+        note(ClientNote::Warn(line));
+    }
     match level {
         Some(level) => launch.start_level(root, dir, level, how, &mut note),
         None => launch.start(root, dir, how, &mut note),

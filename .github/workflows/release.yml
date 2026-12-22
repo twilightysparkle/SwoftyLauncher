@@ -128,7 +128,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           sha=$(gh api "repos/$REPO/commits/$TAG" --jq .sha) || exit 0
-          for _ in $(seq 40); do
+          for _ in $(seq 120); do
             run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&branch=main&per_page=1" \
               --jq '.workflow_runs[0] // empty | "\(.id) \(.status) \(.conclusion)"') || exit 0
             read -r id status conclusion <<< "$run"

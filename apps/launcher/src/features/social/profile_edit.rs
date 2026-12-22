@@ -17,7 +17,7 @@ use swofty_i18n::{tr, trf};
 use super::profile::{ACCENTS, TEAMS, accent_colour, team};
 use crate::shell::Shell;
 use crate::ui::Overlay;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 
 const BIO_MAX: usize = 190;
@@ -425,8 +425,8 @@ impl Shell {
                 h_flex()
                     .gap(px(6.))
                     .items_start()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+                    .text_size(font_px(12.))
+                    .line_height(line_px(16.))
                     .text_color(p.error)
                     .child(
                         Icon::new(IconName::CircleAlert)
@@ -440,7 +440,7 @@ impl Shell {
         };
         let hint = |text: String| {
             div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .child(text)
         };
@@ -449,7 +449,7 @@ impl Shell {
                 .gap(px(6.))
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.text_muted)
                         .child(caption),
@@ -494,7 +494,7 @@ impl Shell {
             } else {
                 v_flex()
                     .gap(px(2.))
-                    .child(div().text_size(px(13.)).child(tr("Your Discord picture")))
+                    .child(div().text_size(font_px(13.)).child(tr("Your Discord picture")))
                     .child(hint(tr("It changes when you change it on Discord.").to_owned()))
                     .into_any_element()
             });
@@ -532,7 +532,7 @@ impl Shell {
                         .child(div().flex_1().children(error(Field::Bio)))
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(if bio_len > BIO_MAX {
                                     p.error
                                 } else {
@@ -636,7 +636,7 @@ impl Shell {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(17.))
+                                    .text_size(font_px(17.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(tr("Edit profile")),
                             )
@@ -663,7 +663,7 @@ impl Shell {
                     .bg(p.error.opacity(0.12))
                     .border_1()
                     .border_color(p.error.opacity(0.35))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.error)
                     .child(Icon::new(IconName::CircleAlert).size(px(16.)).text_color(p.error))
                     .child(m)
@@ -860,7 +860,7 @@ impl Shell {
                 .bg(p.selected)
                 .border_1()
                 .border_color(p.border)
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .child(div().max_w(px(220.)).truncate().child(name))
                 .child(
                     Button::new(SharedString::from(format!("profile-showcase-drop-{id}")))
@@ -902,7 +902,7 @@ impl Shell {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .child(a.name.clone()),
                         )
                         .child(
@@ -930,7 +930,7 @@ impl Shell {
             .when(full, |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .child(tr("Your showcase is full. Remove one to add another.")),
                 )

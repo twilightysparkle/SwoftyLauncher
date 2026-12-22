@@ -118,7 +118,7 @@ $s	no
 1	no
 1.3f	no
 100	no
-100_percent	no
+100_percent	yes
 10_laps	yes
 15_laps	yes
 1_angle	yes
@@ -142,7 +142,7 @@ $s	no
 1_angle.useMaxPeakSlip	yes
 1_angle.useTrackAndWetnessGripInEst	yes
 1_angle.wheelbaseScaleForBaseSteer	yes
-1_lap	no
+1_lap	yes
 1_season	yes
 2019	no
 2025	no
@@ -150,7 +150,7 @@ $s	no
 2026_qa/external/ego\source\base\types/containers/ne_hash_map	no
 20_laps	yes
 25	no
-25_percent	no
+25_percent	yes
 26	no
 2_alignment	yes
 2_alignment.fractionOfAlignment	yes
@@ -178,9 +178,9 @@ $s	no
 2d.	no
 32s,	no
 35	no
-35_percent	no
+35_percent	yes
 3_confirmation_weekend	yes
-3_laps	no
+3_laps	yes
 3_rate	yes
 3_rate.applyRateMax	yes
 3_rate.applyRateMin	yes
@@ -201,9 +201,9 @@ $s	no
 4f	no
 4f,	no
 50	no
-50_percent	no
+50_percent	yes
 5NEbool	no
-5_laps	no
+5_laps	yes
 5laps_max_time_gap	no
 60	no
 68	no
@@ -235,7 +235,7 @@ AIRecordable_	no
 AIUpgradeData	yes
 AI_drivers	yes
 AKANFLnJALIJ	no
-AR_objects	no
+AR_objects	yes
 Accept	no
 Accidents	yes
 Accidents.	yes
@@ -728,7 +728,7 @@ InvitationalEventChampionship	yes
 InvitationalGrou#overrides	no
 InvitationalGrou#overrides.fe_world.invitationalGameSetupModeOveBronze_Target_0	no
 InvitationalGroup	yes
-Invitationals	no
+Invitationals	yes
 Items	yes
 January	no
 Japanese	no
@@ -1036,7 +1036,7 @@ Round	yes
 Round_Reference	yes
 Round_Settings_0	no
 Round_Settings_0InvitationalEvenWeatherWetnessOvRound_Reference	no
-Rounds	no
+Rounds	yes
 RunningCost	yes
 SB	no
 SCHEDULE	no
@@ -1417,7 +1417,7 @@ affects_safety_rating_solo	no
 age	no
 age/tracks/<track_name>/ai/<vehicle_package>/<team_name>/	no
 age_baseline	yes
-aggression	no
+aggression	yes
 aggressive_downshift_grip_to_slip_angle_for_dry_tyres	yes
 aggressive_downshift_grip_to_slip_angle_for_wet_tyres	yes
 ai	yes
@@ -1853,7 +1853,7 @@ below_expected_qualifying_position_adjustment	yes
 below_expected_race_position_adjustment	yes
 below_expected_speed	yes
 below_expected_speed_points	yes
-benchmark	no
+benchmark	yes
 best_qualifying_position	yes
 best_race_result	yes
 beta	yes
@@ -1956,7 +1956,7 @@ brake_degrees	no
 brake_line_settings_file_name	yes
 brake_normalised	no
 brake_pressure	yes
-braking_assist	no
+braking_assist	yes
 braking_effectiveness_start_radius	yes
 braking_zone_abort_overtake_time	no
 brand	yes
@@ -2424,7 +2424,7 @@ contract_values	yes
 contract_values.performance_clauses	no
 contribu	no
 contributions	yes
-control	no
+control	yes
 conversa	no
 conversation	yes
 conversation_occurs_at_track	yes
@@ -2646,7 +2646,7 @@ data_group	yes
 data_type	yes
 date	yes
 date_format	yes
-date_of_birth	no
+date_of_birth	yes
 date_tim	no
 date_tim@	no
 date_time	yes
@@ -2935,7 +2935,7 @@ drift_settings	yes
 drift_success_sound_effect_name	yes
 driv	no
 drive	no
-drive_through_penalties	no
+drive_through_penalties	yes
 drive_through_penalties_enabled	yes
 driver	yes
 driverCustomisation	no
@@ -3393,7 +3393,7 @@ ers	no
 ers.driver_numbe	no
 ers.driver_numbers	no
 ers_distance	yes
-ers_management	no
+ers_management	yes
 ers_management_ters_management_l	no
 ers_management_track_settings	yes
 ers_mode	yes
@@ -3809,7 +3809,7 @@ fuel_consumption	no
 fuel_load	yes
 fuel_load_max_modifier	yes
 fuel_load_min_modifier	yes
-fuel_management	no
+fuel_management	yes
 fuel_management_passive_objectiv	no
 fuel_management_track_settings	yes
 fuel_mix	yes
@@ -3871,7 +3871,7 @@ game_mode_time_trials	yes
 game_mode_type	yes
 game_modes	yes
 game_modes.shared_components	no
-game_oriented_data	no
+game_oriented_data	yes
 game_outcomes	no
 game_outcomes.ouCustomTeamSetup	no
 game_outcomes.outcomes	no
@@ -4657,7 +4657,7 @@ major_upgrade_num_days_to_develop	no
 major_upgrade_num_days_to_research	no
 managed,	no
 mandatoryTyreUsed	no
-mandatory_preset	no
+mandatory_preset	yes
 mandatory_presetCompoundOptions	no
 mandatory_tyre_presets	yes
 mandatory_tyres	yes
@@ -5033,9 +5033,9 @@ ncy_definitions	no
 nd_options	no
 near_corner_merge_rate_graph	yes
 near_fade_end	yes
-near_fade_end_distance	no
+near_fade_end_distance	yes
 near_fade_start	yes
-near_fade_start_distance	no
+near_fade_start_distance	yes
 need_to_leave_space_offset	yes
 negative_cash_value	yes
 negative_driver_stat	yes
@@ -5061,7 +5061,7 @@ no_track_difficulty_data_exists	no
 nodes	yes
 non_repeat_flags	yes
 non_vip_coloursfrontend_scene	no
-none	no
+none	yes
 normal	yes
 normal_downshift_grip_to_slip_angle_for_dry_tyres	yes
 normal_downshift_grip_to_slip_angle_for_wet_tyres	yes
@@ -5389,7 +5389,7 @@ pass_objectives_on_pit_lane_entered	yes
 pass_objectives_on_results_finalised	yes
 passive_objectiv	no
 passive_objective	yes
-passive_objectives	no
+passive_objectives	yes
 path	yes
 path_length	yes
 path_x_coords	yes
@@ -5434,7 +5434,7 @@ per_te	no
 per_tePerTeamBackgrouncareer	no
 per_team_mode	no
 per_team_questions	yes
-per_track_settings	no
+per_track_settings	yes
 percIncrease	yes
 percent_100	yes
 percent_25	yes
@@ -5725,7 +5725,7 @@ probability_set	yes
 probably	no
 profile_name	yes
 programme_availability	yes
-programmes	no
+programmes	yes
 programmes_targets	no
 progres	no
 progress	yes
@@ -5780,7 +5780,7 @@ push_to_overtake_speed_differential	yes
 pvalue_historic_noptions_system	no
 q_start_time	no
 quali	no
-quali_pace	no
+quali_pace	yes
 quali_pace_track_settings	yes
 qualifyingCrowdPercentage	yes
 qualifying_1	no
@@ -5838,10 +5838,10 @@ race_length_option	yes
 race_length_point_thresholds	yes
 race_length_scaling	yes
 race_length_scaling_dataset	yes
-race_length_tyre_wear_scaling	no
+race_length_tyre_wear_scaling	yes
 race_lengths	yes
 race_pace	no
-race_pace_evaluation	no
+race_pace_evaluation	yes
 race_pace_track_settings	yes
 race_race_length_opti	no
 race_race_length_optireduced_points_d	no
@@ -5932,7 +5932,7 @@ rating_ranges	yes
 rating_source	yes
 rating_to_minus_from_rivals	yes
 ratio	yes
-reaction_speed	no
+reaction_speed	yes
 realistic	no
 rearSlipFractionToUseAhead	yes
 rear_antiroll_bar	yes
@@ -6875,7 +6875,7 @@ speed_difference_buffer	yes
 speed_difference_for_limited_zone_yielding	no
 speed_digits	no
 speed_fade_graph	yes
-speed_in	no
+speed_in	yes
 speed_limit	yes
 speed_limit_fade_out_time	yes
 speed_limit_multi_for_build_gap_return_to_pits	yes
@@ -6885,7 +6885,7 @@ speed_limit_settings.out_lap_distance_to_build_one_second_gap	yes
 speed_limit_settings.post_race_speed_limit	yes
 speed_limit_settings.pre_retirement_speed_limit	yes
 speed_limit_settings.puncture_speed_limit	yes
-speed_out	no
+speed_out	yes
 speed_removal_percentage	yes
 speed_score_weighting	yes
 speed_str	no
@@ -6994,7 +6994,7 @@ status_time	no
 status_top	no
 status_type	yes
 steering_animation_name	yes
-steering_assist	no
+steering_assist	yes
 steering_controller	yes
 steering_controller.peak_slip_cut_in_angle	yes
 steering_controller.peak_slip_cut_in_proportion	yes
@@ -7446,7 +7446,7 @@ trackMirrored	yes
 trackSpecificAssanimation	no
 trackSpecificAssetGroups	yes
 track_abort_distance	no
-track_acclimatisation	no
+track_acclimatisation	yes
 track_cTeamHQSceneSyste	no
 track_capacity	yes
 track_capacity_graphs	yes
@@ -7493,7 +7493,7 @@ track_restracks	no
 track_restriction	yes
 track_restrictiostory_chapter_resecret_meeting_rUITabAnimationsBUITabControllerAnimationsBehavi	no
 track_section	yes
-track_sections	no
+track_sections	yes
 track_select_title	no
 track_selections	yes
 track_seltracks_selectionschedule	no

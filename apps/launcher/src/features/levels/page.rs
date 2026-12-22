@@ -16,7 +16,7 @@ use crate::shell::{Page, Shell};
 use crate::ui::facet::{FILTERS_W, facet_row};
 use crate::ui::format;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{EmptyState, PageHeader, label, tag};
@@ -164,13 +164,13 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(show.label()),
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(count),
             )
@@ -249,8 +249,8 @@ impl Shell {
                     .child(label(tr("MAKE A LEVEL"), p))
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(17.))
                             .text_color(p.text_muted)
                             .child(tr(
                                 "Build a kitchen in the game under MODS > LEVEL EDITOR. Saved levels show under My levels, ready to play and upload.",
@@ -369,7 +369,7 @@ impl Shell {
                 .children(self.levels.unreadable.iter().map(|u| {
                     h_flex()
                         .gap(px(8.))
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .child(
                             Icon::new(IconName::TriangleAlert)
                                 .size(px(13.))
@@ -434,7 +434,7 @@ impl Shell {
             .id(SharedString::from(format!("level-by-{}", entry.id())))
             .gap(px(6.))
             .min_w_0()
-            .text_size(px(12.))
+            .text_size(font_px(12.))
             .text_color(p.text_muted)
             .child(crate::ui::face(image, &id, &author, size, p))
             .child(div().min_w_0().truncate().child(match author.is_empty() {
@@ -521,7 +521,7 @@ impl Shell {
         );
         h_flex()
             .gap(px(10.))
-            .text_size(px(12.))
+            .text_size(font_px(12.))
             .text_color(p.text_placeholder)
             .overflow_hidden()
             .whitespace_nowrap()
@@ -622,7 +622,7 @@ impl Shell {
                     .gap(px(9.))
                     .child(
                         div()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .child(e.name.clone()),

@@ -51,6 +51,9 @@ impl SessionEnd {
                     None,
                     format!("F1 25 closed after its Insufficient Storage dialog; {unread}"),
                 ),
+                (None, None) if loader.close_asked => {
+                    end(Ending::Quit, None, format!("F1 25 was closed; {unread}"))
+                }
                 (None, None) => end(Ending::Unknown, None, unread.to_owned()),
             };
         };
@@ -111,6 +114,13 @@ impl SessionEnd {
                 Ending::Crash,
                 Some(u),
                 format!("F1 25 exited with a crash code ({}{u:#010x})", named(u)),
+            );
+        }
+        if loader.close_asked {
+            return end(
+                Ending::Quit,
+                None,
+                format!("F1 25 was closed and exited with code {c} on the way out"),
             );
         }
         let seen = if loader.attached {
@@ -207,6 +217,44 @@ mod tests {
             );
         }
         assert_eq!(SessionEnd::resolve(Some(0), "", None, None).end, Ending::Quit);
+    }
+
+    #[test]
+    fn an_exit_that_ends_a_close_is_a_quit() {
+        const CLOSE: &str = "[crash] TerminateProcess(4294967295) ends a close the game was asked for (WM_CLOSE 5.2 s \
+                             earlier); no crash report\n";
+        let log = format!("{ATTACHED}{CLOSE}[stub] [offline] game exited with code 4294967295\n");
+        let end = SessionEnd::resolve(Some(-1), "", None, Some(&seen(&log)));
+        assert_eq!(
+            (end.end, end.exit_code, end.crash_code),
+            (Ending::Quit, Some(-1), None)
+        );
+        assert_eq!(
+            end.reason,
+            "F1 25 was closed and exited with code -1 on the way out"
+        );
+        let end = SessionEnd::resolve(
+            None,
+            "the EA app started F1 25",
+            None,
+            Some(&seen(&format!("{ATTACHED}{CLOSE}"))),
+        );
+        assert_eq!((end.end, end.exit_code), (Ending::Quit, None));
+
+        let crashed = format!("{ATTACHED}{UNHANDLED}{CLOSE}");
+        let end = SessionEnd::resolve(Some(-1), "", None, Some(&seen(&crashed)));
+        assert_eq!((end.end, end.crash_code), (Ending::Crash, Some(0xc000_0005)));
+        let end = SessionEnd::resolve(
+            Some(-1073741819),
+            "",
+            None,
+            Some(&seen(&log.replace("4294967295", "3221225477"))),
+        );
+        assert_eq!((end.end, end.crash_code), (Ending::Crash, Some(0xc000_0005)));
+
+        let earlier = format!("{ATTACHED}{CLOSE}{ATTACHED}");
+        let end = SessionEnd::resolve(Some(-1), "", None, Some(&seen(&earlier)));
+        assert_eq!(end.end, Ending::Unknown);
     }
 
     #[test]

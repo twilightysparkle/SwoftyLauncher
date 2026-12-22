@@ -743,7 +743,7 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 |---|---|---|---|---|---|---|---|
 | `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 3/3 | leaf | MandatoryPitstopsOverride |
 | `required_pitstops` | Required pitstops *(inferred)* | int |  | 2 | 3/3 | leaf | 2 |
-| `session` | Session *(inferred)* | id |  |  | 3/3 | leaf | race \| race\_2 |
+| `session` | Label of a row in game\_setup.weekend\_options.session\_ids.session\_id\_N *(inferred)* | id |  |  | 3/3 | leaf | race \| race\_2 |
 
 ### `track_data.restricted_tracks.restricted_tracks_N`
 
@@ -843,7 +843,7 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `body_model` | Body model *(inferred)* | string |  |  | 2/2 | leaf | eaid://[CHARACTER\_PACKAGE]/condition\_scene/idf/… |
 | `casual_body_model` | Casual body model *(inferred)* | string |  |  | 2/2 | leaf | eaid://[CHARACTER\_PACKAGE]/body\_template/male/i… \| eaid://[CHARACTER\_PACKAGE]/body\_template/female… |
 | `first_person_body_model` | First person body model *(inferred)* | string |  |  | 2/2 | leaf | eaid://[CHARACTER\_PACKAGE]/body\_template/male/i… \| eaid://[CHARACTER\_PACKAGE]/body\_template/female… |
-| `gender_path_value` | Gender path value *(inferred)* | string |  |  | 2/2 | leaf | male \| female |
+| `gender_path_value` | Label of a row in options\_system.options.accessibility.options\_folder\_N.option\_N.value\_N *(inferred)* | string |  |  | 2/2 | leaf | male \| female |
 | `glove_model` | Glove model *(inferred)* | string |  |  | 2/2 | leaf | eaid://[CHARACTER\_PACKAGE]/condition\_scene/idf/… |
 | `scale_factor` | Scale factor *(inferred)* | float | multiplier | 0.9925..1 | 2/2 | leaf | 1 \| 0.9925 |
 | `stat_id` | Numeric id of the row, unique in its table; the game keys runtime maps on it *(proven)* | int |  | 0..1 | 2/2 | leaf | 0 \| 1 |
@@ -955,7 +955,20 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `available` | Availability flag; every team and vehicle row ships False and the game sets it at startup *(proven)* | bool |  | False, True | 197/197 | leaf | True \| False |
 | `car_number` | Car number *(inferred)* | int |  | 2..99 | 197/197 | leaf | 99 \| 55 \| 26 |
 | `chance_to_use_number_1` | Chance to use number *(inferred)* | float |  | 0..100 | 197/197 | leaf | 50.0 \| 100 \| 0 |
+| `date_of_birth.day` | Date of birth day *(inferred)* | int |  | 1..30 | 197/197 | leaf | 1 \| 29 \| 25 |
+| `date_of_birth.daylight_saving` | Flag: date of birth daylight saving *(inferred)* | bool |  | False | 197/197 | leaf | False |
+| `date_of_birth.hour` | Date of birth hour *(inferred)* | int |  | 0 | 197/197 | leaf | 0 |
+| `date_of_birth.minute` | Date of birth minute *(inferred)* | int |  | 0 | 197/197 | leaf | 0 |
+| `date_of_birth.month` | Date of birth month *(inferred)* | enum |  | April, August, February, January, July, March, … | 197/197 | leaf | January \| September \| July |
+| `date_of_birth.second` | Date of birth second *(inferred)* | int |  | 0 | 197/197 | leaf | 0 |
+| `date_of_birth.year` | Date of birth year *(inferred)* | int |  | 1900..2006 | 197/197 | leaf | 1900 \| 1994 \| 1981 |
+| `driver_characteristics.aggression` | Driver characteristics aggression *(inferred)* | float |  | 0.2..1 | 197/197 | leaf | 1.0 \| 0.85 \| 0.8 |
+| `driver_characteristics.control` | Driver characteristics control *(inferred)* | float |  | 0.2..1 | 197/197 | leaf | 1.0 \| 0.83 \| 0.7 |
+| `driver_characteristics.mistakes` | Driver characteristics mistakes *(inferred)* | float |  | 0.3..1 | 197/197 | leaf | 1.0 \| 0.8 \| 0.6 |
 | `driver_characteristics.preferred_tracks` | Labels of rows in tracks.Track\_N *(inferred)* | list |  |  | 197/197 | path |  \| catalunya \| sochi |
+| `driver_characteristics.reaction_speed` | Driver characteristics reaction speed *(inferred)* | float |  | 0.3..1 | 197/197 | leaf | 1.0 \| 0.9 \| 0.6 |
+| `driver_characteristics.speed_in` | Driver characteristics speed in *(inferred)* | float |  | 0.3..1 | 197/197 | leaf | 1.0 \| 0.84 \| 0.85 |
+| `driver_characteristics.speed_out` | Driver characteristics speed out *(inferred)* | float |  | 0.3..1 | 197/197 | leaf | 1.0 \| 0.81 \| 0.77 |
 | `driver_strategy.fastest_strategy_base_selection_chance` | Driver strategy fastest strategy base selection chance *(inferred)* | float |  | 0.15..0.85 | 197/197 | path | 0.3 \| 0.4 \| 0.8 |
 | `driver_strategy.fuel_load_max_modifier` | Driver strategy fuel load max modifier *(inferred)* | float | multiplier | 0..0.05 | 197/197 | path | 0.05 \| 0.0279 \| 0.01985 |
 | `driver_strategy.fuel_load_min_modifier` | Driver strategy fuel load min modifier *(inferred)* | float | multiplier | 0 | 197/197 | path | 0 |
@@ -1220,6 +1233,7 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 5/5 | leaf | fictional\_drivers \| fom\_car \| f1\_world |
 | `available` | Availability flag; every team and vehicle row ships False and the game sets it at startup *(proven)* | bool |  | False | 5/5 | leaf | False |
 | `display_name` | Localisation key of the name shown in menus *(inferred)* | string |  |  | 5/5 | leaf | lng\_classic \| lng\_fom\_car \| lng\_f1\_world |
+| `drivers.placeholder` | Drivers placeholder *(inferred)* | time | HH,MM |  | 5/5 |  | false |
 | `stat_id` | Numeric id of the row, unique in its table; the game keys runtime maps on it *(proven)* | int |  | 1..5 | 5/5 | leaf | 1 \| 2 \| 3 |
 
 ### `entrants.selection_domains.selection_domain_N.drivers.driver_reference_N`
@@ -1231,6 +1245,20 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 135/135 | leaf | arron\_barnes \| martin\_giles \| alex\_murray |
 | `driver` | Label of a row in entrants.drivers.driver\_N *(inferred)* | id |  |  | 135/135 | leaf | arron\_barnes \| martin\_giles \| alex\_murray |
 | `driver_customisation` | Driver customisation *(inferred)* | id |  |  | 135/135 | leaf |  \| santiago\_moreno |
+| `driver_customisation.available` | Availability flag; every team and vehicle row ships False and the game sets it at startup *(proven)* | bool |  | False | 108/135 | leaf | False |
+| `driver_customisation.badge` | Driver customisation badge *(inferred)* | id |  |  | 108/135 | leaf |  |
+| `driver_customisation.car_livery` | Driver customisation car livery *(inferred)* | id |  |  | 108/135 |  |  |
+| `driver_customisation.gloves` | Driver customisation gloves *(inferred)* | id |  |  | 108/135 | leaf |  |
+| `driver_customisation.helmet` | Driver customisation helmet *(inferred)* | id |  |  | 108/135 | leaf |  |
+| `driver_customisation.linked_driver_stat_id` | Driver customisation linked driver stat id *(inferred)* | id |  |  | 108/135 | leaf |  |
+| `driver_customisation.livery_colour_1` | Driver customisation livery colour *(inferred)* | t11 | ARGB | -27130 | 108/135 | leaf | -27130 |
+| `driver_customisation.livery_colour_2` | Driver customisation livery colour *(inferred)* | t11 | ARGB | -15345665 | 108/135 | leaf | -15345665 |
+| `driver_customisation.livery_colour_3` | Driver customisation livery colour *(inferred)* | t11 | ARGB | -4129275 | 108/135 | leaf | -4129275 |
+| `driver_customisation.podium_emote` | Driver customisation podium emote *(inferred)* | id |  |  | 108/135 | leaf |  |
+| `driver_customisation.pose` | Driver customisation pose *(inferred)* | id |  |  | 108/135 | leaf |  |
+| `driver_customisation.stat_id` | Numeric id of the row, unique in its table; the game keys runtime maps on it *(proven)* | int |  | 0 | 108/135 | leaf | 0 |
+| `driver_customisation.suit` | Driver customisation suit *(inferred)* | id |  |  | 108/135 | leaf |  |
+| `driver_customisation.victory_vo` | Driver customisation victory vo *(inferred)* | id |  |  | 108/135 | leaf |  |
 
 ### `entrants.selection_orders.selection_order_N`
 
@@ -1262,6 +1290,20 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 174/174 | leaf | theo\_pourchaire \| jehan\_daruvala \| ralph\_boschung |
 | `driver` | Label of a row in entrants.drivers.driver\_N *(inferred)* | id |  |  | 174/174 | leaf | theo\_pourchaire \| jehan\_daruvala \| ralph\_boschung |
 | `driver_customisation` | Driver customisation *(inferred)* | id |  |  | 174/174 | leaf |  |
+| `driver_customisation.available` | Availability flag; every team and vehicle row ships False and the game sets it at startup *(proven)* | bool |  | False | 21/174 | leaf | False |
+| `driver_customisation.badge` | Driver customisation badge *(inferred)* | id |  |  | 21/174 | leaf |  |
+| `driver_customisation.car_livery` | Driver customisation car livery *(inferred)* | id |  |  | 21/174 |  |  |
+| `driver_customisation.gloves` | Driver customisation gloves *(inferred)* | id |  |  | 21/174 | leaf |  |
+| `driver_customisation.helmet` | Driver customisation helmet *(inferred)* | id |  |  | 21/174 | leaf |  |
+| `driver_customisation.linked_driver_stat_id` | Driver customisation linked driver stat id *(inferred)* | id |  |  | 21/174 | leaf |  |
+| `driver_customisation.livery_colour_1` | Driver customisation livery colour *(inferred)* | t11 | ARGB | -27130 | 21/174 | leaf | -27130 |
+| `driver_customisation.livery_colour_2` | Driver customisation livery colour *(inferred)* | t11 | ARGB | -15345665 | 21/174 | leaf | -15345665 |
+| `driver_customisation.livery_colour_3` | Driver customisation livery colour *(inferred)* | t11 | ARGB | -4129275 | 21/174 | leaf | -4129275 |
+| `driver_customisation.podium_emote` | Driver customisation podium emote *(inferred)* | id |  |  | 21/174 | leaf |  |
+| `driver_customisation.pose` | Driver customisation pose *(inferred)* | id |  |  | 21/174 | leaf |  |
+| `driver_customisation.stat_id` | Numeric id of the row, unique in its table; the game keys runtime maps on it *(proven)* | int |  | 0 | 21/174 | leaf | 0 |
+| `driver_customisation.suit` | Driver customisation suit *(inferred)* | id |  |  | 21/174 | leaf |  |
+| `driver_customisation.victory_vo` | Driver customisation victory vo *(inferred)* | id |  |  | 21/174 | leaf |  |
 
 ### `entrants.standings.standings_N.team_reference_N`
 
@@ -1353,6 +1395,46 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `team` | Team *(inferred)* | id |  |  | 1/1 | leaf | f1\_custom\_team |
 | `tertiary_colour` | Colour as a signed 32-bit ARGB integer *(inferred)* | t11 | ARGB | -1 | 1/1 | leaf | -1 |
 
+### `entrants.ui.asset_templates.characters.textures.ui_texture_path_N`
+
+2 rows, `_instancecount_` 2.
+
+| Field | Meaning | Type | Unit | Range | Rows | `exe` | Example |
+|---|---|---|---|---|---|---|---|
+| `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 2/2 | leaf | message\_avatar \| message\_avatar\_race |
+| `name` | Label of a row in entrants.ui.asset\_templates.characters.textures.ui\_texture\_path\_N *(inferred)* | string |  |  | 2/2 | leaf | message\_avatar \| message\_avatar\_race |
+| `path` | Path *(inferred)* | string |  |  | 2/2 | leaf | overrides.characters.message\_avatars.message\_[N… \| overrides.characters.message\_avatars\_race.messa… |
+
+### `entrants.ui.asset_templates.driver.textures.ui_texture_path_N`
+
+9 rows, `_instancecount_` 9.
+
+| Field | Meaning | Type | Unit | Range | Rows | `exe` | Example |
+|---|---|---|---|---|---|---|---|
+| `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 9/9 | leaf | heads\_256 \| heads\_fullbody \| fe\_world\_driver |
+| `name` | Label of a row in entrants.ui.asset\_templates.driver.textures.ui\_texture\_path\_N *(inferred)* | string |  |  | 9/9 | leaf | heads\_256 \| heads\_fullbody \| fe\_world\_driver |
+| `path` | Path *(inferred)* | string |  |  | 9/9 | leaf | overrides.drivers.f1\_heads\_256.[DRIVER] \| overrides.drivers.f1\_heads\_fullbody.[DRIVER] \| overrides.fe\_world.drivers.[DRIVER] |
+
+### `entrants.ui.asset_templates.nationality.textures.ui_texture_path_N`
+
+4 rows, `_instancecount_` 4.
+
+| Field | Meaning | Type | Unit | Range | Rows | `exe` | Example |
+|---|---|---|---|---|---|---|---|
+| `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 4/4 | leaf | icon \| icon\_broadcast \| icon\_details\_banner |
+| `name` | Label of a row in entrants.ui.asset\_templates.nationality.textures.ui\_texture\_path\_N *(inferred)* | string |  |  | 4/4 | leaf | icon \| icon\_broadcast \| icon\_details\_banner |
+| `path` | Path *(inferred)* | string |  |  | 4/4 | leaf | overrides.drivers.nationality\_flags.[NATIONALIT… \| overrides.drivers.nationality\_flags\_broadcast.[… \| overrides.drivers.nationality\_flags\_details\_ban… |
+
+### `entrants.ui.asset_templates.team.textures.ui_texture_path_N`
+
+22 rows, `_instancecount_` 22.
+
+| Field | Meaning | Type | Unit | Range | Rows | `exe` | Example |
+|---|---|---|---|---|---|---|---|
+| `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 22/22 | leaf | broadcast\_ui\_team \| team\_select\_bg \| career\_team\_select\_logo\_small |
+| `name` | Label of a row in entrants.ui.asset\_templates.team.textures.ui\_texture\_path\_N *(inferred)* | string |  |  | 22/22 | leaf | broadcast\_ui\_team \| team\_select\_bg \| career\_team\_select\_logo\_small |
+| `path` | Path *(inferred)* | string |  |  | 22/22 | leaf | overrides.broadcast\_ui\_generic.team.[TEAM] \| overrides.teams.team\_select\_bg.[TEAM] \| overrides.teams.career\_team\_select\_logo\_small.t… |
+
 ### `entrants.ui.asset_templates.tyre_compounds.icon_strings.ui_texture_path_N`
 
 2 rows, `_instancecount_` 2.
@@ -1372,6 +1454,16 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 5/5 | leaf | small \| compound\_icon \| tyre\_icon |
 | `name` | Label of a row in entrants.ui.asset\_templates.tyre\_compounds.textures.ui\_texture\_path\_N *(inferred)* | string |  |  | 5/5 | leaf | small \| compound\_icon \| tyre\_icon |
 | `path` | Path *(inferred)* | string |  |  | 5/5 | leaf | #overrides.tyre\_allocation.key\_icons.[COMPOUND] \| #overrides.tyre\_allocation.compound\_icons.[COMP… \| #overrides.tyre\_allocation.tyre\_icons.[COMPOUND] |
+
+### `entrants.ui.asset_templates.vehicle.textures.ui_texture_path_N`
+
+3 rows, `_instancecount_` 3.
+
+| Field | Meaning | Type | Unit | Range | Rows | `exe` | Example |
+|---|---|---|---|---|---|---|---|
+| `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 3/3 | leaf | side\_car\_small \| side\_car\_medium \| vehicle\_select\_bg |
+| `name` | Label of a row in entrants.ui.asset\_templates.vehicle.textures.ui\_texture\_path\_N *(inferred)* | string |  |  | 3/3 | leaf | side\_car\_small \| side\_car\_medium \| vehicle\_select\_bg |
+| `path` | Path *(inferred)* | string |  |  | 3/3 | leaf | overrides.teams.side\_car\_small.[VEHICLE] \| overrides.teams.side\_car\_medium.[VEHICLE] \| overrides.teams.classic\_team\_images.[VEHICLE] |
 
 ### `entrants.vehicles.vehicle_N`
 
@@ -1458,12 +1550,14 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `ai_vehicle_config.ers_use.push_to_overtake_speed_differential` | How the AI deploys ERS: push to overtake speed differential *(inferred)* | float |  | 6 | 413/413 | path | 6 |
 | `ai_vehicle_config.ers_use.switch_from_medium_to_none_in_race_battery_level` | How the AI deploys ERS: switch from medium to none in race battery level *(inferred)* | float |  | 0.01..0.1 | 413/413 | path | 0.1 \| 0.01 |
 | `ai_vehicle_config.ers_use.switch_from_none_to_medium_in_race_battery_level` | How the AI deploys ERS: switch from none to medium in race battery level *(inferred)* | float |  | 0.2..0.45 | 413/413 | path | 0.45 \| 0.2 |
+| `ai_vehicle_config.ers_use.xmode_enabled.push_on_in_or_out_lap_battery_level` | How the AI deploys ERS: push on in or out lap battery level *(inferred)* | float |  | 0.47 | 413/413 | leaf | 0.47 |
 | `ai_vehicle_config.ers_use.xmode_enabled.push_to_build_gap_battery_level` | How the AI deploys ERS: push to build gap battery level *(inferred)* | float |  | 0.7 | 413/413 | path | 0.7 |
 | `ai_vehicle_config.ers_use.xmode_enabled.push_to_close_gap_battery_level` | How the AI deploys ERS: push to close gap battery level *(inferred)* | float |  | 0.6 | 413/413 | path | 0.6 |
 | `ai_vehicle_config.ers_use.xmode_enabled.push_to_defend_battery_level` | How the AI deploys ERS: push to defend battery level *(inferred)* | float |  | 1 | 413/413 | path | 1 |
 | `ai_vehicle_config.ers_use.xmode_enabled.push_to_overtake_battery_level` | How the AI deploys ERS: push to overtake battery level *(inferred)* | float |  | 0.15 | 413/413 | path | 0.15 |
 | `ai_vehicle_config.ers_use.xmode_enabled.switch_from_medium_to_none_in_race_battery_level` | How the AI deploys ERS: switch from medium to none in race battery level *(inferred)* | float |  | 0.1 | 413/413 | path | 0.1 |
 | `ai_vehicle_config.ers_use.xmode_enabled.switch_from_none_to_medium_in_race_battery_level` | How the AI deploys ERS: switch from none to medium in race battery level *(inferred)* | float |  | 0.45 | 413/413 | path | 0.45 |
+| `ai_vehicle_config.ers_use.xmode_passive.push_on_in_or_out_lap_battery_level` | How the AI deploys ERS: push on in or out lap battery level *(inferred)* | float |  | 0.47 | 413/413 | leaf | 0.47 |
 | `ai_vehicle_config.ers_use.xmode_passive.push_to_build_gap_battery_level` | How the AI deploys ERS: push to build gap battery level *(inferred)* | float |  | 0.8 | 413/413 | path | 0.8 |
 | `ai_vehicle_config.ers_use.xmode_passive.push_to_close_gap_battery_level` | How the AI deploys ERS: push to close gap battery level *(inferred)* | float |  | 1 | 413/413 | path | 1 |
 | `ai_vehicle_config.ers_use.xmode_passive.push_to_defend_battery_level` | How the AI deploys ERS: push to defend battery level *(inferred)* | float |  | 1 | 413/413 | path | 1 |
@@ -1647,6 +1741,7 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | `livery_colour_1` | Livery colour *(inferred)* | t11 | ARGB | -16777216..-1 | 69/69 | leaf | -7405377 \| -855310 \| -1 |
 | `livery_colour_2` | Livery colour *(inferred)* | t11 | ARGB | -16777216..-1 | 69/69 | leaf | -6686465 \| -51401 \| -12994664 |
 | `livery_colour_3` | Livery colour *(inferred)* | t11 | ARGB | -16777216..-1 | 69/69 | leaf | -1 \| -12648335 \| -5723992 |
+| `livery_colour_4` | Livery colour *(inferred)* | t11 | ARGB | -16777216..-1 | 69/69 |  | -2320176 \| -1960449 \| -1 |
 | `livery_finish_1` | Label of a row in customisation.custom\_paint\_finishes.paint\_finish\_N *(inferred)* | id |  |  | 69/69 | leaf | gloss \| satin \| metallic |
 | `livery_finish_2` | Label of a row in customisation.custom\_paint\_finishes.paint\_finish\_N *(inferred)* | id |  |  | 69/69 | leaf | gloss \| metallic \| satin |
 | `livery_finish_3` | Label of a row in customisation.custom\_paint\_finishes.paint\_finish\_N *(inferred)* | id |  |  | 69/69 | leaf | gloss \| metallic \| satin |
@@ -1877,6 +1972,11 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | Field | Meaning | Type | Unit | Range | Rows | `exe` | Example |
 |---|---|---|---|---|---|---|---|
 | `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 2/2 | leaf | available\_languages |
+| `english` | Flag: english *(inferred)* | bool |  | True | 2/2 |  | True |
+| `french` | Flag: french *(inferred)* | bool |  | False, True | 2/2 |  | True \| False |
+| `german` | Flag: german *(inferred)* | bool |  | False, True | 2/2 |  | True \| False |
+| `japanese` | Flag: japanese *(inferred)* | bool |  | False, True | 2/2 |  | True \| False |
+| `spanish` | Flag: spanish *(inferred)* | bool |  | False, True | 2/2 |  | True \| False |
 
 ### `content_sets.content_set_N.available_meta_modes_N`
 
@@ -1903,6 +2003,11 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | Field | Meaning | Type | Unit | Range | Rows | `exe` | Example |
 |---|---|---|---|---|---|---|---|
 | `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 3/3 | leaf | available\_speech\_languages |
+| `english` | Flag: english *(inferred)* | bool |  | True | 3/3 |  | True |
+| `french` | Flag: french *(inferred)* | bool |  | False, True | 3/3 |  | True \| False |
+| `german` | Flag: german *(inferred)* | bool |  | False, True | 3/3 |  | True \| False |
+| `japanese` | Flag: japanese *(inferred)* | bool |  | False, True | 3/3 |  | True \| False |
+| `spanish` | Flag: spanish *(inferred)* | bool |  | False, True | 3/3 |  | True \| False |
 
 ### `content_sets.content_set_N.available_themes_N`
 
@@ -1988,11 +2093,19 @@ Fields of the tables modders edit most, generated from the database. `Rows` is h
 | Field | Meaning | Type | Unit | Range | Rows | `exe` | Example |
 |---|---|---|---|---|---|---|---|
 | `_metadata_` | Row label: the name other rows and the game use to find this row, unique in its table *(proven)* | string |  |  | 10/10 | leaf | feature\_list |
+| `ab` | Flag: ab *(inferred)* | bool |  | False | 10/10 |  | False |
+| `ce` | Flag: ce *(inferred)* | bool |  | False, True | 10/10 |  | False \| True |
+| `driver_number` | Flag: driver number *(inferred)* | bool |  | False, True | 10/10 |  | False \| True |
+| `f1_w` | Flag: f1 w *(inferred)* | bool |  | False, True | 10/10 |  | True \| False |
 | `f1cg` | Flag: f1cg *(inferred)* | bool |  | False | 10/10 | leaf | False |
+| `fanzone` | Flag: fanzone *(inferred)* | bool |  | False, True | 10/10 |  | True \| False |
 | `iconic_drivers` | Flag: iconic drivers *(inferred)* | bool |  | False, True | 10/10 | leaf | True \| False |
 | `invitationals` | Flag: invitationals *(inferred)* | bool |  | False | 10/10 | leaf | False |
 | `ir` | Flag: ir *(inferred)* | bool |  | False | 10/10 | leaf | False |
+| `main_menu` | Flag: main menu *(inferred)* | bool |  | False | 10/10 |  | False |
+| `pro_pit_markers` | Flag: pro pit markers *(inferred)* | bool |  | False, True | 10/10 |  | False \| True |
 | `story_mode` | Flag: story mode *(inferred)* | bool |  | False, True | 10/10 | leaf | False \| True |
+| `ti` | Flag: ti *(inferred)* | bool |  | False, True | 10/10 |  | False \| True |
 
 ### `content_sets.content_set_N.frontend_scene_group_N`
 

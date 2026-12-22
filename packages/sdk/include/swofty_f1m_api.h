@@ -41,6 +41,7 @@ typedef struct SwoftyF1mStatus {
 
 #define SWOFTY_F1M_CAP_GAME "game"
 #define SWOFTY_F1M_CAP_CAREER_LIVE "career.live"
+#define SWOFTY_F1M_CAP_CAREER_IMPORT_FILE "career.import_file"
 #define SWOFTY_F1M_CAP_CAREER_HUMANS "career.humans"
 #define SWOFTY_F1M_CAP_CAREER_FLOW "career.flow"
 #define SWOFTY_F1M_CAP_CAREER_LOOKS "career.looks"
@@ -63,6 +64,7 @@ typedef struct SwoftyF1mStatus {
 #define SWOFTY_F1M_EVENT_RACE_TICK "race.tick"
 #define SWOFTY_F1M_EVENT_RACE_POSE "race.pose"
 #define SWOFTY_F1M_EVENT_RACE_LOCAL_COMMAND "race.local_command"
+#define SWOFTY_F1M_EVENT_RACE_PUPPET_FEED "race.puppet_feed"
 
 /* What a queued call answers: its status, and its result (JSON text, or the career's bytes for an export) which the
    callback copies if it keeps it. */
@@ -140,11 +142,18 @@ typedef struct SwoftyF1mCareer {
    STD-native.md.
    frame: one race.read snapshot into json (cap bytes); *len gets the length it needs.
    set_controllers: { "<car index>": "player" | "ai" | "remote" }, applied as the sim sets up its cars at each
-   session load (a call during a running session applies from the next session).
+   session load (a call during a running session applies from the next session); or { "teams": { "<career team id>":
+   mode } }, which holds from the next sim step on: the core finds each team's cars in the session's own table and
+   changes nothing while that does not read. A frame's cars then carry their "team_id".
    command: a team order to any car through the game's own handlers, queued; car -1 for a session-wide command
    (playback_rate, args {"value": rate}).
    no_pause_layers: [layers] whose modal screens stop pausing the sim while set; a layer is the game's pause layer id or
-   a name: pit_options, strategy, notifications, car_modals.
+   a name: pit_options, strategy, notifications, car_modals. A list given over the bridge ends with its connection.
+   A race.tick has a "recording" only while a controller map is set.
+   puppet_apply: frame_json is the host's race.tick event with its "recording"; poses_json is unused. Needs
+   race.puppet.writes to be ok too.
+   puppet_end: a race that shows the host's already stands still from then on; this game never computes the rest of it.
+   SWOFTY_F1M_EVENT_RACE_PUPPET_FEED says what it shows and why it stopped.
    puppet_*: race.puppet; every one needs the session grant. set_controllers and command need it for race.control. */
 #define SWOFTY_F1M_RACE_VERSION 1
 typedef struct SwoftyF1mRace {

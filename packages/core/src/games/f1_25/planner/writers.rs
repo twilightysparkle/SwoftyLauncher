@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub use crate::asset::Kind;
-use crate::asset::{AssetOp, FileKind, FileOp, Op, OpFile, Origin};
-use crate::ops::{DbOps, ErpOp};
+use crate::asset::{AssetOp, FileKind, FileOp, GroupOp, Op, OpFile, Origin};
+use crate::ops::{DbOps, ErpOp, PkgEdit};
 use crate::profile::conflicts::Changes;
 
 use super::{Conflict, Planner, Route, Target, Touched, target};
@@ -10,32 +10,7 @@ use super::{Conflict, Planner, Route, Target, Touched, target};
 impl<'a> Planner<'a> {
     pub fn push(&mut self, op: Op) {
         self.rank(&op.origin);
-        let placed: Vec<String> = match (&op.op, self.mipmaps) {
-            (AssetOp::Erp(ErpOp::AddMipmaps { source, target }), Some(names)) => names(&op.origin, source)
-                .iter()
-                .map(|rel| crate::erp::mipmap_path(target, rel))
-                .collect(),
-            _ => Vec::new(),
-        };
-        if placed.is_empty()
-            && let Some((target, replaces)) = target(&op.op)
-        {
-            self.write(target, &op.origin, replaces);
-        }
-        for path in placed {
-            self.write(Target::File(path), &op.origin, true);
-        }
-        if let (AssetOp::Erp(ErpOp::Overlay { erps, source }), Some(names)) = (&op.op, self.overlays) {
-            for uri in names(&op.origin, source) {
-                for erp in erps {
-                    let target = Target::Resource {
-                        erp: erp.clone(),
-                        uri: uri.clone(),
-                    };
-                    self.write(target, &op.origin, true);
-                }
-            }
-        }
+        self.record(&op);
         if matches!(op.op, AssetOp::Erp(ErpOp::RemoveResource { .. })) {
             self.removals += 1;
         }
@@ -71,6 +46,35 @@ impl<'a> Planner<'a> {
                 AssetOp::Erp(_) => self.erp.push(op),
                 _ => self.files.push(op),
             },
+        }
+    }
+
+    fn record(&mut self, op: &Op) {
+        let placed: Vec<String> = match (&op.op, self.mipmaps) {
+            (AssetOp::Erp(ErpOp::AddMipmaps { source, target }), Some(names)) => names(&op.origin, source)
+                .iter()
+                .map(|rel| crate::erp::mipmap_path(target, rel))
+                .collect(),
+            _ => Vec::new(),
+        };
+        if placed.is_empty()
+            && let Some((target, replaces)) = target(&op.op)
+        {
+            self.write(target, &op.origin, replaces);
+        }
+        for path in placed {
+            self.write(Target::File(path), &op.origin, true);
+        }
+        if let (AssetOp::Erp(ErpOp::Overlay { erps, source }), Some(names)) = (&op.op, self.overlays) {
+            for uri in names(&op.origin, source) {
+                for erp in erps {
+                    let target = Target::Resource {
+                        erp: erp.clone(),
+                        uri: uri.clone(),
+                    };
+                    self.write(target, &op.origin, true);
+                }
+            }
         }
     }
 
@@ -289,6 +293,157 @@ impl<'a> Planner<'a> {
     pub fn file_puts(&self) -> impl Iterator<Item = (&Origin, &crate::asset::Source, &str)> {
         self.files.iter().filter_map(|op| match &op.op {
             AssetOp::File(FileOp::Put { source, target }) => Some((&op.origin, source, target.as_str())),
+            _ => None,
+        })
+    }
+
+    pub fn retarget_groups(&mut self, from: &str, to: &str) {
+        for op in &mut self.planned.runtime {
+            if let AssetOp::Group(GroupOp::Register { erp: Some(erp), .. }) = &mut op.op
+                && erp == from
+            {
+                to.clone_into(erp);
+            }
+        }
+    }
+
+    /// Leaves out the `file.put`s and ERP ops that change `archive`, except those of the addons `keep`
+    /// takes, and names the addons that had some.
+    pub fn drop_archive_edits(&mut self, archive: &str, keep: impl Fn(&str) -> bool) -> BTreeSet<String> {
+        let same = |rel: &str| rel.eq_ignore_ascii_case(archive);
+        let mut dropped = BTreeSet::new();
+        self.files.retain(|op| {
+            let out = !keep(&op.origin.addon)
+                && matches!(&op.op, AssetOp::File(FileOp::Put { target, .. }) if same(target));
+            if out {
+                dropped.insert(op.origin.addon.clone());
+            }
+            !out
+        });
+        self.erp.retain_mut(|op| {
+            if keep(&op.origin.addon) {
+                return true;
+            }
+            let AssetOp::Erp(e) = &mut op.op else {
+                return true;
+            };
+            if !crate::erp::writes(e).into_iter().any(same) {
+                return true;
+            }
+            dropped.insert(op.origin.addon.clone());
+            let ErpOp::Overlay { erps, .. } = e else {
+                return false;
+            };
+            erps.retain(|rel| !same(rel));
+            !erps.is_empty()
+        });
+        self.forget_writers(archive, keep);
+        dropped
+    }
+
+    // Takes the addons `keep` doesn't take out of what is recorded as changing `archive`.
+    fn forget_writers(&mut self, archive: &str, keep: impl Fn(&str) -> bool) {
+        let same = |rel: &str| rel.eq_ignore_ascii_case(archive);
+        let inside = |t: &Target| match t {
+            Target::Resource { erp, .. } | Target::Slice { erp, .. } => same(erp),
+            Target::File(rel) => same(rel),
+            _ => false,
+        };
+        self.writers.retain(|target, writers| {
+            if inside(target) {
+                writers.retain(|o| keep(&o.addon));
+            }
+            !writers.is_empty()
+        });
+        let ranks = &self.ranks;
+        self.planned.conflicts.retain_mut(|c| {
+            if !inside(&c.target) {
+                return true;
+            }
+            c.overridden.retain(|o| keep(&o.addon));
+            if !keep(&c.winner.addon) {
+                let rank = |o: &Origin| ranks.iter().position(|r| r == o);
+                let latest = (0..c.overridden.len()).max_by_key(|&i| rank(&c.overridden[i]));
+                let Some(latest) = latest else {
+                    return false;
+                };
+                c.winner = c.overridden.remove(latest);
+                self.writers
+                    .entry(c.target.clone())
+                    .or_insert_with(|| vec![c.winner.clone()]);
+            }
+            !c.overridden.is_empty()
+        });
+        for (addon, touched) in &mut self.touched {
+            if !keep(addon) {
+                touched.other.retain(|t| !inside(t));
+            }
+        }
+    }
+
+    /// Makes the ERP ops that change or read `from` change or read `to` instead.
+    pub fn retarget_archive_edits(&mut self, from: &str, to: &str) {
+        let same = |rel: &str| rel.eq_ignore_ascii_case(from);
+        let inside =
+            |t: &Target| matches!(t, Target::Resource { erp, .. } | Target::Slice { erp, .. } if same(erp));
+        self.writers.retain(|t, _| !inside(t));
+        self.planned.conflicts.retain(|c| !inside(&c.target));
+        for touched in self.touched.values_mut() {
+            touched.other.retain(|t| !inside(t));
+        }
+        let change = |erp: &mut String| {
+            let hit = same(erp);
+            if hit {
+                to.clone_into(erp);
+            }
+            hit
+        };
+        let mut ops = std::mem::take(&mut self.erp);
+        for op in &mut ops {
+            let AssetOp::Erp(e) = &mut op.op else {
+                continue;
+            };
+            let moved = match e {
+                ErpOp::ReplaceResource { erp, .. }
+                | ErpOp::AddResource { erp, .. }
+                | ErpOp::PutResource { erp, .. }
+                | ErpOp::RemoveResource { erp, .. }
+                | ErpOp::MergeSlices { erp, .. }
+                | ErpOp::AppendSlices { erp, .. }
+                | ErpOp::SetMaterial { erp, .. } => change(erp),
+                ErpOp::CopyResource { erp, from_erp, .. } => {
+                    if let Some(source) = from_erp {
+                        change(source);
+                    }
+                    change(erp)
+                }
+                ErpOp::PatchPkg { erp, edits, .. } => {
+                    for edit in edits {
+                        if let PkgEdit::CloneEntry { from: Some(t), .. } = edit {
+                            change(&mut t.erp);
+                        }
+                    }
+                    change(erp)
+                }
+                ErpOp::Overlay { erps, .. } => {
+                    let mut any = false;
+                    for erp in erps {
+                        any |= change(erp);
+                    }
+                    any
+                }
+                ErpOp::AddMipmaps { .. } => false,
+            };
+            if moved {
+                self.record(op);
+            }
+        }
+        self.erp = ops;
+    }
+
+    pub fn registered_groups(&self) -> impl Iterator<Item = &str> {
+        self.writers.keys().filter_map(|t| match t {
+            Target::Group(group) => Some(group.as_str()),
             _ => None,
         })
     }

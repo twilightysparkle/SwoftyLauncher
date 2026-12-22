@@ -290,6 +290,37 @@ static void freeze_tests()
     expect(seat(st, 2016) == "game/z", "another career reads live: snapshots belong to one career");
 }
 
+static void count_check(void *user, SwoftyText, void (*)(void *, const char *, const char *), void *)
+{
+    ++*static_cast<int *>(user);
+}
+
+static void season_lookup_tests()
+{
+    logs.clear();
+    reg::Store st;
+    world(st);
+    for (int i = 0; i < 40; i++)
+        st.add("swofty.progressive", "career.driver_ratings", "2016/game/extra" + std::to_string(i),
+               parse(R"({"season":"swofty.progressive/2016","driver":"game/extra","pace":70})"), nullptr);
+    int built = 0;
+    expect(st.check("swofty.core", "career.season", count_check, &built) == 0, "the season counter attaches");
+    snap::Book book(st, [](const std::string &s) { logs.push_back(s); });
+    st.set_snapshot_source(book.source());
+    book.loaded(nullptr);
+    book.career_loaded("dc-1", career_ctx());
+    size_t seasons = st.list("career.season", "").size();
+    built = 0;
+    book.season_start(2016, career_ctx());
+    expect(built > 0 && size_t(built) <= 2 * seasons, "a season start builds each season at most twice, not once per rating (" +
+                                                          std::to_string(built) + " for " + std::to_string(seasons) +
+                                                          " seasons)");
+    fmt::Entry e = book.entry();
+    const fmt::Season *s = e.careers.empty() ? nullptr : e.careers[0].season(2016);
+    expect(s && s->find("career.driver_ratings") && s->find("career.season"), "and still freezes the ratings and the season");
+    expect(logged("(43 record(s)"), "all 41 ratings of 2016, the season and the record without a year are in the snapshot");
+}
+
 static int up_season(void *, SwoftyText in, char *out, size_t cap, size_t *len)
 {
     Value v = parse(std::string(in.data, in.size));
@@ -1158,6 +1189,7 @@ int main(int argc, char **argv)
         return generate(argv[2]);
     format_tests();
     freeze_tests();
+    season_lookup_tests();
     provisional_save_tests();
     migration_tests();
     budget_tests();

@@ -15,7 +15,7 @@ use swofty_i18n::{tr, trn};
 use super::steps::{choice, copy, heading};
 use crate::shell::Shell;
 use crate::shell::play_bar::picker::art;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const CARD_WIDTH: f32 = 300.;
@@ -264,7 +264,7 @@ impl Shell {
         let status_row = h_flex()
             .gap(px(8.))
             .items_center()
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(colour)
             .child(div().size(px(8.)).rounded_full().bg(colour))
@@ -287,7 +287,7 @@ impl Shell {
                             .w_full()
                             .min_h(px(34.))
                             .items_center()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .children(detail)
                             .children(dir.map(|dir| {

@@ -9,7 +9,7 @@
   "subsystem": "game",
   "proto": "-",
   "evidence": "decomp:re/decomp/142c4ade0.c;pat:log-message-method;xref:0x142c4656d,0x142c4cf61",
-  "notes": "Callers 0x142c4656d (in 0x142c460e0), 0x142c4cf61 (in 0x142c4cf40). Under CS [this+0xe8]; finds 'main' module, opens path (param_2) with L\"rb\", reads 0xa0-byte header, XOR-decodes it, checks magic 0xe32fcaa8 (warn 'Header magic number %I64u didn't match...'), allocs 2 MB-aligned buffer via [this+0x10], deserialises via 0x142c4a1e0/0x142c4c710, fills param_5/param_6, progress cb param_7; logs REPLAY 'loadFullReplay(path=%S, keepSaveSlot=%d, deserialiseReplay=%d) took %f seconds'. (lane owner review requested)"
+  "notes": "int (manager rcx, const wchar_t *path rdx, keep_slot r8b, deserialise r9b, header_out [rsp+0x28], info_out [rsp+0x30], progress [rsp+0x38], may be null). Returns 0 read, 1 bad file or deserialise failure, 2 open failed, 3 not ready ([this+0x6e1] clear or no 'main' module), 4 cancelled by progress, 5 buffer allocation failed. Under CS [this+0xe8]: opens path with L\"rb\", reads the 0xa0-byte header, XOR-decodes it, checks magic 0xe32fcaa8, takes a 2 MB buffer (rounded up to the page store's unit) from [this+0x10], reads the info block with Game_FullReplay_DecryptReadHeaderBag; only with deserialise set, resets the main module [this+0x40] and streams the two buffers with Game_FullReplay_StreamBufferAndVerifyDigest. keep_slot clear sets *info_out to -1. Logs REPLAY 'loadFullReplay(path=%S, keepSaveSlot=%d, deserialiseReplay=%d) took %f seconds'. Direct callers: Game_Replay_LoadSavedReplayJob (0x142c4656d, keep_slot 1, deserialise 1) and the secondary-base thunk 0x142c4cf40 (0x142c4cf61, both 0, no progress; reached through vtable slot 0x1457d1178). callers: census steam 0x2c4ade0"
  },
  "signature": {
   "id": "game.replay_load_full_replay",
@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142c4ade0.c;xref:0x142c4656d",
    "notes": "V5049 name/strings/body match; log-based claim holds for this function size"
+  },
+  {
+   "date": "2026-12-22",
+   "verifier": "replay-load-l2-review",
+   "kind": "func",
+   "item": "Game_Replay_LoadFullReplay",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142c4ade0.c;decomp:re/decomp/142c460e0.c;decomp:re/decomp/142c4cf40.c;xref:0x142c4656d,0x142c4cf61,0x142c460ac,0x1457d1178",
+   "notes": "gh:replay-load-l2-review AI review on the KB exe, own decompile and disassembly (the reviewer had seen the record's name and notes first, so not blind). Name and body hold. 7 args: rcx manager, rdx wide path, r8b keep_slot, r9b deserialise, header_out, info_out and progress at entry rsp+0x28/0x30/0x38; eax 0 only on the success path, else 1..5. Census: direct calls 0x142c4656d (1,1) and 0x142c4cf61 (0,0) only, no jumps or pointers to 0x142c4ade0; deserialise=1 comes from Game_Replay_LoadSavedReplayJob alone."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "replay-load-l2-review",
+   "date": "2026-12-22",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142c4ade0",
+    "target": "0x142c4ade0"
+   },
+   "sigcheck": "passed",
+   "digest": "09ab65c5ba235857827da9b72193a269048f4dd0457b8105bf7c0a916500b686"
+  }
+ ]
 }

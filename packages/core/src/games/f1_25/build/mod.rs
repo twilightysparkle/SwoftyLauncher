@@ -19,6 +19,7 @@ mod registry;
 mod run;
 mod saved;
 mod setup;
+pub mod sound_bundles;
 mod start;
 mod tracks;
 
@@ -35,6 +36,7 @@ use self::start::{AsBuilt, Start};
 use crate::addons::settings::{OnAddons, SessionSettings};
 use crate::asset::Op;
 use crate::content::runtime_assets::Runtime;
+use crate::games::TextureFault;
 use crate::install::{Game, Plan};
 use crate::planner::{Conflict, Planner};
 use crate::profile::conflicts::Report;
@@ -199,18 +201,31 @@ struct Pipeline<'a, 'p> {
     session: SessionSettings,
     /// The cache folders the build uses, which the cache prune keeps.
     caches: Vec<PathBuf>,
+    split_later: Vec<tracks::SplitLater>,
 }
 
 /// A `checking` build gives addon build hooks a host that lists addons but
 /// cannot install, remove, turn on or move them.
 pub(crate) fn build_as(store: &Store, profile: &str, game: &Game, checking: bool) -> Result<Built> {
-    build_inner(store, profile, game, checking, false).map(|result| result.expect("full build"))
+    let built = build_inner(store, profile, game, checking, false)?.expect("full build");
+    Ok(with_sound_bundles(store, game, built))
 }
 
 /// Check the normal build inputs and reuse a valid overlay, stopping before
 /// writing a new build if those inputs changed.
 pub fn build_cached(store: &Store, profile: &str, game: &Game) -> Result<Option<Built>> {
-    build_inner(store, profile, game, false, true)
+    let built = build_inner(store, profile, game, false, true)?;
+    Ok(built.map(|built| with_sound_bundles(store, game, built)))
+}
+
+fn with_sound_bundles(store: &Store, game: &Game, mut built: Built) -> Built {
+    let warning = sound_bundles::check(
+        &game.dir,
+        [&built.plan.data, &built.plan.added, &built.plan.loader],
+        built.order.iter().map(|id| store.addon_dir(id)),
+    );
+    built.warnings.extend(warning);
+    built
 }
 
 fn build_inner(
@@ -254,6 +269,19 @@ fn build_inner(
         Err(_) => Hooks::default(),
     };
     built.warnings.extend(start::career_warnings(run, &shipped));
+    for short in crate::content::texture_scan::known_short_textures(run.store, &built.order) {
+        let name = run.origin_name(&short.addon);
+        let place = short.place();
+        match short.fault {
+            TextureFault::Short => built.warnings.push(format!(
+                "incomplete texture: {name}: {place}: {} byte(s) where its header needs {}",
+                short.have, short.need
+            )),
+            TextureFault::StaleStream => built
+                .lines
+                .push(format!("texture: {name}: {place}: old stream descriptor")),
+        }
+    }
     drop(shipped);
     built.report = start::report(run);
     check_originals(&store.root, game)?;
@@ -298,6 +326,7 @@ fn build_inner(
     run.cancel()?;
     crate::now_doing("placing files");
     pipeline.place_files(&inputs, archives, &ers_maps)?;
+    pipeline.split_track_archives()?;
     pipeline.loader_files(&inputs, &edits, &std16)?;
     pipeline.finish(inputs, edits, &setup).map(Some)
 }

@@ -2,6 +2,8 @@
 //! account's name, the game's name, the wordmark and the tabs' labels, and last the tabs fold into one menu.
 //! Widths are in layout units.
 
+use crate::ui::scale::text_scale;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(super) enum Step {
     Full,
@@ -91,7 +93,7 @@ fn width(parts: &Parts, step: Step) -> f32 {
     } else {
         let label = |chars: usize| {
             if step.nav_labels() {
-                TAB_ICON + chars as f32 * TAB_CHAR
+                TAB_ICON + chars as f32 * TAB_CHAR * text_scale()
             } else {
                 20.
             }
@@ -112,19 +114,19 @@ fn width(parts: &Parts, step: Step) -> f32 {
             0.
         };
     let settings = if step.settings_label() {
-        SETTINGS_LABEL
+        SETTINGS_LABEL * text_scale()
     } else {
         ICON
     };
     let send_logs = if step.settings_label() {
-        SEND_LOGS_LABEL
+        SEND_LOGS_LABEL * text_scale()
     } else {
         ICON
     };
     let account = match parts.who {
         None => LOG_IN,
         Some((name, status)) if step.account_name() => {
-            FACE + (name.max(status) as f32 * NAME_CHAR).min(150.) + CHEVRON
+            FACE + (name.max(status) as f32 * NAME_CHAR * text_scale()).min(150.) + CHEVRON
         }
         Some(_) => FACE + CHEVRON - 10.,
     };

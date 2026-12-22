@@ -1,7 +1,7 @@
 //! The Documentation tab: every effect a config can use, from the core library and installed addons,
 //! with its options, ranges and defaults.
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
@@ -125,8 +125,8 @@ impl ShadersView {
                             .flex_1()
                             .min_w_0()
                             .gap(px(3.))
-                            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(tr("Effect library")))
-                            .child(div().text_size(px(13.)).text_color(p.text_muted).child(
+                            .child(div().text_size(font_px(15.)).font_weight(FontWeight::SEMIBOLD).child(tr("Effect library")))
+                            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(
                                 tr("Every effect a config can use, with its options. Copy puts the effect's table in your clipboard with every option at its default, ready to paste into a config."),
                             )),
                     )
@@ -172,14 +172,14 @@ impl ShadersView {
                             .child(
                                 div()
                                     .font_family(mono.clone())
-                                    .text_size(px(12.5))
+                                    .text_size(font_px(12.5))
                                     .text_color(p.accent)
                                     .child(format!("{} = {}", prm.id, value(&prm.default))),
                             )
                             .child(
                                 div()
                                     .font_family(mono.clone())
-                                    .text_size(px(11.5))
+                                    .text_size(font_px(11.5))
                                     .text_color(p.text_placeholder)
                                     .child(kind(prm)),
                             ),
@@ -191,13 +191,13 @@ impl ShadersView {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(prm.label.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_size(font_px(12.5))
                                     .text_color(p.text_muted)
                                     .child(prm.doc.clone()),
                             ),
@@ -217,14 +217,14 @@ impl ShadersView {
                     .items_center()
                     .child(
                         div()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(e.name.clone()),
                     )
                     .child(
                         div()
                             .font_family(mono.clone())
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(format!("[{}]", e.id)),
                     )
@@ -232,7 +232,7 @@ impl ShadersView {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(trf!(
                                 "{options} · {passes}",
@@ -256,7 +256,7 @@ impl ShadersView {
             .when(!e.description.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(e.description.clone()),
                 )

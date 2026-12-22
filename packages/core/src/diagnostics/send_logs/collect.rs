@@ -2,19 +2,21 @@
 //! kept sessions of F1 25, Overcooked 2 and F1 Manager 2024 and the crash reports, each read within the bundle's limits.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use super::crashes::{CrashFound, dumps_listing, is_crash_file};
 use super::f1_manager_24::F1Manager24;
-use super::files::{Cut, file_name, kept_head, read_cut, same_contents};
+use super::files::{Cut, SCAN, file_name, kept_head, read_cut_within, read_head, same_contents};
 use super::overcooked_2::Overcooked2;
 use super::redact::{redact_env, redact_json, redact_page_tokens};
 use super::summary::{loader_line, newest_perf};
 use super::system::os_description;
 use super::{
     Bundle, CAREER_EDITOR, CRASHES_SENT, DUMP_CAP, Entry, GAP_NOTE, LOADER_DIR, Limits, MIN_TAIL, NET_TRACE,
-    NET_TRACE_CAP, PRINTS_SENT, Report, SESSION_DEPTH, SESSIONS, file_safe, now_secs, size, utc_stamp,
+    NET_TRACE_CAP, PERF_READ, PRINTS_SENT, Report, SESSION_DEPTH, SESSIONS, file_safe, now_secs, size,
+    utc_stamp,
 };
 use crate::games::Found;
 use crate::session::{LOADER_FALLBACK, LOADER_LOG, PERF_FALLBACK, PERF_LOG};
@@ -116,11 +118,36 @@ pub(super) struct Collector {
     used: u64,
     entries: Vec<Entry>,
     pub(super) skipped: Vec<String>,
+    until: Instant,
+    late: Vec<String>,
 }
 
 impl Collector {
     pub(super) fn budget(&self) -> u64 {
         self.limits.total.saturating_sub(self.used)
+    }
+
+    /// Whether collecting has run out of time, which leaves `path` out.
+    fn out_of_time(&mut self, path: &str) -> bool {
+        let late = Instant::now() >= self.until;
+        if late {
+            self.late.push(path.to_owned());
+        }
+        late
+    }
+
+    fn note_late(&mut self) {
+        if self.late.is_empty() {
+            return;
+        }
+        let shown = self.late.len().min(LATE_SHOWN);
+        self.skipped.push(format!(
+            "collecting took longer than {} s: {} file(s) left out: {}{}",
+            self.limits.time.as_secs(),
+            self.late.len(),
+            self.late[..shown].join(", "),
+            if self.late.len() > shown { ", ..." } else { "" }
+        ));
     }
 
     pub(super) fn push(&mut self, path: String, data: Vec<u8>, note: Option<String>) {
@@ -153,8 +180,13 @@ impl Collector {
     /// the per-file cap.
     fn reserved_file(&mut self, path: String, from: &Path) {
         let used = std::mem::take(&mut self.used);
+        let until = std::mem::replace(
+            &mut self.until,
+            Instant::now() + self.limits.time.max(REPORT_TIME),
+        );
         self.file(path, from, None);
         self.used += used;
+        self.until = until;
     }
 
     fn ea_diagnostics(&mut self) {
@@ -208,6 +240,9 @@ impl Collector {
         file_cap: u64,
         head: Option<u64>,
     ) {
+        if self.out_of_time(&path) {
+            return;
+        }
         let cap = file_cap.min(self.budget());
         let len = match std::fs::metadata(from) {
             Ok(m) => m.len(),
@@ -225,8 +260,8 @@ impl Collector {
             Some(_) => 0,
             None => kept_head(from, cap),
         };
-        match read_cut(from, cap, head) {
-            Ok((data, cut)) => {
+        match read_cut_within(from, cap, head, SCAN) {
+            Ok((data, cut, missed)) => {
                 let redacted = redact
                     .map(|f| f(&String::from_utf8_lossy(&data)).into_bytes())
                     .filter(|r| r.as_slice() != data.as_slice());
@@ -261,6 +296,10 @@ impl Collector {
                     (None, true) => Some("secrets redacted".into()),
                     (None, false) => None,
                 };
+                let note = match (note, missed.note()) {
+                    (Some(note), Some(missed)) => Some(format!("{note}, {missed}")),
+                    (note, missed) => note.or(missed),
+                };
                 out.extend_from_slice(redacted.as_deref().unwrap_or(&data));
                 self.push(path, out, note);
             }
@@ -268,6 +307,10 @@ impl Collector {
         }
     }
 }
+
+const LATE_SHOWN: usize = 20;
+/// A crash report goes in however long the files before it took.
+const REPORT_TIME: Duration = Duration::from_secs(10);
 
 pub(super) const DATA_MOVE_DIR: &str = "data-move";
 const DATA_MOVE_CAP: u64 = 256 << 10;
@@ -375,6 +418,8 @@ impl Bundle {
             used: 0,
             entries: Vec::new(),
             skipped: Vec::new(),
+            until: Instant::now() + limits.time,
+            late: Vec::new(),
         };
         if let Some(account) = crate::online::server::sign_in::load(&store.root) {
             crate::online::multiplayer::client::know_secret(&account.token);
@@ -429,7 +474,9 @@ impl Bundle {
                     c.binary(format!("crash/{}", file_name(dump)), dump, DUMP_CAP);
                     why.extend(c.skipped[at..].iter().map(|s| format!("minidump left out: {s}")));
                 }
-                crash_report = std::fs::read_to_string(&c0.report).ok();
+                crash_report = read_head(&c0.report, PERF_READ)
+                    .ok()
+                    .map(|d| String::from_utf8_lossy(&d).into_owned());
             }
             left_out.push(why.join("; "));
         }
@@ -631,6 +678,7 @@ impl Bundle {
             ),
             (None, false) => CrashFound::None,
         };
+        c.note_late();
         let os = os_description();
         let mut bundle = Self {
             stem: format!("swofty-logs-{}-{stamp}", file_safe(&report.name)),

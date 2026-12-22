@@ -244,6 +244,9 @@ class Catalog:
         self.probe_new()
         self.attach_orphans(single)
         self.probe_new()
+        # The second probe finds rows below an object, and an object can hang on such a row.
+        while self.link_objects():
+            self.probe_new()
         self.claim_metadata()
 
     def probe_new(self):
@@ -351,6 +354,10 @@ class Catalog:
             for b, n in keep:
                 self.fill_rows(self.table_id(None, None, b), n)
         self.orphan_bases.clear()
+        self.link_objects()
+
+    def link_objects(self):
+        n = 0
         objects = [i for i, (k, v) in enumerate(self.node_info) if k == 'object' and v is None]
         if objects:
             arr = np.array([self.node_hash[i] for i in objects], dtype=np.uint64)
@@ -362,6 +369,8 @@ class Catalog:
                     o = objects[j]
                     if self.node_info[o][1] is None:
                         self.node_info[o] = ('object', (self.by_hash[int(up[j])], s[1:]))
+                        n += 1
+        return n
 
     def claim_metadata(self):
         for t in self.tables.values():

@@ -13,6 +13,7 @@ pub mod careers;
 pub mod container;
 pub mod core_dir;
 pub mod database;
+pub mod held;
 pub mod hook;
 pub mod mount;
 pub mod paks;
@@ -80,6 +81,10 @@ pub struct Built {
     /// [`records::COSMETIC`] registries were left out for a reason other than their addon being off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<Problem>,
+    /// For the player: the addons that are on whose database changes and career types the build leaves out, because
+    /// the game can't read one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
     /// The names past the game's stock track ids the build's tracks need, which `arm.json` carries for the
     /// `track.slots` capability ([`super::native::TrackSlot`]).
     #[serde(default)]
@@ -531,6 +536,7 @@ pub fn build(
         saved.reused = true;
         return Ok(saved);
     }
+    super::play::give_way()?;
     std::fs::create_dir_all(dir).map_err(io_err(dir))?;
     let mut built = Built {
         hash,
@@ -621,19 +627,39 @@ pub fn build(
     for applier in &std_lib.appliers {
         applier.apply(resolved.of(applier.registry()), &cx, &mut out);
     }
-    let unscoped: Vec<_> = resolved
-        .of("db")
-        .iter()
-        .filter(|r| r.careers().is_empty())
-        .cloned()
-        .collect();
-    let (db_changes, unread) = database::changes(&unscoped, &on);
+    clear(dir)?;
+    let mut held = held::Held::default();
+    let (merged, unread, made) = loop {
+        let records = held.records(&resolved);
+        let shared = held.changes(&out.db);
+        let unscoped: Vec<_> = records
+            .of("db")
+            .iter()
+            .filter(|r| r.careers().is_empty())
+            .cloned()
+            .collect();
+        let (db_changes, unread) = database::changes(&unscoped, &on);
+        let mut changes = shared.clone();
+        changes.extend(db_changes);
+        super::play::give_way()?;
+        crate::now_doing("editing the game database");
+        let merged = database::merge(stock, changes, &work);
+        super::play::give_way()?;
+        crate::now_doing("building the career databases");
+        let made = careers::build(dir, stock, &on, &records, &shared, versions.std.as_deref(), &work)?;
+        let unreadable = [merged.unreadable.as_slice(), made.unreadable.as_slice()].concat();
+        for f in &unreadable {
+            let text = format!("{}: the game can't read its database change: {}", f.id, f.error);
+            if !built.warnings.contains(&text) {
+                built.warnings.push(text);
+            }
+        }
+        if !held.add(&on, &resolved, &unreadable) {
+            break (merged, unread, made);
+        }
+    };
+    built.left_out = held.lines(&on);
     built.warnings.extend(unread.iter().map(|d| d.text.clone()));
-    let shared = std::mem::take(&mut out.db);
-    let mut changes = shared.clone();
-    changes.extend(db_changes);
-    crate::now_doing("editing the game database");
-    let merged = database::merge(stock, changes, &work);
     built.problems.extend(
         out.dropped
             .iter()
@@ -705,7 +731,7 @@ pub fn build(
     let registry = registry::Registry {
         bridge: bridge.map(registry::Bridge::at),
         home: home.map(|h| h.json(|p| format!("{}/{}", super::home::DIR, p.name))),
-        careers: careers::list(&on, &resolved, &mut tree, &mut built.warnings),
+        careers: careers::list(&on, &resolved, &held, &mut tree, &mut built.warnings),
         look: built.look.clone(),
         look_sets: on
             .iter()
@@ -754,23 +780,13 @@ pub fn build(
     for (rel, bytes) in out.files.drain(..) {
         writer.add(rel, bytes);
     }
-    clear(dir)?;
-    crate::now_doing("building the career databases");
-    let made = careers::build(
-        dir,
-        stock,
-        &on,
-        &resolved,
-        &shared,
-        versions.std.as_deref(),
-        &work,
-    )?;
     built.lines.extend(made.lines);
     built.warnings.extend(made.warnings);
     built
         .problems
         .extend(made.dropped.iter().map(|d| Problem::of(&on, d, true)));
     built.careers = made.dbs;
+    super::play::give_way()?;
     crate::now_doing("writing the pak sets");
     let mut written = Vec::new();
     if !packages.is_empty() {
@@ -803,6 +819,7 @@ pub fn build(
         written.push(pak);
     }
     for set in &sets {
+        super::play::give_way()?;
         match container::write_named(dir, &set.name, &set.packages, &set.files, &PakWriter::new(MOUNT)) {
             Ok(files) => written.extend(files),
             Err(e) if out_of_space(&e) => return Err(e),

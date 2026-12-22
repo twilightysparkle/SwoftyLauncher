@@ -233,14 +233,20 @@ impl<'a> Installer<'a> {
             return Err(Error::Leftovers(conflicts));
         }
         let (mut j, registry) = self.open_journal(plan, &baseline, &objects, &mut placed, &after)?;
+        if self.session {
+            crate::game_folder::recovery::claim_owner(self.data, &self.game.dir);
+        }
         let sources = sources(plan);
         crate::now_doing("copying the mods into the game folder");
         let copied = self.copy_entries(&mut j, &sources, stash, hashes, registry.as_ref())?;
         (self.out)(&copy_report(&copied, self.copy_only));
         self.put_back_storage(plan, &sources)?;
         if !plan.loader.is_empty() {
-            for line in crate::stdlib::state::migrate(self.data, &self.game.dir)? {
-                (self.out)(&line);
+            let unrecorded = crate::addons::storage::unrecorded_dir(self.data);
+            for from in [&self.game.dir, &unrecorded] {
+                for line in crate::stdlib::state::migrate(self.data, from)? {
+                    (self.out)(&line);
+                }
             }
             for line in crate::platform::run_as_admin::open_core_caches(&self.game.dir) {
                 (self.out)(&line);

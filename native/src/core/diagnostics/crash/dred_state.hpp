@@ -25,8 +25,8 @@ inline bool readable(const void *p, size_t n)
     return a && runtime::pages::readable_now(a, n);
 }
 
-// Whether a removal marker or the newest crash report says the last session lost its device; how names which.
-bool prior_session_removed(const char **how);
+// Whether a removal marker or the newest crash report says the last session lost its device.
+Prior prior_session_removed();
 // Leaves dred.flag for the next session.
 void write_flag();
 // The DRED breadcrumbs, contexts and page fault allocations of a removed device; the builds its unfinished command lists

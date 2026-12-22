@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Co-op screens preview</title>
+<!--
+Shows one module of ui/.../mp with one made-up room of test/rooms, over a picture of the game, in the real game UI's
+fonts, colours and Preact. Everything of the game stays outside this repo and comes in by address:
+  lane=<name>          the module mp/<name>.js to mount; none shows only the picture
+  room=<name>          a file of test/rooms, without .json
+  rooms=<url>          another folder of rooms, ending in /
+  game=<url>           the folder of the game's unpacked UI (js/, css/, fonts/), ending in /
+  picture=<url>        a picture of the game behind it
+  mods=<name>=<url>,.. modules that live in another folder: the address of the .js, its .css next to it
+Serve it all from one local address. The game writes its own paths in any case, so its folder must be served without
+looking at case.
+-->
+<style>
+/* Gameface counts padding and borders into every size. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background-color: #15151e; }
+/* The game sets 18 px at 1080 lines on both, scaled with the screen. */
+html, body { font-size: 1.66667vh; }
+body { background-size: cover; background-position: center; }
+/* Only a mark: the texts are in the console, which uishot.sh writes next to the picture. */
+#preview-problems { position: absolute; left: 0; bottom: 0; z-index: 99999; margin: 0; width: 1.4vh; height: 1.4vh; overflow: hidden; font-size: 0; background-color: #ff0000; }
+</style>
+</head>
+<body>
+<script>
+(function () {
+    "use strict";
+    var q = new URLSearchParams(location.search);
+    var here = location.href.replace(/[^/]*(\?.*)?$/, "");
+    var addon = new URL("../../ui/swofty/addons/swofty.f1m-multiplayer/", here).href;
+    var core = new URL("../../../../core/", here).href;
+    var game = q.get("game") && new URL(q.get("game"), here).href;
+    var lane = q.get("lane") || "none";
+    var mods = {};
+    (q.get("mods") || "").split(",").filter(Boolean).forEach(function (m) {
+        var i = m.indexOf("=");
+        mods[m.slice(0, i)] = new URL(m.slice(i + 1), here).href;
+    });
+
+    function problem(what, e) {
+        var text = what + ": " + ((e && (e.stack || e.message)) || e);
+        console.error("PREVIEW " + text);
+        var box = document.getElementById("preview-problems");
+        if (!box) {
+            box = document.createElement("pre");
+            box.id = "preview-problems";
+            document.body.appendChild(box);
+        }
+        box.textContent += text.split("\n")[0] + "\n";
+    }
+    window.addEventListener("error", function (e) { problem("page", e.error || e.message); });
+    window.addEventListener("unhandledrejection", function (e) { console.warn("PREVIEW not caught: " + ((e.reason && e.reason.message) || e.reason)); });
+
+    function text(url) {
+        var x = new XMLHttpRequest();
+        x.open("GET", url, false);
+        x.send();
+        if (!x.responseText)
+            throw new Error("nothing at " + url);
+        return x.responseText;
+    }
+
+    function script(url) {
+        return new Promise(function (ok, no) {
+            var s = document.createElement("script");
+            s.src = url;
+            s.onload = ok;
+            s.onerror = function () { no(new Error("no script at " + url)); };
+            document.head.appendChild(s);
+        });
+    }
+
+    var sheets = [];
+    function style(url) {
+        var l = document.createElement("link");
+        l.rel = "stylesheet";
+        l.href = url;
+        // A file that isn't there holds nothing up.
+        sheets.push(new Promise(function (ok) { l.onload = l.onerror = ok; }));
+        document.head.appendChild(l);
+        return { remove: function () { l.remove(); } };
+    }
+
+    function at(path) {
+        var m = /^mp\/([a-z-]+)\.(js|css)$/.exec(path);
+        return m && mods[m[1]] ? mods[m[1]].replace(/\.js$/, "." + m[2]) : addon + path;
+    }
+
+    function faces() {
+        var f = document.createElement("style");
+        f.textContent = [["F1Font", "Formula1-TV-600Reg.otf"], ["DisplayFont", "Formula1-TV-600Bold.ttf"], ["ParagraphFont", "TitilliumWeb-Regular.ttf"]].map(function (x) {
+            return "@font-face { font-family: " + x[0] + "; src: url(" + game + "fonts/Latin/" + x[1] + "); }";
+        }).join("\n");
+        document.head.appendChild(f);
+        return Promise.all(["F1Font", "DisplayFont", "ParagraphFont"].map(function (n) { return document.fonts.load("20px " + n); }));
+    }
+
+    function need(names) {
+        return new Promise(function (ok, no) {
+            window.requirejs(names, function () { ok(Array.prototype.slice.call(arguments)); }, no);
+        });
+    }
+
+    // The game passes empty class names, which Gameface takes and a browser refuses.
+    ["add", "remove"].forEach(function (name) {
+        var stock = DOMTokenList.prototype[name];
+        DOMTokenList.prototype[name] = function () {
+            var names = Array.prototype.join.call(arguments, " ").split(/\s+/).filter(Boolean);
+            return names.length ? stock.apply(this, names) : undefined;
+        };
+    });
+
+    // The game's own scripts as they run outside the game: no engine behind them. Texts stay as their keys unless
+    // the server has the game's.
+    async function wake() {
+        var engine = window.engine;
+        engine.SendMessage = function (name, id) {
+            var asked = engine._ActiveRequests[id];
+            delete engine._ActiveRequests[id];
+            if (asked)
+                setTimeout(function () { asked.reject("no game"); }, 16);
+        };
+        var parts = ["System", "DataStore", "Input", "Localisation", "Player"];
+        var got = await need(["common/core/Engine"].concat(parts.map(function (n) { return "common/core/" + n; })));
+        var Engine = got.shift();
+        Engine.initialiseSystems(parts.map(function (n, i) { return { system: Engine.Systems[n], initialiser: got[i].attachToEngineReadyForSystem }; }));
+        engine.trigger("Ready");
+        await Promise.race([Engine.whenReady, new Promise(function (_, no) { setTimeout(function () { no(new Error("the game's scripts did not start")); }, 1500); })]);
+        got[3].setMarkUnresolvedSymbols(false);
+    }
+
+    // Time starts at the room's own moment, so ages and countdowns look the same in every picture.
+    function clock(startS) {
+        var real = Date.now;
+        var from = real();
+        Date.now = function () { return startS * 1000 + real() - from; };
+    }
+
+    function makeStd(room, preact, slots, guard) {
+        var hears = {};
+        var guarded = guard.guardedPreact(preact, "preview");
+        var log = {};
+        ["info", "warn", "error", "debug"].forEach(function (k) {
+            log[k] = function () {
+                var line = Array.prototype.map.call(arguments, function (a) { return (a && a.stack) || String(a); }).join(" ");
+                if (k === "error") problem("log", line); else console.log("PREVIEW " + k + " " + line);
+            };
+        });
+        function live(type, every) {
+            return class extends preact.Component {
+                componentDidMount() { this.timer = setInterval(() => { this.n = (this.n || 0) + 1; this.setState({ n: this.n }); }, every || 250); }
+                componentWillUnmount() { clearInterval(this.timer); }
+                render(props, state) { return guarded.h(type, Object.assign({}, props, { tick: (state && state.n) || 0 })); }
+            };
+        }
+        var race = room.race || { session: {}, cars: [] };
+        var byTeam = {};
+        race.cars.forEach(function (c) { byTeam[c.teamId] = c.team; });
+        var std = {
+            version: "preview", addon: { id: "swofty.f1m-multiplayer", base: addon }, log: log, preact: guarded, h: guarded.h,
+            url: function (p) { return at(p); },
+            css: function (p) { return style(at(p)); },
+            option: function (k, or) { return std.options && k in std.options ? std.options[k] : or; },
+            every: function (ms, fn) { var t = setInterval(fn, ms); return { remove: function () { clearInterval(t); } }; },
+            after: function (ms, fn) { var t = setTimeout(fn, ms); return { remove: function () { clearTimeout(t); } }; },
+            events: {
+                on: function (name, fn) {
+                    (hears[name] = hears[name] || []).push(fn);
+                    return { remove: function () { hears[name] = hears[name].filter(function (f) { return f !== fn; }); } };
+                }
+            },
+            screen: { current: room.screen, view: room.view, covered: false, is: function (id) { return id === room.screen; } },
+            menu: { open: function () { }, close: function () { }, isOpen: false },
+            ui: {
+                mount: function (area, type, props, o) {
+                    o = o || {};
+                    return slots.mount(area, o.live === false ? type : live(type, o.every), Object.assign({ std: std }, props || {}), { keep: !!o.keep }, "preview");
+                },
+                areas: slots.names()
+            },
+            race: {
+                session: race.session, cars: race.cars, player: [], carsFrom: null, teams: Object.keys(byTeam).map(function (k) { return byTeam[k]; }),
+                drivers: race.cars.map(function (c) { return c.driver; }),
+                car: function (id) { return race.cars.filter(function (c) { return c.carId === id; })[0] || null; },
+                carOfDriver: function (id) { return race.cars.filter(function (c) { return c.driverId === id; })[0] || null; },
+                driver: function (id) { var c = this.carOfDriver(id); return c ? c.driver : null; },
+                team: function (id) { return byTeam[id] || null; },
+                leader: function () { return race.cars[0] || null; },
+                follow: function () { return false; }
+            },
+            game: {
+                require: function (id) { return need([id]).then(function (m) { return m[0]; }); },
+                peek: function (id) { return window.requirejs.defined(id) ? window.requirejs(id) : null; },
+                hide: function () { return { remove: function () { } }; },
+                cssText: function (t) { var s = document.createElement("style"); s.textContent = t; document.head.appendChild(s); return { remove: function () { s.remove(); } }; },
+                data: { get: function () { return Promise.resolve(null); }, getMany: function () { return Promise.resolve([]); }, children: function () { return Promise.resolve([]); },
+                    watch: function () { return { remove: function () { } }; }, watchChildren: function () { return { remove: function () { } }; } }
+            },
+            say: function (name, data) { (hears[name] || []).slice().forEach(function (fn) { fn(data); }); }
+        };
+        return std;
+    }
+
+    // Mounts the module the way the product does it, with mp/index.js: its stylesheet, kit and motion first, then the module
+    // inside its own scope. A tree without that file yet gets the same steps from here.
+    async function bring(std, store, module) {
+        var Index = await need(["mp/index"]).then(function (m) { return m[0]; }, function () { window.requirejs.undef("mp/index"); return null; });
+        if (!Index) {
+            std.css("mp/motion.css");
+            std.css("mp/" + lane + ".css");
+            return module.mount(std, store, store.act);
+        }
+        var known = Index.MODULES.filter(function (m) { return m.id === lane; })[0];
+        var product = Index.create({
+            std: std, store: store, act: store.act, log: function (line) { problem("module", line); },
+            modules: [Object.assign({ id: lane }, known, { on: true, when: "always" })],
+            load: function (path, done, failed) { need([path.replace(/^\.\//, "")]).then(function (m) { done(m[0]); }, failed); }
+        });
+        product.sync(true);
+        for (var i = 0; i < 100 && ["out", "loading"].indexOf(product.states()[lane]) >= 0; i++)
+            await new Promise(function (r) { setTimeout(r, 20); });
+        if (product.states()[lane] !== "in")
+            throw new Error("the product's own loader left mp/" + lane + " " + product.states()[lane]);
+        return function () { product.stop(); };
+    }
+
+    async function run() {
+        if (q.get("picture"))
+            document.body.style.backgroundImage = "url(\"" + q.get("picture") + "\")";
+        if (lane === "none")
+            return;
+        if (!game)
+            throw new Error("give the folder of the game's UI with game=");
+        var room = JSON.parse(text(new URL((q.get("room") || "alone") + ".json", new URL(q.get("rooms") || "../rooms/", here)).href));
+        clock(room.now);
+        await script(here + "client.js");
+        var base = document.createElement("base");
+        base.href = game;
+        document.head.appendChild(base);
+        style(game + "css/project/Shared.css");
+        style(core + "css/core.css");
+        await faces();
+        await script(game + "js/common/lib/cohtml.js").catch(function (e) { problem("the game's engine script", e); });
+        await script(game + "js/common/lib/require.js");
+        var paths = { "swofty-core": core.replace(/\/$/, ""), mp: addon + "mp", "mp-root": addon.replace(/\/$/, "") };
+        Object.keys(mods).forEach(function (n) { paths["mp/" + n] = mods[n].replace(/\.js$/, ""); });
+        window.requirejs.config({ baseUrl: game + "js", paths: paths, waitSeconds: 0 });
+        window.requirejs.onError = function (e) { console.warn("PREVIEW script: " + e.message.split("\n")[0]); };
+        await wake().catch(function (e) { problem("the game's scripts", e); });
+        var got = await need(["common/lib/preact", "swofty-core/lib/slots", "swofty-core/lib/guard", "mp/store", "mp-root/racecontrol", "mp/" + lane, "swofty-core/lib/log"]);
+        got[6].onLine(function (line) { if (line.level === "error") problem(line.tag, line.message); });
+        var preact = got[0], slots = got[1], Store = got[3], RC = got[4], module = got[5];
+        slots.attach(preact);
+        slots.setView(room.view);
+        slots.setScreen(room.screen);
+        slots.setReady();
+        var std = makeStd(room, preact, slots, got[2]);
+        var opened = RoomPreview.open(text(addon + "main.js"), room, std);
+        var client = opened.client;
+        client.rc = RC.mount(std, { host: false,
+            send: function (t, b) { return opened.socket.call("topic", { topic: t, body: b }).then(function (r) { return r.status === "ok" ? {} : { error: r.reason }; }); },
+            read: function (n, b) { return opened.socket.call(n, b); } });
+        var keep = Object.assign({}, room.client || {});
+        var tick = client.tick;
+        client.tick = function () { tick.call(client); Object.assign(client, keep); };
+        var store = Store.create(client, { log: function (line) { problem("store", line); } });
+        std.every(500, function () { client.tick(); });
+        if (room.entrants)
+            await store.act.entrants();
+        if (typeof module.mount !== "function")
+            throw new Error("mp/" + lane + ".js has no mount to show");
+        var unmount = await bring(std, store, module);
+        await Promise.all(sheets);
+        window.preview = { std: std, store: store, client: client, sent: opened.sent, module: module, unmount: unmount };
+        std.say("screen", { id: room.screen, view: room.view });
+        console.log("PREVIEW mounted " + lane + " with " + (q.get("room") || "alone"));
+    }
+
+    run().catch(function (e) { problem("could not show " + lane, e); });
+})();
+</script>
+</body>
+</html>

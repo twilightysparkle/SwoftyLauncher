@@ -21,6 +21,7 @@ pub(super) enum Progress {
     Downloading { done: u64, size: u64, rate: f64 },
     Verifying,
     Installing,
+    Waiting,
 }
 
 impl Progress {
@@ -29,7 +30,7 @@ impl Progress {
             Self::Checking => 0.,
             Self::Downloading { done, size, .. } if size > 0 => (done as f32 / size as f32).min(1.),
             Self::Downloading { .. } => 0.,
-            Self::Verifying | Self::Installing => 1.,
+            Self::Verifying | Self::Installing | Self::Waiting => 1.,
         }
     }
 
@@ -43,6 +44,7 @@ impl Progress {
             ),
             Self::Verifying => tr("Verifying…").to_owned(),
             Self::Installing => tr("Installing…").to_owned(),
+            Self::Waiting => tr("Waiting…").to_owned(),
         }
     }
 
@@ -82,6 +84,7 @@ impl Progress {
                 Some(item) => trf!("Installing {item}…", item = item),
                 None => tr("Installing…").to_owned(),
             },
+            Self::Waiting => tr("Waiting for F1 Manager's files to finish…").to_owned(),
         }
     }
 }
@@ -125,6 +128,7 @@ impl Job {
             CHECKING => Progress::Checking,
             VERIFYING => Progress::Verifying,
             INSTALLING => Progress::Installing,
+            WAITING => Progress::Waiting,
             _ => {
                 let done = t.finished + t.current;
                 let secs = self.started.elapsed().as_secs_f64();
@@ -184,6 +188,7 @@ impl Job {
             }
             Event::Stage(Stage::Verifying) => t.stage = VERIFYING,
             Event::Stage(Stage::Installing) => t.stage = INSTALLING,
+            Event::Stage(Stage::Waiting) => t.stage = WAITING,
             Event::Installed(m) if m.id != root => t.installed.push(format!("{} {}", m.name, m.version)),
             Event::Installed(_) => {}
         }

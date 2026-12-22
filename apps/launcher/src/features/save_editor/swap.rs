@@ -20,7 +20,7 @@ use super::EditAt;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
 use crate::ui::Callout;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{
     Chip, EmptyPanel, RoundSpec, Segmented, TrackSpec, flag_box, photo_box, round_card, track_card,
@@ -491,7 +491,7 @@ impl Shell {
             .filter_map(|pr| open.swap.customs.get(pr.custom).map(|c| c.track.name.clone()))
             .collect();
         let hint = (!ready.is_empty() && picked.is_none() && !adding).then(|| {
-            div().flex_1().text_size(px(12.)).text_color(p.accent).child(trf!(
+            div().flex_1().text_size(font_px(12.)).text_color(p.accent).child(trf!(
                 "Custom tracks ready: {tracks}. Pick a round to put one in its place, or choose Add a round.",
                 tracks = ready.join(", ")
             ))
@@ -610,7 +610,7 @@ impl Shell {
     fn career_panel_heading(&self, text: String, p: Palette) -> Div {
         div()
             .pt(px(4.))
-            .text_size(px(11.))
+            .text_size(font_px(11.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.text_placeholder)
             .child(text.to_uppercase())
@@ -646,7 +646,7 @@ impl Shell {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(18.))
+                                .text_size(font_px(18.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(tr("Add a round")),
                         )
@@ -686,7 +686,7 @@ impl Shell {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(trf!(
                                 "Round {round} · {date}",
@@ -696,7 +696,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(18.))
+                            .text_size(font_px(18.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .when(look.custom, |d| d.text_color(p.accent))
@@ -797,11 +797,16 @@ impl Shell {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_muted)
                                 .child(label),
                         )
-                        .child(div().text_size(px(12.)).text_color(p.text_muted).child(degrees)),
+                        .child(
+                            div()
+                                .text_size(font_px(12.))
+                                .text_color(p.text_muted)
+                                .child(degrees),
+                        ),
                 )
                 .child(h_flex().flex_wrap().gap(px(5.)).children(chips))
                 .when(!open_cell, |d| d.opacity(0.5))
@@ -843,7 +848,7 @@ impl Shell {
                             .child(format)
                             .children(
                                 format_note
-                                    .map(|n| div().text_size(px(12.)).text_color(p.text_muted).child(n)),
+                                    .map(|n| div().text_size(font_px(12.)).text_color(p.text_muted).child(n)),
                             )
                             .child(self.career_panel_heading(tr("Weather").to_owned(), p))
                             .child(v_flex().gap(px(10.)).children(weather_rows)),
@@ -901,7 +906,7 @@ impl Shell {
                 .gap(px(8.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title),
                 )
@@ -955,7 +960,7 @@ impl Shell {
             .when(nothing, |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .child(tr("No track matches the search.")),
                 )
@@ -1105,7 +1110,7 @@ impl Shell {
                                     .child(flag_box(look.flag, 21., p))
                                     .child(
                                         div()
-                                            .text_size(px(15.))
+                                            .text_size(font_px(15.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .when(look.custom, |d| d.text_color(p.accent))
                                             .child(look.name),
@@ -1134,7 +1139,7 @@ impl Shell {
                             })
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_muted)
                                     .child(tr("Pick the day")),
                             )
@@ -1168,7 +1173,7 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(line),
                     ),
@@ -1213,7 +1218,7 @@ impl Shell {
                         .gap(px(2.))
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(font_px(11.))
                                 .text_color(p.text_placeholder)
                                 .child(label),
                         )
@@ -1225,7 +1230,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .min_w_0()
-                                        .text_size(px(14.))
+                                        .text_size(font_px(14.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .truncate()
                                         .when(look.custom, |d| d.text_color(p.accent))
@@ -1317,7 +1322,7 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(what),
                     ),

@@ -135,14 +135,23 @@ pub(super) fn server_plugins(store: &Store, out: &dyn Fn(&str)) -> Vec<(Plugin, 
         .into_iter()
         .chain(SESSION_ENV.load(Ordering::Relaxed).then_some(modules::MP_GAME));
     for plugin in wanted {
-        match modules::ensure(
+        let got = modules::ensure(
             &store.root,
             &api,
             plugin.name,
             modules::GAME_PLATFORM,
             plugin.abi,
             out,
-        ) {
+        );
+        if plugin == modules::MP_GAME
+            && let Err(e) = modules::RoomPlugin::of(&got).write(&store.root)
+        {
+            out(&format!(
+                "module {}: could not keep the note for the launcher: {e}",
+                plugin.name
+            ));
+        }
+        match got {
             Ok(m) => {
                 if m.is_local() {
                     out(&format!(

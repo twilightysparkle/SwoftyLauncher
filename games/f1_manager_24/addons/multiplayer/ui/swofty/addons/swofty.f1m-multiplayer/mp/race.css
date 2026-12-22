@@ -1,0 +1,19 @@
+/* The banner is the game's own RaceControlNotification; only its place is ours: the same as .NotificationsContainer_root. */
+.mp-rc-place { position: absolute; left: 0; top: 0; width: 100%; display: flex; flex-direction: row; justify-content: center; padding-top: 2.2222222222rem; pointer-events: none; }
+.mp-rc-place .mp-mark { margin-top: 0.3333333333rem; }
+
+/* Under the chat's button (right 22rem, top 2.3333rem, 2.7778rem square), clear of the widest banner. */
+.mp-rc-entry { position: absolute; right: 22rem; top: 5.5556rem; display: flex; pointer-events: auto; }
+
+/* Between the timing tower and the track map, under the banner and the connection line, above both driver panels. */
+.mp-rc-panel { position: absolute; left: 20rem; top: 9.6rem; display: flex; flex-direction: column; pointer-events: auto; }
+.mp-rc-step { display: flex; flex-direction: column; }
+.mp-rc-list { display: flex; flex-direction: column; max-height: 20rem; overflow-y: auto; }
+.mp-rc-list .mp-row { flex-shrink: 0; }
+.mp-rc-tiles { display: flex; flex-direction: row; flex-wrap: wrap; }
+.mp-rc-tile-car { width: 20%; display: flex; padding: 0.2rem; }
+.mp-rc-tile-ruling { width: 50%; display: flex; padding: 0.2rem; }
+.mp-rc-tiles .mp-tile { flex: 1 1 0; }
+.mp-rc-foot { display: flex; flex-direction: row; justify-content: flex-end; margin-top: 1rem; }
+.mp-rc-foot .mp-button-wrap { margin-left: 0.6rem; }
+.mp-rc-said { margin-top: 1rem; }

@@ -1,7 +1,8 @@
 //! The launcher's own log, `state/launcher-app.log` in the data folder: a
 //! line when it starts, what Restart as administrator did, every action in
-//! the window that failed, and a panic that closed it. Send Logs collects it
-//! with the other state logs.
+//! the window that failed, a panic that closed it, and what the UI thread was
+//! doing when it was slow or stopped answering. Send Logs collects it with the
+//! other state logs.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 use swofty_core::diagnostics::live_memory;
 
 pub(crate) const FILE: &str = "state/launcher-app.log";
-/// A log past this size starts over.
+/// A log past this size loses its older half.
 const CAP: u64 = 256 << 10;
 
 fn path() -> PathBuf {
@@ -31,15 +32,27 @@ fn append(path: &Path, text: &str) {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).ok();
     }
-    let full = std::fs::metadata(path).is_ok_and(|m| m.len() > CAP);
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > CAP) {
+        halve(path);
+    }
     std::fs::OpenOptions::new()
         .create(true)
-        .append(!full)
-        .write(true)
-        .truncate(full)
+        .append(true)
         .open(path)
         .and_then(|mut f| f.write_all(line(text).as_bytes()))
         .ok();
+}
+
+fn halve(path: &Path) {
+    let Ok(bytes) = std::fs::read(path) else {
+        return;
+    };
+    let half = bytes.len() / 2;
+    let cut = bytes[half..]
+        .iter()
+        .position(|&b| b == b'\n')
+        .map_or(bytes.len(), |i| half + i + 1);
+    std::fs::write(path, &bytes[cut..]).ok();
 }
 
 pub(crate) fn note(text: &str) {
@@ -189,8 +202,55 @@ pub(crate) fn window_shown() {
 
 static BEAT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
+static UI_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
+static UI_STEPS: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+/// A step of the UI thread this long gets its own line.
+const SLOW_STEP: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Held while the UI thread does `name`, so the lines about a window that stops answering say where it is.
+/// Does nothing on other threads.
+#[must_use]
+pub(crate) struct UiStep(Option<(&'static str, std::time::Instant)>);
+
+pub(crate) fn ui_step(name: &'static str) -> UiStep {
+    if UI_THREAD.get() != Some(&std::thread::current().id()) {
+        return UiStep(None);
+    }
+    ui_steps().push(name);
+    UiStep(Some((name, std::time::Instant::now())))
+}
+
+fn ui_steps() -> std::sync::MutexGuard<'static, Vec<&'static str>> {
+    UI_STEPS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Drop for UiStep {
+    fn drop(&mut self) {
+        let Some((name, began)) = self.0.take() else {
+            return;
+        };
+        ui_steps().pop();
+        let took = began.elapsed();
+        if took >= SLOW_STEP {
+            note(&format!(
+                "ui: {name} took {} ms on the UI thread",
+                took.as_millis()
+            ));
+        }
+    }
+}
+
+fn in_steps(mut line: String, steps: &[&str]) -> String {
+    if !steps.is_empty() {
+        line.push_str("; the UI thread is in: ");
+        line.push_str(&steps.join(" > "));
+    }
+    line
+}
+
 /// Called every second from the UI thread. The first call starts the thread that logs when they stop.
 pub(crate) fn beat() {
+    UI_THREAD.get_or_init(|| std::thread::current().id());
     let first = BEAT
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -219,7 +279,8 @@ fn watch_ui() {
                     .unwrap_or_else(|e| e.into_inner())
                     .map_or(0, |at| at.elapsed().as_secs());
                 if let Some(line) = live_memory::stall_line(age, &mut reported) {
-                    note(&line);
+                    let steps = ui_steps().clone();
+                    note(&in_steps(line, &steps));
                 }
             }
         })
@@ -298,7 +359,23 @@ mod tests {
     }
 
     #[test]
-    fn appends_lines_and_starts_over_when_full() {
+    fn a_stall_names_the_steps_the_ui_thread_is_in() {
+        UI_THREAD.get_or_init(|| std::thread::current().id());
+        let outer = ui_step("finishing an install");
+        let inner = ui_step("reading the career saves");
+        assert_eq!(
+            in_steps("stalled".into(), &ui_steps()),
+            "stalled; the UI thread is in: finishing an install > reading the career saves"
+        );
+        std::thread::spawn(|| drop(ui_step("elsewhere"))).join().unwrap();
+        assert_eq!(ui_steps().len(), 2);
+        drop(inner);
+        drop(outer);
+        assert_eq!(in_steps("stalled".into(), &ui_steps()), "stalled");
+    }
+
+    #[test]
+    fn appends_lines_and_keeps_the_newer_half_when_full() {
         let dir = std::env::temp_dir().join(format!("swofty-app-log-{}", std::process::id()));
         let log = dir.join(FILE);
         append(&log, "started 1.0.0");
@@ -308,10 +385,12 @@ mod tests {
         assert_eq!(lines.len(), 2, "{text}");
         assert!(lines[0].ends_with(&format!("[{}] started 1.0.0", std::process::id())));
         assert!(lines[1].ends_with("administrator: no"));
-        std::fs::write(&log, vec![b'x'; CAP as usize + 1]).unwrap();
+        let old = format!("{}\n", "x".repeat(CAP as usize));
+        std::fs::write(&log, format!("{old}the window has not answered\n")).unwrap();
         append(&log, "started 1.0.1");
         let text = std::fs::read_to_string(&log).unwrap();
-        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(text.starts_with("the window has not answered\n"), "{text}");
+        assert_eq!(text.lines().count(), 2, "{text}");
         assert!(text.ends_with("started 1.0.1\n"));
         std::fs::remove_dir_all(&dir).ok();
     }

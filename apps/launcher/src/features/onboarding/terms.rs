@@ -10,7 +10,7 @@ use swofty_i18n::tr;
 use super::steps::{COPY_WIDTH, copy, heading};
 use crate::features::ads::{Ads, Unit};
 use crate::shell::{Shell, f1_25_terms, usage_note};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 
 const TERMS_URL: &str = "https://ads.swofty.net/terms";
@@ -52,7 +52,7 @@ pub(super) fn eula(p: Palette) -> Div {
 }
 
 fn paragraph(text: &'static str, p: Palette) -> Div {
-    div().text_size(px(13.)).text_color(p.text).child(text)
+    div().text_size(font_px(13.)).text_color(p.text).child(text)
 }
 
 /// What the launcher is and what it needs, for every game it supports.
@@ -103,7 +103,7 @@ fn game_terms(game: GameId, terms: Div, p: Palette) -> Div {
         .border_color(p.border_variant)
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.text)
                 .child(game.info().name),
@@ -144,7 +144,7 @@ fn point(text: &'static str, p: Palette) -> impl IntoElement {
             div()
                 .flex_1()
                 .min_w_0()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .text_color(p.text)
                 .child(text),
         )
@@ -161,7 +161,7 @@ fn note(icon: IconName, colour: Hsla, text: &'static str, p: Palette) -> impl In
             div()
                 .flex_1()
                 .min_w_0()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(text),
         )

@@ -60,6 +60,29 @@ bool servable(std::string_view name)
     return true;
 }
 
+// The `career` and `own` of an import.
+Status import_as(const swofty::json::Value &args, ImportAs *as)
+{
+    const auto &career = args["career"], &own = args["own"];
+    if (!career.is_null() && (!career.is_string() || !valid_career_id(career.as_string())))
+        return Status::refused("an import's career is a CareerID, 32 hex digits");
+    if (!own.is_null() && !own.is_bool())
+        return Status::refused("an import's own is true or false");
+    as->career = std::string(career.as_string());
+    as->own = own.as_bool();
+    return Status::good();
+}
+
+// The orders of a car's set-up screen, which go to another player's game as one car_setup.
+bool changes_setup(std::string_view command)
+{
+    for (std::string_view c :
+         {"tyre_select", "fuel_load", "run_plan", "setup_update", "setup_preview", "setup_best", "setup_cancel", "setup_submit"})
+        if (command == c)
+            return true;
+    return false;
+}
+
 } // namespace
 
 // On an exe that is not a known file a row also needs this many bytes after its site inside the section.
@@ -99,6 +122,10 @@ int Core::start(const Env &env)
     }
     log().line("swofty std native %s (std %s, plugin api %d) started", NATIVE_VERSION, STD_VERSION, SWOFTY_F1M_API_VERSION);
     log().line("exe %s, sha256 %s (hashed in %.2f s)", utf8(env.exe).c_str(), sha_.c_str(), env.hash_seconds);
+
+    // First of all: the menu's Continue opens the autosave.
+    if (std::string line = live().set_saved_dir(env.saved_dir); !line.empty())
+        log().line("%s", line.c_str());
 
     const auto *known = known_build(sha_);
     const auto *twin = known || !env.image_size ? nullptr : twin_build(env.image_size, env.pe_timestamp);
@@ -229,6 +256,8 @@ int Core::start(const Env &env)
     if (arm_.armed("track.ai_base") && arm_.track_bases.empty())
         table_.set_unavailable("track.ai_base", "no track_slots entry names a base track");
     live().set_track_bases(arm_.track_bases);
+    if (table_.status(SWOFTY_F1M_CAP_CAREER_IMPORT_FILE).ok() && env.saved_dir.empty())
+        table_.set_unavailable(SWOFTY_F1M_CAP_CAREER_IMPORT_FILE, "the game's save folder is not known");
     if (arm_.armed("career.looks")) {
         auto guard = std::make_unique<LooksGuard>(env.saved_dir.empty() ? std::filesystem::path() : env.saved_dir / "Swofty", [] {
             return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
@@ -425,6 +454,11 @@ std::string Core::hello_json() const
             caps.emplace_back(c);
     g["capabilities"] = std::move(caps);
     o["session"] = std::move(g);
+    // What both import methods take besides the image; a core without the field ignores them.
+    swofty::json::Array import_args;
+    import_args.emplace_back(std::string("career"));
+    import_args.emplace_back(std::string("own"));
+    o["import_args"] = std::move(import_args);
     return swofty::json::dump(swofty::json::Value(std::move(o)));
 }
 
@@ -485,7 +519,32 @@ void Core::core_method(const Call &call, Reply reply)
         const auto *car = args.find("car");
         if (s.ok() && (!args["command"].is_string() || !car || !(car->is_int() || car->is_null())))
             s = Status::refused("local_command takes {\"car\": n | null, \"command\": \"<name>\", \"args\": ...}");
-        reply(s.ok() ? emit("race.local_command", call.args, call.conn) : s, {});
+        const std::string name(args["command"].as_string());
+        if (!s.ok() || !car->is_int()) {
+            reply(s.ok() ? emit("race.local_command", call.args, call.conn) : s, {});
+            return;
+        }
+        auto order = [this, n = car->as_int(), conn = call.conn](const char *command) {
+            return [this, n, conn, command](std::string v) {
+                if (!v.empty())
+                    emit("race.local_command",
+                         "{\"car\":" + std::to_string(n) + ",\"command\":\"" + command + "\",\"args\":" + v + "}", conn);
+            };
+        };
+        auto n = static_cast<int32_t>(car->as_int());
+        s = name.starts_with("strategy") || changes_setup(name)
+                ? live().setup_changed(n, name == "setup_submit", order("car_setup"))
+                : emit("race.local_command", call.args, call.conn);
+        reply(s, {});
+        return;
+    }
+    if (m == "screen") {
+        if (!args["id"].is_string()) {
+            reply(Status::refused("screen takes {\"id\": \"<the screen the page shows>\"}"), {});
+            return;
+        }
+        live().page_screen(args["id"].as_string(), call.conn);
+        reply(Status::good(), {});
         return;
     }
     if (m == "serve") {
@@ -546,7 +605,9 @@ void Core::core_method(const Call &call, Reply reply)
 
 void Core::closed(uint64_t conn)
 {
+    live().closed(conn);
     std::lock_guard<std::mutex> lock(serve_m_);
+    const bool served = !relayed_.empty();
     for (auto it = relayed_.begin(); it != relayed_.end();) {
         if (it->second == conn) {
             log().line("bridge: plugin:%s is no longer served (its connection closed)", it->first.c_str());
@@ -555,6 +616,8 @@ void Core::closed(uint64_t conn)
             ++it;
         }
     }
+    if (served && relayed_.empty())
+        live().frame_limit(false);
 }
 
 void Core::run(const Call &call, Reply reply)
@@ -577,7 +640,7 @@ void Core::run(const Call &call, Reply reply)
     } else if (cap == SWOFTY_F1M_CAP_RACE_READ && m == "debug_read") {
         s = live().debug_read(call.args, &result);
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "set_controllers") {
-        s = live().set_controllers(call.args, &result);
+        s = live().set_controllers(call.args, &result, call.conn);
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "gate_arm") {
         const auto *armed = args.find("armed");
         if (!armed || !armed->is_bool()) {
@@ -596,7 +659,20 @@ void Core::run(const Call &call, Reply reply)
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "no_pause_layers") {
-        s = live().no_pause_layers(call.args);
+        s = live().no_pause_layers(call.args, call.conn);
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "practice_drivers") {
+        const Status on = table_.status("race.control.practice_drivers");
+        s = on.ok() ? live().practice_drivers(call.args, call.conn) : on;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "frame_limit") {
+        const auto *on = args.find("on");
+        if (!on || !on->is_bool()) {
+            reply(Status::refused("frame_limit takes {\"on\": true | false}"), {});
+            return;
+        }
+        // Under the lock, so that a launcher that closes now takes the limit with it (closed).
+        std::lock_guard<std::mutex> lock(serve_m_);
+        s = on->as_bool() && relayed_.empty() ? Status::unavailable("no launcher is connected")
+                                              : live().frame_limit(on->as_bool(), call.conn);
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "command") {
         const auto *car = args.find("car");
         if (!car || !(car->is_int() || car->is_null()) || !args["command"].is_string()) {
@@ -604,17 +680,25 @@ void Core::run(const Call &call, Reply reply)
             return;
         }
         s = live().command(car->is_null() ? NO_CAR : static_cast<int32_t>(car->as_int()), args["command"].as_string(),
-                           swofty::json::dump(args["args"]), queued);
+                           swofty::json::dump(args["args"]), queued, call.conn);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && (m == "begin" || m == "end")) {
-        s = live().puppet(m == "begin");
+        s = live().puppet(m == "begin", call.conn);
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "feed") {
+        s = live().puppet_feed(queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "finish") {
+        s = live().puppet_finish(call.args, queued);
+        if (s.ok())
+            return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "apply") {
         if (!args["frame"].is_object()) {
-            reply(Status::refused("apply takes {\"frame\": <race.read frame>, \"poses\": [...] | {\"poses\": [...]}}"), {});
+            reply(Status::refused("apply takes {\"frame\": <the host's race.tick>}"), {});
             return;
         }
-        s = live().apply(swofty::json::dump(args["frame"]), swofty::json::dump(args["poses"]), queued);
+        s = live().apply(swofty::json::dump(args["frame"]), queued, call.conn);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "incident_rows") {
@@ -648,9 +732,9 @@ void Core::run(const Call &call, Reply reply)
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_FLOW && m == "hold") {
-        s = live().flow_hold(std::string(args["reason"].as_string()));
+        s = live().flow_hold(std::string(args["reason"].as_string()), call.conn);
     } else if (cap == SWOFTY_F1M_CAP_CAREER_FLOW && m == "release") {
-        s = live().flow_release();
+        s = live().flow_release(call.conn);
     } else if (cap == SWOFTY_F1M_CAP_CAREER_FLOW && m == "advance_to") {
         if (!args["day"].is_int()) {
             reply(Status::refused("advance_to takes {\"day\": n}"), {});
@@ -678,7 +762,8 @@ void Core::run(const Call &call, Reply reply)
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_LIVE && m == "export") {
-        s = live().career_export([reply](const Status &st, std::string bytes) {
+        auto stage = std::make_shared<ExportStage>();
+        auto exported = [reply, stage](const Status &st, std::string bytes) {
             if (!st.ok()) {
                 reply(st, {});
                 return;
@@ -686,8 +771,12 @@ void Core::run(const Call &call, Reply reply)
             swofty::json::Object o;
             o["size"] = static_cast<int64_t>(bytes.size());
             o["bytes"] = ws::base64(reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
+            swofty::json::Error bad;
+            if (std::string weekend = stage_json(*stage); !weekend.empty())
+                o["weekend"] = swofty::json::parse(weekend, &bad);
             reply(st, swofty::json::dump(swofty::json::Value(std::move(o))));
-        });
+        };
+        s = live().career_export(exported, stage);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_LIVE && (m == "save_slot" || m == "load_slot")) {
@@ -696,12 +785,31 @@ void Core::run(const Call &call, Reply reply)
             return;
         }
         s = m == "save_slot" ? live().save_slot(args["name"].as_string(), queued)
-                             : live().load_slot(args["name"].as_string(), queued);
+                             : live().load_slot(args["name"].as_string(), queued, call.conn);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_CAREER_IMPORT_FILE && m == "import") {
+        std::string bytes;
+        ImportAs as;
+        if (Status st = import_as(args, &as); !st.ok()) {
+            reply(st, {});
+            return;
+        }
+        if (!ws::unbase64(args["bytes"].as_string(), &bytes) || bytes.empty()) {
+            reply(Status::refused("import takes {\"bytes\": \"<base64>\"}"), {});
+            return;
+        }
+        s = live().import_file(std::move(bytes), queued, std::move(as), call.conn);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_LIVE && m == "import") {
         std::string bytes;
         std::string_view mode = args["mode"].as_string("live");
+        ImportAs as;
+        if (Status st = import_as(args, &as); !st.ok()) {
+            reply(st, {});
+            return;
+        }
         if (!ws::unbase64(args["bytes"].as_string(), &bytes) || bytes.empty()) {
             reply(Status::refused("import takes {\"bytes\": \"<base64>\", \"mode\": \"live\" | \"reload\"}"), {});
             return;
@@ -710,7 +818,7 @@ void Core::run(const Call &call, Reply reply)
                                  mode == "reload" ? SWOFTY_F1M_IMPORT_RELOAD
                                  : mode == "live" ? SWOFTY_F1M_IMPORT_LIVE
                                                   : -1,
-                                 queued);
+                                 queued, std::move(as), call.conn);
         if (s.ok())
             return;
     }

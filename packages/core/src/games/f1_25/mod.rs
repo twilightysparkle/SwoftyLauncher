@@ -106,6 +106,30 @@ impl Build for Pipeline {
         stdlib::screens::lower(dir, m)?;
         stdlib::routes::lower(dir, m)
     }
+
+    fn short_textures(
+        &self,
+        store: &crate::store::Store,
+        addons: &[String],
+    ) -> Vec<crate::games::ShortTexture> {
+        content::texture_scan::short_textures(store, addons)
+    }
+
+    fn known_short_textures(
+        &self,
+        store: &crate::store::Store,
+        addons: &[String],
+    ) -> Vec<crate::games::ShortTexture> {
+        content::texture_scan::known_short_textures(store, addons)
+    }
+
+    fn damaged_sound_files(&self, game_dir: &std::path::Path) -> Vec<String> {
+        build::sound_bundles::damaged(game_dir)
+    }
+
+    fn drop_supplied_sound_files(&self, files: &mut Vec<String>, store: &crate::store::Store, profile: &str) {
+        build::sound_bundles::drop_supplied(files, store, profile);
+    }
 }
 
 pub struct VersionProxy;

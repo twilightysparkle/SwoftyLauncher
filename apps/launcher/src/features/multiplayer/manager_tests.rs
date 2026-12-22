@@ -1,5 +1,6 @@
-use swofty_core::games::f1_manager_24::multiplayer::{HostEdit, Link, Refusal, Room};
+use swofty_core::games::f1_manager_24::multiplayer::{HostEdit, Link, Loads, Refusal, Room};
 
+use super::live_room::loads_line;
 use super::manager::{
     Access, Mood, access, can_get_addons, can_update_addons, host_edit_news, link_line, missing_line,
     refused, room_addons_news, room_code, sentence,
@@ -199,4 +200,24 @@ fn a_room_from_the_first_published_module_offers_no_room_addons() {
     let mut hosting = first(true);
     hosting.room_addons = true;
     assert!(can_update_addons(&hosting));
+}
+
+#[test]
+fn the_room_card_says_which_career_play_opens() {
+    let room = |date: Option<&str>| Room {
+        loads: Some(Loads {
+            slot: "save4".into(),
+            team: "McLaren".into(),
+            date: date.map(str::to_owned),
+            line: String::new(),
+        }),
+        ..Room::default()
+    };
+    let line = loads_line(&room(Some("2024-03-03"))).unwrap();
+    for part in ["by itself", "McLaren", "2024", "or later", "save4"] {
+        assert!(line.contains(part), "{line}");
+    }
+    let undated = loads_line(&room(None)).unwrap();
+    assert!(undated.contains("McLaren (save4)"), "{undated}");
+    assert_eq!(loads_line(&Room::default()), None);
 }

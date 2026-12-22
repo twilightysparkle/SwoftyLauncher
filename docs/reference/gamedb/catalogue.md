@@ -11,14 +11,14 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | | |
 |---|---|
 | Records | 742,857 |
-| Records with a known name | 594,125 |
-| Table families | 2,080 |
-| Families with a full path | 823 |
-| Table instances | 11,209 |
-| Rows | 60,782 |
-| Schema keys (`Table_N.field` form) | 17,067 |
+| Records with a known name | 602,934 |
+| Table families | 2,066 |
+| Families with a full path | 1,029 |
+| Table instances | 11,220 |
+| Rows | 60,796 |
+| Schema keys (`Table_N.field` form) | 17,270 |
 | Names the exe reads | 8,286 |
-| Exe names with no match in the DB | 3,874 |
+| Exe names with no match in the DB | 3,839 |
 | Full key hashes held as exe immediates | 1,098 |
 
 ## Tables with a full path
@@ -34,6 +34,39 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `accolades.AccoladeDataGroup_N.team_data.AccoladeTeam_N.AccoladeTeamGoal_N` | Accolades and their goals per driver and team *(inferred)* | 5-13 × 25 | 5-13 | 8 |  | 8 | accolade\_0, accolade\_1, accolade\_2 |
 | `accolades.accolade_types.AccoladeTypeTeam_N` | Accolades and their goals per driver and team *(inferred)* | 5 | 5 | 4 |  | 4 | PassiveSponsorIncome, TotalMaximumWorkforce, ConstructorsPoints |
 | `accolades.accolade_types.AccoladeType_N` | Accolades and their goals per driver and team *(inferred)* | 12 | 12 | 6 |  | 6 | race\_starts, top\_10\_finishes, podium\_finishes |
+| `ai.asset_data.f1_2023_pro_vehicle_package.asset_data_N` | AI settings *(inferred)* | 16 | 16 | 7 |  | 7 | ferrari, fom\_car, haas |
+| `ai.asset_data.f1_2023_story_vehicle_package.asset_data_N` | AI settings *(inferred)* | 12 | 12 | 7 | team | 7 | ferrari, konnersport, renault |
+| `ai.asset_data.f1_2024_beta_vehicle_package.asset_data_N` | AI settings *(inferred)* | 12 | 12 | 7 | team | 7 | ferrari, fom\_car, sauber |
+| `ai.asset_data.f1_2024_story_vehicle_package.asset_data_N` | AI settings *(inferred)* | 13 | 13 | 7 | team | 7 | ferrari, konnersport, lotus |
+| `ai.asset_data.f1_2024_vehicle_package.asset_data_N` | AI settings *(inferred)* | 16 | 16 | 7 |  | 7 | ferrari, fom\_car, haas |
+| `ai.asset_data.f1_2025_story_vehicle_package.asset_data_N` | AI settings *(inferred)* | 13 | 13 | 7 | team | 7 | ferrari, konnersport, mercedes |
+| `ai.asset_data.f1_2025_vehicle_package.asset_data_N` | AI settings *(inferred)* | 16 | 16 | 7 |  | 7 | ferrari, fom\_car, williams |
+| `ai.asset_data.f1_2026_vehicle_package.asset_data_N` | AI settings *(inferred)* | 19 | 19 | 7 |  | 7 | ferrari, fom\_car, mclaren |
+| `ai.asset_data.f1_safetycar_package.asset_data_N` | AI settings *(inferred)* | 2 | 2 | 7 |  | 7 | safety\_car, safety\_car\_2 |
+| `ai.asset_data.f1cg_classics_vehicle_package.asset_data_N` | AI settings *(inferred)* | 25 | 25 | 7 |  | 7 | c\_ferrari\_00, c\_ferrari\_01, c\_ferrari\_02 |
+| `ai.asset_data.f1cg_f1_2010_vehicle_package.asset_data_N` | AI settings *(inferred)* | 12 | 12 | 7 |  | 7 | bmw\_sauber-ferrari, ferrari, force\_india-mercedes |
+| `ai.asset_data.f1cg_f1_2011_vehicle_package.asset_data_N` | AI settings *(inferred)* | 12 | 12 | 7 |  | 7 | ferrari, force\_india-mercedes, hrt-cosworth |
+| `ai.asset_data.f1cg_f1_2012_vehicle_package.asset_data_N` | AI settings *(inferred)* | 12 | 12 | 7 |  | 7 | caterham-renault, ferrari, force\_india-mercedes |
+| `ai.asset_data.f1cg_f1_2013_vehicle_package.asset_data_N` | AI settings *(inferred)* | 11 | 11 | 7 |  | 7 | caterham-renault, ferrari, force\_india-mercedes |
+| `ai.asset_data.f1cg_f1_2014_vehicle_package.asset_data_N` | AI settings *(inferred)* | 11 | 11 | 7 |  | 7 | caterham-renault, ferrari, force\_india-mercedes |
+| `ai.asset_data.f1cg_f1_2015_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | ferrari, force\_india-mercedes, lotus-mercedes |
+| `ai.asset_data.f1cg_f1_2016_vehicle_package.asset_data_N` | AI settings *(inferred)* | 11 | 11 | 7 |  | 7 | ferrari, force\_india-mercedes, haas-ferrari |
+| `ai.asset_data.f1cg_f1_2017_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | ferrari, force\_india-mercedes, haas-ferrari |
+| `ai.asset_data.f1cg_f1_2018_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | ferrari, force\_india-mercedes, haas-ferrari |
+| `ai.asset_data.f1cg_f1_2019_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | alfa\_romeo-ferrari, ferrari, haas-ferrari |
+| `ai.asset_data.f1cg_f1_2020_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | alfa\_romeo-ferrari, alpha\_tauri-honda, ferrari |
+| `ai.asset_data.f1cg_f1_2021_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | alfa\_romeo-ferrari, alpha\_tauri-honda, alpine-renault |
+| `ai.asset_data.f1cg_f1_2022_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | alfa\_romeo-ferrari, alpha\_tauri-rbpt, alpine-renault |
+| `ai.asset_data.f1cg_f1_2023_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | alfa\_romeo-ferrari, alpha\_tauri-honda\_rbpt, alpine-renault |
+| `ai.asset_data.f1cg_f1_2024_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | alpine-renault, aston\_martin\_aramco-mercedes, ferrari |
+| `ai.asset_data.f1cg_f2_2017_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | art\_grand\_prix, campos\_racing, dams |
+| `ai.asset_data.f1cg_f2_2018_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | art\_grand\_prix, bwt\_arden, campos\_vexatec\_racing |
+| `ai.asset_data.f1cg_f2_2019_vehicle_package.asset_data_N` | AI settings *(inferred)* | 10 | 10 | 7 |  | 7 | art\_grand\_prix, bwt\_arden, campos\_racing |
+| `ai.asset_data.f1cg_f2_2020_vehicle_package.asset_data_N` | AI settings *(inferred)* | 12 | 12 | 7 |  | 7 | art\_grand\_prix, bwt\_hwa\_racelab, campos\_racing |
+| `ai.asset_data.f1cg_f2_2021_vehicle_package.asset_data_N` | AI settings *(inferred)* | 11 | 11 | 7 |  | 7 | art\_grand\_prix, campos\_racing, carlin |
+| `ai.asset_data.f1cg_f2_2022_vehicle_package.asset_data_N` | AI settings *(inferred)* | 11 | 11 | 7 |  | 7 | art\_grand\_prix, campos\_racing, carlin |
+| `ai.asset_data.f1cg_f2_2023_vehicle_package.asset_data_N` | AI settings *(inferred)* | 11 | 11 | 7 |  | 7 | art\_grand\_prix, campos\_racing, dams |
+| `ai.asset_data.f1cg_f2_2024_vehicle_package.asset_data_N` | AI settings *(inferred)* | 11 | 11 | 7 |  | 7 | (phm)\_aix\_racing, art\_grand\_prix, campos\_racing |
 | `ai.behaviour_system.behaviours.behaviour_N` | AI settings *(inferred)* | 5 | 5 | 2 |  | 2 | BehaviourRace, BehaviourRetire, BehaviourLostControl |
 | `ai.driver_variation.in_race.game_modes.game_mode_N` | AI settings *(inferred)* | 5 | 5 | 3 |  | 3 | TimeTrial, Practice, Qualifying |
 | `ai.driver_variation.in_race.graphs.driver_variation_in_race_N` | AI settings *(inferred)* | 84 | 84 | 17 |  | 17 | no\_variation\_100\_1, no\_variation\_100\_2, no\_variation\_100\_3 |
@@ -70,6 +103,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `beta.livery_colours.liveryColour_N` | Rows of livery colour under livery colours *(inferred)* | 22 | 22 | 2 |  | 2 | colour 1, colour 2, colour 3 |
 | `beta.team_colours.teamColours_N` | Rows of team colours *(inferred)* | 10 | 10 | 6 | team | 6 | mercedes, ferrari, redbull |
 | `calendar.calendar_item_formats.CalendarItemFormat_N` | Rows of calendar item format under calendar item formats *(inferred)* | 3 | 3 | 3 |  | 3 | ranked\_promotion, season\_rollover, double\_xp |
+| `calendar.date_formats.DateFormat_N` | Rows of date format under date formats *(inferred)* | 3 | 3 | 1 |  | 1 | StartDate, StartDateAndTime, DateRange |
 | `canned_events.Per-race DNFs.Per-race DNF_N` | Scripted AI retirements per track (failures, faults, accidents, lock-ups); read by track label without a found check *(proven)* | 44 | 44 | 71 | track | 4 | melbourne, sepang, shanghai |
 | `canned_events.player_data.fault_data.attributes.FaultChanceAttribute_N` | Rows of fault chance attribute under attributes *(inferred)* | 4 | 4 | 3 |  | 3 | Gearbox, DRS, ERSInacessibleModes |
 | `car_setup.presets.vehicle_package_setups_N` | Rows of vehicle package setups under presets *(inferred)* | 43 | 43 | 421 | season | 1 | f2\_2023\_vehicle\_package, f1\_safetycar\_package, f1\_classic\_vehicle\_package |
@@ -86,8 +120,8 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `career.career_setup.CareerSetupDataGroup_N.owner_background_outcomes.InitialCashBackgroundOutcome_N` | Career mode data *(inferred)* | 3 × 2 | 3 | 3 |  | 3 | NoInitialCash, SomeInitialCash, SignificantInitialCash |
 | `career.career_setup.CareerSetupDataGroup_N.owner_background_outcomes.RNDBackgroundOutcome_N` | Career mode data *(inferred)* | 3 × 2 | 3 | 7 |  | 7 | NoDevelopment, KeyDevelopment, CrucialDevelopment |
 | `career.department_events.DepartmentEventsSelection_N` | Career mode data *(inferred)* | 4 | 4 | 3 |  | 3 | current\_department\_events\_selec…, MyTeam, Driver |
-| `career.department_events.DepartmentEvents_N` | Career mode data *(inferred)* | 5 | 5 | 5 |  | 5 | 2021, 2022\_Common, 2022\_MyTeam |
-| `career.department_events.DepartmentEvents_N.department_event_groups.DepartmentEventGroup_N` | Career mode data *(inferred)* | 14-26 × 3 | 14-26 | 1 |  | 1 | AdCampaign01, AskDriver03, AskDriver04 |
+| `career.department_events.DepartmentEvents_N` | Career mode data *(inferred)* | 5 | 5 | 6 |  | 5 | 2021, 2022\_Common, 2022\_MyTeam |
+| `career.department_events.DepartmentEvents_N.department_event_groups.DepartmentEventGroup_N` | Career mode data *(inferred)* | 14-26 × 3 | 14-26 | 5 |  | 1 | AdCampaign01, AskDriver03, AskDriver04 |
 | `career.department_events.DepartmentEvents_N.department_event_groups.DepartmentEventGroup_N.events.DepartmentEvent_N` | Career mode data *(inferred)* | 2-192 × 48 | 2-192 | 19 |  | 19 | deptevent2\_askdriver15, deptevent2\_askdriver15\_ques29, deptevent2\_askdriver15\_ques30 |
 | `career.department_events.DepartmentEvents_N.department_event_groups.DepartmentEventGroup_N.follow_up_event_triggers.FollowUpEventTrigger_N` | Career mode data *(inferred)* | 2-192 × 46 | 2-192 | 7 |  | 7 | FollowUp\_askdriver03\_Root, FollowUp\_askdriver03\_ques05, FollowUp\_askdriver03\_ques06a |
 | `career.department_events.DepartmentEvents_N.department_event_groups.DepartmentEventGroup_N.outcomes.Outcome_N` | Career mode data *(inferred)* | 2-256 × 59 | 2-256 | 8 |  | 8 | PP\_CH13\_1\_R1, PP\_CH13\_1\_R2, outcome\_askdriver14\_accept |
@@ -145,7 +179,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `career.my_team_rewards.reward_definitions.MyTeamSponsorUnlockReward_N` | Career mode data *(inferred)* | 88 | 88 | 8 |  | 8 | SponsorUnlockReward\_Avolo, SponsorUnlockReward\_Fuel, SponsorUnlockReward\_Aal |
 | `career.my_team_rewards.reward_definitions.MyTeamTimedGoalSelectReward_N` | Career mode data *(inferred)* | 6 | 6 | 8 |  | 8 | TimedGoalSelect\_PersonnelFacili…, TimedGoalSelect\_PersonnelFacili…, TimedGoalSelect\_EngineeringFaci… |
 | `career.my_team_rewards.ui_values.MyTeamRewardUiAmount_N` | Career mode data *(inferred)* | 3 | 3 | 2 |  | 2 | UiAmountSmall, UiAmountMedium, UiAmountLarge |
-| `career.my_team_sponsors.MyTeamSponsorsDataGroup_N` | Career mode data *(inferred)* | 2 | 2 | 4 |  | 4 | f1\_career\_2025, f1\_career\_2026 |
+| `career.my_team_sponsors.MyTeamSponsorsDataGroup_N` | Career mode data *(inferred)* | 2 | 2 | 8 |  | 4 | f1\_career\_2025, f1\_career\_2026 |
 | `career.my_team_sponsors.MyTeamSponsorsDataGroup_N.my_team_sponsors.secondary_sponsor_N` | Career mode data *(inferred)* | 72 × 2 | 72 | 5 |  | 5 | avolo, fuel, all |
 | `career.my_team_sponsors.MyTeamSponsorsDataGroup_N.my_team_sponsors.secondary_sponsor_N.sponsor_loyalty_track_N` | Career mode data *(inferred)* | 1 × 144 | 1 | 1 |  | 1 | sponsor\_loyalty\_track, sponsor\_loyalty\_track, sponsor\_loyalty\_track |
 | `career.my_team_sponsors.MyTeamSponsorsDataGroup_N.my_team_sponsors.secondary_sponsor_N.sponsor_loyalty_track_N.sponsor_loyalty_level_N` | Career mode data *(inferred)* | 5-6 × 144 | 5-6 | 5 |  | 5 | sponsor\_loyalty\_level, sponsor\_loyalty\_level\_2, sponsor\_loyalty\_level\_3 |
@@ -195,10 +229,10 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `content_sets.content_set_N.available_formula_classes_N` | Rows of available formula classes under content set *(inferred)* | 1 × 2 | 1 | 2 |  | 2 | available\_formula\_classes, available\_formula\_classes |
 | `content_sets.content_set_N.available_game_modes_N` | Rows of available game modes under content set *(inferred)* | 1 × 9 | 1 | 4 |  | 4 | available\_game\_modes, available\_game\_modes, available\_game\_modes |
 | `content_sets.content_set_N.available_game_setup_modes_N` | Rows of available game setup modes under content set *(inferred)* | 1 × 7 | 1 | 2 |  | 2 | available\_game\_setup\_modes, available\_game\_setup\_modes, available\_game\_setup\_modes |
-| `content_sets.content_set_N.available_languages_N` | Rows of available languages under content set *(inferred)* | 1 × 2 | 1 | 1 |  | 1 | available\_languages, available\_languages |
+| `content_sets.content_set_N.available_languages_N` | Rows of available languages under content set *(inferred)* | 1 × 2 | 1 | 6 |  | 1 | available\_languages, available\_languages |
 | `content_sets.content_set_N.available_meta_modes_N` | Rows of available meta modes under content set *(inferred)* | 1 × 6 | 1 | 2 |  | 2 | available\_meta\_modes, available\_meta\_modes, available\_meta\_modes |
 | `content_sets.content_set_N.available_mods_N` | Rows of available mods under content set *(inferred)* | 1 × 3 | 1 | 2 |  | 2 | available\_mods, available\_mods, available\_mods |
-| `content_sets.content_set_N.available_speech_languages_N` | Rows of available speech languages under content set *(inferred)* | 1 × 3 | 1 | 1 |  | 1 | available\_speech\_languages, available\_speech\_languages, available\_speech\_languages |
+| `content_sets.content_set_N.available_speech_languages_N` | Rows of available speech languages under content set *(inferred)* | 1 × 3 | 1 | 6 |  | 1 | available\_speech\_languages, available\_speech\_languages, available\_speech\_languages |
 | `content_sets.content_set_N.available_themes_N` | Rows of available themes under content set *(inferred)* | 1 × 3 | 1 | 2 |  | 2 | available\_themes, available\_themes, available\_themes |
 | `content_sets.content_set_N.available_tracks_N` | Rows of available tracks under content set *(inferred)* | 1 × 12 | 1 | 2 |  | 2 | available\_tracks, available\_tracks, available\_tracks |
 | `content_sets.content_set_N.department_event_overrides_N` | Rows of department event overrides under content set *(inferred)* | 1 × 3 | 1 | 3 |  | 3 | department\_event\_overrides, department\_event\_overrides, department\_event\_overrides |
@@ -207,7 +241,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `content_sets.content_set_N.entrant_specialisation_sets_override_N` | Rows of entrant specialisation sets override under content set *(inferred)* | 1 × 4 | 1 | 2 |  | 2 | entrant\_specialisation\_override, entrant\_specialisation\_sets\_ove…, entrant\_specialisation\_override |
 | `content_sets.content_set_N.equal_performance_vehicle_package_override_N` | Rows of equal performance vehicle package override under content set *(inferred)* | 1 × 3 | 1 | 3 |  | 3 | equal\_performance\_vehicle\_packa…, equal\_performance\_vehicle\_packa…, equal\_performance\_vehicle\_packa… |
 | `content_sets.content_set_N.facilities_override_N` | Rows of facilities override under content set *(inferred)* | 1 × 3 | 1 | 3 |  | 3 | facilities\_override, facilities\_override, facilities\_override |
-| `content_sets.content_set_N.feature_list_N` | Rows of feature list under content set *(inferred)* | 1 × 10 | 1 | 6 |  | 6 | feature\_list, feature\_list, feature\_list |
+| `content_sets.content_set_N.feature_list_N` | Rows of feature list under content set *(inferred)* | 1 × 10 | 1 | 14 |  | 6 | feature\_list, feature\_list, feature\_list |
 | `content_sets.content_set_N.frontend_scene_group_N` | Rows of frontend scene group under content set *(inferred)* | 1 × 7 | 1 | 4 |  | 4 | frontend\_scene\_group, frontend\_scene\_group, frontend\_scene\_group |
 | `content_sets.content_set_N.game_setup_mode_override_N` | Rows of game setup mode override under content set *(inferred)* | 1 | 1 | 3 |  | 3 | game\_setup\_mode\_override |
 | `content_sets.content_set_N.ignore_audio_engine_bundles_N` | Rows of ignore audio engine bundles under content set *(inferred)* | 1 | 1 | 2 |  | 2 | ignore\_audio\_engine\_bundles |
@@ -318,7 +352,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `entrants.characters.character_N` | Characters: team bosses, presenters and story characters *(inferred)* | 105 | 105 | 7 |  | 7 | emma\_jenkins, carl, marc\_priestley |
 | `entrants.driver_customisations.folder_N` | Rows of folder under driver customisations *(inferred)* | 2 | 2 | 1 |  | 1 | ai\_driver\_customisations, official\_driver\_customisations |
 | `entrants.driver_customisations.folder_N.preloaded_driver_customisation_properties_N` | Rows of preloaded driver customisation properties under folder *(inferred)* | 28-211 × 2 | 28-211 | 12 |  | 11 | official\_driver\_customisation\_f…, arron\_barnes, martin\_giles |
-| `entrants.drivers.driver_N` | Drivers: names, numbers, nationality, ratings and appearance *(proven)* | 197 | 197 | 29 | driver | 29 | default\_driver, carlos\_sainz-jr, daniil\_kvyat |
+| `entrants.drivers.driver_N` | Drivers: names, numbers, nationality, ratings and appearance *(proven)* | 197 | 197 | 42 | driver | 29 | default\_driver, carlos\_sainz-jr, daniil\_kvyat |
 | `entrants.drivers.seasonal_infos.seasonal_info_N` | Rows of seasonal info under seasonal infos *(inferred)* | 2 | 2 | 8 | driver | 8 | max\_verstappen, lando\_norris |
 | `entrants.engines.Engine_N` | Rows of engine under engines *(inferred)* | 26 | 26 | 13 |  | 13 | Renault, Ferrari, Mercedes |
 | `entrants.entrant_lists.entrant_list_N` | Grids: named line-ups for a season or mode (f1\_2026 is row 34) *(proven)* | 68 | 68 | 12 | season | 12 | classic, f1\_generic, f1\_world |
@@ -334,26 +368,31 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `entrants.expression_label.expression_label_N` | Rows of expression label *(inferred)* | 41 | 41 | 3 | driver | 3 | default, mercedes, redbull |
 | `entrants.formula_classes.formula_class_N` | Rows of formula class under formula classes *(inferred)* | 6 | 6 | 4 |  | 4 | f1, f2, f3 |
 | `entrants.nationality.nationality_N` | Nationalities with flags and names *(inferred)* | 90 | 90 | 5 |  | 5 | default, usa, algeria |
-| `entrants.selection_domains.selection_domain_N` | Rows of selection domain under selection domains *(inferred)* | 5 | 5 | 4 |  | 4 | fictional\_drivers, fom\_car, f1\_world |
-| `entrants.selection_domains.selection_domain_N.drivers.driver_reference_N` | Rows of driver reference under drivers *(inferred)* | 27 × 5 | 27 | 3 | driver | 3 | arron\_barnes, martin\_giles, alex\_murray |
+| `entrants.selection_domains.selection_domain_N` | Rows of selection domain under selection domains *(inferred)* | 5 | 5 | 5 |  | 4 | fictional\_drivers, fom\_car, f1\_world |
+| `entrants.selection_domains.selection_domain_N.drivers.driver_reference_N` | Rows of driver reference under drivers *(inferred)* | 27 × 5 | 27 | 17 | driver | 3 | arron\_barnes, martin\_giles, alex\_murray |
 | `entrants.selection_orders.selection_order_N` | Rows of selection order under selection orders *(inferred)* | 4 | 4 | 4 |  | 4 | modern, classic, deluxe\_edition |
 | `entrants.standings.standings_N` | Standings lists (previous-season team and driver orders) *(inferred)* | 20 | 20 | 1 |  | 1 | f1\_teams\_2023\_story, f1\_teams\_2024\_story, f2\_teams\_2023 |
-| `entrants.standings.standings_N.driver_reference_N` | Rows of driver reference under standings *(inferred)* | 20-22 × 8 | 20-22 | 3 | driver | 3 | theo\_pourchaire, jehan\_daruvala, ralph\_boschung |
+| `entrants.standings.standings_N.driver_reference_N` | Rows of driver reference under standings *(inferred)* | 20-22 × 8 | 20-22 | 17 | driver | 3 | theo\_pourchaire, jehan\_daruvala, ralph\_boschung |
 | `entrants.standings.standings_N.team_reference_N` | Rows of team reference under standings *(inferred)* | 10-11 × 12 | 10-11 | 2 |  | 2 | redbull, mercedes, ferrari |
 | `entrants.team_customisation.team_customisation_for_year_N` | Rows of team customisation for year under team customisation *(inferred)* | 4 | 4 | 2 |  | 2 | 2024, 2023, 2025 |
 | `entrants.team_customisation.team_customisation_for_year_N.team_customisation_N` | Rows of team customisation under team customisation for year *(inferred)* | 12-36 × 4 | 12-36 | 8 |  | 8 | 2024-default\_team\_customisation, 2024-ferrari, 2024-williams |
 | `entrants.teams.team_N` | Teams: names, codes, colours, livery, kit, audio, boss, base and stat id *(proven)* | 358 | 358 | 26 | team | 26 | mercedes, ferrari, redbull |
 | `entrants.teams.team_N.story_info_N` | Team description and hashtag text *(inferred)* | 1 × 300 | 1 | 3 |  | 3 | story\_info, story\_info, story\_info |
 | `entrants.teams.team_select_environment_colour_overrides.team_environment_colour_override_N` | Rows of team environment colour override under team select environment colour overrides *(inferred)* | 1 | 1 | 5 | team | 5 | f1\_custom\_team |
+| `entrants.ui.asset_templates.characters.textures.ui_texture_path_N` | Rows of ui texture path under textures *(inferred)* | 2 | 2 | 3 |  | 3 | message\_avatar, message\_avatar\_race |
+| `entrants.ui.asset_templates.driver.textures.ui_texture_path_N` | Rows of ui texture path under textures *(inferred)* | 9 | 9 | 3 |  | 3 | heads\_256, heads\_fullbody, fe\_world\_driver |
+| `entrants.ui.asset_templates.nationality.textures.ui_texture_path_N` | Rows of ui texture path under textures *(inferred)* | 4 | 4 | 3 |  | 3 | icon, icon\_broadcast, icon\_details\_banner |
+| `entrants.ui.asset_templates.team.textures.ui_texture_path_N` | Rows of ui texture path under textures *(inferred)* | 22 | 22 | 3 |  | 3 | broadcast\_ui\_team, team\_select\_bg, career\_team\_select\_logo\_small |
 | `entrants.ui.asset_templates.tyre_compounds.icon_strings.ui_texture_path_N` | Rows of ui texture path under icon strings *(inferred)* | 2 | 2 | 3 |  | 3 | osd, text\_box |
 | `entrants.ui.asset_templates.tyre_compounds.textures.ui_texture_path_N` | Rows of ui texture path under textures *(inferred)* | 5 | 5 | 3 |  | 3 | small, compound\_icon, tyre\_icon |
-| `entrants.vehicles.vehicle_N` | Cars: one row per car a driver can drive (F1, F2, classic, My Team, safety and medical cars), with AI handling config *(proven)* | 413 | 413 | 246 | vehicle | 246 | safety\_car\_mercedes, c\_classic\_car, fom\_car |
-| `entrants.vehicles.vehicle_customisations.vehicle_customisation_N` | Rows of vehicle customisation under vehicle customisations *(inferred)* | 69 | 69 | 19 |  | 19 | test\_customisation, arron\_barnes, martin\_giles |
+| `entrants.ui.asset_templates.vehicle.textures.ui_texture_path_N` | Rows of ui texture path under textures *(inferred)* | 3 | 3 | 3 |  | 3 | side\_car\_small, side\_car\_medium, vehicle\_select\_bg |
+| `entrants.vehicles.vehicle_N` | Cars: one row per car a driver can drive (F1, F2, classic, My Team, safety and medical cars), with AI handling config *(proven)* | 413 | 413 | 248 | vehicle | 246 | safety\_car\_mercedes, c\_classic\_car, fom\_car |
+| `entrants.vehicles.vehicle_customisations.vehicle_customisation_N` | Rows of vehicle customisation under vehicle customisations *(inferred)* | 69 | 69 | 20 |  | 19 | test\_customisation, arron\_barnes, martin\_giles |
 | `entrants.vehicles.vehicle_packages.vehicle_package_N` | Vehicle packages (car generations): AI package folder, resource path template, regulation flags *(inferred)* | 43 | 43 | 72 | season | 17 | f1\_classic, f1\_safety\_car, f1\_2024\_beta |
 | `entrants.vehicles.vehicle_specialisations.decal_nodes.vehicle_decal_node_group_N` | Rows of vehicle decal node group under decal nodes *(inferred)* | 1 | 1 | 3 |  | 3 | f2\_car |
 | `entrants.vehicles.vehicle_specialisations.vehicle_specialisation_group_N` | Rows of vehicle specialisation group under vehicle specialisations *(inferred)* | 4 | 4 | 1 | season | 1 | f2\_2023, f2\_2024, f2\_2025 |
 | `entrants.vehicles.vehicle_specialisations.vehicle_specialisation_group_N.vehicle_specialisation_N` | Rows of vehicle specialisation under vehicle specialisation group *(inferred)* | 44 × 4 | 44 | 11 |  | 11 | frederik\_vesti, oliver\_bearman, jack\_doohan |
-| `f1_life.camera_cycle_settings.CameraCycleSettings_N` | Rows of camera cycle settings *(inferred)* | 1 | 1 | 6 |  | 6 | CameraCycleSettings |
+| `f1_life.camera_cycle_settings.CameraCycleSettings_N` | Rows of camera cycle settings *(inferred)* | 1 | 1 | 10 |  | 6 | CameraCycleSettings |
 | `f1_life.gamertags.Gamertag_N` | Rows of gamertag under gamertags *(inferred)* | 256 | 256 | 3 |  | 3 | BuffF1, Burkiehf1, F1Boxing |
 | `f1_life.offline_driver_customisations.OfflineDriverCustomisation_N` | Rows of offline driver customisation under offline driver customisations *(inferred)* | 22 | 22 | 4 |  | 4 | ExampleOfflineDriver\_01, ExampleOfflineDriver\_02, ExampleOfflineDriver\_03 |
 | `f1_life.offline_driver_customisations.offline_casual_customisation_templates.CasualDriverCustomisation_N` | Rows of casual driver customisation under offline casual customisation templates *(inferred)* | 22 | 22 | 6 |  | 6 | DriverCustomisation\_01, DriverCustomisation\_02, DriverCustomisation\_03 |
@@ -364,10 +403,11 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `f1_world.compendium.chapters.Chapter_N.Category_N.Page_N.Entry_N` | F1 World mode data *(inferred)* | 1 | 1 | 8 |  | 8 | stats |
 | `f1_world.compendium.collectable_definitions.CollectableDefinition_N` | F1 World mode data *(inferred)* | 1 | 1 | 3 |  | 3 | card\_000 |
 | `f1_world.expected_finish_position.teams.TeamExpectedFinishPosition_N` | F1 World mode data *(inferred)* | 12 | 12 | 3 | team | 3 | mercedes, redbull, ferrari |
-| `f1_world.fan_zone.ConstructorFZCameraCycleSettings_N` | F1 World mode data *(inferred)* | 1 | 1 | 5 |  | 5 | ConstructorFZCameraCycleSettings |
-| `f1_world.fan_zone.DriverFZCameraCycleSettings_N` | F1 World mode data *(inferred)* | 1 | 1 | 5 |  | 5 | DriverFZCameraCycleSettings |
+| `f1_world.fan_zone.ConstructorFZCameraCycleSettings_N` | F1 World mode data *(inferred)* | 1 | 1 | 13 |  | 5 | ConstructorFZCameraCycleSettings |
+| `f1_world.fan_zone.DriverFZCameraCycleSettings_N` | F1 World mode data *(inferred)* | 1 | 1 | 13 |  | 5 | DriverFZCameraCycleSettings |
 | `f1_world.fan_zone.fz_choices_fanzone.FZChoicesStings_N` | F1 World mode data *(inferred)* | 30 | 30 | 3 | driver | 3 | max\_verstappen, sergio\_perez, valtteri\_bottas |
 | `f1_world.fan_zone.fz_choices_stings.FZChoicesStings_N` | F1 World mode data *(inferred)* | 21 | 21 | 3 | team | 3 | redbull, ferrari, mercedes |
+| `f1_world.fan_zone.log_entries.LogEntry_N` | F1 World mode data *(inferred)* | 8 | 8 | 5 |  | 5 | PlayerJoined, SGoalNew, SGoalComplete |
 | `f1_world.map.camera_targets.CameraSettings_N` | F1 World mode data *(inferred)* | 1 | 1 | 4 |  | 4 | CameraSettings |
 | `f1_world.map.camera_targets.CameraTarget_N` | F1 World mode data *(inferred)* | 4 | 4 | 3 |  | 3 | Americas, Oceania, Europe |
 | `f1_world.map.markers.TrackMapMarker_N` | F1 World mode data *(inferred)* | 33 | 33 | 5 | track | 5 | Melbourne, Bahrain, Austria |
@@ -386,14 +426,16 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `f1_world.upgrade_cards.variants.loadout_characters.Character_N` | F1 World mode data *(inferred)* | 18 | 18 | 4 |  | 4 | Toto\_wolff, Guenther\_Steiner, Christian\_Horner |
 | `f1_world.vendors.vendor_definitions.VendorDefinition_N` | F1 World mode data *(inferred)* | 7 | 7 | 8 |  | 8 | DevelopmentDirector, CompetitionAnalyst, EventsManager |
 | `f1cg.cards.lineup.CardSlot_N` | Rows of card slot under lineup *(inferred)* | 14 | 14 | 3 |  | 3 | DriverSlot\_1, DriverSlot\_2, DriverSlot\_3 |
+| `f1cg.cards.lineup.VehicleCardSlot_N` | Rows of vehicle card slot under lineup *(inferred)* | 3 | 3 | 4 |  | 4 | VehicleCardSlot\_1, VehicleCardSlot\_2, VehicleCardSlot\_3 |
 | `f1cg.cards.rarities.Rarity_N` | Rows of rarity under rarities *(inferred)* | 4 | 4 | 4 |  | 4 | Common, Rare, Legendary |
 | `facilities.facilities.FacilitiesSelection_N` | My Team facilities *(inferred)* | 1 | 1 | 2 |  | 2 | current\_facilities\_selection |
-| `facilities.facilities.Facilities_N` | My Team facilities *(inferred)* | 3 | 3 | 1 |  | 1 | base, 2021, 2022 |
+| `facilities.facilities.Facilities_N` | My Team facilities *(inferred)* | 3 | 3 | 2 |  | 1 | base, 2021, 2022 |
 | `facilities.facilities.Facilities_N.Facility_N` | My Team facilities *(inferred)* | 1-5 × 3 | 1-5 | 3 |  | 3 | chassis, maintenance, marketing |
 | `facilities.facilities.Facilities_N.Facility_N.groups.Group_N` | My Team facilities *(inferred)* | 2-4 × 7 | 2-4 | 2 |  | 2 | simulator, fitness\_center, analysis\_suite |
 | `facilities.facilities.Facilities_N.Facility_N.groups.Group_N.areas.Area_N` | My Team facilities *(inferred)* | 3-4 × 25 | 3-4 | 7 |  | 7 | personnel\_development\_fitness\_c…, personnel\_development\_fitness\_c…, personnel\_development\_fitness\_c… |
 | `facilities.facilities.Facilities_N.Facility_N.running_costs.RunningCost_N` | My Team facilities *(inferred)* | 4 × 7 | 4 | 3 |  | 3 | level\_0, level\_1, level\_2 |
 | `facilities.facilities.Facilities_N.Facility_N.visuals.Visual_N` | My Team facilities *(inferred)* | 8 × 7 | 8 | 5 |  | 5 | level\_0\_active, level\_1\_active, level\_2\_active |
+| `facilities.facilities.Facilities_N.outcomes.ResourcePointsGeneration_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | Resource\_Points\_Generation\_Base…, Resource\_Points\_Generation\_Incr…, Resource\_Points\_Generation\_Incr… |
 | `facilities.facilities.Facilities_N.team_developments.TeamDevelopment_N` | My Team facilities *(inferred)* | 10 | 10 | 5 | team | 5 | mercades, ferrari, williams |
 | `facilities.facilities.Facilities_N.team_developments.TeamDevelopment_N.date_N` | My Team facilities *(inferred)* | 1 | 1 | 4 |  | 4 | date |
 | `facilities.facilities.camera_cycle_settings.CameraCycleSettings_N` | My Team facilities *(inferred)* | 1 | 1 | 6 |  | 6 | default |
@@ -505,18 +547,37 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `game_setup.weekend_options.practice_lengths.practice_length_option_N` | Game setup modes: grids, worlds and rules a mode uses *(inferred)* | 7 | 7 | 16 |  | 16 | none, short\_30, short\_45 |
 | `game_setup.weekend_options.qualifying_lengths.qualifying_length_option_N` | Game setup modes: grids, worlds and rules a mode uses *(inferred)* | 6 | 6 | 15 |  | 15 | none, one\_shot, short\_esports |
 | `game_setup.weekend_options.race_lengths.race_length_option_N` | Game setup modes: grids, worlds and rules a mode uses *(inferred)* | 13 | 13 | 13 |  | 13 | none, 1\_laps, 3\_laps |
+| `game_setup.weekend_options.session_ids.session_id_N` | Game setup modes: grids, worlds and rules a mode uses *(inferred)* | 19 | 19 | 1 |  | 1 | not\_set, practice\_1, practice\_2 |
 | `game_setup.weekend_options.weekend_formats.weekend_format_N` | Game setup modes: grids, worlds and rules a mode uses *(inferred)* | 2 | 2 | 3 |  | 3 | default, sprint |
 | `game_value_conditions.condition_groups.condition_group_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 504 | 504 | 5 |  | 5 | email\_welcome\_to\_team\_mt, email\_p1\_tutorial\_reminder, email\_p1\_weekend\_preview |
+| `game_value_conditions.condition_groups.story.condition_group_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 198 | 198 | 5 |  | 5 | story\_mode\_beat\_butler, story\_mode\_beat\_mayer, story\_mode\_lose\_mayer |
 | `game_value_conditions.conditions.condition_bool_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 571 | 571 | 7 |  | 6 | Weather\_Qualifying\_Is\_Dry, Weather\_Race\_Is\_Dry, MISSED\_OUT |
 | `game_value_conditions.conditions.condition_int_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 77 | 77 | 7 |  | 6 | vehicle\_position\_ahead\_of\_contr…, season\_team\_2500\_laps, GAINED\_POSITIONS |
 | `game_value_conditions.conditions.condition_logical_operation_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 145 | 145 | 7 |  | 6 | FIRST\_PRACTICE\_SESSION, FIRST\_PRACTICE\_SESSION\_OF\_CAREER, WIN |
 | `game_value_conditions.decisions.contributions.decision_contribution_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 46 | 46 | 4 |  | 4 | FIRST\_PRACTICE\_SESSION\_OF\_CAREER, WIN\_AFTER\_NO\_WIN, CRASHED\_WITH\_OTHERS |
 | `game_value_conditions.decisions.decision_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 16 | 16 | 6 |  | 6 | go\_to\_press\_interview\_team\_hq\_m…, go\_to\_press\_interivew\_team\_hq\_d…, go\_to\_press\_interview\_track\_dri… |
 | `game_value_conditions.game_values.game_value_department_event_outcome_chosen_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 164 | 164 | 3 |  | 3 | dept\_event\_01\_2nddrivernotatten…, dept\_event\_02\_2ndDriverOverwork…, dept\_event\_03\_MediaCrisis\_outco… |
+| `game_value_conditions.game_values.game_value_is_fastest_in_sector_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | game\_value\_is\_fastest\_in\_sector…, game\_value\_is\_fastest\_in\_sector…, game\_value\_is\_fastest\_in\_sector… |
+| `game_value_conditions.game_values.game_value_overtakes_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 4 |  | 4 | game\_value\_overtakes, game\_value\_unique\_overtakes, game\_value\_unique\_overtakes\_tea… |
+| `game_value_conditions.game_values.game_value_position_delta_to_expected_position_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 3 |  | 3 | game\_value\_position\_delta\_to\_ex…, game\_value\_position\_delta\_to\_ex…, game\_value\_position\_delta\_to\_ex… |
 | `game_value_conditions.game_values.game_value_press_interview_answer_given_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 161 | 161 | 3 |  | 3 | MTP\_ABOVEEXP\_01\_A1\_answer\_given, howgen\_01\_good, howgen\_02\_good |
 | `game_value_conditions.game_values.game_value_press_interview_question_answered_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 8 | 8 | 3 |  | 3 | MTP\_SEASONPREDICT\_01\_question\_a…, Prediction\_answer\_01, Prediction\_answer\_02 |
+| `game_value_conditions.game_values.game_value_session_result_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 6 | 6 | 3 |  | 3 | game\_value\_session\_result\_statu…, game\_value\_session\_result\_dnf, game\_value\_session\_result\_statu… |
+| `game_value_conditions.game_values.game_value_specialist_objectives_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 7 | 7 | 3 |  | 1 | game\_value\_specialist\_objective…, game\_value\_specialist\_objective…, game\_value\_specialist\_objective… |
+| `game_value_conditions.operators.operator_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 6 | 6 | 1 |  | 1 | Equal, Not Equal, Less |
 | `game_value_conditions.positivity.positivity_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 1 |  | 1 | Negative, Neutral, Positive |
 | `invitational_events.InvitationalGroup_N` | Rows of invitational group under invitational events *(inferred)* | 1 | 1 | 3 |  | 3 | CareerInvitationals |
+| `invitational_events.Invitationals.Championships.InvitationalEventChampionship_N` | Rows of invitational event championship under championships *(inferred)* | 40 | 40 | 10 |  | 10 | 42\_average\_speed\_jeddah, 47\_drift\_jeddah, 44\_average\_speed\_melbourne |
+| `invitational_events.Invitationals.Championships.InvitationalEventChampionship_N.GameSetupModeOverride_N` | Rows of game setup mode override under invitational event championship *(inferred)* | 1 × 40 | 1 | 2 |  | 2 | GameSetupModeOverride, GameSetupModeOverride, GameSetupModeOverride |
+| `invitational_events.Invitationals.Rounds.Round_N` | Rows of round under rounds *(inferred)* | 120 | 120 | 26 | track | 25 | 02\_checkpoint\_netherlands\_easy, 02\_checkpoint\_netherlands\_medium, 02\_checkpoint\_netherlands\_hard |
+| `invitational_events.Invitationals.Rounds.Round_N.Autocross_Settings_N` | Rows of autocross settings under round *(inferred)* | 1 × 21 | 1 | 11 |  | 11 | Autocross\_Settings, Autocross\_Settings, Autocross\_Settings |
+| `invitational_events.Invitationals.Rounds.Round_N.AverageSpeed_Settings_N` | Rows of average speed settings under round *(inferred)* | 1 × 30 | 1 | 12 |  | 12 | AverageSpeed\_Settings, AverageSpeed\_Settings, AverageSpeed\_Settings |
+| `invitational_events.Invitationals.Rounds.Round_N.CheckpointGenerator_N` | Rows of checkpoint generator under round *(inferred)* | 1 × 9 | 1 | 14 |  | 14 | CheckpointGenerator, CheckpointGenerator, CheckpointGenerator |
+| `invitational_events.Invitationals.Rounds.Round_N.Checkpoint_Settings_N` | Rows of checkpoint settings under round *(inferred)* | 1 × 9 | 1 | 2 |  | 2 | Checkpoint\_Settings, Checkpoint\_Settings, Checkpoint\_Settings |
+| `invitational_events.Invitationals.Rounds.Round_N.Drift_Settings_N` | Rows of drift settings under round *(inferred)* | 1 × 27 | 1 | 13 |  | 13 | Drift\_Settings, Drift\_Settings, Drift\_Settings |
+| `invitational_events.Invitationals.Rounds.Round_N.RivalDuelSettings_N` | Rows of rival duel settings under round *(inferred)* | 1 × 21 | 1 | 6 |  | 6 | RivalDuelSettings, RivalDuelSettings, RivalDuelSettings |
+| `invitational_events.Invitationals.Rounds.Round_N.Round_Settings_N` | Rows of round settings under round *(inferred)* | 1 × 120 | 1 | 3 |  | 3 | Round\_Settings, Round\_Settings, Round\_Settings |
+| `invitational_events.Invitationals.Rounds.Round_N.TimeAttack_Settings_N` | Rows of time attack settings under round *(inferred)* | 1 × 11 | 1 | 2 |  | 2 | TimeAttack\_Settings, TimeAttack\_Settings, TimeAttack\_Settings |
 | `leaderboards.leaderboard_descriptor_N` | Rows of leaderboard descriptor under leaderboards *(inferred)* | 5 | 5 | 3 |  | 3 | f1, classic, f2 |
 | `meta_modes.MetaMode_N` | Rows of meta mode under meta modes *(inferred)* | 5 | 5 | 4 |  | 4 | F1World, F1World\_24, F1World\_25 |
 | `mods.Mods_N` | Rows of mods *(inferred)* | 4 | 4 | 2 |  | 2 | F1World, DriverCareer, MyTeam |
@@ -529,6 +590,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `objectives.dynamic_objectives.settings.race_length_scaling.F1.objective_duration_N` | Rows of objective duration under F1 *(inferred)* | 5 | 5 | 11 |  | 11 | 5laps\_race, 25%\_race, 35%\_race |
 | `objectives.dynamic_objectives.settings.race_length_scaling.F2.objective_duration_N` | Rows of objective duration under F2 *(inferred)* | 5 | 5 | 11 |  | 11 | 5laps\_race, 25%\_race, 35%\_race |
 | `objectives.specialist_objectives.data_group_N` | Rows of data group under specialist objectives *(inferred)* | 2 | 2 | 1 |  | 1 | career\_2025, career\_2026 |
+| `objectives.specialist_objectives.data_group_N.game_oriented_data.tracks.track_data_N` | Rows of track data under tracks *(inferred)* | 43 × 2 | 43 | 4 | track | 4 | bahrain, jeddah, melbourne |
 | `online_systems.online_fan_zone.entrants_setup.entrants_setup_N` | Rows of entrants setup *(inferred)* | 2 | 2 | 2 |  | 2 | 2025\_season, 2026\_season |
 | `online_systems.online_ranked.game_setup.game_setup_references_N` | Rows of game setup references under game setup *(inferred)* | 1 | 1 | 3 |  | 3 | game\_setup\_mode |
 | `options_system.context.tag_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 37 | 37 | 1 |  | 1 | game\_state, multiplayer\_context, game\_setup\_mode |
@@ -549,14 +611,48 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `options_system.context.tag_folder_N.multiplayer_context_tag_N.restrictions_N.value_subset_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-20 × 8 | 1-20 | 2 |  | 2 | recovery\_mode, practice\_type, adaptive\_ai |
 | `options_system.game_mode_defaults.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 1 |  | 1 | time\_trial, f1cg |
 | `options_system.game_mode_defaults.options_folder_N.value_subset_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-16 × 2 | 1-16 | 2 |  | 2 | car\_performance\_state, race\_length, vehicle\_damage |
+| `options_system.options.accessibility.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | accessibility |
+| `options_system.options.accessibility.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 38 | 38 | 16 |  | 16 | enable\_subtitles, audio\_header, mono\_mix\_onoff |
+| `options_system.options.accessibility.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 31 | 2-4 | 2 |  | 2 | elastic\_search, reset\_tag, elastic\_search |
+| `options_system.options.accessibility.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-9 × 22 | 2-9 | 8 |  | 8 | off, on, off |
+| `options_system.options.accessibility.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 9 | 1 | 9 |  | 9 | value\_range, value\_range, value\_range |
+| `options_system.options.account.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | account |
+| `options_system.options.account.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 16 |  | 16 | account\_crossplay\_enabled, account\_show\_notifications |
+| `options_system.options.account.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-3 × 2 | 2-3 | 2 |  | 2 | crossplay\_state, game\_state, elastic\_search |
+| `options_system.options.account.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 × 2 | 2 | 8 |  | 8 | disabled, enabled, disabled |
+| `options_system.options.audio.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | audio |
+| `options_system.options.audio.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 44 | 44 | 16 |  | 16 | mix\_header, master\_volume\_ps, master\_volume |
+| `options_system.options.audio.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-4 × 38 | 1-4 | 2 |  | 2 | reset\_tag, reset\_tag, reset\_tag |
+| `options_system.options.audio.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-13 × 28 | 2-13 | 8 |  | 8 | mix\_cinematic, mix\_broadcast, mix\_driver |
+| `options_system.options.audio.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 8 | 1 | 9 |  | 9 | value\_range, value\_range, value\_range |
+| `options_system.options.benchmark.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | folder |
+| `options_system.options.benchmark.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 7 | 7 | 16 |  | 16 | benchmark\_track, benchmark\_weather\_type, benchmark\_camera |
+| `options_system.options.benchmark.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 7 | 1 | 2 |  | 2 | game\_state, game\_state, game\_state |
+| `options_system.options.benchmark.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-7 × 4 | 2-7 | 8 |  | 8 | clear, heavy\_rain, Cycle |
+| `options_system.options.benchmark.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 9 |  | 9 | value\_range |
+| `options_system.options.camera.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | camera |
+| `options_system.options.camera.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 16 | 16 | 16 |  | 16 | enable\_car\_specific\_settings, camera\_settings\_type, driving\_camera |
+| `options_system.options.camera.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 5-6 × 16 | 5-6 | 2 |  | 2 | selected\_camera, game\_state, cinematic |
+| `options_system.options.camera.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-8 × 6 | 2-8 | 8 |  | 8 | disabled, enabled, global |
+| `options_system.options.camera.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 10 | 1 | 9 |  | 9 | value\_range, value\_range, value\_range |
 | `options_system.options.career.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 1 |  | 1 | career, driver\_icons |
 | `options_system.options.career.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 22-24 × 2 | 22-24 | 16 |  | 16 | driver\_moves, driver\_move\_frequency, career\_type |
 | `options_system.options.career.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-5 × 43 | 1-5 | 2 |  | 2 | game\_state, career, elastic\_search |
 | `options_system.options.career.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 42 | 2-4 | 8 |  | 8 | off, on, off |
+| `options_system.options.controls.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 7 | 7 | 1 |  | 1 | generic, calibration, force\_feedback |
+| `options_system.options.controls.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 5-35 × 7 | 5-35 | 16 |  | 16 | mfd\_use\_look\_controls, trigger\_rumble, ers\_input\_mode |
+| `options_system.options.controls.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-3 × 130 | 1-3 | 2 |  | 2 | splitscreen, game\_state, reset\_tag |
+| `options_system.options.controls.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 5 | 2-4 | 8 |  | 8 | off, on, TriggerRumbleOff |
+| `options_system.options.controls.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 18 | 1 | 9 |  | 9 | value\_range, value\_range, value\_range |
 | `options_system.options.ea_trax.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | ea\_music |
 | `options_system.options.ea_trax.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 38 | 38 | 16 |  | 16 | licensed\_music\_header, music\_selection\_trax, licensed\_music\_tracklist\_header |
 | `options_system.options.ea_trax.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-3 × 38 | 2-3 | 2 |  | 2 | game\_state, product, game\_state |
 | `options_system.options.ea_trax.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 × 34 | 2 | 8 |  | 8 | music\_type\_soundtrack, music\_type\_theme, off |
+| `options_system.options.f1w_options.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | f1w\_options |
+| `options_system.options.f1w_options.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 5 | 5 | 16 |  | 16 | faults\_and\_failures\_override, affects\_safety\_rating\_solo, affects\_safety\_rating\_mp |
+| `options_system.options.f1w_options.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 7-8 × 4 | 7-8 | 2 |  | 2 | meta\_mode, f1\_w, game\_state |
+| `options_system.options.f1w_options.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 4 | 2-4 | 8 |  | 8 | off, on, off |
+| `options_system.options.f1w_options.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 9 |  | 9 | value\_range |
 | `options_system.options.game.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 6 | 6 | 1 |  | 1 | difficulty\_options, weekend\_options, difficulty\_options\_restrictions |
 | `options_system.options.game.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 5-51 × 6 | 5-51 | 16 |  | 16 | osd\_customisation, osd\_cockpit\_available, speed\_unit |
 | `options_system.options.game.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-12 × 102 | 1-12 | 2 |  | 2 | multiplayer\_context, game\_state, splitscreen |
@@ -565,25 +661,65 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `options_system.options.game.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-13 × 97 | 2-13 | 8 |  | 8 | off, on, none |
 | `options_system.options.game.options_folder_N.option_N.value_N.value_historic_name_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 6 | 1 | 1 |  | 1 | auto, auto, 2d |
 | `options_system.options.game.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 9 |  | 9 | value\_range |
+| `options_system.options.game_save.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | game\_save |
+| `options_system.options.game_save.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 3 | 3 | 16 |  | 16 | game\_save\_switch\_user, game\_save\_delete\_all, game\_save\_auto\_save |
+| `options_system.options.game_save.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 8 |  | 8 | off, on |
+| `options_system.options.gfx.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 3 | 3 | 1 |  | 1 | basic, video\_mode, advanced |
+| `options_system.options.gfx.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 9-29 × 3 | 9-29 | 16 |  | 16 | gamma\_adjustment, motion\_blur\_strength, steering\_animation |
+| `options_system.options.gfx.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-2 × 46 | 1-2 | 2 |  | 2 | gfx\_state, game\_state, game\_state |
+| `options_system.options.gfx.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-4 × 8 | 1-4 | 8 |  | 8 | off, on, auto |
+| `options_system.options.gfx.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 6 | 1 | 9 |  | 9 | value\_range, value\_range, value\_range |
+| `options_system.options.in_game_debug.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | in\_game\_debug |
+| `options_system.options.in_game_debug.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 21 | 21 | 16 |  | 16 | global\_options\_header, cycle\_language, player\_options\_header |
+| `options_system.options.in_game_debug.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-4 × 21 | 1-4 | 2 |  | 2 | game\_state, game\_state, game\_state |
+| `options_system.options.in_game_debug.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-8 × 7 | 2-8 | 8 |  | 8 | on, off, on |
+| `options_system.options.in_game_debug.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 2 | 1 | 9 |  | 9 | value\_range, value\_range |
+| `options_system.options.legal.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | legal |
+| `options_system.options.legal.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 4 | 4 | 16 |  | 16 | show\_name\_in\_export\_session\_res…, view\_privacy, view\_eula |
+| `options_system.options.legal.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 3 | 1 | 2 |  | 2 | additional\_tags, game\_state, game\_state |
+| `options_system.options.legal.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 8 |  | 8 | off, on |
 | `options_system.options.multiplayer.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 7 | 7 | 1 |  | 1 | add\_remove\_ai, track\_select, session\_options |
 | `options_system.options.multiplayer.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-7 × 7 | 1-7 | 16 |  | 16 | maximum\_players, session\_privacy, lobby\_tag |
 | `options_system.options.multiplayer.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-7 × 20 | 1-7 | 2 |  | 2 | game\_state, game\_setup\_mode, multiplayer\_state |
 | `options_system.options.multiplayer.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-18 × 16 | 2-18 | 8 |  | 8 | off, on, any |
 | `options_system.options.multiplayer.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 2 | 1 | 9 |  | 9 | value\_range, value\_range |
+| `options_system.options.subtitles.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | subtitle\_options |
+| `options_system.options.subtitles.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 16 |  | 16 | font\_colour, background\_transparency |
+| `options_system.options.subtitles.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 8 |  | 8 | red, yellow |
+| `options_system.options.subtitles.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 9 |  | 9 | value\_range |
+| `options_system.options.telemetry.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | telemetry |
+| `options_system.options.telemetry.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 15 | 15 | 16 |  | 16 | peripherals\_header, telemetry\_dbox, telemetry\_fanatec\_led |
+| `options_system.options.telemetry.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-2 × 14 | 1-2 | 2 |  | 2 | platform, game\_state, game\_state |
+| `options_system.options.telemetry.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 10 | 2-4 | 8 |  | 8 | off, on, off |
+| `options_system.options.telemetry.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 9 |  | 9 | value\_range |
+| `options_system.options.time_trial.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | options\_folder |
+| `options_system.options.time_trial.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 12 | 12 | 16 |  | 16 | display\_my\_ghost, pb\_telemetry\_mode, display\_rivals\_ghost |
+| `options_system.options.time_trial.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-3 × 9 | 1-3 | 2 |  | 2 | f1\_world, exclude\_for\_product, f1\_world |
+| `options_system.options.time_trial.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 11 | 2-4 | 8 |  | 8 | off, on, Off |
+| `options_system.options.tobii.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | tobii |
+| `options_system.options.tobii.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 5 | 5 | 16 |  | 16 | tobii\_extended\_view\_mode, tobii\_eye\_tracking\_sensitivity, tobii\_head\_tracking\_sensitivity |
+| `options_system.options.tobii.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 × 5 | 2 | 2 |  | 2 | tobii\_state, game\_state, tobii\_state |
+| `options_system.options.tobii.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 3 | 2-4 | 8 |  | 8 | off, eye, head |
+| `options_system.options.tobii.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 2 | 1 | 9 |  | 9 | value\_range, value\_range |
+| `options_system.options.vr.options_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 1 |  | 1 | ui |
+| `options_system.options.vr.options_folder_N.option_N` | Settings menus: option folders, options and their tags *(inferred)* | 10 | 10 | 16 |  | 16 | osd\_distance, osd\_fixed, hmd\_name |
+| `options_system.options.vr.options_folder_N.option_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-2 × 7 | 1-2 | 2 |  | 2 | game\_state, game\_state, game\_state |
+| `options_system.options.vr.options_folder_N.option_N.value_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 × 5 | 2 | 8 |  | 8 | off, on, off |
+| `options_system.options.vr.options_folder_N.option_N.value_range_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 2 | 1 | 9 |  | 9 | value\_range, value\_range |
 | `options_system.presets.preset_N` | Settings menus: option folders, options and their tags *(inferred)* | 8 | 8 | 1 |  | 1 | beginner\_driver\_proficiency, elite\_driver\_profiency, amateur\_driver\_proficiency |
 | `options_system.presets.preset_N.settings.value_subset_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-11 × 8 | 2-11 | 2 |  | 2 | braking\_assist, traction\_control, dynamic\_racingline |
-| `options_system.restrictions.inter_value_restriction_N` | Settings menus: option folders, options and their tags *(inferred)* | 27 | 27 | 3 |  | 3 | pro\_mode, osd, track\_map |
+| `options_system.restrictions.inter_value_restriction_N` | Settings menus: option folders, options and their tags *(inferred)* | 27 | 27 | 6 |  | 3 | pro\_mode, osd, track\_map |
 | `options_system.restrictions.inter_value_restriction_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 2 |  | 2 | multiplayer\_state |
 | `options_system.restrictions.inter_value_restriction_N.restrictions.value_subrange_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 4 |  | 4 | ai\_strength |
 | `options_system.restrictions.inter_value_restriction_N.restrictions.value_subset_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-25 × 8 | 2-25 | 2 |  | 2 | braking\_assist, traction\_control, track\_map |
 | `options_system.restrictions.inter_value_restrictions_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 7 | 7 | 1 |  | 1 | telemetry, session\_lengths, story\_mode |
-| `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restriction_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-18 × 6 | 1-18 | 3 |  | 3 | telemetry\_sli\_led\_lock, ttelemetry\_udp\_lock, telemetry\_udp\_broadcast\_lock |
+| `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restriction_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-18 × 6 | 1-18 | 6 |  | 3 | telemetry\_sli\_led\_lock, ttelemetry\_udp\_lock, telemetry\_udp\_broadcast\_lock |
 | `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restriction_N.additional_tags_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 × 3 | 1 | 2 |  | 2 | telemetry\_state, telemetry\_state, telemetry\_state |
 | `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restriction_N.definitions.value_subset_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 2 |  | 2 | feature\_race\_length, race\_length |
 | `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restriction_N.restrictions.value_subrange_N` | Settings menus: option folders, options and their tags *(inferred)* | 1 | 1 | 4 |  | 4 | ai\_strength |
 | `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restriction_N.restrictions.value_subset_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-49 × 17 | 2-49 | 2 |  | 2 | race\_length, feature\_race\_length, sprint1\_race\_length |
 | `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restrictions_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 2 | 2 | 1 |  | 1 | category\_to\_performance, performance\_to\_category |
-| `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restrictions_folder_N.inter_value_restriction_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 2 | 2-4 | 3 |  | 3 | mp, official, realistic\_mp |
+| `options_system.restrictions.inter_value_restrictions_folder_N.inter_value_restrictions_folder_N.inter_value_restriction_N` | Settings menus: option folders, options and their tags *(inferred)* | 2-4 × 2 | 2-4 | 6 |  | 3 | mp, official, realistic\_mp |
 | `options_system.restrictions.restrictions_N` | Settings menus: option folders, options and their tags *(inferred)* | 3 | 3 | 3 |  | 3 | trackir\_unavailable, always, udp\_age\_restrictions |
 | `options_system.restrictions.restrictions_N.value_subset_N` | Settings menus: option folders, options and their tags *(inferred)* | 1-3 × 3 | 1-3 | 2 |  | 2 | head\_tracking\_trackir, gearbox, gearbox\_host\_restriction |
 | `options_system.restrictions.restrictions_folder_N` | Settings menus: option folders, options and their tags *(inferred)* | 15 | 15 | 1 |  | 1 | weekly\_event, build\_config, product |
@@ -610,8 +746,10 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `personal_development.driver_initial_personal_developments.driver_initial_personal_developments_N.personal_development_N` | Rows of personal development under driver initial personal developments *(inferred)* | 2 | 2 | 3 |  | 3 | LessEngineWear, ResourcePointsBoost |
 | `personal_development.personal_development_limits.personal_development_limit_N` | Rows of personal development limit under personal development limits *(inferred)* | 2 | 2 | 4 |  | 4 | LessEngineWear, ResourcePointsBoost |
 | `personal_development.personal_development_limits.personal_development_limit_N.level_data_N` | Rows of level data under personal development limit *(inferred)* | 4 × 2 | 4 | 4 |  | 4 | level\_data\_0, level\_data\_1, level\_data\_2 |
+| `personal_development.personal_development_types.personal_development_type_N` | Rows of personal development type under personal development types *(inferred)* | 2 | 2 | 1 |  | 1 | LessEngineWear, ResourcePointsBoost |
 | `pit_crew_training.mini_game.parking_box_N` | Rows of parking box under mini game *(inferred)* | 1 | 1 | 4 |  | 4 | parking\_box |
 | `pit_crew_training.mistakes.mistake_info_N` | Rows of mistake info under mistakes *(inferred)* | 10 | 10 | 9 |  | 9 | slow\_front\_left\_wheel\_removal, slow\_front\_right\_wheel\_removal, slow\_back\_left\_wheel\_removal |
+| `pit_crew_training.pitstop_results.pitstop_result_N` | Rows of pitstop result under pitstop results *(inferred)* | 3 | 3 | 1 |  | 1 | Bad, Good, Perfect |
 | `pit_crew_training.probabilities.probability_set_N` | Rows of probability set under probabilities *(inferred)* | 4 | 4 | 1 |  | 1 | f1, f2, f1\_equal\_performance |
 | `pit_crew_training.probabilities.probability_set_N.probability_N` | Rows of probability under probability set *(inferred)* | 1-5 × 4 | 1-5 | 7 |  | 7 | probability, probability, probability |
 | `pit_crew_training.settings.settings_N` | Rows of settings *(inferred)* | 4 | 4 | 3 |  | 3 | my\_team\_career, non\_career, challenge\_career |
@@ -620,6 +758,28 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `pit_lane.track_slide_settings_N` | Pit lane slide settings per track; read with a found check *(proven)* | 43 | 43 | 7 | track | 7 | austria, baku, catalunya |
 | `player_hints.hint_N` | Rows of hint under player hints *(inferred)* | 237 | 237 | 10 |  | 10 | settings\_001, settings\_002, settings\_003 |
 | `practice_programmes.practice_programme_folder_N` | Rows of practice programme folder under practice programmes *(inferred)* | 2 | 2 | 3 |  | 3 | 25\_folder, 26\_folder |
+| `practice_programmes_25.ers_management.per_track_settings.ers_management_track_settings_N` | Practice programme settings per track; readers check the found flag *(proven)* | 39 | 39 | 5 | track | 5 | austria, baku, catalunya |
+| `practice_programmes_25.fuel_management.per_track_settings.fuel_management_track_settings_N` | Practice programme settings per track; readers check the found flag *(proven)* | 39 | 39 | 6 | track | 6 | austria, baku, catalunya |
+| `practice_programmes_25.passive_objectives.passive_objective_N` | Rows of passive objective under passive objectives *(inferred)* | 16 | 16 | 6 |  | 6 | fast\_sector\_1, fast\_sector\_2, fast\_sector\_3 |
+| `practice_programmes_25.passive_objectives.passive_objective_N.pp_racing_line_data_N` | Rows of pp racing line data under passive objective *(inferred)* | 1 | 1 | 3 |  | 3 | pp\_racing\_line\_data |
+| `practice_programmes_25.passive_objectives.passive_objective_N.pp_tyre_temperature_data_N` | Rows of pp tyre temperature data under passive objective *(inferred)* | 1 | 1 | 6 |  | 6 | pp\_tyre\_temperature\_data |
+| `practice_programmes_25.passive_objectives.passive_objective_N.pp_tyre_temperature_track_offset_N` | Rows of pp tyre temperature track offset under passive objective *(inferred)* | 1 | 1 | 3 | track | 3 | pp\_tyre\_temperature\_track\_offset |
+| `practice_programmes_25.programmes.practice_programme_N` | Rows of practice programme under programmes *(inferred)* | 7 | 7 | 9 |  | 9 | track\_acclimatisation, tyre\_wear\_management, qualifying\_pace\_evaluation |
+| `practice_programmes_25.quali_pace.per_track_settings.quali_pace_track_settings_N` | Practice programme settings per track; readers check the found flag *(proven)* | 39 | 39 | 4 | track | 4 | austria, baku, catalunya |
+| `practice_programmes_25.race_pace_evaluation.per_track_settings.race_pace_track_settings_N` | Practice programme settings per track; readers check the found flag *(proven)* | 40 | 40 | 3 | track | 3 | austria, baku, catalunya |
+| `practice_programmes_25.track_acclimatisation.gate_render_settings.gate_render_settings_N` | Rows of gate render settings *(inferred)* | 2 | 2 | 14 |  | 14 | apex\_gates\_render\_settings, drs\_gates\_render\_settings |
+| `practice_programmes_25.tyre_wear_track_settings_N` | Rows of tyre wear track settings under practice programmes *(inferred)* | 39 | 39 | 15 | track | 10 | austria, baku, catalunya |
+| `practice_programmes_26.ers_management.per_track_settings.ers_management_track_settings_N` | Practice programme settings per track; readers check the found flag *(proven)* | 39 | 39 | 5 | track | 5 | austria, baku, catalunya |
+| `practice_programmes_26.fuel_management.per_track_settings.fuel_management_track_settings_N` | Practice programme settings per track; readers check the found flag *(proven)* | 39 | 39 | 6 | track | 6 | austria, baku, catalunya |
+| `practice_programmes_26.passive_objectives.passive_objective_N` | Rows of passive objective under passive objectives *(inferred)* | 16 | 16 | 6 |  | 6 | fast\_sector\_1, fast\_sector\_2, fast\_sector\_3 |
+| `practice_programmes_26.passive_objectives.passive_objective_N.pp_racing_line_data_N` | Rows of pp racing line data under passive objective *(inferred)* | 1 | 1 | 3 |  | 3 | pp\_racing\_line\_data |
+| `practice_programmes_26.passive_objectives.passive_objective_N.pp_tyre_temperature_data_N` | Rows of pp tyre temperature data under passive objective *(inferred)* | 1 | 1 | 6 |  | 6 | pp\_tyre\_temperature\_data |
+| `practice_programmes_26.passive_objectives.passive_objective_N.pp_tyre_temperature_track_offset_N` | Rows of pp tyre temperature track offset under passive objective *(inferred)* | 1 | 1 | 3 | track | 3 | pp\_tyre\_temperature\_track\_offset |
+| `practice_programmes_26.programmes.practice_programme_N` | Rows of practice programme under programmes *(inferred)* | 7 | 7 | 9 |  | 9 | track\_acclimatisation, tyre\_wear\_management, qualifying\_pace\_evaluation |
+| `practice_programmes_26.quali_pace.per_track_settings.quali_pace_track_settings_N` | Practice programme settings per track; readers check the found flag *(proven)* | 39 | 39 | 4 | track | 4 | austria, baku, catalunya |
+| `practice_programmes_26.race_pace_evaluation.per_track_settings.race_pace_track_settings_N` | Practice programme settings per track; readers check the found flag *(proven)* | 40 | 40 | 3 | track | 3 | austria, baku, catalunya |
+| `practice_programmes_26.track_acclimatisation.gate_render_settings.gate_render_settings_N` | Rows of gate render settings *(inferred)* | 2 | 2 | 14 |  | 14 | apex\_gates\_render\_settings, drs\_gates\_render\_settings |
+| `practice_programmes_26.tyre_wear_track_settings_N` | Rows of tyre wear track settings under practice programmes *(inferred)* | 39 | 39 | 15 | track | 10 | austria, baku, catalunya |
 | `press_interviews.answer_ui_data.answer_ui_data_link_N` | Press interviews *(inferred)* | 4 | 4 | 3 |  | 3 | answer\_ui\_data\_link\_AERO, answer\_ui\_data\_link\_CHASSIS, answer\_ui\_data\_link\_DURABILITY |
 | `press_interviews.answers.answer_N` | Press interviews *(inferred)* | 117 | 117 | 9 |  | 9 | MTP\_2023\_CH3\_Q1\_A1, MTP\_2023\_CH3\_Q1\_A2, MTP\_2023\_CH3\_Q1\_A3 |
 | `press_interviews.conversation_trigger_decisions.conversation_trigger_decision_N` | Press interviews *(inferred)* | 10 | 10 | 5 |  | 5 | go\_to\_story\_0, go\_to\_story\_1, go\_to\_story\_2 |
@@ -666,9 +826,14 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `rules.car_to_car_collision.regular_setting.illegal_overtake_N` | Race rules *(inferred)* | 1 | 1 | 1 |  | 1 | illegal\_overtake |
 | `rules.car_to_car_collision.regular_setting.illegal_overtake_N.f1_cars.overtake_N` | Race rules *(inferred)* | 2 | 2 | 3 |  | 3 | low\_level, high\_level |
 | `rules.car_to_car_collision.regular_setting.penalty_level_N` | Race rules *(inferred)* | 1 | 1 | 2 |  | 2 | Illegal\_Overtake\_Penalty\_Thresh… |
+| `rules.crossing_pit_white_line.long_race.penalty_level_N` | Race rules *(inferred)* | 2 | 2 | 2 |  | 2 | penalty\_for\_first\_instance, penalty\_for\_subsequent\_instances |
+| `rules.crossing_pit_white_line.short_race.penalty_level_N` | Race rules *(inferred)* | 2 | 2 | 2 |  | 2 | penalty\_for\_first\_instance, penalty\_for\_subsequent\_instances |
 | `rules.disqualification.invitationals.invitational_points_override_N` | Race rules *(inferred)* | 10 | 10 | 5 |  | 5 | time\_attack, overtake\_challenge, checkpoint\_challenge |
+| `rules.illegal_blocking.regular_setting.penalty_level_N` | Race rules *(inferred)* | 2 | 2 | 2 |  | 2 | penalty, under\_safety\_car\_penalty |
 | `rules.red_flags.repairs.red_flag_repair_data_N` | Race rules *(inferred)* | 4 | 4 | 7 |  | 7 | 0\_min\_repair, 15\_min\_repair, 20\_min\_repair |
+| `rules.rule_manager_settings.post_race_penalties.drive_through_penalties.post_race_penalty_N` | Race rules *(inferred)* | 10 | 10 | 2 |  | 2 | 3\_lap\_race, 5\_lap\_race, 25\_percent\_race |
 | `rules.rule_manager_settings.post_race_penalties.post_race_penalty_N` | Race rules *(inferred)* | 10 | 10 | 2 |  | 2 | 3\_lap\_race, 5\_lap\_race, 25\_percent\_race |
+| `rules.rule_manager_settings.post_race_penalties.stop_go_penalties.post_race_penalty_N` | Race rules *(inferred)* | 8 | 8 | 2 |  | 2 | 25\_percent\_race, 50\_percent\_race, 100\_percent\_race |
 | `rules.rule_manager_settings.settings_profile_N` | Race rules *(inferred)* | 32 | 32 | 38 |  | 38 | Time\_Trial, Practice, Qualifying |
 | `rules.safety_car.allowed_pace.penalties.below_allowed_pace.formation_lap_safety_car.penalty_level_N` | Race rules *(inferred)* | 1 | 1 | 2 |  | 2 | penalty |
 | `rules.safety_car.allowed_pace.penalties.illegal_overtake_N` | Race rules *(inferred)* | 1 | 1 | 1 |  | 1 | illegal\_overtake |
@@ -678,10 +843,11 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `rules.types.infringement_types.infringement_type_N` | Race rules *(inferred)* | 61 | 61 | 1 |  | 1 | eBlockingBySlowDriving, eBlockingByWrongWayDriving, eReversingOffTheStartLine |
 | `rules.types.penalty_types.penalty_type_N` | Race rules *(inferred)* | 20 | 20 | 1 |  | 1 | eDriveThrough, eStopGo, eGridPenalty |
 | `schedule.activities.activity_free_time_N` | Career calendars *(proven)* | 169 | 169 | 23 |  | 23 | op\_tree\_stewardship\_1, op\_tree\_stewardship\_1.1, op\_tree\_stewardship\_1.1.1 |
+| `schedule.activities.activity_invitational_N` | Career calendars *(proven)* | 20 | 20 | 14 |  | 14 | invitational\_jeddah, invitational\_melbourne, invitational\_imola |
 | `schedule.activities.activity_race_weekend_N` | Career calendars *(proven)* | 31 | 31 | 14 | track | 14 | austria, baku, catalunya |
 | `schedule.activities.activity_ui_data_N` | Career calendars *(proven)* | 1 | 1 | 4 |  | 4 | activity\_ui\_data |
 | `schedule.advance_buttons.advance_button_N` | Career calendars *(proven)* | 39 | 39 | 4 |  | 4 | end\_season, enter\_invitational, enter\_press\_interview |
-| `schedule.all_track_events.fixed_event_N` | Career calendars *(proven)* | 63 | 63 | 4 |  | 4 | rw\_melbourne, rw\_shanghai, rw\_suzuka |
+| `schedule.all_track_events.fixed_event_N` | Career calendars *(proven)* | 63 | 63 | 11 |  | 4 | rw\_melbourne, rw\_shanghai, rw\_suzuka |
 | `schedule.dynamic_event_data.default_ui_track_list_data.custom_dynamic_available_track_list_data_N` | Career calendars *(proven)* | 9 | 9 | 10 |  | 10 | F1\_2025\_Long, F1\_2025\_Medium, F1\_2025\_Short |
 | `schedule.dynamic_event_data.default_ui_track_list_data.track_selections.tracks_selection_N` | Career calendars *(proven)* | 2 | 2 | 6 |  | 6 | F1\_2025, F1\_2026 |
 | `schedule.dynamic_event_data.default_ui_track_list_data.track_selections.tracks_selection_N.season_N` | Career calendars *(proven)* | 1 × 2 | 1 | 2 |  | 2 | season\_0, season\_0 |
@@ -689,7 +855,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `schedule.event_lists.event_list_N.season_N` | Career calendars *(proven)* | 1-10 × 11 | 1-10 | 2 |  | 2 | season\_0, season\_0, season\_0 |
 | `schedule.event_lists.event_list_N.season_N.date_time_N` | Career calendars *(proven)* | 2 × 56 | 2 | 8 |  | 8 | start\_date, end\_date, start\_date |
 | `schedule.event_lists.event_list_N.season_N.fixed_event_reference_N` | Career calendars *(proven)* | 2-24 × 56 | 2-24 | 2 |  | 2 | start\_season\_ref, end\_season\_ref, f2\_start\_season\_ref |
-| `schedule.events.fixed_event_N` | Career calendars *(proven)* | 66 | 66 | 4 |  | 4 | f2\_start\_season, f2\_end\_season, start\_season |
+| `schedule.events.fixed_event_N` | Career calendars *(proven)* | 66 | 66 | 11 |  | 4 | f2\_start\_season, f2\_end\_season, start\_season |
 | `schedule.track_lists.track_event_list_N` | Career calendars *(proven)* | 32 | 32 | 2 |  | 2 | F1\_career\_20\_default\_10\_races, F1\_career\_20\_default\_16\_races, F2\_career\_short |
 | `schedule.track_lists.track_event_list_N.fixed_event_reference_N` | Career calendars *(proven)* | 1-27 × 32 | 1-27 | 2 |  | 2 | fixed\_event\_reference\_rw\_bahrain, fixed\_event\_reference\_rw\_melbou…, fixed\_event\_reference\_rw\_miami |
 | `second_worlds.second_world_N` | Rows of second world under second worlds *(inferred)* | 39 | 39 | 3 |  | 3 | main\_front\_end, customisation, career\_hub |
@@ -712,7 +878,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `sponsors.sponsor_rewards.sponsor_reward_N` | Rows of sponsor reward under sponsor rewards *(inferred)* | 143 | 143 | 3 |  | 3 | sponsor\_reward\_season\_05\_top\_ha…, sponsor\_reward\_season\_300\_points, sponsor\_reward\_season\_top\_3 |
 | `sponsors.sponsor_slots.sponsor_slots_N` | Rows of sponsor slots *(inferred)* | 5 | 5 | 4 |  | 4 | sponsor\_slots\_1, sponsor\_slots\_2, sponsor\_slots\_3 |
 | `sponsors.sponsors.sponsor_N` | Rows of sponsor under sponsors *(inferred)* | 128 | 128 | 4 |  | 4 | jingshen, painite, all |
-| `story_mode.StoryModeSaga_N` | Braking Point story mode data *(inferred)* | 2 | 2 | 1 |  | 1 | BrakingPoint, Zenith |
+| `story_mode.StoryModeSaga_N` | Braking Point story mode data *(inferred)* | 2 | 2 | 8 |  | 1 | BrakingPoint, Zenith |
 | `story_mode.StoryModeSaga_N.bonus_objectives.BonusObjectivesChapter_N` | Braking Point story mode data *(inferred)* | 10 | 10 | 2 |  | 2 | Chapter 1, Chapter\_3, Chapter 5 |
 | `story_mode.StoryModeSaga_N.bonus_objectives.BonusObjectivesChapter_N.BonusObjectivesGroup_N` | Braking Point story mode data *(inferred)* | 1-4 × 10 | 1-4 | 2 |  | 2 | PFTT\_CH3\_1\_R1, PFTT\_CH3\_1\_R2, PFTT\_CH12\_1\_R1 |
 | `story_mode.StoryModeSaga_N.bonus_objectives.BonusObjectivesChapter_N.BonusObjectivesGroup_N.StoryModeObjectiveAchieveLapTime_N` | Braking Point story mode data *(inferred)* | 1 × 3 | 1 | 10 |  | 10 | PFTT\_CH3\_1\_R1\_StoryModeObjectiv…, PP\_CH13\_1\_R1\_StoryModeObjective…, Ch9\_Default |
@@ -720,11 +886,50 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `story_mode.StoryModeSaga_N.bonus_objectives.BonusObjectivesChapter_N.BonusObjectivesGroup_N.StoryModeObjectiveFinishAboveDrivers_N` | Braking Point story mode data *(inferred)* | 1 × 3 | 1 | 10 |  | 10 | IAFC\_CH8\_1\_R2\_StoryModeObjectiv…, IAFC\_CH8\_2\_R1\_StoryModeObjectiv…, Ch5\_Default |
 | `story_mode.StoryModeSaga_N.bonus_objectives.BonusObjectivesChapter_N.BonusObjectivesGroup_N.StoryModeObjectiveFinishPosition_N` | Braking Point story mode data *(inferred)* | 1 × 7 | 1 | 11 |  | 11 | PFTT\_CH12\_1\_R1\_StoryModeObjecti…, PFTT\_CH12\_1\_R2\_StoryModeObjecti…, PP\_CH13\_1\_R2\_StoryModeObjective… |
 | `story_mode.StoryModeSaga_N.cinematics.Cinematic_N` | Braking Point story mode data *(inferred)* | 18-40 × 2 | 18-40 | 4 |  | 4 | Zenith\_Trailer, Zenith\_cinematic\_01, Zenith\_cinematic\_02 |
-| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N` | Braking Point story mode data *(inferred)* | 1 × 2 | 1 | 3 |  | 3 | StoryModeContentConfig, StoryModeContentConfig |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N` | Braking Point story mode data *(inferred)* | 1 × 2 | 1 | 4 |  | 3 | StoryModeContentConfig, StoryModeContentConfig |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N` | Braking Point story mode data *(inferred)* | 7-16 × 2 | 7-16 | 2 |  | 2 | Prologue, Chapter 1, Chapter 2 |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N` | Braking Point story mode data *(inferred)* | 1-2 × 23 | 1-2 | 32 |  | 31 | Event\_Aiden, Event\_Callie, Event\_Aiden |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierAIDifficulty_N` | Braking Point story mode data *(inferred)* | 1-45 × 26 | 1-45 | 4 |  | 4 | EventModifierAIDifficulty - May…, EventModifierAIDifficulty - Per…, EventModifierAIDifficulty - Per… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierAIDifficulty_N.EventModifierConditionAfterMidRaceCutscene_N` | Braking Point story mode data *(inferred)* | 1 × 3 | 1 | 2 |  | 2 | EventModifierConditionAfterMidR…, EventModifierConditionAfterMidR…, EventModifierConditionAfterMidR… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierAIDifficulty_N.EventModifierConditionObjectiveCompleted_N` | Braking Point story mode data *(inferred)* | 1 × 79 | 1 | 4 |  | 4 | EventModifierConditionObjective…, EventModifierConditionObjective…, EventModifierConditionObjective… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierAIDifficulty_N.EventModifierConditionProgressReached_N` | Braking Point story mode data *(inferred)* | 1 × 76 | 1 | 3 |  | 3 | EventModifierConditionProgressR…, EventModifierConditionProgressR…, EventModifierConditionProgressR… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierDisableDamage_N` | Braking Point story mode data *(inferred)* | 1-2 × 11 | 1-2 | 3 |  | 3 | EventModifierDisableDamage - be…, EventModifierDisableDamage - af…, EventModifierDisableDamage |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierDisableDamage_N.EventModifierConditionObjectiveCompleted_N` | Braking Point story mode data *(inferred)* | 1 × 7 | 1 | 4 |  | 4 | EventModifierConditionObjective…, EventModifierConditionObjective…, EventModifierConditionObjective… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierDisableDisqualifications_N` | Braking Point story mode data *(inferred)* | 1-2 × 9 | 1-2 | 2 |  | 2 | EventModifierDisableDisqualific…, EventModifierDisableDisqualific…, EventModifierDisableDisqualific… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierDisableDisqualifications_N.EventModifierConditionObjectiveCompleted_N` | Braking Point story mode data *(inferred)* | 1 × 6 | 1 | 4 |  | 4 | EventModifierConditionObjective…, EventModifierConditionObjective…, EventModifierConditionObjective… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierDisableRulesAndFlags_N` | Braking Point story mode data *(inferred)* | 1 × 2 | 1 | 1 |  | 1 | EventModifierDisableRulesAndFla…, EventModifierDisableRulesAndFla… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierDistanceBasedAIDifficulty_N` | Braking Point story mode data *(inferred)* | 2-5 × 16 | 2-5 | 8 |  | 8 | EventModifierDistanceBasedAIDif…, EventModifierDistanceBasedAIDif…, EventModifierDistanceBasedAIDif… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierDistanceBasedAIDifficulty_N.EventModifierConditionObjectiveCompleted_N` | Braking Point story mode data *(inferred)* | 1 × 15 | 1 | 4 |  | 4 | EventModifierConditionObjective…, EventModifierConditionObjective…, EventModifierConditionObjective… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierDistanceBasedAIDifficulty_N.EventModifierConditionProximityToDriver_N` | Braking Point story mode data *(inferred)* | 1 × 55 | 1 | 5 |  | 5 | EventModifierConditionProximity…, EventModifierConditionProximity…, EventModifierConditionProximity… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierEnableAutoReset_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 2 |  | 2 | EventModifierEnableAutoReset - … |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierEnableAutoReset_N.EventModifierConditionProximityToDriver_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 5 |  | 5 | EventModifierConditionProximity… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierEnableImmersivePitstop_N` | Braking Point story mode data *(inferred)* | 1 × 2 | 1 | 1 |  | 1 | EventModifierEnableImmersivePit…, EventModifierEnableImmersivePit… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierForceDrivethrough_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 1 |  | 1 | EventModifierForceDrivethrough |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierKeepInGarage_N` | Braking Point story mode data *(inferred)* | 10 | 10 | 2 |  | 2 | KeepInGarage\_Verstappen, KeepInGarage\_Leclerc, KeepInGarage\_Hamilton |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierKeepInGarage_N.EventModifierConditionProgressReached_N` | Braking Point story mode data *(inferred)* | 1 × 10 | 1 | 3 |  | 3 | EventModifierConditionProgressR…, EventModifierConditionProgressR…, EventModifierConditionProgressR… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierSimplifiedSurfaceType_N` | Braking Point story mode data *(inferred)* | 1 × 2 | 1 | 1 |  | 1 | EventModifierSimplifiedSurfaceT…, EventModifierSimplifiedSurfaceT… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierVOLine_N` | Braking Point story mode data *(inferred)* | 1-3 × 27 | 1-3 | 3 |  | 3 | EventModifierVOLine - Intro, EventModifierVOLine - Puncture, EventModifierVOLine |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierVOLine_N.EventModifierConditionAfterMidRaceCutscene_N` | Braking Point story mode data *(inferred)* | 1 × 8 | 1 | 2 |  | 2 | EventModifierConditionAfterMidR…, EventModifierConditionAfterMidR…, EventModifierConditionAfterMidR… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierVOLine_N.EventModifierConditionElapsedTime_N` | Braking Point story mode data *(inferred)* | 1 × 23 | 1 | 2 |  | 2 | EventModifierConditionElapsedTi…, EventModifierConditionElapsedTi…, EventModifierConditionElapsedTi… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierVOLine_N.EventModifierConditionObjectiveCompleted_N` | Braking Point story mode data *(inferred)* | 1 × 6 | 1 | 4 |  | 4 | EventModifierConditionObjective…, EventModifierConditionObjective…, EventModifierConditionObjective… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierWetnessGripScale_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 3 |  | 3 | EventModifierWetnessGripScale -… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.EventModifierWetnessGripScale_N.EventModifierConditionAfterMidRaceCutscene_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 2 |  | 2 | EventModifierConditionAfterMidR… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectiveAchieveLapTime_N` | Braking Point story mode data *(inferred)* | 1 × 2 | 1 | 10 |  | 10 | StoryModeObjectiveAchieveLapTime, StoryModeObjectiveAchieveLapTime |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectiveAchievePosition_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 9 |  | 9 | StoryModeObjectiveAchievePositi… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectiveDistanceToDriver_N` | Braking Point story mode data *(inferred)* | 1-2 × 8 | 1-2 | 14 |  | 14 | StoryModeObjectiveDistanceToDri…, StoryModeObjectiveDistanceToDri…, StoryModeObjectiveDistanceToDri… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectiveFinishAboveDrivers_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 10 |  | 10 | StoryModeObjectiveFinishAboveDr… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectiveFinishPosition_N` | Braking Point story mode data *(inferred)* | 1 × 16 | 1 | 11 |  | 11 | StoryModeObjectiveFinishPosition, StoryModeObjectiveFinishPosition, StoryModeObjectiveFinishPosition |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectiveFinishRace_N` | Braking Point story mode data *(inferred)* | 1 × 3 | 1 | 9 |  | 9 | StoryModeObjectiveFinishRace, StoryModeObjectiveFinishRace, StoryModeObjectiveFinishRace |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectiveHoldOnToPosition_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 13 |  | 13 | StoryModeObjectiveHoldOnToPosit… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectivePitStop_N` | Braking Point story mode data *(inferred)* | 1 × 5 | 1 | 12 |  | 12 | StoryModeObjectivePitStop, StoryModeObjectivePitStop, StoryModeObjectivePitStop |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectivePreventOvertake_N` | Braking Point story mode data *(inferred)* | 1 | 1 | 11 |  | 11 | StoryModeObjectivePreventOverta… |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.EventContent_N.StoryModeObjectiveReachProgress_N` | Braking Point story mode data *(inferred)* | 1 × 7 | 1 | 11 |  | 11 | StoryModeObjectiveReachProgress, StoryModeObjectiveReachProgress, StoryModeObjectiveReachProgress |
+| `story_mode.StoryModeSaga_N.config.StoryModeContentConfig_N.chapters.ChapterContent_N.HubContent_N` | Braking Point story mode data *(inferred)* | 1-3 × 15 | 1-3 | 12 |  | 12 | PreEventHub\_Aiden, PreEventHub\_Callie, PostEventHub\_Andreo |
 | `story_mode.StoryModeSaga_N.config.StoryModeWeekendSetup_N` | Braking Point story mode data *(inferred)* | 3-4 × 2 | 3-4 | 3 | season | 3 | story\_mode\_setup\_prologue, story\_mode\_setup\_f1\_2024, story\_mode\_setup\_f1\_2025 |
 | `story_mode.StoryModeSaga_N.emails.missed_call_emails.Email_N` | Braking Point story mode data *(inferred)* | 14 | 14 | 9 |  | 9 | Decline\_Brian1, Decline\_Brian2, Decline\_Mum2 |
 | `story_mode.StoryModeSaga_N.hubs.StoryModeHubData_N` | Braking Point story mode data *(inferred)* | 5 | 5 | 4 |  | 4 | StoryHubA, StoryHubB, StoryHubTeamA |
 | `story_mode.StoryModeSaga_N.loading.StoryModeLoadingChapterData_N` | Braking Point story mode data *(inferred)* | 7-57 × 2 | 7-57 | 8 |  | 8 | prologue, chapter1, chapter1\_loading\_into\_race\_aiden |
+| `story_mode.StoryModeSaga_N.news.NewsDataTrigger_N` | Braking Point story mode data *(inferred)* | 25 | 25 | 3 |  | 3 | Pre Hub Ch 1, Post Hub Ch 1, Post Hub Ch 2 |
 | `story_mode.StoryModeSaga_N.team_performance_upgrades.TeamPerformanceUpgrades_N` | Braking Point story mode data *(inferred)* | 11-22 × 2 | 11-22 | 4 | team | 4 | mercedes, ferrari, redbull |
 | `story_mode.ui_values.StoryModeObjectiveUiAmount_N` | Braking Point story mode data *(inferred)* | 3 | 3 | 3 |  | 3 | UiAmountSmall, UiAmountMedium, UiAmountLarge |
 | `strategy.free_run_types.free_run_N` | Rows of free run under free run types *(inferred)* | 13 | 13 | 26 |  | 26 | installation\_lap, installation\_lap\_2, practice\_long |
@@ -764,6 +969,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `track_data.sorted_track_order.sorted_track_order_N` | Track orders used by menus (default and DLC) *(proven)* | 2 | 2 | 1 |  | 1 | default\_sorted\_track\_order, default\_sorted\_track\_order\_dlc |
 | `track_data.sorted_track_order.sorted_track_order_N.TrackRef_N` | One track in a menu order *(proven)* | 38 × 2 | 38 | 2 | track | 2 | melbourne, texas\_nat, suzuka\_east |
 | `track_data.track_layers.TrackLayer_N` | World variants: which world archive (worldAssetGroup, worldEri) a game setup mode and season load on every track *(proven)* | 11 | 11 | 8 |  | 8 | f1, f2, myteam |
+| `track_sections.section_types.section_type_N` | Rows of section type under section types *(inferred)* | 2 | 2 | 2 |  | 2 | Corner, Straight |
 | `track_trivia.TrackTriviaTrack_N` | Trivia text per track (TrackTriviaTrivia\_N.trivia) *(inferred)* | 32 | 32 | 2 | track | 2 | bahrain, imola, portimao |
 | `track_trivia.TrackTriviaTrack_N.TrackTriviaTrivia_N` | Rows of track trivia trivia under track trivia track *(inferred)* | 4-7 × 32 | 4-7 | 2 |  | 2 | TrackTrivia\_1\_1, TrackTrivia\_1\_2, TrackTrivia\_1\_3 |
 | `tracks.Track_N` | Track layouts: one row per track (43), read at startup by the track reader *(proven)* | 43 | 43 | 268 | track | 84 | melbourne, suzuka, shanghai |
@@ -803,7 +1009,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `tyres.allocation_tyre_presets.TyresPerSessionPreset_N` | Tyre compounds and wear *(inferred)* | 12 | 12 | 14 |  | 2 | softer, balanced, harder |
 | `tyres.compound_classes.CompoundClass_N` | Tyre compounds and wear *(inferred)* | 12 | 12 | 10 |  | 10 | classic, f2, f1 |
 | `tyres.compound_classes.CompoundClass_N.CompoundOptions_N` | Tyre compounds and wear *(inferred)* | 2-5 × 12 | 2-5 | 4 |  | 4 | Dry, Wet, SuperSoft |
-| `tyres.compound_classes.CompoundClass_N.SimplifiedAllocationPreset_N` | Tyre compounds and wear *(inferred)* | 1 × 6 | 1 | 14 |  | 2 | SimplifiedAllocationPreset, SimplifiedAllocationPreset, SimplifiedAllocationPreset |
+| `tyres.compound_classes.CompoundClass_N.SimplifiedAllocationPreset_N` | Tyre compounds and wear *(inferred)* | 1 × 6 | 1 | 27 |  | 2 | SimplifiedAllocationPreset, SimplifiedAllocationPreset, SimplifiedAllocationPreset |
 | `tyres.mandatory_tyre_presets.TyresPerSessionPreset_N` | Tyre compounds and wear *(inferred)* | 2 | 2 | 14 |  | 2 | TyresPerSessionPreset, TyresPerSessionSprintPreset |
 | `tyres.physical_compounds.PhysicalCompound_N` | Tyre compounds and wear *(inferred)* | 23 | 23 | 8 |  | 8 | HyperSoft, UltraSoft, SuperSoft |
 | `tyres.tyre_wear_scales.TrackTyreWearScaleSet_N` | Tyre wear scales per track *(inferred)* | 3 | 3 | 1 |  | 1 | f1, f2, classic |
@@ -843,7 +1049,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `unlockable_content.unlockable_items.unlockable_item_list_N.folder_N.unlockable_victory_vo_N` | Unlockable content *(inferred)* | 5-24 × 3 | 5-24 | 6 |  | 6 | Victory92, Victory93, Victory94 |
 | `videos.Video_N` | Video resources *(inferred)* | 57 | 57 | 3 |  | 3 | cm\_f1\_sting, fz\_hype, zenith |
 | `videos.resources.VideoResource_N` | Video resources *(inferred)* | 48 | 48 | 6 |  | 6 | track\_select, showroom, car\_reveal |
-| `videos.resources.VideoResource_N.feature_list_N` | Video resources *(inferred)* | 1 × 4 | 1 | 6 |  | 6 | feature\_list, feature\_list, feature\_list |
+| `videos.resources.VideoResource_N.feature_list_N` | Video resources *(inferred)* | 1 × 4 | 1 | 14 |  | 6 | feature\_list, feature\_list, feature\_list |
 | `virtual_help_tutorials.topic_N` | Rows of topic under virtual help tutorials *(inferred)* | 2 | 2 | 1 |  | 1 | my\_team, my\_team\_om\_xm |
 | `virtual_help_tutorials.topic_N.category_N` | Rows of category under topic *(inferred)* | 8 × 2 | 8 | 2 |  | 2 | overview, facilities, owner |
 | `virtual_help_tutorials.topic_N.category_N.help_article_N` | Rows of help article under category *(inferred)* | 2-7 × 16 | 2-7 | 3 |  | 3 | what\_is\_my\_team, team\_hq, advance |
@@ -853,47 +1059,47 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 
 ## Tables with an unresolved container
 
-1257 families sit under a container whose path is not known. They are listed in `tools/gamedb/catalog/tables.tsv` as `{hash}` placeholders (see [Unresolved paths](/reference/gamedb/format#unresolved-paths)). The largest:
+1037 families sit under a container whose path is not known. They are listed in `tools/gamedb/catalog/tables.tsv` as `{hash}` placeholders (see [Unresolved paths](/reference/gamedb/format#unresolved-paths)). The largest:
 
 | Table | Meaning | Rows | Fields | Labels |
 |---|---|---|---|---|
 | `{78c616c2de9963a2}.DriverStatisticsHolder_N.StatisticsDataSet_N.Statistic_N` | Rows of statistic under statistics data set *(inferred)* | 815 | 3 | experience, racecraft, awareness |
-| `{5aa7130e05c5241d}.options_folder_N.option_N.additional_tags_N` | Rows of additional tags under option *(inferred)* | 292 | 2 | splitscreen, game\_state, splitscreen |
-| `{17dc053340d56e93}.condition_group_N` | Rows of condition group *(inferred)* | 198 | 5 | story\_mode\_beat\_butler, story\_mode\_beat\_mayer, story\_mode\_lose\_mayer |
-| `{88afb05a820ce0b8}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 176 | 3 | leclerc, verstappen, lawson |
+| `{88afb05a820ce0b8}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 176 | 17 | leclerc, verstappen, lawson |
 | `{78c616c2de9963a2}.DriverStatisticsHolder_N.StatisticsDataSet_N` | Rows of statistics data set under driver statistics holder *(inferred)* | 163 | 5 | default, f2\_2026, default |
-| `{0210685115b9c066}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 154 | 3 | verstappen, russell, perez |
-| `{5aa7130e05c5241d}.options_folder_N.option_N` | Rows of option under options folder *(inferred)* | 134 | 16 | ffb\_enabled, ffb\_strength, ffb\_on\_track |
+| `{0210685115b9c066}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 154 | 17 | verstappen, russell, perez |
 | `{231c4d23c711bc51}.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 120 | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
-| `{4ad24e037d249a6f}.Round_N` | Rows of round *(inferred)* | 120 | 26 | 02\_checkpoint\_netherlands\_easy, 02\_checkpoint\_netherlands\_medium, 02\_checkpoint\_netherlands\_hard |
-| `{4ad24e037d249a6f}.Round_N.Round_Settings_N` | Rows of round settings under round *(inferred)* | 120 | 3 | Round\_Settings, Round\_Settings, Round\_Settings |
 | `{723b4efbe8742ef4}.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 120 | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
 | `{7a6d27860f3039b1}.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 120 | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
 | `{da64a74e8c3131b5}.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 120 | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
 | `{78c616c2de9963a2}.DriverStatisticsHolder_N` | Rows of driver statistics holder *(inferred)* | 117 | 2 | default\_player, max\_verstappen, sergio\_perez |
 | `{13c5d2048aa484f5}.regulation_changes_schedule_N.regulation_change_season_N` | Rows of regulation change season under regulation changes schedule *(inferred)* | 112 | 8 | season\_0, season\_2, season\_4 |
 | `{9ae6dfffe0087d19}.regulation_changes_schedule_N.regulation_change_season_N` | Rows of regulation change season under regulation changes schedule *(inferred)* | 112 | 8 | season\_0, season\_1, season\_2 |
-| `{edf26a27bded58a4}.ChapterContent_N.EventContent_N.EventModifierAIDifficulty_N` | Rows of event modifier AI difficulty under event content *(inferred)* | 108 | 4 | EventModifierAIDifficulty - Ham…, EventModifierAIDifficulty - Lec…, EventModifierAIDifficulty - Hay… |
-| `{7246920a6ffbcdf3}.option_N.value_N` | Rows of value under option *(inferred)* | 102 | 8 | off, light, heavy |
 | `{8b4085ceee4b369d}N` | *unknown* | 101 | 7 | Completed\_Parts\_Found, Failed\_Parts\_Found, Completed\_Parts\_Not\_Found |
 | `{e938c8a7d8a1e402}N` | *unknown* | 100 | 8 | OutcomeModifierMyTeamReward\_Mor…, OutcomeModifierMyTeamReward\_Mor…, OutcomeModifierMyTeamReward\_Mor… |
-| `{2985d484cb6942f1}.ChapterContent_N.EventContent_N.EventModifierAIDifficulty_N` | Rows of event modifier AI difficulty under event content *(inferred)* | 94 | 4 | EventModifierAIDifficulty - May…, EventModifierAIDifficulty - Per…, EventModifierAIDifficulty - Per… |
-| `{a408ec240ab93865}.option_N.additional_tags_N` | Rows of additional tags under option *(inferred)* | 94 | 2 | accessibility\_state, elastic\_search, reset\_tag |
-| `{f31eb5a669436202}.option_N.additional_tags_N` | Rows of additional tags under option *(inferred)* | 81 | 2 | selected\_camera, game\_state, cinematic |
-| `{a408ec240ab93865}.option_N.value_N` | Rows of value under option *(inferred)* | 76 | 8 | off, on, off |
 | `{475949dac56cd69d}N` | *unknown* | 70 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{3ee8e2d378a2847b}N` | *unknown* | 68 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
-| `{1364a4bc42629d1a}.options_folder_N.option_N.additional_tags_N` | Rows of additional tags under option *(inferred)* | 67 | 2 | gfx\_state, gfx\_aa\_state, platform |
 | `{109009810650371a}N` | *unknown* | 66 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{6a9a3262ff5a55c9}N` | *unknown* | 66 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
-| `{7246920a6ffbcdf3}.option_N.additional_tags_N` | Rows of additional tags under option *(inferred)* | 61 | 2 | audio\_state, reset\_tag, product |
-| `{1364a4bc42629d1a}.options_folder_N.option_N` | Rows of option under options folder *(inferred)* | 59 | 16 | gamma\_adjustment, motion\_blur\_strength, steering\_animation |
 | `{7c574611847c8ff7}.SocialMediaCharacter_N` | Rows of social media character *(inferred)* | 58 | 3 | Aarav Amin, Jimmy Broadbent, Maxime Bijmans |
 | `{a3f6f54d9b5010ea}N` | *unknown* | 56 | 9 | Ch1\_hub2\_1\_Aiden, Ch1\_hub2\_2\_Aiden, Ch1\_hub2\_3\_Aiden |
-| `{edf26a27bded58a4}.ChapterContent_N.EventContent_N.EventModifierAIDifficulty_N.EventModifierConditionProgressReached_N` | Rows of event modifier condition progress reached under event modifier AI difficulty *(inferred)* | 53 | 3 | EventModifierConditionProgressR…, EventModifierConditionProgressR…, EventModifierConditionProgressR… |
-| `{2985d484cb6942f1}.ChapterContent_N.EventContent_N.EventModifierDistanceBasedAIDifficulty_N` | Rows of event modifier distance based AI difficulty under event content *(inferred)* | 52 | 8 | EventModifierDistanceBasedAIDif…, EventModifierDistanceBasedAIDif…, EventModifierDistanceBasedAIDif… |
-| `{2985d484cb6942f1}.ChapterContent_N.EventContent_N.EventModifierDistanceBasedAIDifficulty_N.EventModifierConditionProximityToDriver_N` | Rows of event modifier condition proximity to driver under event modifier distance based AI difficulty *(inferred)* | 52 | 5 | EventModifierConditionProximity…, EventModifierConditionProximity…, EventModifierConditionProximity… |
 | `{11b0f4df4f408742}N` | *unknown* | 51 | 7 | constructor\_championship\_sixth\_…, constructor\_championship\_fourth, constructor\_championship\_top\_th… |
 | `{d33bc63fbb02f6c4}N` | *unknown* | 49 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{dbaaefb89c204ff5}N.Email_N` | Rows of email under &#123;dbaaefb89c204ff5&#125;n *(inferred)* | 49 | 9 | Ch9\_hub2\_1, Ch9\_hub2\_2, Ch9\_hub2\_3 |
 | `{0fedd6500a1bdab7}N` | *unknown* | 48 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{37f1096ea28a4e6e}N` | *unknown* | 48 | 13 | Challenge\_Career\_Race\_Won, Challenge\_Career\_Qualified\_First, Challenge\_Career\_Qualified\_Seco… |
+| `{69fb3ebd831b0b80}N.track_section_N` | Rows of track section under &#123;69fb3ebd831b0b80&#125;n *(inferred)* | 48 | 6 | bahrain\_section\_0, bahrain\_section\_1, bahrain\_section\_2 |
+| `{78ed7e56747d8f27}N` | *unknown* | 48 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{efb72a3272876e0d}N.Email_N` | Rows of email under &#123;efb72a3272876e0d&#125;n *(inferred)* | 48 | 9 | Ch4\_hub1\_1, Ch4\_hub1\_2, Ch4\_hub1\_3 |
+| `{bfe9aec1c8f7cfc1}.email_contact_info_N` | Rows of email contact info *(inferred)* | 47 | 5 | emma\_email\_info, carl\_email\_info, jeff\_email\_info |
+| `{6eb8cf9c18763a0e}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 44 | 3 | leclerc, sainz, verstappen |
+| `{71eddefdbd03c9a0}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 44 | 3 | verstappen, norris, piastri |
+| `{933352131338ce96}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 44 | 3 | russell, leclerc, hamilton |
+| `{7cf129cfd620a8cb}.email_contact_info_N` | Rows of email contact info *(inferred)* | 41 | 5 | emma\_email\_info, carl\_email\_info, jeff\_email\_info |
+| `{104aec4e4fff94fd}N` | *unknown* | 40 | 9 | Ch11\_hub3\_1, Ch11\_hub3\_2, Ch11\_hub3\_3 |
+| `{030b0e74acaeb8a9}N` | *unknown* | 38 | 1 | weekend\_index, resource\_points, weeks\_on\_current\_contract |
+| `{c3d724be4e0175d2}N` | *unknown* | 38 | 9 | Ch7\_hub1\_1\_Aiden, Ch7\_hub1\_2\_Aiden, Ch7\_hub1\_3\_Aiden |
+| `{e4b11959ae5da4a7}N` | *unknown* | 38 | 9 | Ch15\_hub2\_1\_Aiden, Ch15\_hub2\_2\_Aiden, Ch15\_hub2\_3\_Aiden |
+| `{53e4112cdc615b80}N` | *unknown* | 37 | 5 | PerformanceSmallIncrease\_Fastes…, ReputationSmallIncrease\_RacingE…, ReputationMediumIncrease\_Racing… |
+| `{89b5ea7ce36f95a5}.Round_N` | Rows of round *(inferred)* | 36 | 26 | 01\_checkpoint\_netherlands\_Easy, 01\_checkpoint\_netherlands\_Medium, 01\_checkpoint\_netherlands\_Hard |
+| `{89b5ea7ce36f95a5}.Round_N.Round_Settings_N` | Rows of round settings under round *(inferred)* | 36 | 3 | Round\_Settings, Round\_Settings, Round\_Settings |
+| `{4c7304eccdaa5ed9}N` | *unknown* | 35 | 1 | weather\_qualifying\_dry, weather\_race\_dry, clean\_race |

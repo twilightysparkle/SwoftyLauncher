@@ -138,6 +138,24 @@
    "pattern": "E9 ?? ?? ?? ?? 39 BA 9A E9 C8 59 12 FE",
    "match": "0x1422ce140",
    "target": "0x1422ce140"
+  },
+  "career.image_take": {
+   "pattern": "E9 ?? ?? ?? ?? 0F 88 06 60 22 00 FE B3",
+   "match": "0x1414c3170",
+   "target": "0x1414c3170",
+   "thunk_body": "0x14ba1fba0"
+  },
+  "career.save_refresh": {
+   "pattern": "E9 ?? ?? ?? ?? E9 25 39 F8 00 0F 8A 30",
+   "match": "0x142080f00",
+   "target": "0x142080f00",
+   "thunk_body": "0x14f968100"
+  },
+  "race.puppet.rate": {
+   "pattern": "41 0F 2E B7 ?? ?? ?? ?? 74 1E 49 8D 8F 18 02 00 00 F3 41 0F 11 B7",
+   "match": "0x1422cb5b1",
+   "target": "0x1422cb5b5",
+   "expect": "F0 29 A1 00"
   }
  },
  "hints": {
@@ -264,6 +282,14 @@
   "race.cmd.sim_pause": {
    "match": "0x14228c5a0",
    "target": "0x14228c5a0"
+  },
+  "race.practice.pick": {
+   "match": "0x142336770",
+   "target": "0x142336770"
+  },
+  "race.practice.dice": {
+   "match": "0x142336a1e",
+   "target": "0x142336a1e"
   },
   "race.time_scale_push": {
    "match": "0x1422e6fe0",
@@ -628,14 +654,97 @@
   "sql.guard.step_busy": {
    "match": "0x1414c4218",
    "target": "0x1414c4220"
+  },
+  "career.save_to_memory": {
+   "match": "0x14427c8e2",
+   "target": "0x14427c820"
+  },
+  "race.puppet.writes": {
+   "match": "0x1422d485a",
+   "target": "0x1422d485a"
+  },
+  "race.puppet.poses": {
+   "match": "0x1422d4780",
+   "target": "0x1422d4780"
+  },
+  "race.puppet.safety_car": {
+   "match": "0x1422d47c8",
+   "target": "0x1422d47c8"
+  },
+  "race.puppet.records_grow": {
+   "match": "0x1422cc152",
+   "target": "0x1422e6880"
+  },
+  "race.puppet.second_rows": {
+   "match": "0x1422d2b2f",
+   "target": "0x1422d2b2f"
+  },
+  "race.puppet.timeline": {
+   "match": "0x1422cf2af",
+   "target": "0x1422cf2af"
+  },
+  "race.puppet.commit": {
+   "match": "0x1422cf06b",
+   "target": "0x1422cf06b"
+  },
+  "race.puppet.published": {
+   "match": "0x1422cf018",
+   "target": "0x1422cf018"
+  },
+  "race.puppet.clock": {
+   "match": "0x1422f1a0d",
+   "target": "0x1422f1a0d"
+  },
+  "race.puppet.rewind": {
+   "match": "0x1422f1a4e",
+   "target": "0x1422f1a4e"
+  },
+  "race.puppet.tyre_rows": {
+   "match": "0x142266a30",
+   "target": "0x142266a30"
+  },
+  "race.puppet.tyre_rows_num": {
+   "match": "0x1422f75cd",
+   "target": "0x1422f75cd"
+  },
+  "race.puppet.order": {
+   "match": "0x1422cdc0c",
+   "target": "0x1422cdc0c"
+  },
+  "race.puppet.order_cars": {
+   "match": "0x1422f74d0",
+   "target": "0x1422f74d0"
+  },
+  "race.puppet.finish": {
+   "match": "0x142352d63",
+   "target": "0x142352d63"
+  },
+  "race.puppet.classification": {
+   "match": "0x1422d5daf",
+   "target": "0x1422d5daf"
+  },
+  "race.puppet.best_laps": {
+   "match": "0x142321eb0",
+   "target": "0x142321eb0"
+  },
+  "race.puppet.best_lap_order": {
+   "match": "0x1422c8f35",
+   "target": "0x1422c8f35"
+  },
+  "race.puppet.laps_grow": {
+   "match": "0x14232acd0",
+   "target": "0x140b8b890"
+  },
+  "string.guard.variant_fstring": {
+   "match": "0x144b0bc00",
+   "target": "0x144b0bc00"
   }
  },
- "unresolvable": {
-  "string.guard.variant_fstring": "not ported to this Epic build: the Steam exe's string variant constructor only"
- },
+ "unresolvable": {},
  "capabilities": {
   "game": true,
   "career.live": true,
+  "career.import_file": true,
   "career.humans": true,
   "career.looks": true,
   "race.rules": true,
@@ -652,6 +761,9 @@
   "track.entry": true,
   "track.fallback": true,
   "career.advance_lock": true,
-  "string.guard": false
+  "string.guard": true,
+  "race.puppet.writes": true,
+  "race.control.no_pause": true,
+  "race.control.practice_drivers": true
  }
 }

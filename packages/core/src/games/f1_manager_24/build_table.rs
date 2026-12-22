@@ -12,6 +12,7 @@ pub const BUILDS: &[KnownBuild] = &[
         pe_timestamp: 1732564587,
         image_size: 0,
         capabilities: &["game", "career.humans", "career.looks", "race.rules", "track.slots", "track.ai_base", "career.guard", "track.guard"],
+        live_weekends: false,
     },
     KnownBuild {
         sha256: "e3dd88bd39aaca8a54edf2c082cf617dee889e7cfa2c7379dd708da2a9c341f7",
@@ -20,7 +21,8 @@ pub const BUILDS: &[KnownBuild] = &[
         size: 440031232,
         pe_timestamp: 1739472822,
         image_size: 0,
-        capabilities: &["game", "career.live", "career.humans", "career.looks", "race.rules", "career.flow", "race.read", "race.control", "race.puppet", "track.slots", "track.ai_base", "career.guard", "track.guard", "heap.guard", "sql.guard", "track.entry", "track.fallback", "career.advance_lock"],
+        capabilities: &["game", "career.live", "career.import_file", "career.humans", "career.looks", "race.rules", "career.flow", "race.read", "race.control", "race.puppet", "track.slots", "track.ai_base", "career.guard", "track.guard", "heap.guard", "sql.guard", "track.entry", "track.fallback", "career.advance_lock", "string.guard"],
+        live_weekends: true,
     },
     KnownBuild {
         sha256: "1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356",
@@ -29,6 +31,7 @@ pub const BUILDS: &[KnownBuild] = &[
         size: 553445376,
         pe_timestamp: 1739474423,
         image_size: 561684480,
-        capabilities: &["game", "career.live", "career.humans", "career.looks", "race.rules", "career.flow", "race.read", "race.control", "race.puppet", "track.slots", "track.ai_base", "career.guard", "track.guard", "heap.guard", "sql.guard", "track.entry", "track.fallback", "career.advance_lock", "string.guard"],
+        capabilities: &["game", "career.live", "career.import_file", "career.humans", "career.looks", "race.rules", "career.flow", "race.read", "race.control", "race.puppet", "track.slots", "track.ai_base", "career.guard", "track.guard", "heap.guard", "sql.guard", "track.entry", "track.fallback", "career.advance_lock", "string.guard"],
+        live_weekends: true,
     },
 ];

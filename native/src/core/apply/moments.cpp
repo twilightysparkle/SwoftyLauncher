@@ -570,6 +570,8 @@ bool room_boot()
 
 bool race_room_boot() { return content::race_request(direct_request()); }
 
+std::string registry_file(const char *name) { return read_file(registry_dir() + "\\" + name); }
+
 void attach()
 {
     std::call_once(attached, [] {

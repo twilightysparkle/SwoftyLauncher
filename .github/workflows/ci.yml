@@ -48,6 +48,16 @@ jobs:
             echo "every job runs ($GITHUB_EVENT_NAME, ${FILES:-0} changed files)"
           fi
 
+      - name: See whether only binding records change
+        id: contribution
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty')
+          if [ -n "$files" ] && ! grep -qv '^re/bindings/' <<< "$files"; then echo "only=true" >> "$GITHUB_OUTPUT"; fi
+
       - id: filter
         if: steps.scope.outputs.all != 'true'
         uses: dorny/paths-filter@v4
@@ -97,6 +107,7 @@ jobs:
               - templates/std/**
               - games/f1_manager_24/core/**
               - games/f1_manager_24/tests/**
+              - games/f1_manager_24/addons/multiplayer/**
             compat:
               - *always
               - tools/compat/**
@@ -171,6 +182,18 @@ jobs:
           cache: test
           save: true
           nextest: true
+
+      # F1 Manager 2024 has this SQLite built in; the launcher's own is newer and reads more. Tests ask it whether
+      # the game could open a database (packages/core/src/games/f1_manager_24/game_sqlite.rs).
+      - name: SQLite as F1 Manager 2024 has it
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSf --retry 5 --retry-all-errors -o sqlite.zip https://www.sqlite.org/2022/sqlite-amalgamation-3400100.zip
+          echo "49112cc7328392aa4e3e5dae0b2f6736d0153430143d21f69327788ff4efe734  sqlite.zip" | sha256sum -c
+          unzip -q sqlite.zip
+          cc -O1 -o sqlite3-3401 sqlite-amalgamation-3400100/shell.c sqlite-amalgamation-3400100/sqlite3.c -lpthread -ldl -lm
+          echo "SWOFTY_SQLITE_3401=$RUNNER_TEMP/sqlite3-3401" >> "$GITHUB_ENV"
 
       # --workspace takes in the launcher's and the installer's tests too. Building as a step of its own shows
       # the compile and the run apart in the timings.

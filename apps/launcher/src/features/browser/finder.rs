@@ -17,7 +17,7 @@ use super::authors::View;
 use super::*;
 use crate::services::library::Type;
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::token_search::{
     self, Act, ChipView, Key, OnAct, Parsed, Section, Suggestion, Token, TokenField, TokenSearch, Typing,
@@ -781,7 +781,7 @@ impl Shell {
                 .items_center()
                 .rounded(px(8.))
                 .bg(p.surface.blend(tint.opacity(0.16)))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(tint.blend(p.text.opacity(0.6)))
                 .cursor_pointer()
                 .hover(move |s| s.bg(p.surface.blend(tint.opacity(0.32))))
@@ -798,7 +798,7 @@ impl Shell {
                 .items_center()
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_placeholder)
                         .child(tr("Try")),
                 )

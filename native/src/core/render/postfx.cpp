@@ -69,10 +69,15 @@ void hook_present(IDXGISwapChain3 *sc, const d3d12::Swapchain *known, void *call
 void hook_reset(ID3D12GraphicsCommandList *list)
 {
     d3d12::depth_writer_reset(list);
+    d3d12::scene_lighting::reset(list);
     pipeline.placement.on_reset(list);
 }
 
-bool watches_depth(ID3D12Resource *resource) { return (pipeline.watched.bits(resource) & W_DEPTH) != 0; }
+bool depth_writer_requested = false;
+bool watches_depth(ID3D12Resource *resource)
+{
+    return depth_writer_requested && (pipeline.watched.bits(resource) & W_DEPTH) != 0;
+}
 
 void hook_render_targets(ID3D12GraphicsCommandList *list, UINT n, const D3D12_CPU_DESCRIPTOR_HANDLE *rtvs, BOOL single)
 {
@@ -246,7 +251,8 @@ std::string Pipeline::own_frames_by(const d3d12::Swapchain *known, void *caller)
 void Pipeline::present_fallback(IDXGISwapChain3 *sc, const d3d12::Swapchain *known)
 {
     ListPlacement::BackUse *waiting = placement.waiting_back();
-    if (!waiting || !known || !known->queue || killed_now() || config.passes.empty())
+    if (!waiting || !known || !known->queue || killed_now() || config.passes.empty() ||
+        !hud::arm_policy::queue_safe_at_present(known->guessed, known->streamline))
         return;
     ID3D12Resource *shown = nullptr;
     if (FAILED(sc->GetBuffer(sc->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&shown))) || !shown)
@@ -416,6 +422,14 @@ void Pipeline::setup()
     const bool declared_spray =
         std::any_of(config.passes.begin(), config.passes.end(), [](const auto &pass) { return pass.spray_exposure; });
     live_spray_readback::init(declared_spray);
+    const bool lighting_requested =
+        std::any_of(config.passes.begin(), config.passes.end(), [](const RenderPass &pass) { return pass.scene_lighting; }) ||
+        declares_scene_lighting(config.effects);
+    const bool lighting_build = lighting_requested && runtime::running_build() == runtime::build_proof::Build::steam_1_0_145;
+    if (lighting_build)
+        d3d12::scene_lighting::setup();
+    else if (lighting_requested)
+        swofty::log("[scene-lighting] a pass asks for scene lighting, which needs F1 25 Steam 1.0.145; it stays unavailable");
     d3d12::on_setname(hook_setname);
     d3d12::on_barrier(hook_barrier);
     d3d12::on_exec(hook_exec);
@@ -426,6 +440,7 @@ void Pipeline::setup()
     d3d12::ProbeScope probe;
     bool hooked = d3d12::arm_device();
     if (!hooked) {
+        d3d12::scene_lighting::disable("the D3D12 device hooks did not arm");
         swofty::log("[postfx] the core's D3D12 device hooks did not arm; post-processing is off");
         return;
     }
@@ -436,10 +451,17 @@ void Pipeline::setup()
     const bool projection_requested =
         std::any_of(config.passes.begin(), config.passes.end(), [](const RenderPass &p) { return p.depth_projection && !p.off; });
     const bool writer_trace = GetEnvironmentVariableA("SWOFTY_DEPTH_WRITER_TRACE", v, sizeof v) && std::strcmp(v, "1") == 0;
-    if (placement.state_armed && (projection_requested || writer_trace) &&
-        runtime::running_build() == runtime::build_proof::Build::steam_1_0_145)
-        swofty::log("[depth-writer] F1 25 Steam probe %s",
-                    d3d12::arm_depth_writer_probe(watches_depth) ? "armed" : "unavailable");
+    depth_writer_requested = projection_requested || writer_trace;
+    bool writer_armed = false;
+    if (placement.state_armed && (projection_requested || writer_trace || d3d12::scene_lighting::enabled()) &&
+        runtime::running_build() == runtime::build_proof::Build::steam_1_0_145) {
+        writer_armed = d3d12::arm_depth_writer_probe(watches_depth);
+        swofty::log("[depth-writer] F1 25 Steam probe %s", writer_armed ? "armed" : "unavailable");
+    }
+    if (!placement.state_armed)
+        d3d12::scene_lighting::disable("the command list state hooks did not arm");
+    else if (!writer_armed)
+        d3d12::scene_lighting::disable("the depth writer probe did not arm");
     if (!d3d12::arm_swapchain())
         swofty::log("[postfx] the swapchain hooks did not arm; toggle keys, live settings and traces are off");
     swofty::log("[postfx] %zu pass(es) and %zu texture(s) wait for the game's picture%s%s", config.passes.size(),

@@ -17,7 +17,7 @@ use super::manager_page::hint;
 use super::manager_shown::team_colour;
 use crate::app::app_log::note;
 use crate::shell::Shell;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, SeatCard, fit_columns, rail_card, rail_note, team_mark};
 
@@ -49,6 +49,26 @@ fn seat_of(page: Option<&LivePage>, user: &str) -> (Seat, Option<PageMember>) {
         Some((seat, member)) => (seat, Some(member)),
         None => (Seat::Away, None),
     }
+}
+
+/// What Play opens for the room, so nobody has to find the room's save in the game's list; None while the module
+/// doesn't say.
+pub(super) fn loads_line(room: &Room) -> Option<String> {
+    let loads = room.loads.as_ref()?;
+    let date = loads.date.as_deref().and_then(names::day).map(names::shown);
+    Some(match date {
+        Some(date) => trf!(
+            "Play opens the room's career by itself: {team}, {date} or later ({save}). You don't need to load it in the game.",
+            team = loads.team,
+            date = date,
+            save = loads.slot
+        ),
+        None => trf!(
+            "Play opens the room's career by itself: {team} ({save}). You don't need to load it in the game.",
+            team = loads.team,
+            save = loads.slot
+        ),
+    })
 }
 
 impl Shell {
@@ -91,7 +111,7 @@ impl Shell {
                     .gap(px(6.))
                     .items_center()
                     .child(div().size(px(8.)).rounded_full().bg(colour))
-                    .child(div().text_size(px(13.)).text_color(colour).child(text))
+                    .child(div().text_size(font_px(13.)).text_color(colour).child(text))
             });
         let head = h_flex()
             .gap(px(14.))
@@ -111,11 +131,11 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(18.))
+                            .text_size(font_px(18.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
-                    .child(div().text_size(px(14.)).text_color(p.text_muted).child(day)),
+                    .child(div().text_size(font_px(14.)).text_color(p.text_muted).child(day)),
             )
             .children(session.map(|s| {
                 div()
@@ -124,7 +144,7 @@ impl Shell {
                     .rounded(px(6.))
                     .border_1()
                     .border_color(p.accent)
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.accent)
                     .child(s)
@@ -141,7 +161,7 @@ impl Shell {
                 )
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(trf!("Next stop: {stop}", stop = next)),
                 )
@@ -295,11 +315,12 @@ impl Shell {
                 .disabled(m.working.is_some() || self.manager_running())
                 .on_click(cx.listener(|this, _, _, cx| this.manager_update_room_addons(cx)))
         });
+        let closed = matches!(m.view.link, Some(mp::Link::Closed(_)));
         if !room.live {
             card = card.child(
                 div()
                     .px(px(18.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.warning)
                     .child(tr("This room runs live only. Update the launcher to play it.")),
             );
@@ -317,11 +338,16 @@ impl Shell {
                     div()
                         .flex_1()
                         .min_w(px(200.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
-                        .child(match room.host {
-                            true => tr("You run the career: the host's game plays the room.").to_owned(),
-                            false => tr("The host's game plays the room. Keep yours open.").to_owned(),
+                        .child(match (loads_line(room).filter(|_| !closed), room.host) {
+                            (Some(line), _) => line,
+                            (None, true) => {
+                                tr("You run the career: the host's game plays the room.").to_owned()
+                            }
+                            (None, false) => {
+                                tr("The host's game plays the room. Keep yours open.").to_owned()
+                            }
                         }),
                 )
                 .children(edit)
@@ -398,7 +424,7 @@ impl Shell {
                     .logo(m.shown.logos.get(&seat.team).cloned())
                     .who(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_placeholder)
                             .child(tr("Open seat")),
                     )
@@ -439,8 +465,8 @@ impl Shell {
             false => card
                 .children(refusals.into_iter().map(|line| {
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_size(font_px(12.))
+                        .line_height(line_px(17.))
                         .text_color(p.warning)
                         .child(line)
                 }))
@@ -492,11 +518,11 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(seat.name.clone()),
                 )
-                .child(div().text_size(px(12.)).text_color(colour).child(word))
+                .child(div().text_size(font_px(12.)).text_color(colour).child(word))
                 .children(skip)
         });
         Some(
@@ -523,10 +549,15 @@ impl Shell {
             false => card.children(notices.into_iter().map(|n| {
                 v_flex()
                     .gap(px(1.))
-                    .child(div().text_size(px(13.)).line_height(px(18.)).child(n.text))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(13.))
+                            .line_height(line_px(18.))
+                            .child(n.text),
+                    )
+                    .child(
+                        div()
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(ago(n.at, now)),
                     )

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::games::f1_manager_24::{build_support, native, play};
+use crate::games::f1_manager_24::{build, build_support, native, play};
 
 /// The capabilities a live room needs from every player's game.
 pub const LIVE: [&str; 6] = [
@@ -26,45 +26,62 @@ pub struct Report {
     pub build: String,
     pub native: bool,
     pub capabilities: BTreeMap<String, &'static str>,
+    /// Whether race weekends can be live on this computer ([`build_support::Support::live_weekends`]). A room goes on without, so this is for its own
+    /// player only and is not reported.
+    #[serde(skip)]
+    pub weekends: bool,
+}
+
+/// Why this computer's game can't play in a room; the launcher words it for the player.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unfit {
+    /// This launcher has no native files placed for the game.
+    NoNative,
+    /// The game build lacks capabilities a room needs.
+    Build { build: String, missing: Vec<String> },
 }
 
 impl Report {
-    /// Why this game can't manage a team in a Multiplayer Career, as the player reads it; none when every
-    /// capability is there.
-    pub fn refusal(&self) -> Option<String> {
-        let missing: Vec<&str> = self
+    /// Whether this game can play in a room, but not its race weekends live.
+    pub fn no_live_weekends(&self) -> bool {
+        self.unfit().is_none() && !self.weekends
+    }
+
+    /// Why this game can't manage a team in a Multiplayer Career; none when every capability is there.
+    pub fn unfit(&self) -> Option<Unfit> {
+        let missing: Vec<String> = self
             .capabilities
             .iter()
             .filter(|(_, state)| **state != "ok")
-            .map(|(name, _)| name.as_str())
+            .map(|(name, _)| name.clone())
             .collect();
         if missing.is_empty() {
             return None;
         }
-        Some(if !self.native {
-            "This launcher has no Swofty Std native files for F1 Manager 2024: update the launcher, then try again."
-                .to_owned()
-        } else {
-            format!(
-                "Your F1 Manager 2024 ({}) can't play a Multiplayer Career with this launcher yet: {} unavailable.",
-                self.build,
-                missing.join(", ")
-            )
+        Some(match self.native {
+            false => Unfit::NoNative,
+            true => Unfit::Build {
+                build: self.build.clone(),
+                missing,
+            },
         })
     }
 }
 
 /// The check for the game installed in `game_dir`, or none without a game folder. The native core counts only while
-/// this copy's placed files are the launcher's ([`play::native_placed`]).
+/// this copy's placed files are the launcher's ([`play::native_placed`]), and an exe already hashed only when it is a
+/// known build's own file: the core turns every capability a room needs off on any other.
 pub fn of(root: &Path, game_dir: Option<&Path>) -> Option<Report> {
     let game_dir = game_dir?;
     let exe = native::exe(game_dir);
     let support = build_support::check(&exe);
+    let own = native::recorded_sha256(&build::build_dir(root), &exe)
+        .is_none_or(|sha| build_support::by_sha(&sha).is_some());
     let placed = native::find_dist().is_some() && play::native_placed(root, game_dir);
     let capabilities = LIVE
         .iter()
         .map(|name| {
-            let ok = placed && support.has(name);
+            let ok = placed && own && support.has(name);
             ((*name).to_owned(), if ok { "ok" } else { "unavailable" })
         })
         .collect();
@@ -72,6 +89,7 @@ pub fn of(root: &Path, game_dir: Option<&Path>) -> Option<Report> {
         build: support.label(),
         native: placed,
         capabilities,
+        weekends: placed && own && support.live_weekends(),
     })
 }
 
@@ -85,6 +103,7 @@ mod tests {
             build: "Steam 1.11.0".into(),
             native: true,
             capabilities: LIVE.iter().map(|c| ((*c).to_owned(), "ok")).collect(),
+            weekends: true,
         };
         assert_eq!(report.capabilities.len(), 6);
         assert!(report.capabilities.values().all(|s| *s == "ok"));
@@ -97,14 +116,39 @@ mod tests {
             build: build.into(),
             native,
             capabilities: LIVE.iter().map(|c| ((*c).to_owned(), state)).collect(),
+            weekends: false,
         };
-        assert_eq!(with("Steam 1.11.0", true, "ok").refusal(), None);
-        let stale = with("unknown build", true, "unavailable").refusal().unwrap();
-        assert!(
-            stale.contains("(unknown build)") && stale.contains("race.puppet"),
-            "{stale}"
+        assert_eq!(with("Steam 1.11.0", true, "ok").unfit(), None);
+        let Some(Unfit::Build { build, missing }) = with("unknown build", true, "unavailable").unfit() else {
+            panic!("a build without the capabilities is let in");
+        };
+        assert_eq!(build, "unknown build");
+        assert!(missing.iter().any(|m| m == "race.puppet"), "{missing:?}");
+        assert_eq!(
+            with("Steam 1.11.0", false, "unavailable").unfit(),
+            Some(Unfit::NoNative)
         );
-        let bare = with("Steam 1.11.0", false, "unavailable").refusal().unwrap();
-        assert!(bare.contains("update the launcher"), "{bare}");
+    }
+
+    #[test]
+    fn a_game_without_live_weekends_is_let_in_and_the_room_is_not_told() {
+        let mut report = Report {
+            build: "Epic 1.11.0".into(),
+            native: true,
+            capabilities: LIVE.iter().map(|c| ((*c).to_owned(), "ok")).collect(),
+            weekends: false,
+        };
+        assert_eq!(report.unfit(), None);
+        assert!(report.no_live_weekends());
+        let sent = serde_json::to_value(&report).unwrap();
+        assert!(sent.get("weekends").is_none(), "{sent}");
+        report.weekends = true;
+        assert!(!report.no_live_weekends());
+        report.weekends = false;
+        report.capabilities.insert("race.puppet".into(), "unavailable");
+        assert!(
+            !report.no_live_weekends(),
+            "one that can't join is told that instead"
+        );
     }
 }

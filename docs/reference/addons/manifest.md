@@ -293,6 +293,7 @@ Careers that use its drivers won't load without it.
 - **`id`** (string): `[a-z][a-z0-9_]*`, at most 40 characters, unique within your addon. `addon` is taken by the `addon` key of an op's `when`.
 - **`type`** (string): `toggle`, `slider` or `choice`. (`text` exists only for F1 Manager 24 options and is refused here.)
 - **`label`** (string, optional): shown to players. Defaults to `id`.
+- **`section`** (string, optional) groups related settings under a [shared heading](#option-sections). Requires launcher 1.13.8 or later.
 - **`description`** (string, optional): shown under the label.
 - **`default`**: `true` or `false` for a toggle, a number on the slider's grid, or one of the choice values.
 - **`min`, `max`, `step`** (numbers): a slider's range. Set all three, with `min` below `max` and `step` above 0. `max - min` must be a whole number of steps, at most 100. A toggle and a choice take none of them.
@@ -307,6 +308,27 @@ Careers that use its drivers won't load without it.
 | `db` | the build, through <span v-pre>`{{id}}`</span> and `when` in op files and HUD files | after a rebuild |
 
 An op's `when` can also name addons: `"when": { "addon": "track.istanbul_park" }` keeps the op only while that addon is on, and a `when` at the top of an op file applies to the whole file. See [Database operations](/reference/ops/database#settings). A HUD file takes a top-level `when` from launcher 1.10.14: [A HUD file behind a setting](/reference/ops/hud#a-hud-file-behind-a-setting).
+
+#### Option sections
+
+Give related options the same `section`. Use a non-empty, single-line title of at most 40 characters.
+
+If you use `section`, set `compat.launcher` to `>=1.13.8` or a stricter minimum. Older launchers reject the field. The launcher does not check whether your declared version range meets this requirement.
+
+```jsonc
+"compat": { "game": "f1_25", "launcher": ">=1.13.8" },
+"options": [
+  { "id": "enabled", "type": "toggle", "default": true, "binds": "native" },
+  { "id": "rain", "type": "toggle", "section": "Weather", "default": true, "binds": "native" },
+  { "id": "wind", "type": "slider", "section": "Weather", "min": 0, "max": 10, "step": 1,
+    "default": 5, "binds": "native" },
+  { "id": "hud", "type": "toggle", "section": "Display", "default": true, "binds": "native" }
+]
+```
+
+Options without a section keep their usual layout above the headings. Sections appear in the order of their first visible option. Options within a section follow manifest order, even when they are listed apart. Titles are case-sensitive and surrounding whitespace is ignored.
+
+The launcher remembers which sections a player closes for each addon. In game, headings are skipped during navigation. A section appears only if it has a visible option in that menu, so a section with no [session settings](#session-settings) stays off the pause menu. Headings have no setting ID or value.
 
 ### career_setup
 

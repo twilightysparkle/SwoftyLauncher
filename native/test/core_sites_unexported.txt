@@ -1,11 +1,23 @@
-# One line per "site_*" name, or live-state table name, that native/src/core resolves by name (swofty::api->resolve) while the generated headers do not export it: the guard that needs it logs "off ... does not resolve". Format: name, tab, reason.
-site_Game_GridRundown_TeamLogoBind	L2 record without an agree row from a second contributor yet (binding.py agree); until then team.logo.resolve leaves the grid rundown cards stock
-site_Game_ChampionshipMode_ParticipantOrder	L2 record without an agree row from a second contributor yet (binding.py agree); until then the humans first guard stays off
-site_Game_TrackInformationSystem_CarCountStore	L2 record without an agree row from a second contributor yet (binding.py agree); until then the track info car count guard stays off
-site_Game_ParameterStudioSystem_VehicleSlotIndex	L2 record without an agree row from a second contributor yet (binding.py agree); until then the parameter studio slot guard stays off
-site_Game_ParameterStudioSystem_VehicleLoopNext	L2 record without an agree row from a second contributor yet (binding.py agree); until then the parameter studio slot guard stays off
-site_Ai_Update_VehicleDriver_SpeedWalkStart	found by byte scan through the shared WALK pattern
-site_Ai_Update_VehicleDriver_SpeedWalkTest	found by byte scan through the shared WALK pattern
-site_Career_RnDGraph_TeamRowLoad	found by byte scan through LOOP_PATTERN in absent_team_logic.hpp, which absent_team_test checks
-site_Career_RnDGraph_PlayerColourRead	found by byte scan through PLAYER_PATTERN in absent_team_logic.hpp, which absent_team_test checks
-site_Team_RnDEntry_EnabledTest	found by byte scan through PANEL_PATTERN in absent_team_logic.hpp, which absent_team_test checks
+# One line per function, global or site name that native/src/core asks for while the bindings do not export it: the
+# code that needs it stays off. Format: name, tab, reason; name@build,build for a name only those builds lack.
+# core_names_exported.py fails on a line that is no longer needed, so the list only shrinks.
+Car_Parse_SurfaceMaterial	not resolved: named only in physics_ops.cpp's row table, which no hook or call goes through; L2 with no signature
+Game_ConstraintPT_Parse	not resolved: named only in physics_ops.cpp's row table, which no hook or call goes through; the record was renamed
+Ne_RigidBodyPT_ReadProperties	not resolved: named only in physics_ops.cpp's row table, which no hook or call goes through; L2 with no signature
+Game_GameMode_AddTrackLayerWorlds	diagnostic [layer] probe stays unhooked; L2 without an agree verify row
+Game_TrackLayer_BuildExtraWorldDesc	diagnostic [layer] probe stays unhooked; L2 whose agree was made at L1
+Game_PitLane_IsReleaseBlockedBy	never resolved: plans.cpp does not list the pit system and manager plans that name it; L2 whose agree was made at L1
+Game_Pitlane_ApplyVehicleResetState	never resolved: plans.cpp does not list the pit system and manager plans that name it; L2 whose agree was made at L1
+Game_Pitlane_ResolveVehicleState0	never resolved: plans.cpp does not list the pit system and manager plans that name it; L2 whose agree was made at L1
+Game_Pitlane_ResolveVehicleState1	never resolved: plans.cpp does not list the pit system and manager plans that name it; L2 whose agree was made at L1
+Game_Pitlane_ResolveVehicleState2	never resolved: plans.cpp does not list the pit system and manager plans that name it; L2 whose agree was made at L1
+Game_Pitlane_ResolveVehicleState3	never resolved: plans.cpp does not list the pit system and manager plans that name it; L2 whose agree was made at L1
+Game_Pitlane_ResolveVehicleState5	never resolved: plans.cpp does not list the pit system and manager plans that name it; L2 whose agree was made at L1
+Ne_FatalAbort	not resolved: matched as text in crash reports
+Render_Check_GfxResult	not resolved: matched as text in crash reports
+Sess_DevSession_Apply	test agent session.start only, which stays unavailable; L2 without an agree verify row
+Sess_DevSession_Enable	test agent session.start only, which stays unavailable; L2 without an agree verify row
+Sess_DevSession_Init	test agent session.start only, which stays unavailable; L2 without an agree verify row
+Sess_TimeTrialMode_FillDescriptor	test agent session.start only, which stays unavailable; L2 whose newest verify row is partial
+vt_Sess_DevSessionSetupComponent	test agent session.start only, which stays unavailable; L2 without an agree verify row
+Ne_SaveSystem2Win_WriteInfoXml@ea,ea-1-0-145	not needed on EA: its save device has no corrupt-save upload to hook, and the test save sandbox skips it there

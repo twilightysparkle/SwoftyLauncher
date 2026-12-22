@@ -1,0 +1,10 @@
+{
+ "title": "Fields are missing everywhere",
+ "now": 1800000000,
+ "screen": "hub",
+ "view": "TeamManagement",
+ "doc": {
+  "room": { "code": "F1-T3ST42" },
+  "live": { "me": "u-robin", "members": [ { "id": "u-robin" }, { "id": "u-ash", "name": "Ash", "host": true, "connected": true } ], "day": {}, "race": {} }
+ }
+}

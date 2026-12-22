@@ -255,6 +255,7 @@ void activated_hook(void *vm)
     Flow &fl = flow();
     fl.vm.store(vm, std::memory_order_release);
     want_sessions(fl);
+    runtime::ui_slots_menu_opened();
     fl.activated.call<void>(vm);
 }
 

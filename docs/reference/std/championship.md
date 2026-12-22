@@ -43,7 +43,7 @@ SWOFTY_ON_LOAD
 ```
 
 - **Header:** `swofty/standings.hpp`, namespace `swofty::standings`; host test fake `swofty/fake_standings.hpp`
-- **Table:** the core export `SwoftyCoreStandings` (`SwoftyStandings`, table version 2; `points_system` is new in 2); `SWOFTY_API_VERSION` is unchanged
+- **Table:** the core export `SwoftyCoreStandings` (`SwoftyStandings`, table version 3; `points_system` is new in 2, `driver_kind` in 3); `SWOFTY_API_VERSION` is unchanged
 - **Feature:** `career`, stable
 - **Thread:** any thread; every call copies the core's snapshot
 
@@ -108,6 +108,7 @@ struct SwoftyStandingsRow {
     int32_t wins, podiums;   // main-race finishes in first and in the top three
     uint8_t race_number;     // 0 when it is not known, and in constructors rows
     uint8_t flags;           // SWOFTY_STANDINGS_PLAYER
+    uint8_t driver_kind;     // SWOFTY_STANDINGS_KIND_*, see Stat ids; 0 in constructors rows and on an older core
     int32_t round_points[SWOFTY_STANDINGS_MAX_ROUNDS];   // the points each round gave, calendar order
 };
 ```
@@ -119,7 +120,9 @@ struct SwoftyStandingsRow {
 - **Wins and podiums:** finishes in the round's main race with a status that scores. The main race is the last race session of the weekend, so a sprint weekend's sprint is neither a win nor a podium.
 - **Driver rows:** `team` and `race_number` are the driver's career row while he has a seat, else the team and number of the last round he raced.
 - **Constructors rows:** a team's wins and podiums are those of the drivers it fielded in each round, from the weekend's own line-up, so a driver who changes team mid-season leaves his earlier podiums with his old team.
-- **Stat ids:** `driver` and `team` are the game's stat ids, the upper 16 bits of its keys: the `stat_id` of the `entrants.drivers` and `entrants.teams` rows, as the [career operations](/std/systems/career) use them. For a stock driver the live state's `driver_id` is the same id, so a row joins the session's car with `live::car_detail(v)->driver_id == row.driver`.
+- **Stat ids:** `driver` and `team` are the game's stat ids, the upper 16 bits of its keys: the `stat_id` of the `entrants.drivers` and `entrants.teams` rows, as the [career operations](/std/systems/career) use them.
+- **Driver kind:** a stat id is unique only within one of the game's driver tables, so two rows can hold the same `driver` (a created driver numbered 3 beside a database driver numbered 3). `driver_kind` is the table plus one: `SWOFTY_STANDINGS_KIND_DATABASE` (1) is a driver of the game database, a higher value a driver the game made at runtime, and `SWOFTY_STANDINGS_KIND_UNKNOWN` (0) a core below table version 3. Identify a driver by `driver` and `driver_kind` together; `find_driver` returns the first row with the stat id, whatever its kind.
+- **Joining the session's car:** for a database driver the live state's `driver_id` is the same id. `driver_id` carries no kind, so join only database rows, `row.driver_kind == SWOFTY_STANDINGS_KIND_DATABASE && live::car_detail(v)->driver_id == row.driver`, and find the player's row with `standings::is_player`.
 
 The core logs each change in the number of raced rounds, with both tables:
 
@@ -187,7 +190,7 @@ assert(!swofty::standings::points_system());
 
 ```c
 typedef struct SwoftyStandings {
-    uint32_t version;                                                     /* SWOFTY_STANDINGS_VERSION, 2 */
+    uint32_t version;                                                     /* SWOFTY_STANDINGS_VERSION, 3 */
     int (*available)(void);
     int (*season)(SwoftyStandingsSeason *out);
     int (*drivers)(SwoftyStandingsRow *out, uint32_t cap, uint32_t *count);

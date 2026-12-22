@@ -35,7 +35,11 @@ A name this launcher doesn't know is left out: `yourname.tracks asks for the nat
 
 <!-- TODO(docs): STD-native.md (std 1.1, accepted 2026-12-12) has seven more capabilities in the core's list (packages/core/src/games/f1_manager_24/native.rs CAPABILITIES): game, career.live, career.humans, career.flow, race.read, race.control, race.puppet, and std.native in the JS std. None has run in the game yet and std.native isn't in feat: one section each once proven. -->
 
-`race.control` `no_pause_layers` takes a list of the modal screens that stop pausing the race while set, by name or by the game's pause layer id: `pit_options` (8), `strategy` (7 and 19), `notifications` (3) and `car_modals` (17 and 18). A number from 0 to 255 is taken as it is; any other name is refused with its name in the reason.
+`race.control` `no_pause_layers` takes a list of the modal screens that stop pausing the race while set, by name or by the game's pause layer id: `pit_options` (8), `strategy` (7 and 19), `notifications` (3) and `car_modals` (17 and 18). A number from 0 to 255 is taken as it is; any other name is refused with its name in the reason. The list is emptied when the connection that gave it closes. Only give a list to a core whose `hello` has `race.control.no_pause` as `ok`: an older core can leave the race paused after a red flag.
+
+`race.control` `practice_drivers` takes `{ "teams": [team id, ...], "seed": "<text>" }` for a room whose games run the same career. The game gives a seat in the first practice to a young driver of any team but its own player's by chance, so each game would come to its own line-up. With this set, no team of `teams` gets one, and the other teams get the same in every game that was given the same `seed`; name the career and the race in it. `null` gives the choice back to the game, and so does the end of the connection that set it. Only for a core whose `hello` has `race.control.practice_drivers` as `ok`.
+
+`race.control` `frame_limit` takes `{ "on": true | false }`. On holds the game to 60 frames a second with the engine's own limit (`t.MaxFPS`), and leaves a lower limit as it is. It lasts 15 seconds unless asked again, and ends early when the page that asked or the launcher is gone; the limit from before is then back. `std.gate` asks for it while it keeps a session start, so an addon that holds the start gets it without asking.
 
 ## At Play
 
@@ -86,7 +90,7 @@ Three switches keep a start safe when the game crashes with the native files on.
 |---|---|
 | Steam 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `race.rules`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback`, `career.advance_lock`, `string.guard` |
 | Epic 1.10.0 | `game`, `career.looks`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard` |
-| Epic 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `race.rules`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback`, `career.advance_lock` |
+| Epic 1.11.0 | `game`, `career.live`, `career.humans`, `career.looks`, `race.rules`, `career.flow`, `race.read`, `race.control`, `race.puppet`, `track.slots`, `track.ai_base`, `career.guard`, `track.guard`, `heap.guard`, `sql.guard`, `track.entry`, `track.fallback`, `career.advance_lock`, `string.guard` |
 
 Steam 1.11.0 and Epic 1.11.0 have every capability a room needs, so a Multiplayer Career plays on either. `race.puppet` is not complete on any build: `puppet.apply` and `incidents` don't work yet and answer `unavailable`, so a guest can't watch the host's race. `track.slots` is on both Epic builds, so a track with an id of its own works on the Epic copy as on Steam (see [`track.slots`](#track-slots)). Epic 1.10.0 has no live capabilities: update the game to 1.11.0.
 
@@ -156,9 +160,17 @@ At Play, without an addon on that lists `track.slots`: `tracks past the game's s
 
 <!-- TODO(docs): track.slots is the re/mp lanes' native code (native/f1m, d83f73de5, the 29..=127 cap 3f7b9f48c) and the core's arm (Built.track_slots, track_slots_problem); the in-game gate is the uicore lane's std/tracks.js and core.js readTrackSlots (d5f1102c7). Proven in re's run 20261213-040524-re: id 29 raced 33 laps live at 16x with pit stops and a safety car (proof/re/armed-20261213-040524/). Id 27 has no proof of its own. The record example is made up in the port lanes' form (PORT.md ids 31-42). -->
 
+## UI image batches
+
+The game's UI renderer reads the next image's texture without the null check it makes for the current one, and ends the
+game on an image whose texture did not resolve (`RenoirCore.WindowsDesktop.dll+0x122e6`, reading `0x14`). Wherever the
+core is loaded it submits the batch at that point, as for a last image when no image with a texture follows, so the
+renderer's own check skips the missing one. It is no capability and no addon asks for it; the log says `draw.guard` the first four
+times it answers. Not verified in game.
+
 ## string.guard
 
-The game builds a string variant by copying an `FString` (data pointer, then a signed 32-bit length) and checks only for a length of 0. A string freed or never filled has a garbage length; one read as `0xb121ab00` (negative) made the copy size about 4 GB and the `memmove` ended the game after a Sprint race (`VCRUNTIME140` read of a bad address, called from `+4ab4196`). `string.guard` detours the constructor at `+4ab4140` (prologue-checked, left disarmed if the bytes differ) and, for a length that is negative, over `0x100000`, or whose data cannot be read, builds the empty string variant itself, as the constructor does for length 0. A good string is copied by the game's own code. The first four repairs are logged as `string.guard:` lines in `native.log`. Not verified in game; it hides the symptom, and the owner of the dead string is not known. Steam 1.11.0 only: Epic has no row and the guard stays disarmed there.
+The game builds a string variant by copying an `FString` (data pointer, then a signed 32-bit length) and checks only for a length of 0. A string freed or never filled has a garbage length; one read as `0xb121ab00` (negative) made the copy size about 4 GB and the `memmove` ended the game after a Sprint race (`VCRUNTIME140` read of a bad address, called from `+4ab4196`). `string.guard` detours the constructor at `+4ab4140` (prologue-checked, left disarmed if the bytes differ) and, for a length that is negative, over `0x100000`, or whose data cannot be read, builds the empty string variant itself, as the constructor does for length 0. A good string is copied by the game's own code. The first four repairs are logged as `string.guard:` lines in `native.log`. Not verified in game; it hides the symptom, and the owner of the dead string is not known. Steam 1.11.0 and Epic 1.11.0; Epic 1.10.0 has no row and the guard is `unavailable` there.
 
 The guard that answers small reads of a missing entry now also covers an indexed read of an empty array (`[base+index*8+4]` with a null base and an index up to `0x3ff`, faulting below `0x1000`), which ended Epic 1.11.0 after a race in the Australian GP (`+1f6312e`, address `0xc64`). Not verified in game.
 

@@ -6,6 +6,9 @@ pub mod advance;
 mod advance_tests;
 pub mod custom_team;
 pub mod dates;
+pub(super) mod juniors;
+#[cfg(test)]
+mod juniors_tests;
 pub mod routes;
 pub mod shift;
 pub mod start;

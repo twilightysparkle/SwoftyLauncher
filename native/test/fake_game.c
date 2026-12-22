@@ -2194,7 +2194,59 @@ __asm__(".section .xtls,\"xr\"\n"
         ".text\n");
 void fake_teamhq_myteam(void *career, void *event, uint64_t *out);
 
-static uint8_t vm_career[0x1000], vm_system[0x40], vm_event[0xc0], vm_record[0x2c8];
+// The unchecked record load of Ui_Rnd_BuildGotoDepartmentButtonA and the flag lookup and bind after it, with the bytes
+// around them copied from the Steam build (0x1416b8870..0x1416b88d6), in a frame taking the career entity
+// (TrackDataSystem at +0xf58) in rcx, the calendar event (track byte at +0xb0) in rdx and a one-slot result in r8. The
+// result holds the flag node the bind received (record +0x2e0) and stays as it was when the guard skips both calls.
+__asm__(".section .xtls,\"xr\"\n"
+        ".globl fake_rnd_flag\n"
+        ".def fake_rnd_flag; .scl 2; .type 32; .endef\n"
+        ".seh_proc fake_rnd_flag\n"
+        "fake_rnd_flag:\n"
+        ".byte 0x57\n.seh_pushreg %rdi\n"
+        ".byte 0x41,0x56\n.seh_pushreg %r14\n"
+        ".byte 0x41,0x57\n.seh_pushreg %r15\n"
+        ".byte 0x53\n.seh_pushreg %rbx\n"
+        "subq $0xe8, %rsp\n.seh_stackalloc 0xe8\n"
+        ".seh_endprologue\n"
+        "movq %r8, %rbx\n"
+        "movq %rdx, %r15\n"
+        "movq $1, 0xc0(%rsp)\n"
+        "xorl %r14d, %r14d\n"
+        "movq 0xf58(%rcx), %rdx\n"
+        ".byte 0x41,0x0F,0xB6,0x87,0xB0,0x00,0x00,0x00\n"
+        ".byte 0x48,0x8B,0x4A,0x28,0x48,0x8B,0x52,0x30,0x48,0x29,0xCA,0x48,0xC1,0xFA,0x04\n"
+        ".byte 0x48,0x39,0xC2,0x76,0x0B,0x48,0xC1,0xE0,0x04,0x48,0x8B,0x4C,0x01,0x08,0xEB,0x02,0x31,0xC9\n"
+        ".byte 0x48,0x8B,0xBC,0x24,0xC0,0x00,0x00,0x00\n"
+        ".byte 0x48,0x81,0xC1,0xE0,0x02,0x00,0x00\n"
+        ".byte 0x48,0x8D,0x15\n.long 0\n"
+        "call fake_rnd_lookup\n"
+        ".byte 0x4C,0x8D,0x3C,0xFF\n"
+        ".byte 0x49,0xC1,0xE7,0x05\n"
+        ".byte 0x4B,0x8D,0x0C,0x3E\n"
+        ".byte 0x48,0x81,0xC1,0xA0,0x00,0x00,0x00\n"
+        ".byte 0x48,0x89,0xC2\n"
+        "call fake_rnd_bind\n"
+        "cmpq $0x120, %r15\n"
+        "je 1f\n"
+        "movq $0, (%rbx)\n"
+        "1:\n"
+        "addq $0xe8, %rsp\n"
+        ".byte 0x5B,0x41,0x5F,0x41,0x5E,0x5F,0xC3\n"
+        ".seh_endproc\n"
+        "fake_rnd_lookup:\n"
+        "movq (%rcx), %rax\n"
+        "movq %rcx, %rax\n"
+        "ret\n"
+        "fake_rnd_bind:\n"
+        "movq %rdx, (%rbx)\n"
+        "ret\n"
+        ".section .drectve\n"
+        ".ascii \" -export:fake_rnd_flag\"\n"
+        ".text\n");
+void fake_rnd_flag(void *career, void *event, uint64_t *out);
+
+static uint8_t vm_career[0x1000], vm_system[0x40], vm_event[0xc0], vm_record[0x2e8];
 static uint8_t *vm_items[4];
 
 static void teamhq_vm_setup(uint8_t index, int with_record)
@@ -2253,6 +2305,15 @@ static void test_teamhq(void)
     expect(vm == (uint64_t)(uintptr_t)fake_teamhq_empty,
            "teamhq: a my team view model event whose track has no record takes the empty node");
     fake_teamhq_vm(vm_career, vm_event, &vm);
+
+    uint64_t flag = 7;
+    teamhq_vm_setup(1, 1);
+    fake_rnd_flag(vm_career, vm_event, &flag);
+    expect(flag == (uint64_t)(uintptr_t)(vm_record + 0x2e0), "teamhq: an R&D arrival event with a record binds its flag");
+    flag = 7;
+    teamhq_vm_setup(1, 0);
+    fake_rnd_flag(vm_career, vm_event, &flag);
+    expect(flag == 7, "teamhq: an R&D arrival event whose track has no record binds no flag");
 }
 
 static void crash_teamhq(void)
@@ -2278,6 +2339,13 @@ static void crash_teamhq(void)
     fflush(stdout);
     fake_teamhq_myteam(vm_career, vm_event, &vm);
     printf("      teamhq: the my team view model event took the empty node %d\n", vm == (uint64_t)(uintptr_t)fake_teamhq_empty);
+    fflush(stdout);
+    uint64_t flag = 7;
+    teamhq_vm_setup(1, 0);
+    printf("      teamhq: reading an R&D arrival event whose track has no record\n");
+    fflush(stdout);
+    fake_rnd_flag(vm_career, vm_event, &flag);
+    printf("      teamhq: the R&D arrival event left the flag %d\n", flag == 7);
     fflush(stdout);
 }
 

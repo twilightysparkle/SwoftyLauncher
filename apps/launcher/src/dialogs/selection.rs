@@ -10,7 +10,7 @@ use gpui_kit::*;
 use swofty_core::view::SelectionDialog;
 use swofty_i18n::tr;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{ScrollArea, palette};
 
 pub(crate) type Confirm = Rc<dyn Fn(Vec<String>, &mut Window, &mut App) -> bool>;
@@ -91,7 +91,7 @@ impl Render for Selection {
                     rows = rows.child(
                         div()
                             .pt(px(8.))
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.text_muted)
                             .child(label.clone()),
@@ -126,7 +126,7 @@ impl Render for Selection {
                     d.child(
                         div()
                             .pl(px(24.))
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(help),
                     )

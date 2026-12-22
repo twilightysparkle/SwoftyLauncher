@@ -248,6 +248,10 @@ pub(crate) fn add_row(db: &mut Db, names: &dyn FieldNames, cx: &mut Cx, op: AddR
         )),
         // Stock scenarios share statId 14, but the core keeps an id pool for them.
         (Some(old), _) if top_level && unlock.is_none() && (field != "stat_id" || indexed()) => {
+            let lent = kept
+                .zip(label.as_deref())
+                .and_then(|(k, label)| k.lent(&path, row, label))
+                .filter(|id| *id != old && !ids.later(*id) && ids.held(*id).is_none());
             added_holder(db, names, &path, row, n, old)
                 .map(|holder| {
                     let label = db.text(fnv1a64(format!("{holder}._metadata_")));
@@ -263,6 +267,8 @@ pub(crate) fn add_row(db: &mut Db, names: &dyn FieldNames, cx: &mut Cx, op: AddR
                     let why = format!("is kept for {record}, a record of the core's registry");
                     Some((old, None, None, Some(record), why))
                 })
+                // The host's session names the row by the id the host's build gave it.
+                .or_else(|| lent.map(|id| (old, None, None, None, format!("is {id} at the room's host"))))
         }
         _ => None,
     };
@@ -278,16 +284,19 @@ pub(crate) fn add_row(db: &mut Db, names: &dyn FieldNames, cx: &mut Cx, op: AddR
         });
         db.moved
             .insert((format!("{path}.{row}"), old.to_string()), new.to_string());
-        cx.report.moved_stat_ids.push(MovedStatId {
-            row: dst_path.clone(),
-            field,
-            label,
-            old,
-            new,
-            holder,
-            holder_label,
-            record,
-        });
+        // An id the room's host lent is no fault of the addon's, so nothing tells its author to change it.
+        if holder.is_some() || record.is_some() || ceiling.is_some_and(|c| old > c.max) {
+            cx.report.moved_stat_ids.push(MovedStatId {
+                row: dst_path.clone(),
+                field,
+                label,
+                old,
+                new,
+                holder,
+                holder_label,
+                record,
+            });
+        }
     }
     if let Some(list) = unlock {
         let unlock_row = UnlockRow {

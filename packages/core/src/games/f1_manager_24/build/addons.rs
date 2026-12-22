@@ -87,6 +87,8 @@ pub struct OnAddon {
     pub career_look: Option<String>,
     /// The newest career is one made with Create a Team, set at Play with `career_look`.
     pub custom_team: bool,
+    /// The ids of the addons its manifest `requires`.
+    pub requires: Vec<String>,
 }
 
 /// The `when` key of a set that is mounted for the look of one career type, not for an option.
@@ -327,6 +329,8 @@ struct Manifest {
     native: Vec<String>,
     #[serde(default)]
     paks: Vec<PakSet>,
+    #[serde(default)]
+    requires: Option<Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -434,6 +438,13 @@ impl Folder {
             paks: m.paks,
             career_look: None,
             custom_team: false,
+            requires: m
+                .requires
+                .iter()
+                .filter_map(Value::as_array)
+                .flatten()
+                .filter_map(|r| r.get("id")?.as_str().map(str::to_owned))
+                .collect(),
         })
     }
 

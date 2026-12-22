@@ -1,0 +1,80 @@
+{
+ "title": "Your last choice was refused",
+ "now": 1800000000,
+ "screen": "weekend",
+ "view": "RaceWeekend",
+ "doc": {
+  "room": {
+   "code": "F1-T3ST42",
+   "name": "Test room",
+   "host": true,
+   "user": "u-robin",
+   "career": "c-test",
+   "team": 2,
+   "team_name": "McLaren",
+   "version": 12,
+   "team_names": { "1": "Ferrari", "2": "McLaren", "3": "Red Bull Racing", "4": "Mercedes", "5": "Alpine", "6": "Williams", "7": "Haas", "8": "RB", "9": "Kick Sauber", "10": "Aston Martin" },
+   "members": [
+    { "user": "u-robin", "name": "Robin", "host": true, "team": 2, "team_name": "McLaren", "standing": "host" },
+    { "user": "u-ash", "name": "Ash", "host": false, "team": 1, "team_name": "Ferrari", "standing": "current" },
+    { "user": "u-quinn", "name": "Quinn", "host": false, "team": 6, "team_name": "Williams", "standing": "current" },
+    { "user": "u-sky", "name": "Sky", "host": false, "team": 10, "team_name": "Aston Martin", "standing": "current" }
+   ],
+   "open_seats": [
+    { "team": 3, "name": "Red Bull Racing" },
+    { "team": 4, "name": "Mercedes" },
+    { "team": 5, "name": "Alpine" },
+    { "team": 7, "name": "Haas" },
+    { "team": 8, "name": "RB" },
+    { "team": 9, "name": "Kick Sauber" }
+   ],
+   "live": true
+  },
+  "link": { "state": "live" },
+  "error": null,
+  "topics": [],
+  "live": {
+   "phase": 2,
+   "me": "u-robin",
+   "members": [
+    { "id": "u-robin", "name": "Robin", "team": 2, "host": true, "spectator": false, "connected": true, "ready": false, "ping_ms": 24, "blocked": null, "live": { "missing": [] } },
+    { "id": "u-ash", "name": "Ash", "team": 1, "host": false, "spectator": false, "connected": true, "ready": false, "ping_ms": 33, "blocked": null, "live": { "missing": [] } },
+    { "id": "u-quinn", "name": "Quinn", "team": 6, "host": false, "spectator": false, "connected": true, "ready": false, "ping_ms": 42, "blocked": null, "live": { "missing": [] } },
+    { "id": "u-sky", "name": "Sky", "team": 10, "host": false, "spectator": false, "connected": true, "ready": false, "ping_ms": 51, "blocked": null, "live": { "missing": [] } }
+   ],
+   "day": { "date": "2027-03-08", "next": null, "advancing": false, "waiting_for": [], "can_advance_without": false, "without_after_s": 30 },
+   "race": { "session": "Race", "rate": 2, "asks": [], "my_ask": null, "gate": null },
+   "notices": [],
+   "host_left": false,
+   "paused": null,
+   "not_live": null
+  }
+ },
+ "race": {
+  "session": { "stage": 10, "stageName": "Race", "label": "Race", "acronym": "Race", "kind": "race", "state": "active", "inWeekend": true, "inSession": true, "weekendType": "normal", "lap": 23, "totalLaps": 57, "timeRemaining": null, "raceTime": 2140, "paused": false, "redFlag": false, "cutoff": null, "sprint": false, "flag": { "type": 0, "name": "none", "sector": null }, "safetyCar": false, "vsc": false, "fastestLap": null, "trackId": 4, "trackName": "Test Circuit", "raceName": "Test Grand Prix", "country": "Testland", "trackTemp": 38, "airTemp": 27, "wetness": 0, "playerTeamId": 2 },
+  "cars": [
+   { "carId": 0, "driverId": 904, "teamId": 2, "position": 1, "startPosition": 4, "lap": 23, "lapsBehind": 0, "gap": 0, "interval": null, "lastLap": 92.4, "bestLap": 91.2, "tyre": "medium", "tyreAge": 4, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 25, "raceTime": null, "status": "running", "isPlayer": true, "driver": { "id": 904, "firstName": "Test", "lastName": "Driver BBA", "fullName": "Test Driver BBA", "code": "BBA", "number": 100, "teamId": 2 }, "team": { "id": 2, "name": "McLaren", "colour": "var(--team2)", "className": "team2" } },
+   { "carId": 1, "driverId": 902, "teamId": 1, "position": 2, "startPosition": 5, "lap": 23, "lapsBehind": 0, "gap": 1.734, "interval": 1.734, "lastLap": 92.51, "bestLap": 91.29, "tyre": "hard", "tyreAge": 5, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 18, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 902, "firstName": "Test", "lastName": "Driver AAA", "fullName": "Test Driver AAA", "code": "AAA", "number": 101, "teamId": 1 }, "team": { "id": 1, "name": "Ferrari", "colour": "var(--team1)", "className": "team1" } },
+   { "carId": 2, "driverId": 906, "teamId": 3, "position": 3, "startPosition": 6, "lap": 23, "lapsBehind": 0, "gap": 3.468, "interval": 1.734, "lastLap": 92.62, "bestLap": 91.38000000000001, "tyre": "medium", "tyreAge": 6, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 15, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 906, "firstName": "Test", "lastName": "Driver CCA", "fullName": "Test Driver CCA", "code": "CCA", "number": 102, "teamId": 3 }, "team": { "id": 3, "name": "Red Bull Racing", "colour": "var(--team3)", "className": "team3" } },
+   { "carId": 3, "driverId": 908, "teamId": 4, "position": 4, "startPosition": 7, "lap": 23, "lapsBehind": 0, "gap": 5.202, "interval": 1.734, "lastLap": 92.73, "bestLap": 91.47, "tyre": "soft", "tyreAge": 7, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 12, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 908, "firstName": "Test", "lastName": "Driver DDA", "fullName": "Test Driver DDA", "code": "DDA", "number": 103, "teamId": 4 }, "team": { "id": 4, "name": "Mercedes", "colour": "var(--team4)", "className": "team4" } },
+   { "carId": 4, "driverId": 912, "teamId": 6, "position": 5, "startPosition": 8, "lap": 23, "lapsBehind": 0, "gap": 6.936, "interval": 1.734, "lastLap": 92.84, "bestLap": 91.56, "tyre": "medium", "tyreAge": 8, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 10, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 912, "firstName": "Test", "lastName": "Driver FFA", "fullName": "Test Driver FFA", "code": "FFA", "number": 104, "teamId": 6 }, "team": { "id": 6, "name": "Williams", "colour": "var(--team6)", "className": "team6" } },
+   { "carId": 5, "driverId": 903, "teamId": 1, "position": 6, "startPosition": 9, "lap": 23, "lapsBehind": 0, "gap": 8.67, "interval": 1.734, "lastLap": 92.95, "bestLap": 91.65, "tyre": "hard", "tyreAge": 9, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 8, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 903, "firstName": "Test", "lastName": "Driver AAB", "fullName": "Test Driver AAB", "code": "AAB", "number": 105, "teamId": 1 }, "team": { "id": 1, "name": "Ferrari", "colour": "var(--team1)", "className": "team1" } },
+   { "carId": 6, "driverId": 920, "teamId": 10, "position": 7, "startPosition": 10, "lap": 23, "lapsBehind": 0, "gap": 10.404, "interval": 1.734, "lastLap": 93.06, "bestLap": 91.74000000000001, "tyre": "medium", "tyreAge": 10, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 6, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 920, "firstName": "Test", "lastName": "Driver JJA", "fullName": "Test Driver JJA", "code": "JJA", "number": 106, "teamId": 10 }, "team": { "id": 10, "name": "Aston Martin", "colour": "var(--team10)", "className": "team10" } },
+   { "carId": 7, "driverId": 905, "teamId": 2, "position": 8, "startPosition": 11, "lap": 23, "lapsBehind": 0, "gap": 12.138, "interval": 1.734, "lastLap": 93.17, "bestLap": 91.83, "tyre": "soft", "tyreAge": 11, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 4, "raceTime": null, "status": "running", "isPlayer": true, "driver": { "id": 905, "firstName": "Test", "lastName": "Driver BBB", "fullName": "Test Driver BBB", "code": "BBB", "number": 107, "teamId": 2 }, "team": { "id": 2, "name": "McLaren", "colour": "var(--team2)", "className": "team2" } },
+   { "carId": 8, "driverId": 916, "teamId": 8, "position": 9, "startPosition": 12, "lap": 23, "lapsBehind": 0, "gap": 13.872, "interval": 1.734, "lastLap": 93.28, "bestLap": 91.92, "tyre": "medium", "tyreAge": 12, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 2, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 916, "firstName": "Test", "lastName": "Driver HHA", "fullName": "Test Driver HHA", "code": "HHA", "number": 108, "teamId": 8 }, "team": { "id": 8, "name": "RB", "colour": "var(--team8)", "className": "team8" } },
+   { "carId": 9, "driverId": 907, "teamId": 3, "position": 10, "startPosition": 13, "lap": 23, "lapsBehind": 0, "gap": 15.606, "interval": 1.734, "lastLap": 93.39, "bestLap": 92.01, "tyre": "hard", "tyreAge": 4, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 1, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 907, "firstName": "Test", "lastName": "Driver CCB", "fullName": "Test Driver CCB", "code": "CCB", "number": 109, "teamId": 3 }, "team": { "id": 3, "name": "Red Bull Racing", "colour": "var(--team3)", "className": "team3" } },
+   { "carId": 10, "driverId": 909, "teamId": 4, "position": 11, "startPosition": 14, "lap": 23, "lapsBehind": 0, "gap": 17.34, "interval": 1.734, "lastLap": 93.5, "bestLap": 92.10000000000001, "tyre": "medium", "tyreAge": 5, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 909, "firstName": "Test", "lastName": "Driver DDB", "fullName": "Test Driver DDB", "code": "DDB", "number": 110, "teamId": 4 }, "team": { "id": 4, "name": "Mercedes", "colour": "var(--team4)", "className": "team4" } },
+   { "carId": 11, "driverId": 910, "teamId": 5, "position": 12, "startPosition": 15, "lap": 23, "lapsBehind": 0, "gap": 19.073999999999998, "interval": 1.734, "lastLap": 93.61, "bestLap": 92.19, "tyre": "soft", "tyreAge": 6, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 910, "firstName": "Test", "lastName": "Driver EEA", "fullName": "Test Driver EEA", "code": "EEA", "number": 111, "teamId": 5 }, "team": { "id": 5, "name": "Alpine", "colour": "var(--team5)", "className": "team5" } },
+   { "carId": 12, "driverId": 914, "teamId": 7, "position": 13, "startPosition": 16, "lap": 23, "lapsBehind": 0, "gap": 20.808, "interval": 1.734, "lastLap": 93.72, "bestLap": 92.28, "tyre": "medium", "tyreAge": 7, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 914, "firstName": "Test", "lastName": "Driver GGA", "fullName": "Test Driver GGA", "code": "GGA", "number": 112, "teamId": 7 }, "team": { "id": 7, "name": "Haas", "colour": "var(--team7)", "className": "team7" } },
+   { "carId": 13, "driverId": 913, "teamId": 6, "position": 14, "startPosition": 17, "lap": 23, "lapsBehind": 0, "gap": 22.542, "interval": 1.734, "lastLap": 93.83000000000001, "bestLap": 92.37, "tyre": "hard", "tyreAge": 8, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 913, "firstName": "Test", "lastName": "Driver FFB", "fullName": "Test Driver FFB", "code": "FFB", "number": 113, "teamId": 6 }, "team": { "id": 6, "name": "Williams", "colour": "var(--team6)", "className": "team6" } },
+   { "carId": 14, "driverId": 921, "teamId": 10, "position": 15, "startPosition": 18, "lap": 23, "lapsBehind": 0, "gap": 24.276, "interval": 1.734, "lastLap": 93.94000000000001, "bestLap": 92.46000000000001, "tyre": "medium", "tyreAge": 9, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 921, "firstName": "Test", "lastName": "Driver JJB", "fullName": "Test Driver JJB", "code": "JJB", "number": 114, "teamId": 10 }, "team": { "id": 10, "name": "Aston Martin", "colour": "var(--team10)", "className": "team10" } },
+   { "carId": 15, "driverId": 918, "teamId": 9, "position": 16, "startPosition": 19, "lap": 23, "lapsBehind": 0, "gap": 26.009999999999998, "interval": 1.734, "lastLap": 94.05000000000001, "bestLap": 92.55, "tyre": "soft", "tyreAge": 10, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 918, "firstName": "Test", "lastName": "Driver IIA", "fullName": "Test Driver IIA", "code": "IIA", "number": 115, "teamId": 9 }, "team": { "id": 9, "name": "Kick Sauber", "colour": "var(--team9)", "className": "team9" } },
+   { "carId": 16, "driverId": 917, "teamId": 8, "position": 17, "startPosition": 20, "lap": 23, "lapsBehind": 0, "gap": 27.744, "interval": 1.734, "lastLap": 94.16000000000001, "bestLap": 92.64, "tyre": "medium", "tyreAge": 11, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 917, "firstName": "Test", "lastName": "Driver HHB", "fullName": "Test Driver HHB", "code": "HHB", "number": 116, "teamId": 8 }, "team": { "id": 8, "name": "RB", "colour": "var(--team8)", "className": "team8" } },
+   { "carId": 17, "driverId": 911, "teamId": 5, "position": 18, "startPosition": 1, "lap": 23, "lapsBehind": 0, "gap": 29.478, "interval": 1.734, "lastLap": 94.27000000000001, "bestLap": 92.73, "tyre": "hard", "tyreAge": 12, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 911, "firstName": "Test", "lastName": "Driver EEB", "fullName": "Test Driver EEB", "code": "EEB", "number": 117, "teamId": 5 }, "team": { "id": 5, "name": "Alpine", "colour": "var(--team5)", "className": "team5" } },
+   { "carId": 18, "driverId": 915, "teamId": 7, "position": 19, "startPosition": 2, "lap": 23, "lapsBehind": 0, "gap": 31.212, "interval": 1.734, "lastLap": 94.38000000000001, "bestLap": 92.82000000000001, "tyre": "medium", "tyreAge": 4, "stops": 0, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 915, "firstName": "Test", "lastName": "Driver GGB", "fullName": "Test Driver GGB", "code": "GGB", "number": 118, "teamId": 7 }, "team": { "id": 7, "name": "Haas", "colour": "var(--team7)", "className": "team7" } },
+   { "carId": 19, "driverId": 919, "teamId": 9, "position": 20, "startPosition": 3, "lap": 23, "lapsBehind": 0, "gap": 32.946, "interval": 1.734, "lastLap": 94.49000000000001, "bestLap": 92.91, "tyre": "soft", "tyreAge": 5, "stops": 1, "penalty": 0, "inPit": false, "inGarage": false, "finished": false, "points": 0, "raceTime": null, "status": "running", "isPlayer": false, "driver": { "id": 919, "firstName": "Test", "lastName": "Driver IIB", "fullName": "Test Driver IIB", "code": "IIB", "number": 119, "teamId": 9 }, "team": { "id": 9, "name": "Kick Sauber", "colour": "var(--team9)", "className": "team9" } }
+  ]
+ },
+ "client": { "error": "The room refused it." },
+ "refuse": "The room refused it."
+}

@@ -1,5 +1,5 @@
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable, h_flex};
@@ -97,7 +97,7 @@ impl Shell {
         }
         .min_w_0()
         .truncate()
-        .text_size(px(size))
+        .text_size(font_px(size))
         .text_color(if pending { p.text_muted } else { color });
         let mut content = h_flex().gap(px(8.)).min_w_0();
         if spec.align == Align::Right {

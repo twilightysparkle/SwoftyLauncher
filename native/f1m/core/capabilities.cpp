@@ -77,6 +77,16 @@ bool file_guard(std::string_view capability)
     return capability == "track.guard" || capability == "heap.guard" || capability == "sql.guard";
 }
 
+// The capability an addon asks for to have this one, which is only reported.
+static std::string_view armed_with(std::string_view capability)
+{
+    if (capability == "race.puppet.writes")
+        return "race.puppet";
+    if (capability == "race.control.no_pause" || capability == "race.control.practice_drivers")
+        return "race.control";
+    return capability;
+}
+
 bool needs_game(const Arm &arm)
 {
     for (const auto &c : arm.capabilities)
@@ -121,7 +131,7 @@ Status CapabilityTable::compute_one(const CapabilityDef &d, const TableInputs &i
         s = Status::unavailable("exe is not a known file");
     } else if (!in.conflict.empty()) {
         s = Status::unavailable("conflicting mod " + in.conflict);
-    } else if (!in.arm.armed(d.name)) {
+    } else if (!in.arm.armed(armed_with(d.name))) {
         s = Status::unavailable("not armed (no addon on asks for it)");
     } else if (d.name == "game" && !needs_game(in.arm)) {
         s = Status::unavailable(NO_GAME_NEEDED);

@@ -5,7 +5,7 @@
 
 use crate::shell::Shell;
 use crate::shell::games::Side;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{Callout, Toggle};
@@ -253,10 +253,10 @@ impl Shell {
             };
             v_flex()
                 .gap(px(2.))
-                .child(div().text_size(px(13.)).child(t.name.clone()))
+                .child(div().text_size(font_px(13.)).child(t.name.clone()))
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .truncate()
                         .child(saves),
@@ -279,7 +279,7 @@ impl Shell {
             div()
                 .px(px(GUTTER))
                 .pb(px(14.))
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .child(trf!("Installed in {folder}", folder = folder.display()))
                 .into_any_element(),
@@ -353,7 +353,7 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(applies),
                     )
@@ -379,7 +379,7 @@ impl Shell {
             .map(|d| match lines.is_empty() {
                 true => d.child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(tr("No conflicts with other addons")),
                 ),
@@ -410,7 +410,7 @@ impl Shell {
                 .id(SharedString::from(format!("{}-reset", owner.key())))
                 .flex_shrink_0()
                 .cursor_pointer()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .hover(move |s| s.text_color(p.text))
                 .child(tr("Reset to defaults"))
@@ -443,7 +443,7 @@ impl Shell {
                 OptionType::Choice | OptionType::Slider => self.side_option_choice(owner, o, cx),
                 OptionType::Text => div()
                     .max_w(px(260.))
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(o.text(&o.value))
                     .into_any_element(),
@@ -461,7 +461,7 @@ impl Shell {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(o.label.clone()),
                         )
@@ -470,8 +470,8 @@ impl Shell {
                 .when_some(o.description.clone(), |d, t| {
                     d.child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(18.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(18.))
                             .text_color(p.text_muted)
                             .child(t),
                     )
@@ -561,7 +561,7 @@ impl Shell {
                     .gap(px(6.))
                     .items_start()
                     .min_w_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(if line.warn { p.warning } else { p.text_muted })
                     .child(
                         div()

@@ -23,7 +23,7 @@ use super::room_dialog::{dialog_card, dialog_close};
 use super::state::RoomDialog;
 use crate::shell::Shell;
 use crate::ui::format::capitalised;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, Field, Pill, badge, label};
 
@@ -272,7 +272,7 @@ impl Shell {
             None => h_flex()
                 .gap(px(8.))
                 .items_center()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(Spinner::new().with_size(px(14.)))
                 .child(tr("Reading the Co-op addons\u{2026}"))
@@ -324,8 +324,8 @@ impl Shell {
                 }))
         });
         let about = div()
-            .text_size(px(12.))
-            .line_height(px(17.))
+            .text_size(font_px(12.))
+            .line_height(line_px(17.))
             .text_color(p.text_muted)
             .child(tr(
                 "The career always has what it needs. Pick any of these to add them too.",
@@ -375,22 +375,22 @@ impl Shell {
                     .gap(px(4.))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .when(!open, |d| d.text_color(p.text_placeholder))
                             .child(kind_name(kind)),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(17.))
                             .text_color(muted)
                             .child(kind_about(kind)),
                     )
                     .children(blocked.map(|why| {
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(17.))
                             .text_color(p.warning)
                             .child(why)
                     })),
@@ -481,8 +481,8 @@ impl Shell {
                 }))
             }));
             let about = div()
-                .text_size(px(12.))
-                .line_height(px(17.))
+                .text_size(font_px(12.))
+                .line_height(line_px(17.))
                 .text_color(p.text_muted)
                 .child(on.about());
             Field::new(tr("R&D"), v_flex().gap(px(6.)).child(chips).child(about))
@@ -493,7 +493,7 @@ impl Shell {
             .when(!seasons.single, |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .child(tr("A single season needs Progressive Career 0.12.0 or later.")),
                 )
@@ -573,7 +573,7 @@ impl Shell {
             None => h_flex()
                 .gap(px(8.))
                 .items_center()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(Spinner::new().with_size(px(14.)))
                 .child(tr("Asking the room server\u{2026}"))
@@ -624,7 +624,7 @@ impl Shell {
                     .icon(IconName::Info),
                 )
             })
-            .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
                 "The career's addons move to the Addon Browser's newest versions. Your partner gets them the next time you play it together.",
             )))
             .child(body)
@@ -651,12 +651,14 @@ impl Shell {
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(18.))
+                            .text_size(font_px(18.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .child(title),
                     )
-                    .children(subtitle.map(|s| div().text_size(px(13.)).text_color(p.text_muted).child(s))),
+                    .children(
+                        subtitle.map(|s| div().text_size(font_px(13.)).text_color(p.text_muted).child(s)),
+                    ),
             )
             .child(dialog_close(cx))
     }
@@ -694,7 +696,7 @@ fn verdict_lists(verdict: &SetVerdict, p: Palette) -> Div {
         .child(label(trf!("USES \u{00b7} {count}", count = uses.len()), p))
         .child(if uses.is_empty() {
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(tr("No addons: F1 25 as it comes."))
         } else {

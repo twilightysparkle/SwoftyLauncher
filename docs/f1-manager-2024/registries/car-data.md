@@ -37,6 +37,8 @@ The game's Create a Team car (TeamID 32) is the stock folder `MyTeam`. A table t
 
 The addon's own paks hold the season's meshes and materials at the paths the table names: `SK_<team><year>` and `SK_<team><year>_Body` per team (or the shared pair), `MI_<team><year>_Livery` per team, and `Empty/SK_Empty<year>_Body`. A [`car.look`](/f1-manager-2024/registries/car-look) record then points the cars at `DA_CarDataAsset` and the team materials of the season.
 
+In a season before 2025, every team that sits on a 2024 team's folder gets the game's plain dark Create a Team wheel (`MI_Car_Wheel_Myteam`) in place of that team's 2024 rim. A season from 2025 on keeps the rims, and so does a career without a season.
+
 A season's set is seven assets (the car data asset, five team materials, the cockpit materials) and the `hidden` parts of each team. The build refuses the season, and Play says so, when an asset is missing from the game, when the game's names are not what the table expects after a game update, or when a stock rig, model or livery name would survive in the copies. Nothing is ever half renamed.
 
 The set is made again only when the game's files, the addon's version or its files change. Otherwise Play places the last one.

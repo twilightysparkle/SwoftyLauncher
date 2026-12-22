@@ -1,4 +1,4 @@
-define(["./deals", "./racecontrol"], function (Deals, RC) {
+define(["./deals", "./racecontrol", "require", "./mp/index"], function (Deals, RC, load, Frame) {
     "use strict";
 
     var POLL_MS = 2000;
@@ -6,9 +6,71 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
     var REDRAW_MS = 500;
     var PLUGIN = "swofty.mp";
     var RATES = [1, 2, 4, 8, 16];
-    var PARTS_WAIT_S = 180;
+    var PARTS_WAIT_S = 30;
     var client = null;
     var Page = null;
+    var UI = null;
+    var LAUNCH = null;
+    var CHAT = { from: "chat", of: function (chat) { return chat.Entry; } };
+
+    function covered(place) {
+        return !!UI && UI.covers(place);
+    }
+
+    // A component of one of the room's screens, made once for each store.
+    function screenPart(id, make) {
+        var part = UI && covered("page." + id) ? UI.part(make.from) : null;
+        if (!part)
+            return null;
+        if (make.part !== part) {
+            make.part = part;
+            make.type = make.of(part);
+        }
+        return make.type;
+    }
+
+    // For what the room may know but nobody waits for. An older launcher refuses these calls.
+    function tell(name, body) {
+        if (!client || !client.socket || !client.std.native.available)
+            return Promise.resolve({ ok: false, reason: null });
+        return Promise.resolve(client.socket.call(name, body || {})).then(function (r) {
+            return { ok: !!r && r.status === "ok", reason: (r && r.reason) || null };
+        }, function (e) { return { ok: false, reason: (e && e.message) || null }; });
+    }
+
+    var STORE = null;
+
+    // The player's own option and the room's list, so a screen can be turned off for everyone without a new launcher.
+    function screensOff(std, doc) {
+        return (std.option ? std.option("ui_off", "") : "") + " " + String((doc && doc.ui_off) || "");
+    }
+
+    function startUi(std) {
+        if (typeof load !== "function" || !Frame)
+            return;
+        var warn = function (line) { std.log.error(line); };
+        load(["./mp/store"], function (Store) {
+            try {
+                var store = STORE = Store.create(client, { log: warn });
+                UI = Frame.create({
+                    std: std,
+                    store: store,
+                    act: Object.assign({}, store.act, {
+                        here: function (a) { return tell("here", a); },
+                        seasonSeen: function (a) { return tell("season_seen", a); }
+                    }, LAUNCH ? { openCareer: function (a) { return LAUNCH.open(a && a.slot); } } : {}),
+                    log: warn,
+                    load: function (id, ok, failed) { load([id], ok, failed); },
+                    off: function () { return screensOff(std, client && client.doc); },
+                });
+                store.watch(function (s) { return !!(s && s.room); }, function (room) { UI.sync(room); }, { now: true });
+                store.watch(function (s) { return (s && s.ui_off) || ""; }, function () { UI.sync(); });
+                std.events.on("option", function () { UI.sync(); });
+            } catch (e) {
+                warn("the room's screens are off: " + ((e && e.stack) || e));
+            }
+        }, function (e) { warn("the room's screens are off, mp/store did not load: " + ((e && e.message) || e)); });
+    }
 
     function ago(at) {
         if (!at)
@@ -155,8 +217,16 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
         var busy = false;
         var resumed = false;
         var trace = deps.trace || function () {};
+        var info = { state: "pending", action: null, slot: null, step: null, why: null };
+
+        function now(state, more) {
+            info = Object.assign({}, info, { state: state, step: null, why: null }, more || {});
+            if (deps.changed)
+                deps.changed(info);
+        }
 
         function fail(step, why) {
+            now("failed", { step: step, why: String(why) });
             trace("failed at " + step + ": " + why);
             deps.log("room launch failed at " + step + ": " + why);
             return deps.post("/room/failed", { step: step, why: String(why) }).then(null, function () { return null; })
@@ -165,7 +235,7 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
 
         function report(path, slot, step) {
             trace("report " + path + " " + slot);
-            return deps.post(path, { slot: slot }).then(function () { return step; },
+            return deps.post(path, { slot: slot }).then(function () { now(step, { slot: slot || info.slot }); return step; },
                 function (e) { return fail("report", (e && e.message) || e); });
         }
 
@@ -265,9 +335,31 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
             });
         }
 
+        // The menu's button. It never runs beside the start the launcher asks for, and only ever loads a save.
+        function open(slot) {
+            var name = String(slot || info.slot || "");
+            if (busy)
+                return Promise.resolve({ ok: false, reason: "The career is opening already." });
+            if (!deps.atMenu())
+                return Promise.resolve({ ok: false, reason: "Go back to the main menu first." });
+            if (!SLOT.test(name))
+                return Promise.resolve({ ok: false, reason: "The launcher named no save. Close the game and press Play on the room page." });
+            busy = true;
+            return Promise.resolve().then(function () { return act({ action: "load", slot: name }); }).then(function (r) {
+                busy = false;
+                return r === "failed" ? { ok: false, reason: info.why } : { ok: true, reason: null };
+            }, function (e) {
+                busy = false;
+                return { ok: false, reason: String((e && e.message) || e) };
+            });
+        }
+
         function act(intent) {
-            if (intent.action === "none")
+            if (intent.action === "none") {
+                now("none", { action: null });
                 return Promise.resolve("none");
+            }
+            now("opening", { action: intent.action, slot: SLOT.test(String(intent.slot || "")) ? intent.slot : null });
             var api = deps.api();
             if (!api)
                 return fail("api", "std.career.newCareer or std.career.loadGame missing");
@@ -292,13 +384,14 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
                     tries += 1;
                     if (tries >= FETCH_TRIES)
                         started = true;
+                    now("none");
                     deps.log("room launch not asked: " + ((e && e.message) || e));
                     return "unanswered";
                 });
             }).then(function (r) { busy = false; return r; }, function (e) { busy = false; throw e; });
         }
 
-        return { run: run, resume: resume, started: function () { return started; } };
+        return { run: run, resume: resume, open: open, info: function () { return info; }, started: function () { return started; } };
     }
 
     function wire(std) {
@@ -317,6 +410,12 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
             api: function () { return seasonsApi(std); },
             log: function (line) { std.log.info(line); },
             trace: say,
+            changed: function (info) {
+                if (client)
+                    client.launch = info;
+                if (STORE)
+                    STORE.refresh();
+            },
             waitHub: function (ms) {
                 return new Promise(function (resolve) {
                     var sub = null;
@@ -655,10 +754,10 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
         self.continued = 0;
         self.notices = [];
         self.shown = {};
-        self.picked = {};
         self.moment = null;
+        self.askBack = null;
+        self.goneAt = 0;
         self.dayDate = null;
-        self.orderNote = null;
         self.teamModule = null;
         self.toastSeen = {};
         self.socket = std.native && std.native.plugin ? std.native.plugin(PLUGIN) : null;
@@ -691,13 +790,25 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
         self.socket.on("gate.release", function () { gate.release().then(held, quiet); });
         self.socket.on("gate.start", function () { gate.start().catch(quiet); });
         self.socket.on("gate.drop", function () { gate.drop("the room").catch(quiet); });
+        if (gate.onAlone)
+            gate.onAlone(function () { self.goneAt = Date.now(); });
         gate.onStartPressed(function (d) { self.socket.call("gate.start_pressed", d || {}); });
         gate.onPreSession(function (d) { self.socket.call("gate.pre_session", { needs: (d && d.needs) || [] }); });
+    };
+
+    // The module says nothing to the gate when the room ends for this player, so a held session start is let go here.
+    Client.prototype.leaveGate = function (doc) {
+        var gone = (doc.room !== undefined && !doc.room) || (!!doc.link && doc.link.state === "closed");
+        if (!gone || !this.gate || !this.gate.held)
+            return;
+        this.gate.release().then(null, function () { });
+        this.goneAt = Date.now();
     };
 
     Client.prototype.take = function (doc, pushed) {
         if (!doc || typeof doc !== "object")
             return;
+        this.leaveGate(doc);
         this.doc = doc;
         this.docAt = Date.now();
         this.error = doc.error || null;
@@ -719,47 +830,6 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
         if (this.dayDate && this.dayDate !== day.date)
             this.moment = { date: day.date, at: Date.now() };
         this.dayDate = day.date;
-    };
-
-    Client.prototype.note = function (text) {
-        this.orderNote = text;
-        return Promise.resolve(false);
-    };
-
-    Client.prototype.myCars = function () {
-        var ds = this.std.game && this.std.game.data;
-        if (!ds || typeof ds.get !== "function")
-            return [];
-        var out = [];
-        ["PlayerCar1", "PlayerCar2"].forEach(function (key) {
-            var ctx = ["RaceSim", key];
-            var index = ds.get(ctx, "index", null);
-            if (typeof index !== "number")
-                return;
-            out.push({
-                car: index,
-                driver: String(ds.get(ctx, "driverCode", "") || ""),
-                laps: ds.get(ctx, "lapsWithFuelLoad", null),
-                usage: ds.get(ctx, "estimatedFuelUsagePerLap", null),
-            });
-        });
-        return out;
-    };
-
-    Client.prototype.order = function (car, command, args) {
-        var self = this;
-        var native = self.std.native;
-        if (!native || typeof native.call !== "function") {
-            self.orderNote = "The game's native side isn't running, so the order can't be sent.";
-            return Promise.resolve(false);
-        }
-        return native.call("race.control", "command", { car: car, command: command, args: args || {} }).then(function (r) {
-            var ok = !!(r && r.status === "ok");
-            self.orderNote = ok ? null : ((r && r.reason) || "The game refused the order.");
-            if (ok && args && args.value !== undefined)
-                self.picked[car + ":" + command] = args.value;
-            return ok;
-        });
     };
 
     Client.prototype.topic = function (t) {
@@ -938,12 +1008,6 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
     }
 
     var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    var TYRES = [{ v: 2, label: "SOFT" }, { v: 1, label: "MEDIUM" }, { v: 0, label: "HARD" }, { v: 3, label: "INTER" }, { v: 4, label: "WET" }];
-    var ERS = [{ v: 0, label: "NEUTRAL" }, { v: 1, label: "HARVEST" }, { v: 2, label: "BOOST" }, { v: 3, label: "TOP UP" }];
-    var PACE = [{ v: 0, label: "ATTACK" }, { v: 1, label: "AGGRESSIVE" }, { v: 2, label: "STANDARD" }, { v: 3, label: "LIGHT" }, { v: 4, label: "CONSERVE" }];
-    var DEFEND = [{ v: 0, label: "HOLD BEHIND" }, { v: 1, label: "NEUTRAL" }, { v: 2, label: "RACING LINE" }];
-    var ATTACK = [{ v: 0, label: "HIGH RISK" }, { v: 1, label: "MEDIUM" }, { v: 2, label: "LOW RISK" }];
-
     function dayLabel(date) {
         var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ""));
         if (!m)
@@ -1049,9 +1113,11 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
         parts.forEach(function (p) {
             rows.push(h("div", { className: "f1m-mp-notice f1m-mp-notice-parts" }, partText(live, p) + "."));
         });
+        if (!parts.length && typeof gate.why === "string" && gate.why)
+            rows.push(h("div", { className: "f1m-mp-notice f1m-mp-notice-parts" }, gate.why.replace(/\.$/, "") + "."));
         if (host && held.length)
             rows.push(h("div", { className: "f1m-mp-note" }, "A pre-session screen that asks for parts holds the start: you can start without " +
-                names(held.map(function (id) { return nameOf(live, id); })) + " " + PARTS_WAIT_S / 60 + " minutes after it asked."));
+                names(held.map(function (id) { return nameOf(live, id); })) + " " + PARTS_WAIT_S + " seconds after it asked."));
         if (!host && me)
             rows.push(h("div", { className: "f1m-mp-row" }, gate.ready
                 ? button(h, "NOT READY", function () { c.act("ready", { ready: false }); }, { off: !!c.busy, light: true })
@@ -1060,50 +1126,6 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
             rows.push(h("div", { className: "f1m-mp-row" }, button(h, "START WITHOUT " + names(without.map(function (id) { return String(nameOf(live, id)).toUpperCase(); })),
                 function () { c.act("advance", { without: without }); }, { off: !!c.busy, light: true })));
         return h("div", { className: "f1m-mp-gate" }, rows);
-    }
-
-    function chip(h, label, onClick, on, off) {
-        return h("span", {
-            className: "f1m-mp-chip" + (on ? " f1m-mp-chip-on" : "") + (off ? " f1m-mp-chip-off" : ""),
-            onClick: function () { if (!off) onClick(); },
-        }, label);
-    }
-
-    function carPanel(h, c, car) {
-        var off = !!c.busy;
-        var ping = function (command, args) { return function () { c.order(car.car, command, args); }; };
-        var picked = function (command, v) { return c.picked[car.car + ":" + command] === v; };
-        var lapsNow = car.laps;
-        var fuelStep = function (d) {
-            var laps = Math.max(0, (typeof lapsNow === "number" ? lapsNow : 0) + d);
-            var kg = typeof car.usage === "number" ? Math.round(laps * car.usage * 10) / 10 : null;
-            if (kg === null)
-                return c.note("Fuel needs the car's fuel usage per lap from the game.");
-            c.order(car.car, "fuel_load", { fuel: kg, laps: laps });
-        };
-        return h("div", { className: "f1m-mp-car" },
-            h("div", { className: "f1m-mp-panel-head" },
-                h("span", { className: "f1m-mp-code-label" }, "CAR " + car.car + (car.driver ? " · " + car.driver : "")),
-                h("span", null, null)),
-            h("div", { className: "f1m-mp-row" },
-                chip(h, "BOX NOW", ping("pit_call_in", { value: true }), false, off),
-                chip(h, "CANCEL CALL", ping("pit_call_in", { value: false }), false, off),
-                h("span", { className: "f1m-mp-chip-label" }, "TYRES"),
-                TYRES.map(function (t) { return chip(h, t.label, ping("tyre_select", { value: t.v }), picked("tyre_select", t.v), off); })),
-            h("div", { className: "f1m-mp-row" },
-                h("span", { className: "f1m-mp-chip-label" }, "FUEL"),
-                chip(h, "-1 LAP", function () { fuelStep(-1); }, false, off),
-                chip(h, "+1 LAP", function () { fuelStep(1); }, false, off),
-                h("span", { className: "f1m-mp-chip-label" }, "ERS"),
-                ERS.map(function (e) { return chip(h, e.label, ping("ers", { value: e.v }), picked("ers", e.v), off); })),
-            h("div", { className: "f1m-mp-row" },
-                h("span", { className: "f1m-mp-chip-label" }, "PACE"),
-                PACE.map(function (p) { return chip(h, p.label, ping("pace", { value: p.v }), picked("pace", p.v), off); })),
-            h("div", { className: "f1m-mp-row" },
-                h("span", { className: "f1m-mp-chip-label" }, "DEFEND"),
-                DEFEND.map(function (p) { return chip(h, p.label, ping("defend", { value: p.v }), picked("defend", p.v), off); }),
-                h("span", { className: "f1m-mp-chip-label" }, "ATTACK"),
-                ATTACK.map(function (p) { return chip(h, p.label, ping("attack", { value: p.v }), picked("attack", p.v), off); })));
     }
 
     function racePanel(h, c, live) {
@@ -1123,7 +1145,6 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
                     h("span", null, nameOf(live, a.member) + " asks for " + a.rate + "x"),
                     button(h, "SET " + a.rate + "X", function () { c.act("rate", { rate: a.rate }); }, { off: !!c.busy }));
             }));
-        var cars = c.myCars();
         if (c.me() && c.me().spectator)
             return h("div", { className: "f1m-mp-race" }, status);
         return h("div", { className: "f1m-mp-race" }, status,
@@ -1131,9 +1152,7 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
                 RATES.map(function (r) {
                     return button(h, (race.my_ask === r ? "ASKED " : "ASK ") + r + "X", function () { c.act("rate", { rate: r }); }, { off: !!c.busy || race.rate === r, light: true });
                 })),
-            cars.length ? cars.map(function (car) { return carPanel(h, c, car); })
-                : h("div", { className: "f1m-mp-note" }, "Your cars show here when the session has loaded."),
-            c.orderNote ? h("div", { className: "f1m-mp-error" }, c.orderNote) : null);
+            h("div", { className: "f1m-mp-note" }, "Give your cars their orders on the race screen, as in any race."));
     }
 
     function waitBanner(h, c, live) {
@@ -1188,6 +1207,50 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
         return null;
     }
 
+    function dayCount(n) {
+        return n + (n === 1 ? " day" : " days");
+    }
+
+    // What the host is asked when their game opened an older day than the room's: the room's day is the first choice, and
+    // going back is asked once more.
+    function dayChoice(live, asking) {
+        var older = live.older;
+        if (older) {
+            if (asking)
+                return {
+                    text: "Go back to " + dayLabel(older.date) + "? Everyone loses " + dayCount(older.days) + ".",
+                    actions: [{ label: "KEEP " + dayLabel(older.room_date).toUpperCase(), act: "keep_day" }, { label: "GO BACK", act: "go_back", light: true }],
+                };
+            return {
+                text: "Your game opened " + dayLabel(older.date) + ". The room is on " + dayLabel(older.room_date) + ".",
+                actions: [{ label: "OPEN " + dayLabel(older.room_date).toUpperCase(), act: "keep_day" },
+                    { label: "GO BACK TO " + dayLabel(older.date).toUpperCase(), ask: true, light: true }],
+            };
+        }
+        if (live.undo_back)
+            return {
+                text: "The room went back. You can undo that until the next day passes.",
+                actions: [{ label: "RETURN TO " + dayLabel(live.undo_back).toUpperCase(), act: "undo_back", light: true }],
+            };
+        return null;
+    }
+
+    function dayChoiceBlock(h, c, live) {
+        var key = live.older ? live.older.date + " " + live.older.room_date : null;
+        var choice = dayChoice(live, key !== null && c.askBack === key);
+        if (!choice)
+            return null;
+        return h("div", { className: "f1m-mp-race" },
+            h("div", { className: "f1m-mp-status" }, choice.text),
+            h("div", { className: "f1m-mp-row" }, choice.actions.map(function (a) {
+                return button(h, a.label, function () {
+                    c.askBack = a.ask ? key : null;
+                    if (a.act)
+                        c.act(a.act, {});
+                }, { off: !!c.busy, light: a.light });
+            })));
+    }
+
     function pausedText(live) {
         return "Paused: " + (live.paused.name || nameOf(live, live.paused.member)) + "'s game lacks " +
             String(live.paused.capability || "a capability") + ". The room waits for it.";
@@ -1207,6 +1270,7 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
             live.host_left ? h("div", { className: "f1m-mp-error" }, "The host left the room. It waits for them; their game picks up where it was when they come back.") : null,
             dayMoment(h, c, live),
             paused,
+            dayChoiceBlock(h, c, live),
             playersPanel(h, c, room, live),
             waitBanner(h, c, live),
             racePanel(h, c, live),
@@ -1261,7 +1325,7 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
                     h("div", { className: "f1m-mp-note" }, linkText(doc.link)),
                     c.error ? h("div", { className: "f1m-mp-error" }, c.error) : null,
                     live ? liveBlock(h, c, room, live) : h("div", { className: "f1m-mp-note" }, "The room's live game starts when the career is in the room."),
-                    RoomChat ? h(RoomChat, {}) : null);
+                    screenPart("chat", CHAT) ? h(screenPart("chat", CHAT), {}) : RoomChat ? h(RoomChat, {}) : null);
             }
         }
 
@@ -1280,32 +1344,36 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
         return "Waiting for the host's game to play the room live" + why + ". Continue waits until it does.";
     }
 
-    function stripText(c) {
-        var live = c.live();
-        if (!live)
-            return null;
+    function inTrouble(live) {
+        return !!live && !!(live.host_left || live.not_live || live.paused);
+    }
+
+    // The link line explains these, or the waiting band while it is up. Only without both does the strip do it.
+    function troubleTold() {
+        var waiting = UI ? UI.part("waiting") : null;
+        return covered("strip.link") || !!(waiting && waiting.band && waiting.band.up);
+    }
+
+    function troubleText(live) {
         if (live.host_left)
             return { text: "The host left: the room waits for them to come back.", kind: "host" };
         if (live.not_live)
             return { text: notLiveLine(live), kind: "host" };
-        var fresh = c.fresh();
-        if (fresh.length)
-            return { text: fresh[0].text, kind: fresh[0].kind };
-        var race = live.race;
-        if (race && race.gate)
-            return { text: gateLine(c, live), kind: (race.gate.parts || []).length ? "parts" : "wait" };
-        var day = live.day;
-        if (live.phase === 2 && day && day.advancing)
-            return { text: "Advancing" + (day.next ? " to " + day.next : " the day") + "...", kind: "info" };
-        var me = c.me();
-        if (live.phase === 2 && day && me && (me.ready || Date.now() - c.continued < POLL_MS * 2)) {
-            var waiting = c.waitingFor().filter(function (m) { return m.id !== me.id; }).map(waitName);
-            if (waiting.length)
-                return { text: "Ready. Waiting for " + names(waiting) + ".", kind: "wait", without: me.host && day.can_advance_without };
-        }
-        if (me && me.host && race && Array.isArray(race.asks) && race.asks.length)
-            return { text: null, kind: "asks" };
-        return null;
+        return { text: pausedText(live), kind: "paused" };
+    }
+
+    var ALONE = "The room is gone. You can go on alone.";
+    var ALONE_MS = 15000;
+
+    function aloneText(c, now) {
+        return c && c.goneAt && now - c.goneAt < ALONE_MS ? ALONE : null;
+    }
+
+    // No screen says that the game opened an older day, so this line always does.
+    function lineText(live) {
+        if (inTrouble(live) && !troubleTold())
+            return troubleText(live).text;
+        return live && live.older ? dayChoice(live, false).text + " Choose on the Multiplayer page." : null;
     }
 
     function towerRows() {
@@ -1323,44 +1391,6 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
         return out;
     }
 
-    function tagLayer() {
-        var el = document.getElementById("f1m-mp-tags");
-        if (!el) {
-            el = document.createElement("div");
-            el.id = "f1m-mp-tags";
-            el.className = "f1m-mp-tags";
-            document.body.appendChild(el);
-        }
-        return el;
-    }
-
-    function paintTags(c) {
-        var layer = tagLayer();
-        layer.textContent = "";
-        var live = c.live();
-        if (!live)
-            return;
-        var byTeam = {};
-        (live.members || []).forEach(function (m) {
-            if (typeof m.team === "number" && !m.spectator)
-                byTeam[m.team] = m;
-        });
-        towerRows().forEach(function (r) {
-            var m = r.team !== null ? byTeam[r.team] : null;
-            if (!m || !r.el.getBoundingClientRect)
-                return;
-            var box = (r.name || r.el).getBoundingClientRect();
-            if (!box.height)
-                return;
-            var tag = document.createElement("div");
-            tag.className = "f1m-mp-tag" + (m.connected ? "" : " f1m-mp-tag-off");
-            tag.textContent = m.name;
-            tag.style.left = Math.round(box.right + 6) + "px";
-            tag.style.top = Math.round(box.top + (box.height - 14) / 2) + "px";
-            layer.appendChild(tag);
-        });
-    }
-
     Client.prototype.tick = function () {
         var live = this.live();
         var session = live && live.race && typeof live.race.session === "string" ? live.race.session : null;
@@ -1374,84 +1404,13 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
             this.sessionOn = null;
             this.snap = null;
         }
-        if (live)
-            paintTags(this);
     };
 
-    function recapCards(h, c) {
-        var r = c.recap;
-        var live = c.live();
-        if (!r || r.dismissed || !live)
-            return null;
-        return (live.members || []).filter(function (m) { return !m.spectator && typeof m.team === "number"; }).map(function (m) {
-            var best = r.rows.filter(function (x) { return x.team === m.team; })[0];
-            return h("div", { key: "recap-" + m.id, className: "f1m-mp-recap" },
-                h("div", { className: "f1m-mp-toast-kind" }, "RESULTS · " + String(r.session).toUpperCase()),
-                h("div", { className: "f1m-mp-toast-title" }, m.name + " · " + teamName(c.doc.room, m.team)),
-                h("div", { className: "f1m-mp-toast-text" }, best ? "Best finish P" + best.pos.replace(/^P/i, "") + " with " + best.code : "No car in the standings."),
-                h("div", { className: "f1m-mp-row" }, button(h, "DISMISS", function () { r.dismissed = true; }, { light: true })));
-        }).filter(Boolean);
-    }
-
-    function stripState(s, live) {
-        if (live.host_left)
-            return { label: "HOST LEFT", icon: "plug", tone: "red" };
-        if (live.not_live)
-            return { label: "NOT LIVE YET", icon: "live", tone: "grey" };
-        if (s.kind === "asks")
-            return { label: "HOST DECIDES", icon: "crown", tone: "blue" };
-        if (s.kind === "wait")
-            return { label: "WAITING FOR", icon: "hourglass", tone: "amber" };
-        if (s.kind === "info" && live.day && live.day.advancing)
-            return { label: "ADVANCING", icon: "advance", tone: "blue" };
-        return { label: NOTICE_LABEL[s.kind] || "NOTICE", icon: NOTICE_ICON[s.kind] || "chat", tone: NOTICE_TONE[s.kind] || "white" };
-    }
-
+    // Nothing of the room lies over the game, except this one line while its own screen can't say it.
     function Strip(props) {
-        var std = props.std;
-        var h = std.h;
-        var c = client;
-        var live0 = c ? c.live() : null;
-        if (live0 && live0.race && live0.race.gate)
-            return h("div", { className: "f1m-mp-gatecard" }, gateBlock(h, c, live0));
-        var s = c ? stripText(c) : null;
-        var live = c ? c.live() : null;
-        if (!s && live && live.phase === 2 && live.paused)
-            s = { text: pausedText(live), kind: "paused" };
-        if (!s && live && live.phase === 2 && c.me() && c.me().ready)
-            s = { text: "Your game is set. Nothing to do until the room moves on.", kind: "ready" };
-        if (!s)
-            return null;
-        var st = stripState(s, live);
-        var me = c.me();
-        var text = s.text;
-        var action = null;
-        if (s.kind === "asks") {
-            var a = live.race.asks[0];
-            var who = (live.members || []).filter(function (m) { return m.id === a.member; })[0];
-            text = (who ? who.name : a.member) + " asks for " + a.rate + "x";
-            action = button(h, "SET " + a.rate + "X", function () { c.act("rate", { rate: a.rate }); }, { off: !!c.busy });
-        } else if (s.without) {
-            var others = c.waitingFor().filter(function (m) { return !me || m.id !== me.id; });
-            if (others.length)
-                action = button(h, "GO ON WITHOUT THEM", function () {
-                    c.act("advance", { without: others.map(function (m) { return m.id; }) });
-                }, { off: !!c.busy, light: true });
-        }
-        var people = s.kind === "wait" ? c.waitingFor().filter(function (m) { return !me || m.id !== me.id; }) : [];
-        var host = (live.members || []).filter(function (m) { return m.host; })[0];
-        var day = live.day && live.day.date ? dayLabel(live.day.date) : null;
-        return h("div", { className: "f1m-mp-strip f1m-mp-strip-" + s.kind + " f1m-mp-tone-" + st.tone },
-            h("div", { className: "f1m-mp-strip-tab" },
-                icon(h, st.icon, TONE[st.tone] || TONE.white, "f1m-mp-icon-strip"),
-                h("span", { className: "f1m-mp-strip-label" }, st.label)),
-            h("div", { className: "f1m-mp-strip-body" },
-                people.length ? h("div", { className: "f1m-mp-strip-people" }, people.map(function (m) { return chip(h, m); })) : null,
-                text ? h("div", { className: "f1m-mp-strip-text" }, text) : null),
-            action,
-            h("div", { className: "f1m-mp-strip-meta" },
-                host ? h("span", { className: "f1m-mp-strip-hostchip" }, icon(h, "crown", TONE.amber, "f1m-mp-icon-sm"), "HOST") : null,
-                day ? h("span", { className: "f1m-mp-strip-day" }, day) : null));
+        var live = client ? client.live() : null;
+        var line = aloneText(client, Date.now()) || lineText(live);
+        return line ? props.std.h("div", { className: "f1m-mp-line" }, line) : null;
     }
 
     var KIND_LABEL = { fia: "FIA", offer: "OFFER", chat: "CHAT", info: "NOTICE", warn: "WARNING", ready: "READY" };
@@ -1511,66 +1470,30 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
 
     var TOASTS = createToasts();
 
-    var OFFERS = null;
-
-    function Offers(props) {
-        var live = client ? client.live() : null;
-        if (!OFFERS || !live)
-            return null;
-        var items = Deals.incoming((client.dealTopics || []).concat(live.topics || []), live.me);
-        OFFERS.sync(items);
-        var topics = (client.dealTopics || []).concat(live.topics || []);
-        OFFERS.expired(topics, live.me);
-        var names = {};
-        (live.members || []).forEach(function (m) { names[m.id] = m.name; });
-        OFFERS.progress(Deals.progress(topics, live.me, names));
-        return Deals.panel(props.std.h, button, items, function (act, id) { OFFERS.answer(act, id); });
-    }
-
-    function Toasts(props) {
-        var h = props.std.h;
-        var c = client;
-        var list = TOASTS.list();
-        var recaps = c ? recapCards(h, c) : null;
-        if (!list.length && !(recaps && recaps.length))
-            return null;
-        return h("div", { className: "f1m-mp-toasts" }, (recaps || []).concat(list.map(function (t) {
-            var member = t.team !== null && c && c.teamModule ? h(c.teamModule.TeamLogoSmall, { team: t.team, rootClassName: "f1m-mp-logo" }) : null;
-            return h("div", { key: t.id, className: "f1m-mp-toast f1m-mp-toast-" + t.kind + (t.team !== null ? " f1m-mp-toast-team" : ""),
-                style: t.team !== null ? { borderLeftColor: "var(--team" + t.team + ")" } : null },
-                h("div", { className: "f1m-mp-toast-head" },
-                    member,
-                    h("span", { className: "f1m-mp-toast-kind" }, KIND_LABEL[t.kind])),
-                t.title ? h("div", { className: "f1m-mp-toast-title" }, t.title) : null,
-                t.body ? h("div", { className: "f1m-mp-toast-text" }, t.body) : null,
-                h("div", { className: "f1m-mp-row" },
-                    t.actions.map(function (a) {
-                        return button(h, a.label, function () { TOASTS.act(t.id, a.id); }, {});
-                    }),
-                    button(h, "DISMISS", function () { TOASTS.dismiss(t.id); }, { light: true })));
-        })));
-    }
-
     return {
         load: function (std) {
             std.css("main.css");
             var root = typeof globalThis !== "undefined" ? globalThis : window;
             root.swoftyMp = Object.freeze(Object.assign({}, root.swoftyMp || {}, {
                 notify: Object.freeze({
-                    show: TOASTS.show,
-                    dismiss: TOASTS.dismiss,
+                    show: function (o) {
+                        var inbox = o && covered("notices") ? UI.part("inbox") : null;
+                        return inbox && inbox.notify ? inbox.notify.show(o) : TOASTS.show(o);
+                    },
+                    dismiss: function (id) {
+                        TOASTS.dismiss(id);
+                        var inbox = UI ? UI.part("inbox") : null;
+                        if (inbox && inbox.notify)
+                            inbox.notify.dismiss(id);
+                    },
                     onAction: TOASTS.onAction,
                 }),
             }));
             client = new Client(std);
-            OFFERS = Deals && Deals.createOffers ? Deals.createOffers({
-                notify: root.swoftyMp.notify,
-                send: function (m) { if (client && client.socket) client.socket.call("topic", m); },
-            }) : null;
             Page = build(std);
-            wire(std);
+            LAUNCH = wire(std);
             client.topicIds = {};
-            client.rc = RC.mount(std, { host: false, read: function (name, body) { return client && client.socket && std.native.available ? client.socket.call(name, body || {}) : Promise.resolve(null); }, send: function (topic, body) { return client && client.socket && std.native.available ? client.socket.call("topic", { topic: topic, body: body || {} }).then(function (reply) { return reply && reply.status === "ok" ? reply.result || null : { error: reply && reply.error ? reply.error : "the room refused it" }; }) : Promise.resolve({ error: "the room is not connected" }); } });
+            client.rc = RC.mount(std, { host: false, quiet: true, read: function (name, body) { return client && client.socket && std.native.available ? client.socket.call(name, body || {}) : Promise.resolve(null); }, send: function (topic, body) { return client && client.socket && std.native.available ? client.socket.call("topic", { topic: topic, body: body || {} }).then(function (reply) { return reply && reply.status === "ok" ? reply.result || null : { error: reply && reply.error ? reply.error : "the room refused it" }; }) : Promise.resolve({ error: "the room is not connected" }); } });
             if (std.game && typeof std.game.require === "function")
                 std.game.require(TEAM_LOGO_MODULE).then(function (m) {
                     if (client && m && m.TeamLogoSmall)
@@ -1579,17 +1502,20 @@ define(["./deals", "./racecontrol"], function (Deals, RC) {
             std.ui.mount("hub.top", Strip, {}, { every: 500 });
             std.ui.mount("raceweekend.top", Strip, {}, { every: 500 });
             std.every(REDRAW_MS, function () { if (client) client.tick(); });
-            std.ui.mount("hub.top", Toasts, {}, { every: 500 });
-            std.ui.mount("hub.top", Offers, {}, { every: 500 });
-            std.ui.mount("raceweekend.top", Offers, {}, { every: 500 });
-            std.ui.mount("raceweekend.top", Toasts, {}, { every: 500 });
+            startUi(std);
             std.log.info("multiplayer page ready" + (client.bridge ? "" : " (no launcher address)") +
                 (std.native ? "; std.native " + std.native.state : ""));
         },
         createLaunch: createLaunch,
+        screensOff: screensOff,
         createToasts: createToasts,
         noticeKind: function (kind) { return NOTICE_KIND[kind] || "info"; },
         dayLabel: dayLabel,
+        dayChoice: dayChoice,
+        lineText: lineText,
+        aloneText: aloneText,
+        Client: Client,
+        dayChoiceBlock: dayChoiceBlock,
         playerState: playerState,
         chatUpdate: chatUpdate,
         chatAgo: chatAgo,

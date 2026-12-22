@@ -46,8 +46,14 @@ How the build handles this depends on the in-game core. When its `features.json`
 - `wep/<code>_<variant>` for every world in the archive, stand-ins included;
 - the 2019 template groups `bake/<code>_ao.bake`, `bake/<code>_light_list.bake`, `bake/<code>_radiance.bake`, `probes/config.ddgi` and `probes/key_2019`;
 - `probes/probes_garage_<nn>` for every garage probe set in the archive;
-- `ai/<vehicle_package>/<team>/<team>` for every AI team folder in the archive;
+- `ai/<vehicle_package>/<team>/<team>` for every AI team folder in the archive, each listing a file of its own (below);
 - the `worldAssetGroup` of every track layer row (`track_data.track_layers`) whose `[FILENAME]` world lies outside the game's own `environment_package` worlds, such as `<package>/tracks/<code>/wep/<code>_<variant>`, unless an addon registers that group itself.
+
+Every `ai/<vehicle_package>/<team>/` folder, stand-ins included, is written to `2025_asset_groups/environment_package/tracks/<code>/ai/<vehicle_package>/<team>/<team>.erp`, as the game's own tracks have it, and left out of `<code>.erp`. The game then loads the AI data of the teams in the session, not of every folder the track has, which on a long track with several seasons on didn't fit in its `GAME_DEFAULT` heap. An addon still edits these resources through `<code>.erp`: when an archive operation changes `<code>.erp`, the build applies it to the whole archive first and takes the folders out afterwards, at the cost of writing that track once more and keeping the whole copy in the cache. A folder whose group another addon registers, or whose file another addon puts, stays in `<code>.erp`. A track in a stock track's place keeps its own AI data for every team it has a folder for and the game ships a file for. Archive operations and a `file.put` on that stock file describe the stock layout, so they are left out with a build warning, unless they come from the track's addon or from an addon that requires it. When `<code>.erp` is changed too, the operations on a team's file apply to it before the folders are taken out. A folder the addons' changes leave with no data gets no file, and its group loads `<code>.erp` instead. In an invitational slot everything stays in the one file. The build log says how many folders each track has:
+
+```text
+okayama: 12 team AI folder(s) go in archives of their own
+```
 
 The game's track lists hold 64 tracks: the 35 stock tracks with a `TrackData` row in some dataset (`madrid` isn't listed) and 29 added ones. A track takes a place when its base track has `TrackData`; a track that replaces a listed stock track takes none. A 65th track stops F1 25 at a black screen after the EA logo. A build keeps the tracks in load order until the lists are full and leaves out the rest:
 

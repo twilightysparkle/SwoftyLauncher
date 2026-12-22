@@ -1,4 +1,4 @@
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
@@ -34,7 +34,7 @@ fn tag(text: &'static str, p: Palette) -> Div {
         .py(px(1.))
         .rounded(px(4.))
         .bg(p.elevated)
-        .text_size(px(10.))
+        .text_size(font_px(10.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.text_muted)
         .child(text)
@@ -100,12 +100,12 @@ fn status(icon: IconName, color: Hsla, name: &'static str, text: &'static str, p
                 .gap(px(1.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text)
                         .child(name),
                 )
-                .child(div().text_size(px(12.)).text_color(p.text_muted).child(text)),
+                .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(text)),
         )
 }
 
@@ -122,8 +122,8 @@ fn body(p: Palette) -> impl IntoElement {
                 .child(
                     div()
                         .text_center()
-                        .text_size(px(18.))
-                        .line_height(px(24.))
+                        .text_size(font_px(18.))
+                        .line_height(line_px(24.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.text)
                         .child(TITLE),
@@ -131,8 +131,8 @@ fn body(p: Palette) -> impl IntoElement {
                 .child(
                     div()
                         .text_center()
-                        .text_size(px(13.))
-                        .line_height(px(19.))
+                        .text_size(font_px(13.))
+                        .line_height(line_px(19.))
                         .text_color(p.text_muted)
                         .child(WHY),
                 ),

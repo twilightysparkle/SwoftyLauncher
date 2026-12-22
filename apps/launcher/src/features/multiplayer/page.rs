@@ -1,4 +1,4 @@
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
@@ -37,13 +37,13 @@ impl Shell {
             .shadow_lg()
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .text_color(p.text_placeholder)
                     .child(tr("ADVERTISEMENT")),
             )
             .child(
                 div()
-                    .text_size(px(22.))
+                    .text_size(font_px(22.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.text)
                     .text_center()
@@ -51,7 +51,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .text_color(p.text_muted)
                     .text_center()
                     .child(tr("This was brought to you by our industry partners.")),
@@ -184,7 +184,7 @@ impl Shell {
         h_flex()
             .gap(px(6.))
             .flex_shrink_0()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(p.text_muted)
             .child(
                 Icon::new(IconName::Gamepad2)

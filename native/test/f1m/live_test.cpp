@@ -9,11 +9,15 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -22,6 +26,7 @@
 #include <swofty/json.hpp>
 
 #include "capabilities.hpp"
+#include "car_setup.hpp"
 #include "career.hpp"
 #include "core.hpp"
 #include "live.hpp"
@@ -34,6 +39,7 @@
 #include "ws.hpp"
 
 #include "check.hpp"
+#include "practice_second.hpp"
 
 using check::expect;
 using check::has;
@@ -42,16 +48,34 @@ namespace {
 
 using Fn = std::function<uintptr_t(uintptr_t, uintptr_t, uintptr_t)>;
 
+// How a build lays out its sim: the playback rate, which race.puppet.rate's operand names, and the object's size.
+struct Layout {
+    const char *build;
+    uint32_t rate;
+    size_t size;
+};
+constexpr Layout STEAM{"Steam 1.11.0", 0xa129f8, 0xa132f0}, EPIC{"Epic 1.11.0", 0xa129f0, 0xa132e0};
+// The one a fake game has unless a test gives it another.
+Layout game = STEAM;
+uint32_t rate_operand = STEAM.rate;
+
 struct Fake final : f1m::Platform {
+    Layout layout = game;
+    uint32_t operand = layout.rate;
     std::map<uintptr_t, Fn> fns;
     std::vector<std::pair<f1m::Hook, uintptr_t>> hooks;
     std::set<f1m::Hook> fail;
     bool held_elsewhere = false;
     int locks = 0, unlocks = 0;
     uint32_t thread = 7;
+    uint64_t memory = 0;
+    uint64_t committed() override { return memory; }
     // The memory the fake game has; anything else does not read, as a bad pointer would not under SEH.
-    std::vector<std::pair<uintptr_t, size_t>> mem;
+    std::vector<std::pair<uintptr_t, size_t>> mem{{reinterpret_cast<uintptr_t>(&rate_operand), sizeof rate_operand},
+                                                  {reinterpret_cast<uintptr_t>(&operand), sizeof operand}};
 
+    Fake() = default;
+    explicit Fake(const Layout &l) : layout(l) {}
     template <class T> void allow(T *p, size_t n) { mem.emplace_back(reinterpret_cast<uintptr_t>(p), n); }
     bool mapped(uintptr_t at, size_t n) const
     {
@@ -152,6 +176,17 @@ struct GameHeap {
         };
     }
     bool owns(uintptr_t ptr) const { return blocks.count(ptr) != 0; }
+    // A TArray<uint8> of `bytes` on the heap.
+    uintptr_t array(Fake &p, uintptr_t malloc_at, const std::string &bytes)
+    {
+        uintptr_t data = p.fns[malloc_at](bytes.size(), 0, 0), arr = p.fns[malloc_at](16, 0, 0);
+        int32_t n = static_cast<int32_t>(bytes.size());
+        std::memcpy(reinterpret_cast<void *>(data), bytes.data(), bytes.size());
+        std::memcpy(reinterpret_cast<void *>(arr), &data, 8);
+        std::memcpy(reinterpret_cast<void *>(arr + 8), &n, 4);
+        std::memcpy(reinterpret_cast<void *>(arr + 12), &n, 4);
+        return arr;
+    }
 };
 
 std::map<std::string, f1m::RowResult> all_rows()
@@ -163,6 +198,7 @@ std::map<std::string, f1m::RowResult> all_rows()
         r.match = r.site = r.address = 0x10000 + i * 0x10;
         rows[r.id] = r;
     }
+    rows["race.puppet.rate"].address = reinterpret_cast<uintptr_t>(&rate_operand);
     return rows;
 }
 
@@ -206,6 +242,76 @@ f1m::CapabilityTable table(const f1m::Arm &arm = arm_all(), bool slots = false, 
     t.compute(in);
     return t;
 }
+
+struct World {
+    f1m::Platform *p = nullptr;
+    std::vector<uint8_t> pool = std::vector<uint8_t>(0x100, 0), block = std::vector<uint8_t>(f1m::ue::BLOCK_BYTES, 0);
+    uint32_t cursor = 2;
+    std::vector<std::vector<uint8_t>> objs;
+    std::vector<uint8_t> arr = std::vector<uint8_t>(0x40, 0);
+    uintptr_t gengine = 0;
+
+    uint32_t name(const std::string &s)
+    {
+        uint16_t header = static_cast<uint16_t>(s.size() << 6);
+        uint32_t off = cursor;
+        std::memcpy(block.data() + off, &header, 2);
+        std::memcpy(block.data() + off + 2, s.data(), s.size());
+        cursor += static_cast<uint32_t>((2 + s.size() + 1) & ~size_t(1));
+        return off / f1m::ue::ENTRY_STRIDE;
+    }
+    uintptr_t obj(size_t size, uintptr_t cls, const std::string &n)
+    {
+        objs.emplace_back(size, 0);
+        auto &o = objs.back();
+        uint32_t idx = name(n);
+        std::memcpy(o.data() + f1m::ue::OBJ_CLASS, &cls, 8);
+        std::memcpy(o.data() + f1m::ue::OBJ_NAME, &idx, 4);
+        return reinterpret_cast<uintptr_t>(o.data());
+    }
+    uintptr_t cls(const std::string &n, uintptr_t super = 0)
+    {
+        uintptr_t c = obj(0x60, 0, n);
+        put(c + f1m::state::STRUCT_SUPER, super);
+        return c;
+    }
+    template <class T> void put(uintptr_t at, T v) { std::memcpy(reinterpret_cast<void *>(at), &v, sizeof v); }
+    void allow_all(Fake &f)
+    {
+        auto b = reinterpret_cast<uintptr_t>(block.data());
+        std::memcpy(pool.data() + f1m::ue::POOL_BLOCKS, &b, 8);
+        std::memcpy(pool.data() + f1m::ue::POOL_CURSOR, &cursor, 4);
+        f.allow(pool.data(), pool.size());
+        f.allow(block.data(), block.size());
+        f.allow(arr.data(), arr.size());
+        for (auto &o : objs)
+            f.allow(o.data(), o.size());
+        f.allow(&gengine, sizeof gengine);
+    }
+    // A race weekend with no session yet; show() names the sim its game mode has.
+    uintptr_t race_mode = 0, race_sim = 0;
+    void race(Fake &f, std::map<std::string, f1m::RowResult> &rows)
+    {
+        using namespace f1m;
+        gengine = obj(0xa00, 0, "GameEngine_0");
+        uintptr_t viewport = obj(0x100, 0, "GameViewportClient_0"), world = obj(0x200, 0, "World_0");
+        race_mode = obj(0x460, cls("RaceSimGameMode"), "BP_RaceSimGameMode_C_0");
+        race_sim = cls("RaceSimManager");
+        put(gengine + state::ENGINE_VIEWPORT, viewport);
+        put(viewport + state::VIEWPORT_WORLD, world);
+        put(world + state::WORLD_GAME_MODE, race_mode);
+        allow_all(f);
+        rows["ue.guobjectarray"].address = reinterpret_cast<uintptr_t>(arr.data());
+        rows["ue.name_pool"].address = reinterpret_cast<uintptr_t>(pool.data());
+        rows["ue.gengine"].address = reinterpret_cast<uintptr_t>(&gengine);
+    }
+    void show(uintptr_t sim)
+    {
+        if (sim)
+            put(sim + f1m::ue::OBJ_CLASS, race_sim);
+        put(race_mode + f1m::state::SIM_MODE_SIM, sim);
+    }
+};
 
 struct Events {
     std::vector<std::pair<std::string, std::string>> got;
@@ -252,7 +358,9 @@ static void database()
     expect(patterns >= 79 && pending >= 1, "the database has the RE lane's rows and the core's pending ones");
     expect(known_build("1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356") != nullptr,
            "the RE lane's build file is the known build");
-    expect(capability_defs().size() == 19, "nineteen capabilities, with career.humans, career.looks, career.guard, track.slots, "
+    expect(capability_defs().size() == 23, "twenty-three capabilities, with career.import_file, race.control.no_pause, "
+                                           "race.control.practice_drivers, race.puppet.writes, career.humans, "
+                                           "career.looks, career.guard, track.slots, "
                                            "track.ai_base, track.guard, heap.guard, sql.guard, track.entry, track.fallback and "
                                            "career.advance_lock and string.guard");
     auto t = table();
@@ -264,8 +372,31 @@ static void database()
     Grant g;
     g.capabilities = {"race.puppet", "career.live"};
     std::string mp = "swofty.mp";
-    expect(t.check_call("race.puppet", "apply", a, &mp, &g).reason == "race.puppet.writes",
-           "puppet.apply waits on race.puppet.writes");
+    expect(t.status("race.puppet.writes").ok() && t.check_call("race.puppet", "apply", a, &mp, &g).ok(),
+           "with its sites resolved race.puppet.writes is ok and puppet.apply may run");
+    expect(table(arm_of({"race.puppet"})).status("race.puppet.writes").ok() &&
+               table(arm_of({"race.read"})).status("race.puppet.writes").reason == "not armed (no addon on asks for it)",
+           "race.puppet.writes is armed with race.puppet, and only with it");
+    expect(t.status("race.control.no_pause").ok() && table(arm_of({"race.control"})).status("race.control.no_pause").ok() &&
+               !table(arm_of({"race.puppet"})).status("race.control.no_pause").ok(),
+           "race.control.no_pause is told with race.control, and only with it");
+    expect(t.status("race.control.practice_drivers").ok() &&
+               !table(arm_of({"race.puppet"})).status("race.control.practice_drivers").ok(),
+           "race.control.practice_drivers is told with race.control, and only with it");
+    for (const auto &d : capability_defs())
+        if (d.name == "race.puppet.writes")
+            for (const auto &row : d.rows)
+                if (row.rfind("race.puppet.", 0) == 0) {
+                    TableInputs in;
+                    in.build = "Steam 1.11.0";
+                    in.arm = arm_of({"race.puppet"});
+                    in.row_missing = [&](const std::string &r) { return std::string(r == row ? "no match" : ""); };
+                    CapabilityTable one;
+                    one.compute(in);
+                    expect(one.status("race.puppet.writes").reason == row && one.status("race.puppet").ok() &&
+                               one.check_call("race.puppet", "apply", in.arm, nullptr, &g).reason == row,
+                           "race.puppet.writes and apply are off while " + row + " does not resolve");
+                }
     expect(t.check_call("race.read", "fields", a, &mp, &g).ok(),
            "the frame's fields run now that re's box read-back put the rows at L3");
     expect(t.check_call("race.puppet", "incidents", a, &mp, &g).reason == "race.incidents",
@@ -349,9 +480,8 @@ static void hooks()
         std::vector<std::string> lines;
         l.start(&p, rows, t, nullptr, [&](const std::string &s) { lines.push_back(s); });
         expect(p.hooked(Hook::engine_tick) && p.hooked(Hook::race_tick) && p.hooked(Hook::sim_step) &&
-                   p.hooked(Hook::controller_for) && p.hooked(Hook::time_scale_push) && p.hooked(Hook::time_scale_pop) &&
-                   p.hooked(Hook::registrar) && p.hooked(Hook::advance_handler) && p.hooked(Hook::day_end) &&
-                   p.hooked(Hook::can_advance_day),
+                   p.hooked(Hook::controller_for) && p.hooked(Hook::time_scale_push) && p.hooked(Hook::registrar) &&
+                   p.hooked(Hook::advance_handler) && p.hooked(Hook::day_end) && p.hooked(Hook::can_advance_day),
                "every ok capability's hooks go in");
         expect(!p.hooked(Hook::ai_team_filter), "career.humans is off, so its filter never goes in");
         expect(p.hooked(Hook::ai_setup), "track.ai_base puts the strategist setup hook in");
@@ -424,6 +554,16 @@ static void hooks()
     }
     {
         Fake p;
+        p.fail = {Hook::time_scale_push};
+        Live l;
+        auto t = table();
+        l.start(&p, rows, t, nullptr, [](const std::string &) {});
+        expect(!t.status("race.control").ok() && t.status("race.control.no_pause").code == Code::unavailable &&
+                   t.status("race.puppet").ok(),
+               "without the pause hook the core does not say that it can keep a screen from pausing");
+    }
+    {
+        Fake p;
         p.fail = {Hook::race_tick};
         Live l;
         auto t = table();
@@ -491,17 +631,18 @@ static void setup_args()
     std::string why;
     const Command *c = command("setup_update");
     expect(c && c->args == CommandArgs::setup, "setup_update takes the setup args");
-    auto ok = command_params(*c, R"({"frontWingAngle": 5.5, "toe": 0.25})", &why);
-    expect(ok && ok->setup && ok->setup->values[0] && *ok->setup->values[0] == 5.5f && ok->setup->values[4] &&
+    auto ok = command_params(*c, R"({"frontWingAngle": 0.55, "toe": 0.25})", &why);
+    expect(ok && ok->setup && ok->setup->values[0] && *ok->setup->values[0] == 0.55f && ok->setup->values[4] &&
                !ok->setup->values[1] && !ok->setup->locked,
            "the keys set the values they name and leave the rest");
     expect(!command_params(*c, R"({"fuel": 3})", &why) && has(why, "not a setup key"), "an unknown key is refused");
-    expect(!command_params(*c, R"({"camber": 9})", &why) && has(why, "camber"), "a value outside the UI's range is refused");
+    expect(!command_params(*c, R"({"camber": 3.1})", &why) && has(why, "camber"), "degrees are not a slider's place");
     expect(!command_params(*c, R"({"toe": "x"})", &why), "a value that is not a number is refused");
     expect(!command_params(*c, R"({"locked": 1, "toe": 0.5})", &why) && has(why, "locked"), "locked is a boolean");
     expect(!command_params(*c, R"({"locked": true})", &why) && has(why, "at least one"), "a setup needs a key");
-    expect(setup::block(0x1000, 0) == 0x1000 + 0xb68 && setup::block(0x1000, 5) == 0x1000 + 0xb68 + 2 * 0x4280 + 0x2120,
-           "a car's block: team (car >> 1) and seat (car & 1)");
+    expect(setup::block(0x1000, 0) == 0x1000 + 0xb68 + 0x1d3c &&
+               setup::block(0x1000, 5) == 0x1000 + 0xb68 + 2 * 0x4280 + 0x2120 + 0x1d3c,
+           "a car's block: team (car >> 1) and seat (car & 1), rva 0x22e3be0, then +0x1d3c, rva 0x225a0f0");
     std::array<uint8_t, setup::SIZE> cur{};
     float fw = 4, rw = 12, arb = 5, cam = 3, toe = 0.5f, fuel = 80;
     std::memcpy(cur.data() + setup::FUEL, &fuel, 4);
@@ -585,7 +726,12 @@ static void controllers()
            "player and remote are 1/2, ai is 3/4, by the car's seat");
     std::string why;
     auto m = parse_controllers("{\"0\": \"player\", \"3\": \"remote\", \"5\": \"ai\"}", &why);
-    expect(m && m->size() == 3 && m->at(3) == Controller::remote, "a controller map parses");
+    expect(m && m->cars.size() == 3 && m->cars.at(3) == Controller::remote && m->teams.empty(), "a controller map parses");
+    m = parse_controllers("{\"teams\": {\"4\": \"remote\", \"32\": \"ai\"}}", &why);
+    expect(m && m->cars.empty() && m->teams.size() == 2 && m->teams.at(32) == Controller::ai, "so does one by career team");
+    expect(!parse_controllers("{\"teams\": {\"0\": \"ai\"}}", &why) && has(why, "career team id") &&
+               !parse_controllers("{\"teams\": {\"4\": \"ai\"}, \"1\": \"ai\"}", &why),
+           "a team has an id, and cars and teams do not mix");
     expect(!parse_controllers("{\"x\": \"ai\"}", &why) && has(why, "not a car index"), "a car index must be a number");
     expect(!parse_controllers("{\"40\": \"ai\"}", &why), "a car index must be in range");
     expect(!parse_controllers("{\"1\": \"bot\"}", &why) && has(why, "not player, ai or remote"), "a mode must be known");
@@ -601,21 +747,77 @@ static void controllers()
            "outside a session the controllers apply at the session load");
     expect(l.on_controller_for(0, true, 1) == 1 && l.on_controller_for(1, true, 2) == 2 && l.on_controller_for(3, true, 2) == 4,
            "the sim's car setup gets the core's choice, and the game's for the rest");
+    expect(l.set_controllers("{\"teams\": {\"4\": \"remote\"}}", &result).ok() && l.on_controller_for(0, false, 3) == 3 &&
+               l.on_controller_for(2, false, 3) == 3,
+           "a map by team leaves every car's controller to the game");
     std::vector<uint8_t> sim(0xa04600, 0);
     l.on_race_tick(reinterpret_cast<uintptr_t>(sim.data()));
+    expect(l.set_controllers("{\"teams\": {\"4\": \"remote\"}}", &result).ok() && has(result, "\"applies\":\"now\""),
+           "and holds in a session that runs");
     expect(l.set_controllers("{}", &result).ok() && has(result, "\"applies\":\"next_session\""),
            "during a session they apply from the next one");
+}
+
+// The game's pause layers: one scale a layer, the highest layer that holds one sets the rate, and a clear takes off
+// whatever the layer holds. Clears are not hooked.
+struct PauseLayers {
+    f1m::TimeScaleFilter &filter;
+    std::map<uint8_t, float> held;
+
+    void push(uint8_t layer, float scale, bool on = true)
+    {
+        if (filter.push(layer, on, scale))
+            held[layer] = scale;
+    }
+    void clear(uint8_t layer) { held.erase(layer); }
+    float rate() const { return held.empty() ? 1.0f : held.rbegin()->second; }
+};
+
+static void time_scale_clears()
+{
+    f1m::TimeScaleFilter f;
+    PauseLayers g{f, {}};
+    g.push(0, 4.0f);
+    f.set({3});
+    g.push(3, 0.0f);
+    g.push(3, 1.0f);
+    expect(g.rate() == 1.0f, "a speed change after a skipped pause holds");
+    g.clear(3);
+    expect(g.rate() == 4.0f, "and its clear gives the player's speed back");
+    g.push(3, 1.0f);
+    g.push(3, 0.0f);
+    expect(g.rate() == 1.0f, "a skipped pause leaves the speed change before it");
+    g.clear(3);
+    expect(g.rate() == 4.0f, "and the clear takes that off too");
+    g.push(3, 0.0f);
+    g.clear(3);
+    g.push(3, 1.0f);
+    expect(g.rate() == 1.0f, "a speed change after the clear holds");
+    g.clear(3);
+    expect(g.rate() == 4.0f, "until its own clear");
+    f.set({});
+    g.push(3, 0.0f);
+    f.set({3});
+    g.push(3, 0.0f);
+    expect(g.rate() == 0.0f, "a pause from before the list stays");
+    g.clear(3);
+    expect(g.rate() == 4.0f, "and ends with its clear, also when a later one was skipped");
+    f.set({8});
+    g.push(8, 0.0f, false);
+    g.push(8, 0.0f);
+    expect(g.rate() == 0.0f, "the red flag's own pause for a car's pit options stays, though the screen's is skipped");
+    g.clear(8);
+    expect(g.rate() == 4.0f, "and the race goes on when that screen closes");
 }
 
 static void time_scale()
 {
     using namespace f1m;
     TimeScaleFilter f;
-    expect(f.push(3, true, 0.0f) && f.pop(3), "with no layers listed every pause goes through");
+    expect(f.push(3, true, 0.0f), "with no layers listed every pause goes through");
     f.set({3, 7});
     expect(!f.push(3, true, 0.0f), "a listed layer's pause is skipped");
     expect(f.push(3, true, 2.0f) && f.push(4, true, 0.0f), "a rate change and an unlisted layer go through");
-    expect(!f.pop(3) && f.pop(3), "the clear of a skipped pause is skipped once");
     f.set({});
     expect(f.push(7, true, 0.0f), "an emptied list skips nothing");
     std::string why;
@@ -641,8 +843,10 @@ static void race()
     auto rows = all_rows();
     rows.erase("race.cmd.args");
     auto t = table();
+    World w;
+    w.race(p, rows);
     l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
-    std::vector<uint8_t> sim(0xa04600, 0), session(0x5d610, 0);
+    std::vector<uint8_t> sim(p.layout.size, 0), session(0x5d610, 0);
     auto s = reinterpret_cast<uintptr_t>(sim.data());
     p.allow(sim.data(), sim.size());
     p.allow(session.data(), session.size());
@@ -660,6 +864,7 @@ static void race()
 
     std::string json;
     expect(l.frame(&json).code == Code::refused, "no frame before the game has a race sim");
+    w.show(s);
     l.on_race_tick(s);
     expect(ev.has(SWOFTY_F1M_EVENT_RACE_TICK, "\"sim_second\":12"), "a new sim second sends race.tick");
     size_t ticks = ev.got.size();
@@ -680,10 +885,24 @@ static void race()
             return uintptr_t(0);
         };
     };
-    for (const char *r : {"race.cmd.pace", "race.cmd.pit_release", "race.sim.retire", "race.cmd.retire", "race.cmd.tyre_select",
-                          "race.cmd.setup_submit", "race.cmd.set_playback_rate", "race.cmd.pit_request", "race.cmd.fuel_load",
-                          "race.cmd.quali_replace_part"})
+    for (const char *r : {"race.cmd.pit_release", "race.cmd.setup_submit", "race.cmd.set_playback_rate", "race.cmd.sim_pause",
+                          "race.cmd.fuel_load", "race.cmd.quali_replace_part"})
         record(r);
+    // These write the car's pending order, as the game's own do.
+    auto writes = [&](const char *row, uintptr_t value_at, int fixed = -1) {
+        p.fns[at(rows, row)] = [&calls, &put, value_at, fixed](uintptr_t a, uintptr_t b, uintptr_t c) {
+            calls.push_back({a, b, c});
+            put(sim::DRIVER_COMMANDS + b * sim::COMMAND_STRIDE + value_at - 1, uint8_t(1));
+            put(sim::DRIVER_COMMANDS + b * sim::COMMAND_STRIDE + value_at, uint8_t(fixed < 0 ? c : unsigned(fixed)));
+            return uintptr_t(0);
+        };
+    };
+    writes("race.cmd.pace", 0x3);
+    writes("race.sim.retire", 0x11);
+    writes("race.cmd.retire", 0x11, 1);
+    writes("race.cmd.tyre_select", 0x35);
+    writes("race.cmd.pit_request", 0x49, 1);
+    put(sim::SESSION_TYPE, uint8_t(1));
     Answer a;
     expect(l.command(1, "pace", "{\"value\": 2}", a.done()).ok() && !a.called, "a command is queued");
     l.on_engine_tick();
@@ -694,7 +913,11 @@ static void race()
     l.on_engine_tick();
     expect(a.status.ok() && has(a.result, "\"via\":\"sim\"") && calls.back() == std::vector<uintptr_t>{s, 2, 1},
            "retire goes to the sim's own method with the value its handler passes");
-    uintptr_t handlers = 0x5000;
+    put(sim::DRIVER_COMMANDS + 2 * sim::COMMAND_STRIDE + 0x10, uint16_t(0));
+    std::vector<uint8_t> screen(0x100, 0);
+    p.allow(screen.data(), screen.size());
+    auto handlers = reinterpret_cast<uintptr_t>(screen.data());
+    std::memcpy(screen.data() + sim::HANDLER_SIM, &s, sizeof s);
     l.on_registrar(handlers);
     a = {};
     l.command(3, "pace", "{\"value\": 2}", a.done());
@@ -730,10 +953,15 @@ static void race()
            "tyre_select passes the car and the tyre set, as SelectedTyreChanged(carID, tyreID)");
     expect(l.command(2, "tyre_select", "null", a.done()).code == Code::refused, "tyre_select needs a tyre set");
     a = {};
-    l.command(1, "setup_submit", "{\"value\": 9}", a.done());
+    l.command(2, "setup_submit", "{\"value\": 9}", a.done());
     l.on_engine_tick();
-    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 1, 0},
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 2, 0},
            "setup_submit passes only the car, as SubmitActiveSessionSetup(carID)");
+    const size_t submitted = calls.size();
+    a = {};
+    l.command(1, "setup_submit", "null", a.done());
+    l.on_engine_tick();
+    expect(a.status.code == Code::refused && calls.size() == submitted, "and only for the player's own cars");
     a = {};
     l.command(2, "pit_request", "{\"tyre\": 3, \"penalty\": true}", a.done());
     l.on_engine_tick();
@@ -749,13 +977,13 @@ static void race()
                l.command(2, "pit_request", "[1]", a.done()).code == Code::refused,
            "a pit stop with nothing to do, a tyre set out of range or args that are not an object is refused");
     a = {};
-    l.command(1, "fuel_load", "{\"fuel\": 42.5, \"laps\": 12}", a.done());
+    l.command(3, "fuel_load", "{\"fuel\": 42.5, \"laps\": 12}", a.done());
     l.on_engine_tick();
-    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 1, 0} && p.last_float == 42.5f && p.fourth == 12,
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 3, 0} && p.last_float == 42.5f && p.fourth == 12,
            "fuel_load passes the fuel as a float (xmm2) and the laps (r9), as FuelLoadChange(carID, fuelLoad, laps)");
-    expect(l.command(1, "fuel_load", "{\"laps\": 3}", a.done()).code == Code::refused &&
-               l.command(1, "fuel_load", "{\"fuel\": 250}", a.done()).code == Code::refused &&
-               l.command(1, "fuel_load", "{\"fuel\": 20, \"laps\": -1}", a.done()).code == Code::refused,
+    expect(l.command(3, "fuel_load", "{\"laps\": 3}", a.done()).code == Code::refused &&
+               l.command(3, "fuel_load", "{\"fuel\": 250}", a.done()).code == Code::refused &&
+               l.command(3, "fuel_load", "{\"fuel\": 20, \"laps\": -1}", a.done()).code == Code::refused,
            "fuel_load needs 0..200 kg and 0..1000 laps");
     a = {};
     l.command(0, "quali_replace_part", "{\"part\": 5}", a.done());
@@ -787,22 +1015,202 @@ static void race()
     expect(a.status.ok() && p.last_float == 0.5f && has(a.result, "\"puppeted\":true"),
            "while puppeted a member applies the host's rate to its own game, and says it is puppeted");
     l.puppet(false);
+    // The game's time-scale map, holding the player's pause or nothing, and its SimPauseChange, which both the pause
+    // button and an order end in.
+    struct {
+        uint8_t layer = USER_PAUSE;
+        float scale = 0;
+        uint32_t on = 1;
+        int32_t next = -1, bucket = 0;
+    } layer;
+    static_assert(sizeof layer == 0x14);
+    p.allow(&layer, sizeof layer);
+    const uintptr_t layers = p.layout.rate - LAYERS_BEFORE_RATE;
+    put(layers, reinterpret_cast<uintptr_t>(&layer));
+    put(layers + 0x48, int32_t(1));
+    auto paused = [&] { return layer_pauses(p, s + layers, USER_PAUSE) == true; };
+    auto press_pause = [&](bool on) {
+        if (!on || l.on_time_scale_push(USER_PAUSE, true, 0))
+            put(layers + 0x8, int32_t(on));
+    };
+    p.fns[at(rows, "race.cmd.sim_pause")] = [&](uintptr_t h, uintptr_t on, uintptr_t which) {
+        calls.push_back({h, on, which});
+        press_pause(on != 0);
+        return uintptr_t(0);
+    };
+    a = {};
+    expect(l.command(NO_CAR, "pause", "{\"value\": true}", a.done()).ok(), "pause with car null is queued");
+    l.on_engine_tick();
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 1, 2} && has(a.result, "\"paused\":true"),
+           "pause sets the pause of the player's own button, so the player can end it");
+    a = {};
+    l.command(NO_CAR, "pause", "{\"value\": false}", a.done());
+    l.on_engine_tick();
+    expect(a.status.ok() && calls.back() == std::vector<uintptr_t>{handlers, 0, 2} && has(a.result, "\"paused\":false"),
+           "pause with false ends it");
+    auto order_pause = [&](bool on, uint64_t conn) {
+        a = {};
+        l.command(NO_CAR, "pause", on ? "{\"value\": true}" : "{\"value\": false}", a.done(), conn);
+        l.on_engine_tick();
+    };
+    auto close = [&](uint64_t conn) {
+        l.closed(conn);
+        l.on_engine_tick();
+    };
+    order_pause(true, 7);
+    expect(paused() && has(a.result, "\"own\":true"), "a connection's pause is its own");
+    close(8);
+    expect(paused(), "another connection that closes leaves it on");
+    close(7);
+    expect(!paused(), "the pause ends with the connection that ordered it");
+    order_pause(true, 7);
+    press_pause(false);
+    press_pause(true);
+    close(7);
+    expect(paused(), "a pause the player set after ending the ordered one outlives the connection");
+
+    order_pause(false, 7);
+    expect(a.status.ok() && paused() && has(a.result, "\"own\":false") && has(a.result, "\"paused\":true"),
+           "an order does not end the player's own pause, and says the session is still paused");
+    order_pause(true, 7);
+    expect(paused() && has(a.result, "\"own\":false"), "a pause ordered over the player's stays the player's");
+    order_pause(false, 7);
+    expect(paused(), "so the order that takes it back leaves it on");
+    press_pause(false);
+    order_pause(true, 7);
+    press_pause(false);
+    press_pause(true);
+    order_pause(false, 7);
+    expect(paused(), "nor does it end one the player set after ending the ordered one");
+    press_pause(false);
+    order_pause(true, 7);
+    order_pause(false, 8);
+    expect(paused(), "nor another connection's");
+    order_pause(false, 7);
+    expect(!paused() && has(a.result, "\"paused\":false"), "its own it ends");
+    put(layers + 0x8, int32_t(-1));
+    order_pause(true, 7);
+    expect(a.status.code == Code::failed, "a session whose pauses do not read is not paused");
+    put(layers + 0x8, int32_t(0));
+    expect(l.command(1, "pause", "{\"value\": true}", a.done()).code == Code::refused, "pause with a car is refused");
+    expect(l.command(NO_CAR, "pause", "{}", a.done()).code == Code::refused &&
+               l.command(NO_CAR, "pause", "{\"value\": 1}", a.done()).code == Code::refused,
+           "pause takes true or false only");
+    l.puppet(true);
+    a = {};
+    auto before_pause = calls.size();
+    l.command(NO_CAR, "pause", "{\"value\": true}", a.done());
+    l.on_engine_tick();
+    expect(a.status.code == Code::refused && calls.size() == before_pause, "a game that shows the host's session is not paused");
+    l.puppet(false);
     expect(l.command(1, "pace", "null", a.done()).code == Code::refused, "pace needs a value");
     expect(l.command(1, "warp", "null", a.done()).code == Code::refused, "an unknown command is refused");
     expect(l.command(-1, "pace", "3", a.done()).code == Code::refused, "a negative car is refused");
 
     expect(l.on_sim_step(s), "the sim steps by itself");
     l.puppet(true);
-    expect(!l.on_sim_step(s), "while puppeted its step is skipped");
+    expect(l.on_sim_step(s), "a puppet with nothing from the host leaves the sim running");
     l.puppet(false);
-    expect(l.no_pause_layers("[2]").ok() && !l.on_time_scale_push(2, true, 0.0f) && !l.on_time_scale_pop(2),
+    l.on_engine_tick();
+    expect(l.no_pause_layers("[2]").ok() && !l.on_time_scale_push(2, true, 0.0f),
            "no_pause_layers filters the shared time-scale setter");
     expect(l.no_pause_layers("[\"pit_options\",\"strategy\",\"notifications\",\"car_modals\"]").ok() &&
                !l.on_time_scale_push(8, true, 0.0f) && !l.on_time_scale_push(3, true, 0.0f) &&
                l.on_time_scale_push(2, true, 0.0f),
            "no_pause_layers takes the documented names");
     expect(l.no_pause_layers("[\"menus\"]").code == Code::refused, "an unknown layer name refuses the call");
+    // The Steam overlay's layer.
+    constexpr uint8_t OVERLAY = 15;
+    l.puppet(true, 4);
+    expect(l.no_pause_layers("[15]", 4).ok() && !l.on_time_scale_push(OVERLAY, true, 0.0f),
+           "a member that shows the host's race can stop a layer from pausing");
+    expect(l.on_time_scale_push(2, true, 0.0f), "and the others pause as they did");
+    l.closed(3);
+    expect(!l.on_time_scale_push(OVERLAY, true, 0.0f), "another connection's end leaves the list");
+    l.closed(4);
+    expect(l.on_time_scale_push(OVERLAY, true, 0.0f),
+           "the list ends with the connection that gave it, and the next pause goes through");
+    expect(l.no_pause_layers("[15]", 5).ok() && l.no_pause_layers("[15]", 6).ok(), "a later connection takes the list over");
+    l.closed(5);
+    expect(!l.on_time_scale_push(OVERLAY, true, 0.0f), "so the one before it ends nothing");
+    expect(l.no_pause_layers("[]", 6).ok() && l.on_time_scale_push(OVERLAY, true, 0.0f),
+           "an empty list lets every layer pause again");
+    l.puppet(false);
+    l.on_engine_tick();
+    expect(l.frame_limit(false).ok(), "a frame limit nobody asked for can be let go");
     expect(pit_release_refusal(0, 0) == std::nullopt, "no block, no hold: the game releases");
+}
+
+static void practice_drivers()
+{
+    using namespace f1m;
+    constexpr size_t STATE_SIZE = 0x5e000;
+    Fake p;
+    auto t = table();
+    auto rows = all_rows();
+    Live l;
+    l.start(&p, rows, t, nullptr, [](const std::string &) {});
+    std::vector<uint8_t> manager(0x200), state(STATE_SIZE), car(0x10d8);
+    std::array<uint32_t, 2> dice{11, 22};
+    for (auto *v : {&manager, &state, &car})
+        p.allow(v->data(), v->size());
+    p.allow(dice.data(), sizeof dice);
+    const auto at = [](auto &v) { return reinterpret_cast<uintptr_t>(v.data()); };
+    const auto put = [](std::vector<uint8_t> &v, size_t where, auto value) {
+        std::memcpy(v.data() + where, &value, sizeof value);
+    };
+    put(manager, practice::MANAGER_STATE, at(state));
+    put(manager, practice::MANAGER_DICE, at(dice));
+    put(manager, practice::MANAGER_OWN_TEAM, uint8_t{0});
+    put(state, sim::TEAM_COUNT, uint8_t{3});
+    put(state, recording::SESSION_TRACK_ID, uint8_t{7});
+    for (int64_t i = 0; i < 3; i++)
+        put(state, sim::TEAMS + i * sim::TEAM_STRIDE, i + 1);
+    put(state, practice::STATE_DRIVER_COUNT, int32_t{2});
+    put(state, practice::STATE_DRIVERS + practice::DRIVER_ROW, int64_t{398});
+    put(car, practice::CAR_DRIVER, uint8_t{1});
+    const auto own = [&] { return manager[practice::MANAGER_OWN_TEAM]; };
+    const uintptr_t m = at(manager);
+
+    expect(l.practice_begin(m, 1).team == -1 && dice[1] == 22 && own() == 0, "without a room the game picks as it does alone");
+    for (const char *bad : {"[1]", "{\"teams\":[1]}", "{\"teams\":[1],\"seed\":\"\"}", "{\"teams\":[\"a\"],\"seed\":\"x\"}"})
+        expect(l.practice_drivers(bad).code == Code::refused, "practice_drivers needs team ids and a seed");
+    expect(l.practice_drivers("{\"teams\":[1,3],\"seed\":\"career 2026 5\"}", 4).ok(), "the room gives its teams and seed");
+
+    auto held = l.practice_begin(m, 2);
+    expect(held.team == 3 && held.kept && own() == 2 && dice[1] == 22,
+           "another player's team is one the game leaves alone, and rolls nothing");
+    l.practice_end(held, m, at(car), at(car));
+    expect(own() == 0, "and the game's own player's team is back after it");
+
+    held = l.practice_begin(m, 1);
+    const uint32_t rolled = dice[1];
+    expect(held.team == 2 && !held.kept && rolled != 22 && dice[0] == 11 && own() == 0, "an AI team rolls the room's dice");
+    dice[1] = 99;
+    l.practice_end(held, m, at(car), at(car));
+    expect(dice[1] == 22, "and the game's dice go on as if nothing was rolled");
+    dice[1] = 5;
+    held = l.practice_begin(m, 1);
+    expect(dice[1] == rolled, "a game whose dice stand elsewhere rolls the same for the team");
+    l.practice_end(held, m, at(car), at(car));
+    expect(practice::driver(p, m, at(car)) == 398, "the driver of a car is read for the log");
+    expect(practice::dice("a", 7, 2) != practice::dice("b", 7, 2) && practice::dice("a", 7, 2) != practice::dice("a", 8, 2) &&
+               practice::dice("a", 7, 2) != practice::dice("a", 7, 3),
+           "another career or race, track or team has its own dice");
+
+    put(state, car_setup::STAGE, uint8_t{1});
+    expect(l.practice_begin(m, 1).team == -1 && l.practice_begin(m, 2).team == -1, "only the first practice is the room's");
+    put(state, car_setup::STAGE, uint8_t{0});
+    expect(l.practice_begin(m, 3).team == -1 && l.practice_begin(0, 1).team == -1,
+           "a team or manager that doesn't read is the game's");
+    l.closed(3);
+    expect(l.practice_begin(m, 2).kept, "another connection's end leaves the room's say");
+    put(manager, practice::MANAGER_OWN_TEAM, uint8_t{0});
+    l.closed(4);
+    expect(l.practice_begin(m, 2).team == -1, "it ends with the connection that gave it");
+    expect(l.practice_drivers("{\"teams\":[],\"seed\":\"x\"}", 5).ok() && l.practice_drivers("null", 5).ok() &&
+               l.practice_begin(m, 1).team == -1,
+           "null gives the pick back to the game");
 }
 
 static void race_fields()
@@ -813,6 +1221,8 @@ static void race_fields()
     Events ev;
     auto rows = all_rows();
     auto t = table(arm_all(), false, "race.read.fields");
+    World w;
+    w.race(p, rows);
     l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
     std::vector<uint8_t> sim(0xa04600, 0), session(0x5d610, 0), actor(cardata::CAR_DATA + cardata::SIZE, 0);
     auto s = reinterpret_cast<uintptr_t>(sim.data());
@@ -846,6 +1256,7 @@ static void race_fields()
     car(cardata::ORIENTATION + 2 * 8, 0.5);
     car(cardata::ORIENTATION + 3 * 8, 0.75);
 
+    w.show(s);
     put(sim, sim::CLOCK, 12.5f);
     l.on_race_tick(s);
     size_t poses =
@@ -869,7 +1280,7 @@ static void race_fields()
     swofty::json::Error err;
     auto f = swofty::json::parse(json, &err);
     const auto &c1 = f["cars"][1];
-    expect(err.ok() && c1["position"].as_int() == 3 && c1["lap"].as_int() == 7 && c1["lap_progress"].as_double() == 0.5 &&
+    expect(err.ok() && c1["position"].as_int() == 4 && c1["lap"].as_int() == 7 && c1["lap_progress"].as_double() == 0.5 &&
                c1["complete"].as_int() == 1 && c1["pit_state"].as_int() == 4 && c1["tyre"]["compound"].as_int() == 2 &&
                c1["tyre"]["wear"].as_int() == 37 && c1["fuel"].as_double() == 55.5 && c1["gap_to_leader"].as_double() == 1.5 &&
                c1["wear"]["engine"].as_int() == 12 && c1["times"]["sectors"][1]["time"].as_double() == 31.25 &&
@@ -896,7 +1307,7 @@ static void career()
     uintptr_t dbm = 0x7000;
     std::memcpy(handler.data() + career::HANDLER_DBM, &dbm, 8);
     handler[career::HANDLER_LOADED] = 1;
-    CareerSites s{0x100, 0x200, 0x300, 0x400, 0x500};
+    CareerSites s{0x100, 0x200, 0x300, 0x400, 0x500, 0, 0, 0, 0, 0};
     std::string image = std::string("SQLite format 3\0", 16) + "pages";
     struct ByteArray {
         uint8_t *data;
@@ -960,6 +1371,12 @@ static void career()
     GameHeap heap(p, 0x700, 0x600);
     s.malloc = 0x700;
     s.free = 0x600;
+    p.fns[0x701] = p.fns[0x700];
+    p.fns[0x100] = [&](uintptr_t, uintptr_t out, uintptr_t) {
+        uintptr_t arr = heap.array(p, 0x701, image);
+        std::memcpy(reinterpret_cast<void *>(out), &arr, 8);
+        return out;
+    };
     uintptr_t stored = 0;
     auto keeps = [&](uintptr_t, uintptr_t img, uintptr_t) {
         steps.push_back("load");
@@ -983,10 +1400,35 @@ static void career()
     steps.clear();
     accept = false;
     auto st = import_career(p, s, h, image.data(), image.size());
-    expect(st.code == Code::failed && steps == std::vector<std::string>{"release", "load", "failed", "rebuild"} &&
+    expect(st.code == Code::failed &&
+               steps == std::vector<std::string>{"release", "load", "rebuild", "release", "load", "rebuild", "release", "failed",
+                                                 "rebuild"} &&
                handler[career::HANDLER_LOADED] == 0,
-           "a refused image runs the game's failure step and writes its result, as the game's import does");
+           "when neither the image nor the career from before loads, the game's failure step runs");
     expect(heap.blocks.empty() && heap.bad_frees == 0, "a refused image is freed once");
+    handler[career::HANDLER_LOADED] = 1;
+    steps.clear();
+    std::string bad = std::string("SQLite format 3\0", 16) + "truncated";
+    auto always = p.fns[0x300];
+    p.fns[0x300] = [&](uintptr_t d, uintptr_t img, uintptr_t c) {
+        accept = false;
+        always(d, img, c);
+        return uintptr_t(loaded != bad);
+    };
+    st = import_career(p, s, h, bad.data(), bad.size());
+    expect(st.code == Code::failed && has(st.reason, "as it was") && loaded == image && handler[career::HANDLER_LOADED] == 1 &&
+               steps == std::vector<std::string>{"release", "load", "rebuild", "release", "load", "rebuild"},
+           "a refused image puts the career from before back, not the game's new-game database");
+    expect(heap.blocks.empty() && heap.bad_frees == 0, "and both images are freed once");
+    p.fns[0x300] = always;
+    for (uint8_t state : {1, 2, 3, 4}) {
+        handler[career::HANDLER_SAVE_STATE] = state;
+        steps.clear();
+        st = import_career(p, s, h, image.data(), image.size());
+        expect(st.code == Code::busy && steps.empty() && p.locks == p.unlocks, "an import is busy while the game saves or loads");
+        expect(export_career(p, s, h, &bytes).code == Code::busy, "and so is an export");
+    }
+    handler[career::HANDLER_SAVE_STATE] = 0;
     p.fns[0x700] = [](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t(0); };
     steps.clear();
     expect(import_career(p, s, h, image.data(), image.size()).code == Code::failed && steps.empty() && p.locks == p.unlocks,
@@ -1000,6 +1442,7 @@ static void career()
     auto rows = all_rows();
     auto t = table();
     l.start(&p, rows, t, nullptr, [](const std::string &) {});
+    l.set_saved_dir("unused");
     Answer a;
     expect(l.career_import(image, SWOFTY_F1M_IMPORT_RELOAD, a.done()).ok(), "a reload import is queued");
     game_queue().drain();
@@ -1010,6 +1453,577 @@ static void career()
     expect(l.career_export(a.done()).code == Code::busy, "a second career call while one waits is busy");
     l.on_engine_tick();
     expect(a.called && a.status.code == Code::busy, "with no save handler found the export is busy");
+}
+
+// The game's side of a career file: a database manager whose LoadImage keeps every image in its file store as the game's
+// does, a career save object, and the delegate SaveSlot runs before it exports.
+struct CareerGame {
+    static constexpr uintptr_t EXPORT = 0x100, RELEASE = 0x200, LOAD = 0x300, FAILED = 0x400, REBUILD = 0x500, FREE = 0x600,
+                               MALLOC = 0x700, TAKE = 0x800, REFRESH = 0x900, TO_MEMORY = 0xa00, STEP = 0xb00;
+    struct File {
+        uintptr_t key, key_size, bytes, holder, next;
+    };
+    Fake p;
+    GameHeap heap{p, MALLOC, FREE};
+    std::vector<uint8_t> handler = std::vector<uint8_t>(0x250, 0), dbm = std::vector<uint8_t>(0x200, 0),
+                         save = std::vector<uint8_t>(0x290, 0), name = std::vector<uint8_t>(0x50, 0),
+                         store = std::vector<uint8_t>(0x60, 0);
+    std::vector<File> files = std::vector<File>(8);
+    std::vector<std::u16string> names;
+    std::array<uintptr_t, 11> vtable{};
+    uintptr_t step = 0;
+    std::string db, seen, weekend = "mine", bad;
+    std::u16string career_id = std::u16string(u"0123ABCD") + u'\0';
+    std::vector<std::u16string> ids;
+    uintptr_t named = 0;
+    // The running career's id, and what is on the heap besides its string.
+    std::u16string running()
+    {
+        return reinterpret_cast<const char16_t *>(*reinterpret_cast<uintptr_t *>(name.data() + f1m::career::NAME_STRING));
+    }
+    size_t left() const { return heap.blocks.size() - 1; }
+    std::vector<int32_t> backups;
+    int saves = 0;
+    f1m::CareerSites sites{EXPORT, RELEASE, LOAD, FAILED, REBUILD, MALLOC, FREE, TAKE, REFRESH, TO_MEMORY};
+
+    static std::string image(const std::string &what) { return std::string("SQLite format 3\0", 16) + what; }
+    template <class T> static uintptr_t addr(T &v) { return reinterpret_cast<uintptr_t>(v.data()); }
+    uintptr_t h() { return addr(handler); }
+    template <class T> void put(std::vector<uint8_t> &at, uintptr_t off, T v) { std::memcpy(at.data() + off, &v, sizeof v); }
+    size_t stored() const
+    {
+        size_t n = 0;
+        for (const auto &f : files)
+            n += f.bytes != 0;
+        return n;
+    }
+
+    CareerGame()
+    {
+        using namespace f1m;
+        names.reserve(files.size());
+        for (auto *v : {&handler, &dbm, &save, &name, &store})
+            p.allow(v->data(), v->size());
+        p.allow(files.data(), files.size() * sizeof(File));
+        p.allow(vtable.data(), sizeof vtable);
+        p.allow(&step, 8);
+        put(handler, career::HANDLER_DBM, addr(dbm));
+        put(handler, career::HANDLER_SAVE, addr(save));
+        put(handler, career::HANDLER_NAME, addr(name));
+        named = p.fns[MALLOC](career_id.size() * 2, 0, 0);
+        std::memcpy(reinterpret_cast<void *>(named), career_id.data(), career_id.size() * 2);
+        put(name, career::NAME_STRING, named);
+        put(name, career::NAME_STRING + 8, static_cast<int32_t>(career_id.size()));
+        put(handler, career::HANDLER_AUTOSAVE, uint8_t{1});
+        put(save, career::SAVE_BACKUPS[0], int32_t{7});
+        put(save, career::SAVE_BACKUPS[1], int32_t{9});
+        put(dbm, career::DBM_STORE, addr(store));
+        put(store, career::STORE_FILES, addr(files));
+        db = image("mine");
+        step = reinterpret_cast<uintptr_t>(vtable.data());
+        vtable[career::DELEGATE_EXECUTE / 8] = STEP;
+        p.fns[EXPORT] = [this](uintptr_t, uintptr_t out, uintptr_t) {
+            uintptr_t arr = heap.array(p, MALLOC, db);
+            std::memcpy(reinterpret_cast<void *>(out), &arr, 8);
+            return out;
+        };
+        p.fns[RELEASE] = p.fns[REBUILD] = [](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t(0); };
+        p.fns[FAILED] = [this](uintptr_t, uintptr_t, uintptr_t) {
+            db = "stock";
+            return uintptr_t(0);
+        };
+        p.fns[LOAD] = [this](uintptr_t, uintptr_t img, uintptr_t) {
+            uintptr_t arr = *reinterpret_cast<uintptr_t *>(img), data = *reinterpret_cast<uintptr_t *>(arr);
+            std::string got(reinterpret_cast<char *>(data), static_cast<size_t>(*reinterpret_cast<int32_t *>(arr + 8)));
+            size_t at = names.size();
+            names.push_back(u"C:/Temp/" + std::u16string(1, static_cast<char16_t>(u'A' + at)) + u".tmp");
+            names.back().push_back(0);
+            p.allow(names.back().data(), names.back().size() * 2);
+            uintptr_t held = p.fns[MALLOC](16, 0, 0);
+            std::memcpy(reinterpret_cast<void *>(held), reinterpret_cast<void *>(arr), 16);
+            std::memset(reinterpret_cast<void *>(arr), 0, 16);
+            files[at] = {reinterpret_cast<uintptr_t>(names.back().data()), names.back().size(), held, 0, 0};
+            put(store, career::STORE_FILES + career::MAP_NUM, static_cast<int32_t>(names.size()));
+            uint32_t bits = 0;
+            for (size_t i = 0; i < files.size(); i++)
+                bits |= uint32_t(files[i].bytes != 0) << i;
+            put(store, career::STORE_FILES + career::MAP_BITS, bits);
+            if (got == bad)
+                return uintptr_t(0);
+            db = got;
+            return uintptr_t(1);
+        };
+        p.fns[TAKE] = [this](uintptr_t, uintptr_t out, uintptr_t key) {
+            const auto *want = *reinterpret_cast<const char16_t *const *>(key);
+            for (size_t i = 0; i < names.size(); i++)
+                if (files[i].bytes && names[i].c_str() == std::u16string(want)) {
+                    std::memcpy(reinterpret_cast<void *>(out), &files[i].bytes, 8);
+                    files[i] = {};
+                }
+            return out;
+        };
+        p.fns[REFRESH] = [this](uintptr_t, uintptr_t, uintptr_t n) {
+            uintptr_t data = *reinterpret_cast<uintptr_t *>(n);
+            expect(heap.owns(data) && data != named, "the save's description gets a copy of a career id, which the game frees");
+            ids.emplace_back(reinterpret_cast<const char16_t *>(data));
+            p.fns[FREE](data, 0, 0);
+            seen = db;
+            return uintptr_t(0);
+        };
+        p.fns[TO_MEMORY] = [this](uintptr_t, uintptr_t out, uintptr_t) {
+            saves++;
+            for (auto off : career::SAVE_BACKUPS)
+                backups.push_back(*reinterpret_cast<int32_t *>(save.data() + off));
+            uintptr_t arr = heap.array(p, MALLOC, "GVAS" + seen);
+            std::memcpy(reinterpret_cast<void *>(out), reinterpret_cast<void *>(arr), 16);
+            p.fns[FREE](arr, 0, 0);
+            return uintptr_t(1);
+        };
+        p.fns[STEP] = [this](uintptr_t self, uintptr_t, uintptr_t) {
+            expect(self == reinterpret_cast<uintptr_t>(&step), "the delegate gets its own instance");
+            db += "+weekend " + weekend;
+            return uintptr_t(0);
+        };
+    }
+    void bind_step()
+    {
+        put(handler, f1m::career::HANDLER_SAVE_STEP, reinterpret_cast<uintptr_t>(&step));
+        put(handler, f1m::career::HANDLER_SAVE_STEP + 8, int32_t{3});
+    }
+};
+
+// A career save as the game writes one: the description's CareerID and Day, then the sizes and the stream.
+static std::string career_save(const std::string &career, int64_t day, const std::string &stream)
+{
+    auto raw = [](auto v) { return std::string(reinterpret_cast<const char *>(&v), sizeof v); };
+    auto str = [&](const std::string &s) { return raw(static_cast<int32_t>(s.size() + 1)) + s + '\0'; };
+    auto prop = [&](const char *name, const char *type, const std::string &value) {
+        return str(name) + str(type) + raw(static_cast<int32_t>(value.size())) + raw(int32_t{0}) + '\0' + value;
+    };
+    return "GVAS" + prop("Day", "Int64Property", raw(day)) + prop("CareerID", "StrProperty", str(career)) + str("None") +
+           str("None") + raw(int32_t{0}) + raw(static_cast<int32_t>(stream.size())) + raw(std::array<int32_t, 3>{}) + stream;
+}
+
+static void put_file(const std::filesystem::path &to, const std::string &text)
+{
+    std::filesystem::create_directories(to.parent_path());
+    std::ofstream(to, std::ios::binary | std::ios::trunc) << text;
+}
+
+// Each AutosaveCopy is a new one, as after the game was killed: what it knows is on disk.
+static void autosave_copy()
+{
+    using namespace f1m;
+    namespace fs = std::filesystem;
+    const std::string own = career_save("OWN", 30, "own"), room = career_save("ROOM", 90, "room"),
+                      room2 = career_save("ROOM2", 91, "room two"), solo = career_save("SOLO", 2, "a new solo career");
+    auto id = read_save_id(room);
+    expect(id && id->career == "ROOM" && id->day == 90, "a save file says which career and day it holds");
+    expect(!read_save_id(room.substr(0, room.size() - 1)) && !read_save_id("SQLite") && !read_save_id(""),
+           "one the game had not finished writing says nothing");
+
+    struct Disk {
+        check::TempDir dir{"f1m-keep"};
+        fs::path saves = dir.path / "SaveGames", ours = dir.path / "Swofty", autosave = saves / "autosave.sav",
+                 copy = ours / "autosave.keep", note = ours / "autosave.room";
+        fs::file_time_type time = fs::file_time_type::clock::now() - std::chrono::hours(5);
+        bool changed = false;
+        explicit Disk(const std::string &first)
+        {
+            fs::create_directories(saves);
+            if (!first.empty())
+                put(first, 0);
+        }
+        void put(const std::string &text, int hours)
+        {
+            put_file(autosave, text);
+            fs::last_write_time(autosave, time + std::chrono::hours(hours));
+        }
+        Status take(const std::string &received) { return AutosaveCopy(saves, ours).take(received); }
+        bool back(bool over = true) { return AutosaveCopy(saves, ours).put_back(over, &changed).ok(); }
+        bool has(const std::string &text) { return fs::exists(autosave) && check::read(autosave) == text; }
+        bool clean() { return !fs::exists(copy) && !fs::exists(note); }
+    };
+    {
+        Disk d(own);
+        expect(d.take(room).ok() && check::read(d.copy) == own && fs::last_write_time(d.copy) == d.time && fs::exists(d.note) &&
+                   !fs::exists(d.ours / "autosave.keep.tmp") && !fs::exists(d.ours / "autosave.room.tmp"),
+               "the copy is whole, under its own name and with its time before a load");
+        for (const std::string &left : {room, room.substr(0, room.size() / 2), std::string()}) {
+            expect(d.take(room).ok(), "a copy is made");
+            d.put(left, 1);
+            expect(d.back() && d.changed && d.has(own) && fs::last_write_time(d.autosave) == d.time && d.clean(),
+                   "a game killed during the load, or its write, has the player's autosave at the next start");
+        }
+        expect(d.take(room).ok(), "a copy is made");
+        fs::remove(d.autosave);
+        expect(d.back() && d.has(own) && d.clean(), "also when the autosave is gone");
+        expect(d.take(room).ok() && d.back() && !d.changed && d.has(own) && d.clean(), "or was never written over");
+        expect(d.back() && !d.changed && d.has(own), "a start with nothing kept does nothing");
+    }
+    {
+        Disk d(own);
+        fs::create_directories(d.ours / "autosave.keep.tmp" / "in the way");
+        Status st = d.take(room);
+        expect(st.code == Code::failed && has(st.reason, "autosave was not copied") && d.has(own) && !fs::exists(d.note),
+               "a copy that cannot be written fails with the reason");
+        expect(d.take("GVAS and no career").code == Code::failed, "and so does a save that names no career");
+        put_file(d.copy, own);
+        expect(d.back() && d.has(own) && d.clean(), "a copy from a load that never started goes");
+    }
+    {
+        Disk d(own);
+        expect(d.take(room).ok(), "a copy is made");
+        d.put(room, 1);
+        expect(d.take(room2).ok() && check::read(d.copy) == own && d.has(own),
+               "a second import puts the player's autosave back first and copies that, not the first room's career");
+        fs::remove(d.autosave);
+        fs::create_directories(d.autosave / "in the way");
+        expect(!d.take(room).ok() && check::read(d.copy) == own && fs::exists(d.note),
+               "when it cannot go back the copy stays and the import fails");
+    }
+    {
+        Disk d(own);
+        expect(d.take(room).ok(), "a copy is made");
+        d.put(solo, 2);
+        expect(d.back() && !d.changed && d.has(solo) && d.clean(), "a solo autosave newer than the copy stays");
+        expect(d.take(career_save("SOLO", 2, "the room's")).ok(), "a copy is made");
+        d.put(career_save("SOLO", 3, "a day later"), 3);
+        expect(d.back() && d.has(career_save("SOLO", 3, "a day later")) && d.clean(),
+               "also when the room played the player's own career");
+        d.put(solo, 0);
+        expect(d.take(room).ok(), "a copy is made");
+        d.put(own, -1);
+        expect(d.back() && d.has(solo) && d.clean(), "an older one, as the launcher's own copy can be, does not win");
+    }
+    {
+        Disk d("");
+        expect(d.take(room).ok() && !fs::exists(d.copy) && d.back() && !d.changed && d.clean(), "no autosave, no copy");
+        expect(d.take(room).ok(), "a note is made");
+        d.put(room, 1);
+        expect(d.back() && d.changed && !fs::exists(d.autosave) && check::read(d.ours / "autosave.received") == room && d.clean(),
+               "the room's career is not what Continue opens for a player who had no autosave, and is not lost");
+        expect(d.take(room).ok(), "a note is made");
+        d.put(solo, 1);
+        expect(d.back() && d.has(solo) && d.clean(), "their first solo autosave stays");
+    }
+    {
+        auto career = [](int n) { return std::string(31, '0') + "0123456789ABCDEF"[n]; };
+        auto old = [](const Disk &d, const std::string &c) { return d.ours / ("autosave-before-room-" + c + ".sav"); };
+        const std::string x5 = career_save(career(1), 5, "five"), x6 = career_save(career(1), 6, "six"), mine = career(0);
+        Disk d(x5);
+        AutosaveCopy keep(d.saves, d.ours);
+        expect(keep.keep_old(career(1)).ok() && !fs::exists(d.ours), "an owned career's own autosave needs no copy");
+        expect(keep.keep_old(mine).ok() && check::read(old(d, career(1))) == x5 &&
+                   fs::last_write_time(old(d, career(1))) == d.time && d.has(x5),
+               "an autosave of another career is kept before an owned one goes in");
+        d.put(career_save(mine, 9, "the room's"), 1);
+        expect(keep.keep_old(mine).ok() && check::read(old(d, career(1))) == x5 && !fs::exists(old(d, mine)),
+               "the room's career never replaces it");
+        d.put(x6, 2);
+        expect(keep.keep_old(mine).ok() && check::read(old(d, career(1))) == x6, "a later save of that career does");
+        d.put(x5, 1);
+        expect(keep.keep_old(mine).ok() && check::read(old(d, career(1))) == x6, "an earlier one does not");
+        for (int n = 2; n < 12; n++) {
+            d.put(career_save(career(n), 1, "another"), n + 1);
+            expect(keep.keep_old(mine).ok(), "each other career has its own copy");
+        }
+        size_t files = 0;
+        for (const auto &e : fs::directory_iterator(d.ours))
+            files += e.path().extension() == ".sav";
+        expect(files == AutosaveCopy::MAX_OLD && !fs::exists(old(d, career(1))) && fs::exists(old(d, career(11))),
+               "eight at most: the oldest go");
+        d.put(career_save("../../x", 1, "odd"), 20);
+        expect(keep.keep_old(mine).ok() && fs::exists(old(d, "unknown")), "an id that is not one is not part of a file name");
+    }
+    {
+        Disk d(own);
+        expect(d.take(room).ok(), "a copy is made");
+        d.put(room, 1);
+        const std::string mine(32, 'A');
+        expect(AutosaveCopy(d.saves, d.ours).keep_old(mine).ok() && d.has(own) && d.clean() &&
+                   check::read(d.ours / "autosave-before-room-unknown.sav") == own,
+               "a copy from an earlier kill goes back first, and that is what is kept");
+        fs::remove_all(d.ours);
+        fs::create_directories(d.ours / "autosave-before-room-unknown.sav.tmp" / "in the way");
+        expect(AutosaveCopy(d.saves, d.ours).keep_old(mine).code == Code::failed && d.has(own),
+               "no copy, no import of an owned career");
+    }
+    {
+        Disk d(own);
+        expect(d.take(room).ok(), "a copy is made");
+        d.put(room, 1);
+        expect(d.back(false) && d.has(own) && check::read(d.copy) == own && fs::exists(d.note),
+               "after a load that ran out of time the autosave is back and the copy stays");
+        d.put(room, 2);
+        expect(d.back() && d.has(own) && d.clean(), "for the load that finishes late");
+    }
+}
+
+// What the game's flag is over the ticks, with a new career's save object and the flag set by the game, as its load does.
+static void autosave_hold()
+{
+    using namespace f1m;
+    struct Game {
+        Fake p;
+        std::vector<uint8_t> handler = std::vector<uint8_t>(0x250, 0);
+        AutosaveHold hold;
+        Game()
+        {
+            p.allow(handler.data(), handler.size());
+            loads(1);
+        }
+        uintptr_t h() { return reinterpret_cast<uintptr_t>(handler.data()); }
+        void loads(uintptr_t save)
+        {
+            std::memcpy(handler.data() + career::HANDLER_SAVE, &save, sizeof save);
+            handler[career::HANDLER_AUTOSAVE] = 1;
+        }
+        bool on() const { return handler[career::HANDLER_AUTOSAVE] != 0; }
+        bool tick(bool loading = false)
+        {
+            hold.tick(p, h(), loading);
+            return on();
+        }
+    };
+    {
+        Game g;
+        expect(g.hold.live(g.p, g.h()) && !g.on() && !g.tick(), "a session that shows the host's holds autosaves");
+        g.hold.received(g.p, g.h(), true);
+        bool seen = g.on() || g.tick(true);
+        g.loads(2);
+        seen = g.tick(true) || seen;
+        for (int i = 0; i < 3; i++)
+            seen = g.tick() || seen;
+        expect(!seen, "the host's career loaded over it: not one tick has them on when the session's reason ends");
+        g.loads(3);
+        expect(g.tick() && g.tick(), "the player's own next career has them");
+    }
+    {
+        Game g;
+        std::vector<uint8_t> next = g.handler;
+        g.p.allow(next.data(), next.size());
+        g.hold.live(g.p, g.h());
+        auto h = reinterpret_cast<uintptr_t>(next.data());
+        uintptr_t save = 2;
+        std::memcpy(next.data() + career::HANDLER_SAVE, &save, sizeof save);
+        auto on = [&] { return next[career::HANDLER_AUTOSAVE] != 0; };
+        g.handler[career::HANDLER_AUTOSAVE] = 1;
+        expect(!g.hold.tick(g.p, 0, false) && g.on(), "with no save handler nothing is written");
+        expect(!g.hold.tick(g.p, h, false) && !on() && g.on(),
+               "a new save handler takes over the session's hold, and the old one is not written");
+        g.hold.received(g.p, h, true);
+        g.hold.tick(g.p, g.h(), true);
+        expect(!g.on(), "one that comes in the load of a received career is held");
+        g.hold.owned(g.p, 0);
+        g.hold.tick(g.p, h, false);
+        expect(on(), "and the player's own career has autosaves once there is a handler again");
+    }
+    {
+        Game g;
+        g.hold.received(g.p, g.h(), false);
+        expect(!g.hold.live(g.p, 0) && !g.tick(), "no save handler to read leaves the received career's hold");
+        expect(!g.on() && g.hold.live(g.p, g.h()) && !g.tick(), "a received career's session shows the host's");
+        g.hold.owned(g.p, g.h());
+        expect(!g.on() && !g.tick(), "the end of one reason leaves the other's hold");
+        g.loads(2);
+        expect(g.tick(), "and the last one gives autosaves back");
+    }
+    {
+        Game g;
+        g.hold.received(g.p, g.h(), true);
+        g.hold.load_failed(g.p, g.h());
+        expect(g.on(), "a first load that fails gives them back to the player's own career");
+        g.hold.received(g.p, g.h(), false);
+        g.hold.received(g.p, g.h(), true);
+        g.hold.load_failed(g.p, g.h());
+        expect(!g.on() && !g.tick(), "but not to a career that was received before it");
+        g.hold.owned(g.p, g.h());
+        expect(g.on() && g.tick() && !g.hold.confirm(g.p, g.h()), "a career the player owns has them");
+        g.handler[career::HANDLER_AUTOSAVE] = 0;
+        expect(!g.tick(), "with no hold the flag is the game's own");
+        g.hold.received(g.p, g.h(), false);
+        g.loads(2);
+        g.handler[career::HANDLER_AUTOSAVE] = 0;
+        expect(!g.tick(), "a career the game keeps from autosaving is left so");
+        expect(!g.hold.confirm(g.p, g.h()) && !g.on(), "also when it is looked at once more");
+    }
+    {
+        Game g;
+        g.hold.received(g.p, g.h(), false);
+        g.loads(2);
+        g.handler[career::HANDLER_AUTOSAVE] = 0;
+        expect(g.tick(), "the player's own next career has autosaves though the game does not turn them on for it");
+        g.handler[career::HANDLER_AUTOSAVE] = 0;
+        expect(!g.tick() && g.hold.active(), "a game that turns them off later in that load");
+        expect(g.hold.confirm(g.p, g.h()) && g.on(), "gets them back once the career stands still");
+        g.handler[career::HANDLER_AUTOSAVE] = 0;
+        expect(!g.hold.confirm(g.p, g.h()) && !g.on() && !g.hold.active(), "and then the flag is the game's own");
+    }
+    for (bool shows : {false, true}) {
+        Game g;
+        shows ? void(g.hold.live(g.p, g.h())) : g.hold.received(g.p, g.h(), false);
+        expect(!g.on() && !g.hold.confirm(g.p, g.h()) && !g.on(), "nothing is put on during a hold");
+        g.hold.tick(g.p, g.h(), false, true);
+        g.loads(1);
+        g.handler[career::HANDLER_AUTOSAVE] = 0;
+        g.hold.confirm(g.p, g.h());
+        expect(g.on() && g.tick(), "a hold ends in the main menu, also when the next career's save has the old one's address");
+    }
+    {
+        Game g;
+        g.hold.received(g.p, g.h(), true);
+        g.hold.tick(g.p, g.h(), true, true);
+        expect(!g.tick(), "but not while the received career loads");
+    }
+    // The player's next career comes with a save handler of its own.
+    struct Next {
+        std::vector<uint8_t> handler = std::vector<uint8_t>(0x250, 0), name = std::vector<uint8_t>(0x50, 0);
+        std::u16string id;
+        Next(Fake &p, uintptr_t save, char16_t career) : id(std::u16string(32, career) + u'\0')
+        {
+            p.allow(handler.data(), handler.size());
+            p.allow(name.data(), name.size());
+            p.allow(id.data(), id.size() * sizeof(char16_t));
+            const auto named = reinterpret_cast<uintptr_t>(name.data()), text = reinterpret_cast<uintptr_t>(id.data());
+            const auto size = static_cast<int32_t>(id.size());
+            std::memcpy(name.data() + career::NAME_STRING, &text, sizeof text);
+            std::memcpy(name.data() + career::NAME_STRING + 8, &size, sizeof size);
+            std::memcpy(name.data() + career::NAME_STRING + 12, &size, sizeof size);
+            std::memcpy(handler.data() + career::HANDLER_NAME, &named, sizeof named);
+            std::memcpy(handler.data() + career::HANDLER_SAVE, &save, sizeof save);
+            handler[career::HANDLER_AUTOSAVE] = 1;
+        }
+        uintptr_t h() { return reinterpret_cast<uintptr_t>(handler.data()); }
+        bool on() const { return handler[career::HANDLER_AUTOSAVE] != 0; }
+    };
+    for (bool shows : {false, true}) {
+        Game g;
+        shows ? void(g.hold.live(g.p, g.h())) : g.hold.received(g.p, g.h(), false);
+        expect(!g.on() && g.hold.held(), "a room's career is held");
+        expect(g.hold.tick(g.p, 0, false, true) == shows && !g.hold.held(),
+               "the main menu ends the hold without a save handler too");
+        Next own(g.p, 2, u'B');
+        own.handler[career::HANDLER_AUTOSAVE] = 0;
+        g.hold.tick(g.p, own.h(), false);
+        expect(own.on() && !g.hold.held(), "so the player's own career has autosaves when it comes with a new handler");
+    }
+    for (bool shows : {false, true}) {
+        Fake p;
+        AutosaveHold hold;
+        Next room(p, 1, u'A'), again(p, 2, u'A'), own(p, 3, u'B');
+        shows ? void(hold.live(p, room.h())) : hold.received(p, room.h(), false);
+        hold.tick(p, room.h(), false, false, true);
+        hold.tick(p, again.h(), false);
+        hold.tick(p, again.h(), false, false, true);
+        expect(hold.held() && !again.on(), "the room's career stays held under a new handler");
+        hold.tick(p, own.h(), false);
+        hold.tick(p, own.h(), false, false, true);
+        expect(!hold.held() && own.on(), "another career under a new handler has its autosaves once it stands still");
+    }
+    {
+        Fake p;
+        AutosaveHold hold;
+        Next room(p, 1, u'A'), next(p, 2, u'B');
+        hold.received(p, room.h(), false);
+        hold.tick(p, next.h(), false);
+        hold.tick(p, next.h(), false, false, true);
+        expect(hold.held() && !next.on(), "a handler that came before the held career was known keeps the hold");
+        hold.tick(p, 0, false, true);
+        hold.tick(p, next.h(), false);
+        expect(!hold.held() && next.on(), "until the main menu");
+    }
+    {
+        Fake p;
+        AutosaveHold hold;
+        Next room(p, 1, u'A'), second(p, 2, u'C');
+        hold.received(p, room.h(), false);
+        hold.tick(p, room.h(), false, false, true);
+        hold.received(p, second.h(), true);
+        hold.tick(p, second.h(), true);
+        hold.tick(p, second.h(), false, false, true);
+        expect(hold.held() && !second.on(), "the next received career has a hold of its own");
+    }
+}
+
+static void career_file()
+{
+    using namespace f1m;
+    {
+        CareerGame g;
+        std::string host = CareerGame::image("host");
+        for (int i = 0; i < 3; i++)
+            expect(import_career(g.p, g.sites, g.h(), host.data(), host.size()).ok() && g.db == host, "an import goes in");
+        expect(g.stored() == 0 && g.left() == 0 && g.heap.bad_frees == 0,
+               "no image stays in the game's file store or on its heap after an import");
+        g.bad = CareerGame::image("bad");
+        expect(!import_career(g.p, g.sites, g.h(), g.bad.data(), g.bad.size()).ok() && g.db == host && g.stored() == 0 &&
+                   g.left() == 0,
+               "nor after a refused one, which leaves the career that was in");
+    }
+    {
+        CareerGame g;
+        g.bind_step();
+        std::string bytes;
+        expect(export_career(g.p, g.sites, g.h(), &bytes).ok() && bytes == CareerGame::image("mine+weekend mine"),
+               "an export runs the game's step before a save, so the Save_ tables are the session's");
+        expect(g.left() == 0 && g.p.locks == 1 && g.p.unlocks == 1, "under the lock, with nothing left over");
+    }
+    {
+        CareerGame g;
+        g.bind_step();
+        std::string host = CareerGame::image("host"), file;
+        expect(career_to_save(g.p, g.sites, g.h(), host.data(), host.size(), &file).ok() && file == "GVAS" + host,
+               "the save file has the received career, without this game's own weekend");
+        expect(g.db == CareerGame::image("mine") && g.seen == g.db, "and this game's career and save are what they were");
+        expect(g.backups == std::vector<int32_t>{0, 0} && g.save[career::SAVE_BACKUPS[0]] == 7 &&
+                   g.save[career::SAVE_BACKUPS[1]] == 9,
+               "this career's backups are not in the file and still in the save");
+        expect(g.stored() == 0 && g.left() == 0 && g.heap.bad_frees == 0 && g.p.locks == g.p.unlocks,
+               "and nothing is left allocated");
+        g.bad = host;
+        expect(career_to_save(g.p, g.sites, g.h(), host.data(), host.size(), &file).code == Code::failed && file.empty() &&
+                   g.saves == 1 && g.db == CareerGame::image("mine"),
+               "an image the game refuses makes no file");
+        g.handler[career::HANDLER_SAVE_STATE] = 1;
+        expect(career_to_save(g.p, g.sites, g.h(), host.data(), host.size(), &file).code == Code::busy, "busy during a save");
+    }
+    {
+        CareerGame g;
+        const std::string id = "00112233445566778899AABBCCDDEEFF";
+        const std::u16string wide(id.begin(), id.end());
+        std::string host = CareerGame::image("host"), file;
+        expect(career_to_save(g.p, g.sites, g.h(), host.data(), host.size(), &file, id).ok() &&
+                   g.ids == std::vector<std::u16string>{wide, u"0123ABCD"} && g.running() == u"0123ABCD",
+               "a received career's save has its own id when the caller gives it, and the running career keeps its id");
+        g.ids.clear();
+        expect(career_to_save(g.p, g.sites, g.h(), host.data(), host.size(), &file).ok() && g.ids[0] == u"0123ABCD",
+               "and the running career's when not");
+        expect(import_career(g.p, g.sites, g.h(), host.data(), host.size()).ok() && g.running() == u"0123ABCD",
+               "an import in place without an id leaves the running one");
+        g.bad = CareerGame::image("bad");
+        expect(!import_career(g.p, g.sites, g.h(), g.bad.data(), g.bad.size(), id).ok() && g.running() == u"0123ABCD" &&
+                   g.left() == 0,
+               "and so does a refused one");
+        expect(import_career(g.p, g.sites, g.h(), host.data(), host.size(), id).ok() && g.running() == wide && g.left() == 0 &&
+                   g.heap.bad_frees == 0,
+               "one with an id gives it to the running career and frees the old string");
+        expect(valid_career_id(id) && !valid_career_id("") && !valid_career_id(id + "0") &&
+                   !valid_career_id("..\\..\\..\\..\\..\\..\\..\\..\\..\\..\\xx") && !valid_career_id(std::string(32, 'G')),
+               "a career id is 32 hex digits");
+    }
+    {
+        check::TempDir dir("f1m-slot");
+        expect(write_slot(dir.path / "SaveGames", "swofty_x", "one").ok() &&
+                   write_slot(dir.path / "SaveGames", "swofty_x", "two").ok() &&
+                   check::read(dir.path / "SaveGames" / "swofty_x.sav") == "two" &&
+                   !std::filesystem::exists(dir.path / "SaveGames" / "swofty_x.sav.tmp"),
+               "a slot is written under another name and moved over the old one");
+        std::filesystem::create_directories(dir.path / "SaveGames" / "swofty_y.sav" / "in the way");
+        expect(!write_slot(dir.path / "SaveGames", "swofty_y", "one").ok() &&
+                   !std::filesystem::exists(dir.path / "SaveGames" / "swofty_y.sav.tmp"),
+               "a slot that cannot be replaced fails and leaves no part file");
+    }
 }
 
 static void reflection()
@@ -1069,347 +2083,7 @@ static void reflection()
 namespace {
 
 // A fake world for game.state: a name pool, classes with their supers, and the objects from GEngine down.
-struct World {
-    f1m::Platform *p = nullptr;
-    std::vector<uint8_t> pool = std::vector<uint8_t>(0x100, 0), block = std::vector<uint8_t>(f1m::ue::BLOCK_BYTES, 0);
-    uint32_t cursor = 2;
-    std::vector<std::vector<uint8_t>> objs;
-    std::vector<uint8_t> arr = std::vector<uint8_t>(0x40, 0);
-    uintptr_t gengine = 0;
-
-    uint32_t name(const std::string &s)
-    {
-        uint16_t header = static_cast<uint16_t>(s.size() << 6);
-        uint32_t off = cursor;
-        std::memcpy(block.data() + off, &header, 2);
-        std::memcpy(block.data() + off + 2, s.data(), s.size());
-        cursor += static_cast<uint32_t>((2 + s.size() + 1) & ~size_t(1));
-        return off / f1m::ue::ENTRY_STRIDE;
-    }
-    uintptr_t obj(size_t size, uintptr_t cls, const std::string &n)
-    {
-        objs.emplace_back(size, 0);
-        auto &o = objs.back();
-        uint32_t idx = name(n);
-        std::memcpy(o.data() + f1m::ue::OBJ_CLASS, &cls, 8);
-        std::memcpy(o.data() + f1m::ue::OBJ_NAME, &idx, 4);
-        return reinterpret_cast<uintptr_t>(o.data());
-    }
-    uintptr_t cls(const std::string &n, uintptr_t super = 0)
-    {
-        uintptr_t c = obj(0x60, 0, n);
-        put(c + f1m::state::STRUCT_SUPER, super);
-        return c;
-    }
-    template <class T> void put(uintptr_t at, T v) { std::memcpy(reinterpret_cast<void *>(at), &v, sizeof v); }
-    void allow_all(Fake &f)
-    {
-        auto b = reinterpret_cast<uintptr_t>(block.data());
-        std::memcpy(pool.data() + f1m::ue::POOL_BLOCKS, &b, 8);
-        std::memcpy(pool.data() + f1m::ue::POOL_CURSOR, &cursor, 4);
-        f.allow(pool.data(), pool.size());
-        f.allow(block.data(), block.size());
-        f.allow(arr.data(), arr.size());
-        for (auto &o : objs)
-            f.allow(o.data(), o.size());
-        f.allow(&gengine, sizeof gengine);
-    }
-};
-
 } // namespace
-
-static void game_state()
-{
-    using namespace f1m;
-    Fake p;
-    World w;
-    w.objs.reserve(64);
-    uintptr_t c_mode = w.cls("RaceGameGameMode"), c_mgmt = w.cls("RaceManagementGameMode", c_mode),
-              c_bp = w.cls("BP_RaceManagementGameMode_C", c_mgmt), c_menu = w.cls("MainMenuGameMode", c_mode),
-              c_sim_mode = w.cls("RaceSimGameMode", c_mode), c_cust = w.cls("CustomisationManager"),
-              c_handler = w.cls("SaveGameHandler"), c_db = w.cls("DatabaseManager"), c_ai = w.cls("AITeamsManager"),
-              c_events = w.cls("GameEventManager"), c_weekend = w.cls("RaceWeekendManager"), c_sim = w.cls("RaceSimManager");
-    uintptr_t engine = w.obj(0xa00, 0, "GameEngine_0"), viewport = w.obj(0x100, 0, "GameViewportClient_0"),
-              world = w.obj(0x200, 0, "World_0"), mgmt = w.obj(0x400, c_bp, "BP_RaceManagementGameMode_C_0"),
-              cust = w.obj(0x200, c_cust, "CustomisationManager_0"), handler = w.obj(0x250, c_handler, "SaveGameHandler_0"),
-              db = w.obj(0x450, c_db, "DatabaseManager_0"), cache = w.obj(0x500, 0, "cache"),
-              ai = w.obj(0x170, c_ai, "AITeamsManager_0"), events = w.obj(0x2b8, c_events, "GameEventManager_0"),
-              stray = w.obj(0x100, c_ai, "AITeamsManager_1");
-    w.gengine = engine;
-    w.put(engine + state::ENGINE_VIEWPORT, viewport);
-    w.put(viewport + state::VIEWPORT_WORLD, world);
-    w.put(world + state::WORLD_GAME_MODE, mgmt);
-    w.put(mgmt + state::MODE_CUSTOMISATION, cust);
-    w.put(cust + state::CUSTOMISATION_SAVE_HANDLER, handler);
-    w.put(handler + state::SAVE_HANDLER_DB, db);
-    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, ai);
-    w.put(ai + state::AI_TEAMS_EVENT_MANAGER, events);
-    w.put(db + state::DB_CACHE, cache);
-    w.put(cache + state::CACHE_PLAYER + state::PLAYER_TEAM, int64_t{3});
-    w.put(db + state::DB_OWNER_THREAD, uint32_t{7});
-    w.allow_all(p);
-    int day_calls = 0;
-    uintptr_t get_day = 0x7000;
-    p.fns[get_day] = [&](uintptr_t a, uintptr_t, uintptr_t) -> uintptr_t {
-        day_calls++;
-        return a == db ? 0xffffffff00000000ull + 45341 : 0;
-    };
-    StateRows rows{reinterpret_cast<uintptr_t>(w.arr.data()), reinterpret_cast<uintptr_t>(w.pool.data()),
-                   reinterpret_cast<uintptr_t>(&w.gengine), get_day};
-
-    GameState s = read_state(p, rows, true);
-    expect(s.screen == Screen::career && s.mode == "BP_RaceManagementGameMode_C",
-           "a Blueprint subclass of the management mode is the career screen");
-    expect(s.career_loaded && s.team_id == 3 && s.advancing == false && s.saving == false, "team, advancing and saving read");
-    expect(s.day == 45341 && day_calls == 1, "the day comes from GetDay(db), its 32 bits");
-    auto j = state_json(s, "Steam 1.11.0");
-    expect(has(j, "\"screen\":\"career\"") && has(j, "\"team_id\":3") && has(j, "\"day\":45341") &&
-               has(j, "\"in_session\":false") && has(j, "\"build\":\"Steam 1.11.0\""),
-           "state_json carries the fields");
-
-    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{4});
-    w.put(handler + state::SAVE_LOCK + state::LOCK_OWNER, uintptr_t{0x1234});
-    s = read_state(p, rows, false);
-    expect(s.advancing == true && s.saving == true && !s.day && day_calls == 1,
-           "days left is advancing, an owned lock is saving, no day unless asked");
-
-    w.put(db + state::DB_OWNER_THREAD, uint32_t{9});
-    s = read_state(p, rows, true);
-    expect(!s.day && day_calls == 1 && s.team_id == 3, "GetDay is never called while another thread owns the db");
-    w.put(db + state::DB_OWNER_THREAD, uint32_t{7});
-
-    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, cust);
-    s = read_state(p, rows, false);
-    expect(!s.advancing && s.career_loaded, "a hop that reaches the wrong class reads as not there");
-    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, stray);
-    s = read_state(p, rows, false);
-    expect(!s.advancing, "an AITeamsManager with no event manager has no advancing");
-    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, ai);
-
-    uintptr_t menu = w.obj(0x400, c_menu, "MainMenuGameMode_0");
-    p.allow(reinterpret_cast<void *>(menu), 0x400);
-    w.put(menu + state::MODE_CUSTOMISATION, cust);
-    w.put(world + state::WORLD_GAME_MODE, menu);
-    s = read_state(p, rows, true);
-    expect(s.screen == Screen::main_menu && !s.career_loaded && !s.team_id && !s.day && day_calls == 1 && s.saving == true,
-           "the main menu has no career and asks no day");
-
-    std::vector<uint8_t> simv(state::SIM_SESSION_STATE + 0x40, 0);
-    uintptr_t sim_mode = w.obj(0x460, c_sim_mode, "BP_RaceSimGameMode_C_0"),
-              weekend = w.obj(0x2eb00, c_weekend, "RaceWeekendManager_0"), stage_list = w.obj(0x40, 0, "stages"),
-              stage = w.obj(0x20, 0, "stage");
-    auto sim = reinterpret_cast<uintptr_t>(simv.data());
-    w.put(sim + ue::OBJ_CLASS, c_sim);
-    p.allow(simv.data(), simv.size());
-    for (uintptr_t o : {sim_mode, weekend, stage_list, stage})
-        p.allow(reinterpret_cast<void *>(o), o == weekend ? 0x2eb00 : o == sim_mode ? 0x460 : 0x40);
-    w.put(world + state::WORLD_GAME_MODE, sim_mode);
-    w.put(sim_mode + state::MODE_CUSTOMISATION, cust);
-    w.put(sim_mode + state::SIM_MODE_WEEKEND, weekend);
-    w.put(sim_mode + state::SIM_MODE_SIM, sim);
-    w.put(weekend + state::WEEKEND_EVENT_MANAGER, events);
-    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_ARRAY, stage_list);
-    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{2});
-    w.put(stage_list + 2 * 8, stage);
-    w.put(stage + state::STAGE_VALUE, uint8_t{9});
-    w.put(sim + state::SIM_SESSION_STATE, uint8_t{1});
-    uintptr_t c_comms = w.cls("RaceSimNotificationsManager"), comms = w.obj(0x40, c_comms, "RaceSimNotificationsManager_0");
-    p.allow(reinterpret_cast<void *>(c_comms), 0x60);
-    p.allow(reinterpret_cast<void *>(comms), 0x40);
-    w.put(reinterpret_cast<uintptr_t>(w.pool.data()) + ue::POOL_CURSOR, w.cursor);
-    w.put(sim_mode + state::SIM_MODE_COMMS, comms);
-    s = read_state(p, rows, false);
-    expect(s.comms == comms, "a race weekend reads its notifications manager, the radio's this");
-    expect(s.screen == Screen::race_weekend && s.weekend_stage == 9 && s.session_state == 1 && s.in_session() &&
-               s.career_loaded && s.advancing == true,
-           "a race weekend reads its stage, the sim's session state and the event manager through the weekend");
-    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{-1});
-    w.put(sim + state::SIM_SESSION_STATE, uint8_t{3});
-    s = read_state(p, rows, false);
-    expect(!s.weekend_stage && !s.in_session(), "a stage index out of range reads as none; a complete session is not in session");
-
-    w.put(world + state::WORLD_GAME_MODE, mgmt);
-    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{0});
-    w.put(handler + state::SAVE_LOCK + state::LOCK_OWNER, uintptr_t{0});
-    auto all = all_rows();
-    all["ue.guobjectarray"].address = rows.objects;
-    all["ue.name_pool"].address = rows.names;
-    all["ue.gengine"].address = rows.gengine;
-    all["game.db.get_day"].address = get_day;
-    Live l;
-    Events ev;
-    auto t = table(arm_of({"game"}));
-    std::vector<std::string> lines;
-    l.start(&p, all, t, ev.emit(), [&](const std::string &x) { lines.push_back(x); }, "Steam 1.11.0");
-    expect(p.hooked(Hook::engine_tick) && !p.hooked(Hook::race_tick) && game_queue().available() && p.hooks.size() == 1,
-           "game alone puts in the engine tick and nothing else");
-    l.on_engine_tick();
-    expect(ev.has(SWOFTY_F1M_EVENT_STATE_CHANGED, "\"screen\":\"career\"") && ev.has(SWOFTY_F1M_EVENT_CAREER_LOADED) &&
-               std::count_if(lines.begin(), lines.end(),
-                             [](const std::string &x) { return has(x, "engine tick: first call, on thread 7"); }) == 1 &&
-               std::count_if(lines.begin(), lines.end(), [](const std::string &x) { return has(x, "state (engine tick 1)"); }) ==
-                   1,
-           "the first engine tick logs, reads the state and sends state_changed and career_loaded");
-    size_t events_before = ev.got.size();
-    l.on_engine_tick();
-    expect(ev.got.size() == events_before, "no change, no event (and the poll waits its interval)");
-    Answer a;
-    expect(l.game_state(a.done()).ok() && !a.called, "game.state goes through the game queue");
-    game_queue().drain();
-    expect(a.called && a.status.ok() && has(a.result, "\"day\":45341") && day_calls == 2, "on the game thread it asks the day");
-    expect(has(l.last_state(), "\"day\":45341") && has(l.last_state(), "\"team_id\":3"),
-           "the last state keeps the day it learned");
-    l.on_day_end(45342);
-    expect(has(l.last_state(), "\"day\":45342"), "a day end moves it");
-
-    std::vector<uint8_t> heap(0x400, 0);
-    p.allow(heap.data(), heap.size());
-    size_t used = 0;
-    std::vector<uintptr_t> freed;
-    p.fns[at(all, "ue.fmemory_malloc")] = [&](uintptr_t n, uintptr_t, uintptr_t) {
-        uintptr_t r = reinterpret_cast<uintptr_t>(heap.data()) + used;
-        used += (n + 15) & ~size_t(15);
-        return r;
-    };
-    p.fns[at(all, "ue.fmemory_free")] = [&](uintptr_t ptr, uintptr_t, uintptr_t) {
-        freed.push_back(ptr);
-        return uintptr_t(0);
-    };
-    auto fstring = [](uintptr_t f) {
-        uintptr_t data = 0;
-        int32_t n = 0;
-        std::memcpy(&data, reinterpret_cast<const void *>(f), 8);
-        std::memcpy(&n, reinterpret_cast<const void *>(f + 8), 4);
-        std::string out;
-        for (int32_t i = 0; i + 1 < n; i++)
-            out.push_back(static_cast<char>(reinterpret_cast<const char16_t *>(data)[i]));
-        return out;
-    };
-    std::string slot;
-    uint8_t opt_set = 0;
-    uintptr_t kind = 99;
-    uint8_t starts_at = 2;
-    p.fns[at(all, "career.slots.save")] = [&](uintptr_t h, uintptr_t opt, uintptr_t k) {
-        slot = fstring(opt);
-        opt_set = *reinterpret_cast<const uint8_t *>(opt + career::OPTIONAL_SET);
-        kind = k;
-        w.put(h + career::HANDLER_SAVE_STATE, starts_at);
-        return uintptr_t(0);
-    };
-    a = {};
-    expect(l.save_slot("Bad Name", a.done()).code == Code::refused, "a slot name outside a-z, 0-9, _ and - is refused");
-    expect(l.save_slot("mp-base", a.done()).ok() && !a.called, "save_slot goes through the game queue");
-    game_queue().drain();
-    expect(
-        !a.called && slot == "swofty_mp-base" && opt_set == 1 && kind == career::SAVE_KIND_CAREER && p.fourth != 0,
-        "SaveSlot gets the handler, the std's slot as a set TOptional<FString> in the game's memory, a career save, a delegate");
-    Answer b;
-    expect(l.save_slot("other", b.done()).code == Code::busy, "one career call at a time");
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    l.on_engine_tick();
-    expect(!a.called, "the call waits while the game writes the slot");
-    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    l.on_engine_tick();
-    expect(a.called && a.status.ok() && a.result == "{\"name\":\"mp-base\",\"slot\":\"swofty_mp-base\"}",
-           "once the handler is idle again the save answers its name and slot");
-    starts_at = 0;
-    a = {};
-    l.save_slot("mp-base", a.done());
-    game_queue().drain();
-    expect(a.called && a.status.code == Code::refused && has(a.status.reason, "did not start"),
-           "a save the game does not start is refused");
-    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{1});
-    a = {};
-    l.save_slot("mp-base", a.done());
-    game_queue().drain();
-    expect(a.called && a.status.code == Code::busy, "a save while the game writes its autosave is busy");
-    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
-
-    std::string loaded;
-    uintptr_t load_world = 0, params_string = reinterpret_cast<uintptr_t>(heap.data()) + 0x300;
-    p.fns[at(all, "career.slots.load_params")] = [&](uintptr_t params, uintptr_t name, uintptr_t) {
-        loaded = fstring(name);
-        w.put(params + career::START_PARAMS_STRINGS[2], params_string);
-        return params;
-    };
-    p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t wld, uintptr_t, uintptr_t) {
-        load_world = wld;
-        return uintptr_t(0);
-    };
-    freed.clear();
-    a = {};
-    expect(l.load_slot("mp-base", a.done()).ok(), "load_slot goes through the game queue");
-    game_queue().drain();
-    expect(!a.called && loaded == "swofty_mp-base" && load_world == world && freed.size() == 2 && freed[1] == params_string,
-           "InitLoad gets the slot, StartGame the world, and the core frees its name and the params' strings");
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    l.on_engine_tick();
-    expect(!a.called, "the load waits for the new world");
-    uintptr_t world2 = w.obj(0x200, 0, "World_1");
-    p.allow(reinterpret_cast<void *>(world2), 0x200);
-    w.put(world2 + state::WORLD_GAME_MODE, mgmt);
-    w.put(viewport + state::VIEWPORT_WORLD, world2);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    l.on_engine_tick();
-    expect(a.called && a.status.ok() && has(a.result, "\"slot\":\"swofty_mp-base\""),
-           "a new world in the career answers the load");
-    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{2});
-    a = {};
-    l.load_slot("mp-base", a.done());
-    game_queue().drain();
-    expect(a.called && a.status.code == Code::busy && has(a.status.reason, "advancing"), "never a load while days advance");
-    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{0});
-
-    std::vector<std::string> order;
-    p.fns[at(all, "career.import_step1")] = [&](uintptr_t, uintptr_t, uintptr_t) {
-        order.push_back("release");
-        return uintptr_t(0);
-    };
-    p.fns[at(all, "career.import_step2")] = [&](uintptr_t, uintptr_t, uintptr_t) {
-        order.push_back("load");
-        return uintptr_t(1);
-    };
-    p.fns[at(all, "career.import_step3")] = [&](uintptr_t, uintptr_t, uintptr_t) {
-        order.push_back("rebuild");
-        return uintptr_t(0);
-    };
-    p.fns[at(all, "career.slots.save")] = [&](uintptr_t h, uintptr_t opt, uintptr_t) {
-        order.push_back("save " + fstring(opt));
-        w.put(h + career::HANDLER_SAVE_STATE, uint8_t{2});
-        return uintptr_t(0);
-    };
-    p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t, uintptr_t, uintptr_t) {
-        order.push_back("start");
-        return uintptr_t(0);
-    };
-    std::string db_image = "SQLite format 3";
-    db_image.push_back('\0');
-    db_image += "rest of the image";
-    a = {};
-    expect(l.career_import(db_image, SWOFTY_F1M_IMPORT_RELOAD, a.done()).ok(), "a reload import goes through the game queue");
-    game_queue().drain();
-    game_queue().drain();
-    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    l.on_engine_tick();
-    game_queue().drain();
-    expect(!a.called && order == std::vector<std::string>{"release", "load", "rebuild", "save swofty_mp-reload", "start"},
-           "a reload imports, saves the std slot the image made and then starts its load");
-    uintptr_t world3 = w.obj(0x200, 0, "World_2");
-    p.allow(reinterpret_cast<void *>(world3), 0x200);
-    w.put(world3 + state::WORLD_GAME_MODE, mgmt);
-    w.put(viewport + state::VIEWPORT_WORLD, world3);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    l.on_engine_tick();
-    expect(a.called && a.status.ok() && has(a.result, "\"slot\":\"swofty_mp-reload\""),
-           "the reload answers once the career is back");
-    Answer adv;
-    Status after = l.flow_advance_to(45341, adv.done());
-    expect(after.code != Code::refused, "after a load the flow counts days from the loaded career, not the last day that ended");
-    game_queue().drain();
-    game_queue().set_available(false, "engine.tick");
-}
 
 static void flow()
 {
@@ -2112,7 +2786,7 @@ static void radio()
     World w;
     w.objs.reserve(16);
     uintptr_t c_mode = w.cls("RaceGameGameMode"), c_sim_mode = w.cls("RaceSimGameMode", c_mode),
-              c_comms = w.cls("RaceSimNotificationsManager");
+              c_comms = w.cls("RaceSimNotificationsManager"), c_sim = w.cls("RaceSimManager");
     uintptr_t engine = w.obj(0xa00, 0, "GameEngine_0"), viewport = w.obj(0x100, 0, "GameViewportClient_0"),
               world = w.obj(0x200, 0, "World_0"), mode = w.obj(0x460, c_sim_mode, "BP_RaceSimGameMode_C_0"),
               comms = w.obj(0x100, c_comms, "RaceSimNotificationsManager_0"), other = w.obj(0x100, c_mode, "Other_0");
@@ -2130,8 +2804,12 @@ static void radio()
     p.allow(sim.data(), sim.size());
     p.allow(session.data(), session.size());
     auto s = reinterpret_cast<uintptr_t>(sim.data()), sess = reinterpret_cast<uintptr_t>(session.data());
+    w.put(s + ue::OBJ_CLASS, c_sim);
+    w.put(mode + state::SIM_MODE_SIM, s);
     std::memcpy(sim.data() + sim::SESSION, &sess, 8);
     session[sim::COUNT] = 3;
+    sim[sim::PLAYER_TEAM] = 1;
+    sim[sim::CARS + 1 * sim::CAR_STRIDE + sim::CAR_TEAM] = sim[sim::CARS + 2 * sim::CAR_STRIDE + sim::CAR_TEAM] = 1;
     std::vector<std::vector<uintptr_t>> calls;
     p.fns[at(rows, "race.cmd.comms_response")] = [&calls](uintptr_t a, uintptr_t b, uintptr_t c) {
         calls.push_back({a, b, c});
@@ -2159,12 +2837,401 @@ static void radio()
                l.command(1, "radio", "{\"accept\": true, \"dilemma\": 8}", a.done()).code == Code::refused &&
                l.command(1, "radio", "{\"accept\": 1, \"dilemma\": 2}", a.done()).code == Code::refused,
            "radio needs accept true or false and an ECommsDilemma 1..7");
+    a = {};
+    l.command(0, "radio", "{\"accept\": true, \"dilemma\": 1}", a.done());
+    l.on_engine_tick();
+    expect(a.status.code == Code::refused && calls.size() == 2, "another team's car never answers this player's radio");
     w.put(mode + state::SIM_MODE_COMMS, other);
     a = {};
     l.command(1, "radio", "{\"accept\": true, \"dilemma\": 3}", a.done());
     l.on_engine_tick();
     expect(a.status.code == Code::refused && has(a.status.reason, "notifications manager") && calls.size() == 2,
            "without a notifications manager of its class, radio is refused and nothing is called");
+}
+
+static void guest_orders()
+{
+    using namespace f1m;
+    Fake p;
+    Live l;
+    Events ev;
+    auto rows = all_rows();
+    auto t = table();
+    World w;
+    w.race(p, rows);
+    l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
+    std::vector<uint8_t> sim(sim::OBJECT_SIZE, 0), session(0x5d610, 0), handlers(0x100, 0),
+        weekend(setup::block(0, 3) + setup::SIZE, 0);
+    for (auto *v : {&sim, &session, &handlers, &weekend})
+        p.allow(v->data(), v->size());
+    auto s = reinterpret_cast<uintptr_t>(sim.data()), h = reinterpret_cast<uintptr_t>(handlers.data());
+    auto put = [&](uintptr_t off, auto v) { std::memcpy(sim.data() + off, &v, sizeof v); };
+    put(sim::SESSION, reinterpret_cast<uintptr_t>(session.data()));
+    auto strategies = reinterpret_cast<uintptr_t>(weekend.data());
+    std::memcpy(handlers.data() + setup::WEEKEND, &strategies, 8);
+    session[sim::COUNT] = 4;
+    put(sim::SESSION_TYPE, uint8_t(3));
+    put(sim::PLAYER_TEAM, uint8_t(0));
+    for (unsigned i = 0; i < 4; i++) {
+        put(sim::CARS + i * sim::CAR_STRIDE + sim::CAR_INDEX, uint8_t(i));
+        put(sim::CARS + i * sim::CAR_STRIDE + sim::CAR_TEAM, uint8_t(i >> 1));
+    }
+    l.on_race_tick(s);
+    std::memcpy(handlers.data() + sim::HANDLER_SIM, &s, sizeof s);
+    w.show(s);
+    l.on_registrar(h);
+    auto order = [&](unsigned car, uintptr_t at) -> uint8_t & {
+        return sim[sim::DRIVER_COMMANDS + car * sim::COMMAND_STRIDE + at];
+    };
+    auto run = [&](unsigned car) -> uint8_t & { return sim[sim::CARS + car * sim::CAR_STRIDE + orders::CAR_PIT_RUN]; };
+    std::vector<uintptr_t> reasons;
+    p.fns[at(rows, "race.cmd.pit_call_in")] = [&](uintptr_t, uintptr_t car, uintptr_t reason) {
+        reasons.push_back(reason);
+        order(static_cast<unsigned>(car), orders::PIT) = order(static_cast<unsigned>(car), orders::PIT_ON) = 1;
+        return uintptr_t(0);
+    };
+    Answer a;
+    auto give = [&](int car, const char *name, const char *args) {
+        a = {};
+        Status queued = l.command(car, name, args, a.done());
+        if (!queued.ok())
+            return queued;
+        l.on_engine_tick();
+        return a.status;
+    };
+    expect(give(2, "pit_call_in", "{\"value\": true, \"reason\": 7}").ok() && reasons == std::vector<uintptr_t>{7},
+           "a call-in keeps the reason the player's screen gave it");
+    expect(give(2, "pit_call_in", "{\"value\": true, \"reason\": 9}").code == Code::refused, "a reason is a PitLaneReason");
+    order(2, orders::PIT_PENALTY) = 1;
+    expect(give(2, "pit_cancel", "{}").ok() && order(2, orders::PIT) == 1 && order(2, orders::PIT_ON) == 0 &&
+               order(2, orders::PIT_PENALTY) == 0 && reasons.size() == 1,
+           "a cancel takes the call back and calls no car in");
+    run(2) = 1;
+    order(2, orders::PIT) = 0;
+    order(2, orders::PIT_ON) = 1;
+    expect(give(2, "pit_call_in", "{\"value\": false}").ok() && order(2, orders::PIT) == 1 && order(2, orders::PIT_ON) == 0 &&
+               reasons.size() == 1,
+           "a call-in taken back with value false cancels too");
+    run(2) = 2;
+    expect(give(2, "pit_cancel", "{}").code == Code::refused && has(a.status.reason, "in the pits"),
+           "a car in the pits has nothing left to cancel");
+    run(2) = orders::IN_GARAGE;
+    expect(give(2, "pit_cancel", "{}").code == Code::refused, "nor has one in its garage");
+    run(2) = 0;
+    order(2, orders::PIT) = 0;
+    expect(give(2, "pit_cancel", "{}").code == Code::refused, "no call, no cancel");
+    order(2, orders::RETIRE) = 1;
+    expect(give(2, "pit_request", "{\"tyre\": 3}").code == Code::refused && has(a.status.reason, "retiring"),
+           "a retiring car is refused a stop, which the game ignores");
+    order(2, orders::RETIRE) = 0;
+    p.fns[at(rows, "race.cmd.pace")] = [](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t(0); };
+    expect(give(2, "pace", "{\"value\": 2}").code == Code::refused, "an order the game did not take is never ok");
+    bool plan = false;
+    p.fns[at(rows, "race.cmd.strategy_set_active")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        plan = true;
+        return uintptr_t(0);
+    };
+    expect(give(2, "strategy", "{\"value\": 1}").code == Code::refused && !plan,
+           "another player's plan is not the host's game's to switch");
+    expect(give(1, "strategy", "{\"value\": 1}").ok() && plan, "the player's own is");
+
+    expect(give(2, "tyre_select", "{\"value\": 4}").code == Code::refused &&
+               give(2, "fuel_load", "{\"fuel\": 20}").code == Code::refused,
+           "the handlers that need the player's own car are not run for another's");
+    uint8_t &gearbox = weekend[setup::block(0, 2) - car_setup::STORED + car_setup::REPLACED + 5];
+    bool fits = true;
+    p.fns[at(rows, "race.cmd.quali_replace_part")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        gearbox = fits;
+        return uintptr_t(0);
+    };
+    expect(give(2, "quali_replace_part", "{\"part\": 5}").ok(), "a part change the weekend shows is taken");
+    fits = false;
+    expect(give(2, "quali_replace_part", "{\"part\": 5}").code == Code::refused &&
+               give(2, "quali_replace_part", "{\"part\": 9}").code == Code::refused,
+           "one it does not show, or of no part the game has, is not");
+    expect(give(2, "pit_release", "{}").ok() && order(2, orders::RELEASE) == 1 && order(2, orders::RELEASED) == 1,
+           "another player's car leaves its garage by its own block alone");
+    order(2, orders::RELEASE) = order(2, orders::RELEASED) = 0;
+    expect(give(2, "auto_stop", "{}").ok() && order(2, orders::RUN_PLAN_STOP) == 1,
+           "a run plan ends in the car's own orders, not in the host's panel");
+    order(2, orders::RUN_PLAN_STOP) = 0;
+    expect(give(2, "delegation", "{\"value\": true}").code == Code::refused, "nobody hands over another player's car");
+
+    orders::Echo echo;
+    auto host = [&](int pace, int called) {
+        std::string one = "{\"cars\": [";
+        for (int i : {1, 2})
+            one += std::string(i == 2 ? ", " : "") + "{\"index\": " + std::to_string(i) +
+                   ", \"driver_commands\": {\"pace\": " + std::to_string(pace) + ", \"pit_called\": " + std::to_string(called) +
+                   "}}";
+        return one + "]}";
+    };
+    std::memset(sim.data() + sim::DRIVER_COMMANDS, 0, 4 * sim::COMMAND_STRIDE);
+    order(1, 0x2) = 1;
+    order(1, 0x3) = 4;
+    echo.show(p, s, host(2, 1));
+    expect(order(1, 0x3) == 4 && order(1, orders::PIT_ON) == 1 && order(2, 0x3) == 0,
+           "the host's values show on the guest's own cars, and one just asked for waits");
+    echo.show(p, s, host(4, 1));
+    expect(order(1, 0x3) == 4 && order(1, 0x2) == 0, "the host's game took it: nothing is left to fire later");
+    order(1, 0x2) = 1;
+    order(1, 0x3) = 1;
+    for (unsigned i = 0; i < orders::Echo::PATIENCE; i++)
+        echo.show(p, s, host(4, 0));
+    expect(order(1, 0x3) == 4 && order(1, 0x2) == 0 && order(1, orders::PIT_ON) == 0,
+           "one the host's game never took goes back to what the car does");
+
+    auto released = [&](unsigned car) { return order(car, orders::RELEASED) == 1; };
+    for (unsigned car : {1u, 2u}) {
+        order(car, orders::RELEASE) = order(car, orders::RELEASED) = 1;
+        run(car) = orders::IN_GARAGE;
+    }
+    for (unsigned i = 0; i < orders::Echo::PATIENCE * 2; i++)
+        echo.show(p, s, host(4, 0));
+    expect(released(1), "a car just sent out keeps its release while the host's game still has it in the garage");
+    for (uint8_t leaving : {uint8_t(9), uint8_t(8), uint8_t(5)}) {
+        run(1) = leaving;
+        for (unsigned i = 0; i < orders::Echo::RELEASE_PATIENCE; i++)
+            echo.show(p, s, host(4, 0));
+        expect(released(1), "and all the way out of the pit lane");
+    }
+    run(1) = run(2) = 0;
+    echo.show(p, s, host(4, 0));
+    expect(!released(1) && order(1, orders::RELEASE) == 0,
+           "it ends once the car is out on the track, so the next time in the garage it can be sent out again");
+    expect(released(2), "another team's car keeps its own");
+    run(1) = orders::IN_GARAGE;
+    order(1, orders::RELEASE) = order(1, orders::RELEASED) = 1;
+    for (unsigned i = 1; i < orders::Echo::RELEASE_PATIENCE; i++)
+        echo.show(p, s, host(4, 0));
+    expect(released(1), "a car that waits for its gap stays sent out");
+    echo.show(p, s, host(4, 0));
+    expect(!released(1), "one the host's game never let out can be sent out again");
+
+    order(1, orders::PIT) = order(1, orders::PIT_ON) = 1;
+    echo.show(p, s, host(4, 0));
+    expect(order(1, orders::PIT_ON) == 1, "a call-in just given stays while the host's game has not taken it");
+    echo.show(p, s, host(4, 1));
+    run(1) = orders::IN_PITS;
+    echo.show(p, s, host(4, 1));
+    expect(order(1, orders::PIT_ON) == 1 && order(1, orders::PIT) == 0, "it stays through the stop");
+    run(1) = 0;
+    echo.show(p, s, host(4, 0));
+    expect(order(1, orders::PIT_ON) == 0, "and ends with it");
+}
+
+static void car_setups()
+{
+    using namespace f1m;
+    Fake p;
+    Live l;
+    Events ev;
+    auto rows = all_rows();
+    auto t = table();
+    World ue_world;
+    ue_world.race(p, rows);
+    l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
+    std::vector<uint8_t> sim(sim::OBJECT_SIZE, 0), session(0x5d610, 0), handlers(0x100, 0),
+        weekend(setup::block(0, 3) + setup::SIZE, 0), sets(4 * car_setup::TYRE_SET_SIZE, 0);
+    for (auto *v : {&sim, &session, &handlers, &weekend, &sets})
+        p.allow(v->data(), v->size());
+    auto addr = [](std::vector<uint8_t> &v) { return reinterpret_cast<uintptr_t>(v.data()); };
+    uintptr_t s = addr(sim), h = addr(handlers), w = addr(weekend), table_at = addr(sets);
+    auto put = [&](uintptr_t off, auto v) { std::memcpy(sim.data() + off, &v, sizeof v); };
+    put(sim::SESSION, addr(session));
+    std::memcpy(handlers.data() + setup::WEEKEND, &w, 8);
+    session[sim::COUNT] = 4;
+    session[car_setup::STAGE] = 3;
+    for (unsigned i = 0; i < 4; i++)
+        put(sim::CARS + i * sim::CAR_STRIDE + sim::CAR_TEAM, uint8_t(i >> 1));
+    int32_t count = 4;
+    std::memcpy(weekend.data() + car_setup::TYRE_SETS + 2 * car_setup::TYRE_SETS_STRIDE, &table_at, 8);
+    std::memcpy(weekend.data() + car_setup::TYRE_SETS + 2 * car_setup::TYRE_SETS_STRIDE + 8, &count, 4);
+    sets[3 * car_setup::TYRE_SET_SIZE + car_setup::TYRE_SET_TYPE] = 2;
+    uint8_t *stored = weekend.data() + setup::block(0, 2);
+    uint32_t driver = 77;
+    std::memcpy(stored + setup::DRIVER, &driver, 4);
+    std::memcpy(stored + setup::FUEL, std::array{12.5f}.data(), 4);
+    stored[setup::TYRE_TYPE] = 2;
+    stored[setup::TYRE_ID] = 3;
+    // The screen's sliders at 0.5 degrees of toe, 3.1 of camber, bars 5, front wing 5.5 and rear wing 12.5.
+    const std::array<float, 5> shown = {0.5f, 0.5f, 0.5f, 0.55f, 0.5f};
+    std::memcpy(stored - car_setup::STORED + car_setup::SHOWN, shown.data(), sizeof shown);
+    int32_t flying = 2, extra = 1;
+    put(car_setup::PLANS, flying);
+    put(car_setup::PLANS + 4, uint8_t(1));
+    put(car_setup::PLANS + 8, extra);
+    l.on_race_tick(s);
+    std::memcpy(handlers.data() + sim::HANDLER_SIM, &s, sizeof s);
+    ue_world.show(s);
+    l.on_registrar(h);
+    std::string said;
+    auto ask = [&](bool submit) {
+        said.clear();
+        l.setup_changed(2, submit, [&](std::string v) { said = std::move(v); });
+        l.on_engine_tick();
+        return said;
+    };
+    std::string why;
+    auto v = car_setup::parse(ask(false), &why);
+    expect(v && v->fuel == 12.5f && v->tyre_id == 3 && v->tyre_type == 2 && v->parts == shown && v->plan &&
+               *v->plan == car_setup::Plan{2, 1, true},
+           "a change before a session says all the screen shows, sliders 0..1 and the plan with it");
+
+    std::memcpy(stored - car_setup::STORED + car_setup::SHOWN, std::array<float, 5>{}.data(), 20);
+    bool takes = true;
+    p.fns[at(rows, "race.cmd.setup_update")] = [&](uintptr_t, uintptr_t car, uintptr_t from) {
+        if (takes)
+            std::memcpy(weekend.data() + setup::block(0, static_cast<unsigned>(car)), reinterpret_cast<void *>(from),
+                        setup::SIZE);
+        return uintptr_t(0);
+    };
+    Answer a;
+    auto give = [&](const std::string &args) {
+        a = {};
+        Status queued = l.command(2, "car_setup", args, a.done());
+        if (!queued.ok())
+            return queued;
+        l.on_engine_tick();
+        return a.status;
+    };
+    v->fuel = 30;
+    expect(give(car_setup::dump(*v)).ok() && !std::memcmp(stored + setup::TOE, shown.data(), sizeof shown),
+           "the host's game takes it");
+    uint32_t kept = 0;
+    std::memcpy(&kept, stored + setup::DRIVER, 4);
+    int32_t laps = 0;
+    std::memcpy(&laps, sim.data() + sim::CARS + 2 * sim::CAR_STRIDE + car_setup::CAR_PLAN, 4);
+    expect(kept == 77 && laps == 2, "with the driver left as he is and the run plan on the car");
+    takes = false;
+    v->fuel = 31;
+    expect(give(car_setup::dump(*v)).code == Code::refused, "one the game did not take is never ok");
+    v->tyre_type = 1;
+    expect(has(give(car_setup::dump(*v)).reason, "compound"), "a tyre set that is another compound here is refused");
+    v->tyre_type = 2;
+    v->tyre_id = 9;
+    expect(give(car_setup::dump(*v)).code == Code::refused, "and one the car does not have");
+    v->tyre_id = 3;
+    v->parts[1] = 3.1f;
+    expect(give(car_setup::dump(*v)).code == Code::refused, "degrees are refused");
+    v->parts[1] = 0.5f;
+    l.puppet(true);
+    auto early = car_setup::parse(ask(true), &why);
+    expect(early && early->submit, "a guest's confirm before a session leaves its game, also while it shows the host's");
+    l.puppet(false);
+    takes = true;
+    v->submit = true;
+    expect(give(car_setup::dump(*v)).ok(), "and the host's game takes a confirmed one before a session");
+    v->submit = false;
+
+    put(sim::SESSION_TYPE, uint8_t(2));
+    expect(ask(false).empty(), "in a session only the confirm changes the car");
+    expect(give(car_setup::dump(*v)).code == Code::refused, "a set-up for the start is late once it runs");
+    v->submit = true;
+    uint8_t *block = sim.data() + sim::DRIVER_COMMANDS + 2 * sim::COMMAND_STRIDE;
+    unsigned submits = 0;
+    p.fns[at(rows, "race.cmd.setup_submit")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        submits++;
+        block[car_setup::SUBMITTED] = 1;
+        return uintptr_t(0);
+    };
+    expect(has(give(car_setup::dump(*v)).reason, "another player's car") && !block[car_setup::FUEL_ON],
+           "in a session another player's car is not set up, whatever its game sends");
+    a = {};
+    l.command(2, "setup_submit", "null", a.done());
+    l.on_engine_tick();
+    expect(a.status.code == Code::refused && submits == 0, "nor confirmed by the plain order");
+    put(sim::PLAYER_TEAM, uint8_t(1));
+    expect(give(car_setup::dump(*v)).ok() && block[car_setup::FUEL_ON] && block[car_setup::TYRE_ID] == 3 &&
+               block[car_setup::PARTS_ON],
+           "between runs it waits on the car for its crew");
+    auto read = car_setup::parse(ask(true), &why);
+    expect(read && read->submit && read->fuel == 31 && read->parts == v->parts, "a confirm says what waits on the car");
+    l.puppet(true);
+    expect(ask(true).empty(), "a guest's confirm never leaves its game");
+    l.puppet(false);
+    expect(!ask(true).empty(), "the player's own game keeps its confirm");
+    expect(has(give(car_setup::dump(*v)).reason, "being fitted"), "one at a time");
+    block[car_setup::SUBMITTED] = 0;
+    session[car_setup::STAGE] = car_setup::RACE;
+    expect(has(give(car_setup::dump(*v)).reason, "during a race"), "no fuel or set-up change in a race");
+}
+
+static void drivers()
+{
+    using namespace f1m;
+    using orders::GAME_DECIDES, orders::PLAYER_DECIDES;
+    Fake p;
+    std::vector<uint8_t> sim(sim::OBJECT_SIZE, 0), session(0x5d610, 0), strategy(0x200, 0), list(4 * 8, 0), ai(4 * 0x200, 0);
+    for (auto *v : {&sim, &session, &strategy, &list, &ai})
+        p.allow(v->data(), v->size());
+    auto s = reinterpret_cast<uintptr_t>(sim.data());
+    auto put = [](std::vector<uint8_t> &v, uintptr_t off, auto x) { std::memcpy(v.data() + off, &x, sizeof x); };
+    put(sim, sim::SESSION, reinterpret_cast<uintptr_t>(session.data()));
+    put(sim, orders::STRATEGY, reinterpret_cast<uintptr_t>(strategy.data()));
+    put(strategy, orders::STRATEGISTS, reinterpret_cast<uintptr_t>(list.data()));
+    session[sim::COUNT] = 4;
+    session[sim::TEAM_COUNT] = 2;
+    auto team_of_slot = [&](unsigned slot, int64_t id) { put(session, sim::TEAMS + slot * sim::TEAM_STRIDE, id); };
+    // The host runs team 7 in the first slot, the guest the created team in the second.
+    team_of_slot(0, 7);
+    team_of_slot(1, 32);
+    put(session, sim::PLAYER_TEAM_ID, int64_t(7));
+    auto car = [&](unsigned i, uintptr_t off) -> uint8_t & { return sim[sim::CARS + i * sim::CAR_STRIDE + off]; };
+    for (unsigned i = 0; i < 4; i++) {
+        car(i, sim::CAR_INDEX) = uint8_t(i);
+        car(i, sim::CAR_TEAM) = uint8_t(i >> 1);
+        put(list, i * 8, reinterpret_cast<uintptr_t>(ai.data()) + i * 0x200);
+        put(ai, i * 0x200 + orders::AI_CAR, s + sim::CARS + i * sim::CAR_STRIDE);
+        ai[i * 0x200 + orders::AI_DECIDES] = GAME_DECIDES;
+    }
+    auto decides = [&](unsigned i) -> uint8_t & { return ai[i * 0x200 + orders::AI_DECIDES]; };
+    orders::Drivers d;
+    std::map<int64_t, Controller> who = {{7, Controller::player}, {32, Controller::remote}};
+    expect(car_teams(p, s) == std::vector<int64_t>{7, 7, 32, 32}, "the session says which career team each car is of");
+    auto untouched = [&](const char *what) {
+        expect(car_teams(p, s).empty() && d.keep(p, s, who) == 0 && decides(2) == GAME_DECIDES && decides(3) == GAME_DECIDES,
+               what);
+    };
+    put(session, sim::PLAYER_TEAM_ID, int64_t(5));
+    untouched("no car changes while the player's own slot names another team");
+    put(session, sim::PLAYER_TEAM_ID, int64_t(7));
+    team_of_slot(1, 7);
+    untouched("nor while one team stands twice in the table");
+    team_of_slot(1, 0);
+    untouched("nor while a team has no id yet");
+    team_of_slot(1, 32);
+    car(3, sim::CAR_INDEX) = 2;
+    untouched("nor while a car has another car's number");
+    car(3, sim::CAR_INDEX) = 3;
+    expect(d.keep(p, s, who) == 2 && decides(2) == PLAYER_DECIDES && decides(3) == PLAYER_DECIDES && decides(0) == GAME_DECIDES &&
+               decides(1) == GAME_DECIDES && d.keep(p, s, who) == 0,
+           "before the first step the guest's cars are the guest's, and no other car changes");
+    decides(2) = GAME_DECIDES;
+    d.keep(p, s, who);
+    expect(decides(2) == PLAYER_DECIDES, "one the game takes back is given back");
+    who[32] = Controller::ai;
+    d.keep(p, s, who);
+    expect(decides(2) == GAME_DECIDES && decides(3) == GAME_DECIDES, "a player who drops out leaves the cars to the game");
+    who[32] = Controller::remote;
+    d.keep(p, s, who);
+    d.keep(p, s, {});
+    expect(decides(2) == GAME_DECIDES && decides(3) == GAME_DECIDES, "so does one the room no longer has");
+    d.keep(p, s, who);
+    expect(decides(2) == PLAYER_DECIDES && decides(3) == PLAYER_DECIDES, "and has them again when back");
+    team_of_slot(0, 32);
+    team_of_slot(1, 7);
+    sim[sim::PLAYER_TEAM] = 1;
+    decides(0) = decides(1) = GAME_DECIDES;
+    d.keep(p, s, who);
+    expect(car_teams(p, s) == std::vector<int64_t>{32, 32, 7, 7} && decides(0) == PLAYER_DECIDES && decides(1) == PLAYER_DECIDES,
+           "a grid in another order moves the guest's cars with its team");
+    team_of_slot(0, 7);
+    team_of_slot(1, 32);
+    sim[sim::PLAYER_TEAM] = 0;
+    put(ai, 2 * 0x200 + orders::AI_CAR, s);
+    decides(2) = GAME_DECIDES;
+    expect(d.keep(p, s, who) == 0, "a strategist of another car is left alone");
 }
 
 static void race_incidents()
@@ -2177,7 +3244,8 @@ static void race_incidents()
     uintptr_t c_control = w.cls("RaceSimRaceControlDataAsset"), c_table = w.cls("DataTable"), c_other = w.cls("DataAsset");
     uintptr_t control = w.obj(0x100, c_control, "RaceControl_0"), scaled = w.obj(0x80, c_table, "Scaled_0"),
               full = w.obj(0x80, c_table, "Full_0"), wrong = w.obj(0x100, c_other, "Other_0");
-    w.allow_all(p);
+    std::map<std::string, RowResult> rows = all_rows();
+    w.race(p, rows);
     std::vector<uint8_t> sim(0xa04600, 0), session(SESSION_DATA + 8, 0), data(DATA_RACE_CONTROL + 8, 0),
         small(3 * MAP_ELEMENT, 0), big(40 * MAP_ELEMENT, 0), bits(8, 0), row_bytes(40 * 16, 0);
     for (auto *v : {&sim, &session, &data, &small, &big, &bits, &row_bytes})
@@ -2224,9 +3292,7 @@ static void race_incidents()
     expect(incident_rows(p, s, is_a_fn).empty(), "a race control of another class reads no rows");
     w.put(addr(data, DATA_RACE_CONTROL), control);
 
-    auto rows = all_rows();
-    rows["ue.guobjectarray"].address = sr.objects;
-    rows["ue.name_pool"].address = sr.names;
+    w.show(s);
     Live l;
     Events ev;
     auto t = table(arm_all());
@@ -2271,93 +3337,2417 @@ static void race_incidents()
     expect(a.status.code == Code::refused, "with no incident table to read, incidents off is refused");
 }
 
-static std::string puppet_car(int index, int position, int lap)
+// A sim object with the recording's arrays, as the game's commit leaves them.
+struct SimImage {
+    static constexpr unsigned FRAMES = 3000;
+    // 100 on the main lap, then the pit lane.
+    static constexpr int32_t SEGMENTS = 120, LAP_SEGMENTS = 100;
+    unsigned cars;
+    // How hard it rains in the seconds commit() makes.
+    float rain = 0;
+    std::vector<uint8_t> sim, session, task, poses, safety, track, segments;
+    f1m::recording::Recorder recorder;
+    std::vector<std::vector<uint8_t>> actors, records;
+    Fake &p;
+
+    SimImage(Fake &fake, unsigned n, int32_t capacity = 64)
+        : cars(n), sim(fake.layout.size, 0), session(0x5d620, 0), task(0x40, 0), poses(FRAMES * f1m::recording::FRAME_STRIDE, 0),
+          safety(FRAMES * f1m::recording::POSE_STRIDE, 0), track(0x700, 0), segments(SEGMENTS * 0x98, 0), p(fake)
+    {
+        using namespace f1m;
+        using namespace f1m::recording;
+        for (auto *v : {&sim, &session, &task, &poses, &safety, &track, &segments})
+            p.allow(v->data(), v->size());
+        put(sim::SESSION, address(session));
+        session[sim::COUNT] = static_cast<uint8_t>(n);
+        session[SESSION_TRACK_ID] = 12;
+        put(TRACK, address(track));
+        put_track(TRACK_SEGMENTS, address(segments));
+        put_track(TRACK_SEGMENT_COUNT, SEGMENTS);
+        put_track(TRACK_LAP_SEGMENTS, LAP_SEGMENTS);
+        put_track(TRACK_PIT_FROM, int32_t(5));
+        put_track(TRACK_PIT_TO, SEGMENTS - 2);
+        put(TASK, address(task));
+        put(POSES, address(poses));
+        put(POSE_COUNT, int32_t(FRAMES));
+        put(SAFETY_POSES, address(safety));
+        put(ROW_MAX, int32_t(7328));
+        put(TIMELINE_MAX, int32_t(7328));
+        put(WEATHER_MAX, int32_t(7328));
+        put(WEATHER_NUM, int32_t(1));
+        put(RECORD_ARRAYS, int32_t(SLOTS));
+        put(TYRE_ROW_NUM, int32_t(n));
+        put(ORDER_NUM, int32_t(n));
+        records.resize(n);
+        actors.resize(n);
+        for (unsigned i = 0; i < n; i++) {
+            records[i].assign(static_cast<size_t>(capacity) * RECORD_SIZE, 0);
+            p.allow(records[i].data(), records[i].size());
+            put(RECORDS + i * 0x10, address(records[i]));
+            put(RECORDS + i * 0x10 + 0xc, capacity);
+            actors[i].assign(cardata::CAR_DATA + cardata::SIZE, 0);
+            actors[i][cardata::ACTOR_SIM_ID] = static_cast<uint8_t>(i);
+            p.allow(actors[i].data(), actors[i].size());
+            put(cardata::CAR_ACTORS + i * 8, address(actors[i]));
+            put(sim::CARS + i * sim::CAR_STRIDE + sim::CAR_INDEX, uint8_t(i));
+            put(ORDER + i, uint8_t(i));
+            put(ORDER_CARS + i * 8, car_block(at(), i));
+            put(sim::CARS + i * sim::CAR_STRIDE + CAR_PLACE, static_cast<uint8_t>(i));
+        }
+        recorder.set_rate_at(p.layout.rate);
+        // Where the other build has its rate this one has something else.
+        put(p.layout.rate == STEAM.rate ? EPIC.rate : STEAM.rate, 1e9f);
+    }
+    static uintptr_t address(std::vector<uint8_t> &v) { return reinterpret_cast<uintptr_t>(v.data()); }
+    uintptr_t at() { return address(sim); }
+    template <class T> void put(uintptr_t off, T v) { std::memcpy(sim.data() + off, &v, sizeof v); }
+    template <class T> void put_track(uintptr_t off, T v) { std::memcpy(track.data() + off, &v, sizeof v); }
+    template <class T> T get(uintptr_t off) const
+    {
+        T v;
+        std::memcpy(&v, sim.data() + off, sizeof v);
+        return v;
+    }
+    template <class T> T car(unsigned i, uintptr_t off) const { return get<T>(f1m::sim::CARS + i * f1m::sim::CAR_STRIDE + off); }
+    uint8_t *pose(unsigned frame, unsigned car)
+    {
+        return poses.data() + (frame % FRAMES) * f1m::recording::FRAME_STRIDE + car * f1m::recording::POSE_STRIDE;
+    }
+    template <class T> T pose_field(unsigned frame, unsigned car, uintptr_t off)
+    {
+        T v;
+        std::memcpy(&v, pose(frame, car) + off, sizeof v);
+        return v;
+    }
+    float x(unsigned frame, unsigned car) { return pose_field<float>(frame, car, f1m::recording::POSE_POSITION); }
+    const uint8_t *record_of(unsigned frame, unsigned car)
+    {
+        return records[car].data() + pose_field<uint16_t>(frame, car, f1m::recording::POSE_RECORD) * f1m::recording::RECORD_SIZE;
+    }
+    int32_t record_count(unsigned car) const { return get<int32_t>(f1m::recording::RECORDS + car * 0x10 + 8); }
+
+    // The game's commit of second n: car i at `base` + 1000 * i cm, 10 cm a frame; the last car leads.
+    void commit(unsigned n, float base, uint8_t mark, float distance = 1000)
+    {
+        using namespace f1m;
+        using namespace f1m::recording;
+        for (unsigned i = 0; i < cars; i++) {
+            int32_t num = record_count(i);
+            uint8_t *r = records[i].data() + static_cast<size_t>(num) * RECORD_SIZE;
+            std::memset(r, 0, RECORD_SIZE);
+            float time = 81.5f;
+            std::memcpy(r, &time, 4);
+            r[RECORD_LAP] = 7;
+            r[RECORD_PLACE] = static_cast<uint8_t>(cars - 1 - i);
+            r[RECORD_COMPOUND] = 0xff;
+            r[RECORD_TYRE_ROW] = static_cast<uint8_t>(i);
+            r[0x30] = mark;
+            put(RECORDS + i * 0x10 + 8, num + 1);
+            for (unsigned f = 0; f < FPS; f++) {
+                uint8_t *q = pose((n - 1) * FPS + f, i);
+                float at[7] = {0, 0, 0, 1, base + 1000.0f * float(i) + 10.0f * float((n - 1) * FPS + f), 5, 6};
+                std::memcpy(q, at, sizeof at);
+                uint16_t index = static_cast<uint16_t>(num), rpm = 9000;
+                uint32_t bits = 250u << 4 | 3;
+                std::memcpy(q + POSE_RECORD, &index, 2);
+                std::memcpy(q + POSE_RPM, &rpm, 2);
+                std::memcpy(q + POSE_BITS, &bits, 4);
+            }
+            uint8_t row[ROW_STRIDE] = {mark};
+            row[ROW_SEGMENT] = static_cast<uint8_t>(i);
+            float fuel = 50.5f;
+            std::memcpy(row + 0x1c, &fuel, 4);
+            std::memcpy(sim.data() + ROWS + n * ROW_SECOND + i * ROW_STRIDE, row, sizeof row);
+            sim[TYRE_ROWS + i * TYRE_ROW_SIZE] = mark;
+            uintptr_t c = sim::CARS + i * sim::CAR_STRIDE;
+            put(c + CAR_LAP, int32_t(7));
+            put(c + CAR_RACE_TIME, float(n) + 0.5f);
+            put(c + CAR_LAP_DISTANCE, distance);
+            put(c + CAR_RUN, uint8_t(i == 0 ? 2 : 1));
+            put(c + CAR_RUN + 1, uint8_t(i == 0 ? 6 : 0));
+        }
+        for (unsigned f = (n - 1) * FPS; f < n * FPS; f++) {
+            int32_t footer[2] = {int32_t(cars), int32_t(SLOTS)};
+            std::memcpy(pose(f, SLOTS), footer, sizeof footer);
+        }
+        sim[TIMELINE + n * TIMELINE_STRIDE] = mark;
+        put(ROW_NUM, int32_t(n + 1));
+        put(TIMELINE_NUM, int32_t(n + 1));
+        put(WEATHER + n * WEATHER_STRIDE, rain);
+        put(WEATHER + n * WEATHER_STRIDE + 0x10, 23.5f);
+        put(WEATHER + n * WEATHER_STRIDE + 0x18, float(n));
+        put(WEATHER + n * WEATHER_STRIDE + WEATHER_STATE, uint8_t(rain > 0 ? 0x10 : 1));
+        put(WEATHER + n * WEATHER_STRIDE + 0x24, rain * 2);
+        put(WEATHER_NUM, int32_t(n + 1));
+        put(PUBLISHED, float(n));
+        put(NEXT, float(n));
+        put(CLOCK, float(n) - 1);
+        put(CLOCK_MAX, float(n) - 1);
+        recorder.see(p, at());
+    }
+    // The game's reset of the same sim object for the next session.
+    void reset()
+    {
+        using namespace f1m::recording;
+        for (uintptr_t off : {PUBLISHED, NEXT, CLOCK, CLOCK_MAX, ROW_NUM, TIMELINE_NUM})
+            put(off, int32_t(0));
+        put(WEATHER_NUM, int32_t(1));
+        for (unsigned i = 0; i < cars; i++)
+            put(RECORDS + i * 0x10 + 8, int32_t(0));
+    }
+};
+
+static std::string recorded_frame(SimImage &host, std::optional<int64_t> stage = 9, const std::string &build = "1.11.0")
 {
-    return "{\"index\":" + std::to_string(index) +
-           ",\"team\":1,\"controller\":1,\"control\":\"player\",\"position\":" + std::to_string(position) +
-           ",\"lap\":" + std::to_string(lap) +
-           ",\"lap_progress\":0.5,\"complete\":1,\"disqualified\":false,\"pit_state\":4,\"gap_to_leader\":1.5,"
-           "\"laps_lapped\":0,\"fuel\":55.5,\"damage\":2,"
-           "\"tyre\":{\"type\":2,\"compound\":1,\"set\":3,\"wear\":37,\"lowest_wear\":30,\"temperature\":90},"
-           "\"ers\":{\"percent\":80,\"charge\":1.5,\"deploy\":0.25,\"state\":2},"
-           "\"wear\":{\"engine\":12,\"gearbox\":5,\"ers\":3},"
-           "\"times\":{\"best_lap\":80.5,\"last_lap\":81.0,\"current_lap\":12.0,\"sectors\":[{\"time\":25.0,\"state\":1},"
-           "{\"time\":31.25,\"state\":2},{\"time\":0.0,\"state\":0}]},"
-           "\"penalty\":{\"seconds\":5.0,\"grid\":0},"
-           "\"pose\":{\"position\":[100.5,-20.0,3.0],\"orientation\":[0.0,0.0,0.5,0.75],\"velocity_kph\":[1.0,2.0,3.0],"
-           "\"speed_kph\":250}}";
+    return f1m::frame_json(host.p, host.at(), {}, {}, host.recorder.frame(host.p, host.at(), stage, build));
+}
+
+static void recording_wire()
+{
+    using namespace f1m;
+    using namespace f1m::recording;
+    for (unsigned cars : {20u, 22u}) {
+        Fake p;
+        SimImage host(p, cars);
+        host.commit(1, 0, 0x11);
+        host.commit(2, 0, 0x22);
+        expect(layout_problem(p, host.at()).empty() && published(p, host.at()) == 2, "the fake sim is laid out as the game's");
+        auto s = capture(p, host.at(), 2);
+        expect(s && s->cars.size() == cars && !s->safety.empty(), "a finished second is captured");
+        std::string wire = encode(*s), why;
+        size_t want = 7 + s->frames.size() + TIMELINE_STRIDE + cars * (14 + ROW_STRIDE + 1 + RECORD_SIZE) +
+                      s->frames.size() * (cars + 1) * 27 + cars * (1 + TYRE_ROW_SIZE);
+        expect(wire.size() == want, "the wire form is the size its layout gives");
+        std::printf("a second of %u cars with one record each: %zu bytes, %zu in base64\n", cars, wire.size(),
+                    (wire.size() + 2) / 3 * 4);
+        auto back = decode(wire, cars, &why);
+        expect(back && encode(*back) == wire, "a second survives the wire");
+        expect(!decode(wire, cars - 1, &why), "a second for another car count is refused");
+        for (size_t n = 0; n < wire.size(); n++)
+            if (decode(std::string_view(wire).substr(0, n), cars, &why)) {
+                expect(false, "a cut second is refused");
+                break;
+            }
+        expect(!decode(wire + "x", cars, &why), "a second with more after it is refused");
+        auto refused = [&](const char *what, auto change) {
+            Second bad = *s;
+            change(bad);
+            expect(!decode(encode(bad), cars, &why), what);
+        };
+        const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+        refused("second 0 is refused", [](Second &b) { b.number = 0; });
+        refused("a second past the recording's end is refused", [](Second &b) { b.number = MAX_SECOND + 1; });
+        refused("frames out of order are refused", [](Second &b) { std::swap(b.frames[1], b.frames[2]); });
+        refused("a frame past the second is refused", [](Second &b) { b.frames.back() = FPS; });
+        refused("a pose that names no record is refused", [](Second &b) { b.poses[1][1].record = 1; });
+        refused("a position that is not a number is refused", [&](Second &b) { b.poses[0][0].position[1] = nan; });
+        refused("a safety car position that is not finite is refused", [&](Second &b) { b.safety[0].position[1] = inf; });
+        refused("a row float that is not finite is refused", [&](Second &b) { std::memcpy(&b.cars[0].row[0x2c], &nan, 4); });
+        refused("a record float that is not finite is refused",
+                [&](Second &b) { std::memcpy(&b.cars[0].records[0][0x10], &inf, 4); });
+        const float far = 1e30f;
+        refused("a distance into a segment the reader would loop over for ever is refused",
+                [&](Second &b) { std::memcpy(&b.cars[0].row[ROW_SEGMENT_DISTANCE], &far, 4); });
+        refused("a row distance no lap has is refused", [&](Second &b) { std::memcpy(&b.cars[0].row[0x2c], &far, 4); });
+        refused("the record float the reader takes at +0xc is checked",
+                [&](Second &b) { std::memcpy(&b.cars[0].records[0][0xc], &nan, 4); });
+        for (size_t off : {0x8, 0xc, 0x10})
+            refused("a timeline float that is not finite is refused", [&](Second &b) { std::memcpy(&b.timeline[off], &inf, 4); });
+        refused("a tyre type the game has no row for is refused",
+                [](Second &b) { b.cars[0].records[0][RECORD_PLACE] = 5 << 5 | 1; });
+        refused("a run state the game does not have is refused", [](Second &b) { b.cars[0].run = {0xc, 0}; });
+        auto lane = read_track(p, host.at());
+        expect(lane && lane->id == 12 && misfit(*s, *lane).empty(), "a second fits the track it was driven on");
+        for (int segment : {SimImage::SEGMENTS, 255, SimImage::SEGMENTS - 1 + 0}) {
+            Second off = *s;
+            off.cars[1].row[ROW_SEGMENT] = static_cast<uint8_t>(segment);
+            bool last = segment == SimImage::SEGMENTS - 1;
+            expect(misfit(off, *lane).empty() == last,
+                   last ? "the pit lane's last segment is followed by one on the lap" : "a segment past the table does not fit");
+        }
+        lane->pit_to = 0;
+        Second off = *s;
+        off.cars[1].row[ROW_SEGMENT] = uint8_t(SimImage::SEGMENTS - 1);
+        expect(!misfit(off, *lane).empty(), "a segment whose next one is past the table does not fit");
+        refused("a place past the field is refused", [&](Second &b) { b.cars[0].records[0][RECORD_PLACE] = uint8_t(cars); });
+        refused("a record's tyre row past the table is refused",
+                [](Second &b) { b.cars[0].records[0][RECORD_TYRE_ROW] = MAX_TYRE_ROWS; });
+        refused("a tyre row past the table is refused", [](Second &b) { b.tyre_rows[0].first = MAX_TYRE_ROWS; });
+        refused("a lap out of range is refused", [](Second &b) { b.cars[0].lap = 5000; });
+        Second pit = *s;
+        pit.cars[0].records[0][RECORD_TYRE] = 0x3;
+        auto cleared = decode(encode(pit), cars, &why);
+        expect(cleared && cleared->cars[0].records[0][RECORD_TYRE] == 0x2,
+               "a tyre change with no compound loses its tyre change bit");
+        pit.cars[0].records[0][RECORD_COMPOUND] = 7;
+        cleared = decode(encode(pit), cars, &why);
+        expect(cleared && cleared->cars[0].records[0][RECORD_TYRE] == 0x3, "a tyre change with a compound keeps it");
+        std::memcpy(host.records[0].data() + RECORD_SIZE + 0x10, &nan, 4);
+        std::memcpy(host.sim.data() + ROWS + 2 * ROW_SECOND + ROW_SEGMENT_DISTANCE, &far, 4);
+        host.sim[ROWS + 2 * ROW_SECOND + ROW_SEGMENT] = 0xff;
+        s = capture(p, host.at(), 2);
+        expect(s && decode(encode(*s), cars, &why) && misfit(*s, *read_track(p, host.at())).empty(),
+               "the host's own odd floats do not make its second one a guest refuses");
+    }
+}
+
+struct PuppetRig {
+    Fake p;
+    f1m::Live l;
+    Events ev;
+    std::map<std::string, f1m::RowResult> rows = all_rows();
+    f1m::CapabilityTable t = table();
+    std::vector<std::string> lines;
+    unsigned grown = 0;
+    World world;
+    explicit PuppetRig(const Layout &layout = game, std::optional<uint32_t> operand = {}) : p(layout)
+    {
+        p.operand = operand.value_or(layout.rate);
+        rows["race.puppet.rate"].address = reinterpret_cast<uintptr_t>(&p.operand);
+        world.race(p, rows);
+        l.start(&p, rows, t, ev.emit(), [this](const std::string &s) { lines.push_back(s); }, layout.build);
+        // The seconds of a test take no time.
+        l.set_doubt_for(0);
+    }
+    void tick(uintptr_t sim)
+    {
+        world.show(sim);
+        l.on_race_tick(sim);
+    }
+    // The game finishes four more seconds of the session.
+    void runs_on(SimImage &own, unsigned from)
+    {
+        for (unsigned n = from; n < from + 4; n++) {
+            own.commit(n, 0, 1);
+            tick(own.at());
+        }
+    }
+    // As a room's host has it.
+    void control(uint64_t conn = 0)
+    {
+        std::string said;
+        l.set_controllers("{\"teams\": {\"4\": \"remote\"}}", &said, conn);
+    }
+    std::string feed()
+    {
+        Answer a;
+        l.puppet_feed(a.done());
+        l.on_engine_tick();
+        return a.result;
+    }
+    // The queue outlives this Live: what puppet(false) left in it runs while there is still one.
+    // The sims a test made are gone by then, and so is the world that names them.
+    ~PuppetRig()
+    {
+        world.gengine = 0;
+        l.on_engine_tick();
+    }
+    f1m::Status apply(const std::string &frame, std::string *result = nullptr)
+    {
+        Answer a;
+        f1m::Status s = l.apply(frame, a.done());
+        if (!s.ok())
+            return s;
+        l.on_engine_tick();
+        if (result)
+            *result = a.result;
+        return a.called ? a.status : f1m::Status::failed("no answer");
+    }
+};
+
+static void game_state()
+{
+    using namespace f1m;
+    Fake p;
+    World w;
+    w.objs.reserve(64);
+    uintptr_t c_mode = w.cls("RaceGameGameMode"), c_mgmt = w.cls("RaceManagementGameMode", c_mode),
+              c_bp = w.cls("BP_RaceManagementGameMode_C", c_mgmt), c_menu = w.cls("MainMenuGameMode", c_mode),
+              c_sim_mode = w.cls("RaceSimGameMode", c_mode), c_cust = w.cls("CustomisationManager"),
+              c_handler = w.cls("SaveGameHandler"), c_db = w.cls("DatabaseManager"), c_ai = w.cls("AITeamsManager"),
+              c_events = w.cls("GameEventManager"), c_weekend = w.cls("RaceWeekendManager"), c_sim = w.cls("RaceSimManager");
+    uintptr_t engine = w.obj(0xa00, 0, "GameEngine_0"), viewport = w.obj(0x100, 0, "GameViewportClient_0"),
+              world = w.obj(0x200, 0, "World_0"), mgmt = w.obj(0x400, c_bp, "BP_RaceManagementGameMode_C_0"),
+              cust = w.obj(0x200, c_cust, "CustomisationManager_0"), handler = w.obj(0x250, c_handler, "SaveGameHandler_0"),
+              db = w.obj(0x450, c_db, "DatabaseManager_0"), cache = w.obj(0x500, 0, "cache"),
+              ai = w.obj(0x170, c_ai, "AITeamsManager_0"), events = w.obj(0x2b8, c_events, "GameEventManager_0"),
+              stray = w.obj(0x100, c_ai, "AITeamsManager_1");
+    w.gengine = engine;
+    w.put(engine + state::ENGINE_VIEWPORT, viewport);
+    w.put(viewport + state::VIEWPORT_WORLD, world);
+    w.put(world + state::WORLD_GAME_MODE, mgmt);
+    w.put(mgmt + state::MODE_CUSTOMISATION, cust);
+    w.put(cust + state::CUSTOMISATION_SAVE_HANDLER, handler);
+    w.put(handler + state::SAVE_HANDLER_DB, db);
+    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, ai);
+    w.put(ai + state::AI_TEAMS_EVENT_MANAGER, events);
+    w.put(db + state::DB_CACHE, cache);
+    w.put(cache + state::CACHE_PLAYER + state::PLAYER_TEAM, int64_t{3});
+    w.put(db + state::DB_OWNER_THREAD, uint32_t{7});
+    w.allow_all(p);
+    int day_calls = 0;
+    uintptr_t get_day = 0x7000;
+    p.fns[get_day] = [&](uintptr_t a, uintptr_t, uintptr_t) -> uintptr_t {
+        day_calls++;
+        return a == db ? 0xffffffff00000000ull + 45341 : 0;
+    };
+    StateRows rows{reinterpret_cast<uintptr_t>(w.arr.data()), reinterpret_cast<uintptr_t>(w.pool.data()),
+                   reinterpret_cast<uintptr_t>(&w.gengine), get_day};
+
+    GameState s = read_state(p, rows, true);
+    expect(s.screen == Screen::career && s.mode == "BP_RaceManagementGameMode_C",
+           "a Blueprint subclass of the management mode is the career screen");
+    expect(s.career_loaded && s.team_id == 3 && s.advancing == false && s.saving == false, "team, advancing and saving read");
+    expect(s.day == 45341 && day_calls == 1, "the day comes from GetDay(db), its 32 bits");
+    auto j = state_json(s, "Steam 1.11.0");
+    expect(has(j, "\"screen\":\"career\"") && has(j, "\"team_id\":3") && has(j, "\"day\":45341") &&
+               has(j, "\"in_session\":false") && has(j, "\"build\":\"Steam 1.11.0\""),
+           "state_json carries the fields");
+
+    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{4});
+    w.put(handler + state::SAVE_LOCK + state::LOCK_OWNER, uintptr_t{0x1234});
+    s = read_state(p, rows, false);
+    expect(s.advancing == true && s.saving == true && !s.day && day_calls == 1,
+           "days left is advancing, an owned lock is saving, no day unless asked");
+
+    w.put(db + state::DB_OWNER_THREAD, uint32_t{9});
+    s = read_state(p, rows, true);
+    expect(!s.day && day_calls == 1 && s.team_id == 3, "GetDay is never called while another thread owns the db");
+    w.put(db + state::DB_OWNER_THREAD, uint32_t{7});
+
+    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, cust);
+    s = read_state(p, rows, false);
+    expect(!s.advancing && s.career_loaded, "a hop that reaches the wrong class reads as not there");
+    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, stray);
+    s = read_state(p, rows, false);
+    expect(!s.advancing, "an AITeamsManager with no event manager has no advancing");
+    w.put(mgmt + state::MANAGEMENT_AI_TEAMS, ai);
+
+    uintptr_t menu = w.obj(0x400, c_menu, "MainMenuGameMode_0");
+    p.allow(reinterpret_cast<void *>(menu), 0x400);
+    w.put(menu + state::MODE_CUSTOMISATION, cust);
+    w.put(world + state::WORLD_GAME_MODE, menu);
+    s = read_state(p, rows, true);
+    expect(s.screen == Screen::main_menu && !s.career_loaded && !s.team_id && !s.day && day_calls == 1 && s.saving == true,
+           "the main menu has no career and asks no day");
+
+    std::vector<uint8_t> simv(state::SIM_SESSION_STATE + 0x40, 0);
+    uintptr_t sim_mode = w.obj(0x460, c_sim_mode, "BP_RaceSimGameMode_C_0"),
+              weekend = w.obj(0x2eb00, c_weekend, "RaceWeekendManager_0"), stage_list = w.obj(0x40, 0, "stages"),
+              stage = w.obj(0x20, 0, "stage");
+    auto sim = reinterpret_cast<uintptr_t>(simv.data());
+    w.put(sim + ue::OBJ_CLASS, c_sim);
+    p.allow(simv.data(), simv.size());
+    for (uintptr_t o : {sim_mode, weekend, stage_list, stage})
+        p.allow(reinterpret_cast<void *>(o), o == weekend ? 0x2eb00 : o == sim_mode ? 0x460 : 0x40);
+    w.put(world + state::WORLD_GAME_MODE, sim_mode);
+    w.put(sim_mode + state::MODE_CUSTOMISATION, cust);
+    w.put(sim_mode + state::SIM_MODE_WEEKEND, weekend);
+    w.put(sim_mode + state::SIM_MODE_SIM, sim);
+    w.put(weekend + state::WEEKEND_EVENT_MANAGER, events);
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_ARRAY, stage_list);
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{2});
+    w.put(stage_list + 2 * 8, stage);
+    w.put(stage + state::STAGE_VALUE, uint8_t{9});
+    w.put(sim + state::SIM_SESSION_STATE, uint8_t{1});
+    uintptr_t c_comms = w.cls("RaceSimNotificationsManager"), comms = w.obj(0x40, c_comms, "RaceSimNotificationsManager_0");
+    p.allow(reinterpret_cast<void *>(c_comms), 0x60);
+    p.allow(reinterpret_cast<void *>(comms), 0x40);
+    w.put(reinterpret_cast<uintptr_t>(w.pool.data()) + ue::POOL_CURSOR, w.cursor);
+    w.put(sim_mode + state::SIM_MODE_COMMS, comms);
+    s = read_state(p, rows, false);
+    expect(s.comms == comms, "a race weekend reads its notifications manager, the radio's this");
+    expect(s.screen == Screen::race_weekend && s.weekend_stage == 9 && s.session_state == 1 && s.in_session() &&
+               s.career_loaded && s.advancing == true,
+           "a race weekend reads its stage, the sim's session state and the event manager through the weekend");
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{-1});
+    w.put(sim + state::SIM_SESSION_STATE, uint8_t{3});
+    s = read_state(p, rows, false);
+    expect(!s.weekend_stage && !s.in_session(), "a stage index out of range reads as none; a complete session is not in session");
+
+    w.put(world + state::WORLD_GAME_MODE, mgmt);
+    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{0});
+    w.put(handler + state::SAVE_LOCK + state::LOCK_OWNER, uintptr_t{0});
+    auto all = all_rows();
+    all["ue.guobjectarray"].address = rows.objects;
+    all["ue.name_pool"].address = rows.names;
+    all["ue.gengine"].address = rows.gengine;
+    all["game.db.get_day"].address = get_day;
+    Live l;
+    Events ev;
+    auto t = table(arm_of({"game"}));
+    std::vector<std::string> lines;
+    l.start(&p, all, t, ev.emit(), [&](const std::string &x) { lines.push_back(x); }, "Steam 1.11.0");
+    l.set_settle(0, 0);
+    expect(p.hooked(Hook::engine_tick) && !p.hooked(Hook::race_tick) && game_queue().available() && p.hooks.size() == 1,
+           "game alone puts in the engine tick and nothing else");
+    l.on_engine_tick();
+    expect(ev.has(SWOFTY_F1M_EVENT_STATE_CHANGED, "\"screen\":\"career\"") && ev.has(SWOFTY_F1M_EVENT_CAREER_LOADED) &&
+               std::count_if(lines.begin(), lines.end(),
+                             [](const std::string &x) { return has(x, "engine tick: first call, on thread 7"); }) == 1 &&
+               std::count_if(lines.begin(), lines.end(), [](const std::string &x) { return has(x, "state (engine tick 1)"); }) ==
+                   1,
+           "the first engine tick logs, reads the state and sends state_changed and career_loaded");
+    size_t events_before = ev.got.size();
+    l.on_engine_tick();
+    expect(ev.got.size() == events_before, "no change, no event (and the poll waits its interval)");
+    Answer a;
+    expect(l.game_state(a.done()).ok() && !a.called, "game.state goes through the game queue");
+    game_queue().drain();
+    expect(a.called && a.status.ok() && has(a.result, "\"day\":45341") && day_calls == 2, "on the game thread it asks the day");
+    expect(has(l.last_state(), "\"day\":45341") && has(l.last_state(), "\"team_id\":3"),
+           "the last state keeps the day it learned");
+    l.on_day_end(45342);
+    expect(has(l.last_state(), "\"day\":45342"), "a day end moves it");
+
+    std::vector<uint8_t> heap(0x400, 0);
+    p.allow(heap.data(), heap.size());
+    size_t used = 0;
+    std::vector<uintptr_t> freed;
+    p.fns[at(all, "ue.fmemory_malloc")] = [&](uintptr_t n, uintptr_t, uintptr_t) {
+        uintptr_t r = reinterpret_cast<uintptr_t>(heap.data()) + used;
+        used += (n + 15) & ~size_t(15);
+        return r;
+    };
+    p.fns[at(all, "ue.fmemory_free")] = [&](uintptr_t ptr, uintptr_t, uintptr_t) {
+        freed.push_back(ptr);
+        return uintptr_t(0);
+    };
+    auto fstring = [](uintptr_t f) {
+        uintptr_t data = 0;
+        int32_t n = 0;
+        std::memcpy(&data, reinterpret_cast<const void *>(f), 8);
+        std::memcpy(&n, reinterpret_cast<const void *>(f + 8), 4);
+        std::string out;
+        for (int32_t i = 0; i + 1 < n; i++)
+            out.push_back(static_cast<char>(reinterpret_cast<const char16_t *>(data)[i]));
+        return out;
+    };
+    std::string slot;
+    uint8_t opt_set = 0;
+    uintptr_t kind = 99;
+    uint8_t starts_at = 2;
+    p.fns[at(all, "career.slots.save")] = [&](uintptr_t h, uintptr_t opt, uintptr_t k) {
+        slot = fstring(opt);
+        opt_set = *reinterpret_cast<const uint8_t *>(opt + career::OPTIONAL_SET);
+        kind = k;
+        w.put(h + career::HANDLER_SAVE_STATE, starts_at);
+        return uintptr_t(0);
+    };
+    a = {};
+    expect(l.save_slot("Bad Name", a.done()).code == Code::refused, "a slot name outside a-z, 0-9, _ and - is refused");
+    expect(l.save_slot("mp-base", a.done()).ok() && !a.called, "save_slot goes through the game queue");
+    game_queue().drain();
+    expect(
+        !a.called && slot == "swofty_mp-base" && opt_set == 1 && kind == career::SAVE_KIND_CAREER && p.fourth != 0,
+        "SaveSlot gets the handler, the std's slot as a set TOptional<FString> in the game's memory, a career save, a delegate");
+    Answer b;
+    expect(l.save_slot("other", b.done()).code == Code::busy, "one career call at a time");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(!a.called, "the call waits while the game writes the slot");
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(a.called && a.status.ok() && a.result == "{\"name\":\"mp-base\",\"slot\":\"swofty_mp-base\"}",
+           "once the handler is idle again the save answers its name and slot");
+    starts_at = 0;
+    a = {};
+    l.save_slot("mp-base", a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::refused && has(a.status.reason, "did not start"),
+           "a save the game does not start is refused");
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{1});
+    a = {};
+    l.save_slot("mp-base", a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::busy, "a save while the game writes its autosave is busy");
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
+
+    std::string loaded;
+    uintptr_t load_world = 0, params_string = reinterpret_cast<uintptr_t>(heap.data()) + 0x300;
+    p.fns[at(all, "career.slots.load_params")] = [&](uintptr_t params, uintptr_t name, uintptr_t) {
+        loaded = fstring(name);
+        w.put(params + career::START_PARAMS_STRINGS[2], params_string);
+        return params;
+    };
+    p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t wld, uintptr_t, uintptr_t) {
+        load_world = wld;
+        return uintptr_t(0);
+    };
+    freed.clear();
+    a = {};
+    expect(l.load_slot("mp-base", a.done()).ok(), "load_slot goes through the game queue");
+    game_queue().drain();
+    expect(!a.called && loaded == "swofty_mp-base" && load_world == world && freed.size() == 2 && freed[1] == params_string,
+           "InitLoad gets the slot, StartGame the world, and the core frees its name and the params' strings");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(!a.called, "the load waits for the new world");
+    uintptr_t world2 = w.obj(0x200, 0, "World_1");
+    p.allow(reinterpret_cast<void *>(world2), 0x200);
+    w.put(world2 + state::WORLD_GAME_MODE, mgmt);
+    w.put(viewport + state::VIEWPORT_WORLD, world2);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    l.on_engine_tick();
+    expect(a.called && a.status.ok() && has(a.result, "\"slot\":\"swofty_mp-base\""),
+           "a new world in the career answers the load");
+    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{2});
+    a = {};
+    l.load_slot("mp-base", a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::busy && has(a.status.reason, "advancing"), "never a load while days advance");
+    w.put(events + state::EVENT_MANAGER_DAYS_LEFT, int32_t{0});
+
+    std::vector<std::string> order;
+    check::TempDir dir("f1m-reload");
+    l.set_saved_dir(dir.path);
+    auto slot_file = dir.path / "SaveGames" / "swofty_mp-reload.sav", auto_file = dir.path / "SaveGames" / "autosave.sav";
+    auto keep_file = dir.path / "Swofty" / "autosave.keep", old_file = dir.path / "Swofty" / "autosave-before-room-unknown.sav";
+    const std::string own_id(32, 'A');
+    const std::string own_auto = career_save("OWN", 30, "the player's own");
+    l.set_saved_dir({});
+    put_file(slot_file, "left by a game that ended during its load");
+    l.set_saved_dir(dir.path);
+    expect(!std::filesystem::exists(slot_file), "a received career left on disk is gone before Continue can open it");
+    put_file(auto_file, own_auto);
+    AutosaveCopy(dir.path / "SaveGames", dir.path / "Swofty").take(career_save("ROOM", 90, "room"));
+    put_file(auto_file, career_save("ROOM", 90, "room"));
+    l.set_saved_dir({});
+    expect(!l.set_saved_dir(dir.path).empty() && check::read(auto_file) == own_auto && !std::filesystem::exists(keep_file),
+           "the next start puts back the autosave of a game killed during its load, and says so");
+    auto own_time = std::filesystem::last_write_time(auto_file) - std::chrono::hours(1);
+    std::filesystem::last_write_time(auto_file, own_time);
+    GameHeap game_heap(p, at(all, "ue.fmemory_malloc"), at(all, "ue.fmemory_free"));
+    std::string mine("SQLite format 3\0mine", 20), db_image("SQLite format 3\0rest of the image", 33), in_db = mine, in_save,
+                                                                                                       in_id;
+    uintptr_t save = w.obj(0x290, 0, "CareerSaveGame_0"), name_holder = w.obj(0x50, 0, "holder");
+    p.allow(reinterpret_cast<void *>(save), 0x290);
+    p.allow(reinterpret_cast<void *>(name_holder), 0x50);
+    // The object array holds the save handler, which the calls in place and the export look up there.
+    std::vector<uint8_t> chunk(ue::ITEM_SIZE, 0);
+    uintptr_t chunks[1] = {reinterpret_cast<uintptr_t>(chunk.data())};
+    std::memcpy(chunk.data(), &handler, sizeof handler);
+    p.allow(chunk.data(), chunk.size());
+    p.allow(chunks, sizeof chunks);
+    w.put(reinterpret_cast<uintptr_t>(w.arr.data()) + ue::ARRAY_OBJECTS, reinterpret_cast<uintptr_t>(chunks));
+    w.put(reinterpret_cast<uintptr_t>(w.arr.data()) + ue::ARRAY_COUNT, int32_t{1});
+    w.put(handler + career::HANDLER_SAVE, save);
+    w.put(handler + career::HANDLER_NAME, name_holder);
+    w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{1});
+    auto nothing = [](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t(0); };
+    for (const char *id : {"career.import_step1", "career.import_step3", "career.import_restore"})
+        p.fns[at(all, id)] = nothing;
+    p.fns[at(all, "career.export")] = [&](uintptr_t, uintptr_t out, uintptr_t) {
+        uintptr_t arr = game_heap.array(p, at(all, "ue.fmemory_malloc"), in_db);
+        std::memcpy(reinterpret_cast<void *>(out), &arr, 8);
+        return out;
+    };
+    p.fns[at(all, "career.import_step2")] = [&](uintptr_t, uintptr_t img, uintptr_t) {
+        uintptr_t arr = *reinterpret_cast<uintptr_t *>(img);
+        in_db.assign(*reinterpret_cast<char **>(arr), static_cast<size_t>(*reinterpret_cast<int32_t *>(arr + 8)));
+        return uintptr_t(1);
+    };
+    p.fns[at(all, "career.save_refresh")] = [&](uintptr_t s, uintptr_t d, uintptr_t id) {
+        expect(s && d == db, "the career save object is filled from the database manager");
+        in_save = in_db;
+        std::u16string text;
+        if (uintptr_t data = *reinterpret_cast<uintptr_t *>(id)) {
+            text = reinterpret_cast<const char16_t *>(data);
+            p.fns[at(all, "ue.fmemory_free")](data, 0, 0);
+        }
+        in_id = text.empty() ? std::string("ROOM") : std::string(text.begin(), text.end());
+        return uintptr_t(0);
+    };
+    p.fns[at(all, "career.save_to_memory")] = [&](uintptr_t, uintptr_t out, uintptr_t) {
+        uintptr_t arr = game_heap.array(p, at(all, "ue.fmemory_malloc"), career_save(in_id, 90, in_save));
+        std::memcpy(reinterpret_cast<void *>(out), reinterpret_cast<void *>(arr), 16);
+        p.fns[at(all, "ue.fmemory_free")](arr, 0, 0);
+        return uintptr_t(1);
+    };
+    p.fns[at(all, "career.slots.save")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        order.push_back("save");
+        return uintptr_t(0);
+    };
+    p.fns[at(all, "career.slots.load_params")] = [&](uintptr_t params, uintptr_t name, uintptr_t) {
+        loaded = fstring(name);
+        return params;
+    };
+    p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        std::string file = check::read(slot_file);
+        order.push_back("start " + loaded + ": " + file.substr(file.rfind('\0') + 1));
+        auto id = read_save_id(file);
+        if (id && id->career == own_id)
+            expect(!std::filesystem::exists(keep_file) && check::read(old_file) == own_auto,
+                   "before an owned career loads, the autosave it replaces is kept under its own name");
+        else
+            expect(check::read(keep_file) == own_auto, "the copy of the player's autosave is whole before the load starts");
+        return uintptr_t(0);
+    };
+    auto autosave = [&] {
+        uint8_t on = 9;
+        p.get(handler + career::HANDLER_AUTOSAVE, &on);
+        return on;
+    };
+    auto wait = [&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        l.on_engine_tick();
+    };
+    // A new world whose career save object is `s`, as a load makes them; the game turns autosaves on for it.
+    int worlds = 2;
+    auto arrives = [&](uintptr_t s, uintptr_t mode) {
+        uintptr_t next = w.obj(0x200, 0, "World_" + std::to_string(worlds++));
+        p.allow(reinterpret_cast<void *>(next), 0x200);
+        w.put(next + state::WORLD_GAME_MODE, mode);
+        w.put(viewport + state::VIEWPORT_WORLD, next);
+        w.put(handler + career::HANDLER_SAVE, s);
+        w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{1});
+    };
+
+    for (uint8_t busy_state : {1, 2, 3, 4}) {
+        w.put(handler + career::HANDLER_SAVE_STATE, busy_state);
+        a = {};
+        l.import_file(db_image, a.done());
+        game_queue().drain();
+        expect(a.called && a.status.code == Code::busy && order.empty() && !std::filesystem::exists(slot_file),
+               "a received career waits while the game saves or loads");
+        a = {};
+        l.load_slot("mp-base", a.done());
+        game_queue().drain();
+        expect(a.called && a.status.code == Code::busy && order.empty(), "and so does a slot's load");
+    }
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
+
+    std::filesystem::create_directories(dir.path / "Swofty" / "autosave.keep.tmp" / "in the way");
+    a = {};
+    l.import_file(db_image, a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::failed && has(a.status.reason, "autosave was not copied") && order.empty() &&
+               check::read(auto_file) == own_auto && !std::filesystem::exists(slot_file),
+           "no load starts without a copy of the player's autosave");
+    std::filesystem::remove_all(dir.path / "Swofty");
+
+    for (uintptr_t mode : {mgmt, sim_mode}) {
+        w.put(viewport + state::VIEWPORT_WORLD, world);
+        w.put(world + state::WORLD_GAME_MODE, mode);
+        order.clear();
+        lines.clear();
+        a = {};
+        expect((mode == mgmt ? l.career_import(db_image, SWOFTY_F1M_IMPORT_RELOAD, a.done()) : l.import_file(db_image, a.done()))
+                   .ok(),
+               "a received career goes through the game queue");
+        game_queue().drain();
+        expect(!a.called && order == std::vector<std::string>{"start swofty_mp-reload: rest of the image"} && in_db == mine &&
+                   in_save == mine,
+               "it is written as the std slot's file and loaded: no SaveSlot, and this game's career is untouched until then");
+        expect(game_heap.blocks.empty() && game_heap.bad_frees == 0, "with none of the game's memory kept");
+        expect(autosave() == 0, "the game writes no autosave of a received career");
+        uintptr_t next_save = w.obj(0x290, 0, "CareerSaveGame_n");
+        p.allow(reinterpret_cast<void *>(next_save), 0x290);
+        put_file(auto_file, career_save("ROOM", 90, "the received career, saved by the game's load"));
+        arrives(next_save, mode);
+        w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{1});
+        wait();
+        expect(!a.called && check::read(keep_file) == own_auto, "the copy stays while the game still saves after the load");
+        put_file(auto_file, career_save("ROOM", 90, "the received career, saved late"));
+        w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
+        wait();
+        expect(check::read(auto_file) == own_auto && std::filesystem::last_write_time(auto_file) == own_time,
+               "the player's own autosave is back after the game's load wrote over it");
+        expect(!std::filesystem::exists(slot_file) && !std::filesystem::exists(keep_file),
+               "with no received career left for Continue, and no copy");
+        expect(a.called && a.status.ok() && a.result == "{\"name\":\"mp-reload\",\"slot\":\"swofty_mp-reload\"}",
+               "it answers its name and slot once the career is back");
+        l.on_engine_tick();
+        expect(autosave() == 0, "autosaves stay off after the load turned them on");
+        arrives(save, mgmt);
+        l.on_engine_tick();
+        expect(autosave() == 1, "the player's own next career has them again");
+        w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{1});
+        l.on_engine_tick();
+        expect(autosave() == 1, "and keeps them");
+        wait();
+        l.on_engine_tick();
+        auto told = [&](std::string_view part) {
+            return std::count_if(lines.begin(), lines.end(), [&](const std::string &x) { return has(x, part); });
+        };
+        expect(told("a hold on autosave starts, a received career") == 1 &&
+                   told("the hold on autosave ended; the game's autosave is on") == 1 &&
+                   told("the career after the hold stands still; the game's autosave is on") == 1,
+               "the log says once when a hold starts, when it ends and what the game's flag is then");
+    }
+    uintptr_t third = w.obj(0x290, 0, "CareerSaveGame_m");
+    p.allow(reinterpret_cast<void *>(third), 0x290);
+    for (uintptr_t mode : {mgmt, sim_mode}) {
+        put_file(auto_file, own_auto);
+        w.put(handler + career::HANDLER_SAVE, save);
+        w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{1});
+        a = {};
+        expect(l.career_import(db_image, SWOFTY_F1M_IMPORT_LIVE, a.done()).ok(), "an import in place is queued");
+        game_queue().drain();
+        expect(a.called && a.status.ok() && autosave() == 0, "a received career in place holds autosaves");
+        in_db = mine;
+        a = {};
+        l.import_file(db_image, a.done(), {own_id, true});
+        game_queue().drain();
+        expect(!a.called && autosave() == 0, "that hold lasts until the player's own career is in");
+        const std::string room_auto = career_save(own_id, 91, "the player's own room");
+        put_file(auto_file, room_auto);
+        arrives(third, mode);
+        w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{0});
+        wait();
+        expect(a.called && a.status.ok() && autosave() == 1 && check::read(auto_file) == room_auto,
+               "then the game's autosave is on, in the career and in a weekend, and its file stays");
+        l.on_engine_tick();
+        expect(autosave() == 1, "with no hold left");
+        w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{0});
+        a = {};
+        l.career_import(db_image, SWOFTY_F1M_IMPORT_LIVE, a.done(), {own_id, true});
+        game_queue().drain();
+        l.on_engine_tick();
+        expect(a.called && a.status.ok() && autosave() == 1 && check::read(auto_file) == room_auto,
+               "an owned career in place has them on as well");
+        in_db = mine;
+        a = {};
+        l.career_import(db_image, SWOFTY_F1M_IMPORT_LIVE, a.done(), {"", true});
+        game_queue().drain();
+        expect(a.called && a.status.ok() && autosave() == 0, "own without a career changes nothing: autosaves are held");
+        in_db = mine;
+    }
+    // The page names its screens from here on: a load waits until they stand still, unless the game has that career.
+    put_file(auto_file, own_auto);
+    p.memory = uint64_t{5000} << 20;
+    std::string game_db(512, '\0');
+    game_db.replace(0, 18, std::string("SQLite format 3\0\2\0", 18));
+    uintptr_t fifth = w.obj(0x290, 0, "CareerSaveGame_5");
+    p.allow(reinterpret_cast<void *>(fifth), 0x290);
+    auto logged = [&](std::string_view part) {
+        return std::any_of(lines.begin(), lines.end(), [&](const std::string &x) { return has(x, part); });
+    };
+    auto receive = [&](const std::string &image, ImportAs as = {}) {
+        order.clear();
+        lines.clear();
+        a = {};
+        l.import_file(image, a.done(), std::move(as));
+        game_queue().drain();
+    };
+    auto finish = [&](uintptr_t s) {
+        arrives(s, mgmt);
+        wait();
+        expect(a.called && a.status.ok(), "and the load ends as ever");
+    };
+    auto shows = [&](const char *screen) {
+        l.page_screen(screen);
+        l.on_engine_tick();
+    };
+    const char *WAITS = "waits until the game's screen has settled";
+    // The career in the database is the player's own here, so a file's CareerID does not tell whose load it is.
+    auto checked_start = p.fns[at(all, "career.slots.start_game")];
+    p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+        order.push_back("start " + loaded);
+        return uintptr_t(0);
+    };
+    l.set_settle(300, 60000);
+    arrives(save, mgmt);
+    receive(db_image);
+    expect(order.empty() && logged(WAITS), "with a page that names no screen, a career that just opened is waited for too");
+    wait();
+    expect(order.size() == 1, "until its world has stood for a while");
+    arrives(fifth, sim_mode);
+    wait();
+    expect(a.called && a.status.ok(), "the load may end in a weekend");
+    receive(db_image);
+    expect(order.empty() && logged(WAITS), "a weekend that just opened is waited for as well");
+    wait();
+    expect(order.size() == 1, "for as long as a career");
+    finish(fifth);
+    l.page_screen("mainmenu");
+    arrives(save, mgmt);
+    receive(db_image);
+    expect(!a.called && order.empty() && logged(WAITS), "a received career is not loaded over a career whose hub is not up");
+    expect(logged("memory: the game has 5000 MB committed (a career opened"), "the game's memory is logged when a career opens");
+    wait();
+    expect(!a.called && order.empty(), "however long it takes");
+    expect(l.import_file(db_image, [](const Status &, std::string) {}).code == Code::busy,
+           "another career call is busy meanwhile");
+    shows("hub");
+    expect(order.empty(), "nor in the moment the hub comes up");
+    wait();
+    expect(order.size() == 1 && logged("has settled") && logged("(a load begins"),
+           "it is loaded once the hub was up for a while, and the log says so and what memory the game had");
+    finish(fifth);
+    receive(db_image);
+    expect(order.empty() && logged(WAITS), "a later career is not loaded over in its first moment either");
+    wait();
+    expect(order.size() == 1, "but once it stands still");
+    finish(save);
+    wait();
+    receive(db_image);
+    expect(order.size() == 1 && !logged(WAITS), "a screen that has stood still for long is not waited for");
+    finish(fifth);
+    wait();
+    shows("other");
+    receive(db_image);
+    expect(order.empty() && logged(WAITS), "a screen the player just left is waited for in any career");
+    shows("hub");
+    wait();
+    expect(order.size() == 1, "until the one after it stands still");
+    arrives(save, sim_mode);
+    wait();
+    expect(a.called && a.status.ok(), "the load may end in a weekend");
+    wait();
+    shows("weekend");
+    receive(db_image);
+    expect(order.empty() && logged(WAITS), "leaving the weekend's preparation is such a change too");
+    wait();
+    expect(order.size() == 1, "and the race's own screen is enough there");
+    finish(fifth);
+    shows("other");
+    a = {};
+    order.clear();
+    l.load_slot("mp-base", a.done());
+    game_queue().drain();
+    expect(!a.called && order.empty(), "a slot's load waits like that as well");
+    l.set_settle(300, 0);
+    l.on_engine_tick();
+    expect(order.empty(), "the limit alone does not start it while the screen changes");
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{1});
+    wait();
+    expect(order.empty() && logged("still waits"), "nor while the game saves, and the log says it still waits");
+    w.put(handler + career::HANDLER_SAVE_STATE, uint8_t{0});
+    wait();
+    expect(logged("neither the hub nor the race") && order == std::vector<std::string>{"start swofty_mp-base"},
+           "past the limit it goes over a screen that stands still without them");
+    finish(save);
+    l.set_settle(300, 60000);
+    w.put(sim + state::SIM_SESSION_STATE, uint8_t{0});
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{2});
+    arrives(fifth, sim_mode);
+    shows("other");
+    receive(db_image);
+    wait();
+    expect(!a.called && order.empty() && logged(WAITS), "a weekend's screen without a name is not enough");
+    shows("preparation");
+    expect(order.empty(), "nor is its set-up screen in the moment it comes up");
+    wait();
+    expect(order.size() == 1 && logged("has settled"), "a set-up screen that stands still is");
+    finish(save);
+    w.put(sim + state::SIM_SESSION_STATE, uint8_t{1});
+    arrives(fifth, sim_mode);
+    shows("preparation");
+    receive(db_image);
+    wait();
+    expect(!a.called && order.empty(), "it is not once its session begins");
+    w.put(sim + state::SIM_SESSION_STATE, uint8_t{0});
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{-1});
+    wait();
+    expect(!a.called && order.empty(), "nor while the weekend has no stage");
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{2});
+    wait();
+    expect(order.size() == 1, "and is again with both");
+    finish(save);
+    shows("preparation");
+    receive(db_image);
+    wait();
+    expect(!a.called && order.empty(), "that name means nothing over a career");
+    shows("hub");
+    wait();
+    expect(order.size() == 1, "which waits for its hub");
+    finish(save);
+    l.set_settle(300, 60000);
+    in_db = game_db;
+    receive(game_db);
+    expect(a.called && a.status.ok() && order.empty() && has(a.result, "\"loaded\":false") && logged("it is not loaded again") &&
+               logged("compared in") && autosave() == 0,
+           "the career the game has loaded already is not loaded a second time, hub or not, and its autosaves are held");
+    receive(game_db, {std::string(32, 'F'), false});
+    expect(!a.called && order.empty() && logged("another CareerID") && logged(WAITS),
+           "the same tables under another CareerID are another career");
+    l.set_settle(60000, 0, 0);
+    wait();
+    expect(a.called && a.status.code == Code::busy && order.empty() && logged("does not settle"),
+           "a load whose screen never settles is given up as busy, and nothing is loaded");
+    auto asks = [&](uint64_t conn, ImportAs as = {}) {
+        order.clear();
+        lines.clear();
+        a = {};
+        ev.got.clear();
+        l.import_file(db_image, a.done(), std::move(as), conn);
+        game_queue().drain();
+        shows("hub");
+        expect(!a.called && order.empty(), "a received career waits");
+    };
+    auto opens = [&](uintptr_t mode) { arrives(save, mode); };
+    auto loads = [&] {
+        order.clear();
+        a = {};
+        l.load_slot("mp-base", a.done());
+        game_queue().drain();
+    };
+    auto never = [&](const char *what) {
+        expect(a.called && a.status.code == Code::busy, what);
+        wait();
+        wait();
+        expect(order.empty(), "and nothing is imported or loaded later");
+    };
+    const char *TOLD = "career.load_waits";
+    l.set_settle(300, 60000, 100000, 0);
+    opens(mgmt);
+    asks(7);
+    expect(ev.has(TOLD, "true"), "a guest whose career waits for long is told");
+    l.closed(8);
+    l.on_engine_tick();
+    expect(!a.called, "another connection's end changes nothing");
+    l.closed(7);
+    l.on_engine_tick();
+    expect(ev.has(TOLD, "false"), "and is told no longer once the wait is over");
+    never("left the room while waiting: the load is not made");
+    opens(mgmt);
+    asks(7);
+    opens(menu);
+    wait();
+    never("went to the main menu while waiting: the load is not made");
+    opens(mgmt);
+    wait();
+    asks(7);
+    opens(mgmt);
+    wait();
+    never("own career loaded while waiting: the load is not made");
+    opens(mgmt);
+    l.page_screen("hub", 9);
+    l.on_engine_tick();
+    order.clear();
+    a = {};
+    l.import_file(db_image, a.done(), {}, 7);
+    game_queue().drain();
+    l.closed(9);
+    l.on_engine_tick();
+    never("the page went away while waiting: the load is not made");
+    opens(mgmt);
+    shows("hub");
+    wait();
+    wait();
+    l.set_settle(300, 60000, 100000, 60000, 0);
+    ev.got.clear();
+    loads();
+    expect(!a.called && !ev.has(TOLD), "a load that does not wait tells nobody");
+    wait();
+    expect(a.called && a.status.code == Code::failed, "one deadline holds for the whole job");
+    l.set_settle(300, 60000);
+    in_db = mine;
+    opens(mgmt);
+    asks(7, {own_id, true});
+    l.closed(7);
+    l.on_engine_tick();
+    expect(!a.called, "the player's own career still comes back when the room's connection is over");
+    wait();
+    expect(order.size() == 1, "once the screen stands still");
+    finish(save);
+    put_file(auto_file, own_auto);
+    in_db = game_db;
+    l.set_settle(0, 0);
+    shows("hub");
+    std::string other_db = game_db;
+    other_db[400] = 1;
+    receive(other_db);
+    expect(order.size() == 1 && logged("is not the one the game has loaded"), "a career that differs is loaded");
+    finish(save);
+    in_db = mine;
+    a = {};
+    l.career_import(game_db, SWOFTY_F1M_IMPORT_LIVE, a.done());
+    game_queue().drain();
+    receive(game_db);
+    expect(order.size() == 1, "nor is an import in place taken for a load: the game still shows what it had before");
+    finish(fifth);
+    in_db = game_db;
+    p.fns[at(all, "career.slots.start_game")] = checked_start;
+    receive(game_db, {own_id, true});
+    expect(order.size() == 1, "the player's own career is loaded whenever that is asked for");
+    put_file(auto_file, own_auto);
+    finish(save);
+    p.memory = 0;
+    in_db = mine;
+    // A received career that does not get in: the player is told whether their own is whole.
+    const char *FAILED = "career.load_failed";
+    auto takes = p.fns[at(all, "career.import_step2")];
+    auto plays = [&](uintptr_t s) {
+        opens(mgmt);
+        w.put(handler + career::HANDLER_SAVE, s);
+        wait();
+        in_db = mine;
+        put_file(auto_file, own_auto);
+        ev.got.clear();
+    };
+    auto refuses = [&](bool own_too) {
+        p.fns[at(all, "career.import_step2")] = [&, own_too](uintptr_t d, uintptr_t img, uintptr_t e) {
+            uintptr_t arr = *reinterpret_cast<uintptr_t *>(img);
+            std::string now(*reinterpret_cast<char **>(arr), static_cast<size_t>(*reinterpret_cast<int32_t *>(arr + 8)));
+            return now == mine && !own_too ? takes(d, img, e) : uintptr_t(0);
+        };
+    };
+    plays(fifth);
+    expect(autosave() == 1 && !ev.has(FAILED), "a career the player loaded has its autosaves");
+    refuses(false);
+    receive(db_image);
+    expect(a.called && a.status.code == Code::failed && in_db == mine && autosave() == 1 && ev.has(FAILED, "true"),
+           "an image the game refuses leaves the player's own career in, with its autosaves, and they are told");
+    refuses(true);
+    ev.got.clear();
+    receive(db_image);
+    expect(a.called && a.status.code == Code::failed && autosave() == 0 && ev.has(FAILED, "false"),
+           "when their own does not come back either, the game may not autosave and they are told not to save");
+    w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{1});
+    ev.got.clear();
+    l.on_engine_tick();
+    expect(autosave() == 0 && !ev.has(FAILED), "also when the game turns it on");
+    l.page_screen("hub", 11);
+    l.on_engine_tick();
+    expect(ev.has(FAILED, "false"), "a new page tells it again");
+    opens(menu);
+    w.put(handler + career::HANDLER_SAVE, fifth);
+    w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{0});
+    l.on_engine_tick();
+    opens(mgmt);
+    w.put(handler + career::HANDLER_SAVE, fifth);
+    w.put(handler + career::HANDLER_AUTOSAVE, uint8_t{0});
+    shows("hub");
+    wait();
+    l.on_engine_tick();
+    expect(autosave() == 1, "quitting and loading their own career gives autosaves back, whatever the game does with the flag");
+    p.fns[at(all, "career.import_step2")] = takes;
+    plays(save);
+    l.page_screen("hub", 12);
+    l.on_engine_tick();
+    expect(autosave() == 1 && !ev.has(FAILED), "until the player loads a career");
+    refuses(true);
+    a = {};
+    l.career_import(db_image, SWOFTY_F1M_IMPORT_LIVE, a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::failed && autosave() == 0 && ev.has(FAILED, "false"),
+           "an import in place that loses the career is told and held the same way");
+    p.fns[at(all, "career.import_step2")] = takes;
+    plays(fifth);
+    p.fns[at(all, "career.slots.start_game")] = [&](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t(0); };
+    l.set_settle(0, 0, 0, 60000, 0);
+    receive(db_image);
+    expect(!a.called && autosave() == 0, "a load that does not arrive");
+    wait();
+    expect(a.called && a.status.code == Code::failed && autosave() == 1 && ev.has(FAILED, "true"),
+           "ends with the player's own career, its autosaves and a word about it");
+    l.set_settle(0, 0);
+    p.fns[at(all, "career.slots.start_game")] = checked_start;
+    auto export_stage = [&](uintptr_t mode, uint8_t may_save, int32_t bound) {
+        w.put(viewport + state::VIEWPORT_WORLD, world);
+        w.put(world + state::WORLD_GAME_MODE, mode);
+        w.put(handler + career::HANDLER_MAY_SAVE, may_save);
+        w.put(handler + career::HANDLER_SAVE_STEP, uintptr_t(0));
+        w.put(handler + career::HANDLER_SAVE_STEP + 8, bound);
+        auto stage = std::make_shared<ExportStage>();
+        a = {};
+        l.career_export(a.done(), stage);
+        game_queue().drain();
+        expect(a.called && a.status.ok() && a.result == in_db, "an export goes out whatever stage it carries");
+        return stage_json(*stage);
+    };
+    w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{2});
+    expect(export_stage(sim_mode, 1, 1) == "{\"stage\":9,\"carried\":true}",
+           "an export the game would let the player save carries the weekend's stage");
+    expect(export_stage(sim_mode, 0, 1) == "{\"stage\":9,\"carried\":false}",
+           "on another screen it says it does not, and which stage the game is in");
+    expect(has(export_stage(sim_mode, 1, 0), "\"carried\":false"), "nor without the game's step before a save");
+    expect(export_stage(mgmt, 1, 1) == "null", "in the career there is no stage");
+    expect(stage_json({}).empty(), "a game whose state does not read says nothing");
+    expect(l.import_file(db_image, a.done(), {"..", false}).code == Code::refused &&
+               l.career_import(db_image, SWOFTY_F1M_IMPORT_LIVE, a.done(), {"..", false}).code == Code::refused,
+           "a career that is not an id is refused");
+    w.put(world + state::WORLD_GAME_MODE, menu);
+    w.put(viewport + state::VIEWPORT_WORLD, world);
+    a = {};
+    l.import_file(db_image, a.done());
+    game_queue().drain();
+    expect(a.called && a.status.code == Code::refused, "no career to replace in the main menu");
+    w.put(world + state::WORLD_GAME_MODE, mgmt);
+    l.set_saved_dir({});
+    expect(l.import_file(db_image, a.done()).code == Code::unavailable, "without the game's save folder it is unavailable");
+    Answer adv;
+    Status after = l.flow_advance_to(45341, adv.done());
+    expect(after.code != Code::refused, "after a load the flow counts days from the loaded career, not the last day that ended");
+    game_queue().drain();
+    game_queue().set_available(false, "engine.tick");
+    // A guest whose session shows the host's race, with the whole core and the game's own order of events.
+    Live guest;
+    guest.set_settle(0, 0);
+    auto writes = table();
+    guest.start(&p, all, writes, ev.emit(), [&](const std::string &x) { lines.push_back(x); }, "Steam 1.11.0");
+    guest.set_saved_dir(dir.path);
+    auto set_autosave = [&](uintptr_t h, uint8_t on) { w.put(h + career::HANDLER_AUTOSAVE, on); };
+    Fake host_game;
+    std::vector<std::unique_ptr<SimImage>> sims;
+    auto shows_host = [&] {
+        auto &host = *sims.emplace_back(std::make_unique<SimImage>(host_game, 20));
+        auto &own = *sims.emplace_back(std::make_unique<SimImage>(p, 20));
+        own.commit(1, 0, 1);
+        own.commit(2, 0, 2);
+        for (unsigned n = 39; n <= 42; n++)
+            host.commit(n, 0, uint8_t(n), 40000);
+        w.put(viewport + state::VIEWPORT_WORLD, world);
+        w.put(world + state::WORLD_GAME_MODE, sim_mode);
+        w.put(handler + career::HANDLER_SAVE, save);
+        set_autosave(handler, 1);
+        guest.on_engine_tick();
+        w.put(own.at() + ue::OBJ_CLASS, c_sim);
+        w.put(sim_mode + state::SIM_MODE_SIM, own.at());
+        guest.on_race_tick(own.at());
+        guest.puppet(true);
+        a = {};
+        guest.apply(recorded_frame(host), a.done());
+        guest.on_engine_tick();
+        guest.on_sim_step(own.at());
+        guest.on_engine_tick();
+        expect(a.called && a.status.ok() && guest.puppeted() && autosave() == 0, "a guest's game that shows the host's race");
+    };
+    shows_host();
+    w.put(world + state::WORLD_GAME_MODE, uintptr_t(0));
+    set_autosave(handler, 1);
+    guest.on_engine_tick();
+    expect(autosave() == 0, "the hold goes on while the game has no way to its save handler but the last one still lives");
+    std::memset(chunk.data(), 0, 8);
+    set_autosave(handler, 1);
+    guest.on_engine_tick();
+    expect(autosave() == 1, "a save handler the game has thrown away is not written");
+    std::memcpy(chunk.data(), &handler, sizeof handler);
+    w.put(world + state::WORLD_GAME_MODE, sim_mode);
+    guest.on_engine_tick();
+    expect(autosave() == 0, "and the hold is there when it has one again");
+    arrives(third, sim_mode);
+    bool stays = true;
+    for (int i = 0; i < 3; i++) {
+        guest.on_engine_tick();
+        stays = stays && autosave() == 1;
+    }
+    expect(stays, "the player's own career loaded over the session has autosaves, though the old session is not gone yet");
+
+    shows_host();
+    put_file(auto_file, own_auto);
+    in_db = mine;
+    a = {};
+    guest.import_file(db_image, a.done(), {std::string(32, 'B'), false});
+    game_queue().drain();
+    bool off = !a.called && autosave() == 0;
+    guest.on_engine_tick();
+    off = off && autosave() == 0;
+    arrives(third, sim_mode);
+    for (int i = 0; i < 6; i++) {
+        guest.on_engine_tick();
+        off = off && autosave() == 0;
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    }
+    expect(off && a.called && a.status.ok(), "the host's career loads over it without one tick that has autosaves on");
+    uintptr_t handler2 = w.obj(0x250, c_handler, "SaveGameHandler_1"), fourth = w.obj(0x290, 0, "CareerSaveGame_4");
+    p.allow(reinterpret_cast<void *>(handler2), 0x250);
+    p.allow(reinterpret_cast<void *>(fourth), 0x290);
+    w.put(reinterpret_cast<uintptr_t>(w.pool.data()) + ue::POOL_CURSOR, w.cursor);
+    w.put(handler2 + state::SAVE_HANDLER_DB, db);
+    w.put(handler2 + career::HANDLER_SAVE, fourth);
+    set_autosave(handler2, 1);
+    set_autosave(handler, 1);
+    w.put(cust + state::CUSTOMISATION_SAVE_HANDLER, handler2);
+    auto second_on = [&] {
+        uint8_t on = 9;
+        p.get(handler2 + career::HANDLER_AUTOSAVE, &on);
+        return on;
+    };
+    guest.on_engine_tick();
+    expect(second_on() == 0 && autosave() == 1, "a new save handler during the hold is held, and the old one is not written");
+    w.put(handler2 + career::HANDLER_SAVE, save);
+    set_autosave(handler2, 1);
+    guest.on_engine_tick();
+    guest.on_engine_tick();
+    expect(second_on() == 1, "until the player's own next career");
+    game_queue().set_available(false, "engine.tick");
 }
 
 static void puppet_apply()
 {
     using namespace f1m;
-    Fake p;
-    Live l;
-    Events ev;
-    auto rows = all_rows();
-    auto t = table(arm_all(), false, "race.puppet.writes");
-    l.start(&p, rows, t, ev.emit(), [](const std::string &) {});
-    std::vector<uint8_t> sim(0xa04600, 0), session(0x5d610, 0), actor0(cardata::CAR_DATA + cardata::SIZE, 0),
-        actor1(cardata::CAR_DATA + cardata::SIZE, 0);
-    auto s = reinterpret_cast<uintptr_t>(sim.data());
-    p.allow(sim.data(), sim.size());
-    p.allow(session.data(), session.size());
-    p.allow(actor0.data(), actor0.size());
-    p.allow(actor1.data(), actor1.size());
-    auto put = [](std::vector<uint8_t> &to, uintptr_t off, auto v) { std::memcpy(to.data() + off, &v, sizeof v); };
-    put(sim, sim::SESSION, reinterpret_cast<uintptr_t>(session.data()));
-    session[sim::COUNT] = 2;
-    put(sim, cardata::CAR_ACTORS, reinterpret_cast<uintptr_t>(actor0.data()));
-    put(sim, cardata::CAR_ACTORS + 8, reinterpret_cast<uintptr_t>(actor1.data()));
-    actor0[cardata::ACTOR_SIM_ID] = 0;
-    actor1[cardata::ACTOR_SIM_ID] = 1;
-    auto frame = "{\"sim_second\":42.0,\"car_count\":2,\"cars\":[" + puppet_car(0, 1, 7) + "," + puppet_car(1, 2, 7) + "]}";
-    auto poses = std::string("{\"poses\":[{\"car\":0,\"at\":42000,\"position\":[1.0,2.0,3.0],\"orientation\":[0,0,0,1]}]}");
-    Answer a;
-    expect(l.apply(frame, poses, a.done()).code == Code::refused, "apply is refused until puppet begin");
-    l.on_sim_step(s);
-    l.puppet(true);
-    expect(!l.on_car_update(0), "while puppeted the game's CarActor_UpdateCarData is skipped");
-    a = {};
-    expect(l.apply(frame, poses, a.done()).ok(), "apply is queued while puppeted");
-    l.on_engine_tick();
-    expect(a.status.ok() && has(a.result, "\"cars\":2") && has(a.result, "\"reverted\":0"),
-           "apply writes both cars and reads back what it wrote");
-    int32_t pos0 = 0, lap1 = 0;
-    float fuel1 = 0;
-    std::memcpy(&pos0, actor0.data() + cardata::CAR_DATA + cardata::RACE_POS, 4);
-    std::memcpy(&lap1, actor1.data() + cardata::CAR_DATA + cardata::LAP_COUNT, 4);
-    std::memcpy(&fuel1, actor1.data() + cardata::CAR_DATA + cardata::FUEL, 4);
-    expect(pos0 == 1 && lap1 == 7 && fuel1 == 55.5f, "race position, lap and fuel land on the car's FCarData");
-    double px = 0;
-    std::memcpy(&px, actor0.data() + cardata::CAR_DATA + cardata::POSITION, 8);
-    expect(px == 1.0, "a pose in the poses list overrides the frame's position for its car");
-    double py = 0;
-    std::memcpy(&py, actor1.data() + cardata::CAR_DATA + cardata::POSITION + 8, 8);
-    expect(py == -20.0, "a car without a pose entry takes the frame's own pose");
-    float sec = 0;
-    std::memcpy(&sec, sim.data() + sim::SECOND, 4);
-    expect(sec == 42.0f, "the session second is written from the frame");
-    uint8_t pit0 = 0;
-    std::memcpy(&pit0, actor0.data() + cardata::CAR_DATA + cardata::PIT_STATE, 1);
-    expect(pit0 == 4, "the pit state of each frame lands on the car's FCarData");
-    a = {};
-    expect(l.apply(std::string("{\"car_count\":3,\"cars\":[]}"), poses, a.done()).ok(), "a bad frame is queued and then refused");
-    l.on_engine_tick();
-    expect(a.status.code == Code::refused, "a frame with another car count is refused");
-    a = {};
+    using namespace f1m::recording;
+    PuppetRig r;
+    Fake hp;
+    SimImage host(hp, 20), guest(r.p, 20);
+    guest.commit(1, 500000, 0x01);
+    guest.commit(2, 500000, 0x02);
+    // A frame repeats the second before its own, so these are at the start too.
+    host.commit(39, 0, 0x39, 100);
+    host.commit(40, 0, 0x40, 150);
+    uint8_t *actor = host.actors[3].data() + cardata::CAR_DATA;
+    float best = 80.25f;
+    std::memcpy(actor + cardata::BEST_LAP, &best, 4);
+    std::string result;
+
+    expect(r.apply("{}").code == Code::refused, "apply is refused until puppet begin");
+    r.tick(guest.at());
+    expect(r.ev.has(SWOFTY_F1M_EVENT_RACE_TICK) && !r.ev.has(SWOFTY_F1M_EVENT_RACE_TICK, "\"recording\"") &&
+               r.l.on_sim_step(guest.at()),
+           "a race no room follows records nothing");
+    r.control(4);
+    guest.commit(3, 500000, 0x03);
+    r.tick(guest.at());
+    expect(r.ev.has(SWOFTY_F1M_EVENT_RACE_TICK, "\"recording\":{"), "a host's sends its finished seconds");
+    r.ev.got.clear();
+    r.l.puppet(true);
+    expect(r.l.on_sim_step(guest.at()), "with nothing from the host this game's own race goes on");
+    expect(r.apply(frame_json(hp, host.at(), {}, {})).code == Code::refused, "a frame with no recording is refused");
+    const auto untouched = guest.sim;
+    const auto untouched_poses = guest.poses;
+    std::string frame = recorded_frame(host);
     std::string bad = frame;
-    bad.replace(bad.find("\"lap\":7"), 7, "\"lap\":\"x\"");
-    l.apply(bad, poses, a.done());
-    l.on_engine_tick();
-    expect(a.status.code == Code::refused, "a frame with a bad field is refused whole");
-    a = {};
-    l.apply("{\"finished\":true," + frame.substr(1), poses, a.done());
-    l.on_engine_tick();
-    expect(a.status.ok() && has(a.result, "\"released\":true"), "a finished frame applies and releases the puppet");
-    expect(l.on_car_update(0), "after a finished frame the game refreshes its cars again");
-    l.puppet(false);
-    expect(l.on_car_update(0), "after the puppet the game refreshes its cars again");
+    bad.replace(bad.find("\"car_count\":20"), 14, "\"car_count\":19");
+    expect(r.apply(bad).code == Code::refused, "a frame of another car count is refused");
+    auto swapped = [&](const std::string &from, const std::string &to) {
+        std::string f = frame;
+        f.replace(f.find(from), from.size(), to);
+        return r.apply(f);
+    };
+    expect(has(swapped("\"track\":12", "\"track\":13").reason, "another track"), "a frame of another track is refused");
+    expect(has(swapped("\"segments\":120", "\"segments\":121").reason, "laid out differently"),
+           "a frame of the same track laid out differently is refused");
+    expect(has(swapped("\"build\":\"1.11.0\"", "\"build\":\"1.10.0\"").reason, "another version (1.10.0"),
+           "a frame of another version of the game is refused, and says which");
+    auto weather_as = [&](const std::string &value) {
+        std::string f = frame;
+        size_t from = f.find("\"weather\":\"") + 11;
+        f.replace(from, f.find('"', from) - from, value);
+        return r.apply(f).code == Code::refused;
+    };
+    std::array<uint8_t, WEATHER_STRIDE> sky{};
+    sky[WEATHER_STATE] = 0x21;
+    expect(weather_as("AAAA") && weather_as(ws::base64(sky.data(), sky.size())),
+           "weather of another size, or in a state the game does not have, is refused");
+    sky[WEATHER_STATE] = 4;
+    sky[2] = 0x80;
+    sky[3] = 0x7f;
+    expect(weather_as(ws::base64(sky.data(), sky.size())), "and so is a temperature that is not finite");
+    bad = frame;
+    bad.replace(bad.find("\"data\":\"") + 8, 8, "AAAAAAAA");
+    expect(r.apply(bad).code == Code::refused, "a frame with a bad second is refused");
+    expect(r.l.on_sim_step(guest.at()) && guest.sim == untouched && guest.poses == untouched_poses,
+           "what is refused writes nothing and leaves the race running");
+
+    host.commit(41, 0, 0x41, 200);
+    expect(r.apply(recorded_frame(host)).ok() && r.l.on_sim_step(guest.at()),
+           "in a race the guest's own start runs until a host car is 300 m into a lap");
+    host.rain = 0.75f;
+    host.commit(42, 0, 0x42);
+    frame = recorded_frame(host);
+    expect(r.apply(frame, &result).ok() && has(result, "\"seconds\":1") && has(result, "\"attached\":false"),
+           "apply takes the host's new second");
+    expect(r.apply(frame, &result).ok() && has(result, "\"seconds\":0"), "the same frame again takes nothing");
+    guest.task[TASK_PENDING] = 1;
+    expect(r.l.on_sim_step(guest.at()) && guest.sim == untouched, "nothing is written while the sim's task runs");
+    guest.task[TASK_PENDING] = 0;
+    SimImage other(r.p, 20);
+    other.commit(1, 0, 0);
+    expect(r.l.on_sim_step(other.at()), "a sim that has not ticked yet makes its own first step");
+    r.p.thread = 8;
+    expect(r.l.on_sim_step(guest.at()) && guest.sim == untouched, "another thread's step is the game's own");
+    r.p.thread = 7;
+
+    r.p.fns[at(r.rows, "race.puppet.records_grow")] = [](uintptr_t, uintptr_t, uintptr_t) { return uintptr_t(0); };
+    expect(!r.l.on_sim_step(guest.at()), "once the host is under way its seconds go in and the game's own step is skipped");
+    expect(guest.get<float>(PUBLISHED) == 42 && guest.get<float>(NEXT) == 42 && guest.get<float>(CLOCK) == 39 &&
+               guest.get<int32_t>(ROW_NUM) == 43 && guest.get<int32_t>(TIMELINE_NUM) == 43,
+           "the published second and the row counts are as the game's commit leaves them, the clock at the first second shown");
+    bool same = true, record = true;
+    for (unsigned f = 41 * FPS; f < 42 * FPS; f++)
+        for (unsigned i = 0; i < 20; i++) {
+            same = same && std::fabs(guest.x(f, i) - host.x(f, i)) < 0.1f &&
+                   guest.pose_field<uint32_t>(f, i, POSE_BITS) == host.pose_field<uint32_t>(f, i, POSE_BITS) &&
+                   guest.pose_field<uint16_t>(f, i, POSE_RPM) == 9000 && guest.pose_field<float>(f, i, 0xc) > 0.999f;
+            record = record && !std::memcmp(guest.record_of(f, i), host.record_of(f, i), RECORD_SIZE);
+        }
+    expect(same, "every pose of the second is the host's, the frames between its samples too");
+    expect(record, "each pose names a record that holds the host's");
+    expect(!std::memcmp(&guest.sim[ROWS + 42 * ROW_SECOND], &host.sim[ROWS + 42 * ROW_SECOND], 20 * ROW_STRIDE) &&
+               !std::memcmp(&guest.sim[ROWS + 40 * ROW_SECOND], &host.sim[ROWS + 40 * ROW_SECOND], 20 * ROW_STRIDE) &&
+               !std::memcmp(&guest.sim[ROWS + 39 * ROW_SECOND], &host.sim[ROWS + 40 * ROW_SECOND], 20 * ROW_STRIDE) &&
+               guest.get<int32_t>(ROWS + 42 * ROW_SECOND + 0x528) == 22 && guest.sim[TIMELINE + 42 * TIMELINE_STRIDE] == 0x42,
+           "the per-second rows are the host's, and the clock's own second has rows to read");
+    auto same_weather = [&](unsigned n, unsigned of) {
+        return !std::memcmp(&guest.sim[WEATHER + n * WEATHER_STRIDE], &host.sim[WEATHER + of * WEATHER_STRIDE], WEATHER_STRIDE);
+    };
+    expect(guest.get<int32_t>(WEATHER_NUM) == 43 && same_weather(39, 40) && same_weather(40, 40) && same_weather(41, 41) &&
+               same_weather(42, 42),
+           "each second has the host's weather, the clock's own second that of the first shown");
+    expect(guest.get<float>(WEATHER + 41 * WEATHER_STRIDE) == 0 && guest.get<float>(WEATHER + 42 * WEATHER_STRIDE) == 0.75f,
+           "and when it starts to rain on the host, it does on a guest whose own session was dry");
+    expect(guest.car<uint8_t>(19, CAR_PLACE) == 0 && guest.car<uint8_t>(0, CAR_PLACE) == 19 &&
+               guest.car<int32_t>(0, CAR_LAP) == 7 && guest.sim[ORDER] == 19 &&
+               guest.get<uintptr_t>(ORDER_CARS) == car_block(guest.at(), 19) && guest.sim[TYRE_ROWS] == 0x42,
+           "the standing, laps, race order and tyre rows are the host's");
+    expect(guest.car<uint8_t>(0, CAR_RUN) == 2 && guest.car<uint8_t>(0, CAR_RUN + 1) == 6 &&
+               guest.car<uint8_t>(1, CAR_RUN) == 1 && guest.get<int32_t>(RUNNING) == 19 &&
+               guest.get<uint32_t>(sim::FLAGS) == 0x42,
+           "a car that is out, how many still run and the session's flags are the host's");
+    expect(has(r.feed(), "\"state\":\"showing\"") && r.ev.has(SWOFTY_F1M_EVENT_RACE_PUPPET_FEED, "\"showing\""),
+           "the feed says the host's race is shown, by call and by event");
+
+    expect(!r.l.on_sim_step(guest.at()) && guest.get<float>(PUBLISHED) == 42, "with no new second the guest waits");
+    int32_t records = guest.record_count(0);
+    host.commit(43, 0, 0x43);
+    r.apply(recorded_frame(host));
+    r.l.on_sim_step(guest.at());
+    expect(guest.get<float>(PUBLISHED) == 43 && guest.get<float>(CLOCK) == 39 && guest.record_count(0) == records + 1,
+           "the next second follows on without moving the clock");
+    host.commit(44, 0, 0x44);
+    recorded_frame(host);
+    host.commit(45, 0, 0x45);
+    recorded_frame(host);
+    host.commit(46, 0, 0x46);
+    r.apply(recorded_frame(host));
+    r.l.on_sim_step(guest.at());
+    float mid = guest.x(43 * FPS + 15, 5), want = host.x(43 * FPS + 15, 5);
+    expect(guest.get<float>(PUBLISHED) == 46 && std::fabs(mid - want) < 40,
+           "over seconds that never came the cars are drawn moving");
+
+    auto shown = guest.actors[3].data();
+    r.l.on_car_updated(reinterpret_cast<uintptr_t>(shown));
+    float got = 0;
+    std::memcpy(&got, shown + cardata::CAR_DATA + cardata::BEST_LAP, 4);
+    expect(got == 80.25f, "the lap times, which the recording does not hold, are laid over the car's data");
+    r.ev.got.clear();
+    r.tick(guest.at());
+    expect(!r.ev.has(SWOFTY_F1M_EVENT_RACE_TICK, "\"recording\""), "a puppet does not send the host's seconds on");
+
+    // The leader's flag, the seconds after it, and the session's end.
+    host.put(sim::SESSION_TYPE, uint8_t(3));
+    host.commit(47, 0, 0x47);
+    r.apply(recorded_frame(host));
+    r.l.on_sim_step(guest.at());
+    host.put(sim::SESSION_TYPE, uint8_t(5));
+    host.commit(48, 0, 0x48);
+    r.apply(recorded_frame(host));
+    r.l.puppet(false);
+    r.tick(guest.at());
+    expect(!r.l.on_sim_step(guest.at()) && guest.get<float>(PUBLISHED) == 48, "a second that came before the end still goes in");
+    const auto last = guest.sim;
+    const auto last_poses = guest.poses;
+    for (int i = 0; i < 3; i++) {
+        r.tick(guest.at());
+        expect(!r.l.on_sim_step(guest.at()), "after the end the guest's own race never goes on");
+    }
+    expect(guest.sim == last && guest.poses == last_poses, "it stands on the host's last second, its clock where it was");
+    expect(has(r.feed(), "\"state\":\"finished\"") && has(r.feed(), "\"host_state\":5") && r.l.puppeted(),
+           "and the feed says the host's session is over");
+    expect(r.apply(frame).code == Code::refused, "nothing is taken after the end");
+}
+
+static void puppet_guards()
+{
+    using namespace f1m;
+    using namespace f1m::recording;
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20), guest(r.p, 20, 2);
+        guest.commit(1, 0, 1);
+        guest.commit(2, 0, 2);
+        host.commit(9, 0, 9);
+        r.tick(guest.at());
+        r.l.puppet(true);
+        r.apply(recorded_frame(host));
+        const auto before = guest.sim;
+        const auto poses = guest.poses;
+        expect(r.l.on_sim_step(guest.at()) && guest.sim == before && guest.poses == poses,
+               "a second that cannot go in whole writes nothing, and the guest's own race goes on");
+        expect(std::any_of(r.lines.begin(), r.lines.end(), [](const std::string &s) { return has(s, "could not grow"); }),
+               "and the log says why");
+        host.commit(10, 0, 10);
+        r.apply(recorded_frame(host));
+        r.l.on_sim_step(guest.at());
+        expect(std::count_if(r.lines.begin(), r.lines.end(), [](const std::string &s) { return has(s, "could not grow"); }) == 1,
+               "once, not for each second");
+        std::vector<uint8_t> bigger;
+        r.p.fns[at(r.rows, "race.puppet.records_grow")] = [&](uintptr_t array, uintptr_t max, uintptr_t) {
+            unsigned car = static_cast<unsigned>((array - guest.at() - RECORDS) / 0x10);
+            auto &data = guest.records[car];
+            data.resize(max * RECORD_SIZE);
+            r.p.allow(data.data(), data.size());
+            guest.put(RECORDS + car * 0x10, SimImage::address(data));
+            guest.put(RECORDS + car * 0x10 + 0xc, int32_t(max));
+            r.grown++;
+            return uintptr_t(0);
+        };
+        host.commit(11, 0, 11);
+        r.apply(recorded_frame(host));
+        expect(!r.l.on_sim_step(guest.at()) && r.grown == 20 &&
+                   !std::memcmp(guest.record_of(329, 4), host.record_of(329, 4), RECORD_SIZE),
+               "a full record array grows through the game's own resize");
+    }
+    {
+        PuppetRig r;
+        SimImage guest(r.p, 20);
+        guest.put(RECORD_ARRAYS, int32_t(24));
+        r.runs_on(guest, 1);
+        expect(has(r.t.status("race.puppet.writes").reason, "the car record arrays") && r.t.status("race.puppet").ok(),
+               "a session whose recording is laid out differently turns race.puppet.writes off");
+        r.l.puppet(true);
+        expect(r.apply("{}").code == Code::unavailable && r.l.on_sim_step(guest.at()), "and apply, while the game runs on");
+    }
+    {
+        Fake p;
+        SimImage own(p, 20);
+        own.commit(1, 0, 1);
+        const auto sound = own.sim;
+        auto problem = [&](auto &&spoil) {
+            own.sim = sound;
+            spoil();
+            return session_problem(p, own.at(), p.layout.rate);
+        };
+        auto car = [](unsigned i, uintptr_t off) { return sim::CARS + i * sim::CAR_STRIDE + off; };
+        expect(problem([] {}).empty(), "a sound session has nothing against it");
+        expect(problem([&] { own.put(ORDER_CARS + 3 * 8, uintptr_t(0)); }).empty(), "nor has one with a place not filled yet");
+        expect(problem([&] { own.put(car(3, sim::CAR_INDEX), uint8_t(4)); }) == "the block of car 3", "a car that is not itself");
+        expect(problem([&] { own.put(LAP_STORE + 2 * LAP_STORE_STRIDE + LAPS + 8, int32_t(9)); }) == "the lap times of car 2",
+               "lap times past their array");
+        expect(problem([&] { own.put(ORDER_NUM, int32_t(21)); }) == "the race order", "more places than cars");
+        expect(problem([&] { own.put(ORDER + 5, uint8_t(20)); }) == "the race order", "a place for no car");
+        expect(problem([&] { own.put(ORDER_CARS + 8, car_block(own.at(), 1) + 8); }) == "the cars in race order",
+               "a place whose pointer does not lead back to a car");
+        expect(problem([&] { own.put(RUNNING, int32_t(-1)); }) == "the count of cars running", "a count below none");
+        for (float rate : {-1.0f, 65.0f, std::numeric_limits<float>::quiet_NaN()})
+            expect(problem([&] { own.put(p.layout.rate, rate); }) == "the playback rate", "a playback rate out of range");
+        own.sim = sound;
+        expect(session_problem(p, own.at(), 0) == "the playback rate", "and one whose place is not known");
+    }
+    {
+        PuppetRig r;
+        SimImage guest(r.p, 20);
+        guest.put(ORDER + 5, uint8_t(20));
+        guest.commit(1, 0, 1);
+        r.tick(guest.at());
+        expect(r.t.status("race.puppet.writes").ok() &&
+                   std::any_of(r.lines.begin(), r.lines.end(),
+                               [](const std::string &s) { return has(s, "nothing is written yet, the race order"); }),
+               "a session that does not fit at first is waited for, and the log says so");
+        r.runs_on(guest, 2);
+        expect(has(r.t.status("race.puppet.writes").reason, "the race order") &&
+                   std::any_of(r.lines.begin(), r.lines.end(),
+                               [](const std::string &s) { return has(s, "race.puppet.writes: off, the race order"); }),
+               "one that runs on and still does not turns race.puppet.writes off and says which in the log");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20), guest(r.p, 20);
+        constexpr uintptr_t PACE = sim::DRIVER_COMMANDS + 0x3;
+        host.put(PACE, uint8_t(4));
+        auto show = [&](unsigned second) {
+            host.commit(second, 0, 1);
+            return r.apply(recorded_frame(host)).ok();
+        };
+        r.tick(guest.at());
+        r.l.puppet(true);
+        const auto unborn = guest.sim;
+        expect(show(1) && guest.sim == unborn, "the host's orders do not show in a session that has not been checked");
+        guest.task[TASK_PENDING] = 1;
+        guest.commit(1, 0, 1);
+        r.tick(guest.at());
+        expect(show(2) && !guest.get<uint8_t>(PACE), "nor while the sim computes, which is no time to check it");
+        guest.task[TASK_PENDING] = 0;
+        r.tick(guest.at());
+        expect(show(3) && guest.get<uint8_t>(PACE) == 4, "once it passed they do");
+        guest.reset();
+        guest.put(PACE, uint8_t(0));
+        expect(show(4) && !guest.get<uint8_t>(PACE), "the next session in the same sim is checked anew");
+        guest.put(ORDER + 5, uint8_t(20));
+        guest.commit(1, 0, 1);
+        host.commit(5, 0, 1);
+        Answer a;
+        const auto spoilt = guest.sim;
+        expect(r.l.apply(recorded_frame(host), a.done()).ok(), "an apply is taken before the session's check");
+        r.runs_on(guest, 1);
+        r.l.on_engine_tick();
+        expect(a.called && a.status.code == Code::unavailable && r.t.status("race.puppet.writes").code == Code::unavailable,
+               "and refused when the session failed it before the apply ran");
+        guest.put(ORDER + 5, uint8_t(5));
+        const auto sound = guest.sim;
+        expect(r.l.on_sim_step(guest.at()) && guest.sim == sound && sound != spoilt,
+               "seconds taken before the failure do not go in later, and the game's own race goes on");
+        std::string feed = r.feed();
+        expect(has(feed, "\"state\":\"failed\"") && has(feed, "live is off") && has(feed, "the race order"),
+               "the feed says that live is off and why");
+        r.l.puppet(false);
+        feed = r.feed();
+        expect(has(feed, "\"state\":\"off\"") && has(feed, "live is off"), "and still does once the room lets go");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20), guest(r.p, 20);
+        guest.commit(1, 0, 1);
+        host.commit(50, 0, 1);
+        r.tick(guest.at());
+        r.l.puppet(true);
+        r.apply(recorded_frame(host));
+        r.l.on_sim_step(guest.at());
+        expect(guest.get<float>(PUBLISHED) == 50, "the host's race shows");
+        // A session of the same sim that starts from a save, later than the one that passed.
+        guest.put(PUBLISHED, 70.0f);
+        guest.put(ORDER + 5, uint8_t(20));
+        r.runs_on(guest, 71);
+        expect(r.t.status("race.puppet.writes").code == Code::unavailable,
+               "a session that replaces the one shown is checked anew");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20), guest(r.p, 20);
+        host.put(hp.layout.rate, 4.0f);
+        host.commit(50, 0, 1);
+        const int32_t footer[2] = {20, int32_t(SLOTS)};
+        std::memcpy(guest.pose(0, SLOTS), footer, sizeof footer);
+        unsigned rates = 0;
+        r.p.fns[at(r.rows, "race.cmd.set_playback_rate")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+            rates++;
+            return uintptr_t(0);
+        };
+        std::vector<uint8_t> screen(0x100, 0);
+        r.p.allow(screen.data(), screen.size());
+        const uintptr_t self = guest.at();
+        std::memcpy(screen.data() + sim::HANDLER_SIM, &self, sizeof self);
+        r.l.on_registrar(SimImage::address(screen));
+        r.l.set_doubt_for(300);
+        r.tick(guest.at());
+        r.l.puppet(true);
+        r.apply(recorded_frame(host));
+        r.l.on_sim_step(guest.at());
+        expect(r.l.puppeted(), "the host's race shows from this game's second 0, before there is a second to check");
+        guest.put(ORDER + 5, uint8_t(20));
+        float untouched = -5, lap = 0;
+        std::memcpy(guest.actors[3].data() + cardata::CAR_DATA + cardata::BEST_LAP, &untouched, 4);
+        const auto doubtful = guest.sim;
+        auto still = [&] {
+            bool stands = !r.l.on_sim_step(guest.at());
+            r.l.on_car_updated(SimImage::address(guest.actors[3]));
+            r.l.on_engine_tick();
+            std::memcpy(&lap, guest.actors[3].data() + cardata::CAR_DATA + cardata::BEST_LAP, 4);
+            return stands && guest.sim == doubtful && lap == untouched && !rates;
+        };
+        guest.task[TASK_PENDING] = 1;
+        expect(still(), "nothing goes in while the sim computes the first second there is to check");
+        guest.task[TASK_PENDING] = 0;
+        host.commit(51, 0, 1);
+        expect(still() && r.apply(recorded_frame(host)).ok() && still() && r.t.status("race.puppet.writes").ok(),
+               "when that one does not fit it stands still: no second, no lap time and no playback rate go in");
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        expect(still() && r.t.status("race.puppet.writes").ok(), "a game that hung is given a few more looks");
+        for (int i = 0; i < 3; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(80));
+            r.l.on_sim_step(guest.at());
+        }
+        expect(still() && r.t.status("race.puppet.writes").code == Code::unavailable && still() &&
+                   has(r.feed(), "\"state\":\"failed\""),
+               "after a while live is off, and it goes on standing still");
+        r.ev.got.clear();
+        guest.reset();
+        r.tick(guest.at());
+        expect(has(r.feed(), "\"state\":\"dropped\"") && r.ev.has(SWOFTY_F1M_EVENT_RACE_PUPPET_FEED, "\"why\":\"live is off") &&
+                   r.l.on_sim_step(guest.at()),
+               "once the game replaces it the room is told that it is gone and that live is off");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20), guest(r.p, 20);
+        constexpr uintptr_t PACE = sim::DRIVER_COMMANDS + 0x3;
+        guest.commit(1, 0, 1);
+        host.commit(50, 0, 1);
+        r.tick(guest.at());
+        r.l.puppet(true);
+        r.apply(recorded_frame(host));
+        expect(!r.l.on_sim_step(guest.at()), "the host's race shows");
+        host.put(PACE, uint8_t(4));
+        r.l.set_doubt_for(0);
+        // The game takes the session down: it is no longer the one shown, and its parts go one after the other.
+        const auto session = guest.get<uintptr_t>(sim::SESSION);
+        guest.put(PUBLISHED, 70.0f);
+        guest.put(ORDER_NUM, int32_t(99));
+        r.tick(guest.at());
+        r.l.puppet(true);
+        const auto closing = guest.sim;
+        bool waits = true;
+        for (unsigned n = 51; n < 61; n++) {
+            host.commit(n, 0, 1);
+            r.apply(recorded_frame(host));
+            waits = waits && r.l.on_sim_step(guest.at());
+            r.tick(guest.at());
+            waits = waits && guest.sim == closing && r.t.status("race.puppet.writes").ok();
+        }
+        expect(waits, "a session the game is taking down is not written into, and does not turn live off");
+        guest.put(sim::SESSION, uintptr_t(0));
+        r.tick(guest.at());
+        expect(r.l.on_sim_step(guest.at()) && r.t.status("race.puppet.writes").ok(), "nor when its data is gone");
+        guest.put(sim::SESSION, session);
+        guest.put(sim::SESSION_TYPE, uint8_t(STATE_OVER));
+        r.runs_on(guest, 71);
+        expect(r.t.status("race.puppet.writes").ok(), "nor one that is over");
+        guest.reset();
+        guest.put(sim::SESSION_TYPE, uint8_t(1));
+        guest.put(ORDER_NUM, int32_t(20));
+        r.tick(guest.at());
+        guest.commit(1, 0, 1);
+        r.tick(guest.at());
+        host.commit(61, 0, 1);
+        expect(r.apply(recorded_frame(host)).ok() && !r.l.on_sim_step(guest.at()) && guest.get<float>(PUBLISHED) == 61 &&
+                   guest.get<uint8_t>(PACE) == 4 && has(r.feed(), "\"state\":\"showing\""),
+               "and the healthy one after it shows the host's race");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20), guest(r.p, 20);
+        // A save's race goes into a session the game is still setting up, and takes its clock along.
+        guest.put(ORDER_NUM, int32_t(99));
+        for (unsigned n : {1u, 70u, 71u}) {
+            guest.commit(n, 0, 1);
+            for (int i = 0; i < 5; i++)
+                r.tick(guest.at());
+        }
+        expect(r.t.status("race.puppet.writes").ok(), "a clock that jumps is one more second, not many");
+        r.l.set_doubt_for(60000);
+        r.runs_on(guest, 72);
+        r.runs_on(guest, 76);
+        expect(r.t.status("race.puppet.writes").ok(), "nor do seconds that pass in no time turn live off");
+        guest.put(ORDER_NUM, int32_t(20));
+        r.tick(guest.at());
+        r.l.puppet(true);
+        host.commit(80, 0, 1);
+        expect(r.apply(recorded_frame(host)).ok() && !r.l.on_sim_step(guest.at()) && guest.get<float>(PUBLISHED) == 80,
+               "and once it fits it shows the host's race");
+    }
+    for (uint32_t operand : {0u, 0x1000u, 0xa129f9u, 0xa132e0u}) {
+        PuppetRig r(game, operand);
+        expect(has(r.t.status("race.puppet.writes").reason, "race.puppet.rate") && r.t.status("race.puppet").ok(),
+               "race.puppet.writes is off when the playback rate's operand is no offset into the sim");
+    }
+    {
+        PuppetRig r(game, game.rate - 8);
+        SimImage guest(r.p, 20);
+        guest.put(game.rate, 1000.0f);
+        guest.put(game.rate - 8, 2.0f);
+        guest.commit(1, 0, 1);
+        r.tick(guest.at());
+        expect(r.t.status("race.puppet.writes").ok(), "the rate is read where this build's own instruction has it");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 22), guest(r.p, 22);
+        guest.commit(1, 0, 1);
+        host.commit(1, 7, 3);
+        r.tick(guest.at());
+        r.l.puppet(true);
+        r.apply(recorded_frame(host, 5));
+        expect(!r.l.on_sim_step(guest.at()) && guest.x(0, 21) == host.x(0, 21),
+               "outside a race the host shows from its first second");
+        SimImage next(r.p, 22);
+        next.commit(1, 0, 1);
+        r.tick(next.at());
+        r.l.puppet(false);
+        const auto before = guest.sim;
+        r.tick(next.at());
+        expect(guest.sim == before && r.l.on_sim_step(next.at()), "a sim that is gone is not written to when the puppet ends");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20), guest(r.p, 20);
+        guest.commit(1, 0, 1);
+        host.commit(50, 0, 1);
+        r.tick(guest.at());
+        r.l.puppet(true, 4);
+        r.apply(recorded_frame(host));
+        expect(!r.l.on_sim_step(guest.at()), "the host's race shows");
+        r.l.closed(3);
+        expect(has(r.feed(), "\"state\":\"showing\""), "another connection's end changes nothing");
+        r.l.closed(4);
+        const auto held = guest.sim;
+        r.tick(guest.at());
+        std::string feed = r.feed();
+        expect(!r.l.on_sim_step(guest.at()) && guest.sim == held && has(feed, "\"state\":\"holding\"") &&
+                   has(feed, "the connection that began it closed") && !has(feed, "\"ms_since_second\":null"),
+               "when the connection that began it closes the race holds still, and the feed says so and since when");
+        r.l.puppet(true, 5);
+        host.commit(51, 0, 2);
+        r.apply(recorded_frame(host));
+        expect(!r.l.on_sim_step(guest.at()) && guest.get<float>(PUBLISHED) == 51, "a new connection goes on with the same race");
+        r.l.puppet(false);
+
+        guest.reset();
+        const auto fresh = guest.sim;
+        expect(r.l.on_sim_step(guest.at()) && guest.sim == fresh,
+               "a session the game starts in the same sim makes its own steps, and nothing of the old one is written to it");
+        r.tick(guest.at());
+        expect(r.l.on_sim_step(guest.at()) && guest.sim == fresh && has(r.feed(), "\"state\":\"dropped\""),
+               "and the end is reported as a drop");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20), guest(r.p, 20);
+        guest.commit(1, 0, 1);
+        host.commit(50, 0, 1);
+        r.tick(guest.at());
+        r.l.puppet(true);
+        r.apply(recorded_frame(host));
+        r.l.on_sim_step(guest.at());
+        host.reset();
+        host.recorder.see(hp, host.at());
+        host.commit(1, 0, 9);
+        r.apply(recorded_frame(host, 10));
+        expect(!r.l.on_sim_step(guest.at()) && guest.get<float>(PUBLISHED) == 50 &&
+                   has(r.feed(), "the host is in its next session"),
+               "the host's next session is not written into the one that was shown");
+        guest.reset();
+        expect(r.l.on_sim_step(guest.at()), "it waits for this game's next session");
+        guest.commit(1, 0, 3);
+        r.tick(guest.at());
+        expect(!r.l.on_sim_step(guest.at()) && guest.x(0, 5) == host.x(0, 5) && guest.sim[ROWS + ROW_SECOND] == 9,
+               "and shows there");
+    }
+    {
+        PuppetRig r;
+        Fake hp;
+        SimImage host(hp, 20);
+        host.commit(7, 0, 1);
+        host.put(sim::CARS + CAR_LAP, int32_t(8));
+        host.recorder.see(hp, host.at());
+        std::string frame = host.recorder.frame(hp, host.at(), 9, "1.11.0"), bytes, why;
+        auto data = swofty::json::parse(frame);
+        expect(ws::unbase64(data["seconds"][0]["data"].as_string(), &bytes), "the frame's second is base64");
+        auto s = decode(bytes, 20, &why);
+        expect(s && s->cars[0].lap == 7, "a second is read as it finishes, not after the next step has moved the cars on");
+        host.commit(8, 0, 1);
+        frame = host.recorder.frame(hp, host.at(), 9, "1.11.0");
+        expect(has(frame, "\"second\":7") && has(frame, "\"second\":8"), "a frame repeats the second before its new one");
+        expect(host.recorder.frame(hp, host.at(), 9, "1.11.0").empty(), "with no new second there is nothing to send");
+    }
+    {
+        PuppetRig r;
+        SimImage host(r.p, 20);
+        host.commit(1, 0, 1);
+        r.control();
+        r.tick(host.at());
+        host.put(sim::SESSION_TYPE, uint8_t(5));
+        host.commit(2, 0, 2);
+        host.put(NEXT, 2.0f);
+        r.ev.got.clear();
+        r.tick(host.at());
+        expect(r.ev.has(SWOFTY_F1M_EVENT_RACE_TICK, "\"second\":2") && r.ev.has(SWOFTY_F1M_EVENT_RACE_TICK, "\"session_type\":5"),
+               "the session's last second goes out although no step follows it");
+        r.ev.got.clear();
+        r.tick(host.at());
+        host.put(NEXT, 3.0f);
+        r.tick(host.at());
+        expect(!r.ev.has(SWOFTY_F1M_EVENT_RACE_TICK, ""), "and each second goes out once");
+    }
+}
+
+// The weekend a finish goes into, as the game's own tick leaves it while a session runs.
+struct WeekendImage {
+    std::vector<uint8_t> data = std::vector<uint8_t>(0x2e900, 0);
+    WeekendImage(Fake &p, uintptr_t sim)
+    {
+        using namespace f1m::recording;
+        p.allow(data.data(), data.size());
+        std::memcpy(data.data() + WEEKEND_SIM, &sim, 8);
+        data[WEEKEND_STATE] = STATE_RUNS;
+        data[WEEKEND_PHASE] = PHASE_RUNS;
+        data[WEEKEND_SESSION] = SESSION_RUNS;
+    }
+    uintptr_t at() { return reinterpret_cast<uintptr_t>(data.data()); }
+};
+
+static void puppet_finish()
+{
+    using namespace f1m;
+    using namespace f1m::recording;
+    struct Rig {
+        Fake p;
+        SimImage guest{p, 20};
+        WeekendImage weekend{p, guest.at()};
+        Puppet puppet;
+        std::vector<Puppet::Result> cars;
+        std::vector<std::vector<uint8_t>> laps;
+        Rig()
+        {
+            guest.commit(1, 0, 1);
+            guest.put(CLASSIFIED_NUM, int32_t(20));
+            guest.sim[sim::SESSION_TYPE] = 2;
+            puppet.set_build("1.11.0");
+            puppet.set_rate_at(p.layout.rate);
+            // The last car won, the first came last.
+            for (unsigned i = 0; i < 20; i++)
+                cars.push_back({20 - i, 80.0f + float(20 - i) * 0.25f});
+            puppet.ticked(p, guest.at());
+            puppet.set_on(true);
+        }
+        Status finish(std::optional<int64_t> stage = 9, int64_t host = 9, int64_t now = 1000)
+        {
+            return puppet.finish(p, guest.at(), weekend.at(), stage, host, cars, now);
+        }
+        std::string state() { return puppet.feed().state; }
+        uint8_t over() { return guest.sim[sim::SESSION_TYPE]; }
+    };
+    auto refused = [](const char *what, auto change, Code code = Code::refused) {
+        Rig r;
+        std::optional<int64_t> stage = 9;
+        change(r, stage);
+        const auto before = r.guest.sim;
+        expect(r.finish(stage).code == code && r.guest.sim == before, what);
+        expect(r.puppet.step(r.p, r.guest.at(), 9), "and the guest's session goes on");
+    };
+    refused("finish needs begin", [](Rig &r, auto &) { r.puppet.set_on(false); });
+    refused("a result of another stage is refused", [](Rig &, auto &stage) { stage = 7; });
+    refused("a result is refused when this game's stage is not known", [](Rig &, auto &stage) { stage.reset(); });
+    refused("a session that is ending is left alone", [](Rig &r, auto &) { r.weekend.data[WEEKEND_END] = 2; });
+    refused("a session that is over is left alone", [](Rig &r, auto &) { r.guest.sim[sim::SESSION_TYPE] = 5; });
+    refused("the set-up screen is refused", [](Rig &r, auto &) { r.weekend.data[WEEKEND_SESSION] = 1; });
+    refused("a weekend of another sim is refused", [](Rig &r, auto &) { r.weekend.data[WEEKEND_SIM] ^= 1; });
+    refused("a place twice is refused", [](Rig &r, auto &) { r.cars[3].place = r.cars[4].place; });
+    refused("a place past the field is refused", [](Rig &r, auto &) { r.cars[0].place = 21; });
+    refused("a car short is refused", [](Rig &r, auto &) { r.cars.pop_back(); });
+    refused("a best lap that is not a number is refused",
+            [](Rig &r, auto &) { r.cars[2].best_lap = std::numeric_limits<float>::quiet_NaN(); });
+    {
+        Rig r;
+        r.guest.task[TASK_PENDING] = 1;
+        expect(r.finish().code == Code::busy && r.over() == 2, "while the sim computes a second it is busy");
+        r.guest.task[TASK_PENDING] = 0;
+        Fake hp;
+        SimImage host(hp, 20);
+        host.commit(50, 0, 1);
+        std::string why;
+        expect(r.puppet.take(r.p, r.guest.at(), recorded_frame(host), &why).has_value() && r.finish().code == Code::busy,
+               "while the host's last second waits it is busy");
+        expect(!r.puppet.step(r.p, r.guest.at(), 9) && r.finish().ok(), "once that is in the result goes in");
+        expect(r.guest.get<float>(PUBLISHED) == 50 && r.over() == STATE_OVER, "over the host's last second");
+    }
+    {
+        Rig r;
+        expect(r.finish().ok() && r.over() == STATE_OVER && r.state() == "ending",
+               "with no second shown the result alone leaves the session over");
+        bool order = true;
+        for (unsigned i = 0; i < 20; i++)
+            order = order && r.guest.car<uint8_t>(i, CAR_PLACE) == 19 - i && r.guest.get<uint8_t>(ORDER + i) == 19 - i &&
+                    r.guest.get<uintptr_t>(ORDER_CARS + i * 8) == car_block(r.guest.at(), 19 - i);
+        expect(order && r.guest.get<int32_t>(CLASSIFIED_NUM) == 0, "in the host's order, which the game classifies anew");
+        expect(r.guest.get<int32_t>(LAP_STORE + LAPS + 8) == 0, "a race's lap times are left alone");
+        expect(!r.puppet.step(r.p, r.guest.at(), 9), "and the guest's own sim does not go on");
+        expect(r.finish().code == Code::refused, "a second finish is refused");
+        r.puppet.follow_finish(r.p, r.weekend.at(), 1000 + Puppet::FINISH_MS - 1);
+        expect(r.state() == "ending", "until the game acts it is ending");
+        r.weekend.data[WEEKEND_END] = 2;
+        r.puppet.follow_finish(r.p, r.weekend.at(), 1000 + Puppet::FINISH_MS + 1);
+        expect(r.state() == "ended" && r.over() == STATE_OVER, "once the game begins its end it is ended");
+        expect(r.finish().code == Code::refused, "and stays finished");
+        r.guest.reset();
+        expect(r.puppet.step(r.p, r.guest.at(), 9) && r.state() == "dropped", "the next session is the guest's own again");
+    }
+    {
+        Rig r;
+        r.finish();
+        r.puppet.follow_finish(r.p, r.weekend.at(), 1000 + Puppet::FINISH_MS);
+        expect(r.state() == "failed" && r.over() == 2, "an end the game does not begin fails, and cannot come later");
+        r.puppet.follow_finish(r.p, r.weekend.at(), 1000 + 9 * Puppet::FINISH_MS);
+        expect(r.state() == "failed" && r.finish().code == Code::refused && !r.puppet.step(r.p, r.guest.at(), 9),
+               "once: it is not tried again and the guest's own sim stays still");
+    }
+    {
+        Rig r;
+        Fake hp;
+        SimImage host(hp, 20);
+        std::string why;
+        auto show = [&](unsigned second, float rate) {
+            host.put(hp.layout.rate, rate);
+            host.commit(second, 0, 1);
+            return r.puppet.take(r.p, r.guest.at(), recorded_frame(host), &why).has_value();
+        };
+        expect(show(50, 4) && r.puppet.rate_wanted() == 0, "before the host's race shows its playback rate waits");
+        r.puppet.step(r.p, r.guest.at(), 9);
+        expect(r.puppet.rate_wanted() == 4, "once it shows the rate is the host's");
+        r.puppet.rate_set(4);
+        expect(show(51, 0) && r.puppet.rate_wanted() == 0, "once, and a host's pause is not taken for a rate");
+        expect(show(52, 2) && r.puppet.rate_wanted() == 2, "a new rate is followed");
+    }
+    {
+        Rig r;
+        r.finish();
+        SimImage next(r.p, 20);
+        uintptr_t other = next.at();
+        std::memcpy(r.weekend.data.data() + WEEKEND_SIM, &other, sizeof other);
+        r.puppet.follow_finish(r.p, r.weekend.at(), 1000 + Puppet::FINISH_MS);
+        expect(r.over() == STATE_OVER, "a session the weekend no longer has is not written to");
+    }
+    {
+        Rig r;
+        r.finish();
+        r.puppet.follow_finish(r.p, 0, 1100);
+        expect(r.state() == "ended", "a weekend the game has left is ended");
+    }
+    {
+        Rig r;
+        r.laps.resize(20);
+        unsigned grown = 0;
+        r.p.fns[0x77] = [&](uintptr_t array, uintptr_t, uintptr_t) {
+            size_t car = (array - r.guest.at() - LAP_STORE - LAPS) / LAP_STORE_STRIDE;
+            r.laps[car].assign(4 * LAP_SIZE, 0);
+            r.p.allow(r.laps[car].data(), r.laps[car].size());
+            uintptr_t base = LAP_STORE + car * LAP_STORE_STRIDE + LAPS;
+            grown += r.guest.get<int32_t>(base + 8) == 1;
+            r.guest.put(base, SimImage::address(r.laps[car]));
+            r.guest.put(base + 0xc, int32_t(4));
+            return uintptr_t(0);
+        };
+        std::swap(r.cars[0].place, r.cars[1].place);
+        expect(r.finish(5, 5).code == Code::refused && !grown, "in qualifying places that do not follow the times are refused");
+        std::swap(r.cars[0].place, r.cars[1].place);
+        r.cars[0].best_lap = 0;
+        r.cars[1].best_lap = r.cars[2].best_lap;
+        expect(r.finish(5, 5).code == Code::refused, "and without a way to grow the game's lap times");
+        r.puppet.set_grow_laps(0x77);
+        expect(r.finish(5, 5).ok() && grown == 19, "in qualifying each car with a time gets the host's");
+        auto when = [&](unsigned car) {
+            float v;
+            std::memcpy(&v, r.laps[car].data(), 4);
+            return v;
+        };
+        uint32_t ms;
+        std::memcpy(&ms, r.laps[19].data() + 4, 4);
+        expect(ms == 80250 && r.laps[19][8] == 19 && when(19) < 0, "in milliseconds, set before any clock");
+        expect(when(2) < when(1), "of two equal times the host's first is the older");
+        expect(r.guest.get<int32_t>(LAP_STORE + LAPS + 8) == 0 &&
+                   r.guest.get<int32_t>(LAP_STORE + LAP_STORE_STRIDE + LAPS + 8) == 1,
+               "and one without a time has none");
+    }
+}
+
+// A second of a real session, from the host's core over what the room makes of its order to the guest's game.
+static void real_practice()
+{
+    using namespace f1m;
+    using namespace f1m::recording;
+    namespace real = practice_second;
+    Fake hp;
+    SimImage host(hp, 20);
+    host.commit(1, 0, 1);
+    for (unsigned i = 0; i < 20; i++) {
+        uint8_t *car = host.actors[i].data() + cardata::CAR_DATA;
+        std::memcpy(car + cardata::RACE_POS, &real::PLACES[i], 4);
+        std::memcpy(car + cardata::BEST_LAP, &real::BEST_LAPS[i], 4);
+    }
+    const std::string recording =
+        "{\"v\": 2, \"build\": \"1.11.0\", \"track\": " + std::to_string(real::TRACK) +
+        ", \"segments\": " + std::to_string(real::SEGMENTS) + ", \"stage\": 1, \"clock\": " + std::to_string(real::SECOND - 1) +
+        ", \"rate\": 1, \"seconds\": [{\"second\": " + std::to_string(real::SECOND) + ", \"data\": \"" + real::DATA + "\"}]}";
+    const std::string frame = frame_json(hp, host.at(), {}, {}, recording);
+    swofty::json::Error err;
+    const auto read = swofty::json::parse(frame, &err);
+    std::vector<Puppet::Result> result(20);
+    std::set<int64_t> places;
+    for (const auto &c : *read["cars"].if_array()) {
+        places.insert(c["position"].as_int());
+        result[static_cast<size_t>(c["index"].as_int())] = {static_cast<unsigned>(c["position"].as_int()),
+                                                            static_cast<float>(c["times"]["best_lap"].as_double())};
+    }
+    expect(err.ok() && places.size() == 20 && *places.begin() == 1 && *places.rbegin() == 20 && result[13].place == 1,
+           "a frame of a real practice has the places 1 to 20, each once, though one car alone has a time");
+
+    Fake p;
+    SimImage guest(p, 20, 400);
+    guest.commit(1, 0, 1);
+    guest.session[SESSION_TRACK_ID] = real::TRACK;
+    guest.segments.assign(size_t(real::SEGMENTS) * 0x98, 0);
+    p.allow(guest.segments.data(), guest.segments.size());
+    guest.put_track(TRACK_SEGMENTS, SimImage::address(guest.segments));
+    guest.put_track(TRACK_SEGMENT_COUNT, real::SEGMENTS);
+    guest.put(sim::SESSION_TYPE, uint8_t(1));
+    guest.put(CLASSIFIED_NUM, int32_t(20));
+    WeekendImage weekend{p, guest.at()};
+    Puppet puppet;
+    puppet.set_build("1.11.0");
+    puppet.set_rate_at(p.layout.rate);
+    puppet.ticked(p, guest.at());
+    puppet.set_on(true);
+    auto in_order = [&] {
+        bool same = true;
+        for (unsigned i = 0; i < 20; i++) {
+            const auto place = static_cast<uint8_t>(real::PLACES[i]);
+            same = same && guest.get<uint8_t>(sim::CARS + i * sim::CAR_STRIDE + CAR_PLACE) == place &&
+                   guest.sim[ORDER + place] == i && guest.get<uintptr_t>(ORDER_CARS + place * 8u) == car_block(guest.at(), i);
+        }
+        return same;
+    };
+    std::string why;
+    const int32_t weather = guest.get<int32_t>(WEATHER_NUM);
+    expect(puppet.take(p, guest.at(), frame, &why).has_value(), "the guest's game takes the real second");
+    expect(!puppet.step(p, guest.at(), 1) && guest.get<float>(PUBLISHED) == float(real::SECOND) && in_order(),
+           "and shows its cars in the host's order, the leader too");
+    expect(guest.get<int32_t>(WEATHER_NUM) == weather, "with the weather left alone, which an older core does not send");
+    for (unsigned i = 0; i < 20; i++)
+        guest.put(sim::CARS + i * sim::CAR_STRIDE + CAR_PLACE, uint8_t(0));
+    expect(puppet.finish(p, guest.at(), weekend.at(), 1, 1, result, 1000).ok() && in_order() &&
+               guest.get<uint8_t>(sim::SESSION_TYPE) == STATE_OVER,
+           "the order made from the host's frame ends the guest's practice, with the places the host's game has");
+}
+
+// A game of a room in the race of its weekend, with the hooks and the queue its core has there.
+struct RoomGame {
+    PuppetRig r;
+    SimImage own;
+    uintptr_t weekend = 0;
+    std::vector<uint8_t> screen = std::vector<uint8_t>(0x100, 0);
+
+    explicit RoomGame(const Layout &layout) : r(layout), own(r.p, 20, 200)
+    {
+        using namespace f1m;
+        using namespace f1m::recording;
+        World &w = r.world;
+        weekend = w.obj(0x2eb00, w.cls("RaceWeekendManager"), "RaceWeekendManager_0");
+        uintptr_t stages = w.obj(0x40, 0, "stages"), stage = w.obj(0x40, 0, "stage");
+        w.put(w.race_mode + state::SIM_MODE_WEEKEND, weekend);
+        w.put(weekend + state::WEEKEND_STAGES + state::STAGES_ARRAY, stages);
+        w.put(weekend + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{0});
+        w.put(stages, stage);
+        w.put(stage + state::STAGE_VALUE, uint8_t{9});
+        w.put(weekend + WEEKEND_SIM, own.at());
+        w.put(weekend + WEEKEND_STATE, uint8_t(STATE_RUNS));
+        w.put(weekend + WEEKEND_PHASE, uint8_t(PHASE_RUNS));
+        w.put(weekend + WEEKEND_SESSION, uint8_t(SESSION_RUNS));
+        w.allow_all(r.p);
+        own.put(sim::SESSION_TYPE, uint8_t(2));
+        own.put(r.p.layout.rate, 1.0f);
+        r.p.allow(screen.data(), screen.size());
+        const uintptr_t self = own.at();
+        std::memcpy(screen.data() + sim::HANDLER_SIM, &self, sizeof self);
+        r.p.fns[at(r.rows, "race.cmd.set_playback_rate")] = [this](uintptr_t, uintptr_t, uintptr_t) {
+            own.put(r.p.layout.rate, r.p.last_float);
+            return uintptr_t(0);
+        };
+        w.show(self);
+        r.l.on_engine_tick();
+        r.l.on_registrar(SimImage::address(screen));
+    }
+    // The event the core has for the room about the second that just finished.
+    std::string finished()
+    {
+        r.ev.got.clear();
+        r.tick(own.at());
+        for (const auto &[event, json] : r.ev.got)
+            if (event == SWOFTY_F1M_EVENT_RACE_TICK)
+                return json;
+        return {};
+    }
+    float rate() const { return own.get<float>(r.p.layout.rate); }
+};
+
+// Two games in one room, from the start of the race to the host's result and into the next session. Each may be of
+// another build.
+static void whole_session(const Layout &host_build, const Layout &guest_build)
+{
+    using namespace f1m;
+    using namespace f1m::recording;
+    const std::string who = std::string(host_build.build) + " hosts " + guest_build.build + ": ";
+    auto ok = [&](bool good, const char *what) { expect(good, (who + what).c_str()); };
+    RoomGame host(host_build), guest(guest_build);
+    constexpr uintptr_t PACE = sim::DRIVER_COMMANDS + 0x3;
+    host.r.control(4);
+    guest.r.l.puppet(true, 4);
+    guest.own.commit(1, 900000, 1);
+    guest.r.tick(guest.own.at());
+
+    auto second = [&](unsigned n) {
+        host.own.commit(n, 0, uint8_t(n), 40000);
+        const std::string frame = host.finished();
+        if (!has(frame, "\"recording\":{") || !guest.r.apply(frame).ok())
+            return false;
+        bool own_step = guest.r.l.on_sim_step(guest.own.at());
+        guest.r.tick(guest.own.at());
+        guest.r.l.on_engine_tick();
+        const unsigned f = (n - 1) * FPS + 15;
+        return !own_step && guest.own.get<float>(PUBLISHED) == float(n) &&
+               std::fabs(guest.own.x(f, 7) - host.own.x(f, 7)) < 0.2f &&
+               !std::memcmp(&guest.own.sim[ROWS + n * ROW_SECOND], &host.own.sim[ROWS + n * ROW_SECOND], 20 * ROW_STRIDE);
+    };
+    bool shown = true;
+    for (unsigned n = 2; n <= 40; n++) {
+        if (n == 10)
+            host.own.put(host_build.rate, 4.0f);
+        if (n == 20)
+            host.own.put(PACE, uint8_t(4));
+        if (n == 30)
+            host.own.put(host_build.rate, 2.0f);
+        shown = shown && second(n);
+        if (n == 9)
+            ok(guest.rate() == 1, "the guest's game starts at the normal rate");
+        if (n == 12)
+            ok(guest.rate() == 4, "the host's playback rate is read and followed");
+        if (n == 22)
+            ok(guest.own.get<uint8_t>(PACE) == 4, "the host's order shows on the guest's screen");
+    }
+    ok(shown, "every second of the host's race shows on the guest's screen");
+    ok(guest.rate() == 2, "a later rate too");
+    ok(host.r.t.status("race.puppet.writes").ok() && guest.r.t.status("race.puppet.writes").ok(),
+       "both sessions pass their check to the end");
+
+    host.own.put(sim::SESSION_TYPE, uint8_t(STATE_OVER));
+    ok(second(41) && has(guest.r.feed(), "\"state\":\"finished\""), "the host's last second goes in, and its session is over");
+    std::string result = "{\"stage\": 9, \"cars\": [";
+    for (unsigned i = 0; i < 20; i++)
+        result += std::string(i ? ", " : "") + "{\"car\": " + std::to_string(i) + ", \"place\": " + std::to_string(20 - i) +
+                  ", \"best_lap\": 80.5}";
+    Answer a;
+    ok(guest.r.l.puppet_finish(result + "]}", a.done()).ok(), "the host's result is taken");
+    guest.r.l.on_engine_tick();
+    ok(a.called && a.status.ok() && guest.own.get<uint8_t>(sim::SESSION_TYPE) == STATE_OVER &&
+           guest.own.car<uint8_t>(19, CAR_PLACE) == 0 && guest.own.car<uint8_t>(0, CAR_PLACE) == 19,
+       "it goes into the guest's session, which is over in the host's order");
+    guest.r.world.put(guest.weekend + WEEKEND_END, uint8_t(2));
+    guest.r.l.on_engine_tick();
+    ok(has(guest.r.feed(), "\"state\":\"ended\""), "the guest's game ends its session with it");
+
+    for (RoomGame *g : {&host, &guest}) {
+        g->own.reset();
+        g->own.put(sim::SESSION_TYPE, uint8_t(2));
+        g->own.put(g->r.p.layout.rate, 1.0f);
+        g->r.world.put(g->weekend + WEEKEND_END, uint8_t(0));
+        g->r.tick(g->own.at());
+    }
+    guest.r.l.puppet(true, 4);
+    guest.own.commit(1, 900000, 1);
+    guest.r.tick(guest.own.at());
+    bool again = true;
+    for (unsigned n = 1; n <= 5; n++)
+        again = again && second(n);
+    ok(again, "the next session shows too");
+}
+
+// What a room leaves behind in the game when its connection goes.
+static void room_gone()
+{
+    using namespace f1m;
+    using namespace f1m::recording;
+    using orders::GAME_DECIDES, orders::PLAYER_DECIDES;
+    {
+        PuppetRig r;
+        SimImage own(r.p, 4);
+        std::vector<uint8_t> strategy(0x200, 0), list(4 * 8, 0), ai(4 * 0x200, 0), screen(0x100, 0), save(0x250, 0),
+            name(0x50, 0);
+        for (auto *v : {&strategy, &list, &ai, &screen, &save, &name})
+            r.p.allow(v->data(), v->size());
+        auto put = [](std::vector<uint8_t> &v, uintptr_t off, auto x) { std::memcpy(v.data() + off, &x, sizeof x); };
+        own.put(orders::STRATEGY, SimImage::address(strategy));
+        put(strategy, orders::STRATEGISTS, SimImage::address(list));
+        own.session[sim::TEAM_COUNT] = 2;
+        put(own.session, sim::TEAMS, int64_t(7));
+        put(own.session, sim::TEAMS + sim::TEAM_STRIDE, int64_t(32));
+        put(own.session, sim::PLAYER_TEAM_ID, int64_t(7));
+        for (unsigned i = 0; i < 4; i++) {
+            own.put(sim::CARS + i * sim::CAR_STRIDE + sim::CAR_TEAM, uint8_t(i >> 1));
+            put(list, i * 8, SimImage::address(ai) + i * 0x200);
+            put(ai, i * 0x200 + orders::AI_CAR, own.at() + sim::CARS + i * sim::CAR_STRIDE);
+            ai[i * 0x200 + orders::AI_DECIDES] = GAME_DECIDES;
+        }
+        auto guests = [&](uint8_t who) {
+            return ai[2 * 0x200 + orders::AI_DECIDES] == who && ai[3 * 0x200 + orders::AI_DECIDES] == who;
+        };
+        const char *map = "{\"teams\": {\"7\": \"player\", \"32\": \"remote\"}}";
+        std::string said;
+        r.world.show(own.at());
+        r.l.set_controllers(map, &said, 4);
+        r.l.on_sim_step(own.at());
+        expect(guests(PLAYER_DECIDES), "while the room is there the guest's cars are the guest's");
+        r.l.closed(3);
+        r.l.on_engine_tick();
+        expect(guests(PLAYER_DECIDES), "another connection's end changes nothing");
+        r.l.closed(4);
+        r.l.on_engine_tick();
+        expect(guests(GAME_DECIDES), "when the room's connection closes they are the game's at once, with no step between");
+        r.l.on_sim_step(own.at());
+        expect(guests(GAME_DECIDES), "and stay so");
+        r.l.set_controllers(map, &said, 5);
+        r.l.on_sim_step(own.at());
+        expect(guests(PLAYER_DECIDES), "a launcher that comes back gives its map again");
+        r.l.set_controllers(map, &said, 6);
+        r.l.closed(5);
+        r.l.on_engine_tick();
+        expect(guests(PLAYER_DECIDES), "and an old connection's end does not take a new one's");
+
+        std::u16string id = std::u16string(32, u'A') + u'\0';
+        r.p.allow(id.data(), id.size() * 2);
+        uintptr_t cust = r.world.obj(0x200, r.world.cls("CustomisationManager"), "CustomisationManager_0"),
+                  c_handler = r.world.cls("SaveGameHandler"), c_db = r.world.cls("DatabaseManager"),
+                  db = r.world.obj(0x450, c_db, "DatabaseManager_0"), cache = r.world.obj(0x500, 0, "cache");
+        r.world.allow_all(r.p);
+        r.world.put(r.world.race_mode + state::MODE_CUSTOMISATION, cust);
+        r.world.put(cust + state::CUSTOMISATION_SAVE_HANDLER, SimImage::address(save));
+        put(save, ue::OBJ_CLASS, c_handler);
+        put(save, state::SAVE_HANDLER_DB, db);
+        r.world.put(db + state::DB_CACHE, cache);
+        r.world.put(cache + state::CACHE_PLAYER + state::PLAYER_TEAM, int64_t{7});
+        put(save, career::HANDLER_NAME, SimImage::address(name));
+        put(name, career::NAME_STRING, reinterpret_cast<uintptr_t>(id.data()));
+        put(name, career::NAME_STRING + 8, int32_t(id.size()));
+        auto poll = [&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(550));
+            r.l.on_engine_tick();
+            r.l.on_engine_tick();
+            r.l.on_sim_step(own.at());
+        };
+        poll();
+        poll();
+        expect(guests(PLAYER_DECIDES), "the career the map was given in keeps it, also when it is loaded again");
+        put(name, career::NAME_STRING + 8, int32_t(0));
+        poll();
+        expect(guests(PLAYER_DECIDES), "a name that does not read says nothing");
+        id[0] = u'B';
+        put(name, career::NAME_STRING + 8, int32_t(id.size()));
+        poll();
+        expect(guests(GAME_DECIDES), "another career does not");
+        put(save, career::HANDLER_NAME, uintptr_t(0));
+        r.l.on_engine_tick();
+    }
+    {
+        PuppetRig r;
+        std::vector<uint8_t> view(0x40, 0);
+        r.p.allow(view.data(), view.size());
+        auto goes = [&] {
+            r.l.on_engine_tick();
+            return r.l.on_advance_pressed(SimImage::address(view));
+        };
+        r.l.set_gone_after(80);
+        auto gone = [] { std::this_thread::sleep_for(std::chrono::milliseconds(120)); };
+        r.l.flow_hold("waiting", 4);
+        gone();
+        expect(!goes(), "Continue is held as long as the launcher is there");
+        r.l.closed(4);
+        expect(!goes(), "and through its restart");
+        r.l.flow_hold("waiting", 5);
+        gone();
+        expect(!goes(), "one that comes back and asks again keeps it held");
+        r.l.flow_hold("waiting", 6);
+        r.l.closed(5);
+        gone();
+        expect(!goes(), "as long as one connection of two that asked is there");
+        r.l.closed(6);
+        gone();
+        expect(goes(), "with none for the whole wait the player's Continue is his again");
+        r.l.flow_hold("a plugin");
+        r.l.closed(7);
+        gone();
+        expect(!goes(), "a hold from a plugin in the game has no connection to lose");
+        r.l.flow_release();
+        expect(goes(), "and is released by it");
+    }
+    {
+        PuppetRig r;
+        SimImage old(r.p, 20), next(r.p, 20);
+        std::string json;
+        r.tick(old.at());
+        expect(r.l.frame(&json).ok(), "a frame while the weekend has a sim");
+        r.world.show(0);
+        expect(r.l.frame(&json).code == Code::refused, "a sim that ticked is not used once its level is gone");
+        r.world.put(r.world.race_mode + state::SIM_MODE_SIM, SimImage::address(old.task));
+        expect(r.l.frame(&json).code == Code::refused, "nor is what is no sim");
+        std::vector<uint8_t> screen(0x100, 0);
+        r.p.allow(screen.data(), screen.size());
+        uintptr_t was = old.at();
+        std::memcpy(screen.data() + sim::HANDLER_SIM, &was, sizeof was);
+        unsigned calls = 0;
+        r.p.fns[at(r.rows, "race.cmd.set_playback_rate")] = [&](uintptr_t, uintptr_t, uintptr_t) {
+            calls++;
+            return uintptr_t(0);
+        };
+        r.l.on_registrar(SimImage::address(screen));
+        r.tick(next.at());
+        Answer a;
+        r.l.command(NO_CAR, "playback_rate", "{\"value\": 2}", a.done());
+        r.l.on_engine_tick();
+        expect(a.called && !a.status.ok() && !calls, "the command handlers of an earlier session are not called");
+        r.world.show(old.at());
+        a = {};
+        r.l.command(NO_CAR, "playback_rate", "{\"value\": 2}", a.done());
+        r.l.on_engine_tick();
+        expect(a.status.ok() && calls == 1, "those of the session that runs are");
+    }
+    {
+        PuppetRig r;
+        SimImage own(r.p, 20);
+        auto sends = [&](unsigned second) {
+            r.ev.got.clear();
+            own.commit(second, 0, 1);
+            r.tick(own.at());
+            return r.ev.has(SWOFTY_F1M_EVENT_RACE_TICK, "\"recording\":{");
+        };
+        expect(!sends(1), "with no room no second is recorded");
+        r.control(4);
+        expect(sends(2), "with one each is");
+        r.l.closed(4);
+        expect(!sends(3), "and none once it is gone");
+    }
+    {
+        auto guest_of = [](PuppetRig &r, SimImage &host, SimImage &guest) {
+            guest.commit(1, 0, 1);
+            host.commit(50, 0, 1);
+            r.l.set_gone_after(80);
+            r.tick(guest.at());
+            r.l.puppet(true, 4);
+            r.apply(recorded_frame(host));
+            r.l.on_sim_step(guest.at());
+        };
+        auto gone = [] { std::this_thread::sleep_for(std::chrono::milliseconds(120)); };
+        {
+            PuppetRig r;
+            Fake hp;
+            SimImage host(hp, 20), guest(r.p, 20);
+            guest_of(r, host, guest);
+            expect(has(r.feed(), "\"left\":false"), "a guest in the room has not left it");
+            r.l.flow_release(4);
+            r.l.closed(4);
+            r.ev.got.clear();
+            expect(has(r.feed(), "\"left\":true") && r.ev.has(SWOFTY_F1M_EVENT_RACE_PUPPET_FEED, "\"left\":true"),
+                   "one that lets go of Continue and closes has left at once, and the feed says so");
+        }
+        {
+            PuppetRig r;
+            Fake hp;
+            SimImage host(hp, 20), guest(r.p, 20);
+            guest_of(r, host, guest);
+            r.l.flow_release(4);
+            r.l.apply("{}", [](const Status &, std::string) {}, 4);
+            r.l.closed(4);
+            expect(has(r.feed(), "\"left\":false"), "a launcher that only stopped has not, through its restart");
+            r.l.puppet(true, 5);
+            gone();
+            expect(has(r.feed(), "\"left\":false"), "nor one that came back");
+            r.l.closed(5);
+            gone();
+            expect(has(r.feed(), "\"left\":true"), "one that stays away has");
+            r.l.puppet(true, 6);
+            expect(has(r.feed(), "\"left\":false"), "until it comes back");
+        }
+        {
+            PuppetRig r;
+            SimImage own(r.p, 20);
+            own.commit(1, 0, 1);
+            r.tick(own.at());
+            r.l.puppet(true, 4);
+            r.l.flow_release(4);
+            r.l.closed(4);
+            expect(has(r.feed(), "\"left\":false") && r.l.on_sim_step(own.at()),
+                   "one whose game shows its own session goes on with it and is told nothing");
+        }
+    }
 }
 
 static std::string arm_file(const std::string &caps)
@@ -2513,13 +5903,34 @@ int main()
     stage_gate();
     setup_args();
     time_scale();
+    time_scale_clears();
     race();
+    practice_drivers();
     race_fields();
-    puppet_apply();
+    recording_wire();
+    for (const Layout &layout : {STEAM, EPIC}) {
+        game = layout;
+        std::printf("the live race on a sim laid out as %s has it\n", layout.build);
+        puppet_apply();
+        real_practice();
+        puppet_guards();
+        puppet_finish();
+        room_gone();
+    }
+    game = STEAM;
+    for (const Layout &host : {STEAM, EPIC})
+        for (const Layout &guest : {STEAM, EPIC})
+            whole_session(host, guest);
     career();
+    career_file();
+    autosave_copy();
+    autosave_hold();
     reflection();
     game_state();
     radio();
+    guest_orders();
+    car_setups();
+    drivers();
     race_incidents();
     flow();
     blockers();

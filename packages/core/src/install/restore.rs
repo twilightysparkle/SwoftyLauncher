@@ -1,6 +1,7 @@
 //! Restoring the game folder to its baseline, setting the launcher's proxy aside, and verifying the folder
 //! against the baseline.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::files::shipped_proxy;
@@ -8,7 +9,8 @@ use super::wine_override::{has_override, remove_override};
 use super::{Drift, Installer, LOADER_DIR, PROXY};
 use crate::game_folder::baseline::{Baseline, Hashes, sha256_opt};
 use crate::game_folder::journal::Journal;
-use crate::game_folder::placed::Placed;
+use crate::game_folder::placed::{self, Placed};
+use crate::game_folder::recovery;
 use crate::{Result, addons::storage as addon_storage, io_err, with_retry};
 
 impl<'a> Installer<'a> {
@@ -19,24 +21,30 @@ impl<'a> Installer<'a> {
     /// [`restore`](Self::restore), and where in the set-aside folder it moved
     /// a `version.dll` that is not the launcher's own: another tool's proxy,
     /// such as an ASI loader or a renamed upscaler, is kept, never deleted.
-    pub fn restore_setting_aside(&self) -> Result<(Vec<Drift>, Option<PathBuf>)> {
+    /// So is every file in `swofty/` that this data folder has no record of
+    /// placing: it moves to [`addon_storage::unrecorded_dir`]. Returns what
+    /// was set aside. Refused while another data folder's session is in the
+    /// game folder.
+    pub fn restore_setting_aside(&self) -> Result<(Vec<Drift>, Vec<PathBuf>)> {
+        recovery::refuse_foreign_session(self.data, &self.game.dir)?;
+        let ours = self.placed_addons()?;
         let mut report = self.recover()?;
         self.sweep()?;
         let proxy = self.path(PROXY);
         let baseline = self.baseline()?;
-        let mut set_aside = None;
+        let mut set_aside = Vec::new();
         if proxy.is_file() && !baseline.files.contains_key(PROXY) {
             if shipped_proxy(&proxy)? {
                 with_retry(&proxy, || std::fs::remove_file(&proxy))?;
             } else {
-                set_aside = Some(self.set_proxy_aside(&proxy)?);
+                set_aside.push(self.set_proxy_aside(&proxy)?);
             }
             report.retain(|d| !matches!(d, Drift::LeftInPlace(p) | Drift::Stranded(p) if p == PROXY));
         }
         let loader = self.path(LOADER_DIR);
         if loader.is_dir() {
-            crate::stdlib::careers::keep(self.data, &self.game.dir)?;
-            let ids = addon_storage::present(&self.game.dir)?;
+            let mut ids = addon_storage::present(&self.game.dir)?;
+            ids.retain(|id| ours.contains(&placed::key(id)));
             self.keep_storage(&ids, &Journal::open(self.data)?)?;
             let stranded = addon_storage::addon_dir(self.data, addon_storage::LOGO_CACHE);
             if stranded.is_dir() {
@@ -49,8 +57,24 @@ impl<'a> Installer<'a> {
                     crate::move_file(&e.path(), &logs.join(e.file_name()))?;
                 }
             }
+            // What another data folder's install left is kept apart: no install here takes it.
+            let into = if recovery::foreign_owner(self.data, &self.game.dir).is_some() {
+                recovery::set_aside_dir(self.data).join("other-data")
+            } else {
+                addon_storage::unrecorded_dir(self.data)
+            };
+            let moved = addon_storage::set_aside_loader(self.data, &self.game.dir, &into)?;
+            if !moved.is_empty() {
+                eprintln!(
+                    "restore: moved {} file(s) in swofty/ that this data folder has no record of placing to {}",
+                    moved.len(),
+                    into.display()
+                );
+                set_aside.extend(moved);
+            }
             addon_storage::clear_tree(&loader)?;
         }
+        recovery::forget_owner(&self.game.dir)?;
         if let Some(reg) = &self.game.user_reg
             && let Ok(text) = std::fs::read_to_string(reg)
             && let Some(out) = remove_override(&text)
@@ -69,6 +93,21 @@ impl<'a> Installer<'a> {
         hashes.save();
         report.extend(self.verify()?);
         Ok((report, set_aside))
+    }
+
+    /// The addons `placed.json` or an open journal of this data folder records placing, as
+    /// [`placed::key`] makes them.
+    fn placed_addons(&self) -> Result<BTreeSet<String>> {
+        let placed = Placed::load(self.data)?;
+        let open = Journal::open(self.data)?;
+        let paths = placed.files.values().map(|f| f.path.as_str()).chain(
+            open.iter()
+                .flat_map(|j| j.entries.iter().map(|e| e.path.as_str())),
+        );
+        Ok(addon_storage::ids(paths)
+            .iter()
+            .map(|id| placed::key(id))
+            .collect())
     }
 
     /// Move `proxy` to a folder of its own under the set-aside folder.

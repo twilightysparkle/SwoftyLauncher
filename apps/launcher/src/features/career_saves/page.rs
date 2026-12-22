@@ -12,7 +12,7 @@ use super::state::SavesView;
 use crate::shell::Shell;
 use crate::ui::kit::DisplayText;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::{GAP, GUTTER};
 use crate::ui::{Callout, EmptyState};
@@ -56,7 +56,12 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .child(div().truncate().display_bold(30.).child(title))
-                        .child(div().text_size(px(14.)).text_color(p.text_muted).child(subtitle)),
+                        .child(
+                            div()
+                                .text_size(font_px(14.))
+                                .text_color(p.text_muted)
+                                .child(subtitle),
+                        ),
                 )
                 .child(actions),
         )
@@ -70,7 +75,7 @@ impl Shell {
             let empty = match loading {
                 true => div()
                     .px(px(GUTTER))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(tr("Loading saves…"))
                     .into_any_element(),

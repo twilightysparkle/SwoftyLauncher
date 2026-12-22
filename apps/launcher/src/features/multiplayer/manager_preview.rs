@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::*;
 use serde_json::{Value, json};
-use swofty_core::games::f1_manager_24::multiplayer::{Link, Listed, LivePage, Look, MissingAddon, Room};
+use swofty_core::games::f1_manager_24::multiplayer::{
+    Career, Link, Listed, LivePage, Look, MissingAddon, Room,
+};
 use swofty_core::social::Friend;
 
 use super::manager::{Create, Dialog, Join};
@@ -107,6 +109,9 @@ fn show(shell: &mut Shell, name: &str) {
         "lobby-empty" => Vec::new(),
         _ => rooms(),
     };
+    if name == "lobby" {
+        m.kept.list = careers();
+    }
     match name {
         "host" | "trade" | "trade-card" => {
             m.view.room = room(true);
@@ -210,6 +215,23 @@ fn rooms() -> Vec<Listed> {
     .unwrap_or_default()
 }
 
+/// The player's careers on the server: one to open, one a room plays, and one that waits for its host.
+fn careers() -> Vec<Career> {
+    let now = crate::services::game::now_secs() as i64;
+    let me = |owner: bool| json!({"user_id": ME, "name": "Alex", "owner": owner});
+    let host = |id: &str, name: &str| json!({"user_id": id, "name": name, "owner": true});
+    serde_json::from_value(json!([
+        {"career_id": "1", "owned": true, "version": 7, "updated_at": now - 7_200,
+         "meta": {"team": "McLaren", "team_id": 2, "day": NOW_DAY},
+         "members": [me(true), {"user_id": "u-maya", "name": "Maya", "owner": false}]},
+        {"career_id": "2", "owned": false, "version": 12, "updated_at": now - 600, "room": "F1-K7QX2M",
+         "meta": {"team": "Ferrari", "team_id": 1, "day": NOW_DAY + 60}, "members": [host("u-jordi", "Jordi"), me(false)]},
+        {"career_id": "3", "owned": false, "version": 3,
+         "meta": {"team": "Williams", "team_id": 6, "day": NOW_DAY - 300}, "members": [host("u-theo", "Theo"), me(false)]},
+    ]))
+    .unwrap_or_default()
+}
+
 fn member(user: &str, name: &str, team: i64, team_name: &str, host: bool, standing: &str) -> Value {
     json!({"user": user, "name": name, "host": host, "team": team, "team_name": team_name, "standing": standing})
 }
@@ -258,6 +280,7 @@ fn room(host: bool) -> Option<Room> {
         ],
         "room_addons": true,
         "live": true,
+        "loads": {"slot": "save31", "team": "McLaren", "date": "2025-05-25", "line": ""},
         "open_seats": [
             {"team": 3, "name": "Red Bull Racing"}, {"team": 4, "name": "Mercedes"}, {"team": 5, "name": "Alpine"},
             {"team": 7, "name": "Haas"}, {"team": 8, "name": "RB"}, {"team": 9, "name": "Kick Sauber"},
@@ -401,6 +424,7 @@ mod tests {
                 .is_some_and(|s| s.len() + r.members.len() == 10)
         }));
         assert!(room(false).is_some_and(|r| !r.host && r.edits.len() == 2));
+        assert_eq!(careers().len(), 3);
         assert!(look().is_some_and(|l| l.choices.len() == 10));
     }
 }

@@ -14,6 +14,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -226,6 +227,15 @@ struct ReplayGuard {
     ReplayLoad_t *orig = nullptr;
     std::atomic<bool> bound{};
     logic::ReplayHold hold;
+    // The full load that runs: its progress object's own end report, the session entrants from before it, and whether it
+    // was refused.
+    void (*finished)(void *progress, uint64_t read) = nullptr;
+    logic::ReplayIds before;
+    bool refused = false;
+    // The session entrants of the last load that was refused.
+    logic::ReplayIds last_refused;
+    // The ids of the room the replay was recorded in; none for any other replay.
+    std::optional<logic::RoomMap> room;
 };
 
 extern ReplayGuard replay_guard;

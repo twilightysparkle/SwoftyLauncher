@@ -13,7 +13,7 @@ use super::*;
 use crate::shell::{Page, Shell};
 use crate::ui::format;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{back_button, back_row, fact, label};
@@ -59,7 +59,7 @@ impl Shell {
             .gap(px(10.))
             .child(
                 div()
-                    .text_size(px(22.))
+                    .text_size(font_px(22.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(e.name.clone()),
             )
@@ -67,8 +67,8 @@ impl Shell {
             .child(self.level_tags(&entry, p))
             .child(
                 div()
-                    .text_size(px(13.))
-                    .line_height(px(20.))
+                    .text_size(font_px(13.))
+                    .line_height(line_px(20.))
                     .text_color(if e.description.is_empty() {
                         p.text_placeholder
                     } else {
@@ -184,8 +184,8 @@ impl Shell {
             .child(self.level_play_button(&id, "level-play", cx).w_full())
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(17.))
+                    .text_size(font_px(12.))
+                    .line_height(line_px(17.))
                     .text_color(p.text_placeholder)
                     .child(play_note),
             );
@@ -258,8 +258,8 @@ impl Shell {
             col = col
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_size(font_px(12.))
+                        .line_height(line_px(17.))
                         .text_color(p.text_muted)
                         .child(text),
                 )

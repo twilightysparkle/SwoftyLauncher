@@ -23,6 +23,15 @@ template <class R, class F> bool rewrite(Written<R, F> &v, R *r, F f)
     return true;
 }
 
+// A lighting descriptor block may be filled by the submission observer.
+// Initialize it once on a fresh slot, then clear it on an opt-out reuse.
+inline bool reset_lighting_slots(bool &known_null, bool opted_in)
+{
+    const bool reset = opted_in || !known_null;
+    known_null = !opted_in;
+    return reset;
+}
+
 // The depth and UI barriers one list moved since the locked path last looked at it, written without a
 // lock by the thread recording the list.
 template <class L, class R, class S> struct SideMark {

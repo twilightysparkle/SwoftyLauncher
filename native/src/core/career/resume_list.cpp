@@ -23,7 +23,8 @@
 // to the customisation car group of the row's data group, as the game's 2025 and 2026 content tiles do before they route
 // (the frontend starts it at 0x3fff0000, no group, and the car customisation screens list only the cars of the selected
 // group), maps the row to its save slot and keeps it as the target. Only a matched slot opens the stock continue
-// screen of the row's mode. When that screen finishes its transition in,
+// screen of the row's mode. Before that screen lists its saves, the resume gate writes the row's data group to
+// the screen's career wizard state. When it finishes its transition in,
 // the resume gate (resume_gate_guard.cpp) rewrites card 0 to the target and loads it, after a Load Anyway / Back question
 // for a row that is not ready. A row that cannot load (its own team, car or driver row is missing) has no route in the
 // launcher's page: its press shows why on the list screen and selects nothing.
@@ -201,6 +202,15 @@ bool target_set()
 {
     std::lock_guard<std::mutex> g(mu);
     return target_on && !expired(target_at, GetTickCount64());
+}
+
+bool peek_target(bool my_team, Target &t)
+{
+    std::lock_guard<std::mutex> g(mu);
+    if (!write_before_lookup(target_on && !expired(target_at, GetTickCount64()), target_.my_team, my_team))
+        return false;
+    t = target_;
+    return true;
 }
 
 bool take_target(bool my_team, Target &t)

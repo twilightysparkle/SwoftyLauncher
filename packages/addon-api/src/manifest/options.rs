@@ -65,6 +65,9 @@ pub struct AddonOption {
     pub kind: OptionType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// Settings with the same section share a heading in the launcher and in game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub default: serde_json::Value,

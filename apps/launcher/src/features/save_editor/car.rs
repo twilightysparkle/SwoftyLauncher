@@ -10,7 +10,7 @@ use swofty_i18n::tr;
 use super::team_colour;
 use crate::shell::Shell;
 use crate::ui::Segmented;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 
 const CARD_W: f32 = 250.;
@@ -101,7 +101,7 @@ impl Shell {
                         .w(px(NAME_W))
                         .flex_shrink_0()
                         .truncate()
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .text_color(p.text_muted)
                         .child(name),
                 )
@@ -124,7 +124,7 @@ impl Shell {
                         .w(px(34.))
                         .flex_shrink_0()
                         .text_right()
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .font_weight(FontWeight::MEDIUM)
                         .when(top, |d| d.text_color(p.success))
                         .when(!top, |d| d.text_color(p.text))
@@ -146,13 +146,13 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(stat.stat.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text_placeholder)
                             .child(tr("of 100")),
                     ),

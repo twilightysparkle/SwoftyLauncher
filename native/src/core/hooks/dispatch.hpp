@@ -459,6 +459,13 @@ public:
         return !p.handlers.empty();
     }
 
+    // The addons with a handler on a point, comma separated; "" with none.
+    std::string handler_addons(const std::string &name)
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        return subscribers(point(name));
+    }
+
     // The same phases as fire() for a point that fires every frame for every car: no context table and no
     // allocation. Handlers see a null SwoftyHookCall::context (hooks->context needs one), selectors on
     // when()/in() still match against the current facts, and the content owner gets no precedence. original

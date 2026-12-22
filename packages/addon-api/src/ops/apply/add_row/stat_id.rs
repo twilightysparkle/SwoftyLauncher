@@ -47,11 +47,11 @@ pub(super) struct StatIdPicker<'a> {
 }
 
 impl StatIdPicker<'_> {
-    fn later(&self, id: i64) -> bool {
+    pub(super) fn later(&self, id: i64) -> bool {
         self.names.reserved(self.path, self.row, id) || stat_id_unusable(self.path, self.row, id)
     }
 
-    fn held(&self, id: i64) -> Option<String> {
+    pub(super) fn held(&self, id: i64) -> Option<String> {
         let (path, row, field) = (self.path, self.row, self.field);
         (0..self.n).map(|i| format!("{path}.{row}_{i}")).find(|r| {
             self.db

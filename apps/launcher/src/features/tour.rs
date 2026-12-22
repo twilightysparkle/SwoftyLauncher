@@ -17,7 +17,7 @@ use swofty_i18n::tr;
 use crate::shell::games::SideState;
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{PlayState, Shell};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 /// Where the callout sits beside its target. Every side works; the tours so far only use some.
@@ -451,12 +451,12 @@ fn callout(
         .shadow_lg()
         .child(
             div()
-                .text_size(px(16.))
+                .text_size(font_px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.text)
                 .child(title),
         )
-        .child(div().text_size(px(13.)).text_color(p.text_muted).child(body))
+        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(body))
         .child(
             h_flex().pt(px(8.)).justify_end().child(
                 Button::new("tour-done")

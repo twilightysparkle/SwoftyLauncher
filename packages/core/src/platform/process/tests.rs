@@ -361,3 +361,20 @@ mod exe_name_tests {
         assert!(!runs_exe(b"C:\\Games\\\0", "F1_25.exe"));
     }
 }
+
+#[cfg(test)]
+#[cfg(any(target_os = "linux", windows))]
+mod own_cpu_tests {
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn grows_with_work() {
+        let own = crate::platform::process::own_cpu;
+        let before = own().unwrap();
+        let until = Instant::now() + Duration::from_millis(100);
+        while Instant::now() < until {
+            std::hint::spin_loop();
+        }
+        assert!(own().unwrap() > before);
+    }
+}

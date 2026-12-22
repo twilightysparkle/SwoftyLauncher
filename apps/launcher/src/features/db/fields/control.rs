@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::color_picker::ColorPicker;
@@ -35,10 +35,12 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let slots = &self.db.slots;
-        let unit = f
-            .unit
-            .clone()
-            .map(|u| div().text_size(px(12.)).text_color(p.text_placeholder).child(u));
+        let unit = f.unit.clone().map(|u| {
+            div()
+                .text_size(font_px(12.))
+                .text_color(p.text_placeholder)
+                .child(u)
+        });
         match f.kind {
             Kind::Int | Kind::Float => match slots.inputs.get(&f.id) {
                 Some(s) => NumberInput::new(&s.input)
@@ -107,7 +109,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(if on { p.text } else { p.text_muted })
                     .child(if on { tr("On") } else { tr("Off") }),
             )
@@ -158,7 +160,7 @@ impl Shell {
                 div()
                     .w(px(64.))
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(hex_rgb(&f.value).unwrap_or_default()),
             )
@@ -190,7 +192,7 @@ impl Shell {
                 div()
                     .w(px(20.))
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child((i + 1).to_string()),
             )
@@ -198,7 +200,7 @@ impl Shell {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_size(px(13.)).truncate().child(shown)),
+                    .child(div().text_size(font_px(13.)).truncate().child(shown)),
             )
             .child(
                 small("up", IconName::ArrowUp)
@@ -272,7 +274,7 @@ impl Shell {
                             div()
                                 .px(px(10.))
                                 .py(px(8.))
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .text_color(p.text_placeholder)
                                 .child(tr("Empty")),
                         )

@@ -219,3 +219,14 @@ test("a plain season start still clears the pending state", async () => {
     assert.deepStrictEqual(state.puts.map((p) => p.stage), ["start", "load", null]);
     assert.strictEqual(state.pending, null);
 });
+
+test("a record can ask for a table of the loaded save", async () => {
+    const { career, state } = rig();
+    const when = { career: TYPE.key, save_has: "Custom_SW_Juniors" };
+    state.of.old = { career: TYPE.id, year: TYPE.year };
+    state.of.new = { career: TYPE.id, year: TYPE.year, has: ["Custom_SW_Juniors"] };
+    await career.resolveLoaded("old");
+    assert.strictEqual(career.holds(when, TYPE.addon), false);
+    await career.resolveLoaded("new");
+    assert.strictEqual(career.holds(when, TYPE.addon), true);
+});

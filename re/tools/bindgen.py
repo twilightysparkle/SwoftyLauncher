@@ -362,7 +362,7 @@ def rs_type(ctype, ret=False):
     return out
 
 
-def load(gate=None):
+def load(gate=None, reasons=None):
     gate = gate or Gate()
     sigdoc = kb.load_signatures()
     build = sigdoc['build']
@@ -373,8 +373,10 @@ def load(gate=None):
     globs, _ = kb.read_table('globals')
     skipped = {}
 
-    def skip(reason):
+    def skip(reason, name=None):
         skipped[reason] = skipped.get(reason, 0) + 1
+        if reasons is not None and name:
+            reasons[name] = reason
 
     bindings = []
     for table, rows in (('functions', funcs), ('globals', globs)):
@@ -382,19 +384,19 @@ def load(gate=None):
             vkind = 'func' if table == 'functions' else 'global'
             status, why = gate(r['level'], r['evidence'], [(vkind, r['name']), (vkind, r['addr'])])
             if not status:
-                skip(f'{table}: {why}')
+                skip(f'{table}: {why}', r['name'])
                 continue
             if r['sig'] == '-':
-                skip(f'{table}: {status} but no signature')
+                skip(f'{table}: {status} but no signature', r['name'])
                 continue
             s = sigs[r['sig']]
             on = [build['sha256']] + ([s['made_on']] if s.get('made_on') else [])
             if not any(b.startswith(v.get('build', '-')) for v in s.get('verified', []) for b in on):
-                skip(f'{table}: signature not verified on the KB build')
+                skip(f'{table}: signature not verified on the KB build', r['name'])
                 continue
             if table == 'functions':
                 if r['name'].endswith('_Body'):
-                    skip('functions: .data1 body')
+                    skip('functions: .data1 body', r['name'])
                     continue
                 kind = 'func'
             elif r['type'] == 'code':
@@ -405,7 +407,7 @@ def load(gate=None):
                 kind = 'data'
             want = {'func': ('func_start', 'call'), 'site': ('mid',), 'call': ('mid',), 'vtable': ('data',), 'data': ('data',)}[kind]
             if s['kind'] not in want:
-                skip(f'{table}: signature kind {s["kind"]} cannot back a {kind} binding')
+                skip(f'{table}: signature kind {s["kind"]} cannot back a {kind} binding', r['name'])
                 continue
             res = {k: (int(str(v), 0) if k != 'kind' else v) for k, v in s.get('resolve', {'kind': 'addr'}).items()}
             b = {'id': r['name'], 'kind': kind, 'status': status, 'level': r['level'], 'evidence': why,

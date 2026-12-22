@@ -1122,6 +1122,65 @@ fn resume_rows() -> Vec<crate::stdlib::careers::ResumeRow> {
 }
 
 #[test]
+fn addon_sections_use_stock_headers_and_keep_focus_on_the_settings() -> crate::Result<()> {
+    let Some(game) = std::env::var_os("F1_25_DIR").map(PathBuf::from) else {
+        return Ok(());
+    };
+    let options = game.join(ui_file("flow_options.erp"));
+    let frontend = game.join(ui_file("flow_frontend.erp"));
+    let src = Sources::parse(
+        &read_frag(&options, CONTAINER, 1)?,
+        &read_frag(&frontend, FE_CAREER, 0)?,
+        &read_frag(&frontend, FE_HOME, 0)?,
+        &read_frag(&options, CONTAINER, 0)?,
+    )?;
+    let stock = check::ArchiveUi::read("flow_options.erp", &options)?;
+    let mut edited = stock.clone();
+    let mut settings = setup_settings();
+    let opts = &mut settings.addons[0].options;
+    opts[0].section = Some("Display".into());
+    opts[0].in_session = true;
+    opts[1].section = Some("Hidden".into());
+    opts[2].section = Some("Career".into());
+    opts[3].section = Some("Career".into());
+    let flow = pages::entries(&settings.addons, &[], &[]);
+    let session = pages::session_entries(&flow);
+    for (entries, homes, career) in [
+        (&flow, pages::home_plan(1), true),
+        (&session, pages::session_home_plan(1), false),
+    ] {
+        let screens = pages::build_with_homes(&src, &TILES, entries, &homes)?;
+        let name = &entries[0].screen;
+        let (_, bytes) = screens.order.into_iter().find(|(id, _)| id == name).unwrap();
+        let scr = node::first_screen_of(&bytes)?;
+        let header = scr.child("section_row_0")?;
+        assert_eq!(header.type_code(), "UIGP");
+        assert!(header.slot(node::EVENTS)?.is_empty());
+        let label = header.child("label")?.props()?.at("text")?.o()?;
+        assert_eq!(label.str_at("value")?, "Display");
+        assert!(!kids_named(&scr, "section_row_1"));
+        assert_eq!(kids_named(&scr, "section_row_2"), career);
+        let opened = scr
+            .child("Action")?
+            .slot(node::EVENTS)?
+            .iter()
+            .filter_map(Node::as_obj)
+            .find(|e| e.str_at("eventName").ok() == Some("opened_screen"))
+            .unwrap();
+        let focus = opened.at("signals")?.a()?.last().unwrap().o()?;
+        assert_eq!(focus.str_at("to_pin_name")?, "focus");
+        assert_eq!(focus.str_at("to_object_name")?, format!("{name}.row_0"));
+        edited.resources.insert(
+            format!("eaid://ui_package/screens/{name}.ui"),
+            ("UIDF".to_owned(), vec![bytes]),
+        );
+    }
+    let report = check::archives(&[edited], &[stock], catalog::stock(), catalog::engine())?;
+    assert!(report.hard.is_empty(), "{:?}", report.hard);
+    Ok(())
+}
+
+#[test]
 fn the_resume_list_screen_has_a_row_per_career_that_raises_its_index() {
     let rows = resume_rows();
     let (screen, bytes) = {

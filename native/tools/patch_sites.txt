@@ -168,6 +168,7 @@ core/frontend/view_state.cpp: auto hook = install(S_VIEWPORT_CAMERA, [](safetyho
 core/frontend/view_state.cpp: h_pause = install(S_PAUSE, [](safetyhook::Context &ctx) { view_state.pause(ctx); }); => mid sig S_PAUSE
 core/guards/ai/ai_curves_guard.cpp: const guards::MidHookSpec spec{ => mid sig S_READ
 core/guards/ai/ai_behaviour_cell_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_LOAD
+core/guards/engine/ui_slots_guard.cpp: auto hooked = runtime::loader::install(h_child, at + slots::HOOK_AT, S_CHILDREN.what, next_child); => mid sig S_CHILDREN
 core/guards/engine/ui_walk_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ABORT
 core/guards/engine/blank_element_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_FACTORY
 core/guards/engine/blank_element_guard.cpp: auto root = safetyhook::MidHook::create(reinterpret_cast<void *>(root_at), root_result); => mid sig S_ROOT
@@ -195,6 +196,7 @@ core/guards/session/race_strategy_plan_guard.cpp: if (arm(h_plan, plan, S_PLAN.w
 core/guards/session/race_strategy_plan_guard.cpp: arm(h_wear, wear_at, S_WEAR.what, wear_store)) { => via
 core/guards/career/activity_resume_guard.cpp: if (arm(h_first, S_FIRST, first) && arm(h_second, S_SECOND, second)) => mid sig S_FIRST S_SECOND
 core/guards/career/calendar_track_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_CALENDAR_FILLED
+core/guards/tracks/track_list_guard.cpp: const guards::MidHookSpec weekend_spec{ => mid sig S_CURRENT_WEEKEND_STATE
 core/guards/career/myteam_partrates_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_record, at, S_RECORD_LOAD.what, record_load); => mid sig S_RECORD_LOAD
 core/guards/career/rnd_suppliers_guard.cpp: runtime::loader::Installed l = runtime::loader::install(h_load, load, S_LOAD.what, reinterpret_cast<void *>(&load_hook)); => inline sig S_LOAD
 core/guards/career/rnd_suppliers_guard.cpp: runtime::loader::Installed a = runtime::loader::install(h_add, add, S_ADD.what, reinterpret_cast<void *>(&add_hook)); => inline sig S_ADD
@@ -220,7 +222,8 @@ core/guards/career/teamhq_track_guard.cpp: uintptr_t track = arm(h_track, S_TRAC
 core/guards/career/teamhq_track_guard.cpp: handle = arm(h_handle, S_RECORD_HANDLE, record_handle, handle_next, RECORD_LOAD_LEN), => mid sig S_RECORD_HANDLE
 core/guards/career/teamhq_track_guard.cpp: node = arm(h_node, S_RECORD_NODE, record_node, node_next, RECORD_LOAD_LEN), => mid sig S_RECORD_NODE
 core/guards/career/teamhq_track_guard.cpp: vm = arm(h_vm, S_VM_RECORD_NODE, vm_record_node, vm_next, RECORD_LOAD_LEN), => mid sig S_VM_RECORD_NODE
-core/guards/career/teamhq_track_guard.cpp: myteam = arm(h_myteam, S_MYTEAM_VM_RECORD_NODE, myteam_record_node, myteam_next, RECORD_LOAD_LEN); => mid sig S_MYTEAM_VM_RECORD_NODE
+core/guards/career/teamhq_track_guard.cpp: myteam = arm(h_myteam, S_MYTEAM_VM_RECORD_NODE, myteam_record_node, myteam_next, RECORD_LOAD_LEN), => mid sig S_MYTEAM_VM_RECORD_NODE
+core/guards/career/teamhq_track_guard.cpp: rnd = arm(h_rnd, S_RND_FLAG, rnd_flag, rnd_next, RND_BIND_LEN); => mid sig S_RND_FLAG
 core/guards/engine/placed_record.cpp: bool install() override => none
 core/guards/engine/placed_record.cpp: auto h = safetyhook::MidHook::create(reinterpret_cast<void *>(at), on_record); => mid sig S_RECORD
 core/guards/frontend/setup_vm_guard.cpp: runtime::loader::Installed r = runtime::loader::install(hooks[n], at, s.what, fn); => via
@@ -231,10 +234,15 @@ core/guards/guard.cpp: ::runtime::loader::Installed r = ::runtime::loader::insta
 core/guards/on_demand.hpp: std::call_once(once_, [this] { armed_.store(install(), std::memory_order_release); }); => none
 core/guards/on_demand.hpp: virtual bool install() = 0; => none
 core/guards/session/race_retirement_guard.cpp: const guards::MidHookSpec spec{ => mid binding SITE
+core/guards/engine/ui_root_children_guard.cpp: auto hooked = runtime::loader::install(h_remove, at, S_REMOVE.what, remove_root); => mid sig S_REMOVE
+core/guards/frontend/mfd_pip_guard.cpp: auto first = runtime::loader::install(h_count, count + pip::COUNT_HOOK_AT, S_COUNT_CHANGED.what, in_rcx); => mid sig S_COUNT_CHANGED
+core/guards/frontend/mfd_pip_guard.cpp: auto second = runtime::loader::install(h_leave, count + pip::LEAVE_HOOK_AT, S_COUNT_CHANGED.what, in_rcx); => mid sig S_COUNT_CHANGED
+core/guards/frontend/mfd_pip_guard.cpp: auto third = runtime::loader::install(h_page, page + pip::PAGE_HOOK_AT, S_PAGE_CHANGED.what, in_rdi); => mid sig S_PAGE_CHANGED
 core/guards/session/option_condition_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_KIND
 core/guards/session/replay_grid_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot_hook, at, s.what, fn); => via
 core/guards/session/replay_grid_guard.cpp: runtime::loader::install(h_reset, at, S_RESET_READ.what, reinterpret_cast<void *>(&reset_read)); => inline sig S_RESET_READ
 core/guards/session/replay_grid_guard.cpp: if (arm_read(h_full, S_FULL, full_at, read_full) && arm_read(h_delta, S_DELTA, delta_at, read_delta)) => mid sig S_FULL S_DELTA
+core/guards/session/replay_grid_guard.cpp: if (arm_read(h_spin, S_SPIN, spin_at, spin_angle) && arm_read(h_drawn, S_DRAWN, drawn_at, drawn_angle)) => mid sig S_SPIN S_DRAWN
 core/guards/session/teammate_pairs_guard.cpp: const guards::MidHookSpec spec{ => mid sig S_SORT
 core/guards/tracks/gp_weekend_track_guard.cpp: runtime::loader::Installed r = runtime::loader::install(into, at, sig.what, fn); => via
 core/guards/tracks/gp_weekend_track_guard.cpp: bool tyres = arm(S_PRESET_TRACK_READ, h_track, track_read); => mid sig S_PRESET_TRACK_READ
@@ -302,7 +310,7 @@ core/render/d3d12/depth_writer_probe.cpp: install(hooks.signature, d[41], reinte
 core/render/d3d12/depth_writer_probe.cpp: install(hooks.clear, l[47], reinterpret_cast<void *>(&clear), "depth writer ClearDepthStencilView"); => outside d3d12
 core/render/d3d12/device_hooks.cpp: ok = install(hooks.setname, (*reinterpret_cast<void ***>(buffer))[SETNAME_SLOT], => outside d3d12
 core/render/d3d12/device_hooks.cpp: install(hooks.barrier, (*reinterpret_cast<void ***>(list))[BARRIER_SLOT], => outside d3d12
-core/render/d3d12/device_hooks.cpp: install(hooks.exec, (*reinterpret_cast<void ***>(q))[EXEC_SLOT], reinterpret_cast<void *>(&exec_hook), => outside d3d12
+core/render/d3d12/device_hooks.cpp: return hooks.exec || install(hooks.exec, (*reinterpret_cast<void ***>(q))[EXEC_SLOT], reinterpret_cast<void *>(&exec_hook), => outside d3d12
 core/render/d3d12/device_hooks.cpp: install(hooks.texture_copy, (*reinterpret_cast<void ***>(list))[TEXTURE_COPY_SLOT], => outside d3d12
 core/render/d3d12/device_hooks.cpp: install(hooks.resource_copy, (*reinterpret_cast<void ***>(list))[RESOURCE_COPY_SLOT], => outside d3d12
 core/render/d3d12/device_hooks.cpp: install(hooks.rtv, (*reinterpret_cast<void ***>(dev))[RTV_SLOT], reinterpret_cast<void *>(&rtv_hook), => outside d3d12
@@ -311,11 +319,22 @@ core/render/d3d12/hooking.cpp: bool install(safetyhook::InlineHook &h, void *tar
 core/render/d3d12/hooking.cpp: if (!runtime::loader::install(h, reinterpret_cast<uintptr_t>(target), what, detour, safetyhook::InlineHook::StartDisabled)) { => outside d3d12
 core/render/d3d12/hooking.hpp: bool install(safetyhook::InlineHook &h, void *target, void *detour, const char *what); => none
 core/render/d3d12/list_state.cpp: ok = install(*w.h, (w.slot == PSO1_SLOT ? vt4 : vt)[w.slot], w.detour, "ID3D12GraphicsCommandList state"); => outside d3d12
+core/render/d3d12/removal_trace.cpp: install(hooks.tiles, vt[TILES_SLOT], reinterpret_cast<void *>(&tiles_hook), "ID3D12CommandQueue::UpdateTileMappings"); => outside d3d12
+core/render/d3d12/removal_trace.cpp: bool signal = install(hooks.signal, vt[SIGNAL_SLOT], reinterpret_cast<void *>(&signal_hook), "ID3D12CommandQueue::Signal"); => outside d3d12
+core/render/d3d12/removal_trace.cpp: bool wait = install(hooks.wait, vt[WAIT_SLOT], reinterpret_cast<void *>(&wait_hook), "ID3D12CommandQueue::Wait"); => outside d3d12
+core/render/d3d12/removal_trace.cpp: ok = install(hooks.close, (*reinterpret_cast<void ***>(list))[CLOSE_SLOT], reinterpret_cast<void *>(&close_hook), => outside d3d12
+core/render/d3d12/removal_trace.cpp: bool committed = install(hooks.committed, vt[COMMITTED_SLOT], reinterpret_cast<void *>(&committed_hook), => outside d3d12
+core/render/d3d12/removal_trace.cpp: bool heap = install(hooks.heap, vt[HEAP_SLOT], reinterpret_cast<void *>(&heap_hook), "ID3D12Device::CreateHeap"); => outside d3d12
+core/render/d3d12/removal_trace.cpp: install(hooks.placed, vt[PLACED_SLOT], reinterpret_cast<void *>(&placed_hook), "ID3D12Device::CreatePlacedResource"); => outside d3d12
+core/render/d3d12/removal_trace.cpp: bool graphics = install(hooks.graphics, vt[GRAPHICS_PSO_SLOT], reinterpret_cast<void *>(&graphics_hook), => outside d3d12
+core/render/d3d12/removal_trace.cpp: bool compute = install(hooks.compute, vt[COMPUTE_PSO_SLOT], reinterpret_cast<void *>(&compute_hook), => outside d3d12
+core/render/d3d12/removal_trace.cpp: stream = install(hooks.stream, (*reinterpret_cast<void ***>(dev2))[STREAM_PSO_SLOT], => outside d3d12
 core/render/d3d12/rtas_guard.cpp: ok = install(hook, target, reinterpret_cast<void *>(&build_rtas_hook), => outside d3d12
 core/render/d3d12/srv_clamp.cpp: bool ok = install(hooks.create_srv, target, detour, "ID3D12Device::CreateShaderResourceView"); => outside d3d12
 core/render/d3d12/stock_lens.cpp: install(create_graphics, slot(device, 10), reinterpret_cast<void *>(&graphics_hook), "stock lens graphics PSO") && => outside d3d12
 core/render/d3d12/stock_lens.cpp: install(create_stream, slot(v2, 47), reinterpret_cast<void *>(&stream_hook), "stock lens stream PSO") && => outside d3d12
 core/render/d3d12/stock_lens.cpp: install(draw, slot(list, 13), reinterpret_cast<void *>(&draw_hook), "stock lens indexed draw"); => outside d3d12
+core/render/d3d12/swapchain_hooks.cpp: if (runtime::write_slot(s.slot, reinterpret_cast<void *>(&wait_hook))) => import kernel32.dll!WaitForSingleObject
 core/render/d3d12/swapchain_hooks.cpp: if (!install(*w.h, target, w.detour, w.what)) { => outside d3d12
 core/render/d3d12/swapchain_hooks.cpp: install(hooks.present, sc_vt[8], reinterpret_cast<void *>(&present_hook), "IDXGISwapChain::Present"); => outside d3d12
 core/render/d3d12/swapchain_hooks.cpp: install(hooks.present1, sc_vt[22], reinterpret_cast<void *>(&present1_hook), "IDXGISwapChain1::Present1"); => outside d3d12

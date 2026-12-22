@@ -13,7 +13,7 @@ use super::state::{Entry, Imported, SavesView};
 use crate::shell::Shell;
 use crate::ui::format::ago_since as ago;
 use crate::ui::kit::heading;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 
 use super::list::{list_box, placeholder};
@@ -63,7 +63,7 @@ impl Shell {
                     .chain(v.waiting_line().map(str::to_owned))
                     .chain(v.removing_line().map(str::to_owned))
             })
-            .map(|t| div().text_size(px(12.)).text_color(p.text_muted).child(t))
+            .map(|t| div().text_size(font_px(12.)).text_color(p.text_muted).child(t))
             .collect();
         v_flex()
             .gap(px(8.))
@@ -137,7 +137,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.text_muted)
                     .child(mode_label(Some(&m.mode))),
@@ -163,14 +163,14 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .child(c.name.clone()),
                     )
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(match &c.place {
                                 Some(pl) => format!("{pl} · {}", c.lives()),
@@ -184,7 +184,7 @@ impl Shell {
                     .flex_shrink_0()
                     .truncate()
                     .text_right()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(ago(c.last_played as f64)),
             )
@@ -203,7 +203,7 @@ impl Shell {
                     h_flex()
                         .gap(px(6.))
                         .items_center()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(Icon::new(IconName::Save).size(px(15.)))
                         .child(tr("Saved game")),
@@ -217,14 +217,14 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .child(i.title.clone()),
                     )
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(listed_later()),
                     ),
@@ -235,7 +235,7 @@ impl Shell {
                     .flex_shrink_0()
                     .truncate()
                     .text_right()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .children(i.at.map(|at| trf!("imported {when}", when = ago(at as f64)))),
             )
@@ -280,7 +280,7 @@ impl Shell {
                     .w(px(MODE_W))
                     .flex_shrink_0()
                     .truncate()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(e.mode()),
             )
@@ -292,7 +292,7 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .when(dim, |d| d.text_color(p.text_muted))
                             .child(e.l.title()),
@@ -300,7 +300,7 @@ impl Shell {
                     .children(e.place.clone().map(|pl| {
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(pl)
                     })),
@@ -311,7 +311,7 @@ impl Shell {
                     .flex_shrink_0()
                     .truncate()
                     .text_right()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .children(e.l.last_played.map(|at| ago(at as f64))),
             )

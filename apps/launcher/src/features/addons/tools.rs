@@ -1,7 +1,7 @@
 use crate::services::library::AddonIcon;
 use crate::shell::{Page, SUB_HEIGHT, SUB_HEIGHT_TALL, Shell};
 use crate::ui::kit::{Btn, DisplayText, Look, heading, muted};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px, text_scale};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{addon_icon, badge};
@@ -35,7 +35,8 @@ fn text_width(text: &str) -> f32 {
             c if c.is_uppercase() => 9.5,
             _ => 7.2,
         })
-        .sum()
+        .sum::<f32>()
+        * text_scale()
 }
 
 pub(crate) fn view_width(label: &str, count: Option<usize>) -> f32 {
@@ -401,7 +402,7 @@ impl Shell {
                     .child(heading(tr("Tools"), 44.))
                     .child(
                         div()
-                            .text_size(px(15.5))
+                            .text_size(font_px(15.5))
                             .text_color(p.text_muted)
                             .child(tr("Every tool for this game. When an addon brings its own, it shows up here. Pin up to ten to keep them in the bar above, five to a row.")),
                     ),
@@ -545,7 +546,7 @@ impl Shell {
                             )
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(font_px(15.))
                                     .text_color(p.text_muted)
                                     .child(e.line.clone()),
                             ),
@@ -557,7 +558,7 @@ impl Shell {
                     .pt(px(12.))
                     .border_t_1()
                     .border_color(p.border_variant)
-                    .text_size(px(13.5))
+                    .text_size(font_px(13.5))
                     .text_color(p.text_placeholder)
                     .child(from),
             )

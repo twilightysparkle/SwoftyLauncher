@@ -13,7 +13,7 @@ use crate::shell::Shell;
 use crate::ui::format;
 use crate::ui::kit::{self, Btn, DisplayText, surface};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::{GAP, GUTTER};
 use crate::ui::{label, tag};
@@ -91,13 +91,13 @@ impl Shell {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(format!("{} · {}", day(&v.published_at), format::size(v.size))),
                     ),
             )
             .when(!fits, |d| {
-                d.child(div().text_size(px(12.)).text_color(p.warning).child(trf!(
+                d.child(div().text_size(font_px(12.)).text_color(p.warning).child(trf!(
                     "Needs launcher {version}",
                     version = v.launcher.as_ref().map_or_else(String::new, |r| r.to_string())
                 )))
@@ -107,12 +107,12 @@ impl Shell {
                     .as_ref()
                     .filter(|r| !r.is_empty())
                     .map(|r| self.requires_text(r)),
-                |d, text| d.child(div().text_size(px(12.)).text_color(p.text_muted).child(text)),
+                |d, text| d.child(div().text_size(font_px(12.)).text_color(p.text_muted).child(text)),
             )
             .child(
                 v_flex()
-                    .text_size(px(13.))
-                    .line_height(px(19.))
+                    .text_size(font_px(13.))
+                    .line_height(line_px(19.))
                     .when(v.changelog.trim().is_empty(), |d| {
                         d.child(div().text_color(p.text_placeholder).child(tr("No changelog")))
                     })
@@ -199,7 +199,7 @@ impl Shell {
                 .border_t_1()
                 .border_color(p.border_variant)
                 .cursor_pointer()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .hover(move |s| s.text_color(p.text_muted))
                 .child(crate::ui::chevron(open, p))
@@ -224,7 +224,7 @@ impl Shell {
                         .child(div().flex_1().child(label(tr("CHANGELOG"), p)))
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_placeholder)
                                 .child(summary),
                         ),

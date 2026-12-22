@@ -19,7 +19,7 @@ use crate::features::social::report::ReportTarget;
 use crate::shell::Shell;
 use crate::ui::kit::{Btn, DisplayText};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, EmptyState, Segmented, format};
 
@@ -95,7 +95,7 @@ fn role_chip(c: &Comment, p: Palette) -> Option<Div> {
             .rounded(px(4.))
             .bg(color.opacity(0.14))
             .text_color(color)
-            .text_size(px(11.))
+            .text_size(font_px(11.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(text)
     };
@@ -115,7 +115,7 @@ fn link_text(id: impl Into<SharedString>, text: impl Into<SharedString>, p: Pale
     div()
         .id(id.into())
         .flex_shrink_0()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text_muted)
         .cursor_pointer()
@@ -139,11 +139,16 @@ impl Shell {
             .gap(px(10.))
             .child(div().display_bold(28.).child(tr("Comments")))
             .when(c.load == Load::Ready, |d| {
-                d.child(div().text_size(px(14.)).text_color(p.text_placeholder).child(trn(
-                    c.thread.count as usize,
-                    "{count} comment",
-                    "{count} comments",
-                )))
+                d.child(
+                    div()
+                        .text_size(font_px(14.))
+                        .text_color(p.text_placeholder)
+                        .child(trn(
+                            c.thread.count as usize,
+                            "{count} comment",
+                            "{count} comments",
+                        )),
+                )
             })
             .child(div().flex_1())
             .child(
@@ -170,7 +175,7 @@ impl Shell {
         let body = match c.load {
             Load::Idle | Load::Loading => div()
                 .py(px(24.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .child(tr("Loading comments…"))
                 .into_any_element(),
@@ -266,7 +271,7 @@ impl Shell {
                             .child(div().flex_1())
                             .children(counter(&text, MAX_BODY).map(|n| {
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(if text.chars().count() > MAX_BODY {
                                         p.error
                                     } else {
@@ -299,7 +304,7 @@ impl Shell {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(tr("Join the conversation about this addon")),
             )
@@ -334,7 +339,7 @@ impl Shell {
                     .py(px(4.))
                     .items_center()
                     .cursor_pointer()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.accent)
                     .hover(move |s| s.text_color(p.accent_hover))
@@ -389,10 +394,12 @@ impl Shell {
                     .gap(px(8.))
                     .items_center()
                     .child(div().flex_1())
-                    .children(
-                        counter(&text, MAX_BODY)
-                            .map(|n| div().text_size(px(12.)).text_color(p.text_placeholder).child(n)),
-                    )
+                    .children(counter(&text, MAX_BODY).map(|n| {
+                        div()
+                            .text_size(font_px(12.))
+                            .text_color(p.text_placeholder)
+                            .child(n)
+                    }))
                     .child(
                         Button::new("comment-reply-cancel")
                             .ghost()
@@ -455,7 +462,7 @@ impl Shell {
             .id(SharedString::from(format!("comment-author-{}", c.id)))
             .min_w_0()
             .truncate()
-            .text_size(px(15.))
+            .text_size(font_px(15.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(if c.deleted { p.text_muted } else { p.text })
             .child(name)
@@ -474,7 +481,7 @@ impl Shell {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(when),
             )
@@ -482,7 +489,7 @@ impl Shell {
                 d.child(
                     div()
                         .flex_shrink_0()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .child(tr("(edited)")),
                 )
@@ -490,7 +497,7 @@ impl Shell {
         let editing = state.editing.as_deref() == Some(c.id.as_str());
         let body = if c.deleted {
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .italic()
                 .text_color(p.text_placeholder)
                 .child(tr("Comment removed"))
@@ -499,8 +506,8 @@ impl Shell {
             self.edit_box(p, cx).into_any_element()
         } else {
             div()
-                .text_size(px(15.))
-                .line_height(px(23.))
+                .text_size(font_px(15.))
+                .line_height(line_px(23.))
                 .text_color(p.text.opacity(0.9))
                 .child(body_text(&c.id, &c.body, p))
                 .into_any_element()
@@ -510,7 +517,7 @@ impl Shell {
             h_flex()
                 .gap(px(5.))
                 .items_center()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .child(Icon::new(IconName::Pin).size(px(12.)).text_color(p.accent))
                 .child(tr("Pinned by the author"))
@@ -562,10 +569,12 @@ impl Shell {
                     .gap(px(8.))
                     .items_center()
                     .child(div().flex_1())
-                    .children(
-                        counter(&text, MAX_BODY)
-                            .map(|n| div().text_size(px(12.)).text_color(p.text_placeholder).child(n)),
-                    )
+                    .children(counter(&text, MAX_BODY).map(|n| {
+                        div()
+                            .text_size(font_px(12.))
+                            .text_color(p.text_placeholder)
+                            .child(n)
+                    }))
                     .child(
                         Button::new("comment-edit-cancel")
                             .ghost()
@@ -595,8 +604,8 @@ impl Shell {
         if let Some(line) = c.muted_line() {
             return Some(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(17.))
+                    .text_size(font_px(12.))
+                    .line_height(line_px(17.))
                     .text_color(p.text_muted)
                     .child(line),
             );
@@ -604,8 +613,8 @@ impl Shell {
         let (_, message) = c.refused.as_ref().filter(|(id, _)| *id == input.entity_id())?;
         Some(
             div()
-                .text_size(px(12.))
-                .line_height(px(17.))
+                .text_size(font_px(12.))
+                .line_height(line_px(17.))
                 .text_color(p.error)
                 .child(message.clone()),
         )
@@ -624,7 +633,7 @@ impl Shell {
             .gap(px(7.))
             .items_center()
             .rounded(px(7.))
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .text_color(if liked { p.text } else { p.text_muted })
             .child(Icon::new(IconName::Heart).size(px(14.)).text_color(heart))
             .when(c.likes > 0, |d| d.child(format::compact(u64::from(c.likes))))

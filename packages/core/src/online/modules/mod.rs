@@ -58,6 +58,79 @@ pub const MP_GAME: Plugin = Plugin {
     abi: 1,
 };
 
+/// The modules every player in a room runs, whose old version may not work with the others' new one: these are asked
+/// for again even when a cached copy could stand in.
+const ROOM_SOFTWARE: [&str; 3] = [MP_GAME.name, "mp-launcher", "mp-f1m-launcher"];
+
+fn tries(name: &str) -> Retry {
+    if ROOM_SOFTWARE.contains(&name) {
+        Retry::patient()
+    } else {
+        Retry::default()
+    }
+}
+
+/// What the last session's build placed as [`MP_GAME`], for the launcher that started it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomPlugin {
+    /// The version placed; `None` when there was none to place.
+    pub version: Option<String>,
+    /// Why it is the cached copy, or why there is none.
+    pub why: Option<String>,
+}
+
+impl RoomPlugin {
+    const FILE: &str = "state/room-plugin.json";
+
+    pub fn of(found: &Result<Module, Unavailable>) -> Self {
+        match found {
+            Ok(m) => Self {
+                version: Some(m.version.clone()),
+                why: m.fallback.clone(),
+            },
+            Err(e) => Self {
+                version: None,
+                why: Some(e.why.clone()),
+            },
+        }
+    }
+
+    pub fn write(&self, data: &Path) -> crate::Result<()> {
+        crate::write_json(&data.join(Self::FILE), self)
+    }
+
+    pub fn read(data: &Path) -> Option<Self> {
+        serde_json::from_slice(&std::fs::read(data.join(Self::FILE)).ok()?).ok()
+    }
+
+    pub fn clear(data: &Path) {
+        std::fs::remove_file(data.join(Self::FILE)).ok();
+    }
+
+    /// Whether an older version than the server's may be in the game.
+    pub fn may_be_old(&self) -> bool {
+        self.version.is_some() && self.why.is_some()
+    }
+}
+
+impl fmt::Display for RoomPlugin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = MP_GAME.name;
+        match (&self.version, &self.why) {
+            (Some(v), None) => write!(f, "module {name}: {v} for this start"),
+            (Some(v), Some(why)) => write!(
+                f,
+                "module {name}: the server's copy could not be had ({why}); using the cached copy {v} for this start"
+            ),
+            (None, why) => write!(
+                f,
+                "module {name}: not in the game this time ({})",
+                why.as_deref().unwrap_or("no reason given")
+            ),
+        }
+    }
+}
+
 /// The platform string of the running launcher.
 pub fn platform() -> &'static str {
     if cfg!(windows) { WINDOWS } else { LINUX }
@@ -70,6 +143,8 @@ pub struct Module {
     pub version: String,
     pub path: PathBuf,
     pub sha256: String,
+    /// Why the server's copy could not be had, when the newest cached copy stands in for it.
+    pub fallback: Option<String>,
 }
 
 impl Module {
@@ -223,14 +298,16 @@ fn local_at(name: &str, path: &Path) -> Result<Module, Unavailable> {
         version: LOCAL_VERSION.to_owned(),
         path: path.to_path_buf(),
         sha256: sha256_bytes(&bytes),
+        fallback: None,
     })
 }
 
 /// The verified module `name` for `platform` that speaks `abi`: the local build when [`local_env`] names
 /// one, else the cached copy when it has the hash the server offers, else a download. When the server can't
 /// be reached or the download is refused as busy, the newest cached copy of that abi that still verifies.
-/// The listing and the download are asked for again as [`Retry::default`] allows; `out` gets a line for each
-/// try again and for a cached copy used in place of the server's.
+/// The listing and the download are asked for again as [`Retry::default`] allows, for [`ROOM_SOFTWARE`] as
+/// [`Retry::patient`] does; `out` gets a line for each try again and for a cached copy used in place of the
+/// server's.
 pub fn ensure(
     data: &Path,
     api: &Api,
@@ -249,7 +326,7 @@ pub fn ensure(
         platform,
         abi,
         &Keys::pinned()?,
-        &Retry::default(),
+        &tries(name),
         out,
     )
 }
@@ -293,6 +370,7 @@ fn ensure_retrying(
         version: f.version,
         path: f.path,
         sha256: f.sha256,
+        fallback: f.fallback,
     })
 }
 

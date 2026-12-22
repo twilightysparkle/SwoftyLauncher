@@ -1,7 +1,7 @@
 use crate::services::library::ProfileItem;
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{Prompt, Shell};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, palette};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::ButtonVariant;
@@ -35,7 +35,7 @@ fn deletion_summary(plan: &ProfileDeletion, side: bool, p: Palette) -> impl Into
     };
     v_flex()
         .gap(px(12.))
-        .child(div().text_size(px(13.)).text_color(p.text).child(trf!(
+        .child(div().text_size(font_px(13.)).text_color(p.text).child(trf!(
             "{removed} Installed addons stay on the Addons page, and other profiles don't change.",
             removed = removed
         )))
@@ -59,12 +59,12 @@ fn deletion_summary(plan: &ProfileDeletion, side: bool, p: Palette) -> impl Into
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(p.text)
                                     .child(trf!("{name} is the active profile", name = name)),
                             )
-                            .child(div().text_size(px(13.)).text_color(p.text_muted).child(trf!(
+                            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(trf!(
                                 "{to} becomes active first, and Play uses it from now on.",
                                 to = to
                             ))),
@@ -73,7 +73,7 @@ fn deletion_summary(plan: &ProfileDeletion, side: bool, p: Palette) -> impl Into
         })
         .child(
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(tr("This can't be undone.")),
         )

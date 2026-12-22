@@ -14,7 +14,7 @@ use swofty_i18n::{tr, trf, trn};
 
 use super::{EditAt, initials, team_colour};
 use crate::shell::Shell;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{EmptyState, label, tag};
 
@@ -220,7 +220,7 @@ impl Shell {
                             .children(logo.map(|l| img(l.clone()).size(px(22.)).flex_shrink_0()))
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title),
                             )
@@ -228,11 +228,12 @@ impl Shell {
                             .when(team.is_some_and(|t| t.player), |d| {
                                 d.child(tag(tr("Your team"), p))
                             })
-                            .child(div().text_size(px(12.)).text_color(p.text_placeholder).child(trn(
-                                rows.len(),
-                                "{count} person",
-                                "{count} people",
-                            ))),
+                            .child(
+                                div()
+                                    .text_size(font_px(12.))
+                                    .text_color(p.text_placeholder)
+                                    .child(trn(rows.len(), "{count} person", "{count} people")),
+                            ),
                     )
                     .children(lines)
                     .into_any_element(),
@@ -328,7 +329,7 @@ impl Shell {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()
                                     .child(row.label.clone()),
@@ -336,7 +337,7 @@ impl Shell {
                             .child(
                                 h_flex()
                                     .gap(px(6.))
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_muted)
                                     .when(!code.is_empty(), |d| {
                                         d.child(
@@ -358,14 +359,14 @@ impl Shell {
                             .items_end()
                             .child(
                                 div()
-                                    .text_size(px(20.))
+                                    .text_size(font_px(20.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rating_colour(a, p))
                                     .child(a.to_string()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.))
+                                    .text_size(font_px(10.))
                                     .text_color(p.text_placeholder)
                                     .child(tr("AVG")),
                             )
@@ -373,7 +374,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .truncate()
                     .child(facts.join(" · ")),
@@ -386,7 +387,7 @@ impl Shell {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .when(team.is_some(), |d| d.child(salary.to_owned())),
                     )
@@ -482,14 +483,14 @@ impl Shell {
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(17.))
+                            .text_size(font_px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .child(row.label.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .child(team.map_or_else(|| tr("Without a team").to_owned(), |t| t.name.clone())),
                     ),
@@ -575,7 +576,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(field.label.clone()),
             )
@@ -623,7 +624,7 @@ impl Shell {
                     .w(px(150.))
                     .flex_shrink_0()
                     .truncate()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(name.to_owned()),
             )
@@ -698,7 +699,7 @@ impl Shell {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(row.label.clone()),
                 )
@@ -715,7 +716,7 @@ impl Shell {
                         div()
                             .w(px(170.))
                             .flex_shrink_0()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .truncate()
                             .child(name),
@@ -745,7 +746,7 @@ impl Shell {
                             .child(
                                 div()
                                     .w(px(26.))
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .when(top, |d| d.font_weight(FontWeight::SEMIBOLD).text_color(p.success))
                                     .child(v.map_or_else(|| "—".to_owned(), |n| n.to_string())),
                             )
@@ -798,7 +799,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Side by side")),
                     )
@@ -850,7 +851,7 @@ pub(crate) fn person_face(
             .justify_center()
             .bg(colour.opacity(0.85))
             .text_color(p.on_accent)
-            .text_size(px(size * 0.38))
+            .text_size(font_px(size * 0.38))
             .font_weight(FontWeight::SEMIBOLD)
             .child(initials(name)),
     }

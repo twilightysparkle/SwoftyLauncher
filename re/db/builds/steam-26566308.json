@@ -11238,6 +11238,9 @@
   "site_Game_SaveSlot_Selected": {
    "match": "0x29d3000"
   },
+  "site_Game_SeasonDocument_EmptyTrackRow": {
+   "match": "0x30a5216"
+  },
   "site_Game_SeasonDocument_MissingTrack": {
    "match": "0x30a5216"
   },

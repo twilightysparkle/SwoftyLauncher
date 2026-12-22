@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "car_setup.hpp"
 #include "platform.hpp"
 
 // The race capabilities' own logic, apart from the hooks: who drives which car, the time-scale filter for modal
@@ -21,12 +22,16 @@ namespace sim {
 // URaceSimManager.
 inline constexpr uintptr_t OBJECT_SIZE = 0xa132e0;
 inline constexpr uintptr_t SESSION = 0x1b0, FLAGS = 0x24c, DRIVER_COMMANDS = 0x770, CARS = 0x95bc00, PLAYER_TEAM = 0x99aca8,
-                           SECOND = 0x99af1c, SESSION_TYPE = 0xa045c0;
+                           STEP_TASK = 0x140, STEP_TASK_RUNNING = 0x10, SECOND = 0x99af1c, SESSION_TYPE = 0xa045c0;
 // The sim clock in seconds (float), which CarActor_UpdateCarData and the pit-request handler read.
 inline constexpr uintptr_t CLOCK = 0x99af24;
 inline constexpr uintptr_t COMMAND_STRIDE = 0x50, CAR_STRIDE = 0x10d8;
 // The session's car count byte, at [sim + SESSION] + COUNT.
 inline constexpr uintptr_t COUNT = 0x5d60c;
+// The session's teams, from [sim + SESSION]: how many (byte), the player's career team, and one record per grid slot
+// (a car's CAR_TEAM) whose career TeamID the game passes to its own part queries (rva 0x2282590) and compares with the
+// player's (0x228213e). Career ids are int64; the created team has its own.
+inline constexpr uintptr_t TEAM_COUNT = 0x5d60d, PLAYER_TEAM_ID = 0x5d540, TEAMS = 0x40, TEAM_STRIDE = 0xb0;
 // The session's release-block flag, in FLAGS.
 inline constexpr uint32_t RELEASE_BLOCKED = 0x100;
 // RaceSimCar.
@@ -40,15 +45,20 @@ struct DriverByte {
     const char *name;
     uintptr_t offset;
 };
-inline constexpr std::array<DriverByte, 9> DRIVER_BYTES = {{{"lift_coast", 0x1},
-                                                            {"pace", 0x3},
-                                                            {"ers", 0x5},
-                                                            {"attack", 0x7},
-                                                            {"defend", 0x9},
-                                                            {"clear_air", 0xb},
-                                                            {"kerbs", 0xd},
-                                                            {"ers_overtake", 0xf},
-                                                            {"team_mate_past", 0x19}}};
+inline constexpr std::array<DriverByte, 14> DRIVER_BYTES = {{{"lift_coast", 0x1},
+                                                             {"pace", 0x3},
+                                                             {"ers", 0x5},
+                                                             {"attack", 0x7},
+                                                             {"defend", 0x9},
+                                                             {"clear_air", 0xb},
+                                                             {"kerbs", 0xd},
+                                                             {"ers_overtake", 0xf},
+                                                             {"team_mate_past", 0x19},
+                                                             {"retire", 0x11},
+                                                             {"pit_on_sc", 0x13},
+                                                             {"delay_pit", 0x15},
+                                                             {"delay_pit_if_infront", 0x17},
+                                                             {"pit_called", 0x49}}};
 } // namespace sim
 
 // FCarData (/Script/RaceSim.CarData) at ACarActor + CAR_DATA, refreshed from the sim every frame; the actors are at
@@ -73,8 +83,16 @@ const char *controller_name(Controller c);
 // decides for the car), 3/4 for an AI one, by the car's seat in its team.
 uint8_t controller_value(Controller c, uint8_t car);
 
-// { "<car index>": "player" | "ai" | "remote" } (or the same as an array of [car, mode] pairs is not accepted).
-std::optional<std::map<uint8_t, Controller>> parse_controllers(std::string_view json, std::string *why);
+// Who drives: by car, or by career team, which the core looks up in the session itself.
+struct Controllers {
+    std::map<uint8_t, Controller> cars;
+    std::map<int64_t, Controller> teams;
+};
+// { "<car index>": "player" | "ai" | "remote" }, or { "teams": { "<career team id>": mode } }.
+std::optional<Controllers> parse_controllers(std::string_view json, std::string *why);
+// The career team of each car, by sim index, as the session's own table has it. Empty unless all of it holds together:
+// every car's index and team slot, every team's id once, and the player's slot naming the player's team.
+std::vector<int64_t> car_teams(Platform &p, uintptr_t sim);
 // The game's PauseLayer ids (the second argument of its SimPauseChange event, GameTypes.js PauseLayer).
 constexpr uint8_t PAUSE_NOTIFICATIONS = 3;
 constexpr uint8_t PAUSE_EDIT_STRATEGY_UI = 7;
@@ -89,19 +107,20 @@ std::vector<uint8_t> pause_layers_named(std::string_view name);
 std::optional<std::vector<uint8_t>> parse_layers(std::string_view json, std::string *why);
 
 // Modal screens' pause layers that no longer pause the sim: the game pushes scale 0 for a screen's layer when it opens
-// and clears the layer when it closes; a listed layer's push is skipped, and so is its clear.
+// and clears the layer when it closes. A listed layer's pause is skipped. Clears are left to the game: a layer holds one
+// scale, a clear takes it off whatever it is, and a clear of a layer that holds none does nothing. A push without `on`
+// is the red flag's: it opens the pit options of one car after the other, and its pause keeps the second from opening
+// over the first.
 class TimeScaleFilter {
 public:
     void set(const std::vector<uint8_t> &layers);
     std::vector<uint8_t> layers() const;
     // Whether the game's SetLayerTimeScale(layer, on, scale) goes through.
-    bool push(uint8_t layer, bool on, float scale);
-    // Whether the game's ClearLayerTimeScale(layer) goes through.
-    bool pop(uint8_t layer);
+    bool push(uint8_t layer, bool on, float scale) const;
 
 private:
     mutable std::mutex m_;
-    std::array<bool, 256> listed_{}, skipped_{};
+    std::array<bool, 256> listed_{};
 };
 
 enum class CommandArgs {
@@ -111,8 +130,12 @@ enum class CommandArgs {
     car_toggle,
     // (car): the handler reads only the car; args are ignored.
     car_only,
+    // (car, PitLaneReason): PitStopCallInCar; {value?, reason?}, where value false takes the call back.
+    call_in,
     // Session-wide, car null: {"value": rate}, the handler's float (SetPlaybackRate(this, rate)).
     session_rate,
+    // Session-wide, car null: {"value": bool}, SimPauseChange(this, on, USER_PAUSE).
+    session_pause,
     // (car, change_tyres, tyre, change_parts, serve_penalty): PitStopRequested; {tyre?, parts?, penalty?}.
     pit_stop,
     // (car, float fuel, int32 laps): FuelLoadChange; {fuel, laps?}.
@@ -122,8 +145,10 @@ enum class CommandArgs {
     // (car, accept, ECommsDilemma): CommsResponse on the race's notifications manager; {accept, dilemma}.
     radio,
     // (car, CarSessionSetup*): UpdateCarSetup; {frontWingAngle?, rearWingAngle?, antiRollBarsStiffness?, camber?, toe?,
-    // locked?, agree_break?} on the car's current session setup, read back after the call.
+    // each 0..1, locked?, agree_break?} on the car's current session setup, read back after the call.
     setup,
+    // (car, everything its set-up screen decides): car_setup::Values, given and read back by car_setup::apply.
+    car_setup,
     // Takes more than a byte, or is registered elsewhere: not mapped yet.
     unmapped,
 };
@@ -140,6 +165,8 @@ struct Command {
 };
 
 const std::vector<Command> &commands();
+// The command that takes back a pit call or stop; it has no handler of its own to call.
+inline constexpr std::string_view PIT_CANCEL = "pit_cancel";
 const Command *command(std::string_view name);
 // The value of a command's args: {"value": n}, a bare number, or nothing for a switch.
 std::optional<uint8_t> command_value(const Command &c, std::string_view args, std::string *why);
@@ -158,28 +185,29 @@ struct CommandParams {
     unsigned count = 1;
     std::optional<float> fuel;
     std::optional<SetupArgs> setup;
+    std::optional<car_setup::Values> car;
 };
 std::optional<CommandParams> command_params(const Command &c, std::string_view args, std::string *why);
 // The car's session setup (RaceSimCarSetup's CarSessionSetup, 0x20 bytes). Its block sits in the weekend strategy object
-// (the race handlers' this+0x38) at +0xb68 + (car >> 1) * 0x4280 + (car & 1) * 0x2120; the handler UpdateCarSetup copies
+// (the race handlers' this+0x38) at +0xb68 + (car >> 1) * 0x4280 + (car & 1) * 0x2120, +0x1d3c in (rva 0x225a0f0); the handler UpdateCarSetup copies
 // its setup argument there and applies it to the sim car. Offsets from the game's ObjectDump (CarSessionSetup) and the
 // handler's disassembly (scratch/mp/re/out/setup_dis*.txt).
 namespace setup {
-inline constexpr uintptr_t WEEKEND = 0x38, BLOCK = 0xb68, TEAM_STRIDE = 0x4280, CAR_STRIDE = 0x2120;
+inline constexpr uintptr_t WEEKEND = 0x38, BLOCK = 0xb68, TEAM_STRIDE = 0x4280, CAR_STRIDE = 0x2120, IN_BLOCK = 0x1d3c;
 inline constexpr size_t SIZE = 0x20;
 inline constexpr uintptr_t FUEL = 0x0, TYRE_TYPE = 0x4, TYRE_ID = 0x5, TOE = 0x8, CAMBER = 0xc, ANTI_ROLL = 0x10,
                            FRONT_WING = 0x14, REAR_WING = 0x18, DRIVER = 0x1c;
-// The UI's keys and slider ranges (partsSetupKeys, partsSetupMinMax), in the order SetupArgs::values holds them.
+// The UI's keys, in the order SetupArgs::values holds them. The game holds every value as its slider's place, 0..1:
+// RaceSimManager's set-up (rva 0x2287a90) and the screen's formatters turn that into degrees (partsSetupMinMax).
 struct Key {
     const char *name;
     uintptr_t offset;
-    float min, max;
 };
-inline constexpr std::array<Key, 5> KEYS = {{{"frontWingAngle", FRONT_WING, 0.0f, 10.0f},
-                                             {"rearWingAngle", REAR_WING, 9.0f, 16.0f},
-                                             {"antiRollBarsStiffness", ANTI_ROLL, 1.0f, 9.0f},
-                                             {"camber", CAMBER, 2.7f, 3.5f},
-                                             {"toe", TOE, 0.0f, 1.0f}}};
+inline constexpr std::array<Key, 5> KEYS = {{{"frontWingAngle", FRONT_WING},
+                                             {"rearWingAngle", REAR_WING},
+                                             {"antiRollBarsStiffness", ANTI_ROLL},
+                                             {"camber", CAMBER},
+                                             {"toe", TOE}}};
 // Only the front wing may change while parc ferme is locked (index 0 in KEYS).
 inline constexpr size_t FREE_WHILE_LOCKED = 0;
 // The block of a car's setup, from the weekend strategy object.
@@ -197,6 +225,14 @@ inline constexpr double MAX_FUEL_KG = 200;
 // A playback rate: {"value": r} or a bare number, 0 < r <= MAX_PLAYBACK_RATE (the game's own buttons send 1 to 16).
 inline constexpr double MAX_PLAYBACK_RATE = 64;
 std::optional<float> command_rate(std::string_view args, std::string *why);
+// The PauseLayer of the player's own pause button, the one pause the player can always end from the race screen.
+inline constexpr uintptr_t USER_PAUSE = 2;
+std::optional<bool> command_pause(std::string_view args, std::string *why);
+// The sim's TMap<PauseLayer, {float scale, bool on}>, this far before the playback rate (Steam 1.11.0 and Epic 1.10.0:
+// the rows race.time_scale_push and race.puppet.rate).
+inline constexpr uintptr_t LAYERS_BEFORE_RATE = 0x50;
+// Whether a layer pauses the sim now, as the game looks it up; nullopt when the map does not read as one.
+std::optional<bool> layer_pauses(Platform &p, uintptr_t map, uint8_t layer);
 // The car argument of a session-wide command (JSON null).
 inline constexpr int32_t NO_CAR = -1;
 
@@ -234,23 +270,12 @@ std::optional<std::string> pit_release_refusal(uint32_t sim_flags, uint8_t car_h
 unsigned car_count(Platform &p, uintptr_t sim);
 uintptr_t car_block(uintptr_t sim, unsigned car);
 
-// One race.read frame of the sim: the session-level fields and each car's index, team, controller and driver-command
+// One race.read frame of the sim: the session-level fields and each car's index, team, career team (null until
+// the session's table gives it), controller and driver-command
 // bytes, and with `fields_missing` empty each car's FCarData fields; otherwise unavailable.fields says why not.
-// `applied` names the cars the core gave a controller.
+// `applied` names the cars the core gave a controller; `recording` is recording::frame_recording's text, left out when empty.
 std::string frame_json(Platform &p, uintptr_t sim, const std::map<uint8_t, Controller> &applied,
-                       const std::string &fields_missing);
-// The race.puppet.apply write: the host's frame (race.read's frame shape) onto this game's cars. Each car's FCarData
-// (its ACarActor's +CAR_DATA, the UI's source) takes the frame's race fields and the pose from `poses_json` (the
-// race.pose shape, matched by car). The sim's session second is written too. Refuses a frame whose car count differs
-// from the session's, or a car whose actor does not read as that car. Answers the cars written; `held` counts the
-// fields that read back as written, `reverted` those that did not.
-struct ApplyResult {
-    unsigned cars = 0, fields = 0, held = 0, reverted = 0;
-    // The host's frame says the race is over ("finished": true): the puppet ends after this apply.
-    bool finished = false;
-};
-std::optional<ApplyResult> apply_frame(Platform &p, uintptr_t sim, std::string_view frame_json, std::string_view poses_json,
-                                       std::string *why);
+                       const std::string &fields_missing, const std::string &recording = {});
 // The race control's incident rows as the frame carries them: [{severity, location, practice, qualifying, race}] in
 // incident_rows order, so a host's list lines up with a member's by index (severity and location checked on apply).
 std::string incidents_json(Platform &p, uintptr_t sim, const IsA &is_a);
@@ -258,7 +283,7 @@ std::string incidents_json(Platform &p, uintptr_t sim, const IsA &is_a);
 std::optional<unsigned> apply_incidents(Platform &p, uintptr_t sim, std::string_view json, const IsA &is_a, std::string *why);
 
 // The race.pose event: {"poses": [{car, at, position: [x, y, z] (world cm), orientation: [x, y, z, w]}]}, `at` the
-// sim clock in ms; the shape race.puppet.apply takes. Cars whose FCarData does not read are left out.
+// sim clock in ms. Cars whose FCarData does not read are left out.
 std::string poses_json(Platform &p, uintptr_t sim);
 
 } // namespace f1m

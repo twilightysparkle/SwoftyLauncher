@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{h_flex, v_flex};
@@ -83,7 +83,7 @@ pub(super) fn shown_value(f: &FieldModel, v: &str) -> String {
 
 pub(super) fn plain(v: &str, p: Palette) -> AnyElement {
     div()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text)
         .truncate()
         .child(v.to_owned())
@@ -132,14 +132,14 @@ pub(crate) fn detail_shell(
                         .gap(px(2.))
                         .child(
                             div()
-                                .text_size(px(15.))
+                                .text_size(font_px(15.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .truncate()
                                 .child(title),
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_muted)
                                 .truncate()
                                 .child(subtitle),

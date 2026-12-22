@@ -1,5 +1,5 @@
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
@@ -232,8 +232,8 @@ fn heading(edited: &Edited, repair: &Repair, p: Palette) -> impl IntoElement {
         .child(
             div()
                 .text_center()
-                .text_size(px(18.))
-                .line_height(px(23.))
+                .text_size(font_px(18.))
+                .line_height(line_px(23.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(p.text)
                 .child(edited.title()),
@@ -241,8 +241,8 @@ fn heading(edited: &Edited, repair: &Repair, p: Palette) -> impl IntoElement {
         .child(
             div()
                 .text_center()
-                .text_size(px(13.))
-                .line_height(px(19.))
+                .text_size(font_px(13.))
+                .line_height(line_px(19.))
                 .text_color(p.text_muted)
                 .child(why),
         )
@@ -268,7 +268,7 @@ fn files_box(edited: &Edited, p: Palette) -> impl IntoElement {
                 .bg(p.elevated)
                 .border_1()
                 .border_color(p.border)
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .children(files[..shown].iter().map(|f| {
                     h_flex()
                         .gap(px(7.))
@@ -375,7 +375,7 @@ pub(crate) fn discord_link(id: &'static str, p: Palette) -> Stateful<Div> {
         .items_center()
         .rounded(px(8.))
         .cursor_pointer()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_muted)
         .hover(|s| s.bg(p.hover).text_color(p.text))
         .child(svg().data(LOGO).size(px(15.)).text_color(rgb(BLURPLE)))

@@ -177,6 +177,15 @@ int main()
     a = json(c.message());
     expect(a["event"].as_string() == "bare" && a["data"].is_null(), "an event without data carries null");
 
+    bridge.emit("one", "");
+    bridge.emit("two", "{\"n\": 5}");
+    std::string one = c.message();
+    auto after_one = json(c.message());
+    int64_t n = json(one)["n"].as_int();
+    expect(n > 1 && one.rfind("{\"n\":" + std::to_string(n) + ",", 0) == 0 && after_one["n"].as_int() == n + 1 &&
+               after_one["data"]["n"].as_int() == 5,
+           "every message starts with its number on the connection, one more than the last");
+
     c.raw(ws::encode_masked(ws::PING, "pp", 0x01010101));
     ws::Frame f;
     expect(c.next(f) && f.opcode == ws::PONG && f.payload == "pp", "a ping is answered with a pong");
@@ -194,7 +203,9 @@ int main()
         Client second;
         expect(second.open(port), "a second page (no Origin) connects");
         bridge.emit("both", "1");
-        expect(json(second.message())["event"].as_string() == "both" && json(c.message())["event"].as_string() == "both",
+        a = json(second.message());
+        expect(a["n"].as_int() == 1, "the numbers of a new connection start at 1");
+        expect(a["event"].as_string() == "both" && json(c.message())["event"].as_string() == "both",
                "an event reaches every page");
         {
             std::lock_guard<std::mutex> lock(m);

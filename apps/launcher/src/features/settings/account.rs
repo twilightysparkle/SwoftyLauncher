@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, h_flex, v_flex};
@@ -46,7 +46,7 @@ fn discord_button(on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'stati
         .cursor_pointer()
         .bg(rgb(crate::ui::discord::BLURPLE))
         .hover(|s| s.bg(rgb(crate::ui::discord::BLURPLE_HOVER)))
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(white)
         .child(
@@ -112,7 +112,7 @@ impl Shell {
         let mut name_line = h_flex().gap(px(8.)).items_center().child(
             div()
                 .truncate()
-                .text_size(px(20.))
+                .text_size(font_px(20.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(who.name.clone()),
         );
@@ -125,7 +125,7 @@ impl Shell {
                     .bg(p.accent.opacity(0.16))
                     .border_1()
                     .border_color(p.accent.opacity(0.4))
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.accent_hover)
                     .child(label),
@@ -136,7 +136,7 @@ impl Shell {
             lines = lines.child(
                 div()
                     .truncate()
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .text_color(p.text)
                     .child(format!("@{handle}")),
             );
@@ -144,7 +144,7 @@ impl Shell {
         lines = lines.child(
             div()
                 .truncate()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(who.how.clone()),
         );
@@ -276,13 +276,13 @@ impl Shell {
                     .gap(px(3.))
                     .child(
                         div()
-                            .text_size(px(16.))
+                            .text_size(font_px(16.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Log in to Swofty Launcher")),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .child(tr("Add friends, chat, join rooms and comment on addons.")),
                     ),
@@ -302,7 +302,7 @@ impl Shell {
             .when(self.game_busy(), |card| {
                 card.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .child(tr("Close the game to log in")),
                 )

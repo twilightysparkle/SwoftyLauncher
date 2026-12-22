@@ -723,6 +723,11 @@ impl Multiplayer {
         self.game.launch_result(self.session.as_ref(), started);
     }
 
+    /// Whether the launch under way starts F1 25 for the room.
+    pub(crate) fn launching(&self) -> bool {
+        self.game.launching
+    }
+
     /// The launch the room started ended without the game: `why` says what stopped it.
     pub(crate) fn launch_ended(&mut self, why: Option<String>) {
         self.game.launch_ended(self.session.as_ref(), why);

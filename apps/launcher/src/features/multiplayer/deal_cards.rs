@@ -21,7 +21,7 @@ use swofty_i18n::tr;
 use super::manager_tools::ManagerTool;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 
 const DEALS_EVERY: Duration = Duration::from_secs(15);
@@ -329,8 +329,8 @@ fn render(room: &Room, p: Palette, cx: &mut Context<Shell>) -> AnyElement {
     let deals = cards(&rows);
     if deals.is_empty() {
         return div()
-            .text_size(px(12.))
-            .line_height(px(17.))
+            .text_size(font_px(12.))
+            .line_height(line_px(17.))
             .text_color(p.text_muted)
             .child(tr("Deals with other managers show here once you make one."))
             .into_any_element();
@@ -346,7 +346,7 @@ fn render(room: &Room, p: Palette, cx: &mut Context<Shell>) -> AnyElement {
                 .gap(px(6.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text)
                         .font_weight(FontWeight::MEDIUM)
                         .child(line),
@@ -354,7 +354,7 @@ fn render(room: &Room, p: Palette, cx: &mut Context<Shell>) -> AnyElement {
                 .when(!c.note.is_empty(), |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(c.note.clone()),
                     )
@@ -422,7 +422,7 @@ fn counter_form(
 ) -> Div {
     let mut form = v_flex()
         .gap(px(6.))
-        .child(div().text_size(px(12.)).text_color(p.text_muted).child(tr(
+        .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(tr(
             "Your counter keeps the deal's object and changes these terms.",
         )));
     for (i, field) in fields(kind).iter().enumerate() {
@@ -434,7 +434,7 @@ fn counter_form(
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text)
                         .child(field.label),
                 )
@@ -455,7 +455,12 @@ fn counter_form(
                             cx.notify();
                         })),
                 )
-                .child(div().min_w(px(90.)).text_size(px(12.)).child(value.to_string()))
+                .child(
+                    div()
+                        .min_w(px(90.))
+                        .text_size(font_px(12.))
+                        .child(value.to_string()),
+                )
                 .child(
                     Button::new(SharedString::from(format!("f1m-deal-{id}-f{i}-up")))
                         .outline()

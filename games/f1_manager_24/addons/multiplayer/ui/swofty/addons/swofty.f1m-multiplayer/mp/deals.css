@@ -1,0 +1,34 @@
+/* A screen of the hub: the places and sizes are those of the game's Standings, the parts are the kit's. */
+.mp-deals-holder, .mp-deals-focus, .mp-deals-screen, .mp-deals-root { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.mp-deals-root { display: flex; flex-direction: row; justify-content: center; }
+.mp-deals-over { pointer-events: auto; background-color: var(--background); }
+.mp-deals { position: relative; width: 102.2222222222rem; max-width: 100%; height: 100%; color: var(--text); font-size: 1rem; }
+.mp-deals-top { position: absolute; left: 0; top: 2rem; display: flex; flex-direction: row; align-items: center; }
+.mp-deals-top .mp-button-wrap { margin-left: 1.1111111111rem; }
+.mp-deals-content { position: absolute; left: 0; right: 0; top: 7.2222222222rem; display: flex; flex-direction: row; align-items: flex-start; }
+.mp-deals-main { flex: 1 1 0; min-width: 0; }
+.mp-deals-aside { display: flex; flex-direction: column; flex-shrink: 0; width: 33.3333333333rem; margin-left: 1.1111111111rem; }
+.mp-deals-info + .mp-deals-info { margin-top: 1.1111111111rem; }
+.mp-deals-facts { display: flex; flex-direction: column; padding-top: 1.1111111111rem; }
+.mp-deals-tile { display: flex; flex-direction: column; align-items: center; padding: 1.1111111111rem; }
+
+.mp-deals-table { margin-top: 1.1111111111rem; }
+.mp-deals-value { flex: 1 1 0; text-align: center; white-space: nowrap; }
+.mp-deals-stepper { width: 100%; }
+.mp-deals-status { display: flex; flex-direction: row; align-items: center; justify-content: space-between; min-height: 3.3333333333rem; }
+.mp-deals-status-word { flex: 1 1 0; min-width: 0; }
+.mp-deals-time { display: flex; flex-direction: column; flex-shrink: 0; width: 16rem; margin-left: 1.6666666667rem; }
+.mp-deals-time .mp-rule { margin-top: 0.4444444444rem; }
+.mp-deals-note, .mp-deals-none { margin-top: 1.1111111111rem; }
+
+.mp-deals-actions { position: absolute; left: 0; right: 0; bottom: 5.5555555556rem; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
+.mp-deals-error { flex: 1 1 0; min-width: 0; }
+.mp-deals-button { flex-shrink: 0; margin-left: 1.1111111111rem; }
+
+/* Only where the hub's screens can't be joined. */
+.mp-deals-line { position: relative; display: flex; flex-direction: row; align-items: center; height: 3.9vh; max-width: 74vh; margin-right: -2vh; margin-bottom: 5.9vh; padding: 0 2vh; background-color: var(--blackColor); font-size: var(--mp-text-m); white-space: nowrap; pointer-events: auto; cursor: pointer; }
+.mp-deals-line:hover { background-color: var(--interactive); }
+.mp-deals-line-over { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: F1Font, MpF1Ru, MpF1Jp; color: var(--lightGrayColor); }
+.mp-deals-line-title { flex-shrink: 0; margin-left: var(--mp-space-2); font-family: DisplayFont, MpDisplayRu, MpDisplayJp; text-transform: uppercase; }
+.mp-deals-line-quiet .mp-deals-line-title { font-family: F1Font, MpF1Ru, MpF1Jp; text-transform: none; }
+.mp-deals-line-edge { position: absolute; left: 0; top: 0; width: 0.4vh; height: 100%; }

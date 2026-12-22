@@ -115,6 +115,13 @@ struct World final : Platform {
                 set<uint32_t>(chunk + i * ue::ITEM_SIZE + ue::ITEM_FLAGS, f);
     }
 
+    void slot(uintptr_t o, uintptr_t holds, int32_t serial)
+    {
+        auto i = static_cast<size_t>(get<int32_t>(o + ue::OBJ_INDEX));
+        set<uintptr_t>(chunk + i * ue::ITEM_SIZE, holds);
+        set<int32_t>(chunk + i * ue::ITEM_SIZE + ue::ITEM_SERIAL, serial);
+    }
+
     World()
     {
         pool = alloc(0x100);
@@ -250,6 +257,51 @@ void a_set_with_both_true_writes_nothing()
     expect(!r.set("[1]", nullptr).ok(), "a set that is not an object is refused");
 }
 
+void an_object_freed_and_its_memory_zeroed_is_not_written_on_restore()
+{
+    Game g;
+    RaceRules r(g.w, g.w.reflection());
+    r.set("{\"drs\":false,\"ers\":false}", nullptr);
+    g.w.slot(g.sim, 0, 0);
+    g.w.set<float>(g.sim + 0x44, 0.0f);
+    g.w.slot(g.track, 0, 0);
+    expect(r.restore(nullptr).ok(), "restore is ok with freed objects");
+    expect(g.w.get<float>(g.sim + 0x44) == 0.0f && g.w.get<float>(g.sim + 0x40) == 0.0f, "freed asset memory stays 0");
+    expect(g.zones(g.track) == 0, "freed component memory stays 0");
+    expect(g.w.get<float>(g.control + 0x84) == 2.5f && g.zones(g.track_cdo) == 3, "a live object is still restored");
+}
+
+void memory_reused_by_another_object_is_not_written_on_restore()
+{
+    for (int change = 0; change < 4; change++) {
+        Game g;
+        g.w.slot(g.sim, g.sim, 5);
+        RaceRules r(g.w, g.w.reflection());
+        r.set("{\"ers\":false}", nullptr);
+        if (change == 0)
+            g.w.set<uint32_t>(g.sim + ue::OBJ_NAME, g.w.name("SomethingElse"));
+        if (change == 1)
+            g.w.set<uintptr_t>(g.sim + ue::OBJ_CLASS, g.w.cls("Texture2D"));
+        if (change == 2)
+            g.w.slot(g.sim, g.sim, 6);
+        if (change == 3)
+            g.w.set_flags(g.sim, ue::ITEM_GARBAGE);
+        int before = g.w.writes;
+        r.restore(nullptr);
+        expect(g.w.writes == before && g.w.get<float>(g.sim + 0x44) == 0.0f, "another object's 0 stays 0");
+    }
+}
+
+void a_serial_number_given_after_the_write_still_restores()
+{
+    Game g;
+    RaceRules r(g.w, g.w.reflection());
+    r.set("{\"ers\":false}", nullptr);
+    g.w.slot(g.sim, g.sim, 9);
+    r.restore(nullptr);
+    expect(g.w.get<float>(g.sim + 0x44) == 5.0f, "the same object is restored");
+}
+
 } // namespace
 
 int main()
@@ -260,5 +312,8 @@ int main()
     the_game_putting_values_back_is_followed_and_restore_is_exact();
     probe_reads_without_writing();
     a_set_with_both_true_writes_nothing();
+    an_object_freed_and_its_memory_zeroed_is_not_written_on_restore();
+    memory_reused_by_another_object_is_not_written_on_restore();
+    a_serial_number_given_after_the_write_still_restores();
     return check::done("f1m race rules");
 }

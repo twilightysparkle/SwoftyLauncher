@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::spinner::Spinner;
@@ -377,7 +377,7 @@ fn step(n: usize, text: String, p: Palette) -> Div {
                 .justify_center()
                 .rounded_full()
                 .bg(p.accent.opacity(0.16))
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.accent)
                 .child(n.to_string()),
@@ -387,8 +387,8 @@ fn step(n: usize, text: String, p: Palette) -> Div {
                 .flex_1()
                 .min_w_0()
                 .pt(px(2.))
-                .text_size(px(13.))
-                .line_height(px(19.))
+                .text_size(font_px(13.))
+                .line_height(line_px(19.))
                 .text_color(p.text)
                 .child(text),
         )
@@ -406,8 +406,8 @@ fn auto_note(auto: &AutoSend, stage: Option<String>, p: Palette) -> Div {
         .bg(p.surface)
         .border_1()
         .border_color(p.border_variant)
-        .text_size(px(13.))
-        .line_height(px(19.));
+        .text_size(font_px(13.))
+        .line_height(line_px(19.));
     let text = |t: String| div().flex_1().min_w_0().child(t);
     match auto {
         AutoSend::Sending => note
@@ -421,7 +421,7 @@ fn auto_note(auto: &AutoSend, stage: Option<String>, p: Palette) -> Div {
                     .child(tr(
                         "F1 25 crashed in your room, so the launcher is sending your logs to the developers…",
                     ))
-                    .children(stage.map(|s| div().text_size(px(12.)).child(s))),
+                    .children(stage.map(|s| div().text_size(font_px(12.)).child(s))),
             ),
         AutoSend::Sent { reference } => note
             .child(
@@ -440,7 +440,7 @@ fn auto_note(auto: &AutoSend, stage: Option<String>, p: Palette) -> Div {
                     )))
                     .children(reference.as_ref().map(|r| {
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(trf!("Reference {reference}", reference = r))
                     })),
@@ -566,7 +566,7 @@ impl Shell {
                     .gap(px(6.))
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(match kicker {
                                 Kicker::Crashed | Kicker::Stuck => p.error,
@@ -577,8 +577,8 @@ impl Shell {
                     .child(
                         div()
                             .text_center()
-                            .text_size(px(22.))
-                            .line_height(px(28.))
+                            .text_size(font_px(22.))
+                            .line_height(line_px(28.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.text)
                             .child(title),
@@ -586,8 +586,8 @@ impl Shell {
                     .child(
                         div()
                             .text_center()
-                            .text_size(px(14.))
-                            .line_height(px(21.))
+                            .text_size(font_px(14.))
+                            .line_height(line_px(21.))
                             .text_color(p.text_muted)
                             .child(what),
                     ),
@@ -603,7 +603,7 @@ impl Shell {
                     .border_color(p.border_variant)
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.text_muted)
                             .child(if known {
@@ -620,7 +620,7 @@ impl Shell {
                 c.child(
                     div()
                         .text_center()
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .text_color(p.text_placeholder)
                         .child(view.summary.clone()),
                 )

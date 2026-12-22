@@ -151,6 +151,7 @@ pub fn fetch(server: &str) -> Result<Vec<Barred>, ApiError> {
         status,
         message: format!("the server's answer to GET {ROUTE} is not valid: {e}"),
         retry_after: None,
+        offline: false,
     })
 }
 

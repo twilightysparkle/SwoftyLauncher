@@ -4,7 +4,7 @@ use super::model::*;
 use super::{Online, Target};
 use crate::shell::Shell;
 use crate::ui::format::lap_time;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -80,7 +80,7 @@ impl Shell {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(t.name.clone()),
                             )
@@ -89,7 +89,7 @@ impl Shell {
                     .children(byline.map(|b| {
                         div()
                             .truncate()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text_muted)
                             .child(b)
                     })),
@@ -109,7 +109,7 @@ impl Shell {
                             .child(
                                 div()
                                     .flex_shrink_0()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(p.accent_hover)
                                     .child(lap_time(r.time_ms)),
@@ -118,7 +118,7 @@ impl Shell {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_muted)
                                     .child(r.driver.name.clone()),
                             )
@@ -126,7 +126,7 @@ impl Shell {
                     .when(t.record.is_none(), |d| {
                         d.child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_placeholder)
                                 .child(tr("No time yet")),
                         )
@@ -136,7 +136,7 @@ impl Shell {
                 div()
                     .w(px(150.))
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(format!(
                         "{} - {}",
@@ -148,7 +148,7 @@ impl Shell {
                 div()
                     .w(px(84.))
                     .flex_shrink_0()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(mine.map(lap_time).unwrap_or_default()),
             )

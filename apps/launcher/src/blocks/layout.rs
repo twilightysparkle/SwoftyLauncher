@@ -1,4 +1,4 @@
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use swofty_core::view::{Block, Card, DropZone, Grid, Hero, Tabs};
@@ -68,7 +68,7 @@ impl Shell {
             })
             .child(
                 div()
-                    .text_size(px(20.))
+                    .text_size(font_px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text)
                     .child(d.title.clone()),
@@ -78,7 +78,7 @@ impl Shell {
                     div()
                         .max_w(px(440.))
                         .text_center()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(d.text.clone()),
                 )
@@ -112,7 +112,7 @@ impl Shell {
                 .items_center()
                 .gap(px(7.))
                 .rounded(px(7.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .font_weight(if on {
                     FontWeight::SEMIBOLD
                 } else {
@@ -133,7 +133,7 @@ impl Shell {
                             .items_center()
                             .justify_center()
                             .rounded(px(9.))
-                            .text_size(px(10.))
+                            .text_size(font_px(10.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .bg(if on { p.on_accent.opacity(0.22) } else { p.elevated })
                             .text_color(if on { p.on_accent } else { p.text })
@@ -189,10 +189,12 @@ impl Shell {
                 .border_t_1()
                 .border_color(p.border_variant)
                 .children(h.facts.iter().map(|f| {
-                    v_flex()
-                        .gap(px(3.))
-                        .child(eyebrow(&f.label, p))
-                        .child(div().text_size(px(13.)).text_color(p.text).child(f.value.clone()))
+                    v_flex().gap(px(3.)).child(eyebrow(&f.label, p)).child(
+                        div()
+                            .text_size(font_px(13.))
+                            .text_color(p.text)
+                            .child(f.value.clone()),
+                    )
                 }))
         });
         surface(p)
@@ -214,7 +216,7 @@ impl Shell {
                                     .flex_wrap()
                                     .child(
                                         div()
-                                            .text_size(px(20.))
+                                            .text_size(font_px(20.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(p.text)
                                             .child(h.title.clone()),
@@ -222,7 +224,7 @@ impl Shell {
                                     .child(pills(&h.pills, p)),
                             )
                             .when_some(h.subtitle.clone(), |d, s| {
-                                d.child(div().text_size(px(13.)).text_color(p.text_muted).child(s))
+                                d.child(div().text_size(font_px(13.)).text_color(p.text_muted).child(s))
                             }),
                     )
                     .when(!buttons.is_empty(), |d| {
@@ -261,7 +263,7 @@ impl Shell {
                                 .when_some(c.title.clone(), |d, t| {
                                     d.child(
                                         div()
-                                            .text_size(px(14.))
+                                            .text_size(font_px(14.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(p.text)
                                             .truncate()
@@ -269,7 +271,7 @@ impl Shell {
                                     )
                                 })
                                 .when_some(c.subtitle.clone(), |d, s| {
-                                    d.child(div().text_size(px(12.)).text_color(p.text_muted).child(s))
+                                    d.child(div().text_size(font_px(12.)).text_color(p.text_muted).child(s))
                                 }),
                         )
                         .child(pills(&c.pills, p))

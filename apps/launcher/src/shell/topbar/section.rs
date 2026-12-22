@@ -2,7 +2,7 @@
 //! the player's shortcuts on the right.
 
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -158,7 +158,7 @@ impl Shell {
             .items_center()
             .cursor_pointer()
             .whitespace_nowrap()
-            .text_size(px(15.5))
+            .text_size(font_px(15.5))
             .font_weight(FontWeight::MEDIUM)
             .text_color(if active {
                 gpui_kit::white()
@@ -176,7 +176,7 @@ impl Shell {
             .child(link.label.clone())
             .children(link.count.map(|n| {
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(p.text_placeholder)
                     .child(n.to_string())

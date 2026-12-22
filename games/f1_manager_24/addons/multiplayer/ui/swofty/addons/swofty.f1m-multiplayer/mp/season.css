@@ -1,0 +1,18 @@
+.mp-season-chart { position: relative; flex-shrink: 0; }
+.mp-season-level { position: absolute; left: 0; height: 0.1vh; background-color: var(--mp-line); }
+.mp-season-value { position: absolute; left: 0; bottom: 0.3vh; font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; font-size: var(--mp-text-xs); line-height: 1; color: var(--grayColor); }
+.mp-season-round { position: absolute; width: 4vh; text-align: center; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: var(--mp-text-xs); line-height: 1.2; color: var(--lightGrayColor); }
+.mp-season-ahead { opacity: 0.4; }
+.mp-season-line { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.mp-season-back { opacity: 0.6; }
+.mp-season-piece { position: absolute; transform-origin: left center; }
+.mp-season-end { position: absolute; width: 0.9vh; height: 0.9vh; }
+.mp-season-name { position: absolute; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: var(--mp-text-s); line-height: 2.4vh; }
+.mp-season-name-me { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; }
+.mp-season-owner { flex: 0 1 auto; align-self: center; min-width: 0; margin-left: 1.2vh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1.6vh; text-transform: none; }
+.mp-season-owner-focused { color: var(--background); }
+.mp-season-owner-away { opacity: 0.5; }
+.mp-season-driver .DSCollectionTable_cellLabel { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; }
+.mp-season-lines { position: absolute; left: 2.8vh; top: 4vh; }
+.mp-season-heading { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; }
+.mp-season-gap, .mp-season-pair .InfoPanelSubTitle_title { font-family: F1Font, MpF1Ru, MpF1Jp; }

@@ -18,7 +18,7 @@ use crate::ui::Callout;
 use crate::ui::format::capitalised;
 use crate::ui::kit::{self, Btn, DisplayText, Look, find};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::{GAP, GUTTER};
 use gpui_kit::component::input::Input;
@@ -90,11 +90,11 @@ impl Shell {
             .gap(px(GAP))
             .children(self.room_strip(Page::Coop, p, cx))
             .when_some(self.rooms.notice.clone(), |d, n| {
-                d.child(div().text_size(px(13.)).text_color(p.text_muted).child(n))
+                d.child(div().text_size(font_px(13.)).text_color(p.text_muted).child(n))
             })
             .children(refused.map(Callout::error))
             .when_some(error, |d, e| {
-                d.child(div().text_size(px(13.)).text_color(p.error).child(e))
+                d.child(div().text_size(font_px(13.)).text_color(p.error).child(e))
             })
             .child(self.coop_list(width, elsewhere, busy, p, cx))
             .children(failed.map(Callout::error))
@@ -132,7 +132,7 @@ impl Shell {
                     .min_w_0()
                     .gap(px(2.))
                     .child(div().display(24.).child(tr("Play Co-op with addons")))
-                    .child(div().text_size(px(14.)).text_color(p.text_muted).child(tr(
+                    .child(div().text_size(font_px(14.)).text_color(p.text_muted).child(tr(
                         "Addons marked Co-op work in Co-op careers, and your partner gets the same ones automatically.",
                     ))),
             )
@@ -215,7 +215,7 @@ impl Shell {
                 .child(div().display(24.).child(tr("New career")))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(tr("Pick a season and a partner")),
                 )
@@ -392,7 +392,12 @@ impl Shell {
             v_flex()
                 .gap(px(1.))
                 .child(div().display_bold(20.).whitespace_nowrap().child(value))
-                .child(div().text_size(px(12.)).text_color(p.text_muted).child(label))
+                .child(
+                    div()
+                        .text_size(font_px(12.))
+                        .text_color(p.text_muted)
+                        .child(label),
+                )
         };
         let played = if career.updated_at > 0 {
             crate::ui::format::ago(now.saturating_sub(career.updated_at) as f64)
@@ -426,7 +431,7 @@ impl Shell {
                             .child(self.coop_title(career, open && !own, p, cx))
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text_placeholder)
                                     .truncate()
                                     .child(sub),

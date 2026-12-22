@@ -16,7 +16,7 @@ use crate::shell::games::SideState;
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{PlayState, Shell};
 use crate::ui::kit::DisplayText;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const TICK: Duration = Duration::from_secs(5);
@@ -280,7 +280,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(if picked {
                                 FontWeight::SEMIBOLD
                             } else {
@@ -313,7 +313,7 @@ impl Shell {
             .gap(px(14.))
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.accent)
                     .child(tr("THE NEW LAUNCHER")),
@@ -327,7 +327,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(16.))
+                    .text_size(font_px(16.))
                     .text_color(p.text_muted)
                     .text_center()
                     .max_w(px(560.))
@@ -345,7 +345,7 @@ impl Shell {
                             .large()
                             .h(px(44.))
                             .px(px(22.))
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .disabled(!chosen)
                             .label(tr("Go back to the old look"))
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -358,7 +358,7 @@ impl Shell {
                             .large()
                             .h(px(44.))
                             .px(px(22.))
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .disabled(!chosen)
                             .label(tr("Keep the new look"))
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -369,7 +369,7 @@ impl Shell {
             .child(
                 div()
                     .pt(px(6.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_placeholder)
                     .child(if chosen {
                         tr("You can go back to the old look at any time in Settings.")

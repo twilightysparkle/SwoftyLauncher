@@ -1,5 +1,5 @@
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
@@ -39,13 +39,13 @@ impl ShadersView {
                     .flex_1()
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .child(tr("Off")),
                     )
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(font_px(12.5))
                             .text_color(p.text_muted)
                             .child(tr("Play without shaders")),
                     ),
@@ -110,7 +110,7 @@ impl ShadersView {
                     .items_center()
                     .border_y_1()
                     .border_color(p.border)
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_placeholder)
                     .child(tr("Config")),
             )
@@ -152,13 +152,13 @@ impl ShadersView {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(count.to_string()),
             )
@@ -203,7 +203,7 @@ impl ShadersView {
         div()
             .px(px(14.))
             .py(px(10.))
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(p.text_placeholder)
             .child(text)
     }
@@ -278,14 +278,14 @@ impl ShadersView {
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(entry.name.clone()),
                 )
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(12.5))
+                        .text_size(font_px(12.5))
                         .text_color(p.text_muted)
                         .child(if entry.editable {
                             tr("Yours").to_owned()

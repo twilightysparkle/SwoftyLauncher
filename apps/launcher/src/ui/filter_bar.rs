@@ -9,7 +9,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::ui::motion::{self, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 pub(crate) const PILL_H: f32 = 40.;
@@ -39,7 +39,7 @@ pub(crate) fn menu_pill(
         .h(px(PILL_H))
         .px(px(14.))
         .rounded(px(8.))
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .font_weight(FontWeight::MEDIUM)
         .map(|b| {
             if on {
@@ -90,7 +90,7 @@ pub(crate) fn toggle(
         .border_1()
         .border_color(transparent_black())
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text)
         .bg(p.hover)
@@ -105,7 +105,7 @@ pub(crate) fn toggle(
         .when(count > 0, |d| {
             d.child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(if on { ring } else { p.text_placeholder })
                     .child(count.to_string()),
@@ -157,7 +157,7 @@ pub(crate) fn search_field(input: &Entity<InputState>, focused: bool, p: Palette
                     .appearance(false)
                     .cleanable(true)
                     .px(px(0.))
-                    .text_size(px(16.)),
+                    .text_size(font_px(16.)),
             ),
         )
 }

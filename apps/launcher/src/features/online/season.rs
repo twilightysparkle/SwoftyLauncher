@@ -4,7 +4,7 @@ use super::{Load, Online, Target};
 use crate::shell::Shell;
 use crate::ui::Segmented;
 use crate::ui::kit::{DisplayText, find};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex};
@@ -74,7 +74,7 @@ impl Shell {
         let nothing = empty.then(|| {
             div()
                 .py(px(30.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(if filter.active() {
                     tr("No track matches these filters.")
@@ -124,9 +124,12 @@ impl Shell {
     fn season_header(&self, s: &SeasonCard, current: &str, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let cover = self.season_icon(&s.id, &s.name, s.cover.as_ref(), 72., p);
         let figure = |n: u32, label: &'static str| {
-            v_flex()
-                .child(div().display(34.).child(n.to_string()))
-                .child(div().text_size(px(13.)).text_color(p.text_muted).child(label))
+            v_flex().child(div().display(34.).child(n.to_string())).child(
+                div()
+                    .text_size(font_px(13.))
+                    .text_color(p.text_muted)
+                    .child(label),
+            )
         };
         let recents: Vec<RecentSeason> = self
             .online
@@ -173,7 +176,7 @@ impl Shell {
                         .items_end()
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_placeholder)
                                 .child(tr("Recently viewed")),
                         )

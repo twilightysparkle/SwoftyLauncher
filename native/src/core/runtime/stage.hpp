@@ -20,6 +20,9 @@ void stage_catch_up();
 // Whether a runtime asset feature is on: stable ones always, experimental ones when assets.json lists them.
 bool enabled(const char *feature, const char *what);
 std::string load_stage();
+// The commit that follows the last addon's load has started: the only commit of a window-stage boot, the second of an
+// early-stage boot.
+bool addons_loaded();
 // The loader has given the window stage.
 bool window_reached();
 

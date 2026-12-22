@@ -24,7 +24,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
         return entry ? entry.url : null;
     }
 
-    function wrap(module, name, keyOf, asTexture, sourceOf) {
+    function wrap(module, name, keyOf, asTexture, sourceOf, blank) {
         const original = module && module[name];
         if (typeof original !== "function" || original.__swofty)
             return null;
@@ -47,7 +47,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
                     return original.apply(this, args);
                 }
             }
-            if (none && custom.has(Number(arguments[0])))
+            if (blank && none && blank.has(Number(arguments[0])))
                 return asTexture ? texture(none) : none;
             return original.apply(this, arguments);
         };
@@ -128,14 +128,14 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
     }
 
     function installTracks(TrackUtil) {
-        wrap(TrackUtil, "getTrackImage", (id, type) => "track." + id + ".minimap." + variant(type === undefined ? 2 : type), false);
+        wrap(TrackUtil, "getTrackImage", (id, type) => "track." + id + ".minimap." + variant(type === undefined ? 2 : type), false, undefined, custom);
         const photos = sourceOf("photos");
-        wrap(TrackUtil, "getTextureURLForTrackImage", (id) => "track." + id + ".banner", true, photos);
-        wrap(TrackUtil, "getTextureURLForLargeTrackImage", (id) => "track." + id + ".background", true, photos);
-        const flag = wrap(TrackUtil, "getFlagTexture", (id) => "track." + id + ".flag", true, sourceOf("flag"));
+        wrap(TrackUtil, "getTextureURLForTrackImage", (id) => "track." + id + ".banner", true, photos, custom);
+        wrap(TrackUtil, "getTextureURLForLargeTrackImage", (id) => "track." + id + ".background", true, photos, custom);
+        const flag = wrap(TrackUtil, "getFlagTexture", (id) => "track." + id + ".flag", true, sourceOf("flag"), custom);
         if (flag)
             stockFlag = flag;
-        wrap(TrackUtil, "getTextureURLForScenarioImage", (id, deluxe) => "track." + id + (deluxe ? ".scenario-deluxe" : ".scenario"), true, photos);
+        wrap(TrackUtil, "getTextureURLForScenarioImage", (id, deluxe) => "track." + id + (deluxe ? ".scenario-deluxe" : ".scenario"), true, photos, custom);
     }
 
     function installTeams(TeamLogoConfig) {

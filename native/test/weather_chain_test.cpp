@@ -48,7 +48,7 @@ static Result setup(const Ce &ce, const Addon &addon, uint32_t game_seed, bool g
     if (ce.present && ce.pin && !game_scripted && !tt)
         forced = ce.pin;
     Result r;
-    r.rule = wx::seed_rule(forced, addon.seed, addon.value);
+    r.rule = wx::seed_rule(forced, addon.seed && !tt, addon.value);
     if (r.rule.action == wx::SeedAction::force)
         forced = r.rule.value;
     r.seed_used = forced ? forced : game_seed;
@@ -123,6 +123,28 @@ static void test_scripted_and_time_trial()
     for (unsigned d = 0; d < wx::DATASETS; d++)
         game = game && scripted.owner[d] == wx::Owner::game && tt.owner[d] == wx::Owner::game;
     expect(game, "the game's own scripted weather and a Time Trial setup are the game's alone");
+}
+
+static void test_arm_reason()
+{
+    expect(wx::arm_reason("", "").empty(), "no handler and no variable: the setup is not wrapped");
+    expect(wx::arm_reason("", "me.weather") == "session.weather.setup handler from me.weather",
+           "an addon's handler arms the chain and is named");
+    expect(wx::arm_reason("1", "") == "SWOFTY_WEATHER_CHAIN=1" && wx::arm_reason("1", "me.weather") == "SWOFTY_WEATHER_CHAIN=1",
+           "SWOFTY_WEATHER_CHAIN=1 arms it with or without a handler");
+    expect(wx::arm_reason("0", "me.weather").empty(), "SWOFTY_WEATHER_CHAIN=0 keeps it off");
+}
+
+static void test_shared_session()
+{
+    bool local = true;
+    for (const char *mode : {"grand_prix", "split_screen", "driver_career", "my_team", "story", "f1_world", "time_trial"})
+        local = local && !*wx::shared_session(mode, false);
+    expect(local, "a single-game mode fires the event");
+    expect(*wx::shared_session("online_career", false) && *wx::shared_session("unknown", false) && *wx::shared_session("", false),
+           "an online career, an online lobby mode and an unread mode are left to the game");
+    expect(*wx::shared_session("grand_prix", true) && *wx::shared_session("driver_career", true),
+           "a room is left to the game in any mode");
 }
 
 static void test_rebuild_gate()
@@ -276,6 +298,8 @@ int main()
     test_seed_forced_above();
     test_nothing_forced();
     test_scripted_and_time_trial();
+    test_arm_reason();
+    test_shared_session();
     test_rebuild_gate();
     test_build_of();
     test_validate();

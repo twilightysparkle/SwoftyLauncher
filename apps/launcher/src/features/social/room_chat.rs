@@ -20,7 +20,7 @@ use swofty_i18n::{tr, trf};
 use super::profile::accent_colour;
 use super::report::ReportTarget;
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const BODY_MAX: usize = 300;
@@ -714,7 +714,7 @@ impl Shell {
                         d.child(
                             div()
                                 .py(px(12.))
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .text_center()
                                 .text_color(p.text_placeholder)
                                 .child(tr("Nobody has said anything yet.")),
@@ -730,7 +730,7 @@ impl Shell {
                         .p(px(10.))
                         .rounded(px(8.))
                         .bg(p.background)
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(blocked.text(now, clock::offset(now))),
                 )
@@ -771,12 +771,12 @@ impl Shell {
                             chat.error
                                 .clone()
                                 .or_else(|| chat.screened.clone())
-                                .map(|e| div().text_size(px(12.)).text_color(p.error).child(e)),
+                                .map(|e| div().text_size(font_px(12.)).text_color(p.error).child(e)),
                         )
                         .when(typed >= COUNT_FROM, |d| {
                             d.child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(font_px(11.))
                                     .text_color(if typed > BODY_MAX { p.error } else { p.warning })
                                     .child(format!("{typed}/{BODY_MAX}")),
                             )
@@ -799,7 +799,7 @@ impl Shell {
             return div()
                 .w_full()
                 .py(px(4.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_center()
                 .text_color(p.text_placeholder)
                 .child(system_text(m))
@@ -825,7 +825,7 @@ impl Shell {
                     div()
                         .pl(px(4.))
                         .pt(px(4.))
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(colour)
                         .child(name),

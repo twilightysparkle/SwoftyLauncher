@@ -1,6 +1,6 @@
 //! The play bar's left side: the copy Play uses, its store, build and last session.
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -25,7 +25,7 @@ impl Shell {
                 .child(
                     div()
                         .w_full()
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text)
                         .truncate()
@@ -36,7 +36,7 @@ impl Shell {
         let muted = |s: String| {
             div()
                 .min_w_0()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .truncate()
                 .child(s)
@@ -128,11 +128,11 @@ impl Shell {
                                     h_flex()
                                         .gap(px(8.))
                                         .child(store_badge(source, p))
-                                        .child(div().text_size(px(13.)).child(version.clone())),
+                                        .child(div().text_size(font_px(13.)).child(version.clone())),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(12.))
+                                        .text_size(font_px(12.))
                                         .text_color(p.text_muted)
                                         .truncate()
                                         .child(folder.clone()),
@@ -155,13 +155,13 @@ impl Shell {
                                 .py(px(3.))
                                 .child(
                                     div()
-                                        .text_size(px(13.))
+                                        .text_size(font_px(13.))
                                         .text_color(p.text_muted)
                                         .child(tr("Folder not found")),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(12.))
+                                        .text_size(font_px(12.))
                                         .text_color(p.text_placeholder)
                                         .truncate()
                                         .child(folder.clone()),

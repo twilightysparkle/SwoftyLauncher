@@ -454,4 +454,18 @@ private:
     uint32_t day_ = UINT32_MAX;
 };
 
+inline std::string more_weekends_line(size_t weekends, const Weekend &w, uint32_t season, size_t length, size_t events,
+                                      const std::string &data_group, const std::string &owner)
+{
+    if (!w.rounds || weekends <= w.rounds)
+        return {};
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "[career] calendar mismatch: %zu race weekends on the career calendar, %u championship rounds (season index "
+             "%u, round %u, season length %zu, %zu calendar events, data group %s, owner %s)",
+             weekends, w.rounds, season, w.round, length, events, data_group.empty() ? "unknown" : data_group.c_str(),
+             owner.empty() ? "none" : owner.c_str());
+    return buf;
+}
+
 }

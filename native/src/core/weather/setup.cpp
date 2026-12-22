@@ -1,4 +1,6 @@
+#include "core/apply/moments.hpp"
 #include "core/hooks/core_events.hpp"
+#include "core/hooks/hooks.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/build_proof.hpp"
 #include "core/runtime/loader/core_sets.hpp"
@@ -26,8 +28,14 @@
 // session.weather.setup and forces a handler's seed unless one is already forced above the core; it calls the game's
 // build; on the way out it rebuilds each dataset a handler scripted through Sess_Tod_BuildSessionDataset_Thunk, held
 // to Career Mode Editor's build rules, and releases the seed it forced. Career Mode Editor's own rebuild runs after
-// this wrap returns, so its plan wins over a script. Off unless SWOFTY_WEATHER_CHAIN=1, and only on a build where the
-// weather setup layout is proven.
+// this wrap returns, so its plan wins over a script. Installed when an addon has a handler on the event (or with
+// SWOFTY_WEATHER_CHAIN=1; 0 keeps it off), and only on a build where the weather setup layout is proven. A shared
+// session is the game's alone: no event, no seed, no script.
+//
+// An early-stage boot commits twice: the early addons, then the rest at the window stage, Career Mode Editor among them.
+// The offer waits for the second, or the wrap would be installed first and Career Mode Editor's chained below it. Handlers
+// register at SWOFTY_ON_LOAD, after that commit's first offer of the core sets, so the offer is left open until a handler
+// is there: the pass offers the sets again for what registrations at load asked for.
 
 namespace {
 
@@ -58,11 +66,17 @@ bool wanted = false;
 bool test_on = false;
 wx::TestScript test_script;
 
-bool chain_on()
+std::string chain_variable()
 {
     char v[8] = {};
     DWORD n = GetEnvironmentVariableA("SWOFTY_WEATHER_CHAIN", v, sizeof v);
-    return n && n < sizeof v && !strcmp(v, "1");
+    return n && n < sizeof v ? std::string(v, n) : std::string();
+}
+
+std::string &armed_why()
+{
+    static std::string why;
+    return why;
 }
 
 void load_test_script()
@@ -196,17 +210,28 @@ void setup_entry(void *ws_p, void *settings_p, void *config)
     e.payload_version = w::events::Setup::version;
     e.session_type = set->session_type;
     e.game_scripted = set->exact_timing != 0;
-    e.time_trial = set->session_type == TIME_TRIAL;
+    std::string mode = swofty_core::apply::moments::current_mode("the weather setup");
+    e.time_trial = set->session_type == TIME_TRIAL || mode == "time_trial";
+    const char *shared = wx::shared_session(mode, runtime::online_career_in_room());
+    if (*shared && !e.time_trial) {
+        swofty::log("[weather] session type %u: %s (game mode %s); session.weather.setup is not fired and the game's "
+                    "weather is kept",
+                    e.session_type, shared, swofty_core::apply::moments::current_mode_label().c_str());
+        setup_orig(ws_p, settings_p, config);
+        return;
+    }
     uint32_t forced = ws->forced_seed, base = ws->base_seed;
     e.seed_forced = forced != 0;
     e.seed = forced ? forced : base;
     apply_test_script(e);
     swofty_core::hooks::events::weather_setup(e);
 
-    wx::Seed rule = wx::seed_rule(forced, e.set_seed != 0, e.seed);
+    wx::Seed rule = wx::seed_rule(forced, e.set_seed != 0 && !e.time_trial, e.seed);
+    if (e.set_seed && e.time_trial)
+        swofty::log("[weather] session type %u: a Time Trial setup; the seed is not applied", e.session_type);
     if (rule.action == wx::SeedAction::force)
         force_seed(ws, rule.value, base);
-    if (rule.action == wx::SeedAction::force || (rule.action == wx::SeedAction::keep_forced && e.set_seed))
+    if (rule.action == wx::SeedAction::force || (rule.action == wx::SeedAction::keep_forced && e.set_seed && !e.time_trial))
         swofty::log("[weather] session type %u: %s", e.session_type, wx::seed_line(rule, "a handler").c_str());
 
     setup_orig(ws_p, settings_p, config);
@@ -234,11 +259,18 @@ void setup_entry(void *ws_p, void *settings_p, void *config)
 std::vector<runtime::CoreMixins> weather_mixins()
 {
     std::vector<runtime::CoreMixins> out;
-    if (mixin_gate.offered() || !runtime::code_ready())
+    if (mixin_gate.offered() || !runtime::addons_loaded() || !runtime::code_ready())
+        return out;
+    std::string variable = chain_variable();
+    std::string why = wx::arm_reason(variable, swofty_core::hooks::core().handler_addons(w::events::Setup::point));
+    if (why.empty() && variable != "0")
         return out;
     mixin_gate.offer();
-    if (!chain_on())
+    if (why.empty()) {
+        swofty::log("[weather] setup chain off (SWOFTY_WEATHER_CHAIN=0): session.weather.setup is not fired");
         return out;
+    }
+    armed_why() = why;
     if (!runtime::holds(GATE))
         return out;
     setup_orig = nullptr;
@@ -256,10 +288,8 @@ void weather_commit()
 {
     if (!wanted || !mixin_gate.settle())
         return;
-    swofty::log("[weather] setup chain %s",
-                runtime::loader::install_state(runtime::core_mixins_active(MIXIN),
-                                               "armed (SWOFTY_WEATHER_CHAIN=1): session.weather.setup fires, below "
-                                               "Career Mode Editor's weather wrap"));
+    std::string armed = "armed (" + armed_why() + "): session.weather.setup fires, below Career Mode Editor's weather wrap";
+    swofty::log("[weather] setup chain %s", runtime::loader::install_state(runtime::core_mixins_active(MIXIN), armed.c_str()));
 }
 
 runtime::loader::FunctionSet weather_core_set{runtime::loader::CoreSetId::weather_chain, weather_mixins, weather_commit};

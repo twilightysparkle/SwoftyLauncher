@@ -438,6 +438,11 @@ fn staging(journal: &Path) -> Result<Option<Staging>> {
     }))
 }
 
+/// Whether EA's own anti-cheat launcher is in the game folder.
+pub fn eas_launcher_in_place(game: &Path) -> bool {
+    matches!(ea_signed(&game.join(EAC_EXE)), Ok(Some(true)))
+}
+
 /// What the slot holds now, for a session staged under `journal`.
 pub fn slot(journal: &Path) -> Result<Option<Slot>> {
     Ok(staging(journal)?.map(|s| s.slot_state))

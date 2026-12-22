@@ -1,0 +1,13 @@
+.ContinueButton_background.f1m-days-ready.f1m-days-ready,
+.ContinueButton_backgroundGradient.f1m-days-ready.f1m-days-ready,
+.ContinueButton_overlay.f1m-days-ready.f1m-days-ready,
+.ContinueButton_dotPattern.f1m-days-ready.f1m-days-ready,
+.ContinueButton_icon.f1m-days-ready.f1m-days-ready,
+.ContinueButton_arrowIcon.f1m-days-ready.f1m-days-ready,
+.ContinueButton_focus.f1m-days-ready.f1m-days-ready {
+  --colourModifier: var(--positive);
+  --colourModifierTriplet: var(--positive-triplet);
+  --colourModifierFilter: var(--positive-filter);
+}
+.ContinueButton_title.f1m-days { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; }
+.ContinueButton_descr.f1m-days { font-family: F1Font, MpF1Ru, MpF1Jp; }

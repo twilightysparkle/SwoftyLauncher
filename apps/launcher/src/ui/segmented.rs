@@ -3,7 +3,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::rc::Rc;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 type Pick = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -89,7 +89,7 @@ impl RenderOnce for Segmented {
                             .when(fill, |d| d.flex_1())
                             .rounded(px(5.))
                             .cursor_pointer()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .whitespace_nowrap()
                             .map(|d| {
                                 if active {
@@ -103,7 +103,7 @@ impl RenderOnce for Segmented {
                             .child(label)
                             .children(count.map(|c| {
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .font_weight(FontWeight::NORMAL)
                                     .text_color(p.text_placeholder)
                                     .child(c)

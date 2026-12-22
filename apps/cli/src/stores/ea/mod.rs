@@ -20,7 +20,8 @@ use swofty_core::store::Store;
 
 use self::setup::{desktop_opener, handoff, handoff_failed};
 use self::stub::{
-    NoGame, antivirus, check_stub, no_game, refused_after_link, removed_after_link, restage, stub_block,
+    NoGame, VANISH_GRACE, antivirus, check_stub, no_game, refused_after_link, removed_after_link, restage,
+    stub_block, vanished_after_link,
 };
 use crate::console::output::say;
 use crate::signals::{StopPhase, ending, session_stop};
@@ -145,8 +146,10 @@ pub fn start(store: &Store, game: &Path, args: &[String], session: &Path, before
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
     let mut removed = removed_after_link(store, game);
     let mut elevation = refused_after_link(store, game);
+    let mut vanished = vanished_after_link(store, game, VANISH_GRACE);
     let mut stop = || -> Result<()> {
         removed()?;
+        vanished()?;
         elevation()
     };
     let installed = update::Installed::read(game);

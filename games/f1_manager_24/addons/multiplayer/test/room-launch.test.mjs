@@ -334,3 +334,34 @@ test("a hub whose career is not the asked season fails at season", async () => {
     assert.equal(await launch.resume(), "failed");
     assert.equal(calls.posts[0][1].step, "season");
 });
+
+test("the menu's button loads the room's save again after a failure, and never beside a running start", async () => {
+    const { launch, calls, state } = rig({ action: "load", slot: "save7" });
+    state.hub = false;
+    const first = launch.run();
+    assert.equal(plain(await launch.open("save7")).ok, false, "the start is still running");
+    assert.equal(await first, "failed");
+    assert.deepEqual(plain(launch.info()), { state: "failed", action: "load", slot: "save7", step: "load", why: "the career did not open" });
+    state.hub = true;
+    assert.deepEqual(plain(await launch.open(null)), { ok: true, reason: null });
+    assert.deepEqual(calls.loads, ["save7", "save7"]);
+    assert.equal(launch.info().state, "loaded");
+});
+
+test("the menu's button refuses a bad save name and any place but the main menu", async () => {
+    const { launch, calls, state } = rig({ action: "none" });
+    await launch.run();
+    assert.equal((await launch.open("../save")).ok, false);
+    assert.equal((await launch.open(null)).ok, false);
+    state.menu = false;
+    assert.equal((await launch.open("save7")).ok, false);
+    assert.deepEqual(calls.loads, []);
+});
+
+test("the launch state follows a start and tells who listens", async () => {
+    const seen = [];
+    const { launch } = rig({ action: "load", slot: "save7" }, { changed: (i) => seen.push(i.state) });
+    assert.equal(launch.info().state, "pending");
+    await launch.run();
+    assert.deepEqual(seen, ["opening", "loaded"]);
+});

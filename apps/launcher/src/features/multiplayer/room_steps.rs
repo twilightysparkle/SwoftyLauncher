@@ -1,5 +1,5 @@
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::spinner::Spinner;
@@ -7,6 +7,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use swofty_core::online::multiplayer::client;
 use swofty_core::online::multiplayer::types::SessionState;
 use swofty_i18n::{tr, trf};
 
@@ -38,6 +39,7 @@ impl Shell {
             held: m.game.held.is_some(),
             taken: m.game.ask_seq,
             entered: m.game.entered,
+            saved_copy: m.game.saved_copy() || client::saved_copy(),
         }
     }
 
@@ -111,7 +113,7 @@ impl Shell {
     }
 
     fn step_detail(&self, focus: &Focus, state: &SessionState, p: Palette, cx: &mut Context<Self>) -> Div {
-        let line = |text: String| div().text_size(px(13.)).text_color(p.text_muted).child(text);
+        let line = |text: String| div().text_size(font_px(13.)).text_color(p.text_muted).child(text);
         let title_color = match focus.mark {
             Mark::Failed => p.error,
             Mark::Warning => p.warning,
@@ -130,7 +132,7 @@ impl Shell {
             .border_color(p.border_variant)
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.text_placeholder)
                     .child(focus.caption.clone()),
@@ -146,7 +148,7 @@ impl Shell {
                             .gap(px(3.))
                             .children(focus.title.clone().map(|t| {
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(font_px(15.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(title_color)
                                     .child(t)
@@ -186,15 +188,16 @@ impl Shell {
                     .gap(px(3.))
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text)
                             .child(note.text.clone()),
                     )
-                    .children(
-                        note.lines
-                            .iter()
-                            .map(|l| div().text_size(px(13.)).text_color(p.text_muted).child(l.clone())),
-                    )
+                    .children(note.lines.iter().map(|l| {
+                        div()
+                            .text_size(font_px(13.))
+                            .text_color(p.text_muted)
+                            .child(l.clone())
+                    }))
                     .children(note.fixes.iter().map(|fix| bullet(fix, p))),
             )
             .when(note.retry, |d| {
@@ -287,7 +290,7 @@ fn banner_row(banner: &Banner, p: Palette) -> Div {
             div()
                 .flex_1()
                 .min_w_0()
-                .text_size(px(15.))
+                .text_size(font_px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(text),
         )
@@ -297,7 +300,7 @@ fn bullet(fix: &str, p: Palette) -> Div {
     h_flex()
         .gap(px(6.))
         .items_start()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_muted)
         .child(div().flex_shrink_0().child("\u{2022}"))
         .child(div().flex_1().min_w_0().child(fix.to_owned()))
@@ -373,8 +376,8 @@ fn step_node(node: &Node, before: Option<Hsla>, after: Option<Hsla>, p: Palette)
                 .w_full()
                 .px(px(4.))
                 .text_center()
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .text_size(font_px(12.))
+                .line_height(line_px(16.))
                 .line_clamp(2)
                 .text_color(title_color)
                 .when(node.current, |d| d.font_weight(FontWeight::SEMIBOLD))

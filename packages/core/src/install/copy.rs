@@ -305,6 +305,7 @@ impl<'a> Installer<'a> {
         let planned: BTreeSet<String> = sources.keys().map(|rel| placed::key(rel)).collect();
         for id in addon_storage::ids(sources.keys().copied()) {
             addon_storage::load_profile(self.data, &id, &plan.profile)?;
+            addon_storage::take_back(self.data, &id)?;
             let moved = addon_storage::put_back(self.data, &self.game.dir, &id, &planned)?;
             if !moved.is_empty() {
                 (self.out)(&format!(

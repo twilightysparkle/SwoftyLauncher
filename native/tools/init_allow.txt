@@ -34,6 +34,7 @@ src/core/render/badges/badge_images.cpp: ArchiveAccess archive_access;
 src/core/render/d3d12/device_hooks.cpp: std::array<std::recursive_mutex, 32> depth_submit_locks;
 src/core/render/d3d12/depth_writer_probe.cpp: Hooks hooks;
 src/core/render/d3d12/depth_writer_probe.cpp: std::shared_mutex pipeline_metadata;
+src/core/render/d3d12/removal_trace.cpp: TraceHooks hooks;
 
 # Reads the process environment.
 src/core/testing/direct_start.cpp: const bool diag_on = env_flag("SWOFTY_DIRECT_DIAG");
@@ -83,6 +84,7 @@ src/core/garage/garage_placement.cpp: static loader::FunctionSet garage_placemen
 src/core/frontend/home_tiles.cpp: swofty_core::guards::SiteGuard world_guard{runtime::loader::CoreSetId::f1_world_tiles,
 src/core/frontend/showroom_tiles.cpp: ShowroomTiles guard;
 src/core/guards/ai/ai_corner_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_corner_guard,
+src/core/guards/ai/ai_corner_marker_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_corner_marker_guard,
 src/core/guards/ai/ai_line_set_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_line_set,
 src/core/guards/ai/ai_marker_cap_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_marker_cap,
 src/core/guards/ai/ai_vehicle_slots_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_vehicle_slots,

@@ -10,6 +10,9 @@
 [log ai/ai_corner_guard.cpp]
 [ai] brake line: car %d has no brake line ahead inside the next corner on this track's AI line (a corner without a brake line, or incomplete corner starts and ends); it drives the line without corner data
 
+[log ai/ai_corner_marker_guard.cpp]
+[ai] corner marker: car %d has %s on this track's AI line (incomplete corner lines); it gets no side marker inside that corner
+
 [log ai/ai_curves_guard.cpp]
 [ai] team curves: the player's vehicle is not in the entrants system's vehicle table (a saved Grand Prix from before its addon moved the vehicle ids); the AI builds with the first team's curves
 [ai] team curves guard: not hooked: %s%s
@@ -121,9 +124,16 @@
 [career] resume screen: %s: the view model's vtable slot 24 does not read; nothing was done
 [career] resume screen: %s: vtable slot 24 (base+0x%llx) is not PressSlot's code on this build; nothing was done
 [career] resume screen: %s: the screen is busy (vm+0x1380 = %u); nothing was done
+[career] resume screen: the refused row's wizard data group %s is put back to %s
 [career] resume screen: row %zu: the wizard data group was %s, set to %s (suffix %s)
 [career] resume screen: probe: card 0 slot id %llu rewritten to %llu; calling PressSlot (base+0x%llx) on vm %p
 [career] resume screen: probe: PressSlot returned; pending action vm+0x1368 = %u (2 means the career loads when the screen finishes its transition out)
+[career] resume screen: row %zu: the continue screen's mode lookup is not the code this was checked on; the wizard data group is not written early
+[career] resume screen: row %zu: the continue screen's wizard state is NOT BOUND (vm+0x1370 = 0x%llx) as it lists its saves; the wizard data group is not written early
+[career] resume screen: row %zu: no game mode matches wizard data group %s, so listing its saves would crash
+[career] resume screen: row %zu: the wizard data group for the continue screen's listing is %s
+[career] resume screen: no game mode matches the continue screen's wizard data group %s; its saves are not listed, which would crash
+[career] resume screen: leaving the continue screen: no game mode matches its wizard data group, so no card on it can be pressed
 [career] resume screen: row %zu: not pressed: %s
 [career] resume screen: row %zu: not pressed: %s. No save cards, taking Back
 [career] resume screen: row %zu: not pressed: %s; the continue screen stays open and says to pick the career on it
@@ -146,8 +156,9 @@
 [career] resume screen: SWOFTY_RESUME_LIST=0: the list screen is off
 [career] resume screen: armed; Resume Career opens the list screen when the content select hooks are live
 [career] resume screen: not armed (the gate or the direct load is not available on this build)
+[career] resume screen: the no game mode protection of the continue screens: Driver Career %s, My Team %s
 [career] resume gate %s; a career that needs add-ons this profile lacks asks before it loads (%s)
-[career] resume screen: row %zu: no running career wizard state to set the data group on; the continue screen opens with the group its last tile left
+[career] resume screen: row %zu: no running career wizard state to set the data group on; the continue screen's own state takes it before the screen lists its saves
 [career] resume screen: row %zu: before the continue screen opens, the wizard data group was %s, set to %s (suffix %s); the screen's save lookup reads it
 
 [log career/rnd_suppliers_guard.cpp]
@@ -205,10 +216,11 @@
 [career] teamhq: track %u has no track data; the event shows no track
 [career] teamhq: advance view model track %u has no track data; the event shows no track
 [career] teamhq: my team view model track %u has no track data; the event shows no track
+[career] teamhq: R&D arrival track %u has no track data; the button shows no flag
 [career] teamhq track guard: %s: the hook failed: %s
 [career] teamhq track guard off (SWOFTY_TEAMHQ_TRACK_GUARD=%s)
 [career] teamhq track guard armed: a Team HQ event whose track has no track data shows no track instead of faulting
-[career] teamhq track guard: not hooked: %s%s%s%s
+[career] teamhq track guard: not hooked: %s%s%s%s%s
 
 [log cars/chassis_registry.cpp]
 [car] chassis registry holds %u bodies; registration #%d is skipped%s
@@ -302,6 +314,20 @@
 [audio] reflection delay guard off: the listener update could not be guarded
 [audio] reflection delay: %llu update(s) of a too distant reflection muted in this session, the longest %u m behind the direct sound
 
+[log engine/ui_root_children_guard.cpp]
+[ui] root children: cleared the slot pointer of %llu element(s) before tree %d was freed (root %llx, %llu children under one element, past the 255 the game counts)
+[ui] root children guard off (SWOFTY_UI_ROOT_CHILDREN_GUARD=%s)
+[ui] root children guard off: %s is not found on this build
+[ui] root children guard: the hook failed: %s
+[ui] root children guard armed: removing a UI tree also releases the elements past the 255 children its slots count
+
+[log engine/ui_slots_guard.cpp]
+[ui] tree size guard: a UI tree needs more than 65536 slots, the most the game can index; %zu of its elements are not shown (stop %llu). Turn off the add-ons that add boards to the standings, such as TV Timing Tower or Broadcast Eras
+[ui] tree size guard off (SWOFTY_UI_SLOTS_GUARD=%s)
+[ui] tree size guard off: the flatten's child loop is not found on this build
+[ui] tree size guard: the hook failed: %s
+[ui] tree size guard armed: a UI tree past 65536 slots leaves out what does not fit instead of crashing
+
 [log engine/ui_walk_guard.cpp]
 [ui] walk guard: a UI tree's walk filled its stack of 256 entries, which ends the game; it stops walking that tree instead (stop %llu). A tree of more than 65536 slots does this: turn off the add-ons that add boards to the standings, such as TV Timing Tower or Project Halo
 [ui] walk guard off: needs %s, which this build does not resolve
@@ -343,6 +369,13 @@
 [leaderboard] time trial leaderboard tab guard %s
 [leaderboard] time trial reference log guard %s
 [leaderboard] time trial reference list guard %s
+
+[log frontend/mfd_pip_guard.cpp]
+[mfd] pip guard: MFD page %zu has no pip on the HUD; nothing is lit for it
+[mfd] pip guard off (SWOFTY_MFD_PIP_GUARD=%s)
+[mfd] pip guard off: the pip update is not found on this build
+[mfd] pip guard: the hook failed: %s
+[mfd] pip guard armed: an MFD page past the HUD's six pips lights none instead of writing past them
 
 [log frontend/setup_vm_guard.cpp]
 [setups] the setup screen has no car yet; skipped
@@ -498,7 +531,10 @@
 [replay] reset-to-garage read guard not hooked
 [replay] reset-to-garage read guard: the hook failed: %s
 [replay] reset-to-garage read guard armed: a replay with more car records than the session's component has items no longer crashes
+%s
 [replay] read guard: %s: the hook failed: %s
+[replay] wheel angle guard off: this build does not resolve its sites
+[replay] wheel angle guard armed: a broken wheel angle in a replay is set to 0 instead of looping forever
 [replay] read guard not hooked: %s%s
 [replay] read guard armed: a recordable with no stored state keeps its current state when a replay is read
 
@@ -540,6 +576,8 @@
 
 [log tracks/season_track_guard.cpp]
 [season] championship event %llu names track %llu, and this game has %llu tracks (the host has a track this game does not); the season document lists it as track byte 0 instead of faulting%s
+[season] championship event %llu names track %llu, which no track of this game has, and nothing here can end the join; the season document is left as it is%s
+[season] championship event %llu names track %llu, and no track of this game has that id (the host numbers its added tracks differently, or has one this game does not); the season document lists it as track byte 0 instead of faulting%s
 
 [log tracks/track_acclim.cpp]
 [acclim] Track Acclimatisation programme 0x%llx has no targets at this track (targets 0x%llx); refresh skipped%s
@@ -548,11 +586,17 @@
 [log tracks/track_list_guard.cpp]
 %s
 %s
+%s
+%s
+[career] missing weekend guard: the season has no current race weekend; back to Team HQ instead of faulting
+[career] missing weekend guard off: the weekend state read or its Team HQ branch is not found on this build
 [saves] career calendar track list guard off (SWOFTY_TRACK_LIST_GUARD=%s); the custom_track_list count lines stay
 [saves] career calendar track list guard off: needs %s and %s, which this build does not resolve
 [saves] custom_track_list count lines off: needs %s or %s, which this build does not resolve
+[saves] career season completion log off: needs %s, which this build does not resolve
 [saves] career calendar track list guard %s
 [saves] custom_track_list count lines %s
+[saves] career season completion log %s
 
 [log tracks/track_select.cpp]
 [tracks] track data lookup guard: %s%s

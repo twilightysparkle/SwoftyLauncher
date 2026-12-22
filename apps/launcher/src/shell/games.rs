@@ -238,10 +238,18 @@ impl Side {
 
     /// Reads the installed addons again.
     pub(crate) fn reload(&mut self, root: &Path) {
+        use crate::app::app_log::ui_step;
+        let step = ui_step("reading the installed addons");
         self.listing = self.shelf.list(root);
+        drop(step);
+        let step = ui_step("reading the core's options");
         self.core_options = self.shelf.core_options(root);
+        drop(step);
+        let step = ui_step("checking the core's problems");
         self.core_problems = self.shelf.core_problems(root);
+        drop(step);
         self.scan_careers(root);
+        let step = ui_step("reading each addon's options");
         self.addon_options = self
             .listing
             .addons
@@ -254,11 +262,15 @@ impl Side {
             })
             .filter(|(_, options)| !options.is_empty())
             .collect();
+        drop(step);
+        let step = ui_step("reading the active profile");
         self.library = Library::of_side(self.shelf, root, &self.listing, self.core_manifest());
+        drop(step);
         self.refresh_copy(root);
     }
 
     fn scan_careers(&mut self, root: &Path) {
+        let _step = crate::app::app_log::ui_step("reading the career saves");
         self.careers_from = self.copy().map(|c| c.dir.clone());
         self.careers = self.shelf.careers(root, self.careers_from.as_deref());
     }
@@ -273,6 +285,7 @@ impl Side {
     /// What depends on the copy Play uses: whether it takes tracks of an id of their own and which addons need the
     /// Steam copy, the careers moved aside and the Settings line about native.
     pub(crate) fn refresh_copy(&mut self, root: &Path) {
+        let _step = crate::app::app_log::ui_step("looking at the game copy");
         let (launch, dir) = (self.def.launch, self.copy().map(|c| c.dir.clone()));
         self.asides = launch.map(|l| l.careers_aside(root)).unwrap_or_default();
         self.mod_asides = launch.map_or(0, |l| l.mod_asides(root));
@@ -484,6 +497,26 @@ pub(crate) enum Switch {
     Wait,
 }
 
+/// What a start asked for one game does with the game on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Begin {
+    /// The game asked for is on screen: it starts.
+    Start,
+    /// It came on screen after a wait: its Play stands out, and the player presses it.
+    Prompt,
+    /// Another game is on screen, and nothing starts in its place.
+    Nothing,
+}
+
+/// How a start asked for `asked` goes with `active` on screen, `waited` when the change to it had to wait.
+pub(crate) fn begin(asked: GameId, active: GameId, waited: bool) -> Begin {
+    match (asked == active, waited) {
+        (false, _) => Begin::Nothing,
+        (true, true) => Begin::Prompt,
+        (true, false) => Begin::Start,
+    }
+}
+
 /// How a change to `game` from `active` goes while the Addon Browser is `busy`.
 pub(crate) fn switch(game: GameId, active: GameId, offered: &[GameId], busy: bool) -> Switch {
     if game == active || !offered.contains(&game) {
@@ -657,6 +690,11 @@ impl Games {
 
     pub(crate) fn side_of(&self, game: GameId) -> Option<&Side> {
         self.sides.iter().find(|s| s.game() == game)
+    }
+
+    /// The run of `game`, whichever game is on screen.
+    fn run_mut(&mut self, game: GameId) -> Option<&mut Run> {
+        self.sides.iter_mut().find(|s| s.game() == game)?.run.as_mut()
     }
 
     pub(crate) fn side_mut(&mut self) -> Option<&mut Side> {
@@ -1015,6 +1053,7 @@ impl Shell {
             loop {
                 cx.background_executor().timer(TICK).await;
                 let alive = this.update(cx, |this, cx| {
+                    let _step = crate::app::app_log::ui_step("the games tick");
                     let emptied = queue_emptied(&mut queued, this.download_pending());
                     if emptied || tidied.is_none_or(|t| t.elapsed() >= REDISCOVER) {
                         tidied = Some(Instant::now());
@@ -1121,6 +1160,7 @@ impl Shell {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                let _step = crate::app::app_log::ui_step("taking in a finished tidy");
                 let root = this.store.root.clone();
                 for (game, made, waits, armed, stale) in done {
                     let Some(side) = this.games.sides.iter_mut().find(|s| s.game() == game) else {
@@ -1184,29 +1224,47 @@ impl Shell {
                     let Some((started, report)) = found else {
                         return;
                     };
-                    if side.run.is_some() || side.starting {
-                        return;
+                    if this.take_up_game(game, started, report) {
+                        crate::app::app_log::note(&format!("play: {name} started after Play gave up"));
+                        cx.notify();
                     }
-                    crate::app::app_log::note(&format!(
-                        "play: {name} started after Play gave up, pid {}, session {}; following it",
-                        started.pid(),
-                        started.session.display()
-                    ));
-                    side.gave_up = None;
-                    side.notice = None;
-                    side.run = Some(Run {
-                        started,
-                        at: crate::services::game::now_secs() as u64,
-                        stopping: false,
-                        usage: report,
-                    });
-                    this.update_discord_presence();
-                    cx.notify();
                 })
                 .ok();
             })
             .detach();
         }
+    }
+
+    /// Follows the side game `started`, which runs without a Play of this launcher, as if it had started it. False when
+    /// it follows one already or is starting one.
+    pub(crate) fn take_up_game(
+        &mut self,
+        game: GameId,
+        started: Started,
+        usage: Option<usage::Session>,
+    ) -> bool {
+        let Some(side) = self.games.sides.iter_mut().find(|s| s.game() == game) else {
+            return false;
+        };
+        if side.run.is_some() || side.starting {
+            return false;
+        }
+        crate::app::app_log::note(&format!(
+            "play: {} runs already, pid {}, session {}; following it",
+            side.def.info.name,
+            started.pid(),
+            started.session.display()
+        ));
+        side.gave_up = None;
+        side.notice = None;
+        side.run = Some(Run {
+            started,
+            at: crate::services::game::now_secs() as u64,
+            stopping: false,
+            usage,
+        });
+        self.update_discord_presence();
+        true
     }
 
     /// Play for the side game: writes the session and starts the game with its core, off the UI thread.
@@ -1232,13 +1290,15 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let manager = self.games.side().is_some_and(|s| s.game() == GameId::F1Manager24);
-        if manager && !self.manager_addons_ready(window, cx) {
+        if manager && (self.manager_taking_up(cx) || !self.manager_addons_ready(window, cx)) {
             return;
         }
         if manager && self.career_pending() {
             let asked = opening.clone();
             self.career_flushed(window, cx, move |this, window, cx| {
-                this.start_side_with(asked, set_up, accepted, window, cx)
+                if begin(GameId::F1Manager24, this.games.active, false) == Begin::Start {
+                    this.start_side_with(asked, set_up, accepted, window, cx)
+                }
             });
             return;
         }
@@ -1279,11 +1339,16 @@ impl Shell {
         let asked = opening.clone();
         let pressed = SystemTime::now();
         cx.spawn_in(window, async move |this, cx| {
-            let (started, report, room, fixed, asks) = cx
+            let (started, report, room, fixed, warned, asks) = cx
                 .background_executor()
                 .spawn(async move {
+                    let mut warned: Vec<String> = Vec::new();
                     let mut note = |n: ClientNote| match n {
                         ClientNote::Log(line) => crate::app::app_log::note(&format!("play: {name}: {line}")),
+                        ClientNote::Warn(line) => {
+                            crate::app::app_log::note(&format!("play: {name}: warning: {line}"));
+                            warned.push(line);
+                        }
                         ClientNote::Stage(text) => {
                             if let Ok(mut s) = stage.lock() {
                                 *s = Some(text);
@@ -1342,7 +1407,7 @@ impl Shell {
                     if let Ok(mut s) = stage.lock() {
                         *s = None;
                     }
-                    (started, report, room, fixed, asks)
+                    (started, report, room, fixed, warned, asks)
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
@@ -1352,6 +1417,12 @@ impl Shell {
                 side.starting = false;
                 for (title, line) in fixed {
                     window.notify(Notification::info(line).title(title), cx);
+                }
+                for line in warned {
+                    let note = Notification::warning(line)
+                        .title(tr("An addon needs an update"))
+                        .autohide(false);
+                    window.notify(note, cx);
                 }
                 if let Some(still) = asks.settled_stranded() {
                     this.remember_stranded(asks.key.clone(), still);
@@ -1617,8 +1688,8 @@ impl Shell {
     }
 
     /// Stop: asks the side game's own process to close.
-    pub(crate) fn stop_side(&mut self, cx: &mut Context<Self>) {
-        let Some(run) = self.games.side_mut().and_then(|s| s.run.as_mut()) else {
+    pub(crate) fn stop_side(&mut self, game: GameId, cx: &mut Context<Self>) {
+        let Some(run) = self.games.run_mut(game) else {
             return;
         };
         let pid = run.started.game_pid();
@@ -1632,8 +1703,8 @@ impl Shell {
     }
 
     /// Ends the side game's own process at once, for a game that didn't close when asked.
-    pub(crate) fn kill_side(&mut self) {
-        let Some(run) = self.games.side_mut().and_then(|s| s.run.as_mut()) else {
+    pub(crate) fn kill_side(&mut self, game: GameId) {
+        let Some(run) = self.games.run_mut(game) else {
             return;
         };
         let pid = run.started.game_pid();
@@ -1683,6 +1754,7 @@ impl Shell {
             return;
         };
         let launch = side.def.launch;
+        let _step = crate::app::app_log::ui_step("turning an addon on or off");
         if on && side.needs_steam.iter().any(|a| a == id) {
             window.notify(
                 Notification::error(tr(
@@ -2030,7 +2102,7 @@ fn fix_notices(fix: games::CareerFix) -> Vec<(&'static str, String)> {
 #[cfg(test)]
 mod tests {
     use super::Lookup;
-    use super::{Accepted, Asks, Found, Opening, asks_seasons};
+    use super::{Accepted, Asks, Begin, Found, Opening, asks_seasons, begin};
     use super::{Games, SideState, Switch, has_page, page_for, store_label, switch, tabs_of};
     use crate::shell::Page;
     use crate::shell::tabs::{Tab, group_split};
@@ -2047,6 +2119,37 @@ mod tests {
             stranded_seen: saves(accepted).into_iter().collect(),
             ..Asks::default()
         }
+    }
+
+    #[test]
+    fn a_start_begins_the_game_it_was_asked_for_or_none() {
+        let games = Games::new(
+            &std::env::temp_dir().join("swofty-games-begin"),
+            &Config::default(),
+        );
+        let all: Vec<GameId> = std::iter::once(GameId::F1_25)
+            .chain(games.sides.iter().map(|s| s.game()))
+            .collect();
+        assert!(all.contains(&GameId::F1Manager24) && all.len() > 2);
+        for &asked in &all {
+            for &active in &all {
+                let started = begin(asked, active, false) == Begin::Start;
+                assert_eq!(
+                    started,
+                    asked == active,
+                    "{asked:?} asked with {active:?} on screen"
+                );
+                assert_ne!(
+                    begin(asked, active, true),
+                    Begin::Start,
+                    "{asked:?}: nothing starts by itself after a wait"
+                );
+            }
+        }
+        assert_eq!(
+            begin(GameId::F1Manager24, GameId::F1Manager24, true),
+            Begin::Prompt
+        );
     }
 
     #[test]

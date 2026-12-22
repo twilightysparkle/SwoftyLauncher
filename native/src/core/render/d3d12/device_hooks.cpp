@@ -3,6 +3,8 @@
 #include "core/diagnostics/perf.hpp"
 #include "core/render/d3d12/hooking.hpp"
 #include "core/render/d3d12/depth_writer_probe.hpp"
+#include "core/render/d3d12/removal_trace.hpp"
+#include "core/render/d3d12/scene_lighting_probe.hpp"
 #include "core/render/d3d12/subscribers.hpp"
 
 #include <safetyhook.hpp>
@@ -22,7 +24,9 @@ std::array<std::recursive_mutex, 32> depth_submit_locks;
 template <class Submit>
 void submit_with_depth(ID3D12CommandQueue *queue, UINT count, ID3D12CommandList *const *lists, Submit submit)
 {
-    if (!depth_writer_active() || !depth_writer_has_events(count, lists)) {
+    const bool depth = depth_writer_active() && depth_writer_has_events(count, lists);
+    const bool lighting = scene_lighting::enabled() && scene_lighting::has_events(count, lists);
+    if (!depth && !lighting) {
         submit();
         return;
     }
@@ -30,8 +34,12 @@ void submit_with_depth(ID3D12CommandQueue *queue, UINT count, ID3D12CommandList 
     // queue always uses the same lock so its observation and submission agree.
     const auto key = std::hash<ID3D12CommandQueue *>{}(queue) >> 5;
     std::lock_guard lock(depth_submit_locks[key % depth_submit_locks.size()]);
-    depth_writer_submit(queue, count, lists);
+    if (depth)
+        depth_writer_submit(queue, count, lists);
+    const bool baked_copy = lighting && scene_lighting::submit(queue, count, lists);
     submit();
+    if (baked_copy)
+        scene_lighting::baked_copy_submitted(queue);
 }
 
 // The device set: the queue's ExecuteCommandLists, the list's ResourceBarrier, OMSetRenderTargets, CopyTextureRegion
@@ -41,6 +49,7 @@ struct DeviceHooks : runtime::loader::HookSet<> {
 };
 
 DeviceHooks hooks;
+constinit std::mutex exec_install;
 constexpr size_t SETNAME_SLOT = 6, EXEC_SLOT = 10, BARRIER_SLOT = 26, RTV_SLOT = 20, OM_SLOT = 46;
 constexpr size_t TEXTURE_COPY_SLOT = 16, RESOURCE_COPY_SLOT = 17;
 
@@ -53,7 +62,10 @@ void STDMETHODCALLTYPE exec_hook(ID3D12CommandQueue *q, UINT n, ID3D12CommandLis
         subscribers.execs.fns[i](q, n, lists, plan);
     run_plan(plan, q, n, lists, [](ID3D12CommandQueue *queue, UINT count, ID3D12CommandList *const *first) {
         perf::Pause game;
-        submit_with_depth(queue, count, first, [&] { hooks.exec.call<void>(queue, count, first); });
+        submit_with_depth(queue, count, first, [&] {
+            TraceCheck check("ID3D12CommandQueue::ExecuteCommandLists", queue, count, first);
+            hooks.exec.unsafe_call<void>(queue, count, first);
+        });
     });
 }
 
@@ -150,14 +162,28 @@ bool QueueWatch::recent_direct(DWORD tid, hud::arm_policy::ExecSeen &out)
     return e != nullptr;
 }
 
-bool exec_hooked() { return bool(hooks.exec); }
+bool QueueWatch::direct(const void *q)
+{
+    std::lock_guard<std::mutex> g(lock);
+    return hud::arm_policy::seen_direct(seen, q);
+}
+
+bool exec_hooked() { return hooks.live(); }
+
+bool observe_exec(ID3D12CommandQueue *q)
+{
+    std::lock_guard<std::mutex> g(exec_install);
+    return hooks.exec || install(hooks.exec, (*reinterpret_cast<void ***>(q))[EXEC_SLOT], reinterpret_cast<void *>(&exec_hook),
+                                 "ID3D12CommandQueue::ExecuteCommandLists");
+}
 
 void exec_original(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *const *lists)
 {
     const auto run = [&] {
-        if (hooks.exec && hud::arm_policy::vtable_slot_is(q, EXEC_SLOT, hooks.exec.target()))
-            hooks.exec.call<void>(q, n, lists);
-        else
+        if (hooks.exec && hud::arm_policy::vtable_slot_is(q, EXEC_SLOT, hooks.exec.target())) {
+            TraceCheck check("ID3D12CommandQueue::ExecuteCommandLists", q, n, lists);
+            hooks.exec.unsafe_call<void>(q, n, lists);
+        } else
             q->ExecuteCommandLists(n, lists);
     };
     submit_with_depth(q, n, lists, run);
@@ -170,6 +196,8 @@ void barrier_original(ID3D12GraphicsCommandList *list, UINT n, const D3D12_RESOU
     else
         list->ResourceBarrier(n, b);
 }
+
+bool texture_copy_hooks_armed() { return hooks.texture_copy && hooks.resource_copy; }
 
 bool arm_device()
 {
@@ -203,8 +231,7 @@ bool arm_device()
                          reinterpret_cast<void *>(&setname_hook), "ID3D12Object::SetName") &&
                  install(hooks.barrier, (*reinterpret_cast<void ***>(list))[BARRIER_SLOT],
                          reinterpret_cast<void *>(&barrier_hook), "ID3D12GraphicsCommandList::ResourceBarrier") &&
-                 install(hooks.exec, (*reinterpret_cast<void ***>(q))[EXEC_SLOT], reinterpret_cast<void *>(&exec_hook),
-                         "ID3D12CommandQueue::ExecuteCommandLists");
+                 observe_exec(q);
         if (ok) {
             // The copy observers are optional: a copy entry that cannot be hooked leaves the rest of the set armed.
             install(hooks.texture_copy, (*reinterpret_cast<void ***>(list))[TEXTURE_COPY_SLOT],

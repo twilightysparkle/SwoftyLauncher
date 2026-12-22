@@ -722,6 +722,10 @@ impl Multiplayer {
         let dialog = window.has_active_dialog(cx);
         let (m, needs) = <H as Host<Self>>::split(host);
         let mut changed = !dialog && m.drop_held();
+        if let Some(plugin) = m.game.read_plugin(&needs.store.root) {
+            diag::line(format!("launcher: {plugin}"));
+            changed = true;
+        }
         changed |= m.watch_game(
             needs.running,
             needs.busy,

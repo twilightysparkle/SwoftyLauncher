@@ -269,3 +269,17 @@
     color: #f3f5f9;
     background-color: rgba(var(--background-triplet), 0.75);
 }
+
+.swofty-waiting {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 5.5555555556rem;
+    padding: 0.4444444444rem 0;
+    font-size: var(--fontSize20);
+    text-align: center;
+    color: #f3f5f9;
+    background-color: rgba(var(--background-triplet), 0.85);
+    pointer-events: none;
+    z-index: 1000;
+}

@@ -101,6 +101,8 @@ SQL from an addon reads and changes the database's tables, nothing else. The lau
 - virtual tables;
 - any function that isn't SQLite's own.
 
+The game reads the database with SQLite 3.40.1. A record whose trigger, view, table or index has syntax from a newer version, such as `DELETE FROM t AS x` inside a trigger, would make a career the game can't open. The launcher then leaves out every database change of the addon, and of the addons that [require](/f1-manager-2024/addons/manifest) it, and offers no new career of their [career types](/f1-manager-2024/registries/career). Careers already saved still load. Play still starts, and the launcher tells the player to update the addon.
+
 A refused statement fails its record.
 
 ## Size

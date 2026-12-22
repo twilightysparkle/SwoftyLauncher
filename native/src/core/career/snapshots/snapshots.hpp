@@ -100,9 +100,4 @@ private:
 // `swofty test` run) and the value is a plain decimal between 1 byte and the entry cap minus 64 KB; 0 otherwise.
 size_t test_pad_bytes(const char *text, bool agent_armed);
 
-// A record's season: its year (career::Season::year), the year of the season it names
-// (career::DriverRatings::season), or a year(...) selector in its within. {0, 0}: no year.
-std::pair<int, int> years_of(reg::Store &store, const std::string &registry, const swofty::json::Value &v,
-                             const reg::Context &ctx);
-
 }

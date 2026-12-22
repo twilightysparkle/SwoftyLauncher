@@ -1,0 +1,53 @@
+{
+ "title": "A player's game holds the room, host view",
+ "now": 1800000000,
+ "screen": "hub",
+ "view": "TeamManagement",
+ "doc": {
+  "room": {
+   "code": "F1-T3ST42",
+   "name": "Test room",
+   "host": true,
+   "user": "u-robin",
+   "career": "c-test",
+   "team": 2,
+   "team_name": "McLaren",
+   "version": 12,
+   "team_names": { "1": "Ferrari", "2": "McLaren", "3": "Red Bull Racing", "4": "Mercedes", "5": "Alpine", "6": "Williams", "7": "Haas", "8": "RB", "9": "Kick Sauber", "10": "Aston Martin" },
+   "members": [
+    { "user": "u-robin", "name": "Robin", "host": true, "team": 2, "team_name": "McLaren", "standing": "host" },
+    { "user": "u-ash", "name": "Ash", "host": false, "team": 1, "team_name": "Ferrari", "standing": "current" },
+    { "user": "u-quinn", "name": "Quinn", "host": false, "team": 6, "team_name": "Williams", "standing": "current" },
+    { "user": "u-sky", "name": "Sky", "host": false, "team": 10, "team_name": "Aston Martin", "standing": "current" }
+   ],
+   "open_seats": [
+    { "team": 3, "name": "Red Bull Racing" },
+    { "team": 4, "name": "Mercedes" },
+    { "team": 5, "name": "Alpine" },
+    { "team": 7, "name": "Haas" },
+    { "team": 8, "name": "RB" },
+    { "team": 9, "name": "Kick Sauber" }
+   ],
+   "live": true
+  },
+  "link": { "state": "live" },
+  "error": null,
+  "topics": [],
+  "live": {
+   "phase": 2,
+   "me": "u-robin",
+   "members": [
+    { "id": "u-robin", "name": "Robin", "team": 2, "host": true, "spectator": false, "connected": true, "ready": false, "ping_ms": 24, "blocked": null, "live": { "missing": [] } },
+    { "id": "u-ash", "name": "Ash", "team": 1, "host": false, "spectator": false, "connected": true, "ready": false, "ping_ms": 33, "blocked": null, "live": { "missing": [] } },
+    { "id": "u-quinn", "name": "Quinn", "team": 6, "host": false, "spectator": false, "connected": true, "ready": false, "ping_ms": 42, "blocked": null, "live": { "missing": [] } },
+    { "id": "u-sky", "name": "Sky", "team": 10, "host": false, "spectator": false, "connected": true, "ready": false, "ping_ms": 51, "blocked": null, "live": { "missing": [ "career.live" ] } }
+   ],
+   "day": { "date": "2027-03-08", "next": null, "advancing": false, "waiting_for": [ "u-sky" ], "can_advance_without": false, "without_after_s": 30 },
+   "race": null,
+   "notices": [],
+   "host_left": false,
+   "paused": { "member": "u-sky", "name": "Sky", "capability": "career.live" },
+   "not_live": null
+  }
+ }
+}

@@ -57,7 +57,7 @@ struct Setup {                                 // Sess_GameWeatherSystem_SetupSe
     uint32_t size, payload_version;
     uint32_t session_type;                     // the game's session type of the session being set up
     uint8_t game_scripted;                     // the game scripts this setup itself: no script applies
-    uint8_t time_trial;                        // a Time Trial setup (session type 0x12): no script applies
+    uint8_t time_trial;                        // a Time Trial setup: no seed or script applies
     uint8_t seed_forced;                       // a seed is already forced above the core: set_seed is dropped
     uint8_t set_seed;                          // a before handler set seed
     uint32_t seed;                             // the seed the build uses
@@ -79,16 +79,19 @@ const char *name(Kind k);                                              // "clear
 - **The seed:** `seed` reads the forced seed when one is set above the core, else the game's base seed. A seed already forced (Career Mode Editor's pin) is kept: `seed_forced` reads 1 and `set_seed` is dropped. A seed of 0 forces nothing. The core forces the seed with `ws+0x1f14` and `Sess_GameWeatherSystem_UpdateRandomSeed`, and sets it back to 0 after the build.
 - **A script** is built over the dataset's length: the game's when it is 1 minute to 10 hours, else an hour, or two for the race datasets. A slot with no room for a 1 s transition and a 1 s hold before the session ends is dropped with a line. Each intensity is clamped into the track's range for its kind (`TimeOfDaySystem.type_ranges`), or left to the game's draw when that range is not a usable 0..1 interval.
 - **A script is refused**, and the game's forecast kept, when a wet kind (light rain, heavy rain, storm) has no range on the track, when the build does not fit the session, or when the time-of-day system is busy, not ready, or in a random or scripted override. A dataset the game builds non-finite is rebuilt as one plain state.
-- **Not applied** to a Time Trial setup or to a setup the game scripts itself (`game_scripted`): the event fires and the scripts are dropped with a line.
-- **Off** unless `SWOFTY_WEATHER_CHAIN=1`, and only on a build whose weather setup layout is proven (the KB build and Steam 1.0.145). Elsewhere the event is not fired.
-- **Without an addon:** `SWOFTY_WEATHER_TEST=seed=1990;r=clear:1200,overcast:600:300,heavy_rain:0:120:0.8` sets a seed and scripts before the handlers run: per dataset key (`p1 p2 p3 q ss r r2 r3`) up to six slots of `kind:duration_s[:transition_s[:intensity]]`.
+- **Not applied** to a Time Trial setup (seed and scripts) or to a setup the game scripts itself (`game_scripted`, scripts): the event fires and they are dropped with a line.
+- **Not fired** online, in a room, or in a game mode the core does not recognise as single-game, so no player's weather differs from the others'. Grand Prix, split screen, Driver Career, My Team, story, F1 World and Time Trial are the recognised modes.
+- **On** when an addon that is turned on registers a handler in `SWOFTY_ON_LOAD`, and only on a build whose weather setup layout is proven (the KB build and Steam 1.0.145). With no handler the game's setup is not hooked. `SWOFTY_WEATHER_CHAIN=1` turns it on without one, `SWOFTY_WEATHER_CHAIN=0` turns it off.
+- **Without an addon:** with `SWOFTY_WEATHER_CHAIN=1`, `SWOFTY_WEATHER_TEST=seed=1990;r=clear:1200,overcast:600:300,heavy_rain:0:120:0.8` sets a seed and scripts before the handlers run: per dataset key (`p1 p2 p3 q ss r r2 r3`) up to six slots of `kind:duration_s[:transition_s[:intensity]]`.
 
 ```text
-[weather] setup chain armed (SWOFTY_WEATHER_CHAIN=1): session.weather.setup fires, below Career Mode Editor's weather wrap
+[weather] setup chain armed (session.weather.setup handler from <addon id>): session.weather.setup fires, below Career Mode Editor's weather wrap
 [weather] session type <n>: seed 1990 (a handler) forced for this build, released after it
 [weather] r: state 2 heavy_rain intensity 0.80 -> 0.70 (game range 0.40..0.70)
 [weather] r: rebuilt from the script (3 state(s))
+[weather] session type 18: a Time Trial setup; the seed is not applied
 [weather] session type 18: a Time Trial setup; the scripts are not applied
+[weather] session type <n>: an online or unrecognised game mode (game mode online_custom); session.weather.setup is not fired and the game's weather is kept
 [weather] r: not applied: refused: this track has no storm; the game's forecast is kept
 ```
 

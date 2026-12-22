@@ -11,6 +11,7 @@ use crate::diagnostics::phases;
 use crate::game_folder::baseline::Hashes;
 use crate::game_folder::journal::{Journal, Op, State};
 use crate::game_folder::placed::{self, Placed};
+use crate::stdlib::careers;
 use crate::{Result, addons::storage as addon_storage, io_err, with_retry};
 
 impl<'a> Installer<'a> {
@@ -60,6 +61,9 @@ impl<'a> Installer<'a> {
                 kept,
             });
         }
+        if Journal::open(self.data)?.is_empty() {
+            crate::game_folder::recovery::release_owner(self.data, &self.game.dir)?;
+        }
         Ok(out)
     }
 
@@ -82,11 +86,12 @@ impl<'a> Installer<'a> {
         }
         phases::record("rollback.storage", started.elapsed());
         phases::time("rollback.careers", || {
-            crate::stdlib::careers::sync(self.data, Some(&self.game.dir), Some(&j.profile)).ok();
+            careers::sync(self.data, Some(&self.game.dir), Some(&j.profile)).ok();
+            careers::keep(self.data, &self.game.dir).ok();
             if j.session {
                 let log = std::fs::read_to_string(self.game.dir.join(crate::session::LOADER_LOG))
                     .unwrap_or_default();
-                crate::stdlib::careers::record_session(self.data, &j.profile, &log, || {
+                careers::record_session(self.data, &j.profile, &log, || {
                     crate::build::stock_max_ids(self.data, self.game)
                 })
                 .ok();

@@ -3,6 +3,7 @@ use serde_json::Value;
 use crate::manifest::{AddonOption, OptionType};
 
 pub const MAX_ID_LEN: usize = 40;
+const MAX_SECTION_LEN: usize = 40;
 pub const MAX_SLIDER_STEPS: usize = 100;
 pub const MAX_CHOICES: usize = 32;
 
@@ -72,6 +73,14 @@ impl AddonOption {
         }
         if self.id == "addon" {
             return Err("the id addon is reserved: an op's when.addon names addons".into());
+        }
+        if let Some(section) = &self.section {
+            if section.trim().is_empty() || section.chars().any(char::is_control) {
+                return Err("section must be a non-empty, single-line heading".into());
+            }
+            if section.chars().count() > MAX_SECTION_LEN {
+                return Err(format!("section must be at most {MAX_SECTION_LEN} characters"));
+            }
         }
         if !self.needs.is_empty() && self.kind != OptionType::Toggle {
             return Err("needs is only for a toggle".into());
@@ -255,6 +264,34 @@ mod tests {
             "id": "bridge", "type": "text", "default": "", "binds": "native", "hidden": true
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn option_sections_are_optional_single_line_headings() {
+        let mut value = json!({"id":"tint", "type":"toggle", "binds":"native", "default":true});
+        let legacy: AddonOption = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(legacy).unwrap(), value);
+        value["section"] = "Display".into();
+        let grouped: AddonOption = serde_json::from_value(value.clone()).unwrap();
+        assert!(grouped.validate().is_ok());
+        assert_eq!(serde_json::to_value(grouped).unwrap(), value);
+        for invalid in ["", "   ", "one\ntwo"] {
+            value["section"] = invalid.into();
+            let bad: AddonOption = serde_json::from_value(value.clone()).unwrap();
+            assert!(bad.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn section_titles_allow_forty_characters_including_multibyte_text() {
+        let mut option: AddonOption = serde_json::from_value(json!({
+            "id": "tint", "type": "toggle", "binds": "native", "default": true,
+            "section": "雨".repeat(40)
+        }))
+        .unwrap();
+        assert!(option.validate().is_ok());
+        option.section = Some("雨".repeat(41));
+        assert!(option.validate().unwrap_err().contains("40"));
     }
 
     #[test]

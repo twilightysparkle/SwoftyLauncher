@@ -557,6 +557,7 @@ mod tests {
             status: 0,
             message: "couldn't reach the server".into(),
             retry_after: None,
+            offline: false,
         }
     }
 
@@ -593,6 +594,7 @@ mod tests {
             status: code,
             message: format!("status {code}"),
             retry_after,
+            offline: false,
         }
     }
 

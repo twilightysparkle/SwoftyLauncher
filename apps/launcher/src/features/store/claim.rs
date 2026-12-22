@@ -9,7 +9,7 @@ use super::StorePage;
 use super::parts::*;
 use crate::shell::Shell;
 use crate::ui::Overlay;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 impl Shell {
@@ -49,7 +49,7 @@ impl Shell {
             .border_1()
             .border_color(p.border)
             .bg(p.background)
-            .child(div().text_size(px(17.)).font_weight(FontWeight::BOLD).child(tr("Claim previous donation")))
+            .child(div().text_size(font_px(17.)).font_weight(FontWeight::BOLD).child(tr("Claim previous donation")))
             .child(muted(
                 tr("Paid on Stripe outside the launcher? Enter the email you paid with and the invoice or payment ID to get your tier and Discord role."),
                 p,

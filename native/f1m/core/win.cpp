@@ -5,6 +5,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <psapi.h>
+
 #include <atomic>
 #include <cstring>
 #include <ctime>
@@ -15,6 +17,7 @@
 #include <safetyhook.hpp>
 
 #include "../common/boot.h"
+#include "../common/draw_guard.h"
 #include "../common/reentry.h"
 #include "../common/string_guard.h"
 #include "conflicts.hpp"
@@ -92,8 +95,8 @@ void reentry_report(const char *hook, int limit)
 
 bool cut(const f1m::Reentry &in, const char *hook) { return f1m::reentry_cut(in, hook, reentry_report); }
 
-safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_pop, g_registrar, g_advance, g_day_end,
-    g_can_advance, g_advance_days, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data, g_track_fallback_autogen,
+safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_practice, g_registrar, g_advance,
+    g_day_end, g_can_advance, g_advance_days, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data, g_track_fallback_autogen,
     g_car_setup, g_string_guard;
 std::vector<safetyhook::Allocation> g_relays;
 uintptr_t g_controller_leaf = 0, g_team_filter = 0, g_team_build = 0, g_team_copy = 0, g_tryload = 0;
@@ -103,7 +106,7 @@ struct RaceTickTag;
 struct SimStepTag;
 struct CarUpdateTag;
 struct PushTag;
-struct PopTag;
+struct PracticeTag;
 struct RegistrarTag;
 struct AdvanceTag;
 struct StageTag;
@@ -126,6 +129,7 @@ uintptr_t engine_tick(void *engine, float delta, bool idle)
     if (!in.outermost())
         return r;
     f1m::crash::note_tick();
+    f1m::LoadTimer timer(f1m::live().load());
     f1m::live().on_engine_tick(delta);
     return r;
 }
@@ -136,6 +140,7 @@ uintptr_t race_tick(void *sim, float delta)
     if (cut(in, "race tick"))
         return 0;
     auto r = g_race_tick.call<uintptr_t>(sim, delta);
+    f1m::LoadTimer timer(f1m::live().load());
     f1m::live().on_race_tick(reinterpret_cast<uintptr_t>(sim));
     return r;
 }
@@ -145,7 +150,12 @@ uintptr_t sim_step(void *sim)
     f1m::Reentry in(f1m::ReentryDepth<SimStepTag>::value);
     if (cut(in, "sim step"))
         return 0;
-    if (!f1m::live().on_sim_step(reinterpret_cast<uintptr_t>(sim)))
+    bool runs = false;
+    {
+        f1m::LoadTimer timer(f1m::live().load());
+        runs = f1m::live().on_sim_step(reinterpret_cast<uintptr_t>(sim));
+    }
+    if (!runs)
         return 0;
     return g_sim_step.call<uintptr_t>(sim);
 }
@@ -155,9 +165,10 @@ uintptr_t car_update(void *actor)
     f1m::Reentry in(f1m::ReentryDepth<CarUpdateTag>::value);
     if (cut(in, "car update"))
         return 0;
-    if (!f1m::live().on_car_update(reinterpret_cast<uintptr_t>(actor)))
-        return 0;
-    return g_car_update.call<uintptr_t>(actor);
+    auto r = g_car_update.call<uintptr_t>(actor);
+    f1m::LoadTimer timer(f1m::live().load());
+    f1m::live().on_car_updated(reinterpret_cast<uintptr_t>(actor));
+    return r;
 }
 
 uintptr_t time_scale_push(void *sim, uint8_t layer, bool on, float scale)
@@ -170,14 +181,16 @@ uintptr_t time_scale_push(void *sim, uint8_t layer, bool on, float scale)
     return g_push.call<uintptr_t>(sim, layer, on, scale);
 }
 
-uintptr_t time_scale_pop(void *sim, uint8_t layer)
+uintptr_t practice_pick(void *manager, uint8_t team, void *car1, void *car2)
 {
-    f1m::Reentry in(f1m::ReentryDepth<PopTag>::value);
-    if (cut(in, "time scale pop"))
+    f1m::Reentry in(f1m::ReentryDepth<PracticeTag>::value);
+    if (cut(in, "practice driver pick"))
         return 0;
-    if (!f1m::live().on_time_scale_pop(layer))
-        return 0;
-    return g_pop.call<uintptr_t>(sim, layer);
+    const auto at = reinterpret_cast<uintptr_t>(manager);
+    const auto held = f1m::live().practice_begin(at, team);
+    auto r = g_practice.call<uintptr_t>(manager, team, car1, car2);
+    f1m::live().practice_end(held, at, reinterpret_cast<uintptr_t>(car1), reinterpret_cast<uintptr_t>(car2));
+    return r;
 }
 
 uintptr_t registrar(void *handlers, void *view)
@@ -484,6 +497,12 @@ public:
     bool try_lock(uintptr_t cs) override { return cs && guarded_try_lock(reinterpret_cast<LPCRITICAL_SECTION>(cs)); }
     void unlock(uintptr_t cs) override { LeaveCriticalSection(reinterpret_cast<LPCRITICAL_SECTION>(cs)); }
     uint32_t thread_id() override { return GetCurrentThreadId(); }
+    int64_t process_cpu_us() override { return f1m::process_cpu_us(); }
+    uint64_t committed() override
+    {
+        PROCESS_MEMORY_COUNTERS m{};
+        return K32GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof m) ? m.PagefileUsage : 0;
+    }
     std::string hook(f1m::Hook which, uintptr_t at, uintptr_t target, bool) override
     {
         switch (which) {
@@ -497,8 +516,8 @@ public:
             return inline_hook(g_car_update, at, reinterpret_cast<void *>(&car_update));
         case f1m::Hook::time_scale_push:
             return inline_hook(g_push, at, reinterpret_cast<void *>(&time_scale_push));
-        case f1m::Hook::time_scale_pop:
-            return inline_hook(g_pop, at, reinterpret_cast<void *>(&time_scale_pop));
+        case f1m::Hook::practice_pick:
+            return inline_hook(g_practice, at, reinterpret_cast<void *>(&practice_pick));
         case f1m::Hook::registrar:
             return inline_hook(g_registrar, at, reinterpret_cast<void *>(&registrar));
         case f1m::Hook::advance_handler:
@@ -653,6 +672,30 @@ void guarded_unload(PluginUnload unload, DWORD *fault)
     f1m::crash::guard_exit(thread);
 }
 
+LONG CALLBACK draw_fault(EXCEPTION_POINTERS *info)
+{
+    const EXCEPTION_RECORD *rec = info->ExceptionRecord;
+    if (rec->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || rec->NumberParameters < 2 || rec->ExceptionInformation[0] != 0 ||
+        rec->ExceptionInformation[1] != SWOFTY_F1M_DRAW_FIELD)
+        return EXCEPTION_CONTINUE_SEARCH;
+    void *base = nullptr;
+    if (!RtlPcToFileHeader(rec->ExceptionAddress, &base) || !base)
+        return EXCEPTION_CONTINUE_SEARCH;
+    auto *image = static_cast<const uint8_t *>(base);
+    const CONTEXT *c = info->ContextRecord;
+    uintptr_t resume =
+        swofty_f1m_draw_resume(image, reinterpret_cast<uintptr_t>(rec->ExceptionAddress) - reinterpret_cast<uintptr_t>(base),
+                               rec->ExceptionInformation[1], c->Rax, c->Rcx, reinterpret_cast<const uint8_t *>(c->Rbp),
+                               reinterpret_cast<const uint8_t *>(c->Rsp));
+    if (!resume)
+        return EXCEPTION_CONTINUE_SEARCH;
+    static std::atomic<uint32_t> answered{0};
+    if (answered.fetch_add(1) < 4)
+        f1m::log().line("draw.guard: a UI image has no texture; it is skipped");
+    info->ContextRecord->Rip = resume;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
 } // namespace
 
 extern "C" {
@@ -711,6 +754,8 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreStart(const SwoftyF1mBoot *boot)
         else
             f1m::log().line("crash context: off (the file or the exception filter did not go in)");
     }
+    if (!AddVectoredExceptionHandler(1, draw_fault))
+        f1m::log().line("draw.guard: off (the exception handler would not register)");
     return started;
 }
 

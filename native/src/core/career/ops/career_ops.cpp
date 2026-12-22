@@ -685,7 +685,7 @@ StandingsStore &standings_store()
     return s;
 }
 
-uint32_t stat_or_none(uint32_t key) { return none(key) ? cs::NONE : stat_of(key); }
+uint32_t key_or_none(uint32_t key) { return none(key) ? cs::NONE : key; }
 
 std::vector<cs::Seat> seats_at(uintptr_t begin_field)
 {
@@ -697,8 +697,8 @@ std::vector<cs::Seat> seats_at(uintptr_t begin_field)
     for (uintptr_t p = b; p < e; p += sizeof(EntrantRecord)) {
         EntrantRecord r{};
         if (mem::read(p, r) && has_car(r))
-            out.push_back({stat_of(driver_of(r)), teamless(r) ? cs::NONE : stat_of(r.team_stat_id),
-                           r.car_number == kNoNumber ? uint8_t(0) : r.car_number});
+            out.push_back(
+                {driver_of(r), teamless(r) ? cs::NONE : r.team_stat_id, r.car_number == kNoNumber ? uint8_t(0) : r.car_number});
     }
     return out;
 }
@@ -727,7 +727,7 @@ cs::Lineups read_lineups(uintptr_t e, uintptr_t season)
     if (entrant_rows(e, rows))
         for (const Row &r : rows)
             if (has_car(r.rec))
-                l.now.push_back({stat_of(driver_of(r.rec)), teamless(r.rec) ? cs::NONE : stat_of(r.rec.team_stat_id),
+                l.now.push_back({driver_of(r.rec), teamless(r.rec) ? cs::NONE : r.rec.team_stat_id,
                                  r.rec.car_number == kNoNumber ? uint8_t(0) : r.rec.car_number});
     g::Season s{};
     if (!mem::read(season, s))
@@ -754,8 +754,8 @@ cs::Where read_where(const SwoftyCareerState &state, uint32_t index)
     if (auto facts = swofty_core::hooks::core().current(); facts && facts->career)
         w.year = facts->career->year;
     if (state.has_player) {
-        w.player_driver = stat_or_none(state.player_driver);
-        w.player_team = stat_or_none(state.player_team);
+        w.player_driver = key_or_none(state.player_driver);
+        w.player_team = key_or_none(state.player_team);
     }
     return w;
 }

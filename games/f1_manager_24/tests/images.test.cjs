@@ -69,3 +69,21 @@ test("an inbox team icon follows the active season and other textures keep their
     season.remove();
     assert.strictEqual(item.render(props), stock);
 });
+
+test("a track of its own does not blank the team with the same id", () => {
+    const images = load();
+    const TrackUtil = { getTextureURLForTrackImage: (id) => "Tracks/Stock" + id };
+    const TeamLogoConfig = {
+        getSmallIconURLForFTeam: (id) => "TeamLogos/Small/Stock" + id,
+        getIconURLForFTeam: (id) => "TeamLogos/Standard/Stock" + id,
+        getLargeIconURLForFTeam: (id) => "TeamLogos/Full/Stock" + id,
+    };
+    images.setNone("coui://x/none.svg");
+    images.installTracks(TrackUtil);
+    images.installTeams(TeamLogoConfig);
+    images.customTrack(32, "tracks");
+    assert.strictEqual(TrackUtil.getTextureURLForTrackImage(32), "'coui://x/none.svg'");
+    assert.strictEqual(TeamLogoConfig.getSmallIconURLForFTeam(32), "TeamLogos/Small/Stock32");
+    assert.strictEqual(TeamLogoConfig.getIconURLForFTeam(32), "TeamLogos/Standard/Stock32");
+    assert.strictEqual(TeamLogoConfig.getLargeIconURLForFTeam(32), "TeamLogos/Full/Stock32");
+});

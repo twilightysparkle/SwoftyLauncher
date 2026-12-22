@@ -101,6 +101,7 @@ pub(crate) fn ensure_with(data: &Path, api: &Api, keys: &Keys) -> Result<Module,
         backoff: vec![Duration::from_millis(20), Duration::from_millis(20)],
         budget: Duration::from_secs(6),
         min_try: Duration::from_millis(500),
+        ..Retry::none()
     };
     ensure_retrying(data, api, keys, &quick, &|_| {})
 }

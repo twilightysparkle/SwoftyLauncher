@@ -220,15 +220,64 @@ fn reopening_a_scrolled_page_shows_every_row_that_navigation_can_hide() {
         .map(|i| node(&format!("r{i}"), "GRUP", vec![], vec![], &[], &[]))
         .collect();
     let at: Vec<_> = (0..rows.len()).collect();
-    let restore = page::scroll_rows("settings", &mut rows, &at).unwrap();
+    let restore = page::scroll_rows("settings", &mut rows, 0, &at).unwrap();
     assert_eq!(restore.len(), 2);
     for (signal, target) in restore.iter().zip(["settings.r0", "settings.r1"]) {
         let o = signal.o().unwrap();
         assert_eq!(o.str_at("to_object_name").unwrap(), target);
         assert_eq!(o.str_at("to_pin_name").unwrap(), "show");
     }
-    let fits = page::scroll_rows("settings", &mut rows, &at[..VISIBLE_ROWS]).unwrap();
+    let fits = page::scroll_rows("settings", &mut rows[..VISIBLE_ROWS], 0, &at[..VISIBLE_ROWS]).unwrap();
     assert!(fits.is_empty());
+}
+
+#[test]
+fn scrolling_crosses_headings_without_focusing_them() {
+    // Cross a second heading at the bottom of the visible window.
+    let mut kids: Vec<_> = (0..VISIBLE_ROWS + 2)
+        .map(|i| node(&format!("r{i}"), "UIGP", vec![], vec![], &[], &[]))
+        .collect();
+    let at: Vec<_> = (1..kids.len()).filter(|&i| i != VISIBLE_ROWS).collect();
+    chain_focus("page", &mut kids, &at).unwrap();
+    let restore = page::scroll_rows("page", &mut kids, 0, &at).unwrap();
+    assert_eq!(restore.len(), 2);
+    for heading in [0, VISIBLE_ROWS] {
+        assert!(kids[heading].slot(EVENTS).unwrap().is_empty());
+    }
+    let targets = |i: usize, event: &str| {
+        kids[i]
+            .slot(EVENTS)
+            .unwrap()
+            .iter()
+            .map(|e| e.o().unwrap())
+            .find(|e| e.str_at("eventName").unwrap() == event)
+            .unwrap()
+            .at("signals")
+            .unwrap()
+            .a()
+            .unwrap()
+            .iter()
+            .map(|n| {
+                let s = n.o().unwrap();
+                (
+                    s.str_at("to_pin_name").unwrap(),
+                    s.str_at("to_object_name").unwrap(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        targets(VISIBLE_ROWS - 1, "navDown"),
+        [
+            ("focus", format!("page.r{}", VISIBLE_ROWS + 1).as_str()),
+            ("hide", "page.r0"),
+            ("hide", "page.r1")
+        ]
+    );
+    assert_eq!(
+        targets(2, "navUp"),
+        [("focus", "page.r1"), ("show", "page.r0"), ("show", "page.r1")]
+    );
 }
 
 #[test]
@@ -349,6 +398,35 @@ fn a_track_an_addon_brings_is_on_that_addons_tile_only() {
     assert_eq!(keys, ["row_code_0", "row_id", "row_version"]);
     assert!(matches!(&rows[0].kind, RowKind::Info(code) if code == "mugello"));
     assert_eq!(rows[1].body, "", "a track addon's page has more than its id");
+}
+
+#[test]
+fn only_visible_settings_can_start_a_section_on_each_page() {
+    let mut a = track_addon("test.visor", true);
+    a.options = serde_json::from_value(serde_json::json!([
+        {"id":"hidden","type":"toggle","binds":"native","label":"A","current":0,"states":[],"section":"Debug","hidden":true},
+        {"id":"tint","type":"choice","binds":"native","label":"B","current":0,"states":[],"section":"Display","in_session":true},
+        {"id":"restart","type":"toggle","binds":"db","label":"C","current":0,"states":[],"section":"Weather"},
+        {"id":"other","type":"toggle","binds":"native","label":"D","current":0,"states":[],"section":"Display","in_session":true}
+    ])).unwrap();
+    let addons = [a];
+    let normal = entries(&addons, &[], &[]);
+    let session = session_entries(&normal);
+    let home = option_rows(&normal[0]);
+    let pause = option_rows(&session[0]);
+    fn headings<'a>(rows: &'a [Row]) -> Vec<(&'a str, Option<&'a str>)> {
+        rows.iter().map(|r| (r.key.as_str(), r.section)).collect()
+    }
+    assert_eq!(
+        headings(&home),
+        [
+            ("row_1", Some("Display")),
+            ("row_3", None),
+            ("row_2", Some("Weather"))
+        ]
+    );
+    assert_eq!(headings(&pause), [("row_1", Some("Display")), ("row_3", None)]);
+    assert!(matches!(pause[1].kind, RowKind::Toggle(o) if o.local == 3));
 }
 
 #[test]

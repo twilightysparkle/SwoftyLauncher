@@ -3,7 +3,7 @@ use super::model::{Sort, shown_addons};
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{Page, Shell};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::{GAP, GUTTER};
 use gpui_kit::assets::IconName;
@@ -384,7 +384,7 @@ impl Shell {
             .pr(px(20.))
             .gap(px(super::row::COL_GAP))
             .items_center()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(p.text_placeholder)
             .border_y_1()
             .border_color(p.border)
@@ -466,7 +466,7 @@ impl Shell {
                         .gap(px(2.))
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_size(font_px(14.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(match self.games.side() {
                                     Some(side) => trf!(
@@ -477,7 +477,7 @@ impl Shell {
                                     None => trf!("{vanilla} plays F1 25 without addons", vanilla = VANILLA),
                                 }),
                         )
-                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+                        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
                             "Your addons stay installed. Switch to a profile to turn them on and set their order.",
                         )))
                         .children(self.vanilla_career_line(p, cx)),
@@ -500,7 +500,7 @@ impl Shell {
                 .pt(px(12.))
                 .gap(px(8.))
                 .flex_shrink_0()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(
                     Icon::new(IconName::CircleAlert)
@@ -521,7 +521,7 @@ impl Shell {
                 .gap(px(8.))
                 .flex_shrink_0()
                 .items_center()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(Icon::new(IconName::Map).size(px(14.)))
                 .child(trn(

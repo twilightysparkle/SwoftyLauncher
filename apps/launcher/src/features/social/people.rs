@@ -14,7 +14,7 @@ use swofty_i18n::tr;
 
 use super::profile::PersonAction;
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 /// How many pictures a stack shows before the count of the rest.
@@ -123,7 +123,7 @@ impl Render for PersonCard {
                     .items_center()
                     .rounded(px(6.))
                     .bg(p.tab_friends.opacity(0.14))
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.tab_friends)
                     .child(Icon::new(IconName::UserCheck).size(px(13.)))
@@ -184,7 +184,7 @@ impl Render for PersonCard {
                                 h_flex()
                                     .gap(px(4.))
                                     .items_center()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(if self.friend { p.tab_friends } else { p.text })
                                     .child(div().min_w_0().truncate().child(self.name.clone()))
@@ -194,7 +194,7 @@ impl Render for PersonCard {
                             )
                             .children(self.handle.as_ref().map(|h| {
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_muted)
                                     .truncate()
                                     .child(format!("@{h}"))
@@ -277,7 +277,7 @@ impl Shell {
             .gap(px(4.))
             .items_center()
             .cursor_pointer()
-            .text_size(px(size))
+            .text_size(font_px(size))
             .text_color(if friend { p.tab_friends } else { colour })
             .hover(|s| s.underline())
             .child(div().min_w_0().truncate().child(who.name.clone()))
@@ -355,7 +355,7 @@ impl Shell {
                             .items_center()
                             .justify_center()
                             .bg(p.elevated)
-                            .text_size(px(9.))
+                            .text_size(font_px(9.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.text_muted)
                             .child(more),
@@ -376,7 +376,7 @@ impl Shell {
             .min_w_0()
             .overflow_hidden()
             .items_center()
-            .text_size(px(12.))
+            .text_size(font_px(12.))
             .text_color(p.text_muted)
             .children(people.iter().take(NAMES_MAX).enumerate().map(|(i, who)| {
                 h_flex()

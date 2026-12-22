@@ -3,7 +3,7 @@
 
 use super::options::{literal_tooltips, settings_state_matrix};
 use super::page::{build_page, vm_page};
-use super::page_rows::addon_rows;
+use super::page_rows::{option_row, track_rows};
 use super::text::label_case;
 use super::tiles::{TileText, tile_with};
 use super::{Entry, HOME_LAYOUT, Kind, Opt, Sources, TILES};
@@ -62,7 +62,9 @@ pub fn build_setup_page(src: &Sources, e: &Entry, setup: &CareerSetup) -> Result
             setup.route, e.id
         )));
     }
-    let rows = addon_rows(&e);
+    // Career setup lists its own options in an explicit order.
+    let mut rows = track_rows(&e);
+    rows.extend(e.options.iter().map(option_row));
     let mut scr = build_page(src, &e, &rows, true)?;
     vm_page(&mut scr, &e)?;
     settings_state_matrix(src, &mut scr)?;

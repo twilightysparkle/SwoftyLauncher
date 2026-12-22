@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use crate::ui::scale::px;
+use crate::ui::scale::font_px;
 use crate::ui::theme::Palette;
 
 pub(super) const YELLOW: u32 = 0xffc933;
@@ -30,14 +30,14 @@ pub(super) fn tinted(p: Palette, color: u32, amount: f32) -> Hsla {
 
 pub(super) fn muted(text: impl Into<SharedString>, p: Palette) -> Div {
     div()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_muted)
         .child(text.into())
 }
 
 pub(super) fn notice(ok: bool, text: String, p: Palette) -> Div {
     div()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(if ok { hue(GREEN) } else { p.error })
         .child(text)
 }

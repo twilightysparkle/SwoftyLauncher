@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::Scrollbar;
@@ -359,7 +359,7 @@ impl Console {
             .gap(px(8.))
             .rounded(px(5.))
             .cursor_pointer()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .map(|d| {
                 if active {
                     d.bg(p.selected)
@@ -373,7 +373,7 @@ impl Console {
             .child(source.label())
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(count.to_string()),
             )
@@ -454,7 +454,7 @@ impl Console {
                 .child(
                     div()
                         .pt(px(8.))
-                        .text_size(px(15.))
+                        .text_size(font_px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title),
                 )
@@ -462,8 +462,8 @@ impl Console {
                     div()
                         .max_w(px(520.))
                         .text_center()
-                        .text_size(px(13.))
-                        .line_height(px(19.))
+                        .text_size(font_px(13.))
+                        .line_height(line_px(19.))
                         .text_color(p.text_muted)
                         .child(body),
                 )
@@ -503,7 +503,7 @@ impl Console {
             .flex_1()
             .min_h_0()
             .font_family(cx.theme().mono_font_family.clone())
-            .text_size(px(12.))
+            .text_size(font_px(12.))
             .line_height(px(ROW))
             .child(list)
             .child(Scrollbar::new(&self.scroll))
@@ -521,7 +521,7 @@ impl Console {
             .bg(p.chrome)
             .border_t_1()
             .border_color(p.border_variant)
-            .text_size(px(12.))
+            .text_size(font_px(12.))
             .text_color(p.text_placeholder)
             .child(
                 div().flex_1().min_w_0().truncate().child(
@@ -552,7 +552,7 @@ impl Render for Console {
             .size_full()
             .bg(p.background)
             .text_color(p.text)
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .child(
                 TitleBar::new().bg(p.chrome).child(
                     h_flex()
@@ -561,7 +561,7 @@ impl Render for Console {
                         .child(Icon::new(IconName::SquareTerminal).size(px(14.)))
                         .child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .child("Console"),
                         ),

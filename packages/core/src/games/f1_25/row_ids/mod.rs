@@ -17,6 +17,7 @@ mod overrides;
 mod owners;
 mod recover;
 mod registry;
+mod rooms;
 mod scoped;
 mod seed;
 mod store;
@@ -32,6 +33,7 @@ pub use self::owners::{
 };
 pub use self::recover::Recovery;
 use self::registry::{career_ids, registry_ids};
+pub use self::rooms::{ROOMS_FILE, RoomIds, RoomStart, Rooms, note_start, rooms_path};
 pub use self::scoped::Scoped;
 use self::seed::Seed;
 pub use self::seed::{LastBuild, last_build};

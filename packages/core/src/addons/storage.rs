@@ -7,7 +7,9 @@
 //! the session: rolling back a session that placed an addon's files first
 //! moves every other file in that addon's folder to `addon-storage/<id>/` in
 //! the data folder, and the next install with that addon moves them back. A
-//! restore moves them out of every addon folder before it clears `swofty/`.
+//! restore does the same for the addons this data folder records placing.
+//! What it has no record of, it sets aside in [`unrecorded_dir`], and the
+//! install that places the addon takes it from there.
 //! Where both places hold a copy of a file, the newer one wins and the older
 //! one goes. Otherwise a file is never deleted, so a file an addon removed
 //! stays removed.
@@ -117,6 +119,99 @@ pub fn present(game: &Path) -> Result<BTreeSet<String>> {
         }
     }
     Ok(out)
+}
+
+/// Where a restore puts the files in `swofty/` that this data folder has no
+/// record of placing, at their game paths.
+pub fn unrecorded_dir(data: &Path) -> PathBuf {
+    crate::game_folder::recovery::set_aside_dir(data).join("unrecorded")
+}
+
+/// The folders of `swofty/` the core builds again when they are gone: the team
+/// logo, garage art and overlay archive caches.
+const REBUILT: [&str; 3] = ["addons/swofty.logos/", "addons/swofty.garage/", "cache/"];
+
+/// Move every file left in the loader folder, but for what is in [`REBUILT`],
+/// to the folder `root` at its game path, and return where those `root` did
+/// not already hold went. A different file set aside earlier at the same path
+/// goes to a folder of its own, unless one there already holds the same bytes.
+pub(crate) fn set_aside_loader(data: &Path, game: &Path, root: &Path) -> Result<Vec<PathBuf>> {
+    let loader = game.join(LOADER_DIR);
+    let all = crate::game_folder::recovery::set_aside_dir(data);
+    let mut moved = Vec::new();
+    for rel in files(&loader)? {
+        if REBUILT.iter().any(|dir| rel.starts_with(dir)) {
+            continue;
+        }
+        let at = format!("{LOADER_DIR}/{rel}");
+        let (from, to) = (loader.join(&rel), root.join(&at));
+        if to.is_file() {
+            if same_content(&from, &to)? {
+                remove_file(&from)?;
+                continue;
+            }
+            // `from` is stored next, so an older copy of its bytes in a timed folder goes.
+            for copy in copies(&all, root, &at, &from)? {
+                if timed(&all, &copy) {
+                    remove_file(&copy)?;
+                }
+            }
+            if !copies(&all, root, &at, &to)?.is_empty() {
+                remove_file(&to)?;
+            } else {
+                let mut stamp = crate::updates::release::now_secs();
+                while all.join(stamp.to_string()).join(&at).exists() {
+                    stamp += 1;
+                }
+                move_over(&to, &all.join(stamp.to_string()).join(&at))?;
+            }
+        }
+        move_over(&from, &to)?;
+        moved.push(to);
+    }
+    Ok(moved)
+}
+
+fn same_content(a: &Path, b: &Path) -> Result<bool> {
+    let len = |p: &Path| std::fs::metadata(p).map(|m| m.len()).map_err(io_err(p));
+    Ok(len(a)? == len(b)? && std::fs::read(a).map_err(io_err(a))? == std::fs::read(b).map_err(io_err(b))?)
+}
+
+/// Whether `file` is in a folder of `all` named for the time it was set aside.
+fn timed(all: &Path, file: &Path) -> bool {
+    file.strip_prefix(all)
+        .ok()
+        .and_then(|rel| rel.iter().next())
+        .is_some_and(|name| name.to_string_lossy().parse::<u64>().is_ok())
+}
+
+/// The files at `at`, in a folder of `all` other than `root`, that hold the bytes of `file`.
+fn copies(all: &Path, root: &Path, at: &str, file: &Path) -> Result<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(all).map_err(io_err(all))? {
+        let dir = e.map_err(io_err(all))?.path();
+        if dir != root && dir.join(at).is_file() && same_content(&dir.join(at), file)? {
+            out.push(dir.join(at));
+        }
+    }
+    Ok(out)
+}
+
+/// Give the addon's storage what a restore set aside for it, where the
+/// storage has no file at that path: this data folder places the addon now.
+pub fn take_back(data: &Path, id: &str) -> Result<()> {
+    let from = game_dir(&unrecorded_dir(data), id);
+    if !from.is_dir() {
+        return Ok(());
+    }
+    let to = addon_dir(data, id);
+    for rel in files(&from)? {
+        if rel != MARK && !to.join(&rel).exists() {
+            move_over(&from.join(&rel), &to.join(&rel))?;
+        }
+    }
+    prune(&from)?;
+    Ok(())
 }
 
 /// Move every file in the addon's game folder whose game path is not one of

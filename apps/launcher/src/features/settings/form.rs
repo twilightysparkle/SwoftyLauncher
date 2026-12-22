@@ -2,7 +2,7 @@
 //! title and one muted line on the left and its control on the right, with a divider between rows.
 
 use crate::ui::kit::{heading, surface};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::palette;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -132,15 +132,15 @@ impl RenderOnce for SettingRow {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(self.title),
                             )
                             .when_some(self.description, |d, text| {
                                 d.child(
                                     div()
-                                        .text_size(px(13.))
-                                        .line_height(px(18.))
+                                        .text_size(font_px(13.))
+                                        .line_height(line_px(18.))
                                         .text_color(p.text_muted)
                                         .child(text),
                                 )
@@ -175,7 +175,7 @@ impl RenderOnce for ValuePill {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = palette(cx);
         div()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(p.text_muted)
             .truncate()
             .child(self.text)

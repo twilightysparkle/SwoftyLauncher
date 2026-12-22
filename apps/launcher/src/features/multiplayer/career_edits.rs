@@ -23,7 +23,7 @@ use super::career::career_title;
 use super::room_dialog::dialog_card;
 use super::state::RoomDialog;
 use crate::shell::Shell;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::Tone;
 use crate::ui::{Callout, Pill, badge, label};
@@ -341,7 +341,7 @@ impl Shell {
         .icon(IconName::Info);
         let body: AnyElement = match &e.report {
             None => div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(tr("Reading the career\u{2026}"))
                 .into_any_element(),
@@ -397,7 +397,7 @@ impl Shell {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(trf!("As your game last showed it, {when}", when = seen)),
             )
@@ -529,7 +529,7 @@ impl Shell {
             .child(
                 div()
                     .w(px(22.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(place.to_string()),
             )
@@ -538,7 +538,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .when(r.completed, |d| d.text_color(p.text_placeholder))
                     .child(r.label.clone()),
             )
@@ -663,7 +663,7 @@ impl Shell {
             .child(
                 div()
                     .w(px(32.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(number),
             )
@@ -672,7 +672,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .child(d.name.clone()),
             )
             .when(d.changed, |r| {
@@ -699,7 +699,7 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .child(e.draft.describe(c)),
                     )
                     .child(
@@ -760,7 +760,7 @@ impl Shell {
                 tr("The changes on the room server couldn't be read.")
             };
             return div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .child(text)
                 .into_any_element();
@@ -768,7 +768,7 @@ impl Shell {
         let pending = edits.pending();
         if pending.is_empty() {
             return div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .child(tr("No changes wait for the career's next load."))
                 .into_any_element();
@@ -795,11 +795,11 @@ impl Shell {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(trn(b.ops.len(), "{count} change", "{count} changes")),
                             )
-                            .child(div().text_size(px(12.)).text_color(p.text_muted).child(ops)),
+                            .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(ops)),
                     )
                     .child(
                         Button::new(SharedString::from(format!("career-edit-drop-{seq}")))
@@ -865,7 +865,7 @@ fn last_results(report: &CareerReport, p: Palette) -> Option<AnyElement> {
     if missed.is_empty() {
         return Some(
             div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.success)
                 .child(trn(
                     own.ops.len(),

@@ -12,7 +12,7 @@ use swofty_i18n::{tr, trf};
 use crate::shell::Shell;
 use crate::shell::account::{Account, AccountChange};
 use crate::shell::host::Host;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Field, Overlay, Segmented};
 
@@ -332,7 +332,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(17.))
+                            .text_size(font_px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
@@ -383,8 +383,8 @@ impl Shell {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_size(px(13.))
-                                .line_height(px(18.))
+                                .text_size(font_px(13.))
+                                .line_height(line_px(18.))
                                 .text_color(p.error)
                                 .child(err),
                         ),

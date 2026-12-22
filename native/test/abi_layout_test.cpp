@@ -201,13 +201,14 @@ STANDINGS_SEASON
     X(podiums, 20)                                                                                                               \
     X(race_number, 24)                                                                                                           \
     X(flags, 25)                                                                                                                 \
+    X(driver_kind, 26)                                                                                                           \
     X(round_points, 28)                                                                                                          \
     X(reserved, 156)
 static_assert(sizeof(SwoftyStandingsRow) == 160 && alignof(SwoftyStandingsRow) == 4 && SWOFTY_STANDINGS_MAX_ROUNDS == 32);
 #define X(f, at) static_assert(offsetof(SwoftyStandingsRow, f) == (at), #f);
 STANDINGS_ROW
 #undef X
-static_assert(offsetof(SwoftyStandings, constructors) == 4 * sizeof(void *) && SWOFTY_STANDINGS_VERSION == 2);
+static_assert(offsetof(SwoftyStandings, constructors) == 4 * sizeof(void *) && SWOFTY_STANDINGS_VERSION == 3);
 static_assert(offsetof(SwoftyStandings, points_system) == 5 * sizeof(void *));
 
 // SwoftyPointsSystem (SwoftyStandings::points_system, table version 2).

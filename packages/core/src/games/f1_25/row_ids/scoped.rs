@@ -34,6 +34,12 @@ impl RowIds for Scoped<'_> {
         Claimed { key, kept, seed }
     }
 
+    fn lent(&self, table: &str, row: &str, label: &str) -> Option<i64> {
+        let s = self.store.borrow();
+        let key = format!("{}/{table}.{row}/{label}", self.addon);
+        s.lent.get(&key).copied().filter(|_| !s.claimed.contains(&key))
+    }
+
     fn taken(&self, table: &str, row: &str, key: &str, id: i64) -> bool {
         let s = self.store.borrow();
         let table = format!("{table}.{row}");

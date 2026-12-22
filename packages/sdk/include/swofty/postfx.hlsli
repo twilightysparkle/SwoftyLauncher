@@ -58,6 +58,7 @@ cbuffer SwoftyPostFx : register(b0)
     uint swofty_data_size;
     float4 swofty_params[4];
     uint swofty_has_spray_exposure;
+    uint swofty_scene_lighting_offset;
 };
 
 Texture2D<float4> swofty_scene : register(t0);
@@ -76,6 +77,22 @@ Texture2D<float4> swofty_inputs[SWOFTY_INPUTS] : register(t2);
 // The bytes the addon's code gave this pass (swofty/postfx.hpp set_data); read with data_uint and the others.
 ByteAddressBuffer swofty_data : register(t10);
 ByteAddressBuffer swofty_spray_exposure : register(t11);
+Texture3D<float4> swofty_irradiance_volume : register(t12);
+StructuredBuffer<float> swofty_scene_exposure : register(t13);
+struct SwoftySkyLight { float3 direction; float diffuseScale; float3 colour; float shadowBias; float3 ambientColour; int cascades; int shadowFilterQuality; int shadowsEnabled; float billboardShadowLean; int padding0; float nightSpecularScale; float tanSunAngularRadius; int2 padding1; };
+struct SwoftyPointLight { float3 position; float range; float3 colour; float diffuseScale; uint geoLightGroupMask; uint3 padding; };
+struct SwoftySpotLight { uint geoLightGroupMask; uint useVideoForColour; uint shadowMapIndex; int iesIndex; float3 position; float range; float3 direction; float cosCutoff; float recipCosAngleRange; float recipRangeSqr; float cosFalloffFolded; float cosFalloff; float3 colour; float diffuseScale; float3 right; uint videoSRVIndex; float3 up; float theta; float3 boundingCentre; float boundingRadius; };
+StructuredBuffer<SwoftySkyLight> swofty_sky_lights : register(t14);
+StructuredBuffer<SwoftyPointLight> swofty_point_lights : register(t15);
+StructuredBuffer<SwoftySpotLight> swofty_spot_lights : register(t16);
+TextureCubeArray<float4> swofty_ibl_diffuse : register(t17);
+struct SwoftyIBLight { float3 position; float range; float3 obbOffset; uint group; float3 diffuseScale; uint textureIndexPriority; float3 specularScale; uint ignoreWhenUsingRadianceMap; float3 obbWorldToLocal0; float specularMinMipLevel; float3 obbWorldToLocal1; float rangeSq; float3 obbWorldToLocal2; uint padding1; float3 iblRotRow0; uint padding2; float3 iblRotRow1; uint padding3; float3 iblRotRow2; uint padding4; };
+StructuredBuffer<SwoftyIBLight> swofty_ibl_probes : register(t18);
+Texture2DArray<float> swofty_sky_shadow : register(t19);
+Texture2D<float4> swofty_baked_lightmap : register(t20);
+TextureCubeArray<float4> swofty_ibl_specular : register(t21);
+
+
 #endif
 #ifdef __spirv__
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> swofty_output : register(u0);
@@ -322,6 +339,501 @@ float2 spray_exposure()
     return has_spray_exposure() ? asfloat(swofty_spray_exposure.Load2(0)) : 0;
 #endif
 }
+
+// Scene lighting, from the game's own renderer. Opt in with "scene_lighting": true. Each accessor reports
+// whether this frame has its value; the preview and unsupported builds never do. The swofty_ functions and
+// the swofty_ lighting resources are internal and change with the game's layouts.
+uint swofty_scene_lighting_valid()
+{
+#ifdef __spirv__
+    return 0;
+#else
+    return swofty_scene_lighting_offset ? swofty_data.Load(swofty_scene_lighting_offset) : 0;
+#endif
+}
+
+float4 swofty_scene_lighting_data(uint byte_offset)
+{
+#ifdef __spirv__
+    return 0;
+#else
+    return swofty_scene_lighting_offset && byte_offset >= 16 && byte_offset <= 432 && (byte_offset & 15u) == 0
+        ? asfloat(swofty_data.Load4(swofty_scene_lighting_offset + byte_offset)) : 0;
+#endif
+}
+
+// Baked world-space illumination, sampled at mip zero. The map's coordinates
+// use X/Z only; the result is unexposed and has no surface direction.
+bool scene_baked_illumination(float3 world_position, out float3 illumination)
+{
+    illumination = 0;
+#ifdef __spirv__
+    return false;
+#else
+    if ((swofty_scene_lighting_valid() & 32u) == 0 || !all(isfinite(world_position)))
+        return false;
+    const float4 scale_bias = swofty_scene_lighting_data(416);
+    const float4 factors = swofty_scene_lighting_data(432);
+    const float2 uv = (world_position.xz - scale_bias.zw) * scale_bias.xy;
+    if (!all(isfinite(uv)) || any(uv < 0) || any(uv > 1))
+        return false;
+    const float3 value = swofty_baked_lightmap.SampleLevel(swofty_linear, uv, 0).rgb * factors.x * factors.y;
+    if (!all(isfinite(value)) || any(value < 0))
+        return false;
+    illumination = value;
+    return true;
+#endif
+}
+
+// The game's exposure multiplier, from its eye adaptation. The picture is already exposed with it.
+bool has_scene_exposure()
+{
+#ifdef __spirv__
+    return false;
+#else
+    if ((swofty_scene_lighting_valid() & 2u) == 0)
+        return false;
+    float exposure = swofty_scene_exposure[1];
+    return isfinite(exposure) && exposure > 0;
+#endif
+}
+
+float scene_exposure()
+{
+#ifdef __spirv__
+    return 0;
+#else
+    return has_scene_exposure() ? swofty_scene_exposure[1] : 0;
+#endif
+}
+
+// Camera metadata is valid when the primary forward and tone-map views agree.
+// It has its own flag, independent of the readability of any lighting resource.
+bool swofty_has_scene_camera()
+{
+#ifdef __spirv__
+    return false;
+#else
+    return swofty_scene_lighting_offset &&
+           swofty_data.Load(swofty_scene_lighting_offset + 4) != 0;
+#endif
+}
+
+bool scene_camera_position(out float3 position)
+{
+    position = 0;
+    if (!swofty_has_scene_camera())
+        return false;
+    position = swofty_scene_lighting_data(160).xyz;
+    return true;
+}
+
+bool scene_camera_basis(out float3 right, out float3 up, out float3 forward)
+{
+    right = up = forward = 0;
+    if (!swofty_has_scene_camera())
+        return false;
+    right = normalize(swofty_scene_lighting_data(96).xyz);
+    up = normalize(swofty_scene_lighting_data(112).xyz);
+    // The right-handed view matrix stores positive camera Z pointing backwards.
+    forward = -normalize(swofty_scene_lighting_data(128).xyz);
+    return true;
+}
+
+struct SwoftyDirectLightCounts {
+    uint sky_count;
+    uint point_count;
+    uint spot_count;
+};
+
+// Direction toward the light and incident linear RGB terms before the exposure
+// multiplier, normal/material response or any addon-specific filtering.
+struct SwoftyDirectLightSample {
+    float3 direction;
+    float3 diffuse;
+    float3 specular;
+};
+
+bool scene_direct_light_counts(out SwoftyDirectLightCounts counts)
+{
+    counts = (SwoftyDirectLightCounts)0;
+#ifdef __spirv__
+    return false;
+#else
+    if ((swofty_scene_lighting_valid() & 4u) == 0)
+        return false;
+    uint4 active = asuint(swofty_scene_lighting_data(176));
+    uint sky_count, point_count, spot_count, stride;
+    swofty_sky_lights.GetDimensions(sky_count, stride);
+    swofty_point_lights.GetDimensions(point_count, stride);
+    swofty_spot_lights.GetDimensions(spot_count, stride);
+    if (active.z + active.w > sky_count || active.x > point_count || active.y > spot_count)
+        return false;
+    counts.sky_count = active.z + active.w;
+    counts.point_count = active.x;
+    counts.spot_count = active.y;
+    return true;
+#endif
+}
+
+// The game's sun, its first active sky light. colour includes intensity.
+struct SwoftySun {
+    float3 direction;
+    float diffuse_scale;
+    float3 colour;
+    float3 ambient_colour;
+    float tan_angular_radius;
+};
+
+bool scene_sun(out SwoftySun sun)
+{
+    sun = (SwoftySun)0;
+#ifdef __spirv__
+    return false;
+#else
+    if ((swofty_scene_lighting_valid() & 4u) == 0)
+        return false;
+    uint4 active = asuint(swofty_scene_lighting_data(176));
+    uint count, stride;
+    swofty_sky_lights.GetDimensions(count, stride);
+    if (active.z + active.w == 0 || count == 0)
+        return false;
+    SwoftySkyLight light = swofty_sky_lights[0];
+    if (dot(light.direction, light.direction) == 0)
+        return false;
+    sun.direction = normalize(light.direction);
+    sun.diffuse_scale = light.diffuseScale;
+    sun.colour = light.colour;
+    sun.ambient_colour = light.ambientColour;
+    sun.tan_angular_radius = light.tanSunAngularRadius;
+    return true;
+#endif
+}
+
+#ifndef __spirv__
+// The game stores seven groups of spherical harmonic coefficients in its
+// irradiance volume. Position is shared by every normal in a batch.
+float3 swofty_evaluate_irradiance(float4 coefficients[7], float3 normal)
+{
+    float z = -normal.z;
+    float4 first_order = float4(normal.xy, z, 1.0);
+    float4 second_order = float4(normal.x * z, normal.y * normal.x, normal.y * z,
+                                 normal.x * normal.x - normal.y * normal.y);
+    float last_order = 3.0 * normal.z * normal.z - 1.0;
+    return max(0.0, float3(dot(coefficients[0], first_order) + dot(coefficients[3], second_order),
+                           dot(coefficients[1], first_order) + dot(coefficients[4], second_order),
+                           dot(coefficients[2], first_order) + dot(coefficients[5], second_order))
+                    + coefficients[6].rgb * last_order);
+}
+
+bool swofty_diffuse_irradiance(float3 position, float3 normals[6], uint normal_count,
+                               out float3 irradiance[6])
+{
+    [unroll] for (uint j = 0; j < 6; ++j)
+        irradiance[j] = 0;
+    if (!all(isfinite(position)))
+        return false;
+    float3 directions[6];
+    [unroll] for (uint j = 0; j < 6; ++j) {
+        directions[j] = 0;
+        if (j < normal_count) {
+            float length_squared = dot(normals[j], normals[j]);
+            bool valid_normal = isfinite(length_squared) && length_squared > 0;
+            directions[j] = normalize(valid_normal ? normals[j] : float3(0, 0, 1));
+            if (!valid_normal)
+                return false;
+        }
+    }
+    uint valid = swofty_scene_lighting_valid();
+    float4 world = float4(position, 1);
+    float3 grid = float3(dot(swofty_scene_lighting_data(16), world),
+                         dot(swofty_scene_lighting_data(32), world),
+                         dot(swofty_scene_lighting_data(48), world));
+    float3 bounds = swofty_scene_lighting_data(80).xyz;
+    if ((valid & 1u) != 0 && all(bounds > 0) && all(abs(grid) <= bounds)) {
+        float3 uv = frac((grid + 16.5) / 32.0);
+        uv.x /= 7.0;
+        float4 coefficients[7];
+        [unroll] for (uint i = 0; i < 7; ++i)
+            coefficients[i] = swofty_irradiance_volume.SampleLevel(swofty_linear, uv + float3(i / 7.0, 0, 0), 0);
+        [unroll] for (uint j = 0; j < 6; ++j)
+            if (j < normal_count)
+                irradiance[j] = swofty_evaluate_irradiance(coefficients, directions[j]);
+        return true;
+    }
+    if ((valid & 8u) == 0)
+        return false;
+
+    // Accumulate in probe order, with a linear fade in the outer 20% of
+    // the spherical range. Insufficient coverage is an unavailable sample.
+    uint count = asuint(swofty_scene_lighting_data(192).x);
+    uint entries, stride, width, height, cubes, levels;
+    swofty_ibl_probes.GetDimensions(entries, stride);
+    swofty_ibl_diffuse.GetDimensions(0, width, height, cubes, levels);
+    if (count > entries)
+        return false;
+    float remaining = 1;
+    [loop] for (uint p = 0; p < count && remaining >= .05; ++p) {
+        SwoftyIBLight probe = swofty_ibl_probes[p];
+        float3 delta = position - probe.position;
+        float depth_squared = dot(delta, delta);
+        uint cube = probe.textureIndexPriority & 65535u;
+        if (probe.range <= 0 || depth_squared > probe.rangeSq || cube >= cubes)
+            continue;
+        float weight = saturate(5.0 - 5.0 * sqrt(depth_squared) / probe.range);
+        [unroll] for (uint j = 0; j < 6; ++j)
+            if (j < normal_count)
+                irradiance[j] += max(0.0, swofty_ibl_diffuse.SampleLevel(swofty_linear,
+                    float4(directions[j], cube), 0).rgb * probe.diffuseScale) * weight * remaining;
+        remaining *= 1 - weight;
+    }
+    if (remaining < .05)
+        return true;
+    [unroll] for (uint j = 0; j < 6; ++j)
+        irradiance[j] = 0;
+    return false;
+}
+
+// Sample the prefiltered static specular probes using the same spherical
+// coverage/order as diffuse IBL. Perceptual roughness selects the mip, with
+// the game-provided per-probe minimum mip and scene reflection intensity.
+bool swofty_specular_probe_radiance(float3 position, float3 direction, float roughness, out float3 radiance)
+{
+    radiance = 0;
+    float length_squared = dot(direction, direction);
+    if ((swofty_scene_lighting_valid() & 64u) == 0 || !all(isfinite(position)) ||
+        !isfinite(length_squared) || length_squared <= 0 || !isfinite(roughness) || roughness < 0 || roughness > 1)
+        return false;
+    direction *= rsqrt(length_squared);
+    const float4 context = swofty_scene_lighting_data(192);
+    const uint count = asuint(context.x);
+    const float intensity = context.y;
+    uint entries, stride, width, height, cubes, levels;
+    swofty_ibl_probes.GetDimensions(entries, stride);
+    swofty_ibl_specular.GetDimensions(0, width, height, cubes, levels);
+    if (count > entries || levels == 0 || cubes == 0 || !isfinite(intensity) || intensity < 0)
+        return false;
+
+    float remaining = 1;
+    float3 accumulated = 0;
+    [loop] for (uint i = 0; i < count && remaining >= .05; ++i) {
+        SwoftyIBLight probe = swofty_ibl_probes[i];
+        float3 delta = position - probe.position;
+        float distance_squared = dot(delta, delta);
+        if (!isfinite(distance_squared) || !isfinite(probe.range) || !isfinite(probe.rangeSq) ||
+            probe.range <= 0 || distance_squared > probe.rangeSq)
+            continue;
+        const float weight = saturate(5.0 - 5.0 * sqrt(distance_squared) / probe.range);
+        if (weight <= 0)
+            continue;
+        // Dynamic probes use a different cubearray. A spherical query also
+        // cannot use an oriented-box probe with its parallax geometry omitted.
+        const uint cube = probe.textureIndexPriority & 65535u;
+        if ((probe.group & 8u) != 0 || cube >= cubes ||
+            all(isfinite(probe.obbWorldToLocal0)) || all(isfinite(probe.obbWorldToLocal1)) ||
+            all(isfinite(probe.obbWorldToLocal2)) || !isfinite(probe.specularMinMipLevel) ||
+            !all(isfinite(probe.specularScale)) || any(probe.specularScale < 0))
+            return false;
+        const float mip = clamp(max(probe.specularMinMipLevel, roughness * (levels - 1)), 0.0, float(levels - 1));
+        float3 sample = swofty_ibl_specular.SampleLevel(swofty_linear, float4(direction, cube), mip).rgb;
+        if (!all(isfinite(sample)))
+            return false;
+        accumulated += max(0.0, sample) * probe.specularScale * (weight * remaining);
+        remaining *= 1 - weight;
+    }
+    const float3 value = accumulated * intensity;
+    if (remaining >= .05 || !all(isfinite(value)))
+        return false;
+    radiance = value;
+    return true;
+}
+
+// The near cascade uses the game's remapping, constant depth bias and
+// four-texel bilinear comparison. Return unavailable outside the readable slice.
+bool swofty_sky_visibility(float3 position, out float visibility)
+{
+    visibility = 0;
+    if ((swofty_scene_lighting_valid() & 16u) == 0)
+        return false;
+    float4 world = float4(position, 1);
+    float4 remap = swofty_scene_lighting_data(208);
+    float3 projected = float3(dot(swofty_scene_lighting_data(224), world),
+                              dot(swofty_scene_lighting_data(240), world),
+                              dot(swofty_scene_lighting_data(256), world));
+    float2 uv = (projected.xy * remap.xy + remap.zw) * float2(.5, -.5) + .5;
+    float cmp = min(1.0, projected.z + min(swofty_scene_lighting_data(400).z, .1));
+    if (!all(isfinite(uv)) || !isfinite(cmp) || !all(uv >= 0) || !all(uv <= 1) || cmp < 0)
+        return false;
+    uint w, h, slices, levels;
+    swofty_sky_shadow.GetDimensions(0, w, h, slices, levels);
+    if (w == 0 || h == 0 || slices == 0)
+        return false;
+    float2 pixel = uv * float2(w, h) - .5;
+    int2 base = int2(floor(pixel));
+    float2 f = frac(pixel);
+    [unroll] for (uint y = 0; y < 2; ++y) {
+        [unroll] for (uint x = 0; x < 2; ++x) {
+            int2 at = clamp(base + int2(x, y), int2(0, 0), int2(w, h) - 1);
+            float sample = swofty_sky_shadow.Load(int4(at, 0, 0));
+            float weight = (x ? f.x : 1 - f.x) * (y ? f.y : 1 - f.y);
+            visibility += weight * (cmp >= sample ? 1.0 : 0.0);
+        }
+    }
+    return true;
+}
+
+float swofty_point_falloff(float distance, float range)
+{
+    if (range <= 0 || distance >= range)
+        return 0;
+    float ratio = distance / range;
+    float window = saturate(1.0 - ratio * ratio * ratio * ratio);
+    return window * window / (1.0 + distance * distance);
+}
+
+bool swofty_direct_sample(float3 direction, float3 radiance, float diffuse_scale, bool specular,
+                          out SwoftyDirectLightSample light)
+{
+    light = (SwoftyDirectLightSample)0;
+    float length_squared = dot(direction, direction);
+    if (!isfinite(length_squared) || length_squared <= 0 || !all(isfinite(radiance)) || !isfinite(diffuse_scale))
+        return false;
+    light.direction = normalize(direction);
+    light.diffuse = max(0.0, radiance) * max(0.0, diffuse_scale);
+    light.specular = specular ? max(0.0, radiance) : 0.0;
+    return true;
+}
+#endif
+
+// Prefiltered specular environment radiance before exposure or material BRDF.
+// Direction points away from the surface along the reflected ray in world space.
+bool scene_specular_radiance(float3 position, float3 reflection_direction, float perceptual_roughness, out float3 radiance)
+{
+    radiance = 0;
+#ifdef __spirv__
+    return false;
+#else
+    return swofty_specular_probe_radiance(position, reflection_direction, perceptual_roughness, radiance);
+#endif
+}
+
+// Six normals at one world position share the volume or probe lookup.
+bool scene_diffuse_irradiance_batch(float3 position, float3 normals[6], out float3 irradiance[6])
+{
+#ifdef __spirv__
+    [unroll] for (uint j = 0; j < 6; ++j)
+        irradiance[j] = 0;
+    return false;
+#else
+    return swofty_diffuse_irradiance(position, normals, 6, irradiance);
+#endif
+}
+
+bool scene_diffuse_irradiance(float3 position, float3 normal, out float3 irradiance)
+{
+    irradiance = 0;
+#ifdef __spirv__
+    return false;
+#else
+    float3 normals[6];
+    normals[0] = normal;
+    [unroll] for (uint j = 1; j < 6; ++j)
+        normals[j] = 0;
+    float3 values[6];
+    bool valid = swofty_diffuse_irradiance(position, normals, 1, values);
+    irradiance = values[0];
+    return valid;
+#endif
+}
+
+bool scene_sky_light_at(uint index, float3 position, out SwoftyDirectLightSample light)
+{
+    light = (SwoftyDirectLightSample)0;
+#ifdef __spirv__
+    return false;
+#else
+    if ((swofty_scene_lighting_valid() & 4u) == 0 || !all(isfinite(position)))
+        return false;
+    uint4 active = asuint(swofty_scene_lighting_data(176));
+    uint count, stride;
+    swofty_sky_lights.GetDimensions(count, stride);
+    if (index >= active.z + active.w || index >= count)
+        return false;
+    SwoftySkyLight record = swofty_sky_lights[index];
+    if (!all(isfinite(record.colour)))
+        return false;
+    if (max(record.colour.r, max(record.colour.g, record.colour.b)) <= 0)
+        return true;
+    float visibility = 1;
+    if (record.shadowsEnabled != 0 && !swofty_sky_visibility(position, visibility))
+        return false;
+    return swofty_direct_sample(record.direction, record.colour * visibility, record.diffuseScale, true, light);
+#endif
+}
+
+bool scene_point_light_at(uint index, float3 position, out SwoftyDirectLightSample light)
+{
+    light = (SwoftyDirectLightSample)0;
+#ifdef __spirv__
+    return false;
+#else
+    if ((swofty_scene_lighting_valid() & 4u) == 0 || !all(isfinite(position)))
+        return false;
+    uint count, stride;
+    swofty_point_lights.GetDimensions(count, stride);
+    if (index >= asuint(swofty_scene_lighting_data(176).x) || index >= count)
+        return false;
+    SwoftyPointLight record = swofty_point_lights[index];
+    if (!(record.geoLightGroupMask & 5u))
+        return true;
+    float3 delta = record.position - position;
+    float distance = length(delta);
+    if (!isfinite(distance) || !isfinite(record.range))
+        return false;
+    float attenuation = swofty_point_falloff(distance, record.range);
+    if (attenuation <= 0 || dot(delta, delta) < .00001)
+        return true;
+    return swofty_direct_sample(delta, record.colour * attenuation,
+        (record.geoLightGroupMask & 1u) ? record.diffuseScale : 0, (record.geoLightGroupMask & 4u) != 0, light);
+#endif
+}
+
+bool scene_spot_light_at(uint index, float3 position, out SwoftyDirectLightSample light)
+{
+    light = (SwoftyDirectLightSample)0;
+#ifdef __spirv__
+    return false;
+#else
+    if ((swofty_scene_lighting_valid() & 4u) == 0 || !all(isfinite(position)))
+        return false;
+    uint count, stride;
+    swofty_spot_lights.GetDimensions(count, stride);
+    if (index >= asuint(swofty_scene_lighting_data(176).y) || index >= count)
+        return false;
+    SwoftySpotLight record = swofty_spot_lights[index];
+    if (!(record.geoLightGroupMask & 5u))
+        return true;
+    float3 delta = record.position - position;
+    float distance = length(delta);
+    if (!isfinite(distance) || !isfinite(record.range))
+        return false;
+    if (distance >= record.range || dot(delta, delta) < .00001)
+        return true;
+    float cosine = saturate(dot(delta / distance, -record.direction));
+    if (!isfinite(cosine) || !isfinite(record.cosCutoff))
+        return false;
+    if (cosine <= record.cosCutoff)
+        return true;
+    if (record.useVideoForColour || record.iesIndex >= 0)
+        return false;
+    float window = saturate(1 - pow(distance / record.range, 4));
+    float attenuation = window * window / (1 + distance * distance) *
+        exp(-record.cosFalloffFolded * (cosine - 1) * (cosine - 1)) * smoothstep(0, .02, cosine - record.cosCutoff);
+    return swofty_direct_sample(delta, record.colour * attenuation,
+        (record.geoLightGroupMask & 1u) ? record.diffuseScale : 0, (record.geoLightGroupMask & 4u) != 0, light);
+#endif
+}
+
 
 // Whether "previous" holds last frame's picture; false on the first frame and after a camera cut,
 // a resize or a frame without passes.

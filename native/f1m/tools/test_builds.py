@@ -70,6 +70,11 @@ class Database(unittest.TestCase):
         self.assertEqual(by['Epic 1.11.0']['track.slots'], '')
         for cap in ('career.live', 'career.humans', 'career.flow', 'race.read', 'race.control', 'race.puppet'):
             self.assertEqual(by['Epic 1.11.0'][cap], '', cap)
+        self.assertEqual(by['Steam 1.11.0']['race.puppet.writes'], '')
+        rate = {b['label']: b['overrides'].get('race.puppet.rate') for b in builds}
+        self.assertEqual(rate['Epic 1.11.0'][0]['expect'], 'F0 29 A1 00', 'its sim lacks a pointer before the rate')
+        self.assertEqual(by['Epic 1.11.0']['race.puppet.writes'], '')
+        self.assertNotEqual(by['Epic 1.10.0']['race.puppet.writes'], '')
 
     def test_a_build_file_must_account_for_every_row(self):
         db = tmp_db()

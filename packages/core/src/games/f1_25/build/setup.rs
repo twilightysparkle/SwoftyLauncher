@@ -39,7 +39,18 @@ pub(super) fn loader_features() -> Result<Features> {
     features_of(loader_dir().as_deref())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The features a test's build reads in place of its loader's.
+    pub(super) static PINNED_FEATURES: std::cell::RefCell<Option<Features>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 fn features_of(loader: Option<&Path>) -> Result<Features> {
+    #[cfg(test)]
+    if let Some(features) = PINNED_FEATURES.with_borrow(Clone::clone) {
+        return Ok(features);
+    }
     Ok(loader.map(load_features).transpose()?.unwrap_or_default())
 }
 

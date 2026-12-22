@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -273,7 +273,7 @@ impl ShadersView {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(if a > 0.0 { p.text } else { p.text_muted })
                             .child(name),
                     )
@@ -315,7 +315,7 @@ impl ShadersView {
 
     fn trigger_control(&mut self, u: &Used, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let id = u.sig.id;
-        let label = div().text_size(px(11.)).text_color(p.text_muted).child(id);
+        let label = div().text_size(font_px(11.)).text_color(p.text_muted).child(id);
         let weak = cx.entity().downgrade();
         let t = &self.preview.triggers;
         let control: AnyElement = match u.sig.kind {
@@ -380,7 +380,7 @@ impl ShadersView {
                                 .items_center()
                                 .child(
                                     div()
-                                        .text_size(px(11.))
+                                        .text_size(font_px(11.))
                                         .text_color(p.text_muted)
                                         .child(tr("wheels")),
                                 )
@@ -409,7 +409,7 @@ impl ShadersView {
                     .child(
                         div()
                             .min_w(px(52.))
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text)
                             .child(text),
                     )
@@ -438,7 +438,7 @@ impl ShadersView {
                     .children(text.map(|text| {
                         div()
                             .min_w(px(44.))
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text)
                             .child(text)
                     }))

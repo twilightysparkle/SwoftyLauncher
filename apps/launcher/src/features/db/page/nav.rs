@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
@@ -29,7 +29,7 @@ pub(crate) fn nav_row(
         .flex_shrink_0()
         .rounded(px(6.))
         .cursor_pointer()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .map(|d| {
             if active {
                 d.bg(p.selected)
@@ -46,7 +46,12 @@ pub(crate) fn nav_row(
                 .text_color(if active { p.accent } else { p.text_placeholder }),
         )
         .child(div().flex_1().min_w_0().truncate().child(title.into()))
-        .children(count.map(|n| div().text_size(px(12.)).text_color(p.text_placeholder).child(n)))
+        .children(count.map(|n| {
+            div()
+                .text_size(font_px(12.))
+                .text_color(p.text_placeholder)
+                .child(n)
+        }))
 }
 
 impl Shell {

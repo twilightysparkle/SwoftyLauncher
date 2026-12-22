@@ -365,6 +365,7 @@ fn here_of(v: &Value) -> Here {
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(0),
         entered: flag("entered"),
+        saved_copy: flag("saved_copy"),
     }
 }
 

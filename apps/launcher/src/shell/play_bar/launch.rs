@@ -3,7 +3,7 @@
 //! needs the player in the strip under the bar.
 
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -158,8 +158,8 @@ impl Shell {
                         )
                         .child(
                             div()
-                                .text_size(px(12.5))
-                                .line_height(px(14.))
+                                .text_size(font_px(12.5))
+                                .line_height(line_px(14.))
                                 .text_color(tone)
                                 .truncate()
                                 .child(line.clone())
@@ -310,7 +310,7 @@ impl Shell {
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(rgb(0xd6d8e3))
                                     .truncate()
                                     .child(line),
@@ -353,7 +353,7 @@ impl Shell {
                 .px(px(6.))
                 .pt(px(8.))
                 .pb(px(4.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .child(text)
         };

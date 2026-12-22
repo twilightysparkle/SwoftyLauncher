@@ -1287,6 +1287,7 @@ inline constexpr address<"Game_ReplaySystem_LoadSnapshotFile"> Game_ReplaySystem
 using Game_ReplaySystem_ReadDbSettings_t = void(void *sys);
 inline constexpr fn<"Game_ReplaySystem_ReadDbSettings", Game_ReplaySystem_ReadDbSettings_t> Game_ReplaySystem_ReadDbSettings{}; // L2 experimental
 inline constexpr address<"Game_ReplaySystem_SaveMidSessionData"> Game_ReplaySystem_SaveMidSessionData{}; // L2 experimental
+inline constexpr address<"Game_Replay_LoadFullReplay"> Game_Replay_LoadFullReplay{}; // L2 experimental
 inline constexpr address<"Game_Replay_LoadSavedReplayJob"> Game_Replay_LoadSavedReplayJob{}; // L2 experimental
 inline constexpr address<"Game_Replay_RestoreMainModuleBuffers"> Game_Replay_RestoreMainModuleBuffers{}; // L2 experimental
 inline constexpr address<"Game_ResultsContainerVM_OnActivate"> Game_ResultsContainerVM_OnActivate{}; // L2 experimental
@@ -1344,6 +1345,7 @@ inline constexpr fn<"Game_SeasonLength_PushCalendarEntry", Game_SeasonLength_Pus
 inline constexpr address<"Game_SeasonLobbyUi_SetTrackSetByMode"> Game_SeasonLobbyUi_SetTrackSetByMode{}; // L2 experimental
 inline constexpr address<"Game_SeasonLobby_ResetTrackSet"> Game_SeasonLobby_ResetTrackSet{}; // L2 experimental
 inline constexpr address<"Game_SeasonUI_SetupChampionshipVariables"> Game_SeasonUI_SetupChampionshipVariables{}; // L2 experimental
+inline constexpr address<"Game_Season_CompleteSeason"> Game_Season_CompleteSeason{}; // L2 experimental
 inline constexpr address<"Game_SecondWorld_RequestLoad"> Game_SecondWorld_RequestLoad{}; // L2 experimental
 inline constexpr address<"Game_SecretMeetings_Initialise"> Game_SecretMeetings_Initialise{}; // L2 experimental
 inline constexpr address<"Game_SessionDirectorContainerViewModel_AddTabPitStopsScreen"> Game_SessionDirectorContainerViewModel_AddTabPitStopsScreen{}; // L2 experimental, game::SessionDirectorContainerViewModel::addTabPitStopsScreen
@@ -1601,6 +1603,7 @@ inline constexpr site<"site_Game_CareerEventsSequencerTeamMateDriverJoin"> site_
 inline constexpr site<"site_Game_CareerWizardConfirm_NextRoute"> site_Game_CareerWizardConfirm_NextRoute{}; // L2 experimental
 inline constexpr site<"site_Game_CareerWizardTeamIcons_Command"> site_Game_CareerWizardTeamIcons_Command{}; // L2 experimental
 inline constexpr site<"site_Game_CareerWizard_BackRoute"> site_Game_CareerWizard_BackRoute{}; // L2 experimental
+inline constexpr site<"site_Game_ChampionshipMode_ParticipantOrder"> site_Game_ChampionshipMode_ParticipantOrder{}; // L2 experimental
 inline constexpr site<"site_Game_CrewWorkingOnCar_TeamRecord"> site_Game_CrewWorkingOnCar_TeamRecord{}; // L2 experimental
 inline constexpr site<"site_Game_CutsceneAt354530_TeamRecord"> site_Game_CutsceneAt354530_TeamRecord{}; // L2 experimental
 inline constexpr site<"site_Game_DriverGettingReady01_TeamRecord"> site_Game_DriverGettingReady01_TeamRecord{}; // L2 experimental
@@ -1635,11 +1638,14 @@ inline constexpr site<"site_Game_GhostlapTrace_RivalLogBoard"> site_Game_Ghostla
 inline constexpr site<"site_Game_GhostlapTrace_RivalLogDone"> site_Game_GhostlapTrace_RivalLogDone{}; // L2 experimental
 inline constexpr site<"site_Game_GrandPrixContinueVm_F1wCarCheck"> site_Game_GrandPrixContinueVm_F1wCarCheck{}; // L2 experimental
 inline constexpr site<"site_Game_GrandPrixContinueVm_F1wWarningCheck"> site_Game_GrandPrixContinueVm_F1wWarningCheck{}; // L2 experimental
+inline constexpr site<"site_Game_GridRundown_TeamLogoBind"> site_Game_GridRundown_TeamLogoBind{}; // L2 experimental
 inline constexpr site<"site_Game_LobbySuperReadyHumanCount"> site_Game_LobbySuperReadyHumanCount{}; // L2 experimental
 inline constexpr site<"site_Game_Mfd_FuelMixMaxRaceGate"> site_Game_Mfd_FuelMixMaxRaceGate{}; // L2 experimental
 inline constexpr site<"site_Game_MyTeamVehicleBases_AiConfigLoad"> site_Game_MyTeamVehicleBases_AiConfigLoad{}; // L2 experimental
 inline constexpr site<"site_Game_MyTeamVehicleBases_NextBase"> site_Game_MyTeamVehicleBases_NextBase{}; // L2 experimental
 inline constexpr site<"site_Game_MyTeamVehicleBases_SaveRecord"> site_Game_MyTeamVehicleBases_SaveRecord{}; // L2 experimental
+inline constexpr site<"site_Game_ParameterStudioSystem_VehicleLoopNext"> site_Game_ParameterStudioSystem_VehicleLoopNext{}; // L2 experimental
+inline constexpr site<"site_Game_ParameterStudioSystem_VehicleSlotIndex"> site_Game_ParameterStudioSystem_VehicleSlotIndex{}; // L2 experimental
 inline constexpr site<"site_Game_PhysicsWorldConfigOverrides"> site_Game_PhysicsWorldConfigOverrides{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_BoxHoldSeconds"> site_Game_PitLane_BoxHoldSeconds{}; // L2 experimental
 inline constexpr site<"site_Game_PitLane_BoxPoseFalse"> site_Game_PitLane_BoxPoseFalse{}; // L2 experimental
@@ -1674,6 +1680,7 @@ inline constexpr site<"site_Game_SaveData_ContainersCount"> site_Game_SaveData_C
 inline constexpr site<"site_Game_SaveData_ContainersDone"> site_Game_SaveData_ContainersDone{}; // L2 experimental
 inline constexpr site<"site_Game_SaveData_UnclaimedChild"> site_Game_SaveData_UnclaimedChild{}; // L3 stable
 inline constexpr site<"site_Game_SaveSlot_Selected"> site_Game_SaveSlot_Selected{}; // L2 experimental
+inline constexpr site<"site_Game_SeasonDocument_EmptyTrackRow"> site_Game_SeasonDocument_EmptyTrackRow{}; // L2 experimental
 inline constexpr site<"site_Game_SeasonDocument_MissingTrack"> site_Game_SeasonDocument_MissingTrack{}; // L2 experimental
 inline constexpr site<"site_Game_SessionEnoughPlayersCount"> site_Game_SessionEnoughPlayersCount{}; // L2 experimental
 inline constexpr site<"site_Game_SwapTyres_TeamRecord"> site_Game_SwapTyres_TeamRecord{}; // L2 experimental
@@ -1698,6 +1705,7 @@ inline constexpr site<"site_Game_TrackInfoBin_HeightTileCopy"> site_Game_TrackIn
 inline constexpr site<"site_Game_TrackInfoHeightBlockAlloc"> site_Game_TrackInfoHeightBlockAlloc{}; // L2 experimental
 inline constexpr site<"site_Game_TrackInfoHeightBlockClear"> site_Game_TrackInfoHeightBlockClear{}; // L2 experimental
 inline constexpr site<"site_Game_TrackInfoHeightTileGrowLimit"> site_Game_TrackInfoHeightTileGrowLimit{}; // L2 experimental
+inline constexpr site<"site_Game_TrackInformationSystem_CarCountStore"> site_Game_TrackInformationSystem_CarCountStore{}; // L2 experimental
 inline constexpr site<"site_Game_VehicleSystem_AllocSize"> site_Game_VehicleSystem_AllocSize{}; // L2 experimental
 inline constexpr site<"site_Game_VehicleSystem_Allocated"> site_Game_VehicleSystem_Allocated{}; // L2 experimental
 inline constexpr site<"site_Game_VehicleSystem_CarsStateBitCount"> site_Game_VehicleSystem_CarsStateBitCount{}; // L2 experimental

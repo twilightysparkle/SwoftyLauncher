@@ -57,6 +57,59 @@ inline bool group_ok(std::string_view want, std::string_view current) { return !
 
 inline bool group_needs_write(std::string_view want, std::string_view current) { return !want.empty() && want != current; }
 
+// The continue screen lists its saves under the wizard data group it holds then, so the group is written just before the
+// listing of the screen the pressed row opened.
+inline bool write_before_lookup(bool target_live, bool target_my_team, bool screen_my_team)
+{
+    return target_live && target_my_team == screen_my_team;
+}
+
+// The listing reads the game mode matching the group without a null check, so it is only written early where that lookup
+// can be asked first.
+enum class Early { write, unverified, unbound };
+
+inline Early early_write(bool lookup_verified, bool wizard_bound)
+{
+    if (!lookup_verified)
+        return Early::unverified;
+    return wizard_bound ? Early::write : Early::unbound;
+}
+
+// What the screen's own mode lookup says about the wizard data group it holds now. The listing and StartNewCareer both read
+// the mode it finds without a null check.
+enum class Modes { unknown, matched, unmatched };
+
+inline Modes modes_of(bool lookup_verified, bool wizard_bound, bool mode_found)
+{
+    if (!lookup_verified || !wizard_bound)
+        return Modes::unknown;
+    return mode_found ? Modes::matched : Modes::unmatched;
+}
+
+// What a row press wrote to a wizard state, so a refused row leaves the group it found.
+struct GroupWrite {
+    const void *wizard = nullptr;
+    std::string previous, previous_suffix, wrote;
+    bool no_mode = false;
+};
+
+inline void note_group_write(GroupWrite &w, const void *wizard, std::string_view previous, std::string_view previous_suffix,
+                             std::string_view wrote)
+{
+    if (w.wizard != wizard) {
+        w = {};
+        w.wizard = wizard;
+        w.previous = previous;
+        w.previous_suffix = previous_suffix;
+    }
+    w.wrote = wrote;
+}
+
+inline bool restore_group(const GroupWrite &w, std::string_view current, bool no_cards)
+{
+    return w.wizard && current == w.wrote && w.previous != w.wrote && (w.no_mode || no_cards);
+}
+
 // The index of the first candidate word whose wizard state carries `group`, or -1. `group_at(word)` gives the data group of the
 // state a word points at (empty when the word is not a readable state). A tile press finds the wizard its route wrote the
 // tile's group to this way, so a list row press has a state to write the row's group to when no wizard screen ran.
@@ -100,6 +153,13 @@ inline std::string busy_reason(const Facts &f)
     return {};
 }
 
+inline std::string no_mode_reason(const Facts &f)
+{
+    return "no game mode matches the wizard data group " + group_text(f.wizard_group);
+}
+
+inline bool refused_for_no_mode(const Facts &f, std::string_view why) { return !f.mode_found && why == no_mode_reason(f); }
+
 inline std::string wizard_reason(const Facts &f)
 {
     if (f.want_group.empty())
@@ -109,7 +169,7 @@ inline std::string wizard_reason(const Facts &f)
     if (!group_ok(f.want_group, f.wizard_group))
         return "the wizard data group is " + group_text(f.wizard_group) + ", the career's is " + group_text(f.want_group);
     if (!f.mode_found)
-        return "no game mode matches the wizard data group " + group_text(f.wizard_group);
+        return no_mode_reason(f);
     if (f.want_stat < 0)
         return "the row's game mode " + f.game_mode + " is not in the game's data";
     if (f.mode_stat != f.want_stat)
@@ -157,6 +217,81 @@ inline std::string press_refusal(const Facts &f)
     if (f.card0.id != f.target)
         return "card 0 holds slot id " + std::to_string(f.card0.id) + ", not " + std::to_string(f.target);
     return wizard_reason(f);
+}
+
+// The continue screens whose saves were not listed, and the one already sent back.
+struct Unlisted {
+    const void *skipped = nullptr, *left = nullptr;
+};
+
+// The flows below run over the continue screen the resume gate gives them.
+template <class Screen> void leave_once(Unlisted &u, Screen &s)
+{
+    u.skipped = nullptr;
+    s.drop_row();
+    if (u.left == s.vm())
+        return;
+    u.left = s.vm();
+    s.leave_unlisted();
+}
+
+template <class Screen> void list_saves(Unlisted &u, Screen &s)
+{
+    u = {};
+    if (s.has_row()) {
+        const Early early = early_write(s.lookup_verified(), s.wizard_bound());
+        if (early != Early::write) {
+            s.not_written(early);
+        } else {
+            s.write_group();
+            if (s.modes() == Modes::unmatched) {
+                s.no_mode_before_listing();
+                s.written().no_mode = true;
+                s.restore(false);
+            }
+        }
+    }
+    if (s.modes() == Modes::unmatched) {
+        u.skipped = s.vm();
+        s.not_listed();
+        return;
+    }
+    s.list();
+}
+
+// The screen finished its transition in: true when its saves were not listed, so it is left.
+template <class Screen> bool arrive_unlisted(Unlisted &u, Screen &s)
+{
+    if (u.skipped != s.vm())
+        return false;
+    leave_once(u, s);
+    return true;
+}
+
+// A card press: true when the game must not get it.
+template <class Screen> bool swallow_press(Unlisted &u, Screen &s)
+{
+    if (u.left != s.vm() && s.modes() != Modes::unmatched)
+        return false;
+    leave_once(u, s);
+    return true;
+}
+
+enum class Refused { quiet, unlisted, empty, stay };
+
+template <class Screen> Refused refuse_row(Unlisted &u, Screen &s, const Facts &f, std::string_view why)
+{
+    if (!busy_reason(f).empty())
+        return Refused::quiet;
+    const bool no_mode = refused_for_no_mode(f, why) || s.modes() == Modes::unmatched;
+    if (no_mode)
+        s.written().no_mode = true;
+    s.restore(leave_empty_screen(f));
+    if (no_mode) {
+        leave_once(u, s);
+        return Refused::unlisted;
+    }
+    return leave_empty_screen(f) ? Refused::empty : Refused::stay;
 }
 
 inline bool is_new_career_route(std::string_view route) { return route == NEW_CAREER_ROUTE; }

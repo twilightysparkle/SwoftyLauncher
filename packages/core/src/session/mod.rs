@@ -131,6 +131,9 @@ pub struct Config {
     pub updates: UpdateConfig,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub vr_profiles: BTreeSet<String>,
+    /// Settings sections the player closed in the launcher, keyed by addon id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub collapsed_addon_sections: BTreeMap<String, BTreeSet<String>>,
     /// The season addons each career notice was dismissed for, by `<game>/<profile>`, with whether each was installed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub career_notices_dismissed: BTreeMap<String, BTreeMap<String, bool>>,
@@ -386,6 +389,21 @@ impl Config {
         if let Some(dir) = self.game_dir.take() {
             self.games.active.get_or_insert_with(|| dir.clone());
             self.games.add(dir);
+        }
+    }
+
+    pub fn set_addon_section_collapsed(&mut self, addon: &str, section: &str, collapsed: bool) {
+        let sections = &mut self.collapsed_addon_sections;
+        if collapsed {
+            sections
+                .entry(addon.to_owned())
+                .or_default()
+                .insert(section.to_owned());
+        } else if let Some(closed) = sections.get_mut(addon) {
+            closed.remove(section);
+            if closed.is_empty() {
+                sections.remove(addon);
+            }
         }
     }
 

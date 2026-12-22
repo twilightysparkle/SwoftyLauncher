@@ -84,6 +84,22 @@ test("with no career that offers Create a Team the stock flow is untouched", asy
     assert.deepStrictEqual(t.visited, [ScreenID.CreateASeason]);
 });
 
+test("a closed career type is not offered for a new career, and its saved careers are still known", async () => {
+    const t = await boot([Object.assign({ closed: true }, SEASONS[0]), SEASONS[1]]);
+    t.Nav.set(ScreenID.CreateASeason);
+    assert.deepStrictEqual(t.visited, [ScreenID.CreateASeason]);
+    assert.deepStrictEqual(t.picker.listed(false).map((c) => c.id), ["stock", "b/legacy"]);
+    assert.strictEqual(t.career.find("a/2021").name, "2021");
+});
+
+test("with every career type closed New Career goes straight to the stock flow", async () => {
+    for (const [closed, screen] of [[true, ScreenID.FrontendCinematics], [false, undefined]]) {
+        const t = await boot(SEASONS.map((c) => Object.assign({}, c, { closed })));
+        t.Nav.set(ScreenID.FrontendCinematics);
+        assert.deepStrictEqual(t.visited, [screen || t.picker.PICKER_ID]);
+    }
+});
+
 test("the picker strip scrolls the focused item into view and follows the wheel", async () => {
     const t = await boot(SEASONS);
     const strip = { scrollLeft: 0, clientWidth: 1000 };

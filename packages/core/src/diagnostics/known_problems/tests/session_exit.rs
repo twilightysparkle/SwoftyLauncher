@@ -93,9 +93,9 @@ fn a_write_fault_as_a_session_ends_is_recognised() {
     let d = diagnose(&on_steam(&log)).unwrap();
     assert_eq!(d.id, "session_exit_fault");
     assert!(d.what.contains("as a session ended"), "{}", d.what);
-    assert!(d.what.contains("no fix"), "{}", d.what);
     assert_eq!(d.steps[0], "Press Play again.");
     assert!(d.steps[1].contains("Send Logs"), "{}", d.steps[1]);
+    assert!(!d.text().contains("Driver Display"), "{}", d.text());
 }
 
 const FULL: &str = "2026-11-25 16:52:20.100 [4288] [perf] last 60 s: memory: RAM 15200/16384 MiB used, commit 37100/40000 MiB used; game working set 6500 MiB, private 7200 MiB; VRAM gpu 0 5100/11000 MiB local used/budget, 120/7000 MiB shared\n";
@@ -106,30 +106,79 @@ fn sibling(extra: &str) -> Evidence {
     on_steam(&format!("{extra}{log}"))
 }
 
-#[test]
-fn the_sibling_fault_names_a_nearly_full_memory() {
-    let d = diagnose(&sibling(FULL)).unwrap();
-    assert_eq!(d.id, "session_exit_memory");
-    assert_eq!(d.title, "F1 25 crashed as a session ended");
-    assert!(d.what.contains("fault inside the game"), "{}", d.what);
-    assert!(d.what.contains("commit was 92% full"), "{}", d.what);
-    assert!(d.what.contains("memory was nearly full"), "{}", d.what);
-    let steps = d.text();
-    assert!(steps.contains("Turn off add-ons you don't need"), "{steps}");
-    assert!(steps.contains("Close other apps"), "{steps}");
-    assert!(steps.contains(super::super::memory::PAGE_FILE_STEP), "{steps}");
-    assert!(!steps.contains("Classic Seasons"), "{steps}");
-    assert!(!steps.contains("32000"), "{steps}");
-    assert!(steps.contains("Send Logs"), "{steps}");
+fn with_driver_display(mut e: Evidence) -> Evidence {
+    e.names
+        .insert("sedz.driver-display".to_owned(), "Driver Display".to_owned());
+    e.versions
+        .insert("sedz.driver-display".to_owned(), "2.3.17".to_owned());
+    e.enabled.push("sedz.driver-display".to_owned());
+    e
 }
 
 #[test]
-fn the_sibling_fault_without_a_full_commit_does_not_blame_memory() {
-    for extra in ["", ROOMY] {
+fn driver_display_is_named_only_below_the_version_that_groups_its_screen() {
+    let at = |version: Option<&str>| {
+        let mut e = with_driver_display(sibling(""));
+        e.versions.clear();
+        if let Some(v) = version {
+            e.versions.insert("sedz.driver-display".to_owned(), v.to_owned());
+        }
+        diagnose(&e).unwrap()
+    };
+    assert_eq!(
+        at(Some("2.3.17")).title,
+        "Driver Display crashed F1 25 as a session ended"
+    );
+    for version in [Some("2.3.22"), Some("2.4.0"), Some("unknown"), None] {
+        let d = at(version);
+        assert_eq!(d.title, "F1 25 crashed as a session ended", "{version:?}");
+        assert!(!d.text().contains("Driver Display"), "{}", d.text());
+    }
+}
+
+#[test]
+fn every_shape_names_driver_display_when_it_is_on() {
+    let steam = exit_crash(&EXIT_FRAMES, "writing 0x2ea427985", "16:53:08.800");
+    let ea = exit_crash(&EA_FRAMES, "writing 0x2ea427985", "16:53:08.800");
+    for e in [on_steam(&steam), sibling(FULL), on_ea(&ea)] {
+        let d = diagnose(&with_driver_display(e)).unwrap();
+        assert_eq!(d.id, "session_exit_fault");
+        assert_eq!(d.title, "Driver Display crashed F1 25 as a session ended");
+        assert!(d.what.contains("wheel screen triggers it"), "{}", d.what);
+        let steps = d.text();
+        assert!(steps.contains("Update SwoftyLauncher"), "{steps}");
+        assert!(steps.contains("turn off Driver Display"), "{steps}");
+        assert!(steps.contains("Send Logs"), "{steps}");
+    }
+}
+
+#[test]
+fn an_armed_guard_means_another_cause_and_asks_for_logs() {
+    let armed = "2026-11-25 16:52:00.000 [4288] [ui] root children guard armed: removing a UI tree also releases the elements past the 255 children its slots count\n";
+    let d = diagnose(&with_driver_display(sibling(armed))).unwrap();
+    assert_eq!(d.id, "session_exit_fault");
+    assert_eq!(d.title, "F1 25 crashed as a session ended");
+    assert!(!d.text().contains("Driver Display"), "{}", d.text());
+    assert!(!d.text().contains("Update SwoftyLauncher"), "{}", d.text());
+    assert!(d.text().contains("Send Logs"), "{}", d.text());
+}
+
+#[test]
+fn an_installed_driver_display_that_is_off_is_not_named() {
+    let mut e = with_driver_display(sibling(""));
+    e.enabled.clear();
+    let d = diagnose(&e).unwrap();
+    assert_eq!(d.title, "F1 25 crashed as a session ended");
+    assert!(!d.text().contains("Driver Display"), "{}", d.text());
+}
+
+#[test]
+fn the_sibling_fault_does_not_blame_memory() {
+    for extra in ["", ROOMY, FULL] {
         let d = diagnose(&sibling(extra)).unwrap();
-        assert_eq!(d.id, "session_exit_memory");
-        assert!(!d.what.contains("commit was"), "{}", d.what);
-        assert!(!d.what.contains("nearly full."), "{}", d.what);
+        assert_eq!(d.id, "session_exit_fault");
+        assert!(!d.text().contains("memory"), "{}", d.text());
+        assert!(d.text().contains("Send Logs"), "{}", d.text());
     }
 }
 
@@ -145,15 +194,6 @@ fn the_sibling_fault_is_only_matched_on_its_own_conditions() {
     frames[0] = "F1_25.exe+0x43700c7 .xtls fn base+0x436ffc0+0x107";
     let log = exit_crash(&frames, "writing 0x2e9fff1b0", "16:53:08.800");
     assert_eq!(diagnose(&on_steam(&format!("{FULL}{log}"))), None);
-}
-
-#[test]
-fn the_exit_fault_rule_still_does_not_take_the_sibling() {
-    let log = exit_crash(&SIBLING_FRAMES, "writing 0x2e9fff1b0", "16:53:08.800");
-    assert_ne!(
-        diagnose(&on_steam(&log)).map(|d| d.id),
-        Some("session_exit_fault")
-    );
 }
 
 #[test]

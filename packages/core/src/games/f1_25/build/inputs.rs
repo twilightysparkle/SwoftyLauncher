@@ -382,6 +382,7 @@ impl Inputs {
             built,
             session,
             caches,
+            split_later: Vec::new(),
         };
         Ok((pipeline, inputs))
     }

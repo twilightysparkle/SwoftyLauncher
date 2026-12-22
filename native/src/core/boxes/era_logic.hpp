@@ -9,6 +9,7 @@
 #include "core/boxes/era/session_trace.hpp"
 #include "core/boxes/era/continue_pick.hpp"
 #include "core/boxes/era/replay_pick.hpp"
+#include "core/boxes/era/replay_rooms.hpp"
 #include "core/boxes/era/drs.hpp"
 #include "core/boxes/era/warmers.hpp"
 #include "core/boxes/era/rev_lights.hpp"

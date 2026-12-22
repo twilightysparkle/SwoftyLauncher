@@ -17,7 +17,7 @@ use swofty_i18n::{tr, trf, trn};
 use super::page::section_title;
 use super::{BULK_PROVEN, EditAt, Layout, Place, TABLE_PAGE, column_width};
 use crate::shell::Shell;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::{Palette, palette, scrollbar_x};
 use crate::ui::{EmptyState, Segmented};
 
@@ -144,7 +144,7 @@ impl Shell {
                 .items_center()
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(trf!("{field} for every row shown:", field = label)),
                 )
@@ -207,13 +207,13 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(section_title(id)),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(count),
                     )
@@ -223,7 +223,9 @@ impl Shell {
                     .children(calendar),
             )
             .children(bulk)
-            .children(section_note(id).map(|n| div().text_size(px(12.)).text_color(p.text_muted).child(n)))
+            .children(
+                section_note(id).map(|n| div().text_size(font_px(12.)).text_color(p.text_muted).child(n)),
+            )
     }
 
     /// A section as a table, filtered by the search.
@@ -333,7 +335,7 @@ impl Shell {
             .flex_shrink_0()
             .border_b_1()
             .border_color(p.border_variant)
-            .text_size(px(11.))
+            .text_size(font_px(11.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.text_placeholder)
             .child(div().w(px(first.1)).flex_shrink_0().child(first.0))
@@ -468,7 +470,7 @@ impl Shell {
                             .child(
                                 div()
                                     .min_w_0()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(row.label.clone()),
@@ -504,9 +506,12 @@ impl Shell {
             .pr(px(10.));
         let Some(at) = at.filter(|_| editable) else {
             return match text.is_empty() {
-                true => base.text_size(px(13.)).text_color(p.text_placeholder).child("—"),
+                true => base
+                    .text_size(font_px(13.))
+                    .text_color(p.text_placeholder)
+                    .child("—"),
                 false => base
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(div().truncate().child(text.to_owned())),
             }
@@ -584,7 +589,7 @@ impl Shell {
         base.id(id)
             .cursor_pointer()
             .rounded(px(4.))
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .hover(move |s| s.bg(p.elevated))
             .child(div().truncate().child(if text.is_empty() {
                 "—".to_owned()
@@ -623,24 +628,24 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("All tables")),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(trn(total, "{count} table", "{count} tables")),
                     ),
             )
-            .child(div().text_size(px(12.)).text_color(p.text_muted).child(tr(
+            .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(tr(
                 "Every table of the career's database as the game keeps it. Keys other rows point at stay as they are.",
             )))
             .child(
                 h_flex()
                     .gap(px(6.))
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.warning)
                     .child(Icon::new(IconName::TriangleAlert).size(px(13.)))
                     .child(tr(
@@ -672,12 +677,20 @@ impl Shell {
                                     .size(px(14.))
                                     .text_color(p.text_placeholder),
                             )
-                            .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).child(name))
-                            .child(div().text_size(px(12.)).text_color(p.text_placeholder).child(trn(
-                                rows as usize,
-                                "{count} row",
-                                "{count} rows",
-                            )))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(font_px(13.))
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .text_size(font_px(12.))
+                                    .text_color(p.text_placeholder)
+                                    .child(trn(rows as usize, "{count} row", "{count} rows")),
+                            )
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.career_go(Place::Table(to.clone()), window, cx)
                             }))
@@ -728,7 +741,7 @@ impl Shell {
             .gap(px(6.))
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(trf!(
                         "{from}–{to} of {total}",
@@ -763,7 +776,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(page.table.clone()),
             )
@@ -854,7 +867,7 @@ impl Shell {
                         div()
                             .w(px(ROWID_W))
                             .flex_shrink_0()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(row.rowid.to_string()),
                     )

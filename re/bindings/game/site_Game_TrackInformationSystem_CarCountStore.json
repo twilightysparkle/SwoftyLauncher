@@ -38,7 +38,18 @@
    "native/src/core/guards/tracks/trackinfo_count_guard.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-22",
+   "verifier": "bigrid-blind",
+   "kind": "global",
+   "item": "site_Game_TrackInformationSystem_CarCountStore",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x144795cf0-0x144799ecc,0x144799ed0-0x14479ae7b;xref:0x145c069a8,0x144795dd3,0x144795eae,0x144799f4d,0x14479a5ba,0x14479a8ed",
+   "notes": "V288001 Agree: mov [rdi+0x44],eax stores the vehicle table count; eax then bounds the fill of car pointers (+0x50), order (+0x150) and four wheel indices (+0x1d0), room for 32 each before the next, and +0x44 bounds the later car loops in 0x144799ed0. rdi and eax live, flags rewritten by test eax,eax; no branch lands inside the patch window. Pattern matches exactly once in its section on Steam 141, Steam 26566308 and both decrypted EA dumps (1789128892, 1794315435); the containing function is identical on all four (mnemonics and operands, rip and external branch targets masked), site at the same offset. Seen before my own description: the name, address, level, signature pattern and proofs, the task's one line on each guard, grep fragments of guard header comments, native/README.md lines and core_sites_unexported.txt reasons; record notes and guard source only after it."
+  }
+ ],
  "proofs": [
   {
    "by": "vtable",

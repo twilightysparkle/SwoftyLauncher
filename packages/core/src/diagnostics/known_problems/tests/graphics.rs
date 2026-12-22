@@ -35,13 +35,13 @@ const GPU_LONG_AFTER_OVERLAY: &str = "\
 2026-11-14 10:37:38.712 [12808] [overlay] last 60 s: 281 frame(s) drawn, 0 skipped while the GPU still held the slot; GPU 0.031 ms per drawn frame (278 timed)
 2026-11-14 10:38:11.319 [17276] [crash] #1 first-chance (the game may still handle it) ACCESS_VIOLATION (0xc0000005) on thread 17276, 183 s after load, at F1_25.exe+0x39182a4 .xtls Ne_FatalAbort+0x4
 2026-11-14 10:38:11.319 [17276] [crash]   writing 0x1
-2026-11-14 10:38:11.319 [17276] [crash]   rsi=00000001c3603440 rdi=00000000887a0005 rbp=00000000887a0001 rsp=000000007d08f470
+2026-11-14 10:38:11.319 [17276] [crash]   rsi=00000001c3603440 rdi=00000000887a0005 rbp=00000000887a0006 rsp=000000007d08f470
 2026-11-14 10:38:11.320 [17276] [crash]   stack:
 2026-11-14 10:38:11.320 [17276] [crash]   #0  F1_25.exe+0x39182a4 .xtls Ne_FatalAbort+0x4
 2026-11-14 10:38:11.320 [17276] [crash]   #1  F1_25.exe+0x39b8802 .xtls Render_Check_GfxResult+0x2f2
 2026-11-14 10:38:11.320 [17276] [crash]   #2  F1_25.exe+0x39b84b5 .xtls Render_Gfx2_PlacedResourceForward_C+0x25
 2026-11-14 10:38:11.320 [17276] [crash]   #3  F1_25.exe+0x39b9c46 .xtls Render_Gfx2Heap_BumpAllocPlacedResource+0x1b6
-2026-11-14 10:38:11.320 [17276] [overlay] the GPU was removed (present 0x00000000, reason 0x887a0001) more than 10 s after the overlay last drew; the overlay stops drawing
+2026-11-14 10:38:11.320 [17276] [overlay] the GPU was removed (present 0x00000000, reason 0x887a0006) more than 10 s after the overlay last drew; the overlay stops drawing
 2026-11-14 10:38:13.897 [17276] [crash] unhandled ACCESS_VIOLATION (0xc0000005) at F1_25.exe+0x39182a4 .xtls Ne_FatalAbort+0x4 reached the top-level filter; passing it to the game's filter
 ";
 
@@ -459,4 +459,70 @@ fn graphics_allocation_with_low_system_headroom_prioritises_the_page_file() {
     assert!(d.steps[0].contains("page file"));
     let ample = log.replace("30280", "12000");
     assert_eq!(diagnose(&ev(&ample, &[])).unwrap().id, "out_of_memory");
+}
+
+fn short_helmet() -> crate::games::ShortTexture {
+    crate::games::ShortTexture {
+        addon: "kizi.ai-tweaks".into(),
+        file: "helmets/helmet.erp".into(),
+        texture: "eaid://a/b/helmet_d.tif.image".into(),
+        have: 4_194_304,
+        need: 5_592_424,
+        fault: crate::games::TextureFault::Short,
+    }
+}
+
+#[test]
+fn an_invalid_call_is_not_blamed_on_the_graphics_card() {
+    let log = GPU_LONG_AFTER_OVERLAY.replace("887a0006", "887a0001");
+    let mut e = overlay_addons(&log);
+    let d = diagnose(&e).unwrap();
+    assert_eq!(d.id, "gpu_invalid_call");
+    assert!(d.what.contains("an addon is a likely cause"), "{}", d.what);
+    assert!(!d.what.contains("driver"), "{}", d.what);
+    e.short_textures = vec![short_helmet()];
+    let d = diagnose(&e).unwrap();
+    assert_eq!(d.id, "gpu_invalid_call");
+    assert!(
+        d.what.contains("helmet_d.tif.image in helmets/helmet.erp"),
+        "{}",
+        d.what
+    );
+    assert_eq!(
+        d.steps[0],
+        "Turn off Contact Physics in your profile, or update it, then play again."
+    );
+}
+
+#[test]
+fn a_texture_upload_crash_names_the_short_texture_when_one_is_known() {
+    let log = format!(
+        "{}2026-11-14 10:00:00.000 [1] [crash]   #1  F1_25.exe+0x39bd4ce .tls$ fn base+0x39bd2c0+0x20e\n",
+        crash_in("F1_25.exe")
+    );
+    let mut e = overlay_addons(&log);
+    assert_eq!(diagnose(&e), None);
+    e.short_textures = vec![short_helmet()];
+    let d = diagnose(&e).unwrap();
+    assert_eq!(d.id, "short_texture");
+    assert!(d.what.contains("very likely the cause"), "{}", d.what);
+}
+
+#[test]
+fn an_old_stream_descriptor_is_only_a_possible_cause() {
+    let log = GPU_LONG_AFTER_OVERLAY.replace("887a0006", "887a0001");
+    let mut e = overlay_addons(&log);
+    let stale = crate::games::ShortTexture {
+        file: "cars/car.erp".into(),
+        fault: crate::games::TextureFault::StaleStream,
+        ..short_helmet()
+    };
+    e.short_textures = vec![stale.clone()];
+    let d = diagnose(&e).unwrap();
+    assert!(d.what.contains("a possible cause"), "{}", d.what);
+    assert!(!d.what.contains("very likely"), "{}", d.what);
+    e.short_textures = vec![stale, short_helmet()];
+    let d = diagnose(&e).unwrap();
+    assert!(d.what.contains("very likely the cause"), "{}", d.what);
+    assert!(d.what.contains("helmets/helmet.erp"), "{}", d.what);
 }

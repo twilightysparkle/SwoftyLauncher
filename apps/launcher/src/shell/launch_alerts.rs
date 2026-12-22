@@ -1,6 +1,6 @@
 use crate::services::play_checks;
 use crate::shell::notices::Notification;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
@@ -18,7 +18,7 @@ use swofty_i18n::{tr, trf};
 
 pub(super) fn section_label(title: &'static str, p: Palette) -> impl IntoElement {
     div()
-        .text_size(px(11.))
+        .text_size(font_px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.text_placeholder)
         .child(title)
@@ -40,13 +40,13 @@ pub(super) fn terms_box(p: Palette) -> impl IntoElement {
                 .child(Icon::new(IconName::CircleAlert).size(px(15.)))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text)
                         .child(tr("Outside EA's terms of service")),
                 ),
         )
-        .child(div().text_size(px(13.)).text_color(p.text).child(tr(
+        .child(div().text_size(font_px(13.)).text_color(p.text).child(tr(
             "EA's terms don't cover playing without EA AntiCheat, even offline. We know of \
                  no action taken against players for offline modding, but EA can still act on \
                  accounts under its terms.",
@@ -160,7 +160,7 @@ pub(crate) fn offline_terms(p: Palette) -> impl IntoElement {
 pub(crate) fn f1_25_terms(p: Palette) -> Div {
     v_flex()
         .gap(px(14.))
-        .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
             "Modded sessions run F1 25 without EA AntiCheat so the loader \
                  and addons can work. Everything is undone when the game exits.",
         )))
@@ -169,7 +169,7 @@ pub(crate) fn f1_25_terms(p: Palette) -> Div {
             v_flex()
                 .gap(px(7.))
                 .child(section_label(tr("OFFLINE ONLY"), p))
-                .child(div().text_size(px(13.)).text_color(p.text).child(tr(
+                .child(div().text_size(font_px(13.)).text_color(p.text).child(tr(
                     "Multiplayer is unavailable and cannot be enabled. The component is \
                          downloaded automatically and verified against pinned SHA-256 digests.",
                 ))),
@@ -177,7 +177,7 @@ pub(crate) fn f1_25_terms(p: Palette) -> Div {
 }
 
 pub(crate) fn usage_note(p: Palette) -> Div {
-    div().text_size(px(12.)).text_color(p.text_muted).child(tr(
+    div().text_size(font_px(12.)).text_color(p.text_muted).child(tr(
         "We may collect anonymised usage data from your use of the launcher.",
     ))
 }
@@ -209,12 +209,12 @@ pub(super) fn saves_alert(
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.text)
                             .child(w.name.clone()),
                     )
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(m)),
+                    .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(m)),
             )
     });
     alert
@@ -223,10 +223,15 @@ pub(super) fn saves_alert(
         .child(
             v_flex()
                 .gap(px(12.))
-                .child(div().text_size(px(13.)).text_color(p.text).child(saves::BODY))
+                .child(
+                    div()
+                        .text_size(font_px(13.))
+                        .text_color(p.text)
+                        .child(saves::BODY),
+                )
                 .children(note)
                 .when_some(then, |d, t| {
-                    d.child(div().text_size(px(13.)).text_color(p.text_muted).child(t))
+                    d.child(div().text_size(font_px(13.)).text_color(p.text_muted).child(t))
                 }),
         )
         .ok_variant(ButtonVariant::Danger)

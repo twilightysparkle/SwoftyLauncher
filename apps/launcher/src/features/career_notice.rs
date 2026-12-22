@@ -17,7 +17,7 @@ use swofty_i18n::{tr, trf, trn};
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, Notify};
 use crate::ui::Callout;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 
 const TEXT_MIN: f32 = 240.;
@@ -292,8 +292,8 @@ impl Shell {
         });
         let full = (open && toggle.is_some()).then(|| {
             div()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(font_px(13.))
+                .line_height(line_px(20.))
                 .child(group.saves.join(", "))
         });
         v_flex()
@@ -349,8 +349,8 @@ impl Shell {
                 let list = open.then(|| {
                     let rows = groups.iter().enumerate().map(|(i, group)| {
                         let text = div()
-                            .text_size(px(13.))
-                            .line_height(px(20.))
+                            .text_size(font_px(13.))
+                            .line_height(line_px(20.))
                             .child(career_group_text(group))
                             .into_any_element();
                         row()
@@ -383,7 +383,7 @@ impl Shell {
                     div()
                         .flex_1()
                         .min_w(px(TEXT_MIN))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(vanilla_text(seasons, missing)),
                 )

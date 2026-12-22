@@ -11,6 +11,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::*;
+use swofty_core::game::GameId;
 use swofty_core::games::Careers;
 use swofty_core::games::f1_manager_24::multiplayer::launch::{
     LaunchIntent, LaunchOutcome, Manager, NewCareerSettings,
@@ -22,8 +23,9 @@ use super::manager::{Dialog, Work, sentence};
 use super::room_dialog::dialog_card;
 use crate::app::app_log::note;
 use crate::shell::Shell;
+use crate::shell::games::{Begin, begin};
 use crate::shell::notices::{Notification, post};
-use crate::ui::scale::{Hit, fixed, px};
+use crate::ui::scale::{Hit, fixed, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, Field, SeatCard, Segmented, badge, rail_card, rail_note};
 
@@ -251,11 +253,24 @@ impl Shell {
         cx.notify();
     }
 
-    /// Plays the room this launcher is in: the game loads the room's slot at its main menu.
+    /// Plays the room this launcher is in: the game loads the room's slot at its main menu. The player may have gone to
+    /// another game since the room's start was asked for, so F1 Manager 2024 is shown first.
     pub(crate) fn manager_play_room(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.manager_in_room() {
-            self.play_side(window, cx);
+        if !self.manager_in_room() {
+            return;
         }
+        let game = GameId::F1Manager24;
+        let waited = self.switch_waits(game);
+        self.show_game_then(game, window, cx, move |shell, window, cx| {
+            match begin(game, shell.games.active, waited) {
+                Begin::Start if shell.manager_in_room() => shell.play_side(window, cx),
+                Begin::Prompt => {
+                    shell.games.invited = Some(game);
+                    cx.notify();
+                }
+                _ => {}
+            }
+        });
     }
 
     /// Reads how the game's New Career went while the game runs, and gives up a create whose game never started.
@@ -263,7 +278,7 @@ impl Shell {
         let playing = self.manager.playing;
         let starting = self
             .games
-            .side_of(swofty_core::game::GameId::F1Manager24)
+            .side_of(GameId::F1Manager24)
             .is_some_and(|s| s.starting);
         let Some((began, polling, name, listed, window)) = self
             .manager
@@ -338,12 +353,12 @@ impl Shell {
                     Ok(Some(Ok(room))) => {
                         this.manager.pending = None;
                         this.manager.relaunch = Some(window);
-                        this.stop_side(cx);
+                        this.stop_side(GameId::F1Manager24, cx);
                         cx.spawn(async move |this, cx| {
                             cx.background_executor().timer(CLOSE_WITHIN).await;
                             this.update(cx, |this, _| {
                                 if this.manager.relaunch.is_some() {
-                                    this.kill_side();
+                                    this.kill_side(GameId::F1Manager24);
                                 }
                             })
                             .ok();
@@ -411,7 +426,7 @@ impl Shell {
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(match r.name.trim().is_empty() {
                                     true => tr("Room").to_owned(),
@@ -421,7 +436,7 @@ impl Shell {
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_muted)
                                 .child(r.code.clone()),
                         ),
@@ -536,7 +551,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(match c.public {
                         true => tr("Listed for every F1 Manager 2024 player."),
@@ -607,7 +622,7 @@ impl Shell {
                     )))
                     .child(column(Field::new(tr("Who can join"), who))),
             )
-            .child(div().text_size(px(12.)).text_color(p.text_muted).child(tr(
+            .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(tr(
                 "The room plays with the addons you have on now. Players get them before they play.",
             )))
             .children(self.manager.error.clone().map(Callout::error));

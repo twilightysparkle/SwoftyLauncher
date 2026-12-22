@@ -190,6 +190,27 @@ pub fn marker_of(db: &[u8]) -> Result<Option<BTreeMap<String, String>>> {
     rows.map_err(|e| Error::Other(format!("the save's database: {e}")))
 }
 
+/// The `Custom_` tables of the database `db`, which records can ask for (`when.save_has`). A career advanced after
+/// its year's first feeder race keeps its old feeder teams, so it doesn't count as having the juniors' list.
+pub fn custom_tables(db: &[u8]) -> Result<Vec<String>> {
+    let stale = marker_of(db)?.is_some_and(|m| m.contains_key("feeder_stale"));
+    let path = temp_db(db)?;
+    let names = (|| {
+        let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let mut stmt = conn.prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) = 'Custom_' ORDER BY name",
+        )?;
+        let names = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok::<_, rusqlite::Error>(names)
+    })();
+    std::fs::remove_file(&path).ok();
+    let mut names = names.map_err(|e| Error::Other(format!("the save's database: {e}")))?;
+    names.retain(|n| !(stale && n == "Custom_SW_Juniors"));
+    Ok(names)
+}
+
 fn modified(path: &Path) -> Option<(u64, i64)> {
     let stat = std::fs::metadata(path).ok()?;
     let secs = stat

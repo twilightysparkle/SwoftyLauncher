@@ -25,8 +25,10 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
         weekend_stage_changed: "game", session_started: "game", session_ended: "game",
         continue_pressed: "career.flow", advanced: "career.flow",
         deadline_handled: "career.humans",
+        "career.load_waits": "career.live", "career.load_failed": "career.live",
         "race.tick": "race.read", "race.pose": "race.read",
         "race.local_command": "race.control",
+        "race.puppet_feed": "race.puppet",
     };
     const URGENT = ["career.flow", "race.control", "race.puppet"];
     const CONNECTION = "connection";
@@ -42,9 +44,12 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
         DriverCommandERSOvertakeAssistChange: "ers_overtake",
         DriverCommandAllowTeamMatePast: "team_orders",
         StrategySetActiveStrategy: "strategy",
+        StrategyUpdateStrategy: "strategy_update",
+        StrategyDeleteStrategy: "strategy_delete",
         DriverCommandDelegationChange: "delegation",
         PitStopCallInCar: "pit_call_in",
-        PitStopCancelCallInCar: "pit_call_in",
+        PitStopCancelCallInCar: "pit_cancel",
+        CancelPitStopRequest: "pit_cancel",
         DriverCommandDelayPitByOneLap: "delay_pit",
         DriverCommandDelayPitByOneLapIfCarInfrontPits: "delay_pit_if_infront",
         DriverCommandPitOnSafetyCar: "pit_on_sc",
@@ -54,7 +59,14 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
         SelectedTyreChanged: "tyre_select",
         FuelLoadChange: "fuel_load",
         UpdateCarSetup: "setup_update",
+        SetPreviewCarSetup: "setup_preview",
         SubmitActiveSessionSetup: "setup_submit",
+        CancelActiveSessionSetup: "setup_cancel",
+        RevertToBestSetup: "setup_best",
+        QualifyingSetFlyingLapCount: "run_plan",
+        QualifyingSetIncludeCooldownLaps: "run_plan",
+        QualifyingSetAdditionalLapsOfFuel: "run_plan",
+        StopAutomaticMode: "auto_stop",
         QualifyingSetReplacePart: "quali_replace_part",
         CommsResponse: "radio",
         SetPlaybackRate: "playback_rate",
@@ -368,14 +380,19 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
         const rest = args.slice(NO_CAR.indexOf(name) >= 0 ? 0 : 1);
         switch (name) {
             case "PitStopCallInCar": return { value: true, reason: rest.length ? rest[0] : null };
-            case "PitStopCancelCallInCar": return { value: false };
+            case "PitStopCancelCallInCar":
+            case "CancelPitStopRequest":
+            case "StrategyUpdateStrategy":
             case "DriverCommandRetireCar":
             case "PitStopReleaseRequested": return { value: true };
             case "CommsResponse": return { accept: !!rest[0], dilemma: rest.length > 1 ? rest[1] : null };
             case "PitStopRequested": return pitRequest(rest);
             case "FuelLoadChange": return typeof rest[1] === "number" && isFinite(rest[1]) ? { fuel: rest[0], laps: rest[1] } : { fuel: rest[0] };
             case "QualifyingSetReplacePart": return { part: rest[0], replace: rest.length > 1 ? !!rest[1] : true };
-            case "SubmitActiveSessionSetup": return {};
+            case "SubmitActiveSessionSetup":
+            case "CancelActiveSessionSetup":
+            case "RevertToBestSetup":
+            case "StopAutomaticMode": return {};
             case "SimPauseChange": return { value: rest[0], layer: rest.length > 1 ? rest[1] : null };
             default:
                 return rest.length === 1 && (typeof rest[0] === "number" || typeof rest[0] === "boolean") ? { value: rest[0] } : { values: rest };
@@ -436,6 +453,12 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
     exports.forAddon = forAddon;
     exports.available = available;
     exports.hookOrders = hookOrders;
+    // A call the std lib itself makes on behalf of `addon`, whose permission the caller has checked.
+    exports.callFor = enqueue;
+    // For the core itself: it opens no socket, so it hears only what an addon's socket brings.
+    exports.listen = (event, fn) => listen(event, fn, CORE_ADDON);
     exports.onConnection = (fn) => listen(CONNECTION, fn, CORE_ADDON);
+    // The core's own word to the native side, which a view without a connection keeps to itself.
+    exports.tell = (method, args) => { if (available()) enqueue(CORE_ADDON, "", method, args); };
     exports.state = () => ({ state, reason: why, port: port || null, inFlight: pending.size, waiting: waiting.length, ordersHooked: !!ordersWatch && trigger.hooked() });
 });

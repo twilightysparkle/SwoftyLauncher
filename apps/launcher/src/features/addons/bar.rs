@@ -1,6 +1,6 @@
 use crate::shell::topbar::{ANCHOR_PROFILES, Popover, panel_shadow};
 use crate::shell::{Page, PlayState, Shell};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
@@ -52,7 +52,7 @@ impl Shell {
                 .border_1()
                 .border_color(p.border)
                 .cursor_pointer()
-                .text_size(px(15.))
+                .text_size(font_px(15.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(p.text)
                 .hover(move |s| s.bg(p.hover))
@@ -202,7 +202,7 @@ impl Shell {
                 .rounded(px(14.))
                 .bg(p.popover)
                 .shadow(panel_shadow())
-                .text_size(px(15.))
+                .text_size(font_px(15.))
                 .text_color(p.text)
                 .occlude()
                 .on_click(|_, _, cx| cx.stop_propagation())
@@ -211,7 +211,7 @@ impl Shell {
                         .px(px(12.))
                         .pt(px(6.))
                         .pb(px(6.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_placeholder)
                         .child(tr("Profiles")),
                 )

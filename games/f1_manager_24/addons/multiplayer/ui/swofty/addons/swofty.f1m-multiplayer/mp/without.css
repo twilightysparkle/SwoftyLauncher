@@ -1,0 +1,4 @@
+.f1m-without { display: flex; flex-direction: column; align-items: center; margin-top: 0.6vh; }
+.f1m-without-low { position: absolute; left: 0; top: 14vh; width: 100%; margin-top: 0; }
+.f1m-without-do { display: flex; flex-direction: row; align-items: center; pointer-events: auto; }
+.f1m-without-key { flex-shrink: 0; margin-right: 0.8vh; }

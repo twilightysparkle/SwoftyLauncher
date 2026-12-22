@@ -4,7 +4,7 @@ use super::{Load, Online, Target};
 use crate::shell::Shell;
 use crate::ui::kit::DisplayText;
 use crate::ui::scale::Hit;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::SharedString;
 use gpui_kit::component::{h_flex, v_flex};
@@ -44,7 +44,12 @@ impl Shell {
                 .p(px(18.))
                 .gap(px(10.))
                 .items_center()
-                .child(div().text_size(px(12.)).text_color(p.text_muted).child(e.clone()))
+                .child(
+                    div()
+                        .text_size(font_px(12.))
+                        .text_color(p.text_muted)
+                        .child(e.clone()),
+                )
                 .child(
                     gpui_kit::component::button::Button::new(SharedString::from(format!(
                         "rank-retry-{scope}"
@@ -64,7 +69,7 @@ impl Shell {
         } else if feed.rows.is_empty() {
             div()
                 .p(px(18.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(tr(
                     "No ranking yet. A track counts once three drivers have set a lap on it.",
@@ -158,7 +163,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(trf!("You: #{rank}", rank = m.rank)),
                 )
@@ -173,13 +178,13 @@ impl Shell {
     fn rank_footer(&self, feed: &Feed, p: Palette) -> AnyElement {
         let text: AnyElement = if feed.error.is_some() {
             div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.error)
                 .child(tr("Couldn't load more"))
                 .into_any_element()
         } else if feed.finished() {
             div()
-                .text_size(px(11.))
+                .text_size(font_px(11.))
                 .text_color(p.text_placeholder)
                 .child(tr("End of the ranking"))
                 .into_any_element()
@@ -237,11 +242,11 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(r.driver.name.clone()),
                     )
-                    .child(div().text_size(px(11.)).text_color(p.text_muted).child(trf!(
+                    .child(div().text_size(font_px(11.)).text_color(p.text_muted).child(trf!(
                         "{wins} wins - {podiums} podiums",
                         wins = r.wins,
                         podiums = r.podiums
@@ -289,7 +294,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(r.driver.name.clone()),
             )

@@ -4,7 +4,7 @@ mod rows;
 mod search;
 
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
@@ -40,7 +40,7 @@ pub(crate) fn notice(
         .border_1()
         .border_color(p.border_variant)
         .bg(p.surface)
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .child(Icon::new(icon).size(px(14.)).text_color(color))
         .child(div().flex_1().min_w_0().text_color(p.text).child(text))
 }
@@ -53,7 +53,7 @@ fn state_pill(state: String, color: Hsla) -> Div {
         .flex_shrink_0()
         .rounded(px(11.))
         .bg(color.opacity(0.13))
-        .text_size(px(12.))
+        .text_size(font_px(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(color)
         .child(div().size(px(6.)).rounded_full().bg(color))
@@ -63,7 +63,7 @@ fn state_pill(state: String, color: Hsla) -> Div {
 impl Shell {
     fn db_header(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let title = div()
-            .text_size(px(18.))
+            .text_size(font_px(18.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(tr("DB Editor"));
         let line = self.db_header_line(p, cx);
@@ -139,14 +139,14 @@ impl Shell {
                 div()
                     .min_w(px((target.chars().count() as f32 * 7.).min(160.)))
                     .flex_shrink(1.)
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .truncate()
                     .child(target),
             )
             .children(place.map(|t| {
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .flex_shrink_0()
                     .text_color(if broken { p.error } else { p.text_muted })
                     .child(t)

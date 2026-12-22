@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenuItem};
@@ -80,7 +80,7 @@ impl Shell {
                     .border_1()
                     .border_color(p.border_variant)
                     .bg(p.surface)
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .child(
                         Icon::new(IconName::CircleAlert)
                             .size(px(14.))
@@ -99,7 +99,7 @@ impl Shell {
                 .py(px(10.))
                 .border_t_1()
                 .border_color(p.border_variant)
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .child(f)
         });
@@ -149,7 +149,7 @@ impl Shell {
                     div()
                         .px(px(GUTTER))
                         .py(px(12.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(tr("No matches"))
                         .into_any_element()
@@ -272,14 +272,14 @@ impl Shell {
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(r.title.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .truncate()
                             .child(r.subtitle.clone()),
@@ -417,8 +417,8 @@ impl Shell {
             Block::Label(text) => eyebrow(text, p).into_any_element(),
             Block::Text { text, tone: t } => div()
                 .max_w(px(720.))
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(font_px(13.))
+                .line_height(line_px(20.))
                 .text_color(tone(*t, p))
                 .child(text.clone())
                 .into_any_element(),
@@ -435,7 +435,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(if head { 11. } else { 13. }))
+                        .text_size(font_px(if head { 11. } else { 13. }))
                         .text_color(if head { p.text_placeholder } else { p.text })
                         .child(text)
                 };
@@ -570,7 +570,7 @@ impl Shell {
             Style::Danger => button.danger().ghost(),
         };
         button = match b.size {
-            view::ButtonSize::Large => button.large().h(px(52.)).px(px(32.)).text_size(px(16.)),
+            view::ButtonSize::Large => button.large().h(px(52.)).px(px(32.)).text_size(font_px(16.)),
             view::ButtonSize::Normal if small => button.tap_sm(),
             view::ButtonSize::Normal => button,
         };

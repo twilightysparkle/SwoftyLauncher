@@ -39,4 +39,6 @@ An addon that ships a `race.rules` record lists `"native": ["race.rules"]` in it
 - DRS: the track component's DRS detection, start and end arrays are emptied, and the race control data asset's wet-track DRS limit is put below zero.
 - ERS: the sim data asset's ERS acceleration multiplier is made equal to the one without deployment, and the battery charge and deploy rates are zero.
 
+A stock value is put back only into the object it was read from: an object the game has freed, or whose memory now holds something else, is left alone.
+
 The restore writes the recorded stock bytes back. A game build whose object array is not known runs stock.

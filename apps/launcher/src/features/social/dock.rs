@@ -10,13 +10,14 @@ use swofty_i18n::{tr, trf};
 
 use super::format::{self, Line};
 use super::friends::{banned_line, display_name};
-use super::invite::{InviteTo, game_invite_sent, has_rooms, invite_for};
+use super::invite::{InviteTo, Start, game_invite_sent, has_rooms, invite_for};
 use super::session::{now_ms, now_secs};
 use super::state::{Conversation, Load};
+use crate::shell::games::SideState;
 use crate::shell::{Page, Shell};
 use crate::ui::kit::{Btn, DisplayText, Look, count_badge, find, surface, tab};
 use crate::ui::motion::{self, Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Segmented, tokens::radius};
 
@@ -52,7 +53,39 @@ struct Lobby {
     shared_career: bool,
 }
 
+/// The game the lobby box's Play starts: F1 Manager 2024 for its shared career, when its copy is ready (`manager`), and
+/// F1 25 for any other room, unless its session is busy.
+pub(super) fn lobby_start(
+    shared_career: bool,
+    manager: Option<SideState>,
+    f1_25_busy: bool,
+) -> Option<Start> {
+    if shared_career {
+        (manager == Some(SideState::Ready)).then_some(Start::Side)
+    } else {
+        (!f1_25_busy).then_some(Start::F1_25)
+    }
+}
+
+/// Whether the dock offers Co-op rather than Multiplayer: only F1 25 has the switch between them.
+pub(super) fn offers_coop(game: GameId, switched: bool) -> bool {
+    game == GameId::F1_25 && switched
+}
+
 impl Shell {
+    fn dock_start(&self, shared_career: bool) -> Option<Start> {
+        let manager = self.games.side_of(GameId::F1Manager24).map(|s| s.state());
+        lobby_start(shared_career, manager, self.room_play_word().is_some())
+    }
+
+    fn dock_play(&mut self, shared_career: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match self.dock_start(shared_career) {
+            Some(Start::Side) => self.manager_play_room(window, cx),
+            Some(Start::F1_25) => self.play(window, cx),
+            None => {}
+        }
+    }
+
     pub(crate) fn dock_is_open(&self) -> bool {
         self.social
             .dock
@@ -322,11 +355,11 @@ impl Shell {
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(15.))
+                        .text_size(font_px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title.to_owned()),
                 )
-                .children(body.map(|b| div().text_size(px(13.)).text_color(p.text_muted).child(b)))
+                .children(body.map(|b| div().text_size(font_px(13.)).text_color(p.text_muted).child(b)))
                 .children(action.map(|a| div().mt(px(10.)).child(a))),
         )
     }
@@ -367,7 +400,7 @@ impl Shell {
         let game = self.games.active;
         let coop_mode = match &lobby {
             Some(l) => l.coop,
-            None => self.social.dock.coop,
+            None => offers_coop(game, self.social.dock.coop),
         };
         let in_room = lobby.is_some();
         let shell = cx.entity();
@@ -420,6 +453,7 @@ impl Shell {
         let slots = self.dock_slots(lobby.as_ref(), coop_mode, p, cx);
         let action = match &lobby {
             Some(l) => {
+                let shared = l.shared_career;
                 let word = if l.shared_career || l.coop {
                     tr("Play")
                 } else {
@@ -429,8 +463,8 @@ impl Shell {
                     .look(Look::Selected)
                     .icon(IconName::Play)
                     .full_width()
-                    .disabled(self.room_play_word().is_some())
-                    .on_click(cx.listener(|this, _, window, cx| this.play(window, cx)))
+                    .disabled(self.dock_start(shared).is_none())
+                    .on_click(cx.listener(move |this, _, window, cx| this.dock_play(shared, window, cx)))
             }
             None => {
                 let (label, page) = if coop_mode {
@@ -466,7 +500,7 @@ impl Shell {
                 .items_center()
                 .gap(px(6.))
                 .min_w_0()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .child(face)
                 .child(div().max_w_full().truncate().child(label))
@@ -567,7 +601,7 @@ impl Shell {
                         .justify_center()
                         .rounded_full()
                         .bg(p.hover)
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text)
                         .child(format!("+{}", n - show))
@@ -644,7 +678,7 @@ impl Shell {
                 .mx(px(6.))
                 .mt(px(10.))
                 .mb(px(4.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .child(text)
         };
@@ -701,7 +735,7 @@ impl Shell {
                     div()
                         .px(px(6.))
                         .py(px(12.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(tr("No friends yet. Add someone by their username.")),
                 )
@@ -711,7 +745,7 @@ impl Shell {
                     div()
                         .px(px(6.))
                         .py(px(12.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(tr("Nobody matches that search.")),
                 )
@@ -867,7 +901,7 @@ impl Shell {
                     .tooltip(tr("Open a room to invite friends"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
-                        let page = if this.social.dock.coop {
+                        let page = if offers_coop(this.games.active, this.social.dock.coop) {
                             Page::Coop
                         } else {
                             Page::Multiplayer
@@ -1023,14 +1057,14 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(trf!("{name} room", name = lobby.name)),
                     )
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .child(line),
                     ),
@@ -1167,7 +1201,7 @@ impl Shell {
                     div()
                         .w_full()
                         .pt(px(6.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_center()
                         .text_color(p.text_placeholder)
                         .child(label.clone())
@@ -1177,7 +1211,7 @@ impl Shell {
                     let mine = message.from == me;
                     let body = match message.removed {
                         true => div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .italic()
                             .text_color(p.text_placeholder)
                             .child(tr("Message removed by staff"))
@@ -1204,7 +1238,7 @@ impl Shell {
                         rows.push(
                             div()
                                 .self_end()
-                                .text_size(px(11.))
+                                .text_size(font_px(11.))
                                 .text_color(p.text_placeholder)
                                 .child(tr("Seen"))
                                 .into_any_element(),
@@ -1237,7 +1271,7 @@ impl Shell {
                         d.child(
                             h_flex()
                                 .gap(px(6.))
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.error)
                                 .child(tr("Couldn't send"))
                                 .child(
@@ -1301,7 +1335,7 @@ impl Shell {
                         d.child(
                             div()
                                 .py(px(12.))
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .text_center()
                                 .text_color(p.text_placeholder)
                                 .child(tr("No messages yet. Say hello.")),
@@ -1364,7 +1398,7 @@ impl Shell {
                     .p(px(10.))
                     .rounded(px(8.))
                     .bg(p.background)
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(line)
                     .into_any_element(),
@@ -1376,12 +1410,12 @@ impl Shell {
                     .as_ref()
                     .filter(|b| allowed && b.conversation == id)
                     .map(|b| b.message.clone()),
-                |d, message| d.child(div().text_size(px(12.)).text_color(p.error).child(message)),
+                |d, message| d.child(div().text_size(font_px(12.)).text_color(p.error).child(message)),
             )
             .when(count > 900, |d| {
                 d.child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .text_color(if over { p.error } else { p.text_placeholder })
                         .child(format!("{count}/{}", super::chat::MAX_BODY)),
                 )
@@ -1403,14 +1437,14 @@ fn name_lines(name: &str, line: &str, green: bool, p: Palette) -> Div {
         .min_w_0()
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .truncate()
                 .child(name.to_owned()),
         )
         .child(
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(if green { p.success } else { p.text_muted })
                 .truncate()
                 .child(line.to_owned()),

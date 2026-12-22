@@ -2,7 +2,7 @@ use super::select::{Bulk, Pick, Plan, plan};
 use crate::services::library::Source;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt;
@@ -43,7 +43,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(trn(count, "{count} addon selected", "{count} addons selected")),
                 )

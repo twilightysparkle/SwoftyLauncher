@@ -56,10 +56,13 @@ impl Sources<'_> {
             let Ok(text) = read_ends(log, OVERLAY_READ, OVERLAY_READ) else {
                 continue;
             };
-            let state =
-                crate::diagnostics::overlay_guard::SessionOverlay::scan(&String::from_utf8_lossy(&text))
-                    .map_or_else(|| "no [overlay] lines".to_owned(), |o| o.describe());
+            let text = String::from_utf8_lossy(&text);
+            let state = crate::diagnostics::overlay_guard::SessionOverlay::scan(&text)
+                .map_or_else(|| "no [overlay] lines".to_owned(), |o| o.describe());
             out.push(format!("  {label:40} {state}"));
+            if let Some(at) = crate::diagnostics::overlay_guard::device_lost_at(&text) {
+                out.push(format!("  {:40} GPU call trace: {at}", ""));
+            }
         }
         out
     }

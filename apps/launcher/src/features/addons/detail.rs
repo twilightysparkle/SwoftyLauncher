@@ -6,7 +6,7 @@ use crate::features::browser::Browser;
 use crate::services::library::{AddonItem, Changes, Source};
 use crate::shell::Shell;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::{Callout, back_row, chevron, fact, label, tag};
 use gpui_kit::assets::IconName;
@@ -210,7 +210,7 @@ impl Shell {
             div()
                 .id("detail-more")
                 .cursor_pointer()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.accent)
                 .hover(move |s| s.text_color(p.accent_hover))
                 .child(if open { tr("Less") } else { tr("More") })
@@ -228,8 +228,8 @@ impl Shell {
                 .items_start()
                 .child(
                     div()
-                        .text_size(px(13.))
-                        .line_height(px(20.))
+                        .text_size(font_px(13.))
+                        .line_height(line_px(20.))
                         .text_color(p.text_muted)
                         .when(long && !open, |d| d.line_clamp(DESCRIPTION_LINES).text_ellipsis())
                         .child(text),
@@ -423,7 +423,7 @@ impl Shell {
             .border_t_1()
             .border_color(p.border_variant)
             .cursor_pointer()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.text_muted)
             .hover(move |s| s.text_color(p.text))
@@ -541,7 +541,7 @@ impl Shell {
 fn tab_note(text: &str, p: Palette) -> AnyElement {
     div()
         .py(px(8.))
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_placeholder)
         .child(text.to_owned())
         .into_any_element()
@@ -555,7 +555,7 @@ fn detail_what(m: &AddonItem, changes: &Changes, p: Palette) -> Div {
         .child(label(tr("WHAT IT CHANGES"), p))
         .child(if parts.is_empty() {
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .child(if man.launcher.is_some() {
                     tr("Adds pages and tools to the launcher")
@@ -571,7 +571,7 @@ fn detail_what(m: &AddonItem, changes: &Changes, p: Palette) -> Div {
                 .into_any_element()
         })
         .when(!changes.unreadable.is_empty(), |d| {
-            d.child(div().text_size(px(12.)).text_color(p.warning).child(trf!(
+            d.child(div().text_size(font_px(12.)).text_color(p.warning).child(trf!(
                 "Could not read {list}",
                 list = changes.unreadable.join(", ")
             )))
@@ -580,7 +580,7 @@ fn detail_what(m: &AddonItem, changes: &Changes, p: Palette) -> Div {
             h_flex()
                 .gap(px(6.))
                 .items_start()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(
                     Icon::new(IconName::TriangleAlert)

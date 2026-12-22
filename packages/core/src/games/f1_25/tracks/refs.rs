@@ -57,6 +57,78 @@ impl MissingTrack {
     }
 }
 
+fn text(db: &Gvdb, path: &str) -> Option<String> {
+    db.get(path).map(|r| r.text().trim().to_owned())
+}
+
+fn count(db: &Gvdb, table: &str) -> usize {
+    let (container, row) = table.rsplit_once('.').expect("a table path");
+    text(db, &swofty_formats::gvdb::instance_count_path(container, row))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
+}
+
+fn label(db: &Gvdb, table: &str, i: usize) -> String {
+    text(db, &format!("{table}_{i}._metadata_")).unwrap_or_else(|| i.to_string())
+}
+
+/// A race weekend a build sets to a track of its tracks table that has no track data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UntrackedWeekend {
+    /// The record that names the track.
+    pub key: u64,
+    pub weekend: String,
+    pub track: String,
+}
+
+impl UntrackedWeekend {
+    /// The build's warning, with the addon that set the record when it is known.
+    pub(crate) fn line(&self, by: Option<&str>) -> String {
+        let Self { weekend, track, .. } = self;
+        let head = match by {
+            Some(by) => format!("{by} sets race weekend {weekend} to {track}"),
+            None => format!("race weekend {weekend} is set to {track}"),
+        };
+        format!(
+            "{head}, which has no track data: F1 25 can crash on career screens that show that race. Change \
+             it in DB Editor"
+        )
+    }
+}
+
+/// The race weekends moved off their shipped track to one that no track data set has a row for. `own` are
+/// the tracks the addons add, and are left alone.
+pub(crate) fn untracked_weekends(db: &Gvdb, shipped: &Gvdb, own: &[&str]) -> Vec<UntrackedWeekend> {
+    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    let tracks: Vec<String> = (0..count(db, TRACKS))
+        .filter_map(|i| text(db, &format!("{TRACKS}_{i}._metadata_")))
+        .collect();
+    let with_data: Vec<String> = (0..count(db, TRACK_DATA))
+        .flat_map(|s| {
+            let rows = format!("{TRACK_DATA}_{s}.TrackData");
+            (0..count(db, &rows)).filter_map(move |i| text(db, &format!("{rows}_{i}.track")))
+        })
+        .collect();
+    if with_data.is_empty() {
+        return Vec::new();
+    }
+    (0..count(db, ACTIVITIES))
+        .filter_map(|i| {
+            let path = format!("{ACTIVITIES}_{i}.track");
+            let track = text(db, &path)?;
+            let moved = text(shipped, &path).is_none_or(|was| !same(&was, &track));
+            let untracked = tracks.iter().any(|t| same(t, &track))
+                && !with_data.iter().any(|t| same(t, &track))
+                && !own.iter().any(|t| same(t, &track));
+            (moved && untracked).then(|| UntrackedWeekend {
+                key: fnv1a64(&path),
+                weekend: label(db, ACTIVITIES, i),
+                track,
+            })
+        })
+        .collect()
+}
+
 /// Points each record that names a track the build doesn't hold at its shipped track
 /// again, or takes the track out of a record's list; a record the game ships with no
 /// track the build holds is only named. The build holds its tracks table's tracks and
@@ -69,16 +141,6 @@ pub(crate) fn keep_track_refs(
     in_game: &[&str],
     left_out: &[&str],
 ) -> Vec<MissingTrack> {
-    let text = |db: &Gvdb, path: &str| db.get(path).map(|r| r.text().trim().to_owned());
-    let count = |db: &Gvdb, table: &str| {
-        let (container, row) = table.rsplit_once('.').expect("a table path");
-        text(db, &swofty_formats::gvdb::instance_count_path(container, row))
-            .and_then(|n| n.parse::<usize>().ok())
-            .unwrap_or(0)
-    };
-    let label = |db: &Gvdb, table: &str, i: usize| {
-        text(db, &format!("{table}_{i}._metadata_")).unwrap_or_else(|| i.to_string())
-    };
     let mut have: HashSet<String> = (0..count(db, TRACKS))
         .filter_map(|i| text(db, &format!("{TRACKS}_{i}._metadata_")))
         .collect();

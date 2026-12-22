@@ -190,6 +190,7 @@ fn downloads_verifies_and_stores_a_signed_module() {
             version: "2026.11.17.1".into(),
             path: folder.join(FILE),
             sha256: sha256_bytes(BYTES),
+            fallback: None,
         }
     );
     assert!(!m.is_local());
@@ -634,6 +635,7 @@ fn a_local_build_is_named_by_the_environment_and_used_as_it_is() {
             version: "local".into(),
             path: file.clone(),
             sha256: sha256_bytes(BYTES),
+            fallback: None,
         }
     );
     assert!(m.is_local());
@@ -660,6 +662,7 @@ fn placing_a_plugin_adds_one_file_and_one_plugin_under_its_id() {
         version: "1.0".into(),
         path: PathBuf::from("/data/modules/tt-game/windows-x86_64/1.0").join(FILE),
         sha256: String::new(),
+        fallback: None,
     };
     let mut loader = BTreeMap::new();
     let mut plugins = vec!["addons/other/o.dll".to_owned()];
@@ -669,4 +672,170 @@ fn placing_a_plugin_adds_one_file_and_one_plugin_under_its_id() {
         [("swofty/addons/swofty.tt/swofty_tt.dll".to_owned(), m.path.clone())]
     );
     assert_eq!(plugins, ["addons/other/o.dll", "addons/swofty.tt/swofty_tt.dll"]);
+}
+
+/// A server that leaves the first `silent` requests unanswered and gives every later one `list`.
+fn slow_at_first(silent: usize, list: Vec<u8>) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{BufRead, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for c in listener.incoming() {
+            let mut c = c.unwrap();
+            if count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < silent {
+                held.push(c);
+                continue;
+            }
+            std::io::BufReader::new(&c)
+                .lines()
+                .map_while(Result::ok)
+                .take_while(|l| !l.is_empty())
+                .for_each(drop);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                list.len()
+            );
+            c.write_all(head.as_bytes()).ok();
+            c.write_all(&list).ok();
+        }
+    });
+    (url, asked)
+}
+
+const SHORT: Duration = Duration::from_millis(400);
+
+fn ask_with(
+    d: &Path,
+    key: &Pair,
+    server: &str,
+    with_copy: bool,
+    first_ask: Duration,
+) -> (Result<Module, Unavailable>, Vec<String>) {
+    let retry = Retry {
+        backoff: vec![Duration::from_millis(20)],
+        budget: Duration::from_secs(10),
+        min_try: Duration::from_millis(100),
+        with_copy,
+        first_ask,
+        later_ask: Duration::from_secs(5),
+        ..Retry::none()
+    };
+    let lines = std::cell::RefCell::new(Vec::new());
+    let got = ensure_retrying(
+        d,
+        &Api::with_server(server, "tok"),
+        NAME,
+        WINDOWS,
+        1,
+        &key.keys(),
+        &retry,
+        &|l| lines.borrow_mut().push(l.to_owned()),
+    );
+    (got, lines.into_inner())
+}
+
+#[test]
+fn a_slow_first_answer_does_not_give_the_room_an_old_copy() {
+    let key = pair();
+    let d = data("slow-once");
+    fetch(&d, &key, "1.1", 1, b"MZ the new build");
+    fetch(&d, &key, "1.0", 1, BYTES);
+    let list = listing(&[offer_of(&key, "1.1", 1, b"MZ the new build")]);
+    std::fs::write(base(&d).join("1.1").join(OFFER_FILE), b"not an offer").unwrap();
+    let (url, asked) = slow_at_first(1, list);
+    let (got, lines) = ask_with(&d, &key, &url, true, SHORT);
+    let m = got.unwrap();
+    assert_eq!((m.version.as_str(), m.fallback), ("1.1", None));
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert!(lines.len() == 1 && lines[0].contains("trying again"), "{lines:?}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+#[test]
+fn a_server_slow_twice_gives_the_copy_and_says_why() {
+    let key = pair();
+    let d = data("slow-twice");
+    fetch(&d, &key, "1.0", 1, BYTES);
+    let (url, asked) = slow_at_first(usize::MAX, Vec::new());
+    let (got, lines) = ask_with(&d, &key, &url, true, SHORT);
+    let m = got.unwrap();
+    assert_eq!(m.version, "1.0");
+    assert!(m.fallback.as_ref().unwrap().contains("timeout"), "{m:?}");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert!(lines[1].contains("using the cached copy 1.0"), "{lines:?}");
+    assert!(RoomPlugin::of(&Ok(m)).may_be_old());
+    std::fs::remove_dir_all(d).ok();
+}
+
+#[test]
+fn offline_goes_straight_to_the_copy() {
+    let key = pair();
+    let d = data("offline-at-once");
+    fetch(&d, &key, "1.0", 1, BYTES);
+    let (got, lines) = ask_with(&d, &key, REFUSED, true, Duration::from_secs(5));
+    assert_eq!(got.unwrap().version, "1.0");
+    assert!(
+        lines.len() == 1 && lines[0].contains("using the cached copy"),
+        "{lines:?}"
+    );
+    std::fs::remove_dir_all(d).ok();
+}
+
+#[test]
+fn a_module_outside_rooms_still_takes_its_copy_after_one_slow_answer() {
+    let key = pair();
+    let d = data("slow-other");
+    fetch(&d, &key, "1.0", 1, BYTES);
+    let (url, asked) = slow_at_first(usize::MAX, Vec::new());
+    let (got, lines) = ask_with(&d, &key, &url, false, SHORT);
+    assert_eq!(got.unwrap().version, "1.0");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+#[test]
+fn only_the_room_software_waits_past_a_cached_copy() {
+    assert!(tries(MP_GAME.name).with_copy);
+    assert!(tries(crate::online::multiplayer::client::MODULE).with_copy);
+    assert!(tries(crate::games::f1_manager_24::multiplayer::MODULE).with_copy);
+    assert_eq!(tries(TT_GAME.name), Retry::default());
+}
+
+#[test]
+fn the_room_plugin_note_is_read_back_and_says_what_was_placed() {
+    let d = data("room-plugin");
+    assert_eq!(RoomPlugin::read(&d), None);
+    let m = Module {
+        name: MP_GAME.name.into(),
+        version: "2.0".into(),
+        path: PathBuf::new(),
+        sha256: String::new(),
+        fallback: None,
+    };
+    let note = RoomPlugin::of(&Ok(m.clone()));
+    note.write(&d).unwrap();
+    assert_eq!(RoomPlugin::read(&d), Some(note.clone()));
+    assert!(!note.may_be_old());
+    assert_eq!(note.to_string(), "module mp-game: 2.0 for this start");
+    let old = RoomPlugin::of(&Ok(Module {
+        fallback: Some("timeout: global".into()),
+        ..m
+    }));
+    assert_eq!(
+        old.to_string(),
+        "module mp-game: the server's copy could not be had (timeout: global); using the cached copy 2.0 for this start"
+    );
+    let none = RoomPlugin::of(&Err("not signed in".into()));
+    assert!(!none.may_be_old());
+    assert_eq!(
+        none.to_string(),
+        "module mp-game: not in the game this time (not signed in)"
+    );
+    RoomPlugin::clear(&d);
+    assert_eq!(RoomPlugin::read(&d), None);
+    std::fs::remove_dir_all(d).ok();
 }

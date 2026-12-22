@@ -24,6 +24,9 @@
 // "reason": "<why>", "result": <JSON>}. One call per id may be in flight on a connection: a second one with that id
 // is refused until the first is answered. Events go out as {"event": "<name>", "data": <JSON>}.
 //
+// Every message to a connection starts with "n": its number on that connection, 1 for the first and one more each time,
+// so a reader can tell that one never came. The number is given as the message is written to the socket.
+//
 // A connection can also serve calls (the launcher's module, for plugin:<name>): the bridge hands it a call as
 // {"call": {"id": <integer>, "addon", "method", "args"}} and it answers {"reply": <that id>, "status", "reason",
 // "result"}. A call that waits on a connection that closes answers unavailable; one with no reply in

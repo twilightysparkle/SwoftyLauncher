@@ -15,7 +15,7 @@ use crate::features::browser::*;
 use crate::shell::Shell;
 use crate::ui::format;
 use crate::ui::kit::{DisplayText, surface};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{label, tag};
 
@@ -98,8 +98,8 @@ impl Shell {
                     d.child(
                         div()
                             .pt(px(14.))
-                            .text_size(px(15.))
-                            .line_height(px(23.))
+                            .text_size(font_px(15.))
+                            .line_height(line_px(23.))
                             .text_color(p.text_muted)
                             .line_clamp(3)
                             .text_ellipsis()
@@ -113,7 +113,7 @@ impl Shell {
                             .gap(px(6.))
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text_placeholder)
                                     .child(tr("With")),
                             )
@@ -143,7 +143,7 @@ impl Shell {
                     .child(div().display_bold(22.).truncate().child(a.name.clone()))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .text_color(p.text_placeholder)
                             .truncate()
                             .child(a.summary.clone()),
@@ -154,7 +154,7 @@ impl Shell {
                     .flex_shrink_0()
                     .items_end()
                     .gap(px(2.))
-                    .text_size(px(13.5))
+                    .text_size(font_px(13.5))
                     .text_color(p.text_muted)
                     .child(
                         h_flex()
@@ -286,7 +286,7 @@ impl Shell {
                 .flex_1()
                 .min_w_0()
                 .gap(px(8.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(self.publisher_avatar(&o.id, &o.name, o.avatar.as_deref(), 24., p))
                 .child(div().flex_shrink_0().child(tr("by")))
@@ -336,14 +336,14 @@ impl Shell {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()
                                     .child(o.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_placeholder)
                                     .truncate()
                                     .child(o.summary.clone()),
@@ -405,7 +405,7 @@ impl Shell {
                 .child(
                     h_flex()
                         .gap(px(10.))
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .child(
                             h_flex()

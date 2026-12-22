@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use super::host::{ADDON_ID, FILES, answer, install, set_bridge};
 use super::{
-    AddonAt, Here, Link, Listed, ListedCareer, Live, Look, MissingAddon, OpenSeat, Refusal, Room, RoomAddons,
-    RoomCareer, START_GRACE, SUMMARY_MAX, Standing, edit_summary, get_room_addons, missing_room_addons,
-    play_own, play_room_set,
+    AddonAt, Career, Here, LastDays, Link, Listed, ListedCareer, Live, Look, MissingAddon, OpenSeat, Refusal,
+    Room, RoomAddons, RoomCareer, START_GRACE, SUMMARY_MAX, Standing, edit_summary, get_room_addons,
+    missing_room_addons, play_own, play_room_set,
 };
 use crate::games::f1_manager_24::addons::{OPTIONS_FILE, Store};
 use crate::games::f1_manager_24::career::Db;
@@ -247,6 +247,25 @@ fn the_room_list_and_view_read_each_players_team_the_careers_place_and_the_open_
     );
     let unknown: Room = serde_json::from_value(json!({ "code": "F1-ABC123", "members": [] })).unwrap();
     assert_eq!(unknown.open_seats, None);
+}
+
+#[test]
+fn a_room_says_what_play_opens_and_not_again_as_a_warning() {
+    let line = "Play opens the room's career by itself";
+    let room: Room = serde_json::from_value(json!({
+        "code": "F1-ABC123", "host": true, "user": "100", "members": [], "warnings": ["the tutorial is on", line],
+        "loads": { "slot": "save4", "team": "McLaren", "date": "2024-03-03", "line": line },
+    }))
+    .unwrap();
+    let loads = room.loads.as_ref().unwrap();
+    assert_eq!((loads.slot.as_str(), loads.team.as_str()), ("save4", "McLaren"));
+    assert_eq!(loads.date.as_deref(), Some("2024-03-03"));
+    assert_eq!(room.told().collect::<Vec<_>>(), ["the tutorial is on"]);
+
+    let older: Room =
+        serde_json::from_value(json!({ "code": "F1-ABC123", "members": [], "warnings": [line] })).unwrap();
+    assert_eq!(older.loads, None);
+    assert_eq!(older.told().collect::<Vec<_>>(), [line]);
 }
 
 #[test]
@@ -654,20 +673,24 @@ fn a_second_play_without_the_session_end_still_goes_back_to_the_players_own_prof
 }
 
 #[test]
-fn every_addon_script_is_installed() {
+fn every_addon_script_and_style_is_installed() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer");
-    let scripts: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".js"))
-        .collect();
+    let mut files = Vec::new();
+    for sub in ["", "mp/"] {
+        for entry in std::fs::read_dir(dir.join(sub)).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            if name.ends_with(".js") || name.ends_with(".css") {
+                files.push(format!("{sub}{name}"));
+            }
+        }
+    }
     assert!(
-        scripts.len() > 1,
+        files.len() > 1,
         "the addon's scripts are read from {}",
         dir.display()
     );
-    for name in scripts {
+    for name in files {
         let installed = format!("ui/swofty/addons/swofty.f1m-multiplayer/{name}");
         assert!(
             FILES.iter().any(|(rel, _)| *rel == installed),
@@ -715,4 +738,249 @@ fn a_settle_loads_the_module_only_when_a_room_journal_is_on_disk() {
         loads, 1,
         "no load without a journal, and none when already loaded"
     );
+}
+
+/// A launcher closed, or crashed, with the room's game open: the next one takes that game up, and no other.
+#[test]
+fn the_rooms_game_an_earlier_launcher_left_open_is_taken_up() {
+    use super::attach::{Left, find_with};
+    use crate::games::f1_manager_24::native::{self, Owner};
+    use crate::games::f1_manager_24::play::{self, Running, Session};
+    let dir = temp("mp-attach");
+    let (root, game, dist) = (dir.join("data"), dir.join("game"), dir.join("dist"));
+    let now = crate::catalog::now_secs();
+    let core = |folder: &std::path::Path, bytes: &[u8]| {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join(native::CORE), bytes).unwrap();
+    };
+    core(&native::native_dir(&game), b"core 1");
+    core(&dist.join("swofty").join("native"), b"core 1");
+    let room = Room {
+        code: "F1-ABC123".into(),
+        career: Some("1".into()),
+        live: true,
+        ..Room::default()
+    };
+    let session = Store::new(&root).sessions_dir().join("20260101-000000");
+    std::fs::create_dir_all(&session).unwrap();
+    let record = |game_dir: &std::path::Path| Session {
+        launcher: "1.0.0".into(),
+        game_dir: game_dir.to_owned(),
+        started: now,
+        addons: Vec::new(),
+        applied: Vec::new(),
+    };
+    crate::write_json(&session.join(play::SESSION_FILE), &record(&game)).unwrap();
+    let written = native::write_grant(&game, &["career.live"], Some("F1-ABC123"), now, 3600).unwrap();
+    native::start_session(&game, &session, now).unwrap();
+    let grant_of = |owner: Option<Owner>| {
+        let grant = native::Grant {
+            owner,
+            ..native::read_grant(&game).unwrap()
+        };
+        crate::write_json(&native::grant_path(&game), &grant).unwrap();
+    };
+    let gone = Owner {
+        pid: u32::MAX - 1,
+        started: 1,
+    };
+    grant_of(Some(gone.clone()));
+    let started = |secs: i64| {
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs((now + secs) as u64);
+        [Running {
+            pid: 42,
+            inner: true,
+            started: Some(at),
+        }]
+    };
+    let open = started(5);
+    let find =
+        |room: &Room, running: &[Running]| find_with(&root, &game, room, now + 60, running, Some(&dist));
+
+    match find(&room, &open) {
+        Left::Game(found) => {
+            assert_eq!(found.started.pid(), 42);
+            assert_eq!(found.started.session, session);
+            assert_eq!(
+                found.grant.nonce, written.nonce,
+                "the game knows no other until it starts again"
+            );
+            native::take_grant(&game, &found.grant).unwrap();
+        }
+        other => panic!("{other:?}"),
+    }
+    let mine = native::read_grant(&game).unwrap();
+    assert_eq!((mine.nonce, mine.owner), (written.nonce, Owner::current()));
+    assert!(
+        matches!(find(&room, &open), Left::Game(_)),
+        "a new sign-in takes it up again"
+    );
+    grant_of(Some(gone));
+
+    assert!(matches!(find(&room, &[]), Left::Nothing), "the game closed");
+    assert!(
+        matches!(find(&room, &started(-3600)), Left::Nothing),
+        "a game from before the room's start"
+    );
+    let other = Room {
+        code: "F1-XYZ999".into(),
+        ..room.clone()
+    };
+    assert!(matches!(find(&other, &open), Left::Nothing), "another room");
+    let older = Room {
+        live: false,
+        ..room.clone()
+    };
+    assert!(matches!(find(&older, &open), Left::Nothing));
+
+    core(&native::native_dir(&game), b"core 0");
+    assert!(matches!(find(&room, &open), Left::OtherCore));
+    assert!(matches!(
+        find_with(&root, &game, &room, now + 60, &open, None),
+        Left::OtherCore
+    ));
+    core(&native::native_dir(&game), b"core 1");
+
+    crate::write_json(&session.join(play::SESSION_FILE), &record(&dir)).unwrap();
+    assert!(
+        matches!(find(&room, &open), Left::Nothing),
+        "another copy's session"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_game_whose_launcher_still_runs_is_left_to_it() {
+    use super::attach::{Left, find_with};
+    use crate::games::f1_manager_24::native::{self, Owner};
+    use crate::games::f1_manager_24::play::Running;
+    let game = temp("mp-attach-held").join("game");
+    let now = crate::catalog::now_secs();
+    let mut other = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+    let started = crate::platform::process::started_at(other.id()).unwrap();
+    let mut grant = native::grant(&["career.live"], Some("F1-ABC123"), now, 3600).unwrap();
+    grant.game = Some(game.display().to_string());
+    grant.owner = Some(Owner {
+        pid: other.id(),
+        started: started.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64,
+    });
+    std::fs::create_dir_all(native::native_dir(&game)).unwrap();
+    crate::write_json(&native::grant_path(&game), &grant).unwrap();
+    let room = Room {
+        code: "F1-ABC123".into(),
+        career: Some("1".into()),
+        live: true,
+        ..Room::default()
+    };
+    let open = [Running {
+        pid: 42,
+        inner: true,
+        started: Some(std::time::SystemTime::now()),
+    }];
+    let found = find_with(&game, &game, &room, now, &open, None);
+    other.kill().ok();
+    other.wait().ok();
+    assert!(matches!(found, Left::Held), "{found:?}");
+    let found = find_with(&game, &game, &room, now, &open, None);
+    assert!(matches!(found, Left::OtherCore), "{found:?}");
+}
+
+#[test]
+fn the_log_says_which_room_module_was_asked_for_and_what_came_back() {
+    use super::{ModuleLog, asked_line};
+    let none = Unavailable {
+        why: "none published".into(),
+        kind: Kind::Refused,
+        status: 0,
+    };
+    let busy = Unavailable {
+        why: "too many requests".into(),
+        kind: Kind::Unreachable,
+        status: 429,
+    };
+    let asked = "asked the server for room module mp-f1m-launcher number 7";
+    assert_eq!(
+        asked_line(7, Some("1.2.3"), None),
+        format!("{asked}: version 1.2.3")
+    );
+    assert_eq!(
+        asked_line(7, None, Some(&none)),
+        format!("{asked}: none: none published")
+    );
+    assert_eq!(
+        asked_line(7, None, Some(&busy)),
+        format!("{asked}: none: too many requests (HTTP 429)")
+    );
+    assert_eq!(
+        asked_line(7, Some("1.2.3"), Some(&none)),
+        format!("{asked}: version 1.2.3, which did not load: none published")
+    );
+    let mut lines = ModuleLog {
+        waiting: Vec::new(),
+        last: None,
+    };
+    for line in ["none", "none", "found", "none"] {
+        lines.add(line.into());
+    }
+    assert_eq!(lines.waiting, ["none", "found", "none"]);
+}
+
+#[test]
+fn the_steam_build_is_told_only_of_the_copy_steam_installed() {
+    let root = std::env::temp_dir().join(format!("swofty-f1m-steam-build-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let steam = root.join("steam");
+    let own = steam.join("steamapps/common/F1 Manager 2024");
+    let epic = root.join("epic/F1Manager2024");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::create_dir_all(&epic).unwrap();
+    std::fs::write(
+        steam.join("steamapps/appmanifest_2591280.acf"),
+        r#""AppState" { "appid" "2591280" "installdir" "F1 Manager 2024" "buildid" "17356935" }"#,
+    )
+    .unwrap();
+    let roots = [steam];
+    assert_eq!(super::steam_build(Some(&own), &roots), Some(17_356_935));
+    assert_eq!(super::steam_build(None, &roots), Some(17_356_935));
+    assert_eq!(
+        super::steam_build(Some(&epic), &roots),
+        None,
+        "an Epic Games copy of a version nobody knows"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_kept_career_reads_its_players_and_room_with_and_without_when_it_changed() {
+    let live: Career = serde_json::from_value(json!({
+        "career_id": "123456789012", "owner": "100", "owned": true, "version": 7, "meta": { "day": 45354 },
+        "save": { "size": 1, "sha256": "ab" }, "room": null, "edits": [],
+        "members": [{ "user_id": "100", "name": "Host", "owner": true, "save": null }],
+    }))
+    .unwrap();
+    assert!(live.owned && live.room.is_none() && live.updated_at == 0);
+    assert!(live.members.len() == 1 && live.members[0].owner && live.members[0].name == "Host");
+    let later: Career = serde_json::from_value(json!({
+        "career_id": "1", "room": "F1-ABC123", "updated_at": 1_766_000_000,
+    }))
+    .unwrap();
+    assert_eq!(later.room.as_deref(), Some("F1-ABC123"));
+    assert_eq!(later.updated_at, 1_766_000_000);
+}
+
+#[test]
+fn leaving_reads_the_days_that_stay_on_this_computer_and_an_older_modules_answer() {
+    let of = |last: Value| LastDays::of(json!({ "last_days": last }));
+    let behind =
+        of(json!({ "day": 45357, "saved": false, "server_day": 45354, "slot": "save4", "why": "busy" }));
+    let behind = behind.unwrap();
+    assert!(!behind.saved && behind.day == 45357 && behind.slot.as_deref() == Some("save4"));
+    assert_eq!(behind.why.as_deref(), Some("busy"));
+    assert!(
+        of(json!({ "day": 45357, "saved": true, "slot": null, "why": null }))
+            .unwrap()
+            .saved
+    );
+    assert_eq!(of(Value::Null), None);
+    assert_eq!(LastDays::of(Value::Null), None);
 }

@@ -116,6 +116,7 @@ fn read<T: serde::de::DeserializeOwned>(token: Option<&str>, path: &str) -> Resu
         status: answer.status,
         message: format!("the server's answer to GET {path} is not valid: {e}"),
         retry_after: None,
+        offline: false,
     })
 }
 

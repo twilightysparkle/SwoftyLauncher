@@ -20,39 +20,64 @@ use crate::{Result, io_err};
 /// repository's `games/f1_manager_24/addons/multiplayer/` and built into the launcher.
 pub const ADDON_ID: &str = "swofty.f1m-multiplayer";
 
-pub(super) const FILES: [(&str, &str); 6] = [
-    (
-        "swofty.json",
-        include_str!("../../../../../../games/f1_manager_24/addons/multiplayer/swofty.json"),
-    ),
-    (
-        "registry/multiplayer.json",
-        include_str!("../../../../../../games/f1_manager_24/addons/multiplayer/registry/multiplayer.json"),
-    ),
-    (
-        "ui/swofty/addons/swofty.f1m-multiplayer/main.js",
-        include_str!(
-            "../../../../../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer/main.js"
-        ),
-    ),
-    (
-        "ui/swofty/addons/swofty.f1m-multiplayer/main.css",
-        include_str!(
-            "../../../../../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer/main.css"
-        ),
-    ),
-    (
-        "ui/swofty/addons/swofty.f1m-multiplayer/deals.js",
-        include_str!(
-            "../../../../../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer/deals.js"
-        ),
-    ),
-    (
-        "ui/swofty/addons/swofty.f1m-multiplayer/racecontrol.js",
-        include_str!(
-            "../../../../../../games/f1_manager_24/addons/multiplayer/ui/swofty/addons/swofty.f1m-multiplayer/racecontrol.js"
-        ),
-    ),
+macro_rules! addon_file {
+    ($rel:literal) => {
+        (
+            $rel,
+            include_str!(concat!(
+                "../../../../../../games/f1_manager_24/addons/multiplayer/",
+                $rel
+            )),
+        )
+    };
+}
+
+pub(super) const FILES: &[(&str, &str)] = &[
+    addon_file!("swofty.json"),
+    addon_file!("registry/multiplayer.json"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/main.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/main.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/deals.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/racecontrol.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/chat.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/chat.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/days.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/days.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/deals.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/deals.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/finish.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/finish.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/here.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/hub.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/hub.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/inbox.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/inbox.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/index.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/keepteam.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/kit.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/kit.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/link.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/link.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/live.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/live.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/menu.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/menu.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/motion.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/motion.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/native.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/orders.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/orders.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/race.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/race.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/season.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/season.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/store.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/teams.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/tell.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/waiting.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/waiting.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/without.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/without.js"),
 ];
 
 /// The block the game keeps for each of a career save's two older copies.
@@ -68,7 +93,7 @@ pub fn install(root: &Path, on: bool) -> Result<()> {
         };
     }
     let dir = store.addons_dir().join(ADDON_ID);
-    for (rel, text) in FILES {
+    for &(rel, text) in FILES {
         let path = dir.join(rel);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(io_err(parent))?;

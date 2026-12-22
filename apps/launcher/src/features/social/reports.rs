@@ -12,7 +12,7 @@ use swofty_i18n::{tr, trf};
 
 use super::report::reason_word;
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{EmptyState, Pill, Segmented};
@@ -202,7 +202,12 @@ impl Shell {
             .gap(px(12.))
             .items_center()
             .child(switch)
-            .child(div().text_size(px(13.)).text_color(p.text_muted).child(count))
+            .child(
+                div()
+                    .text_size(font_px(13.))
+                    .text_color(p.text_muted)
+                    .child(count),
+            )
             .child(div().flex_1())
             .child(
                 Button::new("reports-refresh")
@@ -297,7 +302,7 @@ impl Shell {
                             .child(
                                 div()
                                     .id(SharedString::from(format!("report-target-{}", r.id)))
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .cursor_pointer()
                                     .hover(|s| s.underline())
@@ -309,11 +314,12 @@ impl Shell {
                                     }),
                             )
                             .children(
-                                handle.map(|h| div().text_size(px(12.)).text_color(p.text_muted).child(h)),
+                                handle
+                                    .map(|h| div().text_size(font_px(12.)).text_color(p.text_muted).child(h)),
                             )
                             .child(Pill::new(reason_word(&r.reason)).tone(crate::ui::tokens::Tone::Error)),
                     )
-                    .child(div().text_size(px(12.)).text_color(p.text_muted).child(trf!(
+                    .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(trf!(
                         "Reported by {name} · {when}",
                         name = reporter,
                         when = when
@@ -321,7 +327,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .text_color(p.text_placeholder)
                     .child(target_word(&r.target, addon_name)),
             );
@@ -331,8 +337,8 @@ impl Shell {
                 .py(px(6.))
                 .border_l_2()
                 .border_color(p.border)
-                .text_size(px(13.))
-                .line_height(px(19.))
+                .text_size(font_px(13.))
+                .line_height(line_px(19.))
                 .text_color(p.text)
                 .child(r.target.text.clone())
         });
@@ -340,7 +346,7 @@ impl Shell {
             h_flex()
                 .gap(px(6.))
                 .items_start()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .child(
                     Icon::new(IconName::StickyNote)
@@ -355,7 +361,7 @@ impl Shell {
             h_flex()
                 .gap(px(6.))
                 .items_center()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .child(
                     Icon::new(IconName::CircleCheck)

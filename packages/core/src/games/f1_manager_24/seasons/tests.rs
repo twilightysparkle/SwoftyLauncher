@@ -1582,6 +1582,26 @@ fn the_generated_staff_age_trigger_alone_fires_at_birth_and_every_trigger_stays(
 }
 
 #[test]
+fn a_junior_seasons_own_triggers_run_at_birth_with_or_without_the_age_trigger() {
+    let c = Connection::open_in_memory().unwrap();
+    c.execute_batch(
+        "CREATE TABLE Player_State (Day INTEGER, CurrentSeason INTEGER); INSERT INTO Player_State VALUES (39495, 2008);\
+         CREATE TABLE Log (Note TEXT);\
+         CREATE TRIGGER S33_Other_OnDay AFTER UPDATE OF Day ON Player_State BEGIN INSERT INTO Log VALUES ('other'); END;\
+         CREATE TRIGGER SW_Juniors_Standings_OnDay AFTER UPDATE OF Day ON Player_State BEGIN INSERT INTO Log VALUES ('standings'); END;",
+    )
+    .unwrap();
+    super::shift::age_at_birth(&c).unwrap();
+    assert_eq!(q(&c, "SELECT count(*) FROM Log WHERE Note = 'standings'"), 1);
+    assert_eq!(q(&c, "SELECT count(*) FROM Log WHERE Note = 'other'"), 0);
+    assert_eq!(q(&c, "SELECT Day FROM Player_State"), 39495);
+    assert_eq!(
+        q(&c, "SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"),
+        2
+    );
+}
+
+#[test]
 fn a_season_without_custom_objects_adds_nothing_and_one_with_them_carries_them_to_the_career() {
     let Some(fx) = fixtures() else { return };
     let plain = season("custom-plain", 2020).unwrap();

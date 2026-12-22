@@ -1,0 +1,70 @@
+/* Classes that motion.js puts on and takes off again. Durations match the tables in motion.js (ui-motion.test.mjs checks). */
+.f1m-mo-rise { animation-name: f1m-mo-rise; animation-duration: 240ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-rise { 0% { transform: translateY(1.2vh); opacity: 0; } 100% { transform: translateY(0vh); opacity: 1; } }
+.f1m-mo-drop { animation-name: f1m-mo-drop; animation-duration: 240ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-drop { 0% { transform: translateY(-1.2vh); opacity: 0; } 100% { transform: translateY(0vh); opacity: 1; } }
+.f1m-mo-left { animation-name: f1m-mo-left; animation-duration: 260ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-left { 0% { transform: translateX(-2vh); opacity: 0; } 100% { transform: translateX(0vh); opacity: 1; } }
+.f1m-mo-right { animation-name: f1m-mo-right; animation-duration: 260ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-right { 0% { transform: translateX(2vh); opacity: 0; } 100% { transform: translateX(0vh); opacity: 1; } }
+.f1m-mo-rise-short { animation-name: f1m-mo-rise-short; animation-duration: 180ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-rise-short { 0% { transform: translateY(0.8vh); opacity: 0; } 100% { transform: translateY(0vh); opacity: 1; } }
+.f1m-mo-fade { animation-name: f1m-mo-fade; animation-duration: 180ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-fade { 0% { opacity: 0; } 100% { opacity: 1; } }
+.f1m-mo-soft { animation-name: f1m-mo-soft; animation-duration: 120ms; animation-timing-function: linear; animation-fill-mode: both; }
+@keyframes f1m-mo-soft { 0% { opacity: 0; } 100% { opacity: 1; } }
+.f1m-mo-pulse { animation-name: f1m-mo-pulse; animation-duration: 450ms; animation-timing-function: ease-in-out; animation-fill-mode: both; }
+@keyframes f1m-mo-pulse { 0% { opacity: 1; } 50% { opacity: 0.45; } 100% { opacity: 1; } }
+.f1m-mo-join { animation-name: f1m-mo-join; animation-duration: 380ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-join { 0% { transform: translateX(-4vh); opacity: 0; } 60% { transform: translateX(0.3vh); opacity: 1; } 100% { transform: translateX(0vh); opacity: 1; } }
+.f1m-mo-ready { animation-name: f1m-mo-ready; animation-duration: 220ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-ready { 0% { transform: translateX(-0.9vh); opacity: 0.4; } 100% { transform: translateX(0vh); opacity: 1; } }
+.f1m-mo-all-ready { animation-name: f1m-mo-all-ready; animation-duration: 450ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-all-ready { 0% { transform: scale(1.08); opacity: 0; } 55% { transform: scale(0.995); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.f1m-mo-sent { animation-name: f1m-mo-sent; animation-duration: 180ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-sent { 0% { transform: translateX(0vh); opacity: 1; } 40% { transform: translateX(0.7vh); opacity: 0.55; } 100% { transform: translateX(0vh); opacity: 1; } }
+.f1m-mo-confirmed { animation-name: f1m-mo-confirmed; animation-duration: 260ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-confirmed { 0% { transform: translateY(0.5vh); opacity: 0.5; } 100% { transform: translateY(0vh); opacity: 1; } }
+.f1m-mo-refused { animation-name: f1m-mo-refused; animation-duration: 340ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-refused { 0% { transform: translateX(0vh); } 20% { transform: translateX(-0.9vh); } 45% { transform: translateX(0.7vh); } 70% { transform: translateX(-0.4vh); } 100% { transform: translateX(0vh); } }
+.f1m-mo-finish { animation-name: f1m-mo-finish; animation-duration: 700ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-finish { 0% { transform: translateX(-8vh); opacity: 0; } 45% { transform: translateX(0vh); opacity: 1; } 100% { transform: translateX(0vh); opacity: 1; } }
+.f1m-mo-lost { animation-name: f1m-mo-lost; animation-duration: 900ms; animation-timing-function: ease-in-out; animation-fill-mode: both; }
+@keyframes f1m-mo-lost { 0% { opacity: 1; } 20% { opacity: 0.25; } 45% { opacity: 0.9; } 65% { opacity: 0.35; } 100% { opacity: 1; } }
+.f1m-mo-back { animation-name: f1m-mo-back; animation-duration: 420ms; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes f1m-mo-back { 0% { transform: translateY(0.6vh); opacity: 0.3; } 100% { transform: translateY(0vh); opacity: 1; } }
+.f1m-mo-out-up { animation-name: f1m-mo-out-up; animation-duration: 160ms; animation-timing-function: ease-in; animation-fill-mode: both; }
+@keyframes f1m-mo-out-up { 0% { transform: translateY(0vh); opacity: 1; } 100% { transform: translateY(-1vh); opacity: 0; } }
+.f1m-mo-out-down { animation-name: f1m-mo-out-down; animation-duration: 160ms; animation-timing-function: ease-in; animation-fill-mode: both; }
+@keyframes f1m-mo-out-down { 0% { transform: translateY(0vh); opacity: 1; } 100% { transform: translateY(1vh); opacity: 0; } }
+.f1m-mo-out-left { animation-name: f1m-mo-out-left; animation-duration: 180ms; animation-timing-function: ease-in; animation-fill-mode: both; }
+@keyframes f1m-mo-out-left { 0% { transform: translateX(0vh); opacity: 1; } 100% { transform: translateX(-2vh); opacity: 0; } }
+.f1m-mo-out-right { animation-name: f1m-mo-out-right; animation-duration: 180ms; animation-timing-function: ease-in; animation-fill-mode: both; }
+@keyframes f1m-mo-out-right { 0% { transform: translateX(0vh); opacity: 1; } 100% { transform: translateX(2vh); opacity: 0; } }
+.f1m-mo-out-fade { animation-name: f1m-mo-out-fade; animation-duration: 140ms; animation-timing-function: ease-in; animation-fill-mode: both; }
+@keyframes f1m-mo-out-fade { 0% { opacity: 1; } 100% { opacity: 0; } }
+.f1m-mo-out-short { animation-name: f1m-mo-out-short; animation-duration: 90ms; animation-timing-function: ease-in; animation-fill-mode: both; }
+@keyframes f1m-mo-out-short { 0% { transform: translateY(0vh); opacity: 1; } 100% { transform: translateY(-0.6vh); opacity: 0; } }
+.f1m-mo-gone { opacity: 0 !important; }
+.f1m-mo-host { position: relative; }
+.f1m-mo-d1 { animation-delay: 40ms; }
+.f1m-mo-d2 { animation-delay: 80ms; }
+.f1m-mo-d3 { animation-delay: 120ms; }
+.f1m-mo-d4 { animation-delay: 160ms; }
+.f1m-mo-d5 { animation-delay: 200ms; }
+.f1m-mo-d6 { animation-delay: 240ms; }
+.f1m-mo-d7 { animation-delay: 280ms; }
+.f1m-mo-d8 { animation-delay: 320ms; }
+.f1m-mo-d9 { animation-delay: 360ms; }
+.f1m-mo-d10 { animation-delay: 400ms; }
+.f1m-mo-d11 { animation-delay: 440ms; }
+.f1m-mo-sweep { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+.f1m-mo-sweep-line { top: auto; height: 0.3vh; }
+.f1m-mo-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 40%; background-color: var(--whiteColor); opacity: 0; animation-fill-mode: both; animation-timing-function: ease-in-out; }
+.f1m-mo-sweep-line .f1m-mo-bar { width: 100%; }
+.f1m-mo-sweep-band .f1m-mo-bar { animation-name: f1m-mo-bar-band; animation-duration: 520ms; }
+.f1m-mo-sweep-line .f1m-mo-bar { animation-name: f1m-mo-bar-line; animation-duration: 420ms; }
+.f1m-mo-sweep-wide .f1m-mo-bar { animation-name: f1m-mo-bar-wide; animation-duration: 900ms; }
+@keyframes f1m-mo-bar-band { 0% { transform: translateX(-130%) skewX(-20deg); opacity: 0.55; } 100% { transform: translateX(290%) skewX(-20deg); opacity: 0.2; } }
+@keyframes f1m-mo-bar-line { 0% { transform: translateX(-100%); opacity: 1; } 45% { transform: translateX(0%); opacity: 1; } 100% { transform: translateX(100%); opacity: 1; } }
+@keyframes f1m-mo-bar-wide { 0% { transform: translateX(-130%) skewX(-20deg); opacity: 0.8; } 100% { transform: translateX(290%) skewX(-20deg); opacity: 0.35; } }

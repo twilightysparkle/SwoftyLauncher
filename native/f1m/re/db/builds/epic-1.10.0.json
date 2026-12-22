@@ -145,6 +145,14 @@
    "match": "0x142265f00",
    "target": "0x142265f00"
   },
+  "race.practice.pick": {
+   "match": "0x14230fe90",
+   "target": "0x14230fe90"
+  },
+  "race.practice.dice": {
+   "match": "0x14231013e",
+   "target": "0x14231013e"
+  },
   "race.time_scale_push": {
    "match": "0x1422c0720",
    "target": "0x1422c0720"
@@ -320,6 +328,10 @@
   "career.guard.team_data_build": {
    "match": "0x150dcdc58",
    "target": "0x142096d20"
+  },
+  "career.save_to_memory": {
+   "match": "0x144256092",
+   "target": "0x144255fd0"
   }
  },
  "unresolvable": {
@@ -391,11 +403,34 @@
   "career.advance.deadline_today": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only",
   "career.advance.lock_check": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only",
   "career.advance.lock_write": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only",
-  "career.advance.day_body": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only"
+  "career.advance.day_body": "not ported to this Epic build: the row came with career.advance_lock, found on Steam 1.11.0 and Epic 1.11.0 only",
+  "career.image_take": "no match in .srdata",
+  "career.save_refresh": "no match in .srdata",
+  "race.puppet.writes": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.poses": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.safety_car": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.records_grow": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.second_rows": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.timeline": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.commit": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.published": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.clock": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.rewind": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.tyre_rows": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.tyre_rows_num": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.order": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.order_cars": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.finish": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.classification": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.best_laps": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.best_lap_order": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.laps_grow": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.rate": "not ported to this Epic build: race.puppet is not available on it"
  },
  "capabilities": {
   "game": true,
   "career.live": false,
+  "career.import_file": false,
   "career.humans": true,
   "career.looks": true,
   "race.rules": true,
@@ -412,6 +447,9 @@
   "track.entry": false,
   "track.fallback": false,
   "career.advance_lock": false,
-  "string.guard": false
+  "string.guard": false,
+  "race.puppet.writes": false,
+  "race.control.no_pause": false,
+  "race.control.practice_drivers": false
  }
 }

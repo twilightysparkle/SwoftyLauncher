@@ -1,7 +1,7 @@
 pub(crate) mod save_area;
 pub(crate) mod unsupported_build;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex};
@@ -38,8 +38,8 @@ pub(crate) fn badge(text: &'static str, color: Hsla) -> Div {
         .px(px(5.))
         .rounded(px(4.))
         .bg(color.opacity(0.14))
-        .text_size(px(10.))
-        .line_height(px(16.))
+        .text_size(font_px(10.))
+        .line_height(line_px(16.))
         .font_weight(FontWeight::BOLD)
         .text_color(color)
         .child(text)
@@ -49,7 +49,7 @@ pub(crate) fn link(id: &'static str, label: &'static str, p: Palette) -> Statefu
     div()
         .id(id)
         .cursor_pointer()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_muted)
         .underline()
         .hover(move |s| s.text_color(p.text))
@@ -73,7 +73,7 @@ fn status_row() -> Div {
         .min_w_0()
         .overflow_hidden()
         .gap(px(9.))
-        .text_size(px(13.))
+        .text_size(font_px(13.))
 }
 
 fn launch_failed(row: Div, text: impl std::fmt::Display, p: Palette) -> Div {
@@ -108,7 +108,7 @@ impl Shell {
                     .gap(px(6.))
                     .items_center()
                     .cursor_pointer()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .hover(move |s| s.text_color(p.text))
                     .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
@@ -118,7 +118,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(concat!("v", env!("CARGO_PKG_VERSION"))),
             )

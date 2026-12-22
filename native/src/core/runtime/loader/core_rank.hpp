@@ -51,6 +51,7 @@ enum class CoreRank : uint8_t {
     reflect_delay,
     blank_element,
     option_condition,
+    ui_root_children,
     player_name,
     items,
     ui,

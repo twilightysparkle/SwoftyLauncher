@@ -3,7 +3,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::*;
 
 use crate::ui::label;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 
 /// The width of a page's side rail: a room's chat, or what a lobby shows beside its rooms.
@@ -31,8 +31,8 @@ pub(crate) fn rail_card(title: impl Into<SharedString>, p: Palette) -> Div {
 /// A muted line in a rail card, for when it has nothing to list.
 pub(crate) fn rail_note(text: impl Into<SharedString>, p: Palette) -> Div {
     div()
-        .text_size(px(12.))
-        .line_height(px(17.))
+        .text_size(font_px(12.))
+        .line_height(line_px(17.))
         .text_color(p.text_muted)
         .child(text.into())
 }
@@ -54,7 +54,7 @@ pub(crate) fn code_chip(id: impl Into<SharedString>, code: String, p: Palette) -
         .hover(move |s| s.border_color(p.accent))
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(code),
         )

@@ -43,6 +43,7 @@ enum class HookGuardId : uint8_t {
     reflect_delay,
     blank_element,
     option_condition,
+    ui_root_children,
     count,
 };
 
@@ -56,7 +57,7 @@ constexpr std::array<std::string_view, HOOK_GUARD_COUNT> HOOK_GUARD_NAMES = {
     "replay_read",       "ai_curves",        "ai_ers",           "calendar_track",
     "teamhq_track",      "setup_vm",         "teammate_pairs",   "race_retirement",
     "sequencer_records", "activity_resume",  "grid_reveal",      "track_probe",
-    "reflect_delay",     "blank_element",    "option_condition",
+    "reflect_delay",     "blank_element",    "option_condition", "ui_root_children",
 };
 
 constexpr std::string_view hook_guard_name(HookGuardId id) { return HOOK_GUARD_NAMES[size_t(id)]; }

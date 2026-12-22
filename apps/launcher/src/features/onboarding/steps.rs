@@ -9,7 +9,7 @@ use swofty_i18n::tr;
 
 use super::{Step, art};
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 
 const ENTER: Duration = Duration::from_millis(420);
@@ -44,7 +44,7 @@ pub(super) fn copy(text: &'static str, size: f32, colour: Hsla) -> Div {
         .max_w(px(COPY_WIDTH))
         .min_w_0()
         .text_center()
-        .text_size(px(size))
+        .text_size(font_px(size))
         .text_color(colour)
         .child(text)
 }
@@ -129,14 +129,14 @@ impl Shell {
                 .px(px(20.))
                 .flex()
                 .items_center()
-                .text_size(px(18.))
+                .text_size(font_px(18.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(v_flex().gap(px(2.)).child(l.name).when_some(
                     english_name(code).filter(|n| *n != l.name),
                     |d, n| {
                         d.child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .font_weight(FontWeight::NORMAL)
                                 .text_color(p.text_muted)
                                 .child(n),

@@ -1,3 +1,4 @@
+#include "core/render/d3d12/scene_lighting_views.hpp"
 #include "core/render/postfx/frame_textures.hpp"
 
 #include "core/render/postfx/pipeline.hpp"
@@ -23,6 +24,7 @@ bool FrameTextures::make_heaps()
         FAILED(pipeline.gpu.device->CreateDescriptorHeap(&cd, IID_PPV_ARGS(&cpu))))
         return false;
     stride = pipeline.gpu.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    initialized_mip_tables.fill(0);
     return true;
 }
 
@@ -127,6 +129,15 @@ void FrameTextures::build_mips(ID3D12GraphicsCommandList *l, ID3D12Resource *r, 
                 pipeline.gpu.srv(nullptr, f, cpu_at(heap, at + i));
         pipeline.gpu.data_srv(nullptr, 0, 0, cpu_at(heap, at + DATA_AT));
         pipeline.gpu.data_srv(nullptr, 0, 0, cpu_at(heap, at + SPRAY_EXPOSURE_AT));
+        // Mip dispatches use the shared root table but never consume lighting.
+        // Steps are allocated consecutively per slot, so initialize each table once.
+        if (mip_steps_used > initialized_mip_tables[k]) {
+            for (unsigned j = 0; j < d3d12::scene_lighting::resource_count; ++j) {
+                const auto desc = d3d12::scene_lighting::null_lighting_view(j);
+                pipeline.gpu.device->CreateShaderResourceView(nullptr, &desc, cpu_at(heap, at + SCENE_LIGHTING_AT + j));
+            }
+            initialized_mip_tables[k] = mip_steps_used;
+        }
         pipeline.gpu.uav(r, f, cpu_at(heap, at + TABLE - 1), level);
         postfx::Size to = postfx::mip_size(w, h, level);
         transition_level(l, r, level, HOME, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

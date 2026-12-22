@@ -6,7 +6,7 @@ use gpui_kit::*;
 use super::tokens::{space, text};
 use crate::ui::badge;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{line_px, px};
 use crate::ui::theme::palette;
 
 /// The centred icon, title, text and optional action shown when a page has nothing.
@@ -79,7 +79,7 @@ impl RenderOnce for EmptyState {
                     .max_w(px(400.))
                     .text_center()
                     .text_size(text::body())
-                    .line_height(px(19.))
+                    .line_height(line_px(19.))
                     .text_color(p.text_muted)
                     .child(body)
             }))
@@ -150,7 +150,7 @@ impl RenderOnce for EmptyPanel {
                     .max_w(px(420.))
                     .text_center()
                     .text_size(text::body())
-                    .line_height(px(19.))
+                    .line_height(line_px(19.))
                     .text_color(p.text_muted)
                     .child(body)
             }))

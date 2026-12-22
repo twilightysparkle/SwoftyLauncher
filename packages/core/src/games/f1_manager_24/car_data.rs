@@ -34,18 +34,33 @@ const CUSTOM_LIVERY: &str = "/Game/SharedAssets/Props/DressingProps/Pitgarage/Pi
 
 const STOCK_ROOT: &str = "F1Manager24/Content/";
 
+/// The wheel material of the game's Create a Team: its master takes textures only, no team colour, and these are the
+/// generic ones, a plain dark rim.
+const PLAIN_WHEEL: &str = "/Game/Cars/TeamCars/TeamCars2024/MyTeam/Materials/MI_Car_Wheel_Myteam";
+
+/// The first season whose cars keep the rims of the 2024 team they sit on.
+const OWN_RIMS_FROM: u32 = 2025;
+
 /// The game's data assets every season copies, below `Content/Cars/`: the car data asset and the two team materials
-/// whose name maps hold every team (renamed team by team), then the four wheel materials and the cockpit
-/// materials (renamed only).
-const GLOBALS: [(&str, bool); 7] = [
-    ("DA_CarDataAsset", true),
-    ("TeamCars/DA_CarTeamMaterial", true),
-    ("TeamCars/DA_CarTeamMaterial_FrontLeft", false),
-    ("TeamCars/DA_CarTeamMaterial_FrontRight", false),
-    ("TeamCars/DA_CarTeamMaterial_RearLeft", false),
-    ("TeamCars/DA_CarTeamMaterial_RearRight", false),
-    ("BaseCars/BaseCar2022/DA_CarTeamMaterialCockpit", false),
+/// whose name maps hold every team (renamed team by team), then the four wheel materials (every season team's rim
+/// becomes the plain one) and the cockpit materials (renamed only).
+const GLOBALS: [(&str, Names); 7] = [
+    ("DA_CarDataAsset", Names::Teams),
+    ("TeamCars/DA_CarTeamMaterial", Names::Teams),
+    ("TeamCars/DA_CarTeamMaterial_FrontLeft", Names::Rims),
+    ("TeamCars/DA_CarTeamMaterial_FrontRight", Names::Rims),
+    ("TeamCars/DA_CarTeamMaterial_RearLeft", Names::Rims),
+    ("TeamCars/DA_CarTeamMaterial_RearRight", Names::Rims),
+    ("BaseCars/BaseCar2022/DA_CarTeamMaterialCockpit", Names::Kept),
 ];
+
+/// What a global asset's copy changes in its name map besides the package's own name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Names {
+    Teams,
+    Rims,
+    Kept,
+}
 
 /// One team of a season: the stock folder in the game's `TeamCars2024` and the season's folder name.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -153,20 +168,23 @@ impl Table {
     /// short names that go with them (`SK_Ferrari2024_c_Body_A` beside its full path) the same way. Same length, same
     /// order.
     pub fn map_names(&self, team: &Team, names: &[String]) -> Vec<String> {
-        let mut short: BTreeMap<&str, String> = BTreeMap::new();
-        for n in names.iter().filter(|n| n.starts_with('/')) {
-            let new = self.convert(team, n);
-            if new != *n {
-                short.insert(leaf(n), leaf(&new).to_owned());
-            }
+        renamed(names, |n| self.convert(team, n))
+    }
+
+    /// The name map of a wheel material asset with the rim of every 2024 team a season team sits on changed to
+    /// [`PLAIN_WHEEL`]. A season from [`OWN_RIMS_FROM`] on keeps them.
+    pub fn map_rims(&self, names: &[String]) -> Vec<String> {
+        if self.year >= OWN_RIMS_FROM {
+            return names.to_vec();
         }
-        names
-            .iter()
-            .map(|n| match n.starts_with('/') {
-                true => self.convert(team, n),
-                false => short.get(n.as_str()).cloned().unwrap_or_else(|| n.clone()),
-            })
-            .collect()
+        renamed(names, |n| {
+            let rim = self
+                .teams
+                .iter()
+                .any(|t| n.starts_with(&format!("{STOCK_TEAMS}{0}/Materials/MI_{0}2024_Wheel", t.stock)));
+            let new = if rim { PLAIN_WHEEL } else { n };
+            new.to_owned()
+        })
     }
 
     /// The name map of a global asset with every team's stock names changed to the season's.
@@ -198,6 +216,24 @@ impl Table {
     fn new_path(&self, name: &str) -> String {
         format!("{STOCK_ROOT}{}.uasset", name.trim_start_matches("/Game/"))
     }
+}
+
+/// `names` with every full path changed by `to`, and the short name beside each changed path changed with it.
+fn renamed(names: &[String], to: impl Fn(&str) -> String) -> Vec<String> {
+    let mut short: BTreeMap<&str, String> = BTreeMap::new();
+    for n in names.iter().filter(|n| n.starts_with('/')) {
+        let new = to(n);
+        if new != *n {
+            short.insert(leaf(n), leaf(&new).to_owned());
+        }
+    }
+    names
+        .iter()
+        .map(|n| match n.starts_with('/') {
+            true => to(n),
+            false => short.get(n.as_str()).cloned().unwrap_or_else(|| n.clone()),
+        })
+        .collect()
 }
 
 /// `name` holds a stock path of the team whose stock folder is `stock` that the build changes: its rig, models or
@@ -325,9 +361,9 @@ pub fn make(table: &Table, stock: &dyn Stock) -> Result<Vec<Package>, Vec<String
     };
     let globals: Vec<_> = GLOBALS
         .iter()
-        .map(|(rel, mapped)| {
+        .map(|(rel, kind)| {
             let path = format!("{STOCK_ROOT}Cars/{rel}.uasset");
-            (rel, *mapped, read(&path), path)
+            (rel, *kind, read(&path), path)
         })
         .collect();
     let mut parts = Vec::new();
@@ -343,18 +379,19 @@ pub fn make(table: &Table, stock: &dyn Stock) -> Result<Vec<Package>, Vec<String
 
     let mut out = Vec::new();
     let mut tables: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for (rel, mapped, read, path) in &globals {
+    for (rel, kind, read, path) in &globals {
         let (bytes, entry) = read.as_ref().expect("a missing package returned above");
         let want = format!("/Game/Cars/{rel}");
         let Some(zen) = checked_package(path, bytes, &want, &mut problems) else {
             continue;
         };
         let name = format!("{}/{}", table.base(), leaf(rel));
-        let renamed = match zen.rename(&name).and_then(|b| match mapped {
-            false => Ok(b),
-            true => {
-                let z = Zen::parse(&b)?;
-                z.with_names(&table.map_all(&z.names))
+        let renamed = match zen.rename(&name).and_then(|b| {
+            let z = Zen::parse(&b)?;
+            match kind {
+                Names::Teams => z.with_names(&table.map_all(&z.names)),
+                Names::Rims => z.with_names(&table.map_rims(&z.names)),
+                Names::Kept => Ok(b.clone()),
             }
         }) {
             Ok(b) => b,
@@ -363,7 +400,7 @@ pub fn make(table: &Table, stock: &dyn Stock) -> Result<Vec<Package>, Vec<String
                 continue;
             }
         };
-        if *mapped {
+        if *kind == Names::Teams {
             let stock_names = zen.names.clone();
             tables.insert(leaf(rel), stock_names);
         }

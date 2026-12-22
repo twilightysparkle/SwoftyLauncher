@@ -40,6 +40,7 @@ const std::vector<std::string> OFFERED = {
     "terminal_damage",
     "standings_guard",
     "ai_corner_guard",
+    "ai_corner_marker_guard",
     "replay_grid_guard",
     "fe_tile_guard",
     "myteam_vehicle_guard",
@@ -122,6 +123,7 @@ const std::vector<std::string> SETTLED = {
     "myteam_vehicle_heal",
     "myteam_vehicle_keep",
     "ai_corner_guard",
+    "ai_corner_marker_guard",
     "replay_grid_guard",
     "watchdog_grace",
     "tyre_slots",
@@ -197,7 +199,7 @@ const std::vector<std::string> HOOKED = {
     "replay_read",       "ai_curves",        "ai_ers",           "calendar_track",
     "teamhq_track",      "setup_vm",         "teammate_pairs",   "race_retirement",
     "sequencer_records", "activity_resume",  "grid_reveal",      "track_probe",
-    "reflect_delay",     "blank_element",    "option_condition",
+    "reflect_delay",     "blank_element",    "option_condition", "ui_root_children",
 };
 
 int failures = 0;

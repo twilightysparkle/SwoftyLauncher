@@ -68,6 +68,57 @@ impl SessionLock {
     }
 }
 
+/// In the game folder while a data folder's install is in it: which data folder.
+pub const OWNER_FILE: &str = "swofty-session.json";
+
+#[derive(Serialize, Deserialize)]
+struct Owner {
+    data: PathBuf,
+}
+
+fn owner(game: &Path) -> Option<PathBuf> {
+    read_json::<Owner>(&game.join(OWNER_FILE)).ok().map(|o| o.data)
+}
+
+/// Best effort: a game folder that refuses the file still takes the install.
+pub(crate) fn claim_owner(data: &Path, game: &Path) {
+    let data = std::path::absolute(data).unwrap_or_else(|_| data.to_path_buf());
+    write_json(&game.join(OWNER_FILE), &Owner { data }).ok();
+}
+
+pub(crate) fn forget_owner(game: &Path) -> Result<()> {
+    let path = game.join(OWNER_FILE);
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io_err(&path)(e)),
+        _ => Ok(()),
+    }
+}
+
+/// [`forget_owner`], when the game folder names `data`.
+pub(crate) fn release_owner(data: &Path, game: &Path) -> Result<()> {
+    match owner(game) {
+        Some(o) if same_dir(&o, data) => forget_owner(game),
+        _ => Ok(()),
+    }
+}
+
+/// The data folder [`OWNER_FILE`] names, when it is another one that is still there.
+pub(crate) fn foreign_owner(data: &Path, game: &Path) -> Option<PathBuf> {
+    owner(game).filter(|o| !same_dir(o, data) && lock_path(o).is_file())
+}
+
+/// Refused while [`foreign_owner`] holds its session lock.
+pub fn refuse_foreign_session(data: &Path, game: &Path) -> Result<()> {
+    match foreign_owner(data, game) {
+        Some(o) if SessionLock::held_elsewhere(&o) => Err(Error::Other(format!(
+            "another Swofty data folder, {}, is playing this game folder; close F1 25, wait for that Play to \
+                 finish, then restore the game folder again",
+            o.display()
+        ))),
+        _ => Ok(()),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
     /// Only what `swofty run` sessions opened; a `swofty apply` stays.
@@ -393,6 +444,7 @@ pub fn restore_locked_with(
     game: &Game,
     steam: &dyn DepotHashes,
 ) -> Result<Restored> {
+    refuse_foreign_session(data, &game.dir)?;
     let mut out = Restored::default();
     out.notes.extend(relocate_offline(data, &game.dir)?);
     if let Some(notes) = crate::offline::restore_pending(data, &game.dir)? {
@@ -413,9 +465,9 @@ pub fn restore_locked_with(
         }
         Blocked::clear(data)?;
     }
-    let (left, proxy) = Installer::new(data, game).restore_setting_aside()?;
+    let (left, aside) = Installer::new(data, game).restore_setting_aside()?;
     out.left = left;
-    out.set_aside.extend(proxy);
+    out.set_aside.extend(aside);
     Ok(out)
 }
 

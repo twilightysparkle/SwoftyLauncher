@@ -8,7 +8,7 @@ use swofty_i18n::{tr, trf};
 use crate::features::social::format;
 use crate::shell::Shell;
 use crate::ui::Overlay;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 impl Shell {
@@ -46,24 +46,26 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(18.))
+                    .text_size(font_px(18.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr("Your account is banned from SwoftyLauncher")),
             )
-            .children(ends.map(|ends| div().text_size(px(14.)).text_color(p.error).child(ends)))
+            .children(ends.map(|ends| div().text_size(font_px(14.)).text_color(p.error).child(ends)))
             .child(
                 div()
                     .w_full()
                     .p(px(12.))
                     .rounded(px(8.))
                     .bg(p.background)
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .child(reason),
             )
-            .children(
-                (!details.is_empty())
-                    .then(|| div().text_size(px(12.)).text_color(p.text_muted).child(details)),
-            )
+            .children((!details.is_empty()).then(|| {
+                div()
+                    .text_size(font_px(12.))
+                    .text_color(p.text_muted)
+                    .child(details)
+            }))
             .child(
                 h_flex().pt(px(6.)).child(
                     Button::new("ban-close")

@@ -12,7 +12,7 @@ use crate::features::browser::*;
 use crate::shell::Shell;
 use crate::ui::format;
 use crate::ui::kit::{Btn, DisplayText};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
@@ -57,7 +57,7 @@ impl Shell {
                     .gap(px(3.))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .child(StyledText::new(c.name.clone()).with_highlights(marks)),
@@ -118,7 +118,7 @@ impl Shell {
                         .child(div().display_bold(28.).child(tr("Creators")))
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(font_px(11.))
                                 .text_color(p.text_placeholder)
                                 .child(total.to_string()),
                         )
@@ -151,7 +151,7 @@ impl Shell {
                 .child(div().display_bold(24.).child(n))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_placeholder)
                         .child(title),
                 )
@@ -180,7 +180,7 @@ impl Shell {
                             .child(div().display(26.).truncate().child(c.name.clone()))
                             .child(
                                 div()
-                                    .text_size(px(13.5))
+                                    .text_size(font_px(13.5))
                                     .text_color(p.text_placeholder)
                                     .truncate()
                                     .child(joined(&c.joined).unwrap_or_else(|| tr("Publisher").to_owned())),
@@ -202,8 +202,8 @@ impl Shell {
             .child(
                 div()
                     .h(px(42.))
-                    .text_size(px(14.))
-                    .line_height(px(21.))
+                    .text_size(font_px(14.))
+                    .line_height(line_px(21.))
                     .text_color(if bio.is_empty() {
                         p.text_placeholder
                     } else {
@@ -261,7 +261,7 @@ impl Shell {
             .collect();
         let empty = creators.is_empty().then(|| {
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .child(tr("No creators to show yet."))
         });
@@ -282,7 +282,7 @@ impl Shell {
                             .min_w_0()
                             .gap(px(4.))
                             .child(div().display(54.).child(tr("Creators")))
-                            .child(div().text_size(px(15.)).text_color(p.text_muted).child(trn(
+                            .child(div().text_size(font_px(15.)).text_color(p.text_muted).child(trn(
                                 creators.len(),
                                 "{count} creator publishing to the registry, most downloaded first",
                                 "{count} creators publishing to the registry, most downloaded first",

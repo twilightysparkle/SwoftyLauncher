@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
@@ -352,7 +352,7 @@ impl SetupWizard {
     }
 
     fn status(&self, p: Palette) -> Option<Div> {
-        let row = || h_flex().gap(px(8.)).items_start().text_size(px(13.));
+        let row = || h_flex().gap(px(8.)).items_start().text_size(font_px(13.));
         if self.working {
             return Some(
                 row()
@@ -584,8 +584,8 @@ fn heading(title: &'static str, body: impl Into<SharedString>, p: Palette) -> im
         .child(
             div()
                 .text_center()
-                .text_size(px(18.))
-                .line_height(px(23.))
+                .text_size(font_px(18.))
+                .line_height(line_px(23.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(p.text)
                 .child(title),
@@ -593,8 +593,8 @@ fn heading(title: &'static str, body: impl Into<SharedString>, p: Palette) -> im
         .child(
             div()
                 .text_center()
-                .text_size(px(13.))
-                .line_height(px(19.))
+                .text_size(font_px(13.))
+                .line_height(line_px(19.))
                 .text_color(p.text_muted)
                 .child(body.into()),
         )
@@ -642,7 +642,7 @@ fn choice(
                 )
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text)
                         .child(title),
@@ -651,8 +651,8 @@ fn choice(
         .child(
             div()
                 .pl(px(23.))
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(font_px(12.))
+                .line_height(line_px(18.))
                 .text_color(p.text_muted)
                 .child(body.into()),
         )

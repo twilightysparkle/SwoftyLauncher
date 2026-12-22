@@ -8,6 +8,7 @@
 #include <tuple>
 #include <vector>
 
+#include "core/boxes/era/box.hpp"
 #include "core/boxes/era/continue_pick.hpp"
 
 namespace runtime::era {
@@ -27,6 +28,8 @@ constexpr int64_t REPLAY_LOAD_WINDOW_MS = 60000;
 
 struct ReplayIds {
     std::vector<uint16_t> teams, vehicles, drivers;
+
+    bool operator==(const ReplayIds &) const = default;
 };
 
 struct ReplayList {
@@ -98,13 +101,72 @@ inline ReplayPick replay_list(const std::vector<ReplayList> &lists, const Replay
     return p;
 }
 
+// Reads the replay against the lists of its setup mode. With some left out (a box press leaves one), the one that is
+// left can hold the replay's teams and still be another season's, so the lists left out are compared too: read(load,
+// true) puts them behind the others, where a list is picked only when it fits better than all of those. Then restore()
+// puts them back and the replay is read again. False when it can't be read.
+template <class Load, class Read, class Restore> bool read_replay_whole(Load &r, bool narrowed, Read read, Restore restore)
+{
+    if (!read(r, false))
+        return false;
+    Load whole;
+    if (!narrowed || !read(whole, true) || whole.pick.index < int64_t(r.ptrs.size()))
+        return true;
+    restore();
+    r = {};
+    return read(r, false);
+}
+
 inline bool replay_crashes_without_list(uint8_t list_kind) { return list_kind == 0 || list_kind == 3; }
+
+inline std::string replay_cause()
+{
+    return ". A season add-on the replay was recorded with being off does this, and so can a replay recorded in another "
+           "player's room or on another PC, whose team ids differ, or a custom or unknown team in it. ";
+}
 
 inline std::string replay_stop(const std::string &why)
 {
-    return "Replay load stopped: " + why +
-           ". A season add-on the replay was recorded with being off does this, and so can a custom or unknown team in it. "
-           "F1 25 closes now instead of crashing on it";
+    return "Replay load stopped: " + why + replay_cause() + "F1 25 closes now instead of crashing on it";
+}
+
+inline std::string replay_refusal(const std::string &why)
+{
+    return "Replay load refused: " + why + replay_cause() + "The game shows its load failed message and stays in the menu";
+}
+
+// Slot of the load's progress object that reports its end: (progress, read). The game calls it after the replay's
+// modules are restored and before Game_Replay_LoadFullReplay returns; with read 0 it shows its load failed message.
+constexpr size_t PROGRESS_FINISHED = 5;
+constexpr size_t PROGRESS_SLOTS = 16;
+// What Game_Replay_LoadFullReplay returns for a cancelled load. Its job then puts the modules back as they were before
+// the load, and does not mark the replay as broken, as it does for 1.
+constexpr uint64_t REPLAY_LOAD_CANCELLED = 4;
+
+struct ReplayRestored {
+    // The session entrants are not the ones from before the read, so they are the replay's.
+    bool entrants_changed = false;
+    bool has_list = false, list_found = false;
+    uint8_t list_kind = 0xff;
+    std::string setup_mode;
+    // It was recorded in someone else's room and no list here holds its teams (replay_rooms.hpp).
+    bool room = false;
+};
+
+// Whether the session entrants after a read are the replay's. The game puts the ones from before back when a load is
+// refused; should it not, the same replay opened again finds its own entrants there, so those count as the replay's too.
+inline bool replay_entrants(const ReplayIds &now, const ReplayIds &before, const ReplayIds &refused)
+{
+    return now != before || (!now.teams.empty() && now == refused);
+}
+
+// Only a load that is certain to crash, or to put another season's cars in a room's replay, is refused. Anything unsure
+// goes on to the check at StateLoadSession.
+inline bool replay_refused(const ReplayRestored &r)
+{
+    if (!r.entrants_changed || r.list_found || r.setup_mode != HOST)
+        return false;
+    return r.room || (!r.has_list && replay_crashes_without_list(r.list_kind));
 }
 
 // read_at is set by the game's full replay load (a job thread) and consumed by the next StateLoadSession; the player

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{WindowExt, h_flex, v_flex};
 use gpui_kit::*;
@@ -200,7 +200,7 @@ impl Shell {
                 .child(
                     v_flex()
                         .gap(px(8.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .child(row(tr("From").to_owned(), plan.from.display().to_string()))
                         .child(row(tr("To").to_owned(), plan.to.display().to_string()))
                         .child(row(tr("Size").to_owned(), size(plan.bytes)))

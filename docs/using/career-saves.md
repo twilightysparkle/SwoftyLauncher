@@ -64,7 +64,8 @@ John BENNETT       wefew                    F1® 2026 My Team    Season 1, Race 
 - A `Mismatched rows from <addon>` row opens **Add-ons do not match** with **Load Anyway** and **Back** too. The rows checked are the profile's database and the team, car and driver rows the core adds in game from the registry records of the addons on (`ids.json`), so a career driving a registry car of an addon that is on is `Ready`.
 - **Load Anyway** loads the career with the profile as it is. The career vault's `Before Play` copy holds the save from before the session, so a career that breaks can be put back from it.
 - A career of an addon's own career mode (Progressive, F1 1990) is listed when that addon is off or not installed, as `Missing: <addon>`. It does not load: pressing it shows **Career can't load**. Turn the addon on to load it.
-- When the list can't open a row's career, the game's Resume Career screen stays open with **Career can't load**. Pick the career on that screen. `loader.log` names the reason on its `[career] resume screen: row <n>: not pressed` line.
+- When the list can't open a row's career for any other reason, the game's Resume Career screen stays open with **Career can't load**. Pick the career on that screen. `loader.log` names the reason on its `[career] resume screen: row <n>: not pressed` line.
+- A career screen whose content the game has no mode for (an addon that did not load) goes back to the Career menu with **Career can't load**, and its cards cannot be pressed. The saves are not changed. Choose **Driver Career** or **My Team**, then the career's season, and select the save again.
 - **New Career** opens the game's Career menu.
 - With no careers, the list shows **New Career** and `No careers yet`.
 

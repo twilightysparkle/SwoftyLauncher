@@ -360,6 +360,15 @@ impl Pipeline<'_, '_> {
                     .push(m.line(by.as_deref(), adds.map(|id| name(id)).as_deref()));
             }
         }
+        let own: Vec<&str> = fitted
+            .kept
+            .iter()
+            .map(|(_, p, _)| p.track_code.as_str())
+            .collect();
+        for w in crate::tracks::untracked_weekends(db, shipped_db, &own) {
+            let by = planner.record_writer(w.key).map(|id| run.name(id));
+            built.warnings.push(w.line(by.as_deref()));
+        }
         if let Ok(cat) = crate::dbedit::Catalog::open(store, game) {
             for t in crate::dbedit::rows::trim_row_counts(&cat, db) {
                 built.warnings.push(t.line(&run.writer_name(planner, t.key)));
@@ -443,6 +452,16 @@ impl Pipeline<'_, '_> {
             .warnings
             .extend(season_limits(&db.db, &db.shipped_db, &copies, planner, run));
         built.row_ids = added_row_ids(&db.db, &copies);
+        for (addon, n) in inputs
+            .lent_ids
+            .iter()
+            .flat_map(|lent| lent.cars_missed(run.order, &built.row_ids))
+        {
+            built.warnings.push(format!(
+                "{}: {n} car(s) have other numbers in your F1 25 than in the room host's. The game can crash in a race with them; pick another season in this room",
+                run.name(&addon)
+            ));
+        }
         let ai_teams = ai_teams(
             &db.db,
             &db.shipped_db,

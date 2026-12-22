@@ -14,7 +14,7 @@ use crate::shell::Shell;
 use crate::ui::Overlay;
 use crate::ui::kit::{DisplayText, surface};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::{GAP, GUTTER};
 
@@ -27,7 +27,7 @@ fn empty_note(text: String, p: Palette) -> AnyElement {
         .py(px(24.))
         .flex()
         .justify_center()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .text_color(p.text_muted)
         .child(text)
         .into_any_element()
@@ -124,7 +124,7 @@ impl Shell {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .child(named.map_or_else(|| tr("Anonymous").to_owned(), str::to_owned)),
                     )
@@ -132,7 +132,7 @@ impl Shell {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .child(b)
                     })),
@@ -183,7 +183,7 @@ impl Shell {
             .bg(p.background)
             .child(
                 div()
-                    .text_size(px(17.))
+                    .text_size(font_px(17.))
                     .font_weight(FontWeight::BOLD)
                     .child(tr("Your listing")),
             )
@@ -204,7 +204,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(if count > BIO_MAX { p.error } else { p.text_muted })
                             .child(format!("{count} / {BIO_MAX}")),
                     )

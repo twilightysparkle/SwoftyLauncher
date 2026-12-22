@@ -94,10 +94,12 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         return { id: t.id, addon: t.addon, key: t.key, name: t.name, year: t.year, stock: !!t.stock, pending: current.pending };
     }
 
-    function set(id, pending) {
+    function set(id, pending, changed) {
         const type = find(id) || STOCK;
         const next = { type, pending: !!pending && !type.stock };
-        if (next.type === current.type && next.pending === current.pending)
+        if (next.pending || type.stock)
+            loadedMarker = null;
+        if (!changed && next.type === current.type && next.pending === current.pending)
             return;
         current = next;
         generation++;
@@ -125,7 +127,13 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         if (!when || when.career === undefined || when.career === null)
             return true;
         const wanted = Array.isArray(when.career) ? when.career : [when.career];
-        return wanted.some((entry) => matches(entry, addon, type));
+        return wanted.some((entry) => matches(entry, addon, type)) && saveHas(when.save_has, type);
+    }
+
+    function saveHas(table, type) {
+        if (!table || current.pending || !loadedMarker || (type && type !== current.type))
+            return true;
+        return loadedMarker.has.includes(table);
     }
 
     function usesCareer(when) {
@@ -179,8 +187,9 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             if (!answer)
                 log.core.warn("career: the launcher gave no answer for " + path + " after " + LOOKUP_TRIES + " tries, so the career is taken as stock");
             const id = answer && typeof answer.career === "string" ? answer.career : "stock";
-            loadedMarker = answer && find(id) && !find(id).stock ? { year: Number(answer.year) || 0, progressive: progressiveOf(answer) } : null;
-            set(find(id) ? id : "stock", false);
+            const had = String(loadedMarker && loadedMarker.has);
+            loadedMarker = answer && find(id) && !find(id).stock ? { year: Number(answer.year) || 0, progressive: progressiveOf(answer), has: Array.isArray(answer.has) ? answer.has : [] } : null;
+            set(find(id) ? id : "stock", false, had !== String(loadedMarker && loadedMarker.has));
         });
     }
 

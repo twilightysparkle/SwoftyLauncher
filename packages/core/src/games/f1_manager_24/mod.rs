@@ -12,6 +12,7 @@ pub mod car_data;
 pub mod career;
 pub mod conflicts;
 pub mod elements;
+pub mod game_sqlite;
 pub mod home;
 pub mod manifest;
 pub mod modules;
@@ -97,7 +98,18 @@ pub fn saved_dir(game_dir: &Path) -> Option<PathBuf> {
 /// A Wine prefix has drive_c directly inside it. Proton can put it under pfx instead.
 /// Only use an existing profile. Guessing a new one leaves the game and editor looking in different places.
 fn heroic_saved(app: &super::heroic::HeroicApp) -> Option<PathBuf> {
-    let prefix = super::heroic::wine_prefix(app)?;
+    match heroic_saves(app).as_slice() {
+        [saved] => Some(saved.clone()),
+        _ => None,
+    }
+}
+
+/// The `Saved` folder of each Windows user in the prefix of `app`: of the only one, there or not, else of every user
+/// who has one.
+fn heroic_saves(app: &super::heroic::HeroicApp) -> Vec<PathBuf> {
+    let Some(prefix) = super::heroic::wine_prefix(app) else {
+        return Vec::new();
+    };
     let mut profiles = std::collections::BTreeSet::new();
     for base in [prefix.clone(), prefix.join("pfx")] {
         let Ok(users) = std::fs::read_dir(base.join("drive_c/users")) else {
@@ -116,10 +128,43 @@ fn heroic_saved(app: &super::heroic::HeroicApp) -> Option<PathBuf> {
     if profiles.len() > 1 {
         profiles.retain(|p| p.is_dir());
     }
-    if profiles.len() != 1 {
-        return None;
+    profiles.into_iter().collect()
+}
+
+/// Every `SaveGames` folder the copy in `game_dir` can read a career from. A Heroic prefix with more than one Windows
+/// user has one for each, where [`saved_dir`] can't tell which one the game uses.
+fn save_folders(game_dir: &Path, legendary: &[PathBuf]) -> Vec<PathBuf> {
+    let heroic = super::heroic::app_in(legendary, play::EXE, game_dir).filter(|a| a.config_root.is_some());
+    let set = std::env::var_os(SAVED_DIR_ENV).is_some_and(|d| !d.is_empty());
+    let saved = match heroic {
+        Some(app) if !set => heroic_saves(&app),
+        _ => saved_dir(game_dir).into_iter().collect(),
+    };
+    saved.into_iter().map(|p| p.join("SaveGames")).collect()
+}
+
+/// The repairs before a start, in every one of `folders`.
+fn fix_careers(root: &Path, folders: &[PathBuf], running: &dyn Fn() -> bool) -> crate::games::CareerFix {
+    let mut fix = crate::games::CareerFix::default();
+    if !folders.iter().any(|f| f.is_dir()) {
+        fix.log
+            .push("no save folder was found for this copy, so no career was checked".into());
     }
-    profiles.pop_first()
+    let join = |all: &mut Option<String>, line: Option<String>| {
+        if let Some(line) = line {
+            *all = Some(all.take().map_or(line.clone(), |all| format!("{all} {line}")));
+        }
+    };
+    for folder in folders {
+        let (repaired, log) = seasons::start::repair_feeder_all(root, folder, running);
+        join(&mut fix.repaired, repaired);
+        join(
+            &mut fix.tutorial,
+            seasons::start::release_stuck(root, folder, running),
+        );
+        fix.log.extend(log);
+    }
+    fix
 }
 
 /// The `Paks` folder in the game's own `Saved` folder, which the game mounts like `Content/Paks/`.
@@ -225,19 +270,12 @@ impl Launch for Play {
     }
 
     fn fix_stuck_career(&self, root: &Path, game_dir: &Path) -> crate::games::CareerFix {
-        let Some(folder) = saves::folder_for(Some(game_dir)) else {
-            return crate::games::CareerFix::default();
-        };
-        let running = &saves::game_running;
-        let (repaired, log) = seasons::start::repair_feeder_all(root, &folder, running);
-        let tutorial = seasons::start::release_stuck(root, &folder, running);
+        let folders = save_folders(game_dir, &super::heroic::installed_files());
         let ours = applied::Applied::read(&addons::Store::new(root));
         let warning = applied::database_override_note(&applied::players_paks(game_dir, ours.as_ref()));
         crate::games::CareerFix {
-            repaired,
-            tutorial,
             warning,
-            log,
+            ..fix_careers(root, &folders, &saves::game_running)
         }
     }
 

@@ -2,8 +2,13 @@
 // screen's Continue (the engine event PreSessionClosed) is kept from the game and reported once as start_pressed;
 // start() sends the kept press, drop() forgets it (so does a std.race.puppet.begin, which steps the game into the
 // host's session) and release() forgets it and stops holding. pre_session says what the pre-session screen asks for,
-// read from the datastore the screen reads: a car missing parts, or a destroyed powertrain part.
-define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "../lib/game"], function (require, exports, log, trigger, data, game) {
+// read from the datastore the screen reads: a car missing parts, or a destroyed powertrain part. While a press is kept
+// the native core is asked to hold the game to 60 fps (race.control frame_limit): the game draws that screen as fast as
+// it can, and a wait for the room can be long. A press stays kept when the player goes back from that screen, and the
+// request ends there until he returns. The core puts the limit back by itself once nobody renews the request.
+// Its answer also says when no launcher is connected any more: nobody is left to send start or release then, so after a
+// minute of that the hold ends by itself (alone) and the player's next press is the game's own.
+define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "../lib/game", "./native"], function (require, exports, log, trigger, data, game, native) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
 
@@ -11,6 +16,11 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
     const VIEW = "RaceWeekend";
     const POLL_MS = 1000;
     const NEEDED = "race.control";
+    const LIMIT_CHECK_MS = 1000;
+    const LIMIT_RENEW_MS = 5000;
+    // The native core's own words (core.cpp), and as long as it keeps Continue for a launcher that comes back.
+    const NO_LAUNCHER = "no launcher is connected";
+    const ALONE_MS = 60000;
     const PART_TYPES = ["Engine", "ERS", "Gearbox", "Body", "FrontWing", "RearWing", "SidePods", "Floor", "Suspension"];
     const POWERTRAIN = [0, 1, 2];
     const DESTROYED = 3;
@@ -20,11 +30,16 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
     let view = null;
     let holding = false;
     let reason = "";
+    let holder = "";
     let kept = null;
+    let limitTimer = 0;
+    let limitAt = 0;
+    let limitRefused = null;
+    let aloneSince = 0;
     let filter = null;
     let pollTimer = 0;
     let lastNeeds = null;
-    const listeners = { start_pressed: [], pre_session: [] };
+    const listeners = { start_pressed: [], pre_session: [], alone: [] };
 
     function emit(event, payload) {
         for (const l of listeners[event].slice()) {
@@ -44,6 +59,41 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
         return { session_type: typeof stage === "number" ? stage : null, stage: names && typeof stage === "number" ? names[stage] || null : null };
     }
 
+    function limitFrames() {
+        clearTimeout(limitTimer);
+        limitTimer = 0;
+        if (kept)
+            limitTimer = setTimeout(limitFrames, LIMIT_CHECK_MS);
+        if (!kept || screenShown() === false) {
+            if (limitAt)
+                native.callFor(holder, NEEDED, "frame_limit", { on: false });
+            limitAt = 0;
+            aloneSince = 0;
+            return;
+        }
+        if (limitRefused === kept || (limitAt && Date.now() - limitAt < LIMIT_RENEW_MS))
+            return;
+        const press = kept;
+        limitAt = Date.now();
+        native.callFor(holder, NEEDED, "frame_limit", { on: true }).then((r) => {
+            if (r.status === "refused" && kept === press) {
+                limitRefused = press;
+                limitAt = 0;
+            }
+            if (kept !== press)
+                return;
+            if (r.status !== "unavailable" || r.reason !== NO_LAUNCHER)
+                aloneSince = 0;
+            else if (!aloneSince)
+                aloneSince = Date.now();
+            else if (Date.now() - aloneSince >= ALONE_MS) {
+                log.core.warn("std.gate stops holding for " + reason + ": no launcher has been connected for a minute");
+                release();
+                emit("alone", {});
+            }
+        });
+    }
+
     function keep(args) {
         if (args[0] !== PRESS || !holding)
             return false;
@@ -52,11 +102,14 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
         kept = Array.prototype.slice.call(args);
         const pressed = stageNow();
         log.core.info("std.gate kept the session start (" + (pressed.stage || "stage " + pressed.session_type) + ") for " + reason);
+        limitFrames();
         emit("start_pressed", pressed);
         return true;
     }
 
-    function hold(why) {
+    function hold(why, owner) {
+        if (!kept)
+            holder = owner;
         reason = String(why || "an addon");
         holding = true;
         if (!filter)
@@ -68,6 +121,7 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
         const had = !!kept;
         holding = false;
         kept = null;
+        limitFrames();
         return { held: false, dropped: had };
     }
 
@@ -75,6 +129,7 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
         if (!kept)
             return { dropped: false };
         kept = null;
+        limitFrames();
         log.core.info("std.gate dropped the kept session start (" + String(why || "dropped") + ")");
         return { dropped: true };
     }
@@ -84,6 +139,7 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
             return null;
         const args = kept;
         kept = null;
+        limitFrames();
         const pressed = stageNow();
         log.core.info("std.gate sends the kept session start (" + (pressed.stage || "stage " + pressed.session_type) + ")");
         trigger.send(args);
@@ -115,17 +171,18 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
         return levels && typeof levels.Destroyed === "number" ? levels.Destroyed : DESTROYED;
     }
 
-    function onScreen() {
+    // Whether a pre-session screen is up; null while the game's navigation is not loaded.
+    function screenShown() {
         const nav = game.peek("project/utils/RaceWeekendNavigation");
         const screens = game.peek("project/data/RaceWeekendScreens");
         if (!nav || typeof nav.get !== "function" || !screens || !screens.ScreenID)
-            return false;
+            return null;
         const now = nav.get();
         return SCREENS.some((name) => screens.ScreenID[name] === now);
     }
 
     function needs() {
-        if (!data.available() || !onScreen())
+        if (!data.available() || !screenShown())
             return [];
         const out = [];
         const destroyed = destroyedLevel();
@@ -202,7 +259,7 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
         return Object.freeze({
             get held() { return holding; },
             get kept() { return !!kept; },
-            hold: (why) => act(() => hold(why || owner)),
+            hold: (why) => act(() => hold(why || owner, owner)),
             release: () => act(release),
             drop: (why) => act(() => drop(why)),
             start: () => act(() => {
@@ -217,6 +274,7 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
             needs: () => needs(),
             onStartPressed: (fn) => on("start_pressed", fn),
             onPreSession: (fn) => on("pre_session", fn),
+            onAlone: (fn) => on("alone", fn),
         });
     }
 

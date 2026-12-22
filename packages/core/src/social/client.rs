@@ -258,6 +258,7 @@ impl Client {
                 status: 200,
                 message: "the server's answer to the friend request is empty".into(),
                 retry_after: None,
+                offline: false,
             })),
         }
     }
@@ -430,6 +431,7 @@ pub(crate) fn answer<T: DeserializeOwned>(
             status,
             message: format!("the server's answer to {method} {path} is not valid: {e}"),
             retry_after: None,
+            offline: false,
         })
     })
 }

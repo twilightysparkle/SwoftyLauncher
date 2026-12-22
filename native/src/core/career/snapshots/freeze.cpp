@@ -2,6 +2,7 @@
 #include "core/career/snapshots/book_cache.hpp"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,39 +46,64 @@ void within_years(const Value &w, std::pair<int, int> &out)
         out = {int((*r)[0].as_int()), int((*r)[1].as_int())};
 }
 
-std::string data_group_of(reg::Store &store, const Value &v, const reg::Context &ctx)
+// The seasons records name, each read from the store once per freeze: the store builds and validates a whole
+// career.season record on every get_live, and hundreds of driver ratings name the same few seasons.
+class Seasons {
+public:
+    struct Facts {
+        std::string data_group;
+        int year = 0;
+    };
+
+    Seasons(reg::Store &store, const reg::Context &ctx) : store_(store), ctx_(ctx) {}
+
+    const Facts &at(const std::string &id)
+    {
+        auto [it, added] = seen_.try_emplace(id);
+        if (!added)
+            return it->second;
+        reg::Record r = store_.get_live("career.season", id, ctx_);
+        if (r.status == reg::Status::ok) {
+            it->second.data_group = std::string(r.value["data_group"].as_string());
+            if (r.value["year"].is_int())
+                it->second.year = int(r.value["year"].as_int());
+        }
+        return it->second;
+    }
+
+private:
+    reg::Store &store_;
+    const reg::Context &ctx_;
+    std::map<std::string, Facts> seen_;
+};
+
+std::string data_group_of(Seasons &seasons, const Value &v)
 {
     if (const Value *g = v.find("data_group"); g && g->is_string())
         return std::string(g->as_string());
     std::string s = season_ref(v);
-    if (s.empty())
-        return {};
-    reg::Record r = store.get_live("career.season", s, ctx);
-    if (r.status != reg::Status::ok)
-        return {};
-    return std::string(r.value["data_group"].as_string());
+    return s.empty() ? std::string() : seasons.at(s).data_group;
 }
 
-}
-
-std::pair<int, int> years_of(reg::Store &store, const std::string &registry, const Value &v, const reg::Context &ctx)
+// A record's season: its year (career::Season::year), the year of the season it names
+// (career::DriverRatings::season), or a year(...) selector in its within. {0, 0}: no year.
+std::pair<int, int> years_of(Seasons &seasons, const Value &v)
 {
-    (void)registry;
     std::pair<int, int> out{0, 0};
     if (const Value *y = v.find("year"); y && y->is_int())
         return {int(y->as_int()), int(y->as_int())};
     if (const Value *s = v.find("season")) {
         if (s->is_int())
             return {int(s->as_int()), int(s->as_int())};
-        if (s->is_string()) {
-            reg::Record r = store.get_live("career.season", std::string(s->as_string()), ctx);
-            if (r.status == reg::Status::ok && r.value["year"].is_int())
-                return {int(r.value["year"].as_int()), int(r.value["year"].as_int())};
-        }
+        if (s->is_string())
+            if (int year = seasons.at(std::string(s->as_string())).year)
+                return {year, year};
     }
     if (const Value *w = v.find("within"))
         within_years(*w, out);
     return out;
+}
+
 }
 
 std::vector<fmt::Frozen> Book::freeze(int year, const reg::Context &ctx, bool yearless, bool only_year, const fmt::Career *have,
@@ -86,6 +112,7 @@ std::vector<fmt::Frozen> Book::freeze(int year, const reg::Context &ctx, bool ye
 {
     std::vector<fmt::Frozen> out;
     size_t used = have ? have->size() : 0;
+    Seasons seasons(store_, ctx);
     for (auto &name : store_.registries()) {
         auto def = store_.def(name);
         if (!def || !def->snapshot)
@@ -101,11 +128,11 @@ std::vector<fmt::Frozen> Book::freeze(int year, const reg::Context &ctx, bool ye
             if (r.status != reg::Status::ok)
                 continue;
             if (!ctx.data_group.empty()) {
-                std::string dg = data_group_of(store_, r.value, ctx);
+                std::string dg = data_group_of(seasons, r.value);
                 if (!dg.empty() && dg != ctx.data_group)
                     continue;
             }
-            auto [from, to] = years_of(store_, name, r.value, ctx);
+            auto [from, to] = years_of(seasons, r.value);
             bool none = from == 0 && to == 0;
             if (none ? !yearless : (only_year || year < from || year > to))
                 continue;
@@ -289,6 +316,7 @@ void Book::career_created(const std::string &id, fmt::Freeze freeze_mode, reg::C
     }
     ctx.career = id;
     std::set<int> years;
+    Seasons named(store_, ctx);
     for (auto &name : store_.registries()) {
         auto def = store_.def(name);
         if (!def || !def->snapshot)
@@ -298,11 +326,11 @@ void Book::career_created(const std::string &id, fmt::Freeze freeze_mode, reg::C
             if (r.status != reg::Status::ok)
                 continue;
             if (!ctx.data_group.empty()) {
-                std::string dg = data_group_of(store_, r.value, ctx);
+                std::string dg = data_group_of(named, r.value);
                 if (!dg.empty() && dg != ctx.data_group)
                     continue;
             }
-            auto [from, to] = years_of(store_, name, r.value, ctx);
+            auto [from, to] = years_of(named, r.value);
             if (from && to && to - from < 64)
                 for (int y = from; y <= to; y++)
                     years.insert(y);

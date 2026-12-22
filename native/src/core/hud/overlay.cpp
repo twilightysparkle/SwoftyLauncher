@@ -247,6 +247,14 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
     }
     before_fg.set_active(false);
     before_fg.drop();
+    if (!hud::arm_policy::queue_safe_at_present(c.guessed, c.streamline)) {
+        if (fresh)
+            swofty::log("[overlay] swapchain %p goes through Streamline, queue guessed and refused: %p is only a guess "
+                        "from ExecuteCommandLists and drawing on a wrong queue removes the GPU, so the overlay does not "
+                        "draw on it",
+                        static_cast<void *>(sc), static_cast<void *>(c.queue));
+        return;
+    }
     if (!renderer.ready) {
         if (!renderer.init(c.queue)) {
             renderer.failed = true;
@@ -282,9 +290,12 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
     if (fresh) {
         drawn_by = c.by;
         swofty::log("[overlay] drawing on swapchain %p with the direct queue %p from %s (%ux%u, format %d, %u "
-                    "buffer(s), created by %s)",
+                    "buffer(s), created by %s; queue %s)",
                     static_cast<void *>(sc), static_cast<void *>(c.queue), c.how.c_str(), desc.BufferDesc.Width,
-                    desc.BufferDesc.Height, int(desc.BufferDesc.Format), desc.BufferCount, c.by.c_str());
+                    desc.BufferDesc.Height, int(desc.BufferDesc.Format), desc.BufferCount, c.by.c_str(),
+                    c.guessed ? "guessed"
+                    : c.asked ? "asked"
+                              : "recorded");
     }
     bool addons = !subs.empty() && !settings().killed("paint");
     if (addons || cover || menu || barred || osd)

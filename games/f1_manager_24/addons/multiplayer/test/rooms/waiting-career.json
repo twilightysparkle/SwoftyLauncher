@@ -1,0 +1,38 @@
+{
+ "title": "You have a team and wait for the host's career",
+ "now": 1800000000,
+ "screen": "mainmenu",
+ "view": "Frontend",
+ "doc": {
+  "room": {
+   "code": "F1-T3ST42",
+   "name": "Test room",
+   "host": false,
+   "user": "u-robin",
+   "career": null,
+   "team": 2,
+   "team_name": "McLaren",
+   "version": 0,
+   "team_names": { "1": "Ferrari", "2": "McLaren", "3": "Red Bull Racing", "4": "Mercedes", "5": "Alpine", "6": "Williams", "7": "Haas", "8": "RB", "9": "Kick Sauber", "10": "Aston Martin" },
+   "members": [
+    { "user": "u-robin", "name": "Robin", "host": false, "team": 2, "team_name": "McLaren", "standing": "current" },
+    { "user": "u-ash", "name": "Ash", "host": true, "team": 1, "team_name": "Ferrari", "standing": "host" },
+    { "user": "u-quinn", "name": "Quinn", "host": false, "team": 6, "team_name": "Williams", "standing": "current" },
+    { "user": "u-sky", "name": "Sky", "host": false, "team": 10, "team_name": "Aston Martin", "standing": "current" }
+   ],
+   "open_seats": [
+    { "team": 3, "name": "Red Bull Racing" },
+    { "team": 4, "name": "Mercedes" },
+    { "team": 5, "name": "Alpine" },
+    { "team": 7, "name": "Haas" },
+    { "team": 8, "name": "RB" },
+    { "team": 9, "name": "Kick Sauber" }
+   ],
+   "live": true
+  },
+  "link": { "state": "live" },
+  "error": null,
+  "topics": [],
+  "live": null
+ }
+}

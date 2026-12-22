@@ -7,7 +7,7 @@ use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use swofty_i18n::tr;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const BACK_H: f32 = 36.;
@@ -32,7 +32,7 @@ pub(crate) fn back_row(
         .gap(px(14.))
         .flex_shrink_0()
         .items_center()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_muted)
         .child(back)
         .child(div().w(px(1.)).h(px(14.)).flex_shrink_0().bg(p.border))

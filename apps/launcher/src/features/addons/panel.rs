@@ -7,7 +7,7 @@ use crate::features::browser::View;
 use crate::services::library::{AddonItem, Source, Type};
 use crate::shell::Shell;
 use crate::ui::Segmented;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -27,7 +27,7 @@ fn chip(icon: Option<IconName>, text: impl Into<SharedString>, tint: Option<Hsla
         .gap(px(4.))
         .flex_shrink_0()
         .rounded(px(4.))
-        .text_size(px(11.5))
+        .text_size(font_px(11.5))
         .whitespace_nowrap()
         .map(|d| match tint {
             Some(c) => d.bg(c.opacity(0.12)).text_color(c),
@@ -78,7 +78,7 @@ impl Shell {
             return h_flex()
                 .gap(px(5.))
                 .mr(px(4.))
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .whitespace_nowrap()
                 .child(Icon::new(IconName::Lock).size(px(12.)))
@@ -282,7 +282,7 @@ impl Shell {
         h_flex()
             .gap(px(6.))
             .items_center()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(tint.unwrap_or(p.text_muted))
             .children(icon.map(|i| Icon::new(i).size(px(14.))))
             .child(text)

@@ -4,7 +4,7 @@
 use swofty_core::online::multiplayer::types::{Phase, Problem, SessionState, StepState};
 use swofty_i18n::{tr, trf};
 
-use super::career::{career_doing, career_wait_lines, is_career};
+use super::career::{career_doing, career_wait_lines, is_career, partner_wait};
 use super::model::{StepCard, StepRow, repeats};
 
 /// What the launcher itself knows about the room's game, beside the session's state.
@@ -25,6 +25,8 @@ pub(crate) struct Here {
     pub(crate) taken: u32,
     /// The room's game has been in the room's session, so on its menus again it came out of it.
     pub(crate) entered: bool,
+    /// The room software is the copy saved on this PC, because the server didn't answer: it may be an older one.
+    pub(crate) saved_copy: bool,
 }
 
 impl Here {
@@ -258,13 +260,15 @@ fn focus(
             title
         }
         Mark::Active | Mark::Done | Mark::Pending => {
-            let title = doing(row, state, here);
+            let waits = partner_wait(&row.id, row.detail.as_deref(), state).filter(|_| mark == Mark::Active);
+            let (title, after) = waits.unwrap_or_else(|| (doing(row, state, here), Vec::new()));
             push_new(&mut lines, launcher_line(row, state, here), &[title.as_str()]);
             push_new(
                 &mut lines,
-                row.detail.clone().filter(|d| !restated(d)),
+                row.detail.clone().filter(|d| after.is_empty() && !restated(d)),
                 &[title.as_str(), subtitle],
             );
+            lines.extend(after.into_iter().map(str::to_owned));
             if is_career(state) {
                 let wait = row.detail.as_deref().filter(|d| !restated(d));
                 let more = career_wait_lines(&row.id, wait, state, here.entered);
@@ -279,6 +283,9 @@ fn focus(
             Some(title)
         }
     };
+    if live && here.saved_copy {
+        push_new(&mut lines, Some(saved_copy_line().to_owned()), &[]);
+    }
     let hint = row
         .hint
         .filter(|_| live && (state.host || state.phase != Phase::Racing));
@@ -303,6 +310,12 @@ fn focus(
 /// no races to mark.
 pub(crate) fn races(state: &SessionState, here: &Here) -> bool {
     state.host && !here.leaving && !is_career(state) && matches!(state.phase, Phase::InLobby | Phase::Racing)
+}
+
+pub(crate) fn saved_copy_line() -> &'static str {
+    tr(
+        "Using the room software saved on this PC, because the server didn't answer. It may be an older version.",
+    )
 }
 
 fn retry_starts() -> &'static str {

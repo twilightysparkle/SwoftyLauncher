@@ -18,6 +18,7 @@ init
   src/core/guards/career/leverage_event_guard.cpp
   src/core/guards/session/compound_notice_guard.cpp
   src/core/guards/session/results_points_guard.cpp
+  src/core/guards/engine/ui_slots_guard.cpp
   src/core/guards/engine/ui_walk_guard.cpp
   src/core/guards/ai/ai_behaviour_cell_guard.cpp
   src/core/guards/session/camera_target_key_guard.cpp
@@ -60,6 +61,7 @@ init
   src/core/diagnostics/cutscene_wait.cpp
   src/core/diagnostics/session_job_probe.cpp
   src/core/guards/session/session_enter.cpp
+  src/core/guards/frontend/mfd_pip_guard.cpp
   src/core/guards/frontend/tile_list_select_guard.cpp
   src/core/guards/frontend/theatre_list.cpp
   src/core/guards/garage/garage_setup.cpp
@@ -119,6 +121,7 @@ init
   src/core/guards/engine/placed_record.cpp
   src/core/guards/ai/ai_curves_guard.cpp
   src/core/guards/ai/ai_ers_guard.cpp
+  src/core/guards/ai/ai_corner_marker_guard.cpp
   src/core/guards/ai/ai_corner_guard.cpp
   src/core/guards/career/calendar_track_guard.cpp
   src/core/guards/career/teamhq_track_guard.cpp
@@ -165,6 +168,7 @@ init
   src/core/render/badges/badge_images.cpp
   src/core/render/grade.cpp
   src/core/render/d3d12/arm_gate.cpp
+  src/core/render/d3d12/removal_trace.cpp
   src/core/render/d3d12/rtas_guard.cpp
   src/core/render/d3d12/srv_clamp.cpp
   src/core/render/d3d12/stock_lens.cpp
@@ -194,6 +198,7 @@ init
   src/core/guards/engine/reflect_delay_guard.cpp
   src/core/guards/engine/blank_element_guard.cpp
   src/core/guards/session/option_condition_guard.cpp
+  src/core/guards/engine/ui_root_children_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
   src/core/hud/toast.cpp
@@ -290,6 +295,7 @@ exit
   src/core/hud/toast.cpp
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
+  src/core/guards/engine/ui_root_children_guard.cpp
   src/core/guards/session/option_condition_guard.cpp
   src/core/guards/engine/blank_element_guard.cpp
   src/core/guards/engine/reflect_delay_guard.cpp
@@ -319,6 +325,7 @@ exit
   src/core/render/d3d12/stock_lens.cpp
   src/core/render/d3d12/srv_clamp.cpp
   src/core/render/d3d12/rtas_guard.cpp
+  src/core/render/d3d12/removal_trace.cpp
   src/core/render/d3d12/arm_gate.cpp
   src/core/render/grade.cpp
   src/core/render/badges/badge_images.cpp
@@ -365,6 +372,7 @@ exit
   src/core/guards/career/teamhq_track_guard.cpp
   src/core/guards/career/calendar_track_guard.cpp
   src/core/guards/ai/ai_corner_guard.cpp
+  src/core/guards/ai/ai_corner_marker_guard.cpp
   src/core/guards/ai/ai_ers_guard.cpp
   src/core/guards/ai/ai_curves_guard.cpp
   src/core/guards/engine/placed_record.cpp
@@ -426,6 +434,7 @@ exit
   src/core/guards/garage/garage_setup.cpp
   src/core/guards/frontend/theatre_list.cpp
   src/core/guards/frontend/tile_list_select_guard.cpp
+  src/core/guards/frontend/mfd_pip_guard.cpp
   src/core/guards/session/session_enter.cpp
   src/core/diagnostics/session_job_probe.cpp
   src/core/diagnostics/cutscene_wait.cpp
@@ -466,6 +475,7 @@ exit
   src/core/guards/session/camera_target_key_guard.cpp
   src/core/guards/ai/ai_behaviour_cell_guard.cpp
   src/core/guards/engine/ui_walk_guard.cpp
+  src/core/guards/engine/ui_slots_guard.cpp
   src/core/guards/session/results_points_guard.cpp
   src/core/guards/session/compound_notice_guard.cpp
   src/core/guards/career/leverage_event_guard.cpp
@@ -511,6 +521,7 @@ mixins
   src/core/guards/engine/reflect_delay_guard.cpp  SWOFTY_MID_HOOK_GUARD(reflect_delay)
   src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element)
   src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition)
+  src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -555,6 +566,7 @@ on-load
   src/core/guards/engine/reflect_delay_guard.cpp  SWOFTY_MID_HOOK_GUARD(reflect_delay), arms reflect_delay
   src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element), arms blank_element
   src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition), arms option_condition
+  src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children), arms ui_root_children
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -600,6 +612,7 @@ explicit
   reflect_delay  src/core/guards/engine/reflect_delay_guard.cpp  SWOFTY_MID_HOOK_GUARD(reflect_delay), arms reflect_delay
   blank_element  src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element), arms blank_element
   option_condition  src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition), arms option_condition
+  ui_root_children  src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children), arms ui_root_children
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD
   ui  src/core/frontend/ui.cpp  SWOFTY_ON_LOAD

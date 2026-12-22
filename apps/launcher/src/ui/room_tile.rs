@@ -2,7 +2,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::seat_strip;
 use crate::ui::theme::palette;
 use crate::ui::{Pill, label};
@@ -112,14 +112,14 @@ impl RenderOnce for RoomTile {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(15.))
+                                    .text_size(font_px(15.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(self.title),
                             )
                             .children(self.note.map(|note| {
                                 div()
                                     .flex_shrink_0()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_muted)
                                     .child(note)
                             })),

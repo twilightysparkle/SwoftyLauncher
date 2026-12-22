@@ -74,6 +74,8 @@ The message names each file, with what to untick: right-click the file, open **P
 
 When Windows refuses a start the check didn't see, the launch stops at once with the same message: when the launch link's hand-off or the EA app itself fails with error 740, or when offline play's session launcher logs `CreateProcessW failed, error 740` after the link. The launcher doesn't wait the 5 and 10 minutes for F1 25 then. The game folder rolls back and the session's lock is freed before the message shows, so the next **Play** starts straight away.
 
+Until F1 25 starts, the launcher checks every second that offline play's file is there. A file gone for 60 seconds, with no other put in its place, ends the wait: the launcher puts EA's file back, says to repair F1 25 in the EA app if it can't, and logs `offline play's file vanished from the game folder at <time> UTC`. However a session ends, the launcher puts the file back. Closing the launcher doesn't end the session, which keeps waiting and rolls back by itself. A session that was killed is rolled back at the next launcher start or **Play**.
+
 When the EA app repairs F1 25 before it starts the game, the repair puts EA's `EAAntiCheat.GameServiceLauncher.exe` over offline play's file, and F1 25 starts without mods. Once F1 25 has started, the launcher puts offline play's file back, keeps EA's file as the backup the roll-back restores, and opens **The EA app repaired F1 25**. Close F1 25 and select **Play** in the launcher again. An EA app that asks to repair F1 25 on every **Play** checks that file on that PC, and modded play doesn't start through it; the vanilla profile still plays.
 
 | | Running | Launch link handed to |

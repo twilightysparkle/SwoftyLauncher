@@ -353,11 +353,16 @@ impl Career {
             .and_then(|p| saves::read(&p).map_err(|e| e.to_string()));
         let of = read.and_then(|s| {
             let of = start::career_of(&s).map_err(|e| e.to_string())?;
-            Ok((of, s.meta(), super::advance::marker_of(&s)))
+            let has =
+                crate::games::f1_manager_24::saves::career_type::custom_tables(&s.db).unwrap_or_default();
+            Ok((of, s.meta(), super::advance::marker_of(&s), has))
         });
         match of {
-            Ok((Of { career, year }, meta, progressive)) => {
+            Ok((Of { career, year }, meta, progressive, has)) => {
                 let mut out = json!({ "career": career, "year": year });
+                if !has.is_empty() {
+                    out["has"] = json!(has);
+                }
                 if let Some(p) = progressive {
                     out["progressive"] = p;
                 }

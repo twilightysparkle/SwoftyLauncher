@@ -1,5 +1,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -37,6 +38,8 @@ pub const MESSAGE_MAX: usize = 1000;
 pub const FILE_CAP: u64 = 5 << 20;
 pub const TOTAL_CAP: u64 = 40 << 20;
 pub const PART_LIMIT: usize = 9 << 20;
+/// How long collecting takes files; those it has not reached by then are left out and named in summary.txt.
+pub const COLLECT_TIME: Duration = Duration::from_secs(180);
 pub const SESSIONS: usize = 3;
 pub const SNAPSHOT: &str = "swofty/addons/swofty.career-editor/snapshot.json";
 const CAREER_EDITOR: &str = "swofty.career-editor";
@@ -251,6 +254,7 @@ pub struct Part {
 pub struct Limits {
     pub file: u64,
     pub total: u64,
+    pub time: Duration,
 }
 
 impl Default for Limits {
@@ -258,6 +262,7 @@ impl Default for Limits {
         Self {
             file: FILE_CAP,
             total: TOTAL_CAP,
+            time: COLLECT_TIME,
         }
     }
 }

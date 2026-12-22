@@ -25,7 +25,7 @@ use swofty_i18n::{tr, trf};
 use super::manager::sentence;
 use super::room_dialog::dialog_card;
 use crate::shell::notices::{Notification, post};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, palette};
 use crate::ui::tokens::Tone;
 use crate::ui::{Callout, Pill, badge, label};
@@ -450,14 +450,14 @@ impl TradeDialog {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(d.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .truncate()
                             .child(line),
@@ -490,7 +490,7 @@ impl TradeDialog {
             .when(list.is_empty() && self.busy != Some(Busy::Reading), |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .child(tr("No drivers to show.")),
                 )
@@ -539,17 +539,21 @@ impl TradeDialog {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(who),
                     )
                     .child(Pill::new(status_line(t, &self.user)).tone(tone(t))),
             )
-            .child(div().text_size(px(13.)).child(describe(t, &self.user, &names)))
+            .child(
+                div()
+                    .text_size(font_px(13.))
+                    .child(describe(t, &self.user, &names)),
+            )
             .when(!t.note.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .child(t.note.clone()),
                 )
@@ -659,12 +663,12 @@ impl Render for TradeDialog {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(18.))
+                                    .text_size(font_px(18.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()
                                     .child(trf!("Trade drivers with {name}", name = self.with_name.clone())),
                             )
-                            .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+                            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
                                 "They accept or decline. The host's game makes the trade at its next sync.",
                             ))),
                     )

@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
@@ -279,7 +279,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
@@ -294,8 +294,8 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(17.))
+                    .text_size(font_px(12.))
+                    .line_height(line_px(17.))
                     .text_color(p.text_muted)
                     .child(body),
             )
@@ -349,7 +349,7 @@ impl Shell {
             return h_flex()
                 .gap(px(8.))
                 .items_center()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(Spinner::new().with_size(px(14.)))
                 .child(tr("Checking your addons\u{2026}"))
@@ -359,7 +359,7 @@ impl Shell {
             return h_flex()
                 .gap(px(8.))
                 .items_center()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(
                     Icon::new(IconName::CircleCheck)
@@ -383,7 +383,7 @@ impl Shell {
                     .gap(px(8.))
                     .items_center()
                     .child(Icon::new(IconName::TriangleAlert).size(px(15.)).text_color(p.warning))
-                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(trn(
+                    .child(div().text_size(font_px(13.)).font_weight(FontWeight::SEMIBOLD).child(trn(
                         names.len(),
                         "{count} addon in this profile isn't on the Addon Browser",
                         "{count} addons in this profile aren't on the Addon Browser",
@@ -395,7 +395,7 @@ impl Shell {
                     .gap(px(6.))
                     .children(names.iter().map(|n| Pill::new(n.clone()))),
             )
-            .child(div().text_size(px(12.)).line_height(px(17.)).text_color(p.text_muted).child(tr(
+            .child(div().text_size(font_px(12.)).line_height(line_px(17.)).text_color(p.text_muted).child(tr(
                 "A public room only uses Addon Browser addons, so anyone can download them. Make the room private, or turn these off in your profile.",
             )))
             .child(
@@ -426,7 +426,7 @@ impl Shell {
     ) -> AnyElement {
         if tiles.is_empty() {
             return div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(tr("No addons: the host plays plain F1 25."))
                 .into_any_element();
@@ -460,12 +460,14 @@ impl Shell {
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(18.))
+                            .text_size(font_px(18.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .child(title),
                     )
-                    .children(subtitle.map(|s| div().text_size(px(13.)).text_color(p.text_muted).child(s))),
+                    .children(
+                        subtitle.map(|s| div().text_size(font_px(13.)).text_color(p.text_muted).child(s)),
+                    ),
             )
             .child(dialog_close(cx))
     }
@@ -522,7 +524,7 @@ pub(super) fn join_step(n: usize, step: &JoinStep, p: Palette) -> Div {
                 .justify_center()
                 .rounded_full()
                 .bg(p.selected)
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.accent)
                 .child(n.to_string()),
@@ -534,14 +536,14 @@ pub(super) fn join_step(n: usize, step: &JoinStep, p: Palette) -> Div {
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(step.title.clone()),
                 )
                 .child(
                     div()
-                        .text_size(px(13.))
-                        .line_height(px(18.))
+                        .text_size(font_px(13.))
+                        .line_height(line_px(18.))
                         .text_color(p.text_muted)
                         .child(step.detail.clone()),
                 ),
@@ -572,7 +574,7 @@ fn addon_tile(t: &Tile, p: Palette) -> Div {
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .truncate()
                         .child(t.name.clone()),
@@ -581,7 +583,7 @@ fn addon_tile(t: &Tile, p: Palette) -> Div {
                     h_flex()
                         .gap(px(5.))
                         .items_center()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .children(
                             t.version
                                 .clone()

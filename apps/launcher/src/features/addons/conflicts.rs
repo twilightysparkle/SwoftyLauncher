@@ -8,7 +8,7 @@ use crate::services::library::AddonItem;
 use crate::shell::Shell;
 use crate::shell::host::{Host, Hosted, reports_nothing};
 use crate::ui::format::{ago_since, title_case};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{chevron, label};
 use gpui_kit::assets::IconName;
@@ -203,7 +203,7 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(note),
             )
@@ -212,7 +212,7 @@ impl Shell {
                     h_flex()
                         .gap(px(6.))
                         .items_start()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(
                             Icon::new(IconName::TriangleAlert)
@@ -226,7 +226,7 @@ impl Shell {
                 d.child(
                     h_flex()
                         .gap(px(6.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(
                             Icon::new(IconName::CircleCheck)
@@ -249,7 +249,7 @@ impl Shell {
             .when(!registry.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .child(tr("In game, as of your last session")),
                 )
@@ -257,7 +257,7 @@ impl Shell {
                     h_flex()
                         .gap(px(6.))
                         .items_start()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(
                             Icon::new(IconName::TriangleAlert)
@@ -320,8 +320,8 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(13.))
-                            .line_height(px(19.))
+                            .text_size(font_px(13.))
+                            .line_height(line_px(19.))
                             .child(text),
                     )
                     .child(chevron(open, p))
@@ -356,7 +356,7 @@ impl Shell {
             let key = key.clone();
             div()
                 .id(SharedString::from(id))
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.accent)
                 .cursor_pointer()
                 .hover(move |s| s.text_color(p.accent_hover))
@@ -377,14 +377,14 @@ impl Shell {
                 out.push(
                     div()
                         .pt(px(6.))
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .text_color(p.text_placeholder)
                         .child(g.clone()),
                 );
                 out.extend(names.iter().take(left).map(|n| {
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_size(font_px(12.))
+                        .line_height(line_px(17.))
                         .text_color(p.text_muted)
                         .child(n.clone())
                 }));
@@ -415,7 +415,7 @@ impl Shell {
             .children(groups.iter().map(|(g, names)| {
                 h_flex()
                     .gap(px(6.))
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .child(div().text_color(p.text).child(g.clone()))
                     .child(
                         div()
@@ -426,7 +426,7 @@ impl Shell {
             .when(unlisted > total, |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .child(trf!("{total} more not listed", total = unlisted - total)),
                 )

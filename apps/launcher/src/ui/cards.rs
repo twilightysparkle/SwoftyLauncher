@@ -8,7 +8,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use super::scale::px;
+use super::scale::{font_px, px};
 use super::theme::Palette;
 
 /// A small chip: `text` on a filled pill.
@@ -18,7 +18,7 @@ pub(crate) fn pill(text: String, colour: Hsla, p: Palette) -> Div {
         .py(px(1.))
         .rounded(px(4.))
         .bg(colour.opacity(0.9))
-        .text_size(px(10.))
+        .text_size(font_px(10.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.on_accent)
         .child(text)
@@ -108,7 +108,7 @@ pub(crate) fn round_card(
         .child(
             div()
                 .min_w_0()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .truncate()
                 .when(spec.custom, |d| d.text_color(p.accent))
@@ -126,7 +126,7 @@ pub(crate) fn round_card(
                     .gap(px(3.))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text_placeholder)
                             .child(spec.when),
                     )
@@ -159,7 +159,7 @@ pub(crate) fn round_card(
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(font_px(11.))
                                     .text_color(p.text_muted)
                                     .truncate()
                                     .child(line),
@@ -176,7 +176,7 @@ pub(crate) fn round_card(
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(font_px(11.))
                                     .text_color(p.text_placeholder)
                                     .truncate()
                                     .child(why),
@@ -260,7 +260,7 @@ pub(crate) fn track_card(spec: TrackSpec, chosen: bool, width: f32, p: Palette) 
                         .child(
                             div()
                                 .min_w_0()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .truncate()
                                 .when(spec.custom, |d| d.text_color(p.accent))
@@ -269,7 +269,7 @@ pub(crate) fn track_card(spec: TrackSpec, chosen: bool, width: f32, p: Palette) 
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .text_color(p.text_placeholder)
                         .truncate()
                         .child(spec.place),

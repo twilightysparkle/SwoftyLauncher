@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
 use gpui_kit::component::{Icon, WindowExt, h_flex, v_flex};
@@ -64,7 +64,7 @@ fn web_link(
         .gap(px(6.))
         .items_center()
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.accent_hover)
         .hover(|s| s.underline())
@@ -106,15 +106,15 @@ pub(super) fn drop_choice(
                 .gap(px(4.))
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text)
                         .child(title.to_owned()),
                 )
                 .child(
                     div()
-                        .text_size(px(13.))
-                        .line_height(px(19.))
+                        .text_size(font_px(13.))
+                        .line_height(line_px(19.))
                         .text_color(p.text_muted)
                         .child(text.to_owned()),
                 )
@@ -416,7 +416,7 @@ impl Shell {
                     .child(
                         div()
                             .pt(px(8.))
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Drop to import")),
                     )
@@ -424,8 +424,8 @@ impl Shell {
                         div()
                             .max_w(px(420.))
                             .text_center()
-                            .text_size(px(13.))
-                            .line_height(px(19.))
+                            .text_size(font_px(13.))
+                            .line_height(line_px(19.))
                             .text_color(p.text_muted)
                             .child(match self.games.side() {
                                 Some(side) => trf!(

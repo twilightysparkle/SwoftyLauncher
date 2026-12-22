@@ -5,7 +5,7 @@ use crate::shell::Shell;
 use crate::shell::tabs::Tab;
 use crate::ui::kit::{Btn, DisplayText, heading, muted, surface};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::{GAP, GUTTER};
 use gpui_kit::assets::IconName;
@@ -118,12 +118,12 @@ pub(super) fn block_view(
     };
     let el = match block {
         Block::Heading(level, spans) => div()
-            .text_size(px(match level {
+            .text_size(font_px(match level {
                 1 => 21.,
                 2 => 18.,
                 _ => 15.5,
             }))
-            .line_height(px(if *level <= 2 { 26. } else { 22. }))
+            .line_height(line_px(if *level <= 2 { 26. } else { 22. }))
             .font_weight(FontWeight::BOLD)
             .text_color(p.text)
             .child(rich(id, spans, p, mono))
@@ -144,7 +144,7 @@ pub(super) fn block_view(
                     .text_color(p.accent_hover)
                     .child(format!("{n}.")),
                 None => div()
-                    .mt(px((LINE - 6.) / 2.))
+                    .mt((line_px(LINE) - px(6.)) / 2.)
                     .size(px(6.))
                     .flex_shrink_0()
                     .rounded_full()
@@ -173,8 +173,8 @@ pub(super) fn block_view(
             .border_1()
             .border_color(p.border_variant)
             .font_family(mono.clone())
-            .text_size(px(13.))
-            .line_height(px(20.))
+            .text_size(font_px(13.))
+            .line_height(line_px(20.))
             .text_color(p.text)
             .child(code.clone())
             .into_any_element(),
@@ -301,13 +301,14 @@ pub(super) fn changelog_row(post: &Post, index: usize, p: Palette) -> AnyElement
         })
         .child(
             h_flex()
-                .gap(px(10.))
+                .flex_wrap()
+                .gap_x(px(10.))
                 .items_center()
                 .child(
                     div()
                         .flex_shrink_0()
                         .whitespace_nowrap()
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(post.version().to_owned()),
                 )
@@ -315,7 +316,7 @@ pub(super) fn changelog_row(post: &Post, index: usize, p: Palette) -> AnyElement
                     d.child(
                         div()
                             .flex_shrink_0()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.accent_hover)
                             .child(tr("Installed")),
                     )
@@ -330,8 +331,8 @@ pub(super) fn changelog_row(post: &Post, index: usize, p: Palette) -> AnyElement
         .when(!post.summary.is_empty(), |d| {
             d.child(
                 div()
-                    .text_size(px(14.))
-                    .line_height(px(19.))
+                    .text_size(font_px(14.))
+                    .line_height(line_px(19.))
                     .text_color(p.text_muted)
                     .line_clamp(3)
                     .text_ellipsis()
@@ -348,7 +349,7 @@ pub(super) fn changelog_row(post: &Post, index: usize, p: Palette) -> AnyElement
 pub(super) fn empty(text: &'static str, p: Palette) -> Div {
     div()
         .py(px(4.))
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_placeholder)
         .child(text)
 }
@@ -529,8 +530,8 @@ impl Shell {
                             .max_w(px(420.))
                             .mt(px(8.))
                             .mb(px(20.))
-                            .text_size(px(15.))
-                            .line_height(px(21.))
+                            .text_size(font_px(15.))
+                            .line_height(line_px(21.))
                             .text_color(p.text.opacity(0.85))
                             .child(pitch.line)
                             .enter_nth(
@@ -594,7 +595,7 @@ impl Shell {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(tr("Swofty Developments on Discord")),
                             )
-                            .child(div().text_size(px(14.)).text_color(p.text_muted).child(tr(
+                            .child(div().text_size(font_px(14.)).text_color(p.text_muted).child(tr(
                                 "Get help from the developers and hear about new releases first.",
                             ))),
                     )
@@ -737,8 +738,8 @@ impl Shell {
             NewsRow::Block(pi, bi) => {
                 let blocks = &self.news.blocks[pi];
                 div()
-                    .text_size(px(TEXT))
-                    .line_height(px(LINE))
+                    .text_size(font_px(TEXT))
+                    .line_height(line_px(LINE))
                     .when(bi == 0, |d| d.pt(px(10.)))
                     .child(block_view(
                         &format!("news-{}", self.news.posts[pi].id),

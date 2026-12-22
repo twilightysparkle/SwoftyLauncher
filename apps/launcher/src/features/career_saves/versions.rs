@@ -15,7 +15,7 @@ use crate::shell::Shell;
 use crate::ui::format::{ago_since as ago, size};
 use crate::ui::kit::heading;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
@@ -104,14 +104,14 @@ impl Shell {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(version_label(s)),
                             )
                             .children(held.map(|h| {
                                 div()
                                     .truncate()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_placeholder)
                                     .child(h)
                             })),
@@ -122,7 +122,7 @@ impl Shell {
                             .w(px(WHEN_W))
                             .flex_shrink_0()
                             .truncate()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .child(ago(s.at as f64))
                             .tooltip(move |window, cx| Tooltip::new(full.clone()).build(window, cx)),
@@ -132,7 +132,7 @@ impl Shell {
                             .w(px(SIZE_W))
                             .flex_shrink_0()
                             .text_right()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .child(size(s.total())),
                     )
@@ -194,7 +194,7 @@ impl Shell {
             .items_center()
             .border_t_1()
             .border_color(p.border_variant)
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(p.text_muted)
             .child(trf!(
                 "Versions use {used} of {cap}",

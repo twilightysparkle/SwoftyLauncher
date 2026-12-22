@@ -193,6 +193,8 @@ int Runtime::init_addon(const wchar_t *name, SwoftyAddonInitFn init) { return mi
 int Runtime::commit_pass()
 {
     std::lock_guard<std::recursive_mutex> c(commit_lock());
+    if (mixins().settled() || runtime::load_stage() != "early")
+        addons_loaded_ = true;
     mixins().offer_core_sets();
     size_t from = mixins().settled();
     size_t count[7] = {};
@@ -416,6 +418,8 @@ void when_code_ready(const char *what, void (*fn)()) { Runtime::instance().when_
 void when_code_ready_first(const char *what, void (*fn)()) { Runtime::instance().when_code_ready(what, fn, true); }
 
 bool code_ready() { return Runtime::instance().code_ready(); }
+
+bool addons_loaded() { return Runtime::instance().addons_loaded(); }
 
 void ready() { Runtime::instance().ready(); }
 

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::spinner::Spinner;
@@ -225,7 +225,7 @@ impl Shell {
                 .child(Spinner::new().with_size(px(28.)))
                 .child(
                     div()
-                        .text_size(px(18.))
+                        .text_size(font_px(18.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.text)
                         .child(tr("Restarting to use your addons and saves")),
@@ -292,19 +292,24 @@ impl Shell {
                         .gap(px(4.))
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_size(font_px(14.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.text)
                                 .child(f.path.display().to_string()),
                         )
-                        .child(div().text_size(px(12.)).text_color(p.text_muted).child(trf!(
+                        .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(trf!(
                             "{count}, {total}, {used}",
                             count = count,
                             total = total,
                             used = used
                         )))
                         .when(!names.is_empty(), |c| {
-                            c.child(div().text_size(px(12.)).text_color(p.text_muted).child(names))
+                            c.child(
+                                div()
+                                    .text_size(font_px(12.))
+                                    .text_color(p.text_muted)
+                                    .child(names),
+                            )
                         }),
                 )
         });
@@ -320,7 +325,7 @@ impl Shell {
                     .child(
                         div()
                             .text_center()
-                            .text_size(px(22.))
+                            .text_size(font_px(22.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.text)
                             .child(tr("We found your addons and saves")),
@@ -328,8 +333,8 @@ impl Shell {
                     .child(
                         div()
                             .text_center()
-                            .text_size(px(14.))
-                            .line_height(px(21.))
+                            .text_size(font_px(14.))
+                            .line_height(line_px(21.))
                             .text_color(p.text_muted)
                             .child(tr(
                                 "This launcher has none of your addons yet. Swofty Launcher restarts to use the ones below.",

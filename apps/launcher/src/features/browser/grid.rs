@@ -14,7 +14,7 @@ use crate::services::library::Type;
 use crate::shell::Shell;
 use crate::ui::kit::Btn;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tile;
 use crate::ui::tokens::space::GUTTER;
@@ -182,7 +182,7 @@ impl Shell {
                     .children(found)
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_placeholder)
                             .child(tr("No addons match this search and these filters.")),
                     ),
@@ -281,7 +281,7 @@ impl Shell {
             .child(
                 div()
                     .pt(px(8.))
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(trf!("Nothing in {category} yet", category = tab_label(tab))),
             )
@@ -289,8 +289,8 @@ impl Shell {
                 div()
                     .max_w(px(400.))
                     .text_center()
-                    .text_size(px(13.))
-                    .line_height(px(19.))
+                    .text_size(font_px(13.))
+                    .line_height(line_px(19.))
                     .text_color(p.text_muted)
                     .child(tr("Addons published in this category show here.")),
             )

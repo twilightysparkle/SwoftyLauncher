@@ -71,6 +71,7 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/engine/ui_root_children_guard.cpp
 src/core/guards/session/option_condition_guard.cpp
 src/core/guards/engine/blank_element_guard.cpp
 src/core/guards/engine/reflect_delay_guard.cpp
@@ -100,9 +101,11 @@ src/core/render/d3d12/swapchain_hooks.cpp
 src/core/render/d3d12/device_hooks.cpp
 src/core/render/d3d12/list_state.cpp
 src/core/render/d3d12/depth_writer_probe.cpp
+src/core/render/d3d12/scene_lighting_probe.cpp
 src/core/render/d3d12/stock_lens.cpp
 src/core/render/d3d12/srv_clamp.cpp
 src/core/render/d3d12/rtas_guard.cpp
+src/core/render/d3d12/removal_trace.cpp
 src/core/render/d3d12/hooking.cpp
 src/core/render/d3d12/swapchains.cpp
 src/core/render/d3d12/arm_gate.cpp
@@ -168,6 +171,7 @@ src/core/guards/career/standings_drop.cpp
 src/core/guards/career/teamhq_track_guard.cpp
 src/core/guards/career/calendar_track_guard.cpp
 src/core/guards/ai/ai_corner_guard.cpp
+src/core/guards/ai/ai_corner_marker_guard.cpp
 src/core/guards/ai/ai_ers_guard.cpp
 src/core/guards/ai/ai_curves_guard.cpp
 src/core/guards/engine/placed_record.cpp
@@ -244,6 +248,7 @@ src/core/guards/session/estimate_laptime_guard.cpp
 src/core/guards/garage/garage_setup.cpp
 src/core/guards/frontend/theatre_list.cpp
 src/core/guards/frontend/tile_list_select_guard.cpp
+src/core/guards/frontend/mfd_pip_guard.cpp
 src/core/guards/session/session_enter.cpp
 src/core/diagnostics/session_job_probe.cpp
 src/core/diagnostics/cutscene_wait.cpp
@@ -298,6 +303,7 @@ src/core/guards/session/race_end_probe.cpp
 src/core/guards/session/camera_target_key_guard.cpp
 src/core/guards/ai/ai_behaviour_cell_guard.cpp
 src/core/guards/engine/ui_walk_guard.cpp
+src/core/guards/engine/ui_slots_guard.cpp
 src/core/guards/session/results_points_guard.cpp
 src/core/guards/session/compound_notice_guard.cpp
 src/core/guards/career/leverage_event_guard.cpp

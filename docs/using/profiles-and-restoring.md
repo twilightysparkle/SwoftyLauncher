@@ -39,7 +39,7 @@ When a file the profile needs to place is already in the game folder and the lau
 2. Select **Restore game folder**. From a terminal, run `swofty restore` instead.
 3. Press **Play** again.
 
-Either way, restore rolls back the launcher's changes and moves those files to `$DATA/set-aside/<time>/`, where you can get them back.
+Either way, restore rolls back the launcher's changes and moves those files to `$DATA/set-aside/<time>/`, where you can get them back. Anything else in `swofty/` that this launcher has no record of placing moves to `$DATA/set-aside/unrecorded/`, and an addon's files come back the next time you play with it.
 
 ## After a game update
 

@@ -9,7 +9,7 @@ use swofty_i18n::{tr, trf};
 use super::career::CareerCard;
 use super::room_dialog::join_step;
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Pill, badge, label};
 
@@ -19,7 +19,7 @@ impl Shell {
     pub(super) fn room_career_card(&self, state: &SessionState, p: Palette) -> Option<Div> {
         let now = crate::services::game::now_secs() as u64;
         let card = CareerCard::of(state, &self.rooms.careers, now)?;
-        let line = |text: String| div().text_size(px(13.)).text_color(p.text_muted).child(text);
+        let line = |text: String| div().text_size(font_px(13.)).text_color(p.text_muted).child(text);
         let head = h_flex()
             .gap(px(12.))
             .items_center()
@@ -31,7 +31,7 @@ impl Shell {
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(card.title),
                     )

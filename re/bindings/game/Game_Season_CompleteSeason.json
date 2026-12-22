@@ -45,7 +45,37 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/1407ba160.c",
    "notes": "V4302 name/description match strings and code in decomp (log string verified via data read)"
+  },
+  {
+   "date": "2026-12-22",
+   "verifier": "native-guards-blind",
+   "kind": "func",
+   "item": "Game_Season_CompleteSeason",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "pat:disasm-0x1407ba160;xref:0x1412676a7,0x1422cc5cb,0x14234c587",
+   "notes": "gh:native-guards-blind Blind disasm read: rcx season entity; season from [rcx+0x1058]+0x208 vcall 0x88; returns if null or +0x538==2; sets 2 when weekends[+0x2a0] has +0x23c==2 and is last (no bounds check); then runs 0x1407ba290 and 0x1407ba370 on rcx."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "native-guards-blind",
+   "date": "2026-12-22",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1407ba160",
+    "target": "0x1407ba160"
+   },
+   "sigcheck": "passed",
+   "digest": "eede240bebb5e2dabc8ea991dc52e1e22ef5f6b86070c2248dc8b828834274d8"
+  }
+ ]
 }

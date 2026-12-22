@@ -235,6 +235,7 @@ fn a_server_plugin_is_placed_for_a_session_and_rolled_back_with_it() {
         version: "1.0".into(),
         path: cached,
         sha256: String::new(),
+        fallback: None,
     };
     let mut plan = f.plan("on");
     let mut session = f.store.session_settings("on").unwrap();

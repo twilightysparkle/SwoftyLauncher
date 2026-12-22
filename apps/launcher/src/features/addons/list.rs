@@ -5,7 +5,7 @@ use super::select::Ticks;
 use crate::services::library::{AddonItem, Source};
 use crate::shell::{Page, Shell};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::{Palette, palette};
 use crate::ui::{badge, label};
 use gpui_kit::assets::IconName;
@@ -115,7 +115,7 @@ impl Shell {
                             .child(
                                 div()
                                     .min_w_0()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(p.text_muted)
                                     .truncate()
@@ -125,7 +125,7 @@ impl Shell {
                                 d.child(
                                     div()
                                         .flex_shrink_0()
-                                        .text_size(px(12.))
+                                        .text_size(font_px(12.))
                                         .text_color(p.text_placeholder)
                                         .child(v),
                                 )
@@ -133,8 +133,8 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(17.))
                             .text_color(p.warning)
                             .child(reason),
                     ),
@@ -492,7 +492,7 @@ impl Shell {
                 .px(px(12.))
                 .flex()
                 .items_center()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .when(cx.has_active_drag(), |d| {
                     d.child(tr("Drop here to move to the end"))
@@ -537,7 +537,7 @@ fn no_addons(game: Option<&str>, p: Palette, cx: &mut Context<Shell>) -> AnyElem
         .child(
             div()
                 .pt(px(4.))
-                .text_size(px(15.))
+                .text_size(font_px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(tr("No addons yet")),
         )
@@ -545,8 +545,8 @@ fn no_addons(game: Option<&str>, p: Palette, cx: &mut Context<Shell>) -> AnyElem
             div()
                 .max_w(px(380.))
                 .text_center()
-                .text_size(px(13.))
-                .line_height(px(19.))
+                .text_size(font_px(13.))
+                .line_height(line_px(19.))
                 .text_color(p.text_muted)
                 .child(body),
         )
@@ -575,13 +575,13 @@ fn no_matches(p: Palette, cx: &mut Context<Shell>) -> AnyElement {
         .child(
             div()
                 .pt(px(4.))
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(tr("No addons match")),
         )
         .child(
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(tr("Try another search, or clear the filters to see every addon.")),
         )

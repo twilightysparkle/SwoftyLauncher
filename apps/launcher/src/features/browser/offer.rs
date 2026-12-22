@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use std::collections::BTreeSet;
 
 use gpui_kit::assets::IconName;
@@ -325,7 +325,7 @@ pub(super) fn got(p: Palette) -> Div {
         .gap(px(6.))
         .items_center()
         .flex_shrink_0()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .text_color(p.text_muted)
         .child(
             gpui_kit::component::Icon::new(IconName::CircleCheck)

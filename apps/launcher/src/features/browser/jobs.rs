@@ -260,6 +260,7 @@ impl Browser {
                 })
                 .await;
             this.update(cx, |host, cx| {
+                let _step = crate::app::app_log::ui_step("finishing an install");
                 let (b, needs) = host.split();
                 for d in &riders {
                     b.working.remove(d);

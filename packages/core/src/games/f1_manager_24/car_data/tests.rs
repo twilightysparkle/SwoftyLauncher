@@ -153,6 +153,21 @@ fn material_names(t: &Team) -> Vec<String> {
     ]
 }
 
+/// The wheel materials a stock wheel asset names, path then short name: Alpine has one per axle and Williams' is
+/// numbered.
+fn rim_names() -> Vec<String> {
+    [
+        ("Ferrari", "MI_Ferrari2024_Wheel"),
+        ("Alpine", "MI_Alpine2024_Wheel_Front"),
+        ("Alpine", "MI_Alpine2024_Wheel_Rear"),
+        ("Williams", "MI_Williams2024_Wheel1"),
+        ("MyTeam", "MI_Car_Wheel_Myteam"),
+    ]
+    .iter()
+    .flat_map(|(f, mi)| [format!("{ROOT}/{f}/Materials/{mi}"), (*mi).to_owned()])
+    .collect()
+}
+
 #[derive(Default, Clone)]
 pub(crate) struct Game24 {
     pub(crate) packages: BTreeMap<String, Vec<u8>>,
@@ -173,6 +188,11 @@ impl Game24 {
             let others = match rel {
                 "DA_CarDataAsset" => all(car_names),
                 "TeamCars/DA_CarTeamMaterial" => all(material_names),
+                _ if rel.contains("DA_CarTeamMaterial_") => {
+                    let mut names = rim_names();
+                    names.push(format!("{ROOT}/Ferrari/Skeletons/SK_Ferrari2024_unrelated"));
+                    names
+                }
                 _ => vec![format!("{ROOT}/Ferrari/Skeletons/SK_Ferrari2024_unrelated")],
             };
             g.put(
@@ -413,6 +433,46 @@ fn a_season_is_made_from_the_games_own_packages() {
     assert!(z.names.contains(&"BP_Part_C".to_owned()));
     let stock_part = &game.stores[&format!("{STOCK_ROOT}{}.uasset", t.stock_part(&t.teams[1], "WingRear_A"))];
     assert_eq!(part.store.as_ref().unwrap(), stock_part);
+}
+
+#[test]
+fn the_rim_of_every_stock_team_the_season_uses_becomes_the_plain_one_on_all_four_wheels() {
+    let mut t = table();
+    t.teams.push(Team {
+        stock: CUSTOM_TEAM.into(),
+        team: "Cadillac".into(),
+    });
+    let set = make(&t, &Game24::with(&t)).unwrap();
+    let plain = [PLAIN_WHEEL, "MI_Car_Wheel_Myteam"];
+    for wheel in ["FrontLeft", "FrontRight", "RearLeft", "RearRight"] {
+        let names = names_of_package(find(
+            &set,
+            &format!("/Game/Swofty/Seasons/2022/Cars/DA_CarTeamMaterial_{wheel}"),
+        ));
+        let rims = &names[2..names.len() - 1];
+        assert_eq!(rims.len(), rim_names().len());
+        for pair in [0, 2, 4, 8] {
+            assert_eq!(rims[pair..pair + 2], plain, "{names:?}");
+        }
+        assert_eq!(
+            rims[6..8],
+            rim_names()[6..8],
+            "no season team sits on Williams: {names:?}"
+        );
+    }
+}
+
+#[test]
+fn a_season_from_2025_on_keeps_the_stock_rims() {
+    for year in [2025, 2026] {
+        let t = Table { year, ..table() };
+        assert_eq!(t.map_rims(&rim_names()), rim_names());
+    }
+    let last = Table {
+        year: 2024,
+        ..table()
+    };
+    assert_ne!(last.map_rims(&rim_names()), rim_names());
 }
 
 #[test]
@@ -753,6 +813,21 @@ fn a_builds_record_makes_the_seasons_container_and_places_it() {
         .find(|f| f.name == "zzzz_swofty_P.pak")
         .unwrap();
     assert!(registry.src.is_file());
+}
+
+#[test]
+fn a_build_without_a_season_changes_no_wheel() {
+    let t = table();
+    let d = Data::new("noseason");
+    d.addon("a.pack", "1.0.0", json!([]));
+    let built = d.build(&Game24::with(&t), "stock 1");
+    assert!(built.problems.is_empty(), "{:?}", built.problems);
+    assert!(!built.files.iter().any(|f| f.name.starts_with(SET_PREFIX)));
+    let set = make(&t, &Game24::with(&t)).unwrap();
+    assert!(
+        set.iter()
+            .all(|p| p.path.starts_with("F1Manager24/Content/Swofty/Seasons/2022/"))
+    );
 }
 
 #[test]

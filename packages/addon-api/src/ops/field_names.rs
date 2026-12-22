@@ -41,6 +41,11 @@ pub trait RowIds {
     /// build, and the id kept for it.
     fn claim(&self, table: &str, row: &str, label: &str) -> Claimed;
 
+    /// The id a room's host lends this addon's next row labelled `label`, whatever id the addon sets on it.
+    fn lent(&self, _table: &str, _row: &str, _label: &str) -> Option<i64> {
+        None
+    }
+
     /// Whether `id` of `table`'s rows named `row` is kept for a row other than `key`, or held by a
     /// record of the core's registry.
     fn taken(&self, table: &str, row: &str, key: &str, id: i64) -> bool;

@@ -18,7 +18,7 @@ use super::session::now_secs;
 use super::state::Load;
 use crate::shell::Shell;
 use crate::ui::EmptyState;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::{Palette, palette};
 
 const RAIL_W: f32 = 300.;
@@ -33,7 +33,7 @@ fn section_head(label: &str, count: usize, p: Palette) -> impl IntoElement {
         .px(px(16.))
         .pt(px(16.))
         .pb(px(6.))
-        .text_size(px(11.))
+        .text_size(font_px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.text_placeholder)
         .child(format!("{} · {count}", label.to_uppercase()))
@@ -329,7 +329,7 @@ impl Shell {
                         .rounded(px(9.))
                         .bg(p.accent)
                         .text_color(p.on_accent)
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .flex()
                         .items_center()
@@ -390,11 +390,11 @@ impl Shell {
                             .gap(px(6.))
                             .child(
                                 div()
-                                    .text_size(px(22.))
+                                    .text_size(font_px(22.))
                                     .font_weight(FontWeight::BOLD)
                                     .child(tr("Your friends")),
                             )
-                            .child(div().text_size(px(13.)).text_color(p.text_muted).child(trf!(
+                            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(trf!(
                                 "Everyone you added, in every game. Friends playing {game} show first.",
                                 game = shown.info().name
                             ))),
@@ -430,16 +430,18 @@ impl Shell {
                                             .gap(px(2.))
                                             .child(
                                                 div()
-                                                    .text_size(px(15.))
+                                                    .text_size(font_px(15.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .child(format!("@{handle}")),
                                             )
-                                            .child(div().text_size(px(13.)).text_color(p.text_muted).child(
-                                                trf!(
-                                                    "Friends can add you with @{handle}",
-                                                    handle = handle.clone()
+                                            .child(
+                                                div().text_size(font_px(13.)).text_color(p.text_muted).child(
+                                                    trf!(
+                                                        "Friends can add you with @{handle}",
+                                                        handle = handle.clone()
+                                                    ),
                                                 ),
-                                            )),
+                                            ),
                                     )
                                     .on_click(cx.listener(|this, _, _, cx| this.open_profile(None, cx))),
                             )
@@ -509,7 +511,7 @@ impl Shell {
             .gap(px(8.))
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text_placeholder)
                     .child(match invites {
@@ -520,7 +522,7 @@ impl Shell {
             .child(match rows.is_empty() {
                 true => div()
                     .py(px(6.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(tr("None of your friends are online right now."))
                     .into_any_element(),
@@ -545,12 +547,12 @@ impl Shell {
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text_placeholder)
                         .child(label.to_uppercase()),
                 )
-                .child(div().text_size(px(13.)).child(value))
+                .child(div().text_size(font_px(13.)).child(value))
         };
         v_flex()
             .id("mini-profile")
@@ -586,13 +588,13 @@ impl Shell {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(17.))
+                                    .text_size(font_px(17.))
                                     .font_weight(FontWeight::BOLD)
                                     .child(user.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text_muted)
                                     .child(format!("@{}", user.handle)),
                             ),
@@ -639,14 +641,14 @@ fn name_lines(name: &str, line: &str, p: Palette) -> impl IntoElement {
         .min_w_0()
         .child(
             div()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .truncate()
                 .child(name.to_owned()),
         )
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .truncate()
                 .child(line.to_owned()),
@@ -668,7 +670,7 @@ pub(crate) fn badge_chip(badge: Badge, p: Palette) -> Option<impl IntoElement> {
             .bg(color.opacity(0.14))
             .border_1()
             .border_color(color.opacity(0.4))
-            .text_size(px(11.))
+            .text_size(font_px(11.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(color)
             .child(label),

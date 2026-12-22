@@ -14,6 +14,7 @@ use super::instances;
 use super::limits;
 use super::season_ai::{self, SeasonAi};
 use crate::content::track_package::TrackPackage;
+use crate::tools::archive::safe_component;
 use crate::{Error, Result, io_err};
 
 pub const ASSET_ROOT: &str = "2025_asset_groups";
@@ -29,7 +30,7 @@ pub const SLOTS: &[&str] = &[
     "invitational_image_18",
 ];
 const EAID: &str = "eaid://";
-const PLACEMENT_VERSION: u32 = 4;
+const PLACEMENT_VERSION: u32 = 5;
 const GRID_WORLD: &str = "f1_26_myteam";
 
 pub const WORLD_FALLBACKS: &[(&str, &[&str])] = &[
@@ -60,6 +61,11 @@ pub fn slot_asset_root() -> String {
 
 pub fn track_file(code: &str) -> String {
     format!("{ASSET_ROOT}/environment_package/tracks/{code}/{code}.erp")
+}
+
+/// The archive every stock track has and no added track writes: the stock tracks have no `<code>.erp`.
+pub fn stock_track_file(code: &str) -> String {
+    format!("{ASSET_ROOT}/environment_package/tracks/{code}/{code}_common.erp")
 }
 
 pub fn track_group(code: &str, rel: &str) -> String {
@@ -464,6 +470,8 @@ pub struct PlaceInput<'a> {
     pub worlds: &'a [LayerWorld],
     pub ai_teams: &'a [AiTeam],
     pub season_ai: &'a [SeasonAi],
+    pub split_ai: bool,
+    pub shared_ai: &'a BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -471,6 +479,7 @@ pub struct Placement {
     pub dir: PathBuf,
     pub archive: String,
     pub groups: Vec<String>,
+    pub ai_files: BTreeMap<String, String>,
     pub replaced: BTreeMap<String, PathBuf>,
     pub added: BTreeMap<String, PathBuf>,
     pub aliases: BTreeMap<String, String>,
@@ -513,6 +522,110 @@ fn alias_world(
     set_data(packer, &mut world, 0, &pkg.to_bytes()?)?;
     world.name = eaid;
     Ok([world, graph])
+}
+
+fn ai_folder<'a>(code: &str, name: &'a str) -> Option<&'a str> {
+    let rest = name.strip_prefix(&format!("{EAID}environment_package/tracks/{code}/ai/"))?;
+    let rest = rest.split('?').next()?;
+    let (package, tail) = rest.split_once('/')?;
+    let (team, _) = tail.split_once('/')?;
+    (safe_component(package) && safe_component(team)).then(|| &rest[..package.len() + 1 + team.len()])
+}
+
+fn ai_file(code: &str, folder: &str) -> String {
+    let team = folder.rsplit('/').next().unwrap_or(folder);
+    format!("{ASSET_ROOT}/environment_package/tracks/{code}/ai/{folder}/{team}.erp")
+}
+
+pub fn ai_file_of<'a>(code: &str, files: &'a BTreeMap<String, String>, name: &str) -> Option<&'a str> {
+    files.get(ai_folder(code, name)?).map(String::as_str)
+}
+
+pub fn group_erp<'a>(files: &'a BTreeMap<String, String>, archive: &'a str, group: &str) -> &'a str {
+    group
+        .strip_prefix("asset_groups/")
+        .and_then(|g| g.strip_suffix(".assetgroup"))
+        .map(|g| format!("{ASSET_ROOT}/{g}.erp"))
+        .and_then(|own| files.values().find(|rel| **rel == own))
+        .map_or(archive, String::as_str)
+}
+
+fn ai_folders_under<'a>(
+    code: &str,
+    root: &str,
+    paths: impl IntoIterator<Item = &'a str>,
+) -> BTreeSet<String> {
+    let prefix = format!("{root}/environment_package/tracks/{code}/ai/").to_ascii_lowercase();
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let path = path.to_ascii_lowercase();
+            let mut parts = path.strip_prefix(&prefix)?.splitn(3, '/');
+            let (package, team) = (parts.next()?, parts.next()?);
+            parts.next()?;
+            Some(format!("{package}/{team}"))
+        })
+        .collect()
+}
+
+pub fn shared_ai<'a>(
+    code: &str,
+    groups: impl IntoIterator<Item = &'a str>,
+    puts: impl IntoIterator<Item = &'a str>,
+) -> BTreeSet<String> {
+    let mut out = ai_folders_under(code, "asset_groups", groups);
+    out.extend(ai_folders_under(code, ASSET_ROOT, puts));
+    out
+}
+
+fn write_split(
+    file: &ErpFile,
+    entries: Vec<Entry<'_>>,
+    code: &str,
+    files: &BTreeMap<String, String>,
+    out: &Path,
+    archive: &str,
+) -> Result<Vec<String>> {
+    let mut rest = Vec::new();
+    let mut teams: BTreeMap<&str, Vec<Entry<'_>>> = BTreeMap::new();
+    for entry in entries {
+        let name = match &entry {
+            Entry::Copy(r) => &r.name,
+            Entry::Owned(r) => &r.name,
+        };
+        match ai_file_of(code, files, name) {
+            Some(rel) => teams.entry(rel).or_default().push(entry),
+            None => rest.push(entry),
+        }
+    }
+    let written = teams.keys().map(|rel| (*rel).to_owned()).collect();
+    for (rel, entries) in std::iter::once((archive, rest)).chain(teams) {
+        let path = out.join(rel);
+        let dir = path.parent().expect("has parent");
+        std::fs::create_dir_all(dir).map_err(io_err(dir))?;
+        file.write(entries, &path)?;
+    }
+    Ok(written)
+}
+
+pub fn split_archive(
+    source: &Path,
+    code: &str,
+    files: &BTreeMap<String, String>,
+    out: &Path,
+    archive: &str,
+) -> Result<Vec<String>> {
+    let file = ErpFile::open(source)?;
+    if !file
+        .erp
+        .resources
+        .iter()
+        .any(|r| ai_file_of(code, files, &r.name).is_some())
+    {
+        return Ok(Vec::new());
+    }
+    let entries = file.erp.resources.iter().map(Entry::Copy).collect();
+    write_split(&file, entries, code, files, out, archive)
 }
 
 fn ai_dir(code: &str, package: &str, team: &str) -> String {
@@ -660,6 +773,7 @@ fn stamp(input: &PlaceInput) -> Result<String> {
     for w in input.worlds {
         sha2::Digest::update(&mut h, format!("|{}|{}", w.group, w.eri));
     }
+    sha2::Digest::update(&mut h, format!("|split:{}|{:?}", input.split_ai, input.shared_ai));
     for t in input.ai_teams {
         sha2::Digest::update(
             &mut h,
@@ -734,7 +848,6 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
         Some((slot, _)) => slot_file(slot),
         None => track_file(code),
     };
-    let archive_path = out.join(&archive);
     let done = out.join(".done");
     let mut owned = Vec::new();
     for (v, fallbacks) in WORLD_FALLBACKS {
@@ -945,6 +1058,15 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
                 placement.groups.push(group);
             }
         }
+        placement.ai_files = file
+            .erp
+            .resources
+            .iter()
+            .chain(&owned)
+            .filter_map(|r| ai_folder(code, &r.name))
+            .filter(|folder| !input.shared_ai.contains(&folder.to_ascii_lowercase()))
+            .map(|folder| (folder.to_owned(), ai_file(code, folder)))
+            .collect();
     }
     if !done.is_file() {
         let own: BTreeSet<&str> = file.erp.resources.iter().map(|r| r.name.as_str()).collect();
@@ -968,9 +1090,12 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             });
         }
         entries.extend(owned.into_iter().map(Entry::Owned));
-        let dir = archive_path.parent().expect("has parent");
-        std::fs::create_dir_all(dir).map_err(io_err(dir))?;
-        file.write(entries, &archive_path)?;
+        let none = BTreeMap::new();
+        let files = match input.split_ai {
+            true => &placement.ai_files,
+            false => &none,
+        };
+        write_split(&file, entries, code, files, &out, &archive)?;
         std::fs::write(&done, b"").map_err(io_err(&done))?;
     }
     if let Some(at) = read_as.filter(|at| erp_stamp(&erp_path) == Some(*at) && settled(at)) {
@@ -978,6 +1103,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             dir: _,
             archive: _,
             groups,
+            ai_files,
             replaced: _,
             added: _,
             aliases,
@@ -994,6 +1120,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             version: KEPT_VERSION,
             erp: at,
             groups: groups.clone(),
+            ai_files: ai_files.clone(),
             aliases: aliases.clone(),
             ai_aliases: ai_aliases.clone(),
             ai_scaled: ai_scaled.clone(),
@@ -1016,13 +1143,14 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
 /// The file beside a placed archive that keeps what placing it found, read instead of the track's archive
 /// while that archive's size, modified time and change time are unchanged.
 const KEPT_FILE: &str = "placement.json";
-const KEPT_VERSION: u32 = 4;
+const KEPT_VERSION: u32 = 5;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Kept {
     version: u32,
     erp: (u64, crate::build::digests::Times),
     groups: Vec<String>,
+    ai_files: BTreeMap<String, String>,
     aliases: BTreeMap<String, String>,
     ai_aliases: BTreeMap<String, String>,
     #[serde(default)]
@@ -1092,6 +1220,7 @@ fn kept(
         dir: out,
         archive: String::new(),
         groups: keep.groups,
+        ai_files: keep.ai_files,
         replaced: BTreeMap::new(),
         added: BTreeMap::new(),
         aliases: keep.aliases,
@@ -1119,11 +1248,17 @@ fn finish(
     shipped: &BTreeMap<String, PathBuf>,
     used: &BTreeSet<String>,
 ) -> Option<Placement> {
-    let archive_path = placement.dir.join(archive);
-    if input.slot.is_none() && !input.game.join(archive).is_file() {
-        placement.added.insert(archive.to_owned(), archive_path);
-    } else {
-        placement.replaced.insert(archive.to_owned(), archive_path);
+    let teams: Vec<String> = match input.split_ai {
+        true => placement.ai_files.values().cloned().collect(),
+        false => Vec::new(),
+    };
+    for rel in std::iter::once(archive).chain(teams.iter().map(String::as_str)) {
+        let path = placement.dir.join(rel);
+        if input.slot.is_none() && !input.game.join(rel).is_file() {
+            placement.added.insert(rel.to_owned(), path);
+        } else {
+            placement.replaced.insert(rel.to_owned(), path);
+        }
     }
     placement.archive = archive.to_owned();
     for name in used {
@@ -1309,6 +1444,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let edited = line("a longer racing line");
         std::fs::write(dir.join(&pkg.erp), archive(edited.to_bytes())).unwrap();
@@ -1380,6 +1517,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         assert_eq!(placement.spaced, ["pit"]);
@@ -1451,6 +1590,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let want = "its world places the tree model st_spruce_a_01 4500 times;";
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -1534,6 +1675,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let Err(e) = place(&input, &dir.join("cache"), &Packer::default()) else {
             panic!("the track should be refused");
@@ -1576,6 +1719,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         assert_eq!(placement.lap_metres, Some(1950.0));
@@ -1610,6 +1755,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         assert_eq!(placement.lap_metres, Some(1950.0));
@@ -1651,6 +1798,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let before = opened();
         let first = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -1704,6 +1853,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let before = opened();
         let first = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -1777,6 +1928,8 @@ mod tests {
             worlds: &[],
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let packer = Packer::cached(dir.join("zstd"));
         let spline_of = |placement: &Placement| {
@@ -1900,6 +2053,8 @@ mod tests {
             worlds: &worlds,
             ai_teams: &[],
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         let placed = ErpFile::open(&placement.dir.join(&placement.archive)).unwrap();
@@ -1938,6 +2093,16 @@ mod tests {
     }
 
     fn place_with_ai_teams(name: &str, teams: &[&str], ai_teams: &[AiTeam]) -> (Placement, ErpFile) {
+        place_ai(name, teams, ai_teams, false, &[])
+    }
+
+    fn place_ai(
+        name: &str,
+        teams: &[&str],
+        ai_teams: &[AiTeam],
+        split_ai: bool,
+        shared: &[&str],
+    ) -> (Placement, ErpFile) {
         use swofty_formats::erp::Fragment;
         use swofty_formats::pkg::{Obj, Val};
         let dir = std::env::temp_dir().join(format!("swofty-place-{name}-{}", std::process::id()));
@@ -1998,10 +2163,162 @@ mod tests {
             worlds: &[],
             ai_teams,
             season_ai: &[],
+            split_ai,
+            shared_ai: &shared.iter().map(|s| (*s).to_owned()).collect(),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
         let placed = ErpFile::open(&placement.dir.join(&placement.archive)).unwrap();
         (placement, placed)
+    }
+
+    fn names(path: &Path) -> Vec<String> {
+        let file = ErpFile::open(path).unwrap();
+        file.erp.resources.iter().map(|r| r.name.clone()).collect()
+    }
+
+    fn team_rel(folder: &str) -> String {
+        ai_file("testring", folder)
+    }
+
+    #[test]
+    fn each_ai_folder_of_an_added_track_goes_in_an_archive_of_its_own() {
+        let stand_ins = [
+            lotus_and_cater(),
+            own_team("mclaren", "mclaren"),
+            own_team("williams", "williams"),
+        ];
+        let (placement, main) = place_ai(
+            "ai-split",
+            &["lotus", "mclaren", "williams"],
+            &stand_ins,
+            true,
+            &[],
+        );
+        let folders = [
+            "f1_2025_vehicle_package/cater",
+            "f1_2025_vehicle_package/lotus",
+            "f1_2025_vehicle_package/mclaren",
+            "f1_2025_vehicle_package/williams",
+            "sw_2013_vehicle_package/mclaren",
+            "sw_2013_vehicle_package/williams",
+        ];
+        assert_eq!(placement.ai_files.keys().collect::<Vec<_>>(), folders);
+        assert!(!main.erp.resources.iter().any(|r| r.name.contains("/ai/")));
+        assert!(
+            main.erp
+                .resources
+                .iter()
+                .any(|r| r.name == world_eaid("testring", "common"))
+        );
+        for folder in folders {
+            let rel = team_rel(folder);
+            let held = names(&placement.dir.join(&rel));
+            let prefix = format!("{EAID}environment_package/tracks/testring/ai/{folder}/");
+            assert_eq!(held.len(), 3, "{folder}: {held:?}");
+            assert!(held.iter().all(|n| n.starts_with(&prefix)), "{held:?}");
+            assert!(placement.added.contains_key(&rel), "{:?}", placement.added);
+            let group = track_group(
+                "testring",
+                &format!("ai/{folder}/{}", folder.split('/').next_back().unwrap()),
+            );
+            assert!(placement.groups.contains(&group), "{group}");
+            assert_eq!(group_erp(&placement.ai_files, &placement.archive, &group), rel);
+        }
+        let group = track_group("testring", "testring");
+        assert_eq!(
+            group_erp(&placement.ai_files, &placement.archive, &group),
+            placement.archive
+        );
+    }
+
+    #[test]
+    fn an_ai_folder_that_leaves_the_track_gets_no_archive() {
+        let name =
+            |folder: &str| format!("{EAID}environment_package/tracks/testring/ai/{folder}/line.spline?ai");
+        assert_eq!(
+            ai_folder("testring", &name("f1_2025_vehicle_package/lotus")),
+            Some("f1_2025_vehicle_package/lotus")
+        );
+        for folder in [
+            "../..",
+            "../lotus",
+            "f1_2025_vehicle_package/..",
+            "./lotus",
+            "/lotus",
+            "f1_2025_vehicle_package/",
+            r"..\..\x/lotus",
+            r"f1_2025_vehicle_package/..\..\lotus",
+            "C:/lotus",
+            "f1_2025_vehicle_package/nul",
+        ] {
+            assert_eq!(ai_folder("testring", &name(folder)), None, "{folder}");
+        }
+    }
+
+    #[test]
+    fn an_ai_folder_another_addon_registers_or_puts_stays_in_the_track_archive() {
+        let shared = shared_ai(
+            "testring",
+            [
+                "asset_groups/environment_package/tracks/testring/ai/f1_2025_vehicle_package/lotus/lotus.assetgroup",
+                "asset_groups/environment_package/tracks/other/ai/f1_2025_vehicle_package/cater/cater.assetgroup",
+            ],
+            [
+                "2025_asset_groups/environment_package/tracks/TestRing/ai/sw_2013_vehicle_package/mclaren/mclaren.erp",
+            ],
+        );
+        assert_eq!(
+            shared.iter().collect::<Vec<_>>(),
+            ["f1_2025_vehicle_package/lotus", "sw_2013_vehicle_package/mclaren"]
+        );
+        let (placement, main) = place_ai(
+            "ai-shared",
+            &["lotus", "mclaren"],
+            &[],
+            true,
+            &["f1_2025_vehicle_package/lotus"],
+        );
+        assert_eq!(
+            placement.ai_files.keys().collect::<Vec<_>>(),
+            ["f1_2025_vehicle_package/mclaren"]
+        );
+        let kept: Vec<_> = main
+            .erp
+            .resources
+            .iter()
+            .filter(|r| r.name.contains("/ai/"))
+            .collect();
+        assert_eq!(kept.len(), 3);
+        assert!(kept.iter().all(|r| r.name.contains("/lotus/")));
+    }
+
+    #[test]
+    fn splitting_the_whole_archive_later_writes_the_same_files_as_placing_it_split() {
+        let teams = [lotus_and_cater()];
+        let (split, _) = place_ai("ai-split-now", &["lotus"], &teams, true, &[]);
+        let (whole, _) = place_ai("ai-split-later", &["lotus"], &teams, false, &[]);
+        assert!(
+            !whole
+                .added
+                .contains_key(&team_rel("f1_2025_vehicle_package/lotus"))
+        );
+        let out = whole.dir.join("later");
+        let written = split_archive(
+            &whole.dir.join(&whole.archive),
+            "testring",
+            &whole.ai_files,
+            &out,
+            &whole.archive,
+        )
+        .unwrap();
+        assert_eq!(written, split.ai_files.values().cloned().collect::<Vec<_>>());
+        for rel in std::iter::once(&split.archive).chain(&written) {
+            assert_eq!(
+                std::fs::read(out.join(rel)).unwrap(),
+                std::fs::read(split.dir.join(rel)).unwrap(),
+                "{rel}"
+            );
+        }
     }
 
     #[test]
@@ -2027,6 +2344,8 @@ mod tests {
             worlds: &[],
             ai_teams: &teams,
             season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
         };
         let before = opened();
         let read = place(&input, &dir.join("cache"), &Packer::default()).unwrap();

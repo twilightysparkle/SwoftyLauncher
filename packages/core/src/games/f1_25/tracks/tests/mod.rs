@@ -6,7 +6,7 @@ use swofty_addon::manifest::AddonManifest;
 use swofty_formats::gvdb::{Gvdb, Record};
 use swofty_formats::hash::fnv1a64;
 
-use super::refs::{GAME_MODES, MissingFix, MissingTrack};
+use super::refs::{GAME_MODES, MissingFix, MissingTrack, UntrackedWeekend};
 use super::schedule::{OptionTrack, SORTED_ORDER, round_track_codes};
 use super::*;
 use crate::content::track_package::TrackPackage;

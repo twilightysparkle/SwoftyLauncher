@@ -24,7 +24,7 @@ use swofty_i18n::{tr, trf, trn};
 use crate::features::browser::Browser;
 use crate::shell::Shell;
 use crate::shell::notices::Notification;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{label, tag};
 
@@ -276,8 +276,8 @@ impl Shell {
             .child(label(tr("ADDONS THIS LEVEL NEEDS"), p))
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(17.))
+                    .text_size(font_px(12.))
+                    .line_height(line_px(17.))
                     .text_color(p.text_muted)
                     .child(match blocked {
                         true => tr(
@@ -344,14 +344,14 @@ impl Shell {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()
                                     .child(c.name().to_owned()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_placeholder)
                                     .child(trf!(
                                         "{version} or newer {major}.x",
@@ -370,8 +370,8 @@ impl Shell {
             .when_some(why, |d, why| {
                 d.child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_size(font_px(12.))
+                        .line_height(line_px(17.))
                         .text_color(p.text_muted)
                         .child(why),
                 )

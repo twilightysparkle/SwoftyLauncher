@@ -122,3 +122,20 @@ test("the load waits on the dialog for as long as the player stays on it, then s
     assert.deepStrictEqual(sent, [["LoadGame", "save2"]]);
     assert.strictEqual(quiet.held(), true, "the load holds the polls again from OK");
 });
+
+test("a saved career of a closed type loads as that type, with its looks", async () => {
+    const sent = [];
+    const log = { core: { info() {}, warn() {}, error() {}, debug() {} }, flush: () => Promise.resolve() };
+    const quiet = define(QUIET, { "./log": log });
+    const http = { stats: () => ({}), failure: (r) => new Error("HTTP " + r.status), request: () => Promise.resolve({ status: 200, json: { career: "s/2022", year: 2022 } }) };
+    const game = { loadAll: () => Promise.resolve({ "common/core/Engine": { sendEvent: (...a) => sent.push(a) }, "project/utils/FrontendNavigation": {}, "project/data/FrontendScreens": {} }) };
+    const career = define(CAREER, { "../lib/log": log, "../lib/quiet": quiet, "../lib/http": http, "../lib/game": game, "../lib/data": { get: () => undefined, getMany: () => ({}), children: () => [] } });
+    const looks = [{ addon: "s", key: "2022", when: { career: "s/2022" }, data: { set: "s2022", writes: [{ class: "CarActor", property: "CarDataAsset", asset: "/Game/A.A" }] } }];
+    career.setup({ bridge: { career: "http://127.0.0.1:1/career" }, careers: TYPES.map((t) => Object.assign({ closed: true }, t)), records: { "car.look": looks } }, { emit() {} });
+    const calls = [];
+    career.setNative({ ready: Promise.resolve(true), call: (cap, method, args) => { calls.push(args.set); return Promise.resolve({ status: "ok", reason: null, result: null }); } });
+    await career.load("save2");
+    assert.deepStrictEqual(sent, [["LoadGame", "save2"]]);
+    assert.strictEqual(career.current().id, "s/2022");
+    assert.ok(calls.includes("s2022"));
+});

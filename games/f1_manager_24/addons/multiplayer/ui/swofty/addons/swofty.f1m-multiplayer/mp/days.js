@@ -1,0 +1,514 @@
+// The game's Continue button as the room's ready button. Everything it says stands in the button's own two rows, also
+// who is missing and the moment when the last player is ready; nothing is drawn beside it. Only the props of its vnode
+// change while a room is live, and any error gives the stock button back.
+define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
+    "use strict";
+
+    var CONTAINER = "project/components/ContinueButtonContainer";
+    var PANEL = "project/modules/teamManagement/TimeProgressionPanel";
+    var DATA = "common/core/DataStore";
+    var ENGINE = "common/core/Engine";
+    var ICON = "../../img/icons/";
+    var CONTINUE = 3;
+    var TO_WEEKEND = 42;
+    var SPECTATOR_TEAM = -1;
+    var ANSWER_MS = 8000;
+    var SAID_MS = 6000;
+    var HINT_MS = 4000;
+    var MOMENT_MS = 1400;
+    // The room in the button's rows, in units of their type size: 24.3rem of 0.889rem and of 1.333rem type, less a rest.
+    var ROW = 26;
+    var TITLE_ROW = 17;
+
+    // By the game's advance type. The press stays the game's own: it opens the screen that settles it.
+    var BLOCKERS = {
+        1: ["Answer a mail", "The days wait for your answer"],
+        2: ["Read a mail", "The days wait until you've read it"],
+        5: ["Set your race targets", "Then the race weekend can start"],
+        6: ["Sign a driver", "Your team has an empty seat"],
+        7: ["Hire a chief designer", "Your team can't go on without one"],
+        8: ["Hire a head of aerodynamics", "Your team can't go on without one"],
+        9: ["Hire a race engineer", "Your team can't go on without one"],
+        10: ["Hire a chief mechanic", "Your team can't go on without one"],
+        11: ["Check your car's parts", "A part is missing or failed inspection"],
+        13: ["Go to the new season", "This season is over"],
+        14: ["Plan pit crew training", "The days wait for your plan"],
+        15: ["Choose your sponsors", "The deals have to be signed today"],
+        16: ["Plan sponsor activities", "The days wait for your plan"]
+    };
+
+    function list(v) {
+        return Array.isArray(v) ? v : [];
+    }
+
+    function names(people) {
+        var all = people.map(function (p) { return p.name || "a player"; });
+        if (all.length < 2)
+            return all[0] || "";
+        if (all.length > 3)
+            all = all.slice(0, 2).concat([all.length - 2 + " more"]);
+        return all.slice(0, -1).join(", ") + " and " + all[all.length - 1];
+    }
+
+    // How wide a text is at least taken to be. It is guessed high: the game cuts off what doesn't fit.
+    function width(text) {
+        return String(text).split("").reduce(function (sum, c) {
+            if (c.charCodeAt(0) >= 0x2e80 || /[WMmw@%]/.test(c))
+                return sum + 1;
+            if (/[ .,'iIlj]/.test(c))
+                return sum + 0.36;
+            return sum + (c !== c.toLowerCase() ? 0.76 : 0.62);
+        }, 0);
+    }
+
+    // The players by name, or by number where the names don't fit the button's second row.
+    function row(before, people, after) {
+        var text = before + names(people) + after;
+        return width(text) <= ROW ? text : before + (people.length === 1 ? "1 player" : people.length + " players") + after;
+    }
+
+    function silent(state) {
+        return /isn't answering/.test(String((state && state.error) || ""));
+    }
+
+    // The part of the room's state this lane draws, or null without a live room.
+    function select(state) {
+        var live = state && state.room && state.live;
+        if (!live)
+            return null;
+        var day = live.day || null;
+        var stuck = list(live.notices).filter(function (n) { return n.kind === "stuck"; });
+        return {
+            silent: silent(state),
+            link: state.link ? state.link.state || null : null,
+            me: live.me,
+            members: list(live.members).map(function (m) {
+                return { id: m.id, name: m.name, host: !!m.host, connected: m.connected !== false, ready: !!m.ready, blocked: !!m.blocked,
+                    spectator: m.spectator === true || m.team === SPECTATOR_TEAM };
+            }),
+            day: day && { date: day.date || null, advancing: !!day.advancing, waiting: list(day.waiting_for), auto: day.auto || null },
+            hostLeft: !!live.host_left,
+            notLive: live.not_live || null,
+            blocked: live.blocked || null,
+            paused: live.paused || null,
+            racing: !!live.race,
+            stuck: stuck.length ? stuck[stuck.length - 1].text : null
+        };
+    }
+
+    function person(view, id) {
+        return view.members.filter(function (m) { return m.id === id; })[0] || null;
+    }
+
+    function hostOf(view) {
+        return view.members.filter(function (m) { return m.host; })[0] || null;
+    }
+
+    function missing(view) {
+        var ids = view.day ? view.day.waiting : [];
+        return view.members.filter(function (m) { return m.id !== view.me && !m.spectator && ids.indexOf(m.id) >= 0; });
+    }
+
+    function autoLeft(view, now) {
+        var auto = view.day && view.day.auto;
+        if (!auto || typeof auto.at_ms !== "number")
+            return null;
+        var left = Math.ceil((auto.at_ms - now) / 1000);
+        return left > 0 ? left : null;
+    }
+
+    // Who the room waits for, as the button's second row. The connection line explains a pause and a host who left;
+    // nothing here says it again.
+    function waits(view, now) {
+        if (!view.day || view.day.advancing || view.paused || view.hostLeft || view.notLive)
+            return null;
+        var left = autoLeft(view, now);
+        var going = left === null ? [] : view.members.filter(function (m) { return list(view.day.auto.without).indexOf(m.id) >= 0; });
+        if (going.length)
+            return { text: row("Going on without ", going, " in " + left + " s"), left: left };
+        var people = missing(view);
+        if (!people.length)
+            return null;
+        var one = people.length === 1 ? people[0] : null;
+        if (one && (!one.connected || one.blocked)) {
+            var told = (one.name || "A player") + (one.connected ? " can't play" : " is away");
+            if (width(told) <= ROW)
+                return { text: told, left: null };
+        }
+        return { text: row("Waiting for ", people, ""), left: null };
+    }
+
+    // A text with a player's name in it, for the game's button: never read as one of the game's text keys, and kit loads
+    // the game's font for its letters.
+    function plainText(text) {
+        return Kit.model && Kit.model.gameText ? Kit.model.gameText(text) : text;
+    }
+
+    function hold(label, sub, press) {
+        return { mode: "hold", label: label, sub: sub, press: press || "none" };
+    }
+
+    // What the button is right now. `i`: view (from select), advance (the game's advance type), running (the game's own
+    // days are running), pending ({ want, at }), said (a refusal to show), now. null leaves the game's button alone.
+    function decide(i) {
+        var v = i.view;
+        if (!v)
+            return null;
+        var me = person(v, v.me);
+        var plain = i.advance === CONTINUE;
+        if (v.silent || v.link === "closed") {
+            if (!plain)
+                return null;
+            return hold("Continue", v.link === "closed" ? "The room is closed" : "Not connected", "game");
+        }
+        if (!me)
+            return null;
+        var wait = waits(v, i.now);
+        if (me.spectator)
+            return { mode: "watch", label: "Watching", sub: wait ? wait.text : "The days run when the players are ready", press: "none", left: wait ? wait.left : null };
+        if (i.moment)
+            return { mode: "ready", label: "Everyone is ready", sub: "The days go on", press: "hold" };
+        if (v.day && v.day.advancing)
+            return { mode: "run", label: "Days are running", sub: "For everyone in the room", press: "none" };
+        if (i.running)
+            return null;
+        if (BLOCKERS[i.advance])
+            return { mode: "blocker", label: BLOCKERS[i.advance][0], sub: BLOCKERS[i.advance][1], press: "stock" };
+        // Into a weekend the press stays the game's: the core turns a guest's into "ready" until the host is in, then
+        // lets it through.
+        var weekend = i.advance === TO_WEEKEND && !!v.day && !v.racing;
+        if (!plain && !(weekend && me.ready && !me.host))
+            return weekend ? { mode: "stock", label: null, sub: null, press: "stock" } : null;
+        var host = hostOf(v);
+        var forHost = "Waiting for " + ((host && host.name) || "the host");
+        if (v.hostLeft)
+            return hold(width(forHost) <= TITLE_ROW ? forHost : "Waiting for the host", "");
+        if (v.blocked)
+            return hold("Can't play", "");
+        if (v.notLive)
+            return hold("Waiting for the room", "");
+        if (!v.day)
+            return v.racing ? hold("Race weekend", "The days go on after it") : null;
+        if (!v.day.date)
+            return hold("The room is starting", v.stuck || "Continue works once everyone's game is in", "game");
+        if (v.racing)
+            return hold("Race weekend", "The days go on after it");
+        var ready = i.pending ? i.pending.want : me.ready;
+        var out = ready
+            ? { mode: "ready", label: "Ready", sub: wait ? wait.text : v.paused ? "" : "Everyone is ready", press: "unready" }
+            : { mode: "turn", label: "I'm ready", sub: wait && wait.left !== null ? wait.text : null, press: "ready" };
+        out.left = wait ? wait.left : null;
+        if (!ready && !v.members.some(function (m) { return m.id !== me.id && !m.spectator; }))
+            out.label = null;
+        else if (!ready && !wait && !v.paused && v.day.waiting.indexOf(me.id) >= 0)
+            out.sub = "Everyone else is ready";
+        if (v.link === "down")
+            out.sub = "Reconnecting";
+        if (i.said)
+            out.sub = i.said;
+        return out;
+    }
+
+    // Whether the shared moment plays for this change, once for each day.
+    function moment(memory, view) {
+        var day = view && view.day;
+        if (!day || !day.date)
+            return { date: null, ready: false, advancing: false, played: memory ? memory.played : null, play: false };
+        var me = person(view, view.me);
+        var started = !!memory && memory.date === day.date && day.advancing && !memory.advancing;
+        var missed = !!memory && !!memory.date && memory.date !== day.date && memory.ready && !memory.advancing;
+        var of = missed ? memory.date : day.date;
+        var play = (started || missed) && memory.played !== of;
+        return { date: day.date, ready: !!(me && me.ready), advancing: day.advancing, played: play ? of : memory ? memory.played : null, play: play };
+    }
+
+    function settled(pending, view, now) {
+        if (!pending)
+            return "none";
+        var me = view && person(view, view.me);
+        if (!me || !view.day || view.day.advancing || me.ready === pending.want || view.day.date !== pending.date)
+            return "done";
+        return now - pending.at >= ANSWER_MS ? "late" : "open";
+    }
+
+    function find(vnode, test) {
+        if (!vnode || typeof vnode !== "object")
+            return null;
+        if (test(vnode))
+            return vnode;
+        var kids = list(vnode.children);
+        for (var i = 0; i < kids.length; i++) {
+            var hit = find(kids[i], test);
+            if (hit)
+                return hit;
+        }
+        return null;
+    }
+
+    function attr(vnode, name) {
+        return vnode.attributes ? vnode.attributes[name] : undefined;
+    }
+
+    function isButton(vnode) {
+        return typeof vnode.nodeName === "function" && attr(vnode, "advanceType") !== undefined && attr(vnode, "manualFocusKey") !== undefined;
+    }
+
+    function change(vnode, test, fn) {
+        if (!vnode || typeof vnode !== "object")
+            return vnode;
+        if (test(vnode))
+            return fn(vnode);
+        var kids = list(vnode.children);
+        for (var i = 0; i < kids.length; i++) {
+            var next = change(kids[i], test, fn);
+            if (next !== kids[i])
+                return Native.rebuild(vnode, vnode.attributes, kids.slice(0, i).concat([next], kids.slice(i + 1)));
+        }
+        return vnode;
+    }
+
+    function mount(std, store, act) {
+        // The race weekend's Continue belongs to waiting.js.
+        if (std.screen && std.screen.view === "RaceWeekend")
+            return function () { };
+        var gone = false;
+        var native = Native.create(std);
+        var wraps = [];
+        var drawn = null;
+        var game = {};
+        var view = select(store.get());
+        var memory = moment(null, view);
+        var pending = null;
+        var said = null;
+        var timers = {};
+        var together = false;
+        var release = Kit.use(std);
+
+        function safely(what, fn) {
+            try {
+                return fn();
+            }
+            catch (e) {
+                std.log.error("days: " + what, e);
+                return undefined;
+            }
+        }
+
+        function clear(name) {
+            if (timers[name])
+                clearTimeout(timers[name]);
+            timers[name] = null;
+        }
+
+        function later(name, ms, fn) {
+            clear(name);
+            timers[name] = setTimeout(function () {
+                timers[name] = null;
+                if (!gone)
+                    safely(name, fn);
+            }, ms);
+        }
+
+        function redraw() {
+            wraps.forEach(function (w) { w.redraw(); });
+        }
+
+        function running() {
+            return !!(game.data && game.data.getValue(["MainHud"], "advancing"));
+        }
+
+        function say(text, ms) {
+            said = text;
+            later("said", ms || SAID_MS, function () { said = null; redraw(); });
+            redraw();
+        }
+
+        function toGame() {
+            if (game.engine && typeof game.engine.sendEvent === "function")
+                game.engine.sendEvent("AdvanceToNextEvent");
+        }
+
+        function expect(want) {
+            pending = { want: want, at: Date.now(), date: view && view.day ? view.day.date : null };
+            said = null;
+            later("answer", ANSWER_MS + 50, check);
+        }
+
+        function check() {
+            var how = settled(pending, view, Date.now());
+            if (how !== "done" && how !== "late")
+                return;
+            pending = null;
+            clear("answer");
+            if (how === "late")
+                say("The room didn't answer. Press again");
+            else
+                redraw();
+        }
+
+        function lost(reason) {
+            return /isn't answering|not connected/.test(String(reason || ""));
+        }
+
+        function ask(want) {
+            expect(want);
+            if (!want)
+                redraw();
+            if (want) {
+                say("Press again if you're not done", HINT_MS);
+                celebrate();
+            }
+            var mine = pending;
+            Promise.resolve().then(function () { return act.ready({ ready: want }); }).then(null, function (e) {
+                return { ok: false, reason: (e && e.message) || "" };
+            }).then(function (r) {
+                if (gone || (r && r.ok) || pending !== mine)
+                    return;
+                if (want && lost(r && r.reason))
+                    return toGame();
+                pending = null;
+                clear("answer");
+                say((r && r.reason) || "The room refused it");
+            });
+        }
+
+        function celebrate() {
+            var el = drawn && drawn.base && drawn.base.querySelector ? drawn.base.querySelector(".ContinueButton_root") : null;
+            if (el)
+                Motion.enter(el, "ready", { sound: false });
+        }
+
+        function press(how, stock, self) {
+            if (how === "ready" || how === "unready")
+                return function () { ask(how === "ready"); };
+            if (how === "game")
+                return function () { toGame(); };
+            if (how === "stock")
+                return function (data) {
+                    if (self.state.isAdvancing && !running())
+                        self.setState({ isAdvancing: false });
+                    return stock(data);
+                };
+            return function () { };
+        }
+
+        function dress(self, state, tree) {
+            var advance = state.advanceType;
+            var d = decide({ view: view, advance: advance, running: running(), pending: pending, said: said, moment: together, now: Date.now() });
+            if (!d)
+                return tree;
+            var button = find(tree, isButton);
+            if (!button)
+                return tree;
+            var a = Object.assign({}, button.attributes);
+            var keep = d.mode === "turn" && a.disabled;
+            if (!keep) {
+                var stock = a.onSelect;
+                if (d.label)
+                    a.label = plainText(d.label);
+                if (d.sub !== null)
+                    a.subLabel = plainText(d.sub);
+                a.onSelect = press(d.press, stock, self);
+                if (d.mode === "ready") {
+                    a.icon = ICON + "continueCheckmark.svg";
+                    a.disabled = false;
+                }
+                if (d.mode === "run")
+                    a.icon = ICON + "continueCalendar.svg";
+                if (d.press === "none")
+                    a.disabled = true;
+                a.modifiers = Kit.cls(a.modifiers, "f1m-days", "f1m-days-" + d.mode);
+            }
+            if (typeof d.left === "number")
+                later("second", 1000, redraw);
+            return change(tree, isButton, function (v) { return Native.rebuild(v, a, v.children); });
+        }
+
+        function wrapGame() {
+            // The game's own isAdvancing can stick when a held press starts no day; the data store has the real one.
+            wraps.push(native.wrap(CONTAINER, "ContinueButtonContainer", {
+                inner: true,
+                when: function () { return !!view; },
+                state: function (state) { return Object.assign(state, { isAdvancing: running() }); },
+                render: function (tree, at) {
+                    drawn = at.self;
+                    return dress(at.self, at.self.state, tree);
+                }
+            }));
+            // While the room runs the days the core keeps every press, so the calendar's Stop would do nothing.
+            wraps.push(native.wrap(PANEL, "TimeProgressionPanel", {
+                when: function () { return !!(view && view.day && view.day.advancing); },
+                render: function (tree) {
+                    return change(tree, isButton, function (v) {
+                        return Native.rebuild(v, Object.assign({}, v.attributes, { label: "Days are running", subLabel: "For everyone in the room", disabled: true }), v.children);
+                    });
+                }
+            }));
+        }
+
+        function playMoment() {
+            together = true;
+            said = null;
+            celebrate();
+            later("moment", MOMENT_MS, function () { together = false; redraw(); });
+        }
+
+        function changed(next) {
+            view = next;
+            memory = moment(memory, view);
+            if (memory.play)
+                safely("the moment", playMoment);
+            check();
+            redraw();
+        }
+
+        var unwatch = store.watch(select, function (next) {
+            if (!gone)
+                safely("a room change", function () { changed(next); });
+        });
+        // A press on another of the game's buttons, or on the controller, reaches the room through the core.
+        var heard = std.flow && std.flow.onContinue ? std.flow.onContinue(function () {
+            var me = view && person(view, view.me);
+            if (gone || pending || !me || me.spectator || me.ready || !view.day || view.day.advancing)
+                return;
+            expect(true);
+            redraw();
+        }) : null;
+
+        if (std.game && typeof std.game.require === "function")
+            Promise.all([DATA, ENGINE].map(function (id) {
+                return std.game.require(id).then(null, function () { return null; });
+            })).then(function (m) {
+                if (gone)
+                    return;
+                game.data = m[0];
+                game.engine = m[1];
+                wrapGame();
+            });
+
+        return function () {
+            if (gone)
+                return;
+            gone = true;
+            if (typeof unwatch === "function")
+                unwatch();
+            if (heard && typeof heard.remove === "function")
+                heard.remove();
+            Object.keys(timers).forEach(clear);
+            var now = safely("the game's state", running);
+            safely("the game's button", function () {
+                if (drawn && drawn.base && drawn.state.isAdvancing && !now)
+                    drawn.setState({ isAdvancing: false });
+            });
+            native.remove();
+            drawn = null;
+            release();
+        };
+    }
+
+    return {
+        id: "days",
+        model: { BLOCKERS: BLOCKERS, select: select, decide: decide, missing: missing, moment: moment, settled: settled, names: names, width: width, waits: waits },
+        mount: mount
+    };
+});

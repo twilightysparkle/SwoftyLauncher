@@ -3,7 +3,9 @@
 //! follows is the game's own `F1Manager24/Binaries/Win64/F1Manager24.exe`, which the root exe of the same name
 //! starts.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -30,7 +32,8 @@ pub const INNER_EXE: &str = "F1Manager24/Binaries/Win64/F1Manager24.exe";
 /// How long Play waits for the game to start: on its first start Steam runs the game's install script, Proton makes
 /// its prefix and the game activates before its own exe runs.
 pub const FIND_TIMEOUT: Duration = Duration::from_secs(300);
-/// How many times [`FIND_TIMEOUT`] Play waits in all while Steam still names the game as the app it is starting.
+/// How many times [`FIND_TIMEOUT`] Play waits in all: for a Steam copy while Steam still names the game as the app it is
+/// starting, for an Epic Games copy while a room waits for the game, since nothing tells whether its store is still at it.
 pub const LAUNCHING_TIMES: u32 = 3;
 pub const SESSION_FILE: &str = "session.json";
 /// What the options bridge answered during a session, in its folder.
@@ -43,11 +46,72 @@ pub const IGNORE_PROCESSES_ENV: &str = "SWOFTY_F1M_IGNORE_PROCESSES";
 pub const WAITS: &str =
     "F1 Manager 2024 started while the addons were being built; they apply when it closes";
 
+const LAST_INPUTS_FILE: &str = "last-build-inputs.txt";
+
 /// One apply at a time in this process: the launcher's tidy, Play and a restore all change the journal and `~mods/`.
 static APPLYING: Mutex<()> = Mutex::new(());
 
 pub(super) fn applying() -> MutexGuard<'static, ()> {
     APPLYING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What a background build says when it stops for an addon change; the next [`tidy`] builds again.
+pub const GAVE_WAY: &str =
+    "stopped building the addons for an addon change that was waiting; they are built after it";
+
+static CHANGES_WAITING: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    static YIELDS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// [`applying`] for an addon being replaced or removed, which a background build on another thread gives way to.
+pub(super) fn applying_for_change() -> MutexGuard<'static, ()> {
+    CHANGES_WAITING.fetch_add(1, Ordering::SeqCst);
+    let held = applying();
+    CHANGES_WAITING.fetch_sub(1, Ordering::SeqCst);
+    held
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Set by a test: how many more [`give_way`] checks of a yielding build pass before an addon change waits.
+    pub(super) static CHANGE_AFTER: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+fn change_arrived() -> bool {
+    #[cfg(test)]
+    if let Some(left) = CHANGE_AFTER.get() {
+        CHANGE_AFTER.set(Some(left.saturating_sub(1)));
+        return left == 0;
+    }
+    change_waits()
+}
+
+pub(super) fn change_waits() -> bool {
+    CHANGES_WAITING.load(Ordering::SeqCst) > 0
+}
+
+/// While held, a build on this thread stops at its next step once an addon change waits for it.
+pub(super) struct Yielding(());
+
+pub(super) fn yielding() -> Yielding {
+    YIELDS.set(true);
+    Yielding(())
+}
+
+impl Drop for Yielding {
+    fn drop(&mut self) {
+        YIELDS.set(false);
+    }
+}
+
+/// Called by a build between its steps.
+pub(super) fn give_way() -> Result<()> {
+    if YIELDS.get() && change_arrived() {
+        return Err(Error::Other(GAVE_WAY.to_owned()));
+    }
+    Ok(())
 }
 /// A game found by its start time must have started this close to the request or after it.
 const START_SLACK: Duration = Duration::from_secs(2);
@@ -296,6 +360,10 @@ pub trait Host {
     fn heroic_open(&mut self) -> bool {
         false
     }
+    /// Whether this computer is in a room, whose other players wait for this game.
+    fn room_waits(&mut self) -> bool {
+        false
+    }
     fn wait(&self) -> client::Wait {
         client::Wait {
             timeout: FIND_TIMEOUT,
@@ -366,6 +434,10 @@ impl Host for Here {
 
     fn heroic_open(&mut self) -> bool {
         heroic::open()
+    }
+
+    fn room_waits(&mut self) -> bool {
+        super::multiplayer::loaded().is_some_and(|c| c.room().is_some())
     }
 
     fn saves(&self) -> Option<PathBuf> {
@@ -508,23 +580,48 @@ fn apply_unless(
 ) -> Result<Option<Vec<String>>> {
     let _watched = long_work::watch(root, "f1m add-on apply");
     let store = Store::new(root);
-    let inputs = addons::inputs(&store, game_dir, dir, &launcher());
-    if let Some(why) = super::stand_in::broken(&store, game_dir) {
+    let parts = addons::input_parts(&store, game_dir, dir, &launcher());
+    let last = store.picks_path().with_file_name(LAST_INPUTS_FILE);
+    let changed = std::fs::read_to_string(&last).map_or_else(
+        |_| "no record of the last build".to_owned(),
+        |old| addons::changed_inputs(&old, &parts),
+    );
+    crate::catalog::log(
+        root,
+        &format!("f1m add-on apply: changed since the last build: {changed}"),
+    );
+    let done = apply_parts(&store, root, game_dir, dir, &addons::hash_inputs(&parts), busy)?;
+    if done.is_some() {
+        std::fs::write(&last, parts.join("\n")).ok();
+    }
+    Ok(done)
+}
+
+fn apply_parts(
+    store: &Store,
+    root: &Path,
+    game_dir: &Path,
+    dir: &Path,
+    inputs: &str,
+    busy: &dyn Fn() -> bool,
+) -> Result<Option<Vec<String>>> {
+    let inputs = inputs.to_owned();
+    if let Some(why) = super::stand_in::broken(store, game_dir) {
         return Err(Error::Other(why));
     }
     if store.vanilla_active() {
-        let before = Applied::read(&store);
+        let before = Applied::read(store);
         let placed = before.as_ref().is_some_and(|b| !b.files.is_empty());
         if placed && busy() {
             return Ok(None);
         }
         let lines = match before {
-            Some(_) => applied::restore(&store, &inputs)?,
+            Some(_) => applied::restore(store, &inputs)?,
             None => Vec::new(),
         };
         let mut lines = lines;
-        lines.extend(super::stand_in::take_out(&store, !running().is_empty()));
-        let kept = Applied::read(&store).unwrap_or_default();
+        lines.extend(super::stand_in::take_out(store, !running().is_empty()));
+        let kept = Applied::read(store).unwrap_or_default();
         if kept.files.is_empty() {
             Applied {
                 game_dir: game_dir.to_path_buf(),
@@ -533,7 +630,7 @@ fn apply_unless(
                 inputs,
                 past: kept.past,
             }
-            .write(&store)?;
+            .write(store)?;
         }
         return Ok(Some(lines));
     }
@@ -560,7 +657,7 @@ fn apply_unless(
         .filter(|w| native::is_native(&w.name))
         .cloned()
         .collect();
-    let blocked = applied::foreign(&store, game_dir, dir, &natives)?;
+    let blocked = applied::foreign(store, game_dir, dir, &natives)?;
     if !blocked.is_empty() && build::room_armed(game_dir, crate::catalog::now_secs()).is_some() {
         return Err(Error::Other(format!(
             "the multiplayer room plays live through Swofty Std native, and {} in the game's exe folder belongs to \
@@ -589,13 +686,13 @@ fn apply_unless(
         return Ok(None);
     }
     lines.extend(super::stand_in::select(
-        &store,
+        store,
         game_dir,
         &mut wanted,
         !running().is_empty(),
     ));
     crate::now_doing("placing files");
-    lines.extend(applied::apply(&store, game_dir, dir, &wanted, &inputs)?);
+    lines.extend(applied::apply(store, game_dir, dir, &wanted, &inputs)?);
     Ok(Some(lines))
 }
 
@@ -732,6 +829,12 @@ pub fn start_with(
         note(ClientNote::Log(line));
     }
     drop(held);
+    if !Store::new(root).vanilla_active() {
+        let built = build::saved(&build::build_dir(root)).unwrap_or_default();
+        for line in built.left_out {
+            note(ClientNote::Warn(line));
+        }
+    }
     let ours = applied::Applied::read(&Store::new(root));
     let players = applied::players_paks(game_dir, ours.as_ref());
     if !players.is_empty() {
@@ -852,13 +955,14 @@ pub fn start_with(
     let longest = wait.timeout * LAUNCHING_TIMES;
     let asked = Instant::now();
     let mut told = false;
+    let silent_store = matches!(route, Route::Epic(_) | Route::Heroic(_)) && host.room_waits();
     let pid = loop {
         if let Some(pid) = started_game(&host.running(), since) {
             break pid;
         }
         let waited = asked.elapsed();
         if waited >= wait.timeout {
-            if waited >= longest || !host.launching() {
+            if waited >= longest || !(silent_store || host.launching()) {
                 let mut why = format!(
                     "F1 Manager 2024 didn't start within {} s; if it starts later the launcher follows it, otherwise \
                      check the game's store for an update or a message waiting, then press Play again",
@@ -874,7 +978,12 @@ pub fn start_with(
             if !told {
                 told = true;
                 note(ClientNote::Log(format!(
-                    "Steam is still starting F1 Manager 2024 after {} s; waiting for it up to {} s",
+                    "{} F1 Manager 2024 after {} s; waiting for it up to {} s",
+                    if silent_store {
+                        "nothing seen yet of"
+                    } else {
+                        "Steam is still starting"
+                    },
                     waited.as_secs(),
                     longest.as_secs()
                 )));
@@ -1067,6 +1176,7 @@ fn play_copy(root: &Path) -> Option<PathBuf> {
 /// asks again right before it writes, after the build; the launcher calls it again later, so a change waits for the
 /// game to close.
 pub fn tidy(root: &Path) -> Vec<String> {
+    let _yields = yielding();
     tidy_with(
         root,
         &running_or_starting,
@@ -1133,7 +1243,7 @@ pub fn tidy_holding(
             Err(e) => lines.push(format!("could not take the session grant out: {e}")),
         }
     }
-    let dir = match stale(&store, copy, place) {
+    let dir = match stale(root, copy, place) {
         Ok(Some(dir)) => dir,
         Ok(None) => return lines,
         Err(e) => {
@@ -1146,6 +1256,10 @@ pub fn tidy_holding(
     }
     let busy = || !running().is_empty() || starting_elsewhere(root, crate::catalog::now_secs());
     match apply_unless(root, copy, &dir, &busy) {
+        Err(e) if e.to_string() == GAVE_WAY => {
+            crate::catalog::log(root, GAVE_WAY);
+            lines.push(GAVE_WAY.to_owned());
+        }
         Ok(Some(done)) => lines.extend(done),
         Ok(None) => lines.push(WAITS.to_owned()),
         Err(e) => lines.push(format!("could not apply the addons to {}: {e}", copy.display())),
@@ -1160,12 +1274,14 @@ fn settle_room(root: &Path) -> Vec<String> {
 }
 
 /// The folder `place` keeps the files of `copy` in when what Play would place there differs from what it placed last,
-/// `None` when nothing changed.
-fn stale(store: &Store, copy: &Path, place: super::Place) -> Result<Option<PathBuf>> {
+/// `None` when nothing changed and the build they came from is whole.
+fn stale(root: &Path, copy: &Path, place: super::Place) -> Result<Option<PathBuf>> {
+    let store = &Store::new(root);
     let before = Applied::read(store);
     let dir = place.dir(copy)?;
     let inputs = addons::inputs(store, copy, &dir, &launcher());
-    Ok((!before.is_some_and(|b| b.inputs == inputs && b.game_dir == copy)).then_some(dir))
+    let built = store.vanilla_active() || build::saved(&build::build_dir(root)).is_some();
+    Ok((!(built && before.is_some_and(|b| b.inputs == inputs && b.game_dir == copy))).then_some(dir))
 }
 
 /// Whether an addon change is waiting for F1 Manager 2024 to close: what Play would place for the copy Play uses
@@ -1187,7 +1303,7 @@ pub fn waits_with(
     copy: Option<&Path>,
     place: super::Place,
 ) -> bool {
-    copy.is_some_and(|copy| matches!(stale(&Store::new(root), copy, place), Ok(Some(_))))
+    copy.is_some_and(|copy| matches!(stale(root, copy, place), Ok(Some(_))))
         && (!running().is_empty() || starting_elsewhere(root, crate::catalog::now_secs()))
 }
 

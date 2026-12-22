@@ -10,7 +10,7 @@ With the weather system you change how often it rains at a track, and script a s
 A **climate** is a track's weather weights and temperature range. A **forecast** is a script for one session: a list of **slots**, each a kind of weather, how long it lasts and how long the change into it takes.
 
 ::: info In 1.10.0
-`swofty/systems/weather.hpp` ships the `session.weather.setup` event and its payload helpers, [below](#the-setup-event). The event fires only with `SWOFTY_WEATHER_CHAIN=1` on the KB build and Steam 1.0.145. The registries in [The header](#the-header) are the design.
+`swofty/systems/weather.hpp` ships the `session.weather.setup` event and its payload helpers, [below](#the-setup-event). The event fires when an addon registers a handler in `SWOFTY_ON_LOAD`, on the KB build and Steam 1.0.145, and not online or in a room. It has been seen working on Steam in a Grand Prix with one wet state. The registries in [The header](#the-header) are the design.
 :::
 
 ## The setup event
@@ -59,7 +59,7 @@ struct Setup {                                 // Sess_GameWeatherSystem_SetupSe
     uint32_t size, payload_version;
     uint32_t session_type;                     // the game's session type
     uint8_t game_scripted;                     // the game scripts this setup itself: no script applies
-    uint8_t time_trial;                        // a Time Trial setup: no script applies
+    uint8_t time_trial;                        // a Time Trial setup: no seed or script applies
     uint8_t seed_forced;                       // a seed is forced above the core: set_seed is dropped
     uint8_t set_seed;
     uint32_t seed;
@@ -79,8 +79,10 @@ void script(events::Setup &e, Dataset d, std::span<const Slot> slots);  // up to
 - **Order:** before handlers run, then the game builds every dataset with the handler's seed, then the core rebuilds each scripted dataset through `Sess_Tod_BuildSessionDataset_Thunk`, then Career Mode Editor rebuilds the datasets it plans. The seed is released after the build.
 - **The seed:** a seed already forced above the core (Career Mode Editor's pin) is kept, `seed_forced` reads 1, and `set_seed` is dropped with a line.
 - **A script** is held to Career Mode Editor's build rules. A slot with no room for a 1 s transition and a 1 s hold before the session ends is dropped. An intensity moves into the track's range for its kind. A wet kind the track cannot draw keeps the game's forecast. A dataset the game builds non-finite is rebuilt as one plain state.
-- **Without an addon:** `SWOFTY_WEATHER_TEST` sets a seed and scripts on every setup before the handlers run, as `seed=1990;r=clear:1200,overcast:600:300,heavy_rain:0:120:0.8`: per dataset key (`p1 p2 p3 q ss r r2 r3`) up to six slots of `kind:duration_s[:transition_s[:intensity]]`.
-- **Log lines:** `[weather] setup chain armed (SWOFTY_WEATHER_CHAIN=1): …` at boot, then per setup `[weather] session type <n>: seed <s> (a handler) forced for this build, released after it`, and per scripted dataset `[weather] r: rebuilt from the script (3 state(s))` or `[weather] r: not applied: <why>`.
+- **Without an addon:** with `SWOFTY_WEATHER_CHAIN=1`, `SWOFTY_WEATHER_TEST` sets a seed and scripts on every setup before the handlers run, as `seed=1990;r=clear:1200,overcast:600:300,heavy_rain:0:120:0.8`: per dataset key (`p1 p2 p3 q ss r r2 r3`) up to six slots of `kind:duration_s[:transition_s[:intensity]]`.
+- **Shared sessions:** online, in a room, or in a game mode the core does not recognise as single-game, the event is not fired and the game's weather is kept. A Time Trial takes no seed or script.
+- **Off switch:** `SWOFTY_WEATHER_CHAIN=0`.
+- **Log lines:** `[weather] setup chain armed (session.weather.setup handler from <addon id>): …` at boot, then per setup `[weather] session type <n>: seed <s> (a handler) forced for this build, released after it`, and per scripted dataset `[weather] r: rebuilt from the script (3 state(s))` or `[weather] r: not applied: <why>`.
 
 ## The header
 

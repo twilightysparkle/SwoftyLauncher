@@ -18,14 +18,16 @@ enum class Hook {
     race_tick,
     // race.sim_step: URaceSimManager::StepSecond; skipped while Live::on_sim_step says so.
     sim_step,
-    // race.read.car_actor_update: CarActor_UpdateCarData; skipped while Live::on_car_update says so (a puppet's cars
-    // keep the FCarData the host's frame wrote).
+    // race.read.car_actor_update: CarActor_UpdateCarData; Live::on_car_updated after the game's own (a puppet's
+    // cars take the host's lap times there).
     car_update,
     // race.control.controller_for: the rel32 call in SetupCars, pointed at Live::on_controller_for through a relay.
     controller_for,
-    // race.time_scale_push / race.time_scale_pop: filtered by Live::on_time_scale_push / on_time_scale_pop.
+    // race.time_scale_push: filtered by Live::on_time_scale_push.
     time_scale_push,
-    time_scale_pop,
+    // race.practice.pick: the weekend manager's pick of a team's first practice drivers; Live::practice_begin before it
+    // and practice_end after.
+    practice_pick,
     // race.cmd_registrar: RegisterEvents(this, view); Live::on_registrar gets the handlers' `this`.
     registrar,
     // career.flow.advance_handler: the AdvanceToNextEvent handler; skipped while Live::on_advance_pressed says so.
@@ -107,6 +109,10 @@ public:
     virtual void unlock(uintptr_t cs) = 0;
     // The calling thread's id (GetCurrentThreadId), to compare with the thread a game object says owns it.
     virtual uint32_t thread_id() = 0;
+    // The CPU time of the whole process in microseconds, -1 where it is not known.
+    virtual int64_t process_cpu_us() { return -1; }
+    // The bytes the game's process has committed; 0 when that does not read.
+    virtual uint64_t committed() { return 0; }
     // Puts a hook in at `at` (a function, or for controller_for, ai_team_filter, team_data_build, team_row_copy and car_da_load the instruction's site with
     // `target` the function it reaches, or for track_guard the instruction it guards); "" once it is in, else why not.
     virtual std::string hook(Hook which, uintptr_t at, uintptr_t target, bool thunk) = 0;

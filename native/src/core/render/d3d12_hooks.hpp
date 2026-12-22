@@ -19,6 +19,10 @@ struct Swapchain {
     ID3D12CommandQueue *queue = nullptr;
     std::string how, by, fg;
     bool streamline = false;
+    // Its queue was guessed from ExecuteCommandLists, not read from the swapchain or its creation.
+    bool guessed = false;
+    // Its queue was asked of the swapchain (GetDevice, or the object's own field) after creation.
+    bool asked = false;
     // Its queue was learned from ExecuteCommandLists after the device hooks armed on demand for it.
     bool armed_late = false;
     UINT color_space = 0;
@@ -76,6 +80,10 @@ bool arm_rtas_guard();
 // The newest ray tracing builds, for a crash report, led by the build each unfinished command list stopped on;
 // empty before the game builds any.
 std::string rtas_recent_text(const std::vector<runtime::dred::BuildStop> &stops);
+
+// The "GPU call trace" section of a crash report: the first call after which a checked device reported removal.
+// Empty unless the trace armed, which it does only after a session that ended with a removed device.
+std::string removal_trace_text();
 
 // While one is alive, every probe that reads vtables (arm_device, arm_swapchain, arm_list_state, arm_srv_clamp,
 // arm_rtas_guard) shares one throwaway device: creating a D3D12 device takes about half a second on the main
@@ -141,6 +149,7 @@ struct ListState {
 // The game records a command list on one thread at a time. These are used only
 // on that recording thread, before the list's state can change.
 const ListState *recorded_depth_bindings(ID3D12GraphicsCommandList *list);
+const ListState *recorded_graphics_bindings(ID3D12GraphicsCommandList *list);
 void note_depth_target(ID3D12GraphicsCommandList *list, DepthWriterList *writer);
 bool arm_list_state();
 ID3D12PipelineState *bound_pipeline(ID3D12GraphicsCommandList *list);

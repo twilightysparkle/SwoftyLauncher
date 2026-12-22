@@ -118,6 +118,9 @@ pub(super) fn swap_in_held(
     rename: Rename,
     delete: Delete,
 ) -> Result<()> {
+    if let Some(addons) = dest.parent() {
+        crate::platform::background::interrupt(addons);
+    }
     let verb = if dest.exists() { "update" } else { "install" };
     let what = format!("Couldn't {verb} {name}");
     let aside = match dest.exists().then(|| set_aside(dest, &mut *rename)).transpose() {
@@ -147,6 +150,9 @@ pub(super) fn swap_in_held(
 /// copy that can't be deleted yet is deleted on the next start.
 pub(super) fn delete_addon_dir(dir: &Path, name: &str, rename: Rename, delete: Delete) -> Result<()> {
     let _lock = swap_lock_for(dir, name)?;
+    if let Some(addons) = dir.parent() {
+        crate::platform::background::interrupt(addons);
+    }
     let aside = set_aside(dir, rename).map_err(|e| not_done(&format!("Couldn't remove {name}"), &e))?;
     waiting_out_locks(|| delete(&aside)).ok();
     Ok(())

@@ -14,7 +14,7 @@ use gpui_kit::*;
 use swofty_i18n::tr;
 
 use crate::ui::motion::{self, Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 
 /// The narrowest a menu gets, for a short control such as Type.
@@ -214,7 +214,7 @@ fn surface(
                     .px(px(10.))
                     .pt(px(6.))
                     .pb(px(6.))
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text_placeholder)
                     .child(t),
@@ -255,7 +255,7 @@ fn choice_row(
         .items_center()
         .rounded(px(8.))
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .text_color(if on { p.text } else { p.text_muted })
         .when(on, |d| d.font_weight(FontWeight::MEDIUM))
         .map(|d| {
@@ -272,7 +272,7 @@ fn choice_row(
             d.child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(12.5))
+                    .text_size(font_px(12.5))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(if on { accent } else { p.text_placeholder })
                     .child(n.to_string()),
@@ -333,7 +333,7 @@ fn clear_row(id: &SharedString, clear: Pick, p: Palette, cx: &mut Context<Popove
         .items_center()
         .rounded(px(8.))
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .text_color(p.text_muted)
         .hover(move |s| s.bg(p.hover).text_color(p.text))
         .child(Icon::new(IconName::X).size(px(16.)))

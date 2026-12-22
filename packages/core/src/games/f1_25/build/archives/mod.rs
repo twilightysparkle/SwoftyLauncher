@@ -21,6 +21,7 @@ use super::inputs::Inputs;
 use super::{Built, Pipeline, source_dir};
 use crate::activation::ers::{self, ErsMap};
 use crate::activation::handling;
+use crate::activation::place::ai_file_of;
 use crate::activation::ui::Kept;
 use crate::asset::Kind;
 use crate::asset::{AssetOp, Op, Source};
@@ -497,6 +498,7 @@ impl Pipeline<'_, '_> {
             planner,
             runtime,
             built,
+            split_later,
             ..
         } = self;
         if let Some(note) = planner.route_note(Kind::Erp) {
@@ -540,7 +542,15 @@ impl Pipeline<'_, '_> {
                 built_in.len()
             ));
         }
-        let Applied { ranks, prebuilt } = applied;
+        let Applied { ranks, mut prebuilt } = applied;
+        for p in &mut prebuilt {
+            let teams: Vec<String> = split_later
+                .iter()
+                .filter(|t| p.erps.contains(&t.main))
+                .flat_map(|t| t.files.values().cloned())
+                .collect();
+            p.erps.extend(teams);
+        }
         if !prebuilt.is_empty() {
             built.lines.push(format!(
                 "erp: {} ready overlay archive(s) load as they are",
@@ -548,7 +558,14 @@ impl Pipeline<'_, '_> {
             ));
         }
         crate::now_doing("collecting the runtime resources");
-        let notes = runtime.resources(erps.resources(), &ranks, &prebuilt, &built.overlay)?;
+        let resources = erps.resources().map(|(erp, resource, stock, origin)| {
+            let team = split_later
+                .iter()
+                .find(|t| t.main == erp)
+                .and_then(|t| ai_file_of(&t.code, &t.files, &resource.name));
+            (team.unwrap_or(erp), resource, stock, origin)
+        });
+        let notes = runtime.resources(resources, &ranks, &prebuilt, &built.overlay)?;
         built.warnings.extend(notes);
         stage_erps(built, staged, built_in)?;
         Ok(resized)

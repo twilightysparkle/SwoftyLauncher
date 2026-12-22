@@ -38,7 +38,7 @@ impl Shelved for Manifest {
     }
 
     fn changing_addons() -> Option<Box<dyn std::any::Any>> {
-        Some(Box::new(super::play::applying()))
+        Some(Box::new(super::play::applying_for_change()))
     }
 
     fn id(&self) -> &str {
@@ -257,6 +257,15 @@ pub fn set_option(store: &Store, addon: &str, key: &str, value: Value) -> Result
 /// values last changed, and the launcher. Apply compares it with the one it last applied to see whether the addons
 /// changed.
 pub fn inputs(store: &Store, game_dir: &Path, dir: &Path, launcher: &str) -> String {
+    hash_inputs(&input_parts(store, game_dir, dir, launcher))
+}
+
+pub(super) fn hash_inputs(parts: &[String]) -> String {
+    crate::game_folder::baseline::sha256_bytes(parts.join("\n").as_bytes())
+}
+
+/// [`inputs`] before it is hashed.
+pub(super) fn input_parts(store: &Store, game_dir: &Path, dir: &Path, launcher: &str) -> Vec<String> {
     let changed = |p: &Path| {
         std::fs::metadata(p)
             .and_then(|m| m.modified())
@@ -283,5 +292,57 @@ pub fn inputs(store: &Store, game_dir: &Path, dir: &Path, launcher: &str) -> Str
             changed(&store.addon_data_dir(id).join(OPTIONS_FILE)),
         ));
     }
-    crate::game_folder::baseline::sha256_bytes(parts.join("\n").as_bytes())
+    parts
+}
+
+/// Which of [`input_parts`] differ from `old`, the parts of the last build.
+pub(super) fn changed_inputs(old: &str, new: &[String]) -> String {
+    const NAMED: [(&str, &str); 6] = [
+        ("launcher", "launcher version"),
+        ("startup_intro", "startup intro setting"),
+        ("copy", "game copy"),
+        ("picks", "picks"),
+        ("into", "files folder"),
+        ("profile", "profile"),
+    ];
+    fn split(line: &str) -> (&str, &str) {
+        line.split_once(' ').unwrap_or((line, ""))
+    }
+    let named = |key: &str| NAMED.iter().find(|n| n.0 == key).map(|n| n.1);
+    let old: Vec<_> = old.lines().map(split).collect();
+    let new: Vec<_> = new.iter().map(|l| split(l)).collect();
+    let was = |key: &str| old.iter().find(|o| o.0 == key).map(|o| o.1);
+    let mut changed = Vec::new();
+    for &(key, value) in &new {
+        let name = named(key);
+        match was(key) {
+            Some(before) if before == value => {}
+            Some(before) if name.is_none() => {
+                let fields = before.split(' ').zip(value.split(' '));
+                for (what, (a, b)) in ["version", "manifest", "options"].iter().zip(fields) {
+                    if a != b {
+                        changed.push(format!("{what} of {key}"));
+                    }
+                }
+            }
+            _ => changed.push(match name {
+                Some(name) => name.to_owned(),
+                None => format!("enabled add-ons ({key} on)"),
+            }),
+        }
+    }
+    for &(key, _) in &old {
+        if !new.iter().any(|n| n.0 == key) {
+            changed.push(match named(key) {
+                Some(name) => name.to_owned(),
+                None => format!("enabled add-ons ({key} off)"),
+            });
+        }
+    }
+    if changed.is_empty() {
+        let order = |v: &[(&str, &str)]| v.iter().map(|p| p.0.to_owned()).collect::<Vec<_>>();
+        let same = order(&old) == order(&new);
+        return if same { "nothing" } else { "load order" }.to_owned();
+    }
+    changed.join(", ")
 }

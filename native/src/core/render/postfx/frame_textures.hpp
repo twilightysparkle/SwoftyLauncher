@@ -5,6 +5,7 @@
 
 #include <d3d12.h>
 
+#include <array>
 #include <vector>
 
 namespace render::postfx {
@@ -64,6 +65,8 @@ private:
     UINT mip_base();
     bool make_heaps();
 
+    // Each mip table has permanent null lighting views for its heap lifetime.
+    std::array<UINT, FRAMES> initialized_mip_tables{};
     Pipeline &pipeline;
 };
 

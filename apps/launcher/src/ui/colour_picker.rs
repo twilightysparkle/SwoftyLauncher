@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -328,7 +328,7 @@ impl Render for ColourPicker {
                 .map(|d| if wide { d.flex_1().min_w_0() } else { d.w(px(38.)) })
                 .child(
                     div()
-                        .text_size(px(10.))
+                        .text_size(font_px(10.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.text_placeholder)
                         .child(label),

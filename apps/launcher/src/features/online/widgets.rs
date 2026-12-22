@@ -6,7 +6,7 @@ use crate::services::library::AddonIcon;
 use crate::shell::Shell;
 use crate::shell::tabs::OnlineTab;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{EmptyState, Segmented};
 use gpui_kit::assets::IconName;
@@ -32,7 +32,7 @@ pub(super) fn panel(p: Palette) -> Div {
 
 pub(super) fn section_title(text: impl Into<SharedString>, p: Palette) -> Div {
     div()
-        .text_size(px(12.))
+        .text_size(font_px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.text_muted)
         .child(text.into())
@@ -44,7 +44,7 @@ pub(super) fn chip(label: impl Into<SharedString>, p: Palette) -> Div {
         .py(px(1.))
         .rounded(px(5.))
         .bg(p.elevated)
-        .text_size(px(10.))
+        .text_size(font_px(10.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.text_muted)
         .child(label.into())
@@ -167,7 +167,7 @@ impl Shell {
             .items_center()
             .rounded(px(8.))
             .cursor_pointer()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .font_weight(FontWeight::MEDIUM)
             .map(|d| {
                 if on {
@@ -267,7 +267,7 @@ impl Shell {
                 .items_center()
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text_placeholder)
                         .child(label),
@@ -463,7 +463,7 @@ impl Shell {
             .pb(px(10.))
             .gap(px(8.))
             .items_center()
-            .text_size(px(13.));
+            .text_size(font_px(13.));
         if last == 0 && !classic {
             return row.child(div().flex_1()).children(refresh).into_any_element();
         }
@@ -552,7 +552,7 @@ impl Shell {
             .gap(px(8.))
             .px(px(14.))
             .rounded(px(8.))
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.on_accent)
             .bg(p.accent)
@@ -588,7 +588,7 @@ impl Shell {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text)
                         .child(tr("Log in to see your own place on the boards.")),
                 )

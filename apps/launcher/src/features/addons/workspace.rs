@@ -4,7 +4,7 @@ use crate::features::browser::View;
 use crate::services::library::AddonItem;
 use crate::shell::Shell;
 use crate::ui::kit::{Btn, DisplayText, tab};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{addon_icon, logo};
 use gpui_kit::component::{h_flex, v_flex};
@@ -63,7 +63,7 @@ impl Shell {
         let by = h_flex()
             .gap(px(6.))
             .min_w_0()
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .text_color(rgb(0xcfd2dd))
             .child(div().flex_shrink_0().child(man.version.to_string()))
             .when_some(author, |d, a| {
@@ -123,7 +123,7 @@ impl Shell {
             .rounded(px(10.))
             .bg(hsla(0., 0., 0.06, 0.7))
             .items_center()
-            .text_size(px(15.))
+            .text_size(font_px(15.))
             .font_weight(FontWeight::SEMIBOLD)
             .when(!locked, |d| d.child(if on { tr("On") } else { tr("Off") }))
             .child(self.panel_switch(m, p, cx))
@@ -202,7 +202,7 @@ impl Shell {
                 .items_center()
                 .rounded(px(7.))
                 .cursor_pointer()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color)
                 .map(|d| match active {

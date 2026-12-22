@@ -816,3 +816,38 @@ fn an_invite_that_waited_for_the_addon_browser_never_starts_the_game() {
         "Priya invited you: press Play when you're ready"
     );
 }
+
+#[test]
+fn the_lobby_box_plays_the_game_of_its_room() {
+    use super::dock::{lobby_start, offers_coop};
+    use super::invite::Start;
+    use crate::shell::games::SideState;
+    use swofty_core::game::GameId;
+    for f1_25_busy in [false, true] {
+        assert_eq!(
+            lobby_start(true, Some(SideState::Ready), f1_25_busy),
+            Some(Start::Side)
+        );
+        for manager in [
+            None,
+            Some(SideState::Detecting),
+            Some(SideState::NotFound),
+            Some(SideState::NoCore),
+            Some(SideState::Starting),
+            Some(SideState::Running),
+            Some(SideState::Stopping),
+        ] {
+            assert_eq!(
+                lobby_start(true, manager, f1_25_busy),
+                None,
+                "{manager:?}: never F1 25 for an F1 Manager 2024 room"
+            );
+        }
+    }
+    for manager in [None, Some(SideState::Ready), Some(SideState::Running)] {
+        assert_eq!(lobby_start(false, manager, false), Some(Start::F1_25));
+        assert_eq!(lobby_start(false, manager, true), None);
+    }
+    assert!(offers_coop(GameId::F1_25, true) && !offers_coop(GameId::F1_25, false));
+    assert!(!offers_coop(GameId::F1Manager24, true));
+}

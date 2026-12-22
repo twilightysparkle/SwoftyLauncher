@@ -165,7 +165,7 @@ define([], function () {
         var host = opts.host !== false;
         var send = opts.send || function () { return Promise.resolve(null); };
         var read = opts.read || null;
-        var note = notifier();
+        var note = opts.quiet ? { show: function () { } } : notifier();
         var state = { queue: [], ledger: {}, sessionSecond: 0, panel: null, stewards: null, phase: "idle", proposals: [], pick: null, entrants: null, strikes: {} };
         var api = {
             queue: function () { return state.queue; },

@@ -1,5 +1,7 @@
 #include "race.hpp"
 
+#include "orders.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -24,38 +26,79 @@ const char *controller_name(Controller c)
 
 uint8_t controller_value(Controller c, uint8_t car) { return static_cast<uint8_t>((car & 1) + (c == Controller::ai ? 3 : 1)); }
 
-std::optional<std::map<uint8_t, Controller>> parse_controllers(std::string_view json, std::string *why)
+std::optional<Controllers> parse_controllers(std::string_view json, std::string *why)
 {
     swofty::json::Error err;
-    auto v = swofty::json::parse(json, &err);
+    const auto v = swofty::json::parse(json, &err);
     const auto *obj = err.ok() ? v.if_object() : nullptr;
     if (!obj) {
-        *why = "set_controllers takes {\"<car index>\": \"player\" | \"ai\" | \"remote\"}";
+        *why = "set_controllers takes {\"<car index>\": \"player\" | \"ai\" | \"remote\"}, or the same by team in \"teams\"";
         return std::nullopt;
     }
-    std::map<uint8_t, Controller> out;
-    for (const auto &[key, mode] : *obj) {
+    Controllers out;
+    const auto &by_team = v["teams"];
+    bool teams = by_team.is_object();
+    if (teams && obj->size() != 1) {
+        *why = "set_controllers takes cars or teams, not both";
+        return std::nullopt;
+    }
+    for (const auto &[key, mode] : teams ? *by_team.if_object() : *obj) {
         size_t used = 0;
-        int car = -1;
+        int id = -1;
         try {
-            car = std::stoi(key, &used);
+            id = std::stoi(key, &used);
         } catch (...) {
         }
-        if (used != key.size() || car < 0 || car >= static_cast<int>(sim::MAX_CARS)) {
+        if (teams && (used != key.size() || id <= 0)) {
+            *why = "\"" + key + "\" is not a career team id";
+            return std::nullopt;
+        }
+        if (!teams && (used != key.size() || id < 0 || id >= static_cast<int>(sim::MAX_CARS))) {
             *why = "\"" + key + "\" is not a car index (0.." + std::to_string(sim::MAX_CARS - 1) + ")";
             return std::nullopt;
         }
         std::string m(mode.as_string());
+        Controller c = Controller::ai;
         if (m == "player")
-            out[static_cast<uint8_t>(car)] = Controller::player;
-        else if (m == "ai")
-            out[static_cast<uint8_t>(car)] = Controller::ai;
+            c = Controller::player;
         else if (m == "remote")
-            out[static_cast<uint8_t>(car)] = Controller::remote;
-        else {
-            *why = "car " + key + ": \"" + m + "\" is not player, ai or remote";
+            c = Controller::remote;
+        else if (m != "ai") {
+            *why = (teams ? "team " : "car ") + key + ": \"" + m + "\" is not player, ai or remote";
             return std::nullopt;
         }
+        if (teams)
+            out.teams[id] = c;
+        else
+            out.cars[static_cast<uint8_t>(id)] = c;
+    }
+    return out;
+}
+
+std::vector<int64_t> car_teams(Platform &p, uintptr_t sim)
+{
+    uintptr_t session = 0;
+    uint8_t teams = 0, player_slot = 0;
+    int64_t player = 0;
+    unsigned cars = car_count(p, sim);
+    if (!cars || !p.get(sim + sim::SESSION, &session) || !session || !p.get(session + sim::TEAM_COUNT, &teams) || !teams ||
+        teams > sim::MAX_CARS / 2 || cars > teams * 2u || !p.get(session + sim::PLAYER_TEAM_ID, &player) ||
+        !p.get(sim + sim::PLAYER_TEAM, &player_slot) || player_slot >= teams)
+        return {};
+    std::vector<int64_t> ids(teams);
+    for (unsigned i = 0; i < teams; i++)
+        if (!p.get(session + sim::TEAMS + i * sim::TEAM_STRIDE, &ids[i]) || ids[i] <= 0 ||
+            std::find(ids.begin(), ids.begin() + i, ids[i]) != ids.begin() + i)
+            return {};
+    if (ids[player_slot] != player)
+        return {};
+    std::vector<int64_t> out(cars);
+    for (unsigned i = 0; i < cars; i++) {
+        uint8_t index = 0, slot = 0;
+        if (!p.get(car_block(sim, i) + sim::CAR_INDEX, &index) || !p.get(car_block(sim, i) + sim::CAR_TEAM, &slot) ||
+            index != i || slot >= teams)
+            return {};
+        out[i] = ids[slot];
     }
     return out;
 }
@@ -120,24 +163,10 @@ std::vector<uint8_t> TimeScaleFilter::layers() const
     return out;
 }
 
-bool TimeScaleFilter::push(uint8_t layer, bool on, float scale)
+bool TimeScaleFilter::push(uint8_t layer, bool on, float scale) const
 {
     std::lock_guard<std::mutex> lock(m_);
-    if (on && scale == 0.0f && listed_[layer]) {
-        skipped_[layer] = true;
-        return false;
-    }
-    return true;
-}
-
-bool TimeScaleFilter::pop(uint8_t layer)
-{
-    std::lock_guard<std::mutex> lock(m_);
-    if (skipped_[layer]) {
-        skipped_[layer] = false;
-        return false;
-    }
-    return true;
+    return !(on && scale == 0.0f && listed_[layer]);
 }
 
 const std::vector<Command> &commands()
@@ -154,7 +183,8 @@ const std::vector<Command> &commands()
         {"team_orders", "race.cmd.team_orders", CommandArgs::car_toggle, nullptr},
         {"strategy", "race.cmd.strategy_set_active", CommandArgs::car_value, nullptr},
         {"delegation", "race.cmd.delegation", CommandArgs::car_toggle, "race.sim.delegation"},
-        {"pit_call_in", "race.cmd.pit_call_in", CommandArgs::car_toggle, "race.sim.pit_call_in"},
+        {"pit_call_in", "race.cmd.pit_call_in", CommandArgs::call_in, "race.sim.pit_call_in"},
+        {"pit_cancel", "race.cmd.pit_call_in", CommandArgs::car_only, nullptr},
         {"delay_pit", "race.cmd.delay_pit", CommandArgs::car_toggle, "race.sim.delay_pit"},
         {"delay_pit_if_infront", "race.cmd.delay_pit_if_infront", CommandArgs::car_toggle, "race.sim.delay_pit_if_infront"},
         {"pit_on_sc", "race.cmd.pit_on_sc", CommandArgs::car_toggle, "race.sim.pit_on_sc"},
@@ -164,10 +194,13 @@ const std::vector<Command> &commands()
         {"tyre_select", "race.cmd.tyre_select", CommandArgs::car_value, nullptr},
         {"fuel_load", "race.cmd.fuel_load", CommandArgs::fuel_load, nullptr},
         {"setup_update", "race.cmd.args", CommandArgs::setup, nullptr},
+        {"car_setup", "race.cmd.setup_update", CommandArgs::car_setup, nullptr},
+        {"auto_stop", "race.cmd.setup_submit", CommandArgs::car_only, nullptr},
         {"setup_submit", "race.cmd.setup_submit", CommandArgs::car_only, nullptr},
         {"quali_replace_part", "race.cmd.quali_replace_part", CommandArgs::part_toggle, nullptr},
         {"radio", "race.cmd.comms_response", CommandArgs::radio, nullptr},
         {"playback_rate", "race.cmd.set_playback_rate", CommandArgs::session_rate, nullptr},
+        {"pause", "race.cmd.sim_pause", CommandArgs::session_pause, nullptr},
     };
     return list;
 }
@@ -190,6 +223,52 @@ std::optional<float> command_rate(std::string_view args, std::string *why)
         return std::nullopt;
     }
     return static_cast<float>(value->as_double());
+}
+
+std::optional<bool> command_pause(std::string_view args, std::string *why)
+{
+    swofty::json::Error err;
+    auto v = swofty::json::parse(args.empty() ? std::string_view("null") : args, &err);
+    const swofty::json::Value *value = v.is_object() ? &v["value"] : &v;
+    if (!err.ok() || !value->is_bool()) {
+        *why = "pause takes {\"value\": true | false}";
+        return std::nullopt;
+    }
+    return value->as_bool();
+}
+
+std::optional<bool> layer_pauses(Platform &p, uintptr_t map, uint8_t layer)
+{
+    constexpr uintptr_t NUM = 0x8, FREE = 0x34, INLINE_HASH = 0x38, HASH = 0x40, HASH_SIZE = 0x48;
+    constexpr uintptr_t ELEMENT = 0x14, SCALE = 0x4, NEXT_ID = 0xc;
+    constexpr int32_t MAX_LAYERS = 256;
+    uintptr_t elements = 0, hash = 0;
+    int32_t num = 0, unused = 0, buckets = 0, id = -1;
+    if (!p.get(map, &elements) || !p.get(map + NUM, &num) || !p.get(map + FREE, &unused) || num < 0 || num > MAX_LAYERS ||
+        unused < 0 || unused > num)
+        return std::nullopt;
+    if (num == unused)
+        return false;
+    if (!p.get(map + HASH, &hash) || !p.get(map + HASH_SIZE, &buckets) || buckets < 1 || buckets > MAX_LAYERS * 2 ||
+        (buckets & (buckets - 1)))
+        return std::nullopt;
+    if (!p.get((hash ? hash : map + INLINE_HASH) + static_cast<uintptr_t>(layer & (buckets - 1)) * sizeof id, &id))
+        return std::nullopt;
+    for (int32_t seen = 0; id != -1; seen++) {
+        uint8_t key = 0;
+        const uintptr_t at = elements + static_cast<uintptr_t>(id) * ELEMENT;
+        if (seen == num || id < 0 || id >= num || !p.get(at, &key))
+            return std::nullopt;
+        if (key == layer) {
+            float scale = 0;
+            if (!p.get(at + SCALE, &scale))
+                return std::nullopt;
+            return scale == 0.0f;
+        }
+        if (!p.get(at + NEXT_ID, &id))
+            return std::nullopt;
+    }
+    return false;
 }
 
 std::optional<uint8_t> command_value(const Command &c, std::string_view args, std::string *why)
@@ -245,8 +324,12 @@ std::optional<uintptr_t> byte_field(const swofty::json::Value &o, std::string_vi
 std::optional<CommandParams> command_params(const Command &c, std::string_view args, std::string *why)
 {
     CommandParams out;
+    if (c.args == CommandArgs::car_setup) {
+        out.car = car_setup::parse(args, why);
+        return out.car ? std::optional(out) : std::nullopt;
+    }
     if (c.args != CommandArgs::pit_stop && c.args != CommandArgs::fuel_load && c.args != CommandArgs::part_toggle &&
-        c.args != CommandArgs::radio && c.args != CommandArgs::setup) {
+        c.args != CommandArgs::radio && c.args != CommandArgs::setup && c.args != CommandArgs::call_in) {
         auto v = command_value(c, args, why);
         if (!v)
             return std::nullopt;
@@ -258,6 +341,17 @@ std::optional<CommandParams> command_params(const Command &c, std::string_view a
     if (!err.ok() || !v.is_object()) {
         *why = std::string(c.name) + " takes an object of args";
         return std::nullopt;
+    }
+    if (c.args == CommandArgs::call_in) {
+        auto reason = byte_field(v, "reason", 0, c.name, why);
+        if (!reason)
+            return std::nullopt;
+        if (*reason > orders::MAX_PIT_REASON) {
+            *why = "pit_call_in: \"reason\" is a PitLaneReason, 0..8";
+            return std::nullopt;
+        }
+        out.rest[0] = *reason;
+        return out;
     }
     if (c.args == CommandArgs::pit_stop) {
         auto tyre = byte_field(v, "tyre", 0, c.name, why);
@@ -309,10 +403,8 @@ std::optional<CommandParams> command_params(const Command &c, std::string_view a
             }
             if (value.is_null())
                 continue;
-            if (!value.is_number() || !std::isfinite(value.as_double()) || value.as_double() < setup::KEYS[i].min ||
-                value.as_double() > setup::KEYS[i].max) {
-                *why = std::string("setup_update: \"") + key + "\" is a number in " + std::to_string(setup::KEYS[i].min) + ".." +
-                       std::to_string(setup::KEYS[i].max);
+            if (!value.is_number() || !std::isfinite(value.as_double()) || value.as_double() < 0 || value.as_double() > 1) {
+                *why = std::string("setup_update: \"") + key + "\" is the slider's place, a number in 0..1";
                 return std::nullopt;
             }
             parsed.values[i] = static_cast<float>(value.as_double());
@@ -331,6 +423,10 @@ std::optional<CommandParams> command_params(const Command &c, std::string_view a
         auto replace = byte_field(v, "replace", 1, c.name, why);
         if (!part || !replace)
             return std::nullopt;
+        if (*part >= car_setup::PARTS_COUNT) {
+            *why = "quali_replace_part's part is an EPartType, 0.." + std::to_string(car_setup::PARTS_COUNT - 1);
+            return std::nullopt;
+        }
         out.rest = {*part, *replace ? 1u : 0u};
         out.count = 2;
         return out;
@@ -352,7 +448,8 @@ std::optional<CommandParams> command_params(const Command &c, std::string_view a
 
 uintptr_t setup::block(uintptr_t weekend, unsigned car)
 {
-    return weekend + BLOCK + static_cast<uintptr_t>(car >> 1) * TEAM_STRIDE + static_cast<uintptr_t>(car & 1) * CAR_STRIDE;
+    return weekend + BLOCK + static_cast<uintptr_t>(car >> 1) * TEAM_STRIDE + static_cast<uintptr_t>(car & 1) * CAR_STRIDE +
+           IN_BLOCK;
 }
 
 std::optional<std::array<uint8_t, setup::SIZE>> apply_setup(const std::array<uint8_t, setup::SIZE> &current,
@@ -463,7 +560,8 @@ void car_fields(Platform &p, uintptr_t sim, unsigned car, swofty::json::Object &
         return;
     auto i64 = [](auto v) { return Value(static_cast<int64_t>(v)); };
     auto f64 = [](float v) { return Value(static_cast<double>(v)); };
-    c["position"] = i64(at<int32_t>(d, RACE_POS));
+    // The game counts places from 0 and adds 1 for its screens.
+    c["position"] = i64(at<int32_t>(d, RACE_POS) + 1);
     c["lap"] = i64(at<int32_t>(d, LAP_COUNT));
     c["lap_progress"] = f64(at<float>(d, LAP_PROGRESS));
     c["complete"] = i64(d[COMPLETE]);
@@ -543,7 +641,7 @@ std::string poses_json(Platform &p, uintptr_t sim)
 }
 
 std::string frame_json(Platform &p, uintptr_t sim, const std::map<uint8_t, Controller> &applied,
-                       const std::string &fields_missing)
+                       const std::string &fields_missing, const std::string &recording)
 {
     using swofty::json::Value;
     swofty::json::Object o;
@@ -555,6 +653,7 @@ std::string frame_json(Platform &p, uintptr_t sim, const std::map<uint8_t, Contr
     o["session_type"] = p.get(sim + sim::SESSION_TYPE, &session_type) ? Value(static_cast<int64_t>(session_type)) : Value();
     o["car_count"] = static_cast<int64_t>(n);
     swofty::json::Array cars;
+    const auto career = car_teams(p, sim);
     for (unsigned i = 0; i < n; i++) {
         uintptr_t car = car_block(sim, i);
         uint8_t index = 0, team = 0, controller = 0;
@@ -564,6 +663,7 @@ std::string frame_json(Platform &p, uintptr_t sim, const std::map<uint8_t, Contr
             break;
         c["index"] = static_cast<int64_t>(index);
         c["team"] = static_cast<int64_t>(team);
+        c["team_id"] = i < career.size() ? Value(career[i]) : Value();
         c["controller"] = static_cast<int64_t>(controller);
         auto it = applied.find(static_cast<uint8_t>(i));
         c["control"] = std::string(it != applied.end() ? controller_name(it->second)
@@ -584,297 +684,15 @@ std::string frame_json(Platform &p, uintptr_t sim, const std::map<uint8_t, Contr
     if (!fields_missing.empty())
         missing["fields"] = fields_missing;
     o["unavailable"] = std::move(missing);
-    return swofty::json::dump(Value(std::move(o)));
+    std::string out = swofty::json::dump(Value(std::move(o)));
+    if (!recording.empty())
+        out.insert(out.size() - 1, ",\"recording\":" + recording);
+    return out;
 }
 
 } // namespace f1m
 
 namespace f1m {
-
-namespace {
-
-// One field the apply writes: where in FCarData, how wide, and the bytes the host sent (read back to check it held).
-struct Put {
-    uintptr_t offset;
-    std::array<uint8_t, 8> bytes{};
-    size_t size = 0;
-};
-
-template <class T> Put put_of(uintptr_t offset, T v)
-{
-    Put out{offset, {}, sizeof v};
-    std::memcpy(out.bytes.data(), &v, sizeof v);
-    return out;
-}
-
-std::optional<double> number(const swofty::json::Value *v)
-{
-    if (!v || !v->is_number())
-        return std::nullopt;
-    return v->as_double();
-}
-
-// The value must be a whole number in [lo, hi] (a byte field's range, or an int32's) and fit the field.
-template <class T> bool integer_in(const swofty::json::Value *v, double lo, double hi, T *out)
-{
-    auto n = number(v);
-    if (!n || *n < lo || *n > hi)
-        return false;
-    *out = static_cast<T>(static_cast<int64_t>(*n));
-    return true;
-}
-
-bool real(const swofty::json::Value *v, float *out)
-{
-    auto n = number(v);
-    if (!n || !std::isfinite(*n))
-        return false;
-    *out = static_cast<float>(*n);
-    return true;
-}
-
-// The puppet fields of one car's frame entry, in the order race.read reports them.
-bool car_puts(const swofty::json::Value &c, const swofty::json::Value *pose, std::vector<Put> &out, std::string *why)
-{
-    using namespace cardata;
-    auto bad = [&](const char *what) {
-        *why = std::string("car ") + std::to_string(c["index"].as_int()) + ": " + what + " is missing or out of range";
-        return false;
-    };
-    int32_t i32 = 0;
-    uint8_t u8 = 0;
-    float f = 0;
-    if (!integer_in(c.find("position"), 1, 32, &i32))
-        return bad("position");
-    out.push_back(put_of<int32_t>(RACE_POS, i32));
-    if (!integer_in(c.find("lap"), 0, 1000, &i32))
-        return bad("lap");
-    out.push_back(put_of<int32_t>(LAP_COUNT, i32));
-    if (!real(c.find("lap_progress"), &f))
-        return bad("lap_progress");
-    out.push_back(put_of<float>(LAP_PROGRESS, f));
-    if (!integer_in(c.find("complete"), 0, 255, &u8))
-        return bad("complete");
-    out.push_back(put_of<uint8_t>(COMPLETE, u8));
-    const swofty::json::Value *dq = c.find("disqualified");
-    if (!dq || !dq->is_bool())
-        return bad("disqualified");
-    out.push_back(put_of<uint8_t>(DISQUALIFIED, dq->as_bool() ? 1 : 0));
-    if (!integer_in(c.find("pit_state"), 0, 255, &u8))
-        return bad("pit_state");
-    out.push_back(put_of<uint8_t>(PIT_STATE, u8));
-    if (!real(c.find("gap_to_leader"), &f))
-        return bad("gap_to_leader");
-    out.push_back(put_of<float>(GAP_TO_LEADER, f));
-    if (!integer_in(c.find("laps_lapped"), 0, 1000, &i32))
-        return bad("laps_lapped");
-    out.push_back(put_of<int32_t>(LAPS_LAPPED, i32));
-    if (!real(c.find("fuel"), &f) || f < 0)
-        return bad("fuel");
-    out.push_back(put_of<float>(FUEL, f));
-    if (!integer_in(c.find("damage"), 0, 255, &u8))
-        return bad("damage");
-    out.push_back(put_of<uint8_t>(DAMAGE, u8));
-    const swofty::json::Value *tyre = c.find("tyre");
-    if (!tyre || !tyre->is_object())
-        return bad("tyre");
-    if (!integer_in(tyre->find("type"), 0, 255, &u8))
-        return bad("tyre.type");
-    out.push_back(put_of<uint8_t>(TYRE_TYPE, u8));
-    if (!integer_in(tyre->find("compound"), 0, 255, &u8))
-        return bad("tyre.compound");
-    out.push_back(put_of<uint8_t>(TYRE_COMPOUND, u8));
-    if (!integer_in(tyre->find("set"), 0, 255, &u8))
-        return bad("tyre.set");
-    out.push_back(put_of<uint8_t>(TYRE_SET, u8));
-    if (!integer_in(tyre->find("wear"), 0, 100, &u8))
-        return bad("tyre.wear");
-    out.push_back(put_of<uint8_t>(TYRE_WEAR, u8));
-    if (!integer_in(tyre->find("lowest_wear"), 0, 100, &u8))
-        return bad("tyre.lowest_wear");
-    out.push_back(put_of<uint8_t>(TYRE_LOWEST_WEAR, u8));
-    if (!integer_in(tyre->find("temperature"), 0, 255, &u8))
-        return bad("tyre.temperature");
-    out.push_back(put_of<uint8_t>(TYRE_TEMPERATURE, u8));
-    const swofty::json::Value *ers = c.find("ers");
-    if (!ers || !ers->is_object())
-        return bad("ers");
-    if (!integer_in(ers->find("percent"), 0, 100, &i32))
-        return bad("ers.percent");
-    out.push_back(put_of<int32_t>(ERS_PERCENT, i32));
-    if (!real(ers->find("charge"), &f))
-        return bad("ers.charge");
-    out.push_back(put_of<float>(ERS_CHARGE, f));
-    if (!real(ers->find("deploy"), &f))
-        return bad("ers.deploy");
-    out.push_back(put_of<float>(ERS_DEPLOY, f));
-    if (!integer_in(ers->find("state"), 0, 255, &u8))
-        return bad("ers.state");
-    out.push_back(put_of<uint8_t>(ERS_STATE, u8));
-    const swofty::json::Value *wear = c.find("wear");
-    if (!wear || !wear->is_object())
-        return bad("wear");
-    if (!integer_in(wear->find("engine"), 0, 100, &u8))
-        return bad("wear.engine");
-    out.push_back(put_of<uint8_t>(ENGINE_WEAR, u8));
-    if (!integer_in(wear->find("gearbox"), 0, 100, &u8))
-        return bad("wear.gearbox");
-    out.push_back(put_of<uint8_t>(GEARBOX_WEAR, u8));
-    if (!integer_in(wear->find("ers"), 0, 100, &u8))
-        return bad("wear.ers");
-    out.push_back(put_of<uint8_t>(ERS_WEAR, u8));
-    const swofty::json::Value *times = c.find("times");
-    if (!times || !times->is_object())
-        return bad("times");
-    if (!real(times->find("best_lap"), &f))
-        return bad("times.best_lap");
-    out.push_back(put_of<float>(BEST_LAP, f));
-    if (!real(times->find("last_lap"), &f))
-        return bad("times.last_lap");
-    out.push_back(put_of<float>(LAST_LAP, f));
-    if (!real(times->find("current_lap"), &f))
-        return bad("times.current_lap");
-    out.push_back(put_of<float>(CURRENT_LAP, f));
-    const swofty::json::Value *sectors = times->find("sectors");
-    if (!sectors || !sectors->if_array() || sectors->if_array()->size() != 3)
-        return bad("times.sectors");
-    for (size_t s = 0; s < 3; s++) {
-        const swofty::json::Value &sector = (*sectors->if_array())[s];
-        uintptr_t at = SECTOR_TIMES + s * SECTOR_STRIDE;
-        if (!real(sector.find("time"), &f))
-            return bad("sector time");
-        out.push_back(put_of<float>(at, f));
-        if (!integer_in(sector.find("state"), 0, 255, &u8))
-            return bad("sector state");
-        out.push_back(put_of<uint8_t>(at + SECTOR_STATE, u8));
-    }
-    const swofty::json::Value *penalty = c.find("penalty");
-    if (!penalty || !penalty->is_object())
-        return bad("penalty");
-    if (!real(penalty->find("seconds"), &f))
-        return bad("penalty.seconds");
-    out.push_back(put_of<float>(PENALTY_SECONDS, f));
-    if (!integer_in(penalty->find("grid"), -1000, 1000, &i32))
-        return bad("penalty.grid");
-    out.push_back(put_of<int32_t>(GRID_PENALTY, i32));
-    const swofty::json::Value *body = c.find("pose");
-    if (!body || !body->is_object())
-        return bad("pose");
-    if (!integer_in(body->find("speed_kph"), 0, 1000, &i32))
-        return bad("pose.speed_kph");
-    out.push_back(put_of<int32_t>(SPEED_KPH, i32));
-    const swofty::json::Value *vel = body->find("velocity_kph");
-    if (!vel || !vel->if_array() || vel->if_array()->size() != 3)
-        return bad("pose.velocity_kph");
-    for (size_t k = 0; k < 3; k++) {
-        auto n = number(&(*vel->if_array())[k]);
-        if (!n)
-            return bad("pose.velocity_kph");
-        out.push_back(put_of<double>(VELOCITY_KPH + k * 8, *n));
-    }
-    // The pose: the race.pose entry for this car when there is one, else the frame's own.
-    const swofty::json::Value *src = pose ? pose : body;
-    for (const char *key : {"position", "orientation"}) {
-        const swofty::json::Value *arr = src->find(key);
-        size_t n = std::strcmp(key, "position") == 0 ? 3 : 4;
-        uintptr_t base = std::strcmp(key, "position") == 0 ? POSITION : ORIENTATION;
-        if (!arr || !arr->if_array() || arr->if_array()->size() != n)
-            return bad(key);
-        for (size_t k = 0; k < n; k++) {
-            auto v = number(&(*arr->if_array())[k]);
-            if (!v || !std::isfinite(*v))
-                return bad(key);
-            out.push_back(put_of<double>(base + k * 8, *v));
-        }
-    }
-    return true;
-}
-
-} // namespace
-
-std::optional<ApplyResult> apply_frame(Platform &p, uintptr_t sim, std::string_view frame_json, std::string_view poses_json,
-                                       std::string *why)
-{
-    using namespace cardata;
-    swofty::json::Error err;
-    const swofty::json::Value frame = swofty::json::parse(frame_json, &err);
-    if (!err.ok() || !frame.is_object()) {
-        *why = "the frame is not a race.read frame";
-        return std::nullopt;
-    }
-    const swofty::json::Value *cars = frame.find("cars");
-    if (!cars || !cars->if_array()) {
-        *why = "the frame has no cars";
-        return std::nullopt;
-    }
-    unsigned count = car_count(p, sim);
-    if (!count) {
-        *why = "no race session on this game";
-        return std::nullopt;
-    }
-    if (static_cast<size_t>(frame["car_count"].as_int()) != count || cars->if_array()->size() != count) {
-        *why = "the frame has " + std::to_string(cars->if_array()->size()) + " cars, this session has " + std::to_string(count);
-        return std::nullopt;
-    }
-    swofty::json::Error perr;
-    const swofty::json::Value poses = swofty::json::parse(poses_json, &perr);
-    const swofty::json::Value *list = !perr.ok()          ? nullptr
-                                      : poses.is_object() ? poses.find("poses")
-                                      : poses.if_array()  ? &poses
-                                                          : nullptr;
-    // Every car's writes are checked before the first one goes in, so a bad frame writes nothing.
-    std::vector<std::pair<uintptr_t, std::vector<Put>>> plan;
-    for (const auto &c : *cars->if_array()) {
-        uintptr_t actor = 0;
-        uint8_t id = 0;
-        if (!c.find("index") || !c["index"].is_int()) {
-            *why = "a car has no index";
-            return std::nullopt;
-        }
-        int64_t index = c["index"].as_int();
-        if (index < 0 || index >= static_cast<int64_t>(count)) {
-            *why = "a car index is out of range";
-            return std::nullopt;
-        }
-        if (!p.get(sim + CAR_ACTORS + static_cast<uintptr_t>(index) * 8, &actor) || !actor || !p.get(actor + ACTOR_SIM_ID, &id) ||
-            id != index) {
-            *why = "car " + std::to_string(index) + " has no actor on this game";
-            return std::nullopt;
-        }
-        const swofty::json::Value *pose = nullptr;
-        if (list && list->if_array())
-            for (const auto &e : *list->if_array())
-                if (e["car"].is_number() && e["car"].as_int() == index)
-                    pose = &e;
-        std::vector<Put> puts;
-        if (!car_puts(c, pose, puts, why))
-            return std::nullopt;
-        plan.emplace_back(actor + CAR_DATA, std::move(puts));
-    }
-    ApplyResult out;
-    if (const swofty::json::Value *f = frame.find("finished"); f && f->is_bool())
-        out.finished = f->as_bool();
-    for (const auto &[base, puts] : plan) {
-        for (const Put &put : puts) {
-            uint8_t want[8] = {}, got[8] = {};
-            std::memcpy(want, put.bytes.data(), put.size);
-            if (!p.write(base + put.offset, want, put.size))
-                continue;
-            out.fields++;
-            if (p.read(base + put.offset, got, put.size) && std::memcmp(got, want, put.size) == 0)
-                out.held++;
-            else
-                out.reverted++;
-        }
-        out.cars++;
-    }
-    float second = 0;
-    if (const swofty::json::Value *s = frame.find("sim_second"); s && s->is_number()) {
-        second = static_cast<float>(s->as_double());
-        p.write(sim + sim::SECOND, &second, sizeof second);
-    }
-    return out;
-}
 
 std::string incidents_json(Platform &p, uintptr_t sim, const IsA &is_a)
 {

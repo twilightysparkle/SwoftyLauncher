@@ -1,0 +1,135 @@
+{
+ "schema": 1,
+ "name": "site_Game_SeasonDocument_EmptyTrackRow",
+ "table": "globals",
+ "author": "swofty",
+ "row": {
+  "addr": "0x1430a2cb2",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own disasm Game_SeasonDocument_UnpackChampionship 0x1430a1e90 (KB), 0x1430a2c82-0x1430a2cd0;xref:0x1430a2ca7,0x1430a2cad,0x1430a2cb9,0x1430a2cbb,0x1430a2c40,0x1430a2d26",
+  "notes": "Game_SeasonDocument_UnpackChampionship calendar loop, the cmp r13,[rsi+0x718] after mov rdi,[rcx+r8+8]: the in-range twin of site_Game_SeasonDocument_MissingTrack. The event's track byte is below the tracks table count (table [rsi+0x490]+0x28, 16-byte rows by track id) and rdi is that row's record, null for an id no loaded track has; both paths that follow read byte [rdi+1] (0x1430a2c40 and the vector grow at 0x1430a2d26). r8 = the track byte shifted left by 4, rdx = the row count, rbp = the event index, rax = the championship, rsi = the document. Nothing branches into 0x1430a2cb2-0x1430a2cb8, and the cmp is position-independent, so a site here may set rdi to any readable row."
+ },
+ "signature": {
+  "id": "game.season_document_empty_track_row",
+  "section": ".xtls",
+  "pattern": "44 0F B6 81 78 02 00 00 48 8B 96 90 04 00 00 48 8B 4A 28 48 8B 52 30 48 29 CA 48 C1 FA 04 4C 39 C2 76 17 49 C1 E0 04 4A 8B 7C 01 08 4C 3B AE 18 07 00 00",
+  "match": "0x1430a2c86",
+  "anchor": "0x2c",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1430a2cb2",
+  "kind": "mid",
+  "names": [
+   "site_Game_SeasonDocument_EmptyTrackRow"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-22",
+    "by": "swofty",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/tracks/season_track_guard.cpp"
+  ],
+  "expect": "4C 3B AE 18 07 00 00",
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x1430a5216",
+  "made_on_target": "0x1430a5242",
+  "twin": "made on steam-26566308; the target 0x1430a5242 is KB 0x1430a2cb2: Game_SeasonDocument_UnpackChampionship (0x30a4420) and site_Game_SeasonDocument_MissingTrack (0x30a5252) on either side both sit 0x2590 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2026-12-22",
+   "verifier": "verify-f1m-writes",
+   "kind": "global",
+   "item": "site_Game_SeasonDocument_EmptyTrackRow",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1430a2c40-0x1430a2d78 (KB, bytes compared) and 0x1430a4420-0x1430a590b (Steam 1.0.145);xref:0x1430a2cad,0x1430a2cb2,0x1430a2cc0,0x1430a2c40,0x1430a2d26;sig:game.season_document_empty_track_row",
+   "notes": "gh:verify-f1m-writes Derived from the Steam 1.0.145 disassembly before reading the record. The unpack loop loads the event's row record into rdi at 0x1430a2cad (null for an empty row below the count) and reads byte [rdi+1] unchecked at 0x1430a2c40 (the list has room) or 0x1430a2d26 (it grows), the reported crash +0x30a52b6. The site is the 7-byte cmp after the load, before both reads, and no branch in the function lands inside it. That byte is all the loop reads through rdi, so a zero record is a safe stand-in; r8 holds the track byte << 4, rdx the row count, rbp the event index, rax the championship. The bytes at the site are the same in Steam 1.0.145 (0x1430a5242) and the EA dumps F1_25.1794315435 (0x143099602) and F1_25.1789128892 (0x143097072)."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "swofty",
+   "date": "2026-12-22",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1430a5216",
+    "target": "0x1430a5242"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "ffb3cbc60f6f5e8a253a6428241743c2f0b211798e6e14567ea06b1647dde012"
+  },
+  {
+   "by": "swofty",
+   "date": "2026-12-22",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1430a2c86",
+    "target": "0x1430a2cb2"
+   },
+   "sigcheck": "passed",
+   "digest": "27377f1bf3d2870a89c56d78dae39efcb2ad3fe99cfb0a8a5b94bd55e8d1ce17"
+  },
+  {
+   "by": "verify-f1m-writes",
+   "date": "2026-12-22",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1430a2c86",
+    "target": "0x1430a2cb2"
+   },
+   "sigcheck": "passed",
+   "digest": "27377f1bf3d2870a89c56d78dae39efcb2ad3fe99cfb0a8a5b94bd55e8d1ce17"
+  },
+  {
+   "by": "verify-f1m-writes",
+   "date": "2026-12-22",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1430a5216",
+    "target": "0x1430a5242"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "ffb3cbc60f6f5e8a253a6428241743c2f0b211798e6e14567ea06b1647dde012"
+  }
+ ]
+}

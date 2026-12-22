@@ -19,7 +19,7 @@ use crate::shell::games::SideState;
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{Page, PlayState, Shell};
 use crate::ui::label;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, SCROLLBAR_GAP, ScrollArea};
 
 /// How long an invited friend's button stays on "Invited".
@@ -402,14 +402,14 @@ impl Shell {
                         .min_w_0()
                         .child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .truncate()
                                 .child(f.user.name.clone()),
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_muted)
                                 .truncate()
                                 .child(
@@ -457,8 +457,8 @@ impl Shell {
                     .py(px(10.))
                     .border_b_1()
                     .border_color(p.border_variant)
-                    .child(div().flex_1().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(tr("Invite friends")))
-                    .child(div().text_size(px(12.)).text_color(p.text_muted).child(code.to_owned())),
+                    .child(div().flex_1().text_size(font_px(14.)).font_weight(FontWeight::SEMIBOLD).child(tr("Invite friends")))
+                    .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(code.to_owned())),
             )
             .child(
                 v_flex()
@@ -471,7 +471,7 @@ impl Shell {
                             div()
                                 .px(px(12.))
                                 .py(px(18.))
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .text_color(p.text_muted)
                                 .child(tr(
                                     "No friends to invite yet. Add friends from their profile or the Friends page.",

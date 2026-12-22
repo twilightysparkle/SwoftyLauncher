@@ -2,7 +2,7 @@ use super::model::{AddonListItem, PINNED};
 use crate::services::library::{AddonItem, Source};
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, palette};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex};
@@ -48,7 +48,7 @@ impl Render for Dragged {
                 .bg(p.elevated)
                 .border_1()
                 .border_color(p.accent)
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text)
         };
         let front = card()
@@ -60,7 +60,7 @@ impl Render for Dragged {
                         .px(px(6.))
                         .rounded(px(4.))
                         .bg(p.accent)
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.on_accent)
                         .child(trn(count, "{count} addon", "{count} addons")),

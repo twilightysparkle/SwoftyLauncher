@@ -1,6 +1,6 @@
 use super::Pill;
 use crate::services::library::AddonIcon;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 use gpui_kit::assets::IconName;
@@ -114,7 +114,7 @@ pub(crate) fn addon_icon(icon: &AddonIcon, size: f32, p: Palette) -> Div {
 pub(crate) fn monogram(text: &str, size: f32, p: Palette) -> Div {
     let letter: String = text.chars().take(1).flat_map(char::to_uppercase).collect();
     tile(size, p)
-        .text_size(px(size * 0.42))
+        .text_size(font_px(size * 0.42))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.text_muted)
         .child(letter)
@@ -148,7 +148,7 @@ pub(crate) fn face(image: Option<&Arc<Image>>, id: &str, name: &str, size: f32, 
                 .justify_center()
                 .bg(face_color(id, p))
                 .text_color(p.on_accent)
-                .text_size(px(size * 0.44))
+                .text_size(font_px(size * 0.44))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(letter)
         }
@@ -181,13 +181,13 @@ pub(crate) fn offline_banner(
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(what.into()),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .truncate()
                         .child(detail),
@@ -198,7 +198,7 @@ pub(crate) fn offline_banner(
 
 pub(crate) fn label(title: impl Into<SharedString>, p: Palette) -> Div {
     div()
-        .text_size(px(11.))
+        .text_size(font_px(11.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text_placeholder)
         .child(title.into())
@@ -214,11 +214,11 @@ pub(crate) fn fact(label: impl Into<SharedString>, value: impl IntoElement, p: P
             div()
                 .w(px(104.))
                 .flex_shrink_0()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(label.into()),
         )
-        .child(div().flex_1().min_w_0().text_size(px(13.)).child(value))
+        .child(div().flex_1().min_w_0().text_size(font_px(13.)).child(value))
 }
 
 pub(crate) fn stat(
@@ -227,10 +227,12 @@ pub(crate) fn stat(
     color: Hsla,
     p: Palette,
 ) -> Div {
-    v_flex()
-        .gap(px(3.))
-        .child(label(title, p))
-        .child(div().text_size(px(13.)).text_color(color).child(value.into()))
+    v_flex().gap(px(3.)).child(label(title, p)).child(
+        div()
+            .text_size(font_px(13.))
+            .text_color(color)
+            .child(value.into()),
+    )
 }
 
 pub(crate) fn chevron(open: bool, p: Palette) -> Icon {
@@ -256,8 +258,8 @@ pub(crate) fn names(title: impl Into<SharedString>, items: &[String], p: Palette
     };
     v_flex().gap(px(3.)).child(label(title, p)).child(
         div()
-            .text_size(px(13.))
-            .line_height(px(19.))
+            .text_size(font_px(13.))
+            .line_height(line_px(19.))
             .text_color(if items.is_empty() {
                 p.text_placeholder
             } else {

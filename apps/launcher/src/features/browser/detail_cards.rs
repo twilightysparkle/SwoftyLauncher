@@ -12,7 +12,7 @@ use super::{day, since};
 use crate::shell::Shell;
 use crate::ui::format;
 use crate::ui::kit::{Btn, DisplayText};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, ProgressBar};
 
@@ -34,8 +34,8 @@ pub(super) fn detail_about(a: &Addon, mono: &SharedString, p: Palette) -> Div {
     v_flex()
         .px(px(28.))
         .py(px(24.))
-        .text_size(px(15.))
-        .line_height(px(25.))
+        .text_size(font_px(15.))
+        .line_height(line_px(25.))
         .text_color(p.text.opacity(0.84))
         .children(description)
 }
@@ -86,7 +86,7 @@ impl Shell {
             .flex_1()
             .min_w_0()
             .gap(px(4.))
-            .child(div().display(64.).line_height(px(62.)).child(a.name.clone()))
+            .child(div().display(64.).line_height(line_px(62.)).child(a.name.clone()))
             .child(
                 h_flex()
                     .gap(px(4.))
@@ -96,7 +96,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_shrink_0()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .text_color(p.text_placeholder)
                             .child(format!("· {}", a.id)),
                     ),
@@ -189,11 +189,11 @@ impl Shell {
                 .border_1()
                 .border_color(p.accent.opacity(0.4))
                 .bg(p.accent.opacity(0.06))
-                .child(div().text_size(px(13.)).child(pr.long(item.as_deref())))
+                .child(div().text_size(font_px(13.)).child(pr.long(item.as_deref())))
                 .when(!also.is_empty(), |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(trf!("Also installing: {names}", names = also.join(", "))),
                     )
@@ -279,7 +279,12 @@ impl Shell {
         let fact = |title: &'static str, value: String, color: Hsla| {
             v_flex()
                 .gap(px(2.))
-                .child(div().text_size(px(13.)).text_color(p.text_muted).child(title))
+                .child(
+                    div()
+                        .text_size(font_px(13.))
+                        .text_color(p.text_muted)
+                        .child(title),
+                )
                 .child(
                     div()
                         .display_bold(25.)
@@ -330,11 +335,16 @@ impl Shell {
             .child(
                 v_flex()
                     .gap(px(2.))
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child("SHA-256"))
+                    .child(
+                        div()
+                            .text_size(font_px(13.))
+                            .text_color(p.text_muted)
+                            .child("SHA-256"),
+                    )
                     .child(
                         div()
                             .pt(px(4.))
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_family(mono.clone())
                             .child(format!("{sha}…")),
                     ),
@@ -382,14 +392,14 @@ impl Shell {
                     .items_center()
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Versions")),
                     )
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(summary),
                     ),

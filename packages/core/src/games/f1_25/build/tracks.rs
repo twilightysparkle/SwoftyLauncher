@@ -11,8 +11,9 @@ use super::registry::replaced_operations;
 use super::run::Run;
 use super::{Built, GVDB, Pipeline, original, source_dir};
 use crate::activation::place::{
-    ASSET_ROOT, AiTeam, LayerWorld, PlaceInput, SLOTS, ai_alias_lines, ai_scaled_lines, missing_worlds,
-    place, room_for, slot_asset_group, slot_file, track_group,
+    ASSET_ROOT, AiTeam, LayerWorld, PlaceInput, SLOTS, ai_alias_lines, ai_scaled_lines, group_erp,
+    missing_worlds, place, room_for, shared_ai, slot_asset_group, slot_file, split_archive, stock_track_file,
+    track_file, track_group,
 };
 use crate::activation::season_ai::{Reference, STOCK_TEAMS, SeasonAi};
 use crate::activation::ui::{Kept, MapUi, build_ui, plan_lists};
@@ -21,6 +22,7 @@ use crate::addons::settings::OnAddons;
 use crate::asset::{AssetOp, GroupOp, LangOp, Op, Origin, TrackOp};
 use crate::asset::{FileKind, Kind};
 use crate::content::track_package::{TrackPackage, Unusable};
+use crate::erp::{reads, writes};
 use crate::game_folder::baseline::{Baseline, sha256_opt};
 use crate::game_folder::placed::Placed;
 use crate::install::Game;
@@ -453,7 +455,119 @@ fn season_references(planner: &Planner, run: &Run, ai_teams: &[AiTeam]) -> Vec<S
         .collect()
 }
 
+pub(super) struct SplitLater {
+    pub code: String,
+    pub main: String,
+    pub files: BTreeMap<String, String>,
+}
+
+fn edited(planner: &Planner, archive: &str) -> bool {
+    let same = |rel: &str| rel.eq_ignore_ascii_case(archive);
+    planner
+        .erp_ops()
+        .iter()
+        .any(|op| matches!(&op.op, AssetOp::Erp(e) if reads(e).into_iter().chain(writes(e)).any(same)))
+        || planner.file_puts().any(|(_, _, target)| same(target))
+}
+
+/// Whether `addon` is the track's own or requires it, so its changes to the AI data are made for the track.
+fn made_for(addons: &BTreeMap<String, AddonManifest>, addon: &str, track: &str) -> bool {
+    addon == track
+        || addons
+            .get(addon)
+            .is_some_and(|m| m.requires.iter().any(|r| r.id == track))
+}
+
+/// A track in a stock track's place keeps its own AI data for each team the game ships a file for: a
+/// change to that stock file by an addon not made for the track describes the stock layout.
+pub(super) fn keep_track_ai(
+    built: &mut Built,
+    planner: &mut Planner,
+    code: &str,
+    files: &BTreeMap<String, String>,
+    track: &str,
+    addons: &BTreeMap<String, AddonManifest>,
+    stock: impl Fn(&str) -> bool,
+) {
+    let name = |id: &str| addons.get(id).map_or_else(|| id.to_owned(), |m| m.name.clone());
+    for (folder, rel) in files.iter().filter(|(_, rel)| stock(rel)) {
+        let team = folder.rsplit('/').next().unwrap_or(folder);
+        for addon in planner.drop_archive_edits(rel, |id| made_for(addons, id, track)) {
+            built.warnings.push(format!(
+                "{}: its change to the AI data of {team} is left out at {code}; {} replaces that stock \
+                 track and its own AI data is used",
+                name(&addon),
+                name(track)
+            ));
+        }
+    }
+}
+
+pub(super) fn split_into_plan(
+    built: &mut Built,
+    planner: &mut Planner,
+    store: &Store,
+    game: &Game,
+    track: &SplitLater,
+) -> Result<()> {
+    let source = built
+        .plan
+        .added
+        .iter()
+        .chain(&built.plan.data)
+        .find(|(rel, _)| rel.eq_ignore_ascii_case(&track.main))
+        .map(|(rel, src)| (rel.clone(), src.clone()));
+    let Some((main, source)) = source else {
+        return Ok(());
+    };
+    let out = built.overlay.join("track-ai");
+    let written = split_archive(&source, &track.code, &track.files, &out, &track.main)?;
+    let mut empty = 0;
+    for rel in track.files.values().filter(|rel| !written.contains(rel)) {
+        planner.retarget_groups(rel, &track.main);
+        empty += 1;
+    }
+    if empty > 0 {
+        built.lines.push(format!(
+            "{}: {empty} team AI folder(s) have no data after the addons' changes; their groups load {}",
+            track.code, track.main
+        ));
+    }
+    if written.is_empty() {
+        return Ok(());
+    }
+    match built.plan.added.get_mut(&main) {
+        Some(src) => *src = out.join(&track.main),
+        None => {
+            built.plan.data.insert(main, out.join(&track.main));
+        }
+    }
+    if source.starts_with(&built.overlay) {
+        std::fs::remove_file(&source).map_err(io_err(&source))?;
+    }
+    for rel in written {
+        if built.plan.data.contains_key(&rel) {
+            continue;
+        }
+        let src = out.join(&rel);
+        if game.dir.join(&rel).is_file() && !left_over(store, game, &rel) {
+            built.replace(rel, src)?;
+        } else if built.plan.added.insert(rel.clone(), src).is_some() {
+            return Err(Error::Map(format!("{rel} is placed by two tracks")));
+        }
+    }
+    Ok(())
+}
+
 impl Pipeline<'_, '_> {
+    pub(super) fn split_track_archives(&mut self) -> Result<()> {
+        for track in std::mem::take(&mut self.split_later) {
+            let (built, planner) = (&mut self.built, &mut self.planner);
+            split_into_plan(built, planner, self.run.store, self.run.game, &track)?;
+        }
+        Ok(())
+    }
+
     /// Places each kept track's archive, world files and the AI data the added AI teams borrow in the plan,
     /// and registers its asset groups.
     pub(super) fn place_tracks(
@@ -465,6 +579,7 @@ impl Pipeline<'_, '_> {
         lengths: &BTreeMap<String, f32>,
     ) -> Result<()> {
         let (run, planner, built, caches) = (self.run, &mut self.planner, &mut self.built, &mut self.caches);
+        let split_later = &mut self.split_later;
         let (store, game) = (run.store, run.game);
         let packer = &run.eager_packer();
         let core = loader_dir().is_some();
@@ -486,7 +601,21 @@ impl Pipeline<'_, '_> {
                 })
                 .cloned()
                 .collect();
-            let placement = place(
+            let main = track_file(&pkg.track_code);
+            let split_ai = slot.is_none() && !edited(planner, &main);
+            let stock = |rel: &str| game.dir.join(rel).is_file() && !left_over(store, game, rel);
+            let replaces_stock = slot.is_none() && stock(&stock_track_file(&pkg.track_code));
+            let shared = shared_ai(
+                &pkg.track_code,
+                planner.registered_groups(),
+                planner
+                    .file_puts()
+                    .filter(|(by, _, target)| {
+                        !(replaces_stock && stock(target)) || made_for(run.addons, &by.addon, &origin.addon)
+                    })
+                    .map(|(_, _, target)| target),
+            );
+            let mut placement = place(
                 &PlaceInput {
                     pkg,
                     dir,
@@ -496,11 +625,22 @@ impl Pipeline<'_, '_> {
                     worlds: &track_worlds,
                     ai_teams: &track_ai,
                     season_ai: &season_ai,
+                    split_ai,
+                    shared_ai: &shared,
                 },
                 &store.root.join("cache/maps").join(&pkg.track_code),
                 packer,
             )?;
             caches.push(placement.dir.clone());
+            if replaces_stock {
+                let (code, files) = (&pkg.track_code, &placement.ai_files);
+                keep_track_ai(built, planner, code, files, &origin.addon, run.addons, stock);
+            }
+            if !split_ai {
+                for rel in placement.ai_files.values() {
+                    planner.retarget_archive_edits(rel, &main);
+                }
+            }
             let at = match slot {
                 Some(slot) => format!("slot {slot}"),
                 None => placement.archive.clone(),
@@ -516,11 +656,26 @@ impl Pipeline<'_, '_> {
                     placement.groups.len()
                 ));
             }
-            for group in placement.groups {
+            if !placement.ai_files.is_empty() {
+                built.lines.push(format!(
+                    "{}: {} team AI folder(s) go in archives of their own",
+                    pkg.track_code,
+                    placement.ai_files.len()
+                ));
+                if !split_ai {
+                    split_later.push(SplitLater {
+                        code: pkg.track_code.clone(),
+                        main: main.clone(),
+                        files: placement.ai_files.clone(),
+                    });
+                }
+            }
+            for group in std::mem::take(&mut placement.groups) {
+                let erp = group_erp(&placement.ai_files, &placement.archive, &group).to_owned();
                 planner.push(Op {
                     op: AssetOp::Group(GroupOp::Register {
                         group,
-                        erp: Some(placement.archive.clone()),
+                        erp: Some(erp),
                         erps: Vec::new(),
                         deps: Vec::new(),
                         template: None,

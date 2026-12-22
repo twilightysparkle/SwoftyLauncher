@@ -89,6 +89,14 @@ impl Removal {
 }
 
 const TAG: &str = "[overlay] ";
+const TRACE_REMOVAL: &str = "[gpu-trace] removal: ";
+
+/// What the core's GPU call trace says about where the device removal was first seen.
+pub fn device_lost_at(log: &str) -> Option<String> {
+    log.lines()
+        .find_map(|line| line.split_once(TRACE_REMOVAL))
+        .map(|(_, said)| clip(said, 240))
+}
 
 impl SessionOverlay {
     /// `None` when the log has no `[overlay]` line.
@@ -189,6 +197,18 @@ mod tests {
 2026-10-24 02:38:06.370 [35760] [overlay] captured the game's direct command queue 00000000D1AE5A30
 2026-10-24 02:38:06.753 [31308] [overlay] renderer up: 2560x1440, 4 buffer(s), format 24
 ";
+
+    #[test]
+    fn the_trace_line_is_not_the_overlay() {
+        let log = "2026-12-22 16:54:47.100 [1] [gpu-trace] removal: device removed, first seen during \
+                   ID3D12CommandQueue::Signal on 0x1 unnamed\n";
+        assert_eq!(SessionOverlay::scan(log), None);
+        assert_eq!(
+            device_lost_at(log).as_deref(),
+            Some("device removed, first seen during ID3D12CommandQueue::Signal on 0x1 unnamed")
+        );
+        assert_eq!(device_lost_at("1 [overlay] present hook armed\n"), None);
+    }
 
     #[test]
     fn rtss_hides_the_painters_only_while_it_runs() {

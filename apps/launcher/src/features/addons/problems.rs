@@ -2,7 +2,7 @@ use super::AddonsPage;
 use crate::features::browser::Browser;
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{Page, Shell};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::Tone;
 use crate::ui::tokens::space::GUTTER;
@@ -262,7 +262,7 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w(px(160.))
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text)
                             .child(f.line(&name)),
                     )
@@ -283,7 +283,7 @@ impl Shell {
                 .when(ordered, |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(tr("Fix load order at the top of the page puts it right.")),
                     )
@@ -378,12 +378,12 @@ impl Shell {
                         .gap(px(2.))
                         .child(
                             div()
-                                .text_size(px(15.))
+                                .text_size(font_px(15.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.text)
                                 .child(title),
                         )
-                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(body)),
+                        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(body)),
                 )
                 .child(button)
                 .into_any_element(),

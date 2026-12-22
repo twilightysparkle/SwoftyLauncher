@@ -16,7 +16,7 @@ use super::*;
 use crate::shell::Shell;
 use crate::ui::format;
 use crate::ui::kit::{Btn, DisplayText, Look};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const ROW_LEN: usize = 12;
@@ -244,7 +244,7 @@ impl Shell {
             .child(
                 div()
                     .mt(px(4.))
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .text_color(p.text.opacity(0.82))
                     .truncate()
                     .child(a.summary.clone()),
@@ -263,7 +263,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .text_color(p.text.opacity(0.82))
                             .child(tr("this month")),
                     )

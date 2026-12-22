@@ -3,7 +3,7 @@ use super::widgets::*;
 use super::{Load, Online, Target};
 use crate::shell::Shell;
 use crate::ui::format::{iso_date, lap_time, sector_time};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -48,7 +48,7 @@ impl Shell {
                 div()
                     .px(px(14.))
                     .py(px(22.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .border_t_1()
                     .border_color(p.border_variant)
@@ -88,7 +88,7 @@ impl Shell {
         let history = self.history_strip(&page, p);
         let watch = self.online.watch_notice().map(|(ok, text)| {
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(if *ok { p.text_muted } else { p.error })
                 .child(text.clone())
         });
@@ -161,16 +161,18 @@ impl Shell {
                                     .items_center()
                                     .child(
                                         div()
-                                            .text_size(px(26.))
+                                            .text_size(font_px(26.))
                                             .font_weight(FontWeight::BOLD)
                                             .child(t.name.clone()),
                                     )
                                     .children(self.flag_chip(&t.flag, p)),
                             )
-                            .children(byline.map(|b| div().text_size(px(14.)).text_color(p.text).child(b)))
+                            .children(
+                                byline.map(|b| div().text_size(font_px(14.)).text_color(p.text).child(b)),
+                            )
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text_muted)
                                     .child(format!("{} - {}", page.season, t.key.weather)),
                             )
@@ -181,20 +183,20 @@ impl Shell {
                                     .pt(px(8.))
                                     .child(
                                         div()
-                                            .text_size(px(11.))
+                                            .text_size(font_px(11.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(p.text_placeholder)
                                             .child(tr("RECORD")),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(28.))
+                                            .text_size(font_px(28.))
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(p.accent_hover)
                                             .child(lap_time(r.time_ms)),
                                     )
                                     .child(self.tt_face(&r.driver, 26., p))
-                                    .child(div().text_size(px(14.)).child(r.driver.name.clone()))
+                                    .child(div().text_size(font_px(14.)).child(r.driver.name.clone()))
                             })),
                     )
                     .children(download),
@@ -214,7 +216,7 @@ impl Shell {
                     div()
                         .id("board-reset-category")
                         .cursor_pointer()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.accent_hover)
                         .hover(move |s| s.text_color(p.text))
                         .child(tr("Reset to my categories"))
@@ -258,13 +260,13 @@ impl Shell {
             .child(
                 div()
                     .w(px(54.))
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(colour)
                     .child(shown.0.to_string())
                     .children(shown.1.map(|o| {
                         div()
-                            .text_size(px(10.))
+                            .text_size(font_px(10.))
                             .font_weight(FontWeight::NORMAL)
                             .text_color(p.text_placeholder)
                             .child(format!("({o})"))
@@ -303,7 +305,7 @@ impl Shell {
                 div()
                     .w(px(74.))
                     .flex_shrink_0()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(gap_text(r.time_ms, leader)),
             )
@@ -317,7 +319,7 @@ impl Shell {
                     div()
                         .w(px(66.))
                         .flex_shrink_0()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(if colour == p.text_muted {
                             FontWeight::NORMAL
                         } else {
@@ -333,7 +335,7 @@ impl Shell {
                         .w(px(130.))
                         .flex_shrink_0()
                         .truncate()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .child(r.car.clone().unwrap_or_default()),
                 )
@@ -342,7 +344,7 @@ impl Shell {
                 div()
                     .w(px(84.))
                     .flex_shrink_0()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(iso_date(&r.date).to_owned()),
             )
@@ -435,13 +437,13 @@ impl Shell {
                     .border_color(p.border_variant)
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text_placeholder)
                             .child(iso_date(&h.date).to_owned()),
                     )
                     .child(
                         div()
-                            .text_size(px(17.))
+                            .text_size(font_px(17.))
                             .font_weight(FontWeight::BOLD)
                             .child(lap_time(h.time_ms)),
                     )
@@ -450,11 +452,16 @@ impl Shell {
                             .gap(px(6.))
                             .items_center()
                             .child(self.tt_face(&h.driver, 18., p))
-                            .child(div().truncate().text_size(px(12.)).child(h.driver.name.clone())),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(font_px(12.))
+                                    .child(h.driver.name.clone()),
+                            ),
                     )
                     .children(step.map(|s| {
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.success)
                             .child(format!("-{}", sector_time(s)))
                     }))
@@ -514,20 +521,20 @@ impl Shell {
                                 .child(
                                     div()
                                         .flex_1()
-                                        .text_size(px(12.))
+                                        .text_size(font_px(12.))
                                         .text_color(p.text_muted)
                                         .child(*label),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(13.))
+                                        .text_size(font_px(13.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(setup_value_text(v, *unit)),
                                 )
                                 .children(diff.map(|d| {
                                     div()
                                         .w(px(52.))
-                                        .text_size(px(11.))
+                                        .text_size(font_px(11.))
                                         .text_color(if d > 0. { p.warning } else { p.accent_hover })
                                         .child(format!(
                                             "{}{}",
@@ -559,13 +566,13 @@ impl Shell {
                                 .child(
                                     div()
                                         .flex_1()
-                                        .text_size(px(12.))
+                                        .text_size(font_px(12.))
                                         .text_color(p.text_muted)
                                         .child(tr("Compound")),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(13.))
+                                        .text_size(font_px(13.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(crate::ui::format::title_case(&c)),
                                 )
@@ -586,13 +593,17 @@ impl Shell {
                 h_flex()
                     .gap(px(8.))
                     .items_center()
-                    .child(div().flex_1().text_size(px(12.)).text_color(p.text_muted).child(
-                        if setup.changed {
-                            tr("The setup changed during this lap; these are the values it started with.")
-                        } else {
-                            tr("Car setup")
-                        },
-                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(font_px(12.))
+                            .text_color(p.text_muted)
+                            .child(if setup.changed {
+                                tr("The setup changed during this lap; these are the values it started with.")
+                            } else {
+                                tr("Car setup")
+                            }),
+                    )
                     .children(mine.map(|_| {
                         Button::new("setup-compare")
                             .outline()
@@ -624,7 +635,7 @@ fn head_cell(width: f32, text: &'static str, p: Palette) -> Div {
     div()
         .w(px(width))
         .flex_shrink_0()
-        .text_size(px(11.))
+        .text_size(font_px(11.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text_placeholder)
         .child(text)

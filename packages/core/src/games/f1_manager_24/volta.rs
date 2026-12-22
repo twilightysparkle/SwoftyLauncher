@@ -16,6 +16,8 @@ use serde_json::Value;
 use swofty_formats::unreal::zen;
 
 use super::build::stock::{Paks, Stock};
+use super::game_sqlite::{self, Found};
+use super::seasons::juniors;
 use crate::{Error, Result, io_err};
 
 /// The package below the mount root.
@@ -147,6 +149,11 @@ pub struct Applied {
     /// The ids of the changes that went in.
     pub applied: Vec<String>,
     pub failed: Vec<Failed>,
+    /// The changes left out because the game's SQLite can't read what they add. A build with one is made again without
+    /// its addon's changes ([`super::build::held::Held`]).
+    pub unreadable: Vec<Failed>,
+    /// Lines for the log: changes that went in corrected, or that the game may not run.
+    pub notes: Vec<String>,
 }
 
 /// Runs `changes` on `db` in order, each in a savepoint of its own, so a change that fails is left out whole and the
@@ -162,26 +169,48 @@ pub fn apply(db: &[u8], changes: &[Named], work: &Path) -> Result<Applied> {
     std::fs::write(&path, db).map_err(io_err(&path))?;
     let mut applied = Vec::new();
     let mut failed = Vec::new();
+    let mut unreadable: Vec<Failed> = Vec::new();
+    let mut notes = Vec::new();
     {
         let mut conn = Connection::open(&path)
             .map_err(|e| Error::Other(format!("{}: open working database: {e}", path.display())))?;
         guard(&conn).map_err(sql_err(&path))?;
+        let mut schema = game_sqlite::schema(&conn).map_err(sql_err(&path))?;
         for named in changes {
             conn.execute_batch("SAVEPOINT swofty_change")
                 .map_err(sql_err(&path))?;
             allow_only_changes(&mut conn, true).map_err(sql_err(&path))?;
-            let result = run(&conn, &named.change);
+            let mut result = run(&conn, &named.change);
             allow_only_changes(&mut conn, false).map_err(sql_err(&path))?;
+            let mut refused = false;
+            if result.is_ok() {
+                if juniors::mend(&conn)? {
+                    notes.push(format!("{}: its {} is corrected", named.id, juniors::NAME));
+                }
+                match game_sqlite::check(&conn, &schema).map_err(sql_err(&path))? {
+                    Found::Nothing => {}
+                    Found::Doubt(what) => notes.push(format!("{}: {what}", named.id)),
+                    Found::Unreadable(why) => {
+                        refused = true;
+                        result = Err(why);
+                    }
+                }
+            }
             match result {
                 Ok(()) => {
                     conn.execute_batch("RELEASE swofty_change")
                         .map_err(sql_err(&path))?;
+                    schema = game_sqlite::schema(&conn).map_err(sql_err(&path))?;
                     applied.push(named.id.clone());
                 }
                 Err(e) => {
                     conn.execute_batch("ROLLBACK TO swofty_change; RELEASE swofty_change")
                         .map_err(sql_err(&path))?;
-                    failed.push(Failed {
+                    let list = match refused {
+                        true => &mut unreadable,
+                        false => &mut failed,
+                    };
+                    list.push(Failed {
                         id: named.id.clone(),
                         error: format!("{}: {e}", named.file),
                     });
@@ -198,7 +227,13 @@ pub fn apply(db: &[u8], changes: &[Named], work: &Path) -> Result<Applied> {
     }
     let db = std::fs::read(&path).map_err(io_err(&path))?;
     std::fs::remove_file(&path).map_err(io_err(&path))?;
-    Ok(Applied { db, applied, failed })
+    Ok(Applied {
+        db,
+        applied,
+        failed,
+        unreadable,
+        notes,
+    })
 }
 
 /// Compacts a generated Volta database without requiring a writable system temp directory.

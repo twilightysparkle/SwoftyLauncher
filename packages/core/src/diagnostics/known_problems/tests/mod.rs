@@ -16,6 +16,7 @@ mod saves;
 mod season_data;
 mod session_exit;
 mod slow_init;
+mod sound_bundle;
 mod stall;
 mod startup;
 mod stuck;

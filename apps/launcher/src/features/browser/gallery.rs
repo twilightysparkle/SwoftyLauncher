@@ -16,7 +16,7 @@ use crate::shell::Shell;
 use crate::shell::host::Host;
 use crate::ui::kit::{DisplayText, surface};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const MEDIA_DIR: &str = "media";
@@ -152,7 +152,7 @@ impl Shell {
         let about = h_flex()
             .gap(px(12.))
             .items_start()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .child(
                 div()
                     .flex_1()
@@ -165,7 +165,7 @@ impl Shell {
                     .flex_shrink_0()
                     .gap(px(4.))
                     .items_center()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .when(current.opens(&registry).is_some(), |d| {
                         d.child(Icon::new(IconName::ExternalLink).size(px(12.)))
@@ -208,11 +208,12 @@ impl Shell {
                         h_flex()
                             .items_center()
                             .child(div().flex_1().display_bold(28.).child(tr("Media")))
-                            .child(div().text_size(px(13.)).text_color(p.text_placeholder).child(trn(
-                                shown.len(),
-                                "{count} item",
-                                "{count} items",
-                            ))),
+                            .child(
+                                div()
+                                    .text_size(font_px(13.))
+                                    .text_color(p.text_placeholder)
+                                    .child(trn(shown.len(), "{count} item", "{count} items")),
+                            ),
                     )
                     .child(viewer)
                     .child(about)

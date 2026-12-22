@@ -1,4 +1,4 @@
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -75,7 +75,7 @@ impl Shell {
             .child(div().flex_1())
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(tr("Ctrl+F or / to search")),
             )
@@ -103,7 +103,7 @@ impl Shell {
             div()
                 .px(px(14.))
                 .py(px(14.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(trf!("Nothing matches “{query}”", query = query))
         });
@@ -155,10 +155,10 @@ impl Shell {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_size(px(13.)).truncate().child(h.title.clone()))
+                    .child(div().text_size(font_px(13.)).truncate().child(h.title.clone()))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text_muted)
                             .truncate()
                             .child(h.detail.clone()),

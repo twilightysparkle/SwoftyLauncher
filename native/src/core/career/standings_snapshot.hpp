@@ -20,6 +20,7 @@ namespace career::standings {
 constexpr uint32_t NONE = SWOFTY_STANDINGS_NONE;
 constexpr uint32_t RACE_FIRST = 15, RACE_LAST = 17;
 
+// driver, team and the player's are the game's whole keys (stat id in the high half, kind byte low), or NONE.
 struct Seat {
     uint32_t driver = NONE;
     uint32_t team = NONE;
@@ -42,6 +43,10 @@ struct Snapshot {
     SwoftyStandingsSeason season{};
     std::vector<SwoftyStandingsRow> drivers, constructors;
 };
+
+inline uint32_t stat_in(uint32_t key) { return key == NONE ? NONE : key >> 16; }
+
+inline bool same_entry(uint32_t a, uint32_t b) { return a != NONE && b != NONE && sd::same_key(a, b); }
 
 inline uint32_t main_race(const std::vector<uint32_t> &weekend_sessions)
 {
@@ -68,7 +73,7 @@ inline uint32_t race_of(const Standings &s, const Lineups &l, size_t r)
 inline const Seat *seat_of(const std::vector<Seat> &seats, uint32_t driver)
 {
     for (const Seat &s : seats)
-        if (s.driver == driver)
+        if (same_entry(s.driver, driver))
             return &s;
     return nullptr;
 }
@@ -119,15 +124,15 @@ inline Snapshot snapshot(const Standings &d, const Constructors &c, const Lineup
     std::vector<Credit> credits;
     for (size_t i = 0; i < d.drivers.size(); i++) {
         const Driver &dr = d.drivers[i];
-        uint32_t stat = dr.key >> 16;
-        Seat seat = seat_now(l, stat);
+        Seat seat = seat_now(l, dr.key);
         SwoftyStandingsRow row = blank_row();
-        row.driver = stat;
-        row.team = seat.team;
+        row.driver = stat_in(dr.key);
+        row.driver_kind = static_cast<uint8_t>((dr.key & 0xffu) + 1);
+        row.team = stat_in(seat.team);
         row.race_number = seat.number;
         row.position = static_cast<int32_t>(i + 1);
         row.points = dr.points;
-        row.flags = stat == w.player_driver ? SWOFTY_STANDINGS_PLAYER : 0;
+        row.flags = same_entry(dr.key, w.player_driver) ? SWOFTY_STANDINGS_PLAYER : 0;
         std::vector<int32_t> points;
         for (size_t r = 0; r < dr.rounds.size(); r++) {
             points.push_back(dr.rounds[r].points);
@@ -136,7 +141,7 @@ inline Snapshot snapshot(const Standings &d, const Constructors &c, const Lineup
                     continue;
                 row.podiums++;
                 row.wins += f.position == 1;
-                credits.push_back({team_in_round(l, r, stat, seat.team), f.position == 1});
+                credits.push_back({team_in_round(l, r, dr.key, seat.team), f.position == 1});
             }
         }
         fill_rounds(row, points);
@@ -146,12 +151,12 @@ inline Snapshot snapshot(const Standings &d, const Constructors &c, const Lineup
     for (size_t i = 0; i < c.teams.size(); i++) {
         const Team &t = c.teams[i];
         SwoftyStandingsRow row = blank_row();
-        row.team = t.key >> 16;
+        row.team = stat_in(t.key);
         row.position = static_cast<int32_t>(i + 1);
         row.points = t.points;
-        row.flags = row.team == w.player_team ? SWOFTY_STANDINGS_PLAYER : 0;
+        row.flags = same_entry(t.key, w.player_team) ? SWOFTY_STANDINGS_PLAYER : 0;
         for (const Credit &k : credits)
-            if (k.team == row.team) {
+            if (same_entry(k.team, t.key)) {
                 row.podiums++;
                 row.wins += k.win;
             }

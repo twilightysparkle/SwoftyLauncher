@@ -425,6 +425,7 @@ fn caps_big_files_and_the_whole_bundle() {
     let limits = Limits {
         file: 1024,
         total: 1 << 20,
+        ..Limits::default()
     };
     let bundle = Bundle::collect_with(&store, &report(&game), limits, "x");
     let log = bundle
@@ -442,6 +443,7 @@ fn caps_big_files_and_the_whole_bundle() {
     let limits = Limits {
         file: 1024,
         total: 2048,
+        ..Limits::default()
     };
     let bundle = Bundle::collect_with(&store, &report(&game), limits, "x");
     let used: usize = bundle.entries.iter().skip(1).map(|e| e.data.len()).sum();
@@ -1552,6 +1554,7 @@ fn crash_files_survive_a_bundle_filled_by_other_logs() {
     let limits = Limits {
         file: FILE_CAP,
         total: 1 << 20,
+        ..Limits::default()
     };
     let bundle = Bundle::collect_with(&store, &report(&game), limits, "x");
     let names: Vec<_> = bundle.entries.iter().map(|e| e.path.clone()).collect();
@@ -1582,6 +1585,7 @@ fn crash_reports_ignore_an_exhausted_budget_and_dumps_say_why_a_dump_is_missing(
     let limits = Limits {
         file: FILE_CAP,
         total: 100_000,
+        ..Limits::default()
     };
     let bundle = Bundle::collect_with(&store, &report(&game), limits, "x");
     let names: Vec<_> = bundle.entries.iter().map(|e| e.path.clone()).collect();
@@ -1638,6 +1642,7 @@ fn skips_a_minidump_too_big_for_the_bundle() {
     let limits = Limits {
         file: FILE_CAP,
         total: 1 << 20,
+        ..Limits::default()
     };
     let bundle = Bundle::collect_with(&store, &report(&game), limits, "x");
     assert!(
@@ -2858,6 +2863,7 @@ fn bundles_the_window_stage_of_a_long_session_loader_log() {
     let limits = Limits {
         file: 4096,
         total: 1 << 20,
+        ..Limits::default()
     };
     let bundle = Bundle::collect_with(&store, &report(&game), limits, "x");
     let entry = bundle
@@ -2907,6 +2913,7 @@ fn bundles_the_start_of_a_long_session_loader_log() {
     let limits = Limits {
         file: 1024,
         total: 1 << 20,
+        ..Limits::default()
     };
     let bundle = Bundle::collect_with(&store, &report(&game), limits, "x");
     let entry = bundle
@@ -3771,6 +3778,7 @@ fn an_f1_manager_24_crash_played_last_keeps_its_minidump_when_f1_25_logs_fill_th
     let limits = Limits {
         file: FILE_CAP,
         total: 1 << 20,
+        ..Limits::default()
     };
     let bundle = Bundle::collect_with(&store, &found, limits, "x");
     let names: Vec<_> = bundle.entries.iter().map(|e| e.path.clone()).collect();
@@ -3899,5 +3907,73 @@ fn bundles_f1_manager_24_ue4ss_mods_and_log_and_names_them_in_the_summary() {
         win64.join("ue4ss").display()
     );
     assert!(summary.contains(&want), "{want} missing from:\n{summary}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn compares_two_logs_a_block_at_a_time() {
+    let dir = tmp("same-blocks");
+    let (a, b) = (dir.join("a.log"), dir.join("b.log"));
+    let mut data = noise(1000, 7);
+    put(&a, &data);
+    put(&b, &data);
+    assert!(same_contents_by(&a, &b, 16));
+    *data.last_mut().unwrap() ^= 1;
+    put(&b, &data);
+    assert!(!same_contents_by(&a, &b, 16));
+    data.pop();
+    put(&b, &data);
+    assert!(!same_contents_by(&a, &b, 16));
+    assert!(!same_contents_by(&a, &dir.join("none.log"), 16));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_log_that_grew_past_the_length_compared_is_different() {
+    let (kept, grown) = (b"one line\n".as_slice(), b"one line\nanother\n".as_slice());
+    let len = kept.len() as u64;
+    assert!(same_to_end(kept, kept, len, 4).unwrap());
+    assert!(!same_to_end(grown, kept, len, 4).unwrap());
+    assert!(!same_to_end(kept, grown, len, 4).unwrap());
+    assert!(!same_to_end(grown, grown, len, 4).unwrap());
+}
+
+#[test]
+fn a_log_without_line_breaks_is_searched_within_the_limits() {
+    let dir = tmp("no-breaks");
+    let path = dir.join("loader.log");
+    put(&path, "x".repeat(8000));
+    let within = |line, bytes| {
+        let scan = Scan { line, bytes };
+        read_cut_within(&path, 1024, 128, scan).unwrap()
+    };
+    let (data, _, missed) = within(64, 1 << 20);
+    assert!(data.len() <= 1024);
+    assert_eq!(
+        missed,
+        Missed {
+            long_lines: 1,
+            bytes: 0
+        }
+    );
+    let (_, _, missed) = within(64, 1000);
+    assert!(missed.bytes > 6000, "{missed:?}");
+    assert!(missed.note().unwrap().contains("not searched for known problems"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn files_not_reached_in_time_are_left_out_and_named() {
+    let root = tmp("late");
+    let (store, game) = fake_data(&root);
+    put(&store.root.join("state/launcher-run.log"), "a line\n");
+    let limits = Limits {
+        time: std::time::Duration::ZERO,
+        ..Limits::default()
+    };
+    let bundle = Bundle::collect_with(&store, &report(&game), limits, "x");
+    assert!(!bundle.entries.iter().any(|e| e.path == "state/launcher-run.log"));
+    let summary = String::from_utf8(bundle.entries[0].data.clone()).unwrap();
+    assert!(summary.contains("collecting took longer than 0 s"), "{summary}");
     std::fs::remove_dir_all(&root).ok();
 }

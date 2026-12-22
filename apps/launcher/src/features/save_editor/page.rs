@@ -16,7 +16,7 @@ use super::Place;
 use crate::shell::{Page, Shell};
 use crate::ui::facet::FILTERS_W;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{EmptyState, PageHeader, ProgressBar, label};
@@ -131,7 +131,7 @@ pub(super) fn nav_row(
         .flex_shrink_0()
         .rounded(px(6.))
         .cursor_pointer()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .map(|d| match active {
             true => d
                 .bg(p.selected)
@@ -156,7 +156,7 @@ fn hit_count(row: Stateful<Div>, n: usize, p: Palette) -> Stateful<Div> {
         n => row.child(
             div()
                 .flex_shrink_0()
-                .text_size(px(11.))
+                .text_size(font_px(11.))
                 .text_color(p.text_placeholder)
                 .child(n.to_string()),
         ),
@@ -340,14 +340,14 @@ impl Shell {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(font_px(15.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()
                                     .child(manager),
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text_muted)
                                     .truncate()
                                     .child(team),
@@ -362,13 +362,13 @@ impl Shell {
                             .disabled(busy),
                     ),
             )
-            .child(div().text_size(px(13.)).child(when))
+            .child(div().text_size(font_px(13.)).child(when))
             .children(self.career_type_chip(l, p))
             .children(progress.map(|f| ProgressBar::new(f).color(p.tab_editor).height(4.)))
             .child(
                 h_flex()
                     .gap(px(8.))
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(format!("{}.sav", l.name))
                     .child("·")
@@ -388,7 +388,7 @@ impl Shell {
         let c = l.career.as_ref()?;
         Some(
             div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_muted)
                 .truncate()
                 .child(self.career_type_label(c))

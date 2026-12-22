@@ -1,4 +1,4 @@
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 
@@ -38,7 +38,7 @@ pub(crate) fn link_button(
         .cursor_pointer()
         .bg(rgb(BLURPLE))
         .hover(|s| s.bg(rgb(BLURPLE_HOVER)))
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(white)
         .child(svg().data(LOGO).size(px(16.)).text_color(white))
@@ -63,7 +63,7 @@ pub(crate) fn locked_button(
         .rounded(px(8.))
         .cursor_not_allowed()
         .bg(hsla(0., 0., 0.5, 0.22))
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(faint)
         .child(svg().data(LOGO).size(px(16.)).text_color(faint))

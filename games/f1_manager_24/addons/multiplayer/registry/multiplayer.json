@@ -29,12 +29,55 @@
     },
     {
       "registry": "option",
+      "key": "ui_off",
+      "data": {
+        "type": "text",
+        "label": "Multiplayer screens that are off",
+        "description": "Names of the room's screens that stay off, with spaces between them. A plus in front of a name turns it on.",
+        "default": "",
+        "hidden": true
+      }
+    },
+    {
+      "registry": "option",
       "key": "chat_send",
       "data": {
         "type": "toggle",
         "label": "Send room chat from the game",
         "description": "Shows a box under the room chat to type a line with. Off until it is proven in the game.",
         "default": false
+      }
+    },
+    {
+      "registry": "option",
+      "key": "chat_muted",
+      "data": {
+        "type": "text",
+        "label": "Muted players",
+        "description": "Players whose room messages stay hidden on this PC.",
+        "default": "",
+        "hidden": true
+      }
+    },
+    {
+      "registry": "option",
+      "key": "chat_live",
+      "data": {
+        "type": "toggle",
+        "label": "Room messages during sessions",
+        "description": "Shows new room messages above the speed controls while a session runs.",
+        "default": true
+      }
+    },
+    {
+      "registry": "option",
+      "key": "chat_seen",
+      "data": {
+        "type": "text",
+        "label": "Last room message read",
+        "description": "The room and its last message that was read on this PC.",
+        "default": "",
+        "hidden": true
       }
     }
   ]

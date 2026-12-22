@@ -1,0 +1,67 @@
+{
+ "schema": 1,
+ "name": "site_Career_RndGotoDepartmentFlag",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1416b72b8",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "career",
+  "evidence": "decomp:own disasm 0x1416b8862-0x1416b88d6;xref:0x1416b88a8,0x1416b88bb",
+  "notes": "add rcx,0x2e0 in Ui_Rnd_BuildGotoDepartmentButtonA: rcx = the TrackDataRecord for the arrival race weekend's track (byte [r15+0xb0]), 0 past the vector or on a null item; the flag_circle lookup on rcx+0x2e0 then faults. Core's guard sets r15 = rdi*0x120 and resumes after the flag bind."
+ },
+ "signature": {
+  "id": "career.rnd_goto_department_flag",
+  "section": ".xtls",
+  "pattern": "41 0F B6 87 B0 00 00 00 48 8B 4A 28 48 8B 52 30 48 29 CA 48 C1 FA 04 48 39 C2 76 0B 48 C1 E0 04 48 8B 4C 01 08 EB 02 31 C9 48 8B BC 24 C0 00 00 00 48 81 C1 E0 02 00 00",
+  "match": "0x1416b7287",
+  "anchor": "0x31",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1416b72b8",
+  "kind": "mid",
+  "names": [
+   "site_Career_RndGotoDepartmentFlag"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/teamhq_track_guard.cpp"
+  ],
+  "expect": "48 81 C1 E0 02 00 00",
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x1416b8877",
+  "made_on_target": "0x1416b88a8",
+  "twin": "made on steam-26566308; the target 0x1416b88a8 is KB 0x1416b72b8: Ui_Rnd_BuildGotoDepartmentButtonA (0x16b82c0) and Game_MyTeamCarCustomisation_BuildPreviewState (0x16c8140) on either side both sit 0x15f0 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1416b8877",
+    "target": "0x1416b88a8"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "8f4d9baf5f432dc25c0ac2dc8edfebe1ef77711ae10453bcb866d389d5722a47"
+  }
+ ]
+}

@@ -2,15 +2,15 @@ use crate::shell::{Shell, SliderSlot};
 use crate::ui::Toggle;
 use crate::ui::kit::{DisplayText, heading, muted};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, ctl, font_px, line_px, px};
 use crate::ui::theme::Palette;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
-use gpui_kit::component::{Disableable, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::*;
-use swofty_core::addons::settings::OnAddons;
+use swofty_core::addons::settings::{OnAddons, option_sections};
 use swofty_core::manifest::{AddonManifest, AddonOption, Binds, OptionType};
 use swofty_i18n::{fill, tr};
 
@@ -22,8 +22,7 @@ struct Parts {
 }
 
 impl Shell {
-    /// An addon's settings in a `width` wide panel: the sliders as cards with their value in big type, then
-    /// the other settings in one or two columns.
+    /// Loose settings keep the slider cards first. Within a section, keep the author's order.
     pub(crate) fn options_panel(
         &self,
         man: &AddonManifest,
@@ -38,43 +37,58 @@ impl Shell {
         });
         let on = self.lib().on();
         let style = RowStyle { usual: binds };
-        let (sliders, rest): (Vec<&AddonOption>, Vec<&AddonOption>) =
-            man.options.iter().partition(|o| o.kind == OptionType::Slider);
-        let cards: Vec<AnyElement> = sliders
-            .into_iter()
-            .map(|o| {
-                let parts = self.setting_parts(man, o, &on, style, p, cx);
-                self.slider_card(man, o, parts, p, cx)
-            })
-            .collect();
-        let rows: Vec<AnyElement> = rest
-            .into_iter()
-            .map(|o| {
-                let parts = self.setting_parts(man, o, &on, style, p, cx);
-                setting_line(parts, p)
-            })
-            .collect();
         let card_cols = (((width + 12.) / (160. + 12.)).floor() as usize).clamp(1, 4);
         let row_cols = if width >= 720. { 2 } else { 1 };
-        v_flex()
-            .gap(px(22.))
-            .child(
-                h_flex()
-                    .items_baseline()
-                    .justify_between()
-                    .gap(px(12.))
-                    .pb(px(12.))
-                    .border_b_1()
-                    .border_color(p.border)
-                    .child(heading(tr("Settings"), 26.))
-                    .children(applies.map(|t| muted(t, p))),
-            )
-            .when(!cards.is_empty(), |d| {
-                d.child(grid(cards, card_cols, 12., 12., &format!("opt-cards-{}", man.id)))
-            })
-            .when(!rows.is_empty(), |d| {
-                d.child(grid(rows, row_cols, 40., 0., &format!("opt-rows-{}", man.id)))
-            })
+        let mut panel = v_flex().gap(px(22.)).child(
+            h_flex()
+                .items_baseline()
+                .justify_between()
+                .gap(px(12.))
+                .pb(px(12.))
+                .border_b_1()
+                .border_color(p.border)
+                .child(heading(tr("Settings"), 26.))
+                .children(applies.map(|t| muted(t, p))),
+        );
+        let closed = self.prefs.collapsed_addon_sections.get(&man.id);
+        for (section, mut options) in option_sections(&man.options, |o| o.section.as_deref()) {
+            if let Some(name) = section {
+                let collapsed = closed.is_some_and(|set| set.contains(name));
+                panel = panel.child(section_header(&man.id, name, options.len(), collapsed, p, cx));
+                if collapsed {
+                    continue;
+                }
+            } else {
+                options.sort_by_key(|o| o.kind != OptionType::Slider);
+            }
+            let slider = |o: &AddonOption| o.kind == OptionType::Slider;
+            for batch in options.chunk_by(|a, b| slider(a) == slider(b)) {
+                let cards = slider(batch[0]);
+                let cells = batch
+                    .iter()
+                    .map(|o| {
+                        let parts = self.setting_parts(man, o, &on, style, p, cx);
+                        if cards {
+                            self.slider_card(man, o, parts, p, cx)
+                        } else {
+                            setting_line(parts, p)
+                        }
+                    })
+                    .collect();
+                let (cols, gap, row_gap) = if cards {
+                    (card_cols, 12., 12.)
+                } else {
+                    (row_cols, 40., 0.)
+                };
+                let tag = match section {
+                    Some(_) => format!("opt-section-{}-{}", man.id, batch[0].id),
+                    None if cards => format!("opt-cards-{}", man.id),
+                    None => format!("opt-rows-{}", man.id),
+                };
+                panel = panel.child(grid(cells, cols, gap, row_gap, &tag));
+            }
+        }
+        panel
     }
 
     fn setting_parts(
@@ -124,7 +138,7 @@ impl Shell {
             OptionType::Slider => self.slider(&key, locked, cx),
             OptionType::Text => div()
                 .max_w(px(260.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(o.text(&value))
                 .into_any_element(),
@@ -161,7 +175,7 @@ impl Shell {
             .bg(p.background)
             .child(
                 div()
-                    .text_size(px(16.))
+                    .text_size(font_px(16.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(parts.title),
             )
@@ -170,12 +184,12 @@ impl Shell {
             .children(
                 parts
                     .hint
-                    .map(|(t, c)| div().text_size(px(12.)).text_color(c).child(t)),
+                    .map(|(t, c)| div().text_size(font_px(12.)).text_color(c).child(t)),
             )
             .children(parts.desc.map(|d| {
                 div()
-                    .text_size(px(13.))
-                    .line_height(px(19.))
+                    .text_size(font_px(13.))
+                    .line_height(line_px(19.))
                     .text_color(p.text_muted)
                     .child(d)
             }))
@@ -312,6 +326,49 @@ impl Shell {
     }
 }
 
+fn section_header(
+    id: &str,
+    name: &str,
+    count: usize,
+    collapsed: bool,
+    p: Palette,
+    cx: &mut Context<Shell>,
+) -> Stateful<Div> {
+    let arrow = if collapsed {
+        IconName::ChevronRight
+    } else {
+        IconName::ChevronDown
+    };
+    let addon = id.to_owned();
+    let title = name.to_owned();
+    h_flex()
+        .id(SharedString::from(format!("opt-header-{addon}-{title}")))
+        .role(Role::Button)
+        .aria_label(title.clone())
+        .aria_expanded(!collapsed)
+        .tab_index(0)
+        .items_center()
+        .gap(px(8.))
+        .min_h(ctl(36.))
+        .px(px(6.))
+        .rounded(px(6.))
+        .border_2()
+        .border_color(transparent_black())
+        .cursor_pointer()
+        .hover(move |s| s.bg(p.hover))
+        .focus_visible(|s| s.border_color(p.accent_hover))
+        .child(Icon::new(arrow).size(px(16.)).text_color(p.text_muted))
+        .child(heading(title.clone(), 18.).min_w_0().truncate())
+        .child(muted(count.to_string(), p))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            let mut config = this.store.config();
+            config.set_addon_section_collapsed(&addon, &title, !collapsed);
+            this.save_config_toast(&config, window, cx);
+            this.prefs.collapsed_addon_sections = config.collapsed_addon_sections;
+            cx.notify();
+        }))
+}
+
 /// How a list of settings draws each one.
 #[derive(Clone, Copy)]
 pub(super) struct RowStyle {
@@ -333,19 +390,19 @@ fn setting_line(parts: Parts, p: Palette) -> AnyElement {
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(16.))
+                        .text_size(font_px(16.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(parts.title),
                 )
                 .children(
                     parts
                         .hint
-                        .map(|(t, c)| div().text_size(px(12.)).text_color(c).child(t)),
+                        .map(|(t, c)| div().text_size(font_px(12.)).text_color(c).child(t)),
                 )
                 .children(parts.desc.map(|d| {
                     div()
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .text_size(font_px(14.))
+                        .line_height(line_px(20.))
                         .text_color(p.text_muted)
                         .child(d)
                 })),

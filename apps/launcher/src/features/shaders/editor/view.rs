@@ -1,6 +1,6 @@
 //! The editor pane: its header, the lint status, the problems strip and the mode switch.
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Editor;
@@ -69,13 +69,13 @@ impl ShadersView {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(entry.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(source),
                     ),
@@ -102,7 +102,7 @@ impl ShadersView {
                     .border_1()
                     .border_color(pill_color.opacity(0.5))
                     .bg(pill_color.opacity(0.12))
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(pill_color)
                     .child(Icon::new(pill_icon).size(px(13.)))
@@ -198,7 +198,7 @@ impl ShadersView {
                     .items_center()
                     .text_color(color)
                     .child(Icon::new(icon_of(sev)).size(px(13.)))
-                    .child(div().text_size(px(12.)).child(n.to_string()))
+                    .child(div().text_size(font_px(12.)).child(n.to_string()))
             })
         })
         .collect::<Vec<_>>();
@@ -229,7 +229,7 @@ impl ShadersView {
                     div()
                         .w(px(46.))
                         .flex_shrink_0()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .child(format!("{}:{}", problem.line + 1, problem.column + 1)),
                 )
@@ -237,7 +237,7 @@ impl ShadersView {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text)
                         .child(problem.message),
                 )
@@ -272,7 +272,7 @@ impl ShadersView {
                     .border_color(p.border_variant)
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(p.text_placeholder)
                             .child(tr("PROBLEMS")),

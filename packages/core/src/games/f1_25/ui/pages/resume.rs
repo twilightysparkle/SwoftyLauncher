@@ -357,7 +357,7 @@ pub fn build_resume_page(src: &Sources, rows: &[ResumeRow]) -> Result<(String, V
         kids.push(row_node(src, r)?);
     }
     chain_focus(sname, &mut kids, &rows_at)?;
-    fr.before_focus = scroll_rows(sname, &mut kids, &rows_at)?;
+    fr.before_focus = scroll_rows(sname, &mut kids, rows_at[0], &rows_at)?;
     let mut done = finish(scr, fr, kids, NEW_ROW)?;
     vm_page_bind(&mut done)?;
     settings_state_matrix(src, &mut done)?;

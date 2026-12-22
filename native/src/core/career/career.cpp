@@ -285,6 +285,7 @@ void on_flow(SwoftyContext *c)
     runtime::session_loader_flow(to, name.c_str());
     runtime::part_pool_flow(to, name.c_str());
     runtime::reflect_delay_flow(to, name.c_str());
+    runtime::ui_root_children_flow(to, name.c_str());
     runtime::physics_ops_flow(to, name.c_str());
     runtime::session_host_flow(hash, to);
     runtime::entitlements_flow(hash, to);

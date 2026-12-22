@@ -104,21 +104,35 @@ impl Shell {
 
     pub(crate) fn cancel_build(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let data = self.store.root.clone();
+        let room = self.rooms.launching();
         let this = cx.entity().downgrade();
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (data, this) = (data.clone(), this.clone());
             alert
-                .title(tr("Cancel the build?"))
-                .description(tr(
-                    "Swofty stops after the file it is on and puts the game files back. \
-                     Your profile and addons stay as they are, and the next Play builds again.",
-                ))
+                .title(match room {
+                    true => tr("Stop F1 25 from starting for the room?"),
+                    false => tr("Cancel the build?"),
+                })
+                .description(match room {
+                    true => tr(
+                        "F1 25 is being built for the room you are in. If you cancel, it doesn't start, \
+                         and the room waits until you press Retry on its page.",
+                    ),
+                    false => tr(
+                        "Swofty stops after the file it is on and puts the game files back. \
+                         Your profile and addons stay as they are, and the next Play builds again.",
+                    ),
+                })
                 .ok_text(tr("Cancel build"))
                 .cancel_text(tr("Keep building"))
                 .show_cancel(true)
                 .on_ok(move |_, window, cx| {
                     match swofty_core::game_folder::busy::request_cancel(&data) {
                         Ok(()) => {
+                            crate::app::app_log::note(match room {
+                                true => "play: Cancel build confirmed on this PC while F1 25 was being built for a room",
+                                false => "play: Cancel build confirmed on this PC",
+                            });
                             this.update(cx, |s, cx| {
                                 s.launching.cancelling = true;
                                 cx.notify();

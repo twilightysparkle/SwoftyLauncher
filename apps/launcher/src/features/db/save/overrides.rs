@@ -1,6 +1,6 @@
 //! Asking before a save when Driver Manager's Game drivers sets values the draft changes.
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
@@ -73,7 +73,7 @@ impl Shell {
                 .bg(p.elevated)
                 .border_1()
                 .border_color(p.border)
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .children(overrides[..shown].iter().map(|o| {
                     h_flex()
                         .gap(px(8.))
@@ -135,9 +135,14 @@ impl Shell {
                 .child(
                     v_flex()
                         .gap(px(12.))
-                        .child(div().text_size(px(13.)).text_color(p.text).child(text.clone()))
+                        .child(
+                            div()
+                                .text_size(font_px(13.))
+                                .text_color(p.text)
+                                .child(text.clone()),
+                        )
                         .child(drivers)
-                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+                        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
                             "To use this addon's values, open Driver Manager, go to Game drivers and press \
                              Use the stock head and helmet on the driver.",
                         ))),

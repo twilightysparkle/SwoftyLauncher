@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A Python with pefile, numpy and capstone for the RE tools: $SWOFTY_PY, the pinned Nix one, a Nix build of it,
-# or python3 when it already has the three. Pinned to the E-cores on a machine with at least 32 CPUs.
+# or python3 when it already has the three. Pinned to the E-cores on a machine with at least 32 CPUs,
+# unless the caller has already pinned it to 16 or fewer.
 want='import pefile, numpy, capstone'
 P=${SWOFTY_PY:-}
 if [ -z "$P" ]; then
@@ -28,8 +29,8 @@ if [ -z "$P" ]; then
     exit 1
 fi
 run=()
-if command -v taskset >/dev/null 2>&1 && [ "$(nproc --all 2>/dev/null || echo 0)" -ge 32 ]; then
-    run=(taskset -c 2-7,10,11,14-31)
+if command -v taskset >/dev/null 2>&1 && [ "$(nproc --all 2>/dev/null || echo 0)" -ge 32 ] && [ "$(nproc)" -gt 16 ]; then
+    run=(taskset -c 16-31)
 fi
 if command -v nice >/dev/null 2>&1; then
     run+=(nice -n 10)

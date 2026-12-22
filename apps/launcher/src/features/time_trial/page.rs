@@ -11,7 +11,7 @@ use super::moderation::flag;
 use super::state::{Load, Pick, TtPage, View};
 use crate::shell::{PlayState, Shell};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{EmptyState, selectable_row};
@@ -125,7 +125,7 @@ impl Shell {
                 .child(
                     div()
                         .min_w_0()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .child(tr("The integrity module could not be loaded, so Time Trial is blocked in game this session. Start the game again with a working connection, or turn off Time Trial boards in Settings to play it without the boards.")),
                 )
                 .into_any_element(),
@@ -142,7 +142,7 @@ impl Shell {
         let rows = enabled.iter().map(|b| {
             h_flex()
                 .gap(px(6.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .child(
                     div()
                         .flex_shrink_0()
@@ -176,7 +176,7 @@ impl Shell {
                         )
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_size(font_px(14.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(trf!(
                                     "Not allowed in Time Trial, laps won't count: {names}",
@@ -203,7 +203,7 @@ impl Shell {
         let note = |text: String| {
             frame()
                 .p(px(12.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(text)
                 .into_any_element()
@@ -227,7 +227,7 @@ impl Shell {
                     .px(px(8.))
                     .pt(px(if gi == 0 { 2. } else { 10. }))
                     .pb(px(2.))
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text_placeholder)
                     .child(heading.to_uppercase()),
@@ -255,11 +255,16 @@ impl Shell {
                             v_flex()
                                 .flex_1()
                                 .min_w_0()
-                                .child(div().text_size(px(13.)).text_color(p.text).child(track.title()))
+                                .child(
+                                    div()
+                                        .text_size(font_px(13.))
+                                        .text_color(p.text)
+                                        .child(track.title()),
+                                )
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(11.))
+                                        .text_size(font_px(11.))
                                         .text_color(p.text_muted)
                                         .child(detail.join(" · ")),
                                 ),
@@ -333,19 +338,19 @@ impl Shell {
                             .child(
                                 div()
                                     .flex_shrink_0()
-                                    .text_size(px(16.))
+                                    .text_size(font_px(16.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(pick.title.clone()),
                             )
                             .children(byline.map(|b| {
                                 div()
                                     .truncate()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text_muted)
                                     .child(b)
                             })),
                     )
-                    .child(div().text_size(px(12.)).text_color(p.text_muted).child(trf!(
+                    .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(trf!(
                         "{shown} of {total} drivers",
                         shown = rows_len,
                         total = total
@@ -402,7 +407,7 @@ impl Shell {
                 div()
                     .w(px(32.))
                     .flex_shrink_0()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(match row.pending() {
                         true => "-".to_owned(),
@@ -414,14 +419,14 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .text_color(p.text)
                     .child(row.driver.name.clone()),
             )
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(format_time(row.time_ms)),
             )
@@ -429,7 +434,7 @@ impl Shell {
                 div()
                     .w(px(96.))
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(row.date.chars().take(10).collect::<String>()),
             )
@@ -495,7 +500,7 @@ fn laps(n: u32) -> String {
 fn note(text: impl Into<SharedString>, p: Palette) -> AnyElement {
     div()
         .p(px(14.))
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_muted)
         .child(text.into())
         .into_any_element()

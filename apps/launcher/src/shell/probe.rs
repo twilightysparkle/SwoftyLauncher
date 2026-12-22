@@ -93,6 +93,7 @@ const REPAINT: Duration = Duration::from_secs(30);
 impl Shell {
     pub(super) fn apply(&mut self, probe: Probe, window: &mut Window, cx: &mut Context<Self>) {
         let started = Instant::now();
+        let _step = crate::app::app_log::ui_step("taking in a probe");
         self.apply_probe(probe, window, cx);
         self.note_slow("probe", self.page_name(), started);
     }

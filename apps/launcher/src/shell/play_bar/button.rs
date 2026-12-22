@@ -1,6 +1,6 @@
 //! Play, its menu, and the button for a room's lobby.
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -265,7 +265,7 @@ impl Shell {
             })
             .child(
                 div()
-                    .text_size(px(16.))
+                    .text_size(font_px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(label),
             )

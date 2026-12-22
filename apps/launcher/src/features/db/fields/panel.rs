@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -96,7 +96,7 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .truncate()
                     .child(trf!("Copied from {from}", from = from)),
@@ -139,8 +139,8 @@ impl Shell {
                 h_flex()
                     .gap(px(8.))
                     .items_start()
-                    .text_size(px(12.))
-                    .line_height(px(17.))
+                    .text_size(font_px(12.))
+                    .line_height(line_px(17.))
                     .text_color(p.text)
                     .child(
                         Icon::new(IconName::Info)
@@ -243,7 +243,7 @@ impl Shell {
                     d.child(
                         h_flex()
                             .gap(px(6.))
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(
                                 Icon::new(IconName::Languages)
@@ -259,8 +259,8 @@ impl Shell {
                     h_flex()
                         .gap(px(6.))
                         .items_start()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_size(font_px(12.))
+                        .line_height(line_px(17.))
                         .text_color(p.error)
                         .child(Icon::new(IconName::CircleAlert).size(px(12.)).mt(px(2.)))
                         .child(div().flex_1().min_w_0().child(e)),
@@ -269,7 +269,7 @@ impl Shell {
             .when_some(stock, |d, s| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .truncate()
                         .flex_shrink_0()
@@ -284,8 +284,8 @@ impl Shell {
                     h_flex()
                         .gap(px(6.))
                         .items_start()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_size(font_px(12.))
+                        .line_height(line_px(17.))
                         .text_color(p.text_muted)
                         .child(
                             Icon::new(IconName::Layers)
@@ -302,8 +302,8 @@ impl Shell {
                 } else {
                     d.child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(17.))
                             .text_color(p.text_placeholder)
                             .child(h),
                     )
@@ -318,14 +318,14 @@ fn missing_field(f: &FieldModel, p: Palette) -> AnyElement {
         .gap(px(4.))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(p.text_muted)
                 .child(f.label.clone()),
         )
         .child(
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .child(match (&f.row, f.optional) {
                     (Some((_, Backing::Copied(_))), _) => tr("Not in the copied row"),
@@ -342,7 +342,7 @@ fn field_head(f: &FieldModel, all: Option<AnyElement>, revert: Option<Button>, p
         .min_h(px(22.))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(if f.edited { p.accent } else { p.text_muted })
                 .truncate()

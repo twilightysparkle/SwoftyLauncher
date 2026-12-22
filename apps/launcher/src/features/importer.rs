@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use swofty_i18n::{tr, trf};
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, v_flex};
@@ -109,9 +109,12 @@ impl Shell {
                 .on_click(cx.listener(|this, _, _, cx| this.go(Page::Addons, cx))),
         };
         let action = v_flex().items_center().gap(px(12.)).child(button).child(
-            div().text_size(px(12.)).text_color(p.text_placeholder).child(tr(
-                "Imported mods are listed here once a modded profile is active.",
-            )),
+            div()
+                .text_size(font_px(12.))
+                .text_color(p.text_placeholder)
+                .child(tr(
+                    "Imported mods are listed here once a modded profile is active.",
+                )),
         );
         v_flex()
             .size_full()

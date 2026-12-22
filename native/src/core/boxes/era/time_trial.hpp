@@ -430,6 +430,18 @@ inline std::vector<void *> left_out(const ListCut &n)
     return out;
 }
 
+// The lists the entries of `esm` left out of it. They stay out until a press or put_back_cuts.
+inline std::vector<void *> left_out_of(const ListCut *stack, size_t used, const uint8_t *esm)
+{
+    std::vector<void *> out;
+    for (size_t i = 0; i < used; ++i)
+        if (stack[i].setup == esm)
+            for (void *list : left_out(stack[i]))
+                if (std::find(out.begin(), out.end(), list) == out.end())
+                    out.push_back(list);
+    return out;
+}
+
 struct CutsPutBack {
     size_t put = 0, failed = 0;
 };

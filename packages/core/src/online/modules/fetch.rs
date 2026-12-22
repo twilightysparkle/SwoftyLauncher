@@ -2,8 +2,9 @@
 //! module alike. Each kind says how its offer is asked for, picked and signed through [`Source`]; the steps
 //! are the same for all of them:
 //!
-//! 1. ask for the offer; with no cached copy to fall back on, again after a short wait while the server can't
-//!    be reached or is busy ([`Retry`]);
+//! 1. ask for the offer, and again after a short wait while the server can't be reached or is busy ([`Retry`]);
+//!    with a cached copy to fall back on only where [`Retry::with_copy`] says so, and never while this machine
+//!    is offline;
 //! 2. check the offer's fields and both its signatures, Ed25519 and ML-DSA-65, against the pinned [`Keys`];
 //! 3. use the cached copy when it has the offered size and sha256;
 //! 4. else download it from the offer's `cdn_url`, when it has one the launcher follows and the bytes there
@@ -30,6 +31,8 @@ pub(crate) const OFFER_FILE: &str = "offer.json";
 const CDN_TIMEOUT: Duration = Duration::from_secs(60);
 const CDN_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEP: usize = 2;
+/// The usual timeout of an offer request.
+const CALL: Duration = Duration::from_secs(4);
 
 /// The public keys every signed server file is checked against. The server signs each file with both, and an
 /// offer is taken only when both signatures verify: a break of Ed25519, by a quantum computer or a weakness in
@@ -111,6 +114,14 @@ pub struct Retry {
     pub backoff: Vec<Duration>,
     pub budget: Duration,
     pub min_try: Duration,
+    /// Try again also when a cached copy could stand in for the server's: for a file whose old version does not
+    /// work with the other players' new one.
+    pub with_copy: bool,
+    /// Don't try again while this machine is offline ([`ApiError::offline`]).
+    pub(crate) online_only: bool,
+    /// The timeout of the first offer request, and the most a later one gets. The source's own call may cap both.
+    pub(crate) first_ask: Duration,
+    pub(crate) later_ask: Duration,
 }
 
 impl Default for Retry {
@@ -119,6 +130,10 @@ impl Default for Retry {
             backoff: vec![Duration::from_secs(1), Duration::from_secs(2)],
             budget: Duration::from_secs(12),
             min_try: Duration::from_secs(2),
+            with_copy: false,
+            online_only: false,
+            first_ask: CALL,
+            later_ask: CALL,
         }
     }
 }
@@ -130,6 +145,22 @@ impl Retry {
             backoff: Vec::new(),
             budget: Duration::ZERO,
             min_try: Duration::ZERO,
+            with_copy: false,
+            online_only: false,
+            first_ask: CALL,
+            later_ask: CALL,
+        }
+    }
+
+    /// The usual tries, up to 15 seconds together and also with a cached copy at hand. A server that is slow gets
+    /// two, the second with more time.
+    pub fn patient() -> Self {
+        Self {
+            budget: Duration::from_secs(15),
+            with_copy: true,
+            first_ask: Duration::from_secs(5),
+            later_ask: Duration::from_secs(9),
+            ..Self::default()
         }
     }
 }
@@ -159,7 +190,12 @@ fn with_retry<T>(
             Ok(v) => return Ok(v),
             Err(e) => e,
         };
-        let Some(wait) = retry.backoff.get(n).copied().filter(|_| retryable(&e)) else {
+        let Some(wait) = retry
+            .backoff
+            .get(n)
+            .copied()
+            .filter(|_| retryable(&e) && !(retry.online_only && e.offline))
+        else {
             return Err(e);
         };
         let left = retry.budget.saturating_sub(started.elapsed());
@@ -192,8 +228,14 @@ pub(crate) fn ensure<S: Source>(
     let started = Instant::now();
     let base = source.base(data);
     let kept = cached(source, &base, keys);
-    let none = Retry::none();
-    let retry = if kept.is_some() { &none } else { retry };
+    let retry = &match kept {
+        None => retry.clone(),
+        Some(_) if retry.with_copy => Retry {
+            online_only: true,
+            ..retry.clone()
+        },
+        Some(_) => Retry::none(),
+    };
     let offline = |e: ApiError| match kept.clone() {
         Some(mut found) => {
             found.fallback = Some(e.message);
@@ -201,13 +243,21 @@ pub(crate) fn ensure<S: Source>(
         }
         None => Err(Unavailable::unreachable(e.message)),
     };
+    let mut first = true;
     let answer = match with_retry(
         &format!("{what}: asking for the offer"),
         retry,
         started,
-        CALL,
+        retry.later_ask,
         out,
-        |t| source.ask(api, t),
+        |t| {
+            let t = if std::mem::take(&mut first) {
+                t.min(retry.first_ask)
+            } else {
+                t
+            };
+            source.ask(api, t)
+        },
     ) {
         Ok(v) => v,
         Err(e) if unreachable(&e) => return offline(e),
@@ -266,9 +316,6 @@ pub(crate) fn ensure<S: Source>(
         origin,
     })
 }
-
-/// The usual timeout of the offer request; the source's own call caps it again.
-const CALL: Duration = Duration::from_secs(4);
 
 /// The newest cached version under `base` whose stored offer passes `source`'s checks, was offered within
 /// `source`'s [`Source::max_age`], and whose file has the offered size and sha256. The stored offer is written
@@ -425,6 +472,7 @@ mod tests {
             status,
             message: format!("HTTP {status}"),
             retry_after: None,
+            offline: false,
         }
     }
 
@@ -433,6 +481,7 @@ mod tests {
             backoff: vec![Duration::from_millis(10), Duration::from_millis(10)],
             budget: Duration::from_secs(5),
             min_try: Duration::from_millis(1),
+            ..Retry::none()
         }
     }
 
@@ -506,6 +555,35 @@ mod tests {
         });
         assert_eq!(timeouts[0], CALL);
         assert!(timeouts[1..].iter().all(|t| *t <= CALL));
+    }
+
+    #[test]
+    fn an_offline_machine_is_not_asked_again_when_a_copy_stands_in() {
+        let down = || ApiError {
+            offline: true,
+            ..api_error(0)
+        };
+        for (online_only, tries) in [(true, 1), (false, 3)] {
+            let retry = Retry {
+                online_only,
+                ..quick()
+            };
+            let mut calls = 0;
+            let _: Result<(), _> = with_retry("asking", &retry, Instant::now(), CALL, &|_| {}, |_| {
+                calls += 1;
+                Err(down())
+            });
+            assert_eq!(calls, tries);
+        }
+    }
+
+    #[test]
+    fn a_later_offer_request_has_longer_than_the_first_and_both_fit_the_budget() {
+        let r = Retry::patient();
+        assert!(r.later_ask > r.first_ask);
+        assert!(r.first_ask + r.backoff[0] + r.later_ask <= r.budget);
+        assert!(r.budget <= Duration::from_secs(15));
+        assert!(r.with_copy && !Retry::default().with_copy);
     }
 
     #[test]

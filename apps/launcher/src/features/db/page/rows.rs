@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
@@ -131,7 +131,7 @@ impl Shell {
         };
         let Some(key) = cell.key else {
             return div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .whitespace_nowrap()
                 .truncate()
@@ -158,7 +158,7 @@ impl Shell {
             .min_w_0()
             .truncate()
             .whitespace_nowrap()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(color)
             .child(shown.clone());
         let body: AnyElement = match kind {
@@ -419,7 +419,7 @@ fn row_name(r: &ModuleRow, ri: usize, shared: bool, edited: bool, p: Palette) ->
         .child(
             v_flex().flex_1().min_w_0().child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .truncate()
                     .child(if r.name.is_empty() {

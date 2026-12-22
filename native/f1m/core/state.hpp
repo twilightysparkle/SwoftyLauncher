@@ -59,6 +59,9 @@ struct GameState {
     bool db_here = false;
     // The world and the save handler it was read through (0 when not there); not in the JSON.
     uintptr_t world = 0, save_handler = 0;
+    // On a race weekend, its URaceWeekendManager and its URaceSimManager. The game mode makes the sim with itself (rva
+    // 0x226cce3), so it goes with the level.
+    uintptr_t weekend = 0, sim = 0;
     // On a race weekend, its URaceSimNotificationsManager, the `this` of the team radio's CommsResponse.
     uintptr_t comms = 0;
 

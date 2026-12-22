@@ -42,7 +42,18 @@
   "made_on_target": "0x141846252",
   "twin": "made on steam-26566308; the target 0x141846252 is KB 0x141844a72: Game_SessionResults_PopulateTable (0x1836b70) and Career_Bind_SpecialistUpgradeText (0x185ad60) on either side both sit 0x17e0 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-22",
+   "verifier": "bigrid-blind",
+   "kind": "global",
+   "item": "site_Game_GridRundown_TeamLogoBind",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x141843640-0x1418463bb,0x141841a70,0x1416ccbb0;xref:0x141844810,0x1418449c6,0x141844a4c,0x14184236e,0x141844aa3,0x141844b04",
+   "notes": "V288004 Agree: mov rax,[rcx] loads the node handle that is linked and bound to the holder at +0x148, declared as 'team' at 0x14184236e; rcx is the address of that handle and dead after the load; rdi still holds the entrant, and [rdi-0x10] is the team key the path to the site tested (stat id not 0x3fff). No branch lands inside the patch window. The boot-time resolve of the node by the entrants UI loader was not checked. Pattern matches exactly once in its section on Steam 141, Steam 26566308 and both decrypted EA dumps (1789128892, 1794315435); the containing function is identical on all four (mnemonics and operands, rip and external branch targets masked), site at the same offset. Seen before my own description: the name, address, level, signature pattern and proofs, the task's one line on each guard, grep fragments of guard header comments, native/README.md lines and core_sites_unexported.txt reasons; record notes and guard source only after it."
+  }
+ ],
  "proofs": [
   {
    "by": "vmknolle",

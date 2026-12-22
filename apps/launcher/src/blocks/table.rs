@@ -1,4 +1,4 @@
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -206,7 +206,7 @@ impl Shell {
                         Align::Left => d.justify_start(),
                         Align::Right => d.justify_end(),
                         Align::Center => d.justify_center()})
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(if active.is_some() {
                         p.text
@@ -370,7 +370,7 @@ impl Shell {
             div()
                 .px(px(12.))
                 .py(px(14.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(t.empty.clone().unwrap_or_else(|| tr("No matches").into()))
         });
@@ -588,7 +588,7 @@ impl Shell {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(font_px(15.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()
                                     .child(row.title()),
@@ -596,7 +596,7 @@ impl Shell {
                             .when_some(row.subtitle().map(str::to_owned), |d, s| {
                                 d.child(
                                     div()
-                                        .text_size(px(12.))
+                                        .text_size(font_px(12.))
                                         .text_color(p.text_muted)
                                         .truncate()
                                         .child(s),

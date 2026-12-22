@@ -15,7 +15,7 @@ use super::*;
 use crate::shell::Shell;
 use crate::ui::format;
 use crate::ui::kit::DisplayText;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 
 mod byline;
@@ -97,7 +97,12 @@ fn author_totals(totals: publishers::Totals, p: Palette) -> Div {
             .px(px(30.))
             .py(px(18.))
             .flex_col_reverse()
-            .child(div().text_size(px(14.)).text_color(p.text_muted).child(title))
+            .child(
+                div()
+                    .text_size(font_px(14.))
+                    .text_color(p.text_muted)
+                    .child(title),
+            )
             .child(div().display(44.).child(value))
     };
     h_flex()
@@ -117,7 +122,7 @@ fn text_link(key: String, text: impl Into<SharedString>, p: Palette) -> Stateful
         .gap(px(4.))
         .flex_shrink_0()
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.tab_discover)
         .hover(move |s| s.underline())
@@ -127,7 +132,7 @@ fn text_link(key: String, text: impl Into<SharedString>, p: Palette) -> Stateful
 fn stats_line(addons: u64, downloads: u64, stars: u64, p: Palette) -> Div {
     h_flex()
         .gap(px(14.))
-        .text_size(px(13.5))
+        .text_size(font_px(13.5))
         .text_color(p.text_muted)
         .whitespace_nowrap()
         .child(

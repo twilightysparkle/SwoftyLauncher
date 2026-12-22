@@ -12,7 +12,7 @@ use crate::features::social::Social;
 use crate::features::social::format::shared_career;
 use crate::features::social::invite::invited_game;
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 
 /// Which notifications the panel lists.
@@ -254,15 +254,15 @@ impl Shell {
                         .gap(px(3.))
                         .child(
                             div()
-                                .text_size(px(13.))
-                                .line_height(px(18.))
+                                .text_size(font_px(13.))
+                                .line_height(line_px(18.))
                                 .text_color(p.text_muted)
                                 .child(sentence),
                         )
                         .children(words.detail.map(|d| {
                             div()
-                                .text_size(px(12.))
-                                .line_height(px(17.))
+                                .text_size(font_px(12.))
+                                .line_height(line_px(17.))
                                 .text_color(p.text_muted)
                                 .line_clamp(2)
                                 .child(d)
@@ -270,7 +270,7 @@ impl Shell {
                         .child(
                             h_flex()
                                 .gap(px(6.))
-                                .text_size(px(11.))
+                                .text_size(font_px(11.))
                                 .text_color(p.text_placeholder)
                                 .child(crate::ui::format::ago_since(n.at as f64))
                                 .when_some(elsewhere, |d, game| d.child("\u{b7}").child(game.info().name))

@@ -38,7 +38,18 @@
    "native/src/core/guards/engine/param_studio_slots_guard.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-22",
+   "verifier": "bigrid-blind",
+   "kind": "global",
+   "item": "site_Game_ParameterStudioSystem_VehicleSlotIndex",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x1445a8e50-0x1445a9755,0x1401717b0;xref:0x1445a8fa8,0x1445a92c7,0x1407e7593,0x140173d87",
+   "notes": "V288002 Agree: imul rbp,rax,0x290 turns the car id [r13+0xe8] into a slot offset; 32 slots at +0xa0 of the 0x52b0 byte system; r14 is the slot of the table position r12, so either past 31 is out of bounds. Nothing carried by the loop is written before it, so leaving for 0x1445a8f80 is safe. The other per-car slot paths (slot58 0x1401717b0) are capped by the game at 27 cars (0x140173d87). Pattern matches exactly once in its section on Steam 141, Steam 26566308 and both decrypted EA dumps (1789128892, 1794315435); the containing function is identical on all four (mnemonics and operands, rip and external branch targets masked), site at the same offset. Seen before my own description: the name, address, level, signature pattern and proofs, the task's one line on each guard, grep fragments of guard header comments, native/README.md lines and core_sites_unexported.txt reasons; record notes and guard source only after it."
+  }
+ ],
  "proofs": [
   {
    "by": "vtable",

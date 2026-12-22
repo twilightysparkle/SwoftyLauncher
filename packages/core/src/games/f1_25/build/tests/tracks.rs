@@ -1818,3 +1818,651 @@ fn a_track_record_s_per_box_videos_go_to_each_box_s_own_slot() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn an_addon_editing_one_teams_ai_data_reaches_that_teams_archive_and_removal_leaves_nothing() {
+    use swofty_formats::erp::{Entry, ErpFile, Fragment, STORED};
+
+    use crate::asset::Features;
+    use crate::games::f1_25::build::archives::stage_erps;
+    use crate::games::f1_25::build::tracks::{SplitLater, split_into_plan};
+    use crate::install::Installer;
+    use crate::planner::Planner;
+
+    let root = std::env::temp_dir().join(format!("swofty-split-ai-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let dir = root.join("game");
+    std::fs::create_dir_all(dir.join("2025_asset_groups/environment_package/tracks/melbourne")).unwrap();
+    std::fs::write(dir.join(crate::GAME_EXE), "exe").unwrap();
+    let game = Game {
+        identity: Identity::detect(&dir, Some(1)).unwrap(),
+        dir: dir.clone(),
+        user_reg: None,
+    };
+    let store = Store::new(root.join("data"));
+    let main = crate::activation::place::track_file("testring");
+    let ai = "eaid://environment_package/tracks/testring/ai/f1_2025_vehicle_package";
+    let world = "eaid://environment_package/tracks/testring/wep/testring_common.wep";
+    let resources = [
+        world.to_owned(),
+        format!("{ai}/lotus/lotus.vp_times"),
+        format!("{ai}/mclaren/mclaren.vp_times"),
+    ];
+    let resources: Vec<&str> = resources.iter().map(String::as_str).collect();
+    let placed = root.join("data/cache/maps/testring/stamp").join(&main);
+    std::fs::create_dir_all(placed.parent().unwrap()).unwrap();
+    std::fs::write(&placed, archive_of("WEP", &resources, 0)).unwrap();
+
+    let mut built = Built {
+        overlay: root.join("data/cache/overlay/default/hash"),
+        ..Built::default()
+    };
+    built.plan.profile = "default".into();
+    built.plan.added.insert(main.clone(), placed.clone());
+    let edited = built.overlay.join(&main);
+    std::fs::create_dir_all(edited.parent().unwrap()).unwrap();
+    let file = ErpFile::open(&placed).unwrap();
+    let target = format!("{ai}/mclaren/mclaren.vp_times");
+    let entries = file
+        .erp
+        .resources
+        .iter()
+        .map(|r| {
+            if r.name != target {
+                return Entry::Copy(r);
+            }
+            let mut changed = file.load(r).unwrap();
+            changed.fragments = vec![Fragment::new(*b"temp", 5, 0x10, STORED, vec![42; 5])];
+            Entry::Owned(changed)
+        })
+        .collect();
+    file.write(entries, &edited).unwrap();
+    stage_erps(&mut built, &BTreeMap::new(), vec![main.clone()]).unwrap();
+
+    let folder = |team: &str| {
+        (
+            format!("f1_2025_vehicle_package/{team}"),
+            format!(
+                "2025_asset_groups/environment_package/tracks/testring/ai/f1_2025_vehicle_package/{team}/{team}.erp"
+            ),
+        )
+    };
+    let track = SplitLater {
+        code: "testring".into(),
+        main: main.clone(),
+        files: BTreeMap::from([folder("lotus"), folder("mclaren")]),
+    };
+    let features = Features::default();
+    let opt_in = BTreeSet::new();
+    let mut planner = Planner::new(&features, &opt_in);
+    split_into_plan(&mut built, &mut planner, &store, &game, &track).unwrap();
+    assert!(!edited.exists());
+    let held = |rel: &str| {
+        let file = ErpFile::open(&built.plan.added[rel]).unwrap();
+        file.erp
+            .resources
+            .iter()
+            .map(|r| (r.name.clone(), file.load(r).unwrap().fragments[0].data().unwrap()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        held(&main).iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        [world]
+    );
+    assert_eq!(held(&folder("mclaren").1), [(target.clone(), vec![42; 5])]);
+    assert_eq!(held(&folder("lotus").1).len(), 1);
+    assert_ne!(held(&folder("lotus").1)[0].1, [42u8; 5]);
+
+    let installer = Installer::new(&store.root, &game);
+    installer.apply(&built.plan).unwrap();
+    for rel in [&main, &folder("lotus").1, &folder("mclaren").1] {
+        assert!(dir.join(rel).is_file(), "{rel}");
+    }
+    installer.restore().unwrap();
+    assert!(
+        !dir.join("2025_asset_groups/environment_package/tracks/testring")
+            .exists()
+    );
+    assert!(
+        dir.join("2025_asset_groups/environment_package/tracks/melbourne")
+            .is_dir()
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_team_folder_the_addons_changes_leave_empty_loads_the_track_archive() {
+    use crate::asset::{Features, Kind};
+    use crate::games::f1_25::build::tracks::{SplitLater, split_into_plan};
+    use crate::planner::Planner;
+
+    let root = std::env::temp_dir().join(format!("swofty-split-empty-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let dir = root.join("game");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(crate::GAME_EXE), "exe").unwrap();
+    let game = Game {
+        identity: Identity::detect(&dir, Some(1)).unwrap(),
+        dir: dir.clone(),
+        user_reg: None,
+    };
+    let store = Store::new(root.join("data"));
+    let main = crate::activation::place::track_file("testring");
+    let teams = "2025_asset_groups/environment_package/tracks/testring/ai/f1_2025_vehicle_package";
+    let lotus = format!("{teams}/lotus/lotus.erp");
+    let mclaren = format!("{teams}/mclaren/mclaren.erp");
+    let group = |team: &str| {
+        format!(
+            "asset_groups/environment_package/tracks/testring/ai/f1_2025_vehicle_package/{team}/{team}.assetgroup"
+        )
+    };
+    let world = "eaid://environment_package/tracks/testring/wep/testring_common.wep";
+    let lotus_data =
+        "eaid://environment_package/tracks/testring/ai/f1_2025_vehicle_package/lotus/lotus.vp_times";
+    let features = Features {
+        stable: BTreeSet::from([Kind::Group]),
+        ..Features::default()
+    };
+    let opt_in = BTreeSet::new();
+    for (names, expected) in [
+        (vec![world, lotus_data], [lotus.as_str(), main.as_str()]),
+        (vec![world], [main.as_str(), main.as_str()]),
+    ] {
+        let mut built = Built {
+            overlay: root.join("data/cache/overlay/default/hash"),
+            ..Built::default()
+        };
+        let placed = root.join("data/cache/maps/testring/stamp").join(&main);
+        std::fs::create_dir_all(placed.parent().unwrap()).unwrap();
+        std::fs::write(&placed, archive_of("WEP", &names, 0)).unwrap();
+        built.plan.added.insert(main.clone(), placed);
+        let mut planner = Planner::new(&features, &opt_in);
+        for (team, erp) in [("lotus", &lotus), ("mclaren", &mclaren)] {
+            planner.push(Op {
+                op: AssetOp::Group(GroupOp::Register {
+                    group: group(team),
+                    erp: Some(erp.clone()),
+                    erps: Vec::new(),
+                    deps: Vec::new(),
+                    template: None,
+                }),
+                origin: Origin {
+                    addon: "mod.testring".into(),
+                    item: None,
+                },
+            });
+        }
+        let track = SplitLater {
+            code: "testring".into(),
+            main: main.clone(),
+            files: BTreeMap::from([
+                ("f1_2025_vehicle_package/lotus".to_owned(), lotus.clone()),
+                ("f1_2025_vehicle_package/mclaren".to_owned(), mclaren.clone()),
+            ]),
+        };
+        split_into_plan(&mut built, &mut planner, &store, &game, &track).unwrap();
+        let registered: Vec<String> = planner
+            .finish()
+            .runtime
+            .into_iter()
+            .filter_map(|op| match op.op {
+                AssetOp::Group(GroupOp::Register { erp, .. }) => erp,
+                _ => None,
+            })
+            .collect();
+        assert_eq!(registered, expected);
+        for erp in &registered {
+            assert!(built.plan.added[erp].is_file(), "{erp}");
+        }
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_track_in_a_stock_tracks_place_gives_the_stock_team_files_back_on_vanilla() {
+    use crate::asset::Features;
+    use crate::games::f1_25::build::tracks::{SplitLater, split_into_plan};
+    use crate::install::Installer;
+    use crate::planner::Planner;
+
+    let root = std::env::temp_dir().join(format!("swofty-split-stock-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let dir = root.join("game");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(crate::GAME_EXE), "exe").unwrap();
+    let main = crate::activation::place::track_file("melbourne");
+    let teams = "2025_asset_groups/environment_package/tracks/melbourne/ai/f1_2025_vehicle_package";
+    let mclaren = format!("{teams}/mclaren/mclaren.erp");
+    let lotus = format!("{teams}/lotus/lotus.erp");
+    let ai = "eaid://environment_package/tracks/melbourne/ai/f1_2025_vehicle_package";
+    let names = [
+        "eaid://environment_package/tracks/melbourne/wep/melbourne_common.wep".to_owned(),
+        format!("{ai}/lotus/lotus.vp_times"),
+        format!("{ai}/mclaren/mclaren.vp_times"),
+    ];
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let stock = [
+        (main.clone(), archive_of("WEP", &names[..1], 1)),
+        (mclaren.clone(), archive_of("WEP", &names[2..], 1)),
+        (lotus.clone(), archive_of("WEP", &names[1..2], 1)),
+    ];
+    for (rel, bytes) in &stock {
+        std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
+        std::fs::write(dir.join(rel), bytes).unwrap();
+    }
+    let game = Game {
+        identity: Identity::detect(&dir, Some(1)).unwrap(),
+        dir: dir.clone(),
+        user_reg: None,
+    };
+    let store = Store::new(root.join("data"));
+    let placed = root.join("data/cache/maps/melbourne/stamp").join(&main);
+    std::fs::create_dir_all(placed.parent().unwrap()).unwrap();
+    std::fs::write(&placed, archive_of("WEP", &names, 2)).unwrap();
+    let edited = root.join("data/cache/overlay/default/hash").join(&lotus);
+    std::fs::create_dir_all(edited.parent().unwrap()).unwrap();
+    std::fs::write(&edited, archive_of("WEP", &names[1..2], 3)).unwrap();
+    let mut built = Built {
+        overlay: root.join("data/cache/overlay/default/hash"),
+        ..Built::default()
+    };
+    built.plan.profile = "default".into();
+    built.plan.data.insert(main.clone(), placed);
+    built.plan.data.insert(lotus.clone(), edited.clone());
+    let track = SplitLater {
+        code: "melbourne".into(),
+        main: main.clone(),
+        files: BTreeMap::from([
+            ("f1_2025_vehicle_package/lotus".to_owned(), lotus.clone()),
+            ("f1_2025_vehicle_package/mclaren".to_owned(), mclaren.clone()),
+        ]),
+    };
+    let features = Features::default();
+    let opt_in = BTreeSet::new();
+    let mut planner = Planner::new(&features, &opt_in);
+    split_into_plan(&mut built, &mut planner, &store, &game, &track).unwrap();
+    assert!(built.plan.added.is_empty(), "{:?}", built.plan.added);
+    assert_eq!(built.plan.data[&lotus], edited);
+
+    let installer = Installer::new(&store.root, &game);
+    installer.apply(&built.plan).unwrap();
+    for (rel, bytes) in &stock {
+        let now = std::fs::read(dir.join(rel)).unwrap();
+        assert_ne!(&now, bytes, "{rel}");
+        assert_eq!(now, std::fs::read(&built.plan.data[rel]).unwrap(), "{rel}");
+    }
+    installer.restore().unwrap();
+    for (rel, bytes) in &stock {
+        assert_eq!(&std::fs::read(dir.join(rel)).unwrap(), bytes, "{rel}");
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_track_in_a_stock_tracks_place_keeps_its_own_ai_data_over_another_addons_stock_edit() {
+    use crate::asset::Features;
+    use crate::games::f1_25::build::tracks::keep_track_ai;
+    use crate::planner::Planner;
+
+    let teams = "2025_asset_groups/environment_package/tracks/melbourne/ai/f1_2025_vehicle_package";
+    let mclaren = format!("{teams}/mclaren/mclaren.erp");
+    let lotus = format!("{teams}/lotus/lotus.erp");
+    let other = format!("{teams}/williams/williams.erp");
+    let op = |addon: &str, json: String| Op {
+        op: serde_json::from_str(&json).unwrap(),
+        origin: Origin {
+            addon: addon.into(),
+            item: None,
+        },
+    };
+    let remove = |addon: &str, erp: &str| {
+        let json = format!(r#"{{"op":"erp.remove-resource","erp":"{erp}","resource":"eaid://a"}}"#);
+        op(addon, json)
+    };
+    let put = |addon: &str, target: &str| {
+        let json = format!(r#"{{"op":"file.put","source":"team.erp","target":"{target}"}}"#);
+        op(addon, json)
+    };
+    let features = Features::default();
+    let opt_in = BTreeSet::new();
+    let mut planner = Planner::new(&features, &opt_in);
+    planner.push(remove("ai-mod", &mclaren));
+    planner.push(remove("ai-mod", &other));
+    planner.push(remove("layout", &mclaren));
+    planner.push(put("pace-mod", &lotus));
+    planner.push(put("layout", &lotus));
+    planner.push(remove("tune", &mclaren));
+    let manifest = |id: &str, requires: &str| {
+        let json = format!(
+            r#"{{"schema_version":1,"id":"{id}","name":"{id}","version":"1.0.0","author":"t",
+                "compat":{{"game":"f1_25"}},"requires":[{requires}]}}"#
+        );
+        (
+            id.to_owned(),
+            serde_json::from_str::<AddonManifest>(&json).unwrap(),
+        )
+    };
+    let addons = BTreeMap::from([
+        manifest("layout", ""),
+        manifest("ai-mod", ""),
+        manifest("pace-mod", ""),
+        manifest("tune", r#"{"id":"layout"}"#),
+    ]);
+
+    let files = BTreeMap::from([
+        ("f1_2025_vehicle_package/lotus".to_owned(), lotus.clone()),
+        ("f1_2025_vehicle_package/mclaren".to_owned(), mclaren.clone()),
+    ]);
+    let mut built = Built::default();
+    keep_track_ai(
+        &mut built,
+        &mut planner,
+        "melbourne",
+        &files,
+        "layout",
+        &addons,
+        |_| true,
+    );
+    let changes = planner.changes();
+    assert!(
+        changes.get("pace-mod").is_none_or(|c| *c == Default::default()),
+        "{changes:?}"
+    );
+
+    let erp: Vec<_> = planner
+        .erp_ops()
+        .iter()
+        .map(|op| op.origin.addon.as_str())
+        .collect();
+    assert_eq!(erp, ["ai-mod", "layout", "tune"]);
+    let puts: Vec<_> = planner.file_puts().map(|(by, _, _)| by.addon.as_str()).collect();
+    assert_eq!(puts, ["layout"]);
+    let warned = |addon: &str, team: &str| {
+        format!(
+            "{addon}: its change to the AI data of {team} is left out at melbourne; layout replaces that \
+             stock track and its own AI data is used"
+        )
+    };
+    assert_eq!(
+        built.warnings,
+        [warned("pace-mod", "lotus"), warned("ai-mod", "mclaren")]
+    );
+
+    let main = crate::activation::place::track_file("melbourne");
+    planner.retarget_archive_edits(&mclaren, &main);
+    let targets: Vec<_> = planner
+        .erp_ops()
+        .iter()
+        .flat_map(|op| match &op.op {
+            AssetOp::Erp(e) => crate::erp::writes(e),
+            _ => Vec::new(),
+        })
+        .collect();
+    assert_eq!(targets, [other.as_str(), main.as_str(), main.as_str()]);
+}
+
+#[test]
+fn team_edits_follow_the_track_archive_through_a_build_that_edits_it() {
+    use swofty_formats::erp::ErpFile;
+
+    use super::archives::install_ops;
+    use crate::addons::builtin::LoaderPin;
+    use crate::planner::Target;
+
+    let root = std::env::temp_dir().join(format!("swofty-build-team-edits-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let _pin = LoaderPin::none();
+    crate::games::f1_25::build::setup::PINNED_FEATURES.set(Some(crate::asset::Features {
+        stable: BTreeSet::from([crate::asset::Kind::Group]),
+        ..Default::default()
+    }));
+    let game = record_track_game(&root);
+    let store = Store::new(root.join("data"));
+
+    let code = "testring";
+    let main = crate::activation::place::track_file(code);
+    let teams = "2025_asset_groups/environment_package/tracks/testring/ai/f1_2025_vehicle_package";
+    let lotus = format!("{teams}/lotus/lotus.erp");
+    let mclaren = format!("{teams}/mclaren/mclaren.erp");
+    let ai = "eaid://environment_package/tracks/testring/ai/f1_2025_vehicle_package";
+    let world = "eaid://environment_package/tracks/testring/wep/testring_common.wep";
+    let lotus_data = format!("{ai}/lotus/lotus.vp_times");
+    let mclaren_data = format!("{ai}/mclaren/mclaren.vp_times");
+    let copied = "eaid://environment_package/tracks/testring/wep/testring_copy.wep";
+    let whole = archive_of("WEP", &[world, &lotus_data, &mclaren_data], 0);
+    record_addon_with_video(&store, &root, "mod.track", code, None);
+    std::fs::write(store.addons_dir().join("mod.track/track/testring.erp"), &whole).unwrap();
+
+    let replace = |erp: &str, resource: &str, source: &str| {
+        format!(
+            r#"{{"op":"erp.replace-resource","erp":"{erp}","resource":"{resource}","source":"{source}"}}"#
+        )
+    };
+    let copy = format!(
+        r#"{{"op":"erp.copy-resource","from_erp":"{lotus}","erp":"{main}","resource":"{lotus_data}","as":"{copied}"}}"#
+    );
+    install_ops(
+        &store,
+        &root,
+        "mod.tune",
+        "Tune",
+        &[replace(&mclaren, &mclaren_data, "tune.bin"), copy].join(","),
+        &[("tune.bin", vec![7; 5])],
+    );
+    install_ops(
+        &store,
+        &root,
+        "mod.main",
+        "Main",
+        &replace(&main, &mclaren_data, "main.bin"),
+        &[("main.bin", vec![9; 5])],
+    );
+
+    let held = |built: &Built, rel: &str| {
+        let src = built
+            .plan
+            .added
+            .get(rel)
+            .or_else(|| built.plan.data.get(rel))
+            .unwrap_or_else(|| panic!("{rel}: {:?}", built.warnings));
+        let file = ErpFile::open(src).unwrap();
+        file.erp
+            .resources
+            .iter()
+            .map(|r| (r.name.clone(), file.load(r).unwrap().fragments[0].data().unwrap()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let built = build(&store, "default", &game).unwrap();
+    assert_eq!(held(&built, &mclaren)[&mclaren_data], [9; 5]);
+    let kept = held(&built, &main);
+    assert_eq!(kept[copied], held(&built, &lotus)[&lotus_data]);
+    assert!(!kept.contains_key(&mclaren_data), "{:?}", kept.keys());
+    let conflict = built
+        .conflicts
+        .iter()
+        .find(|c| matches!(&c.target, Target::Resource { erp, uri } if *erp == main && *uri == mclaren_data))
+        .unwrap_or_else(|| panic!("{:?}", built.conflicts));
+    assert_eq!(conflict.winner.addon, "mod.main");
+    assert_eq!(conflict.overridden[0].addon, "mod.tune");
+
+    let put = format!(r#"{{"op":"file.put","source":"whole.erp","target":"{main}"}}"#);
+    install_ops(&store, &root, "mod.put", "Put", &put, &[("whole.erp", whole)]);
+    let refused = build(&store, "default", &game).unwrap_err().to_string();
+    assert!(
+        refused.contains("mod.put puts the whole file, and an added track changes it too"),
+        "{refused}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_build_leaves_a_stock_team_edit_out_of_a_track_in_a_stock_tracks_place() {
+    let (built, held) = build_over_a_stock_team_file("stock-place", false);
+    assert_ne!(held["mclaren"], [7; 5]);
+    assert_eq!(held["sauber"], [7; 5]);
+    let left_out: Vec<_> = built
+        .warnings
+        .iter()
+        .filter(|w| w.contains("is left out at"))
+        .collect();
+    assert_eq!(left_out.len(), 1, "{left_out:?}");
+    assert!(left_out[0].starts_with("Tune: its change to the AI data of mclaren "));
+    assert!(
+        built
+            .conflicts
+            .iter()
+            .all(|c| !c.target.to_string().contains("mclaren")),
+        "{:?}",
+        built.conflicts
+    );
+}
+
+#[test]
+fn a_leftover_common_archive_does_not_make_an_added_track_replace_a_stock_one() {
+    let (built, held) = build_over_a_stock_team_file("leftover-common", true);
+    assert_eq!(held["mclaren"], [7; 5]);
+    assert!(
+        built.warnings.iter().all(|w| !w.contains("is left out at")),
+        "{:?}",
+        built.warnings
+    );
+}
+
+/// The added track `testring` has mclaren, sauber and haas folders over a game that ships a mclaren team file
+/// only; `mod.tune` edits mclaren and sauber and puts haas. The track's common archive is the game's own, or
+/// one an earlier session added.
+fn build_over_a_stock_team_file(name: &str, leftover: bool) -> (Built, BTreeMap<String, Vec<u8>>) {
+    use swofty_formats::erp::ErpFile;
+
+    use super::archives::install_ops;
+    use crate::addons::builtin::LoaderPin;
+    use crate::install::Installer;
+
+    let root = std::env::temp_dir().join(format!("swofty-build-{name}-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let _pin = LoaderPin::none();
+    crate::games::f1_25::build::setup::PINNED_FEATURES.set(Some(crate::asset::Features {
+        stable: BTreeSet::from([crate::asset::Kind::Group]),
+        ..Default::default()
+    }));
+    let game = record_track_game(&root);
+    let store = Store::new(root.join("data"));
+
+    let code = "testring";
+    let teams = "2025_asset_groups/environment_package/tracks/testring/ai/f1_2025_vehicle_package";
+    let file = |team: &str| format!("{teams}/{team}/{team}.erp");
+    let data = |team: &str| {
+        format!(
+            "eaid://environment_package/tracks/testring/ai/f1_2025_vehicle_package/{team}/{team}.vp_times"
+        )
+    };
+    let world = "eaid://environment_package/tracks/testring/wep/testring_common.wep";
+    let common = crate::activation::place::stock_track_file(code);
+    let shipped = archive_of("WEP", &[world], 1);
+    let put_in_game = |rel: &str, bytes: &[u8]| {
+        std::fs::create_dir_all(game.dir.join(rel).parent().unwrap()).unwrap();
+        std::fs::write(game.dir.join(rel), bytes).unwrap();
+    };
+    put_in_game(&file("mclaren"), &archive_of("WEP", &[&data("mclaren")], 1));
+    if leftover {
+        let source = root.join("leftover.erp");
+        std::fs::write(&source, &shipped).unwrap();
+        let mut earlier = Built::default();
+        earlier.plan.profile = "default".into();
+        earlier.plan.added.insert(common.clone(), source);
+        Installer::new(&store.root, &game).apply(&earlier.plan).unwrap();
+    } else {
+        put_in_game(&common, &shipped);
+    }
+    record_addon_with_video(&store, &root, "mod.track", code, None);
+    std::fs::write(
+        store.addons_dir().join("mod.track/track/testring.erp"),
+        archive_of(
+            "WEP",
+            &[world, &data("mclaren"), &data("sauber"), &data("haas")],
+            0,
+        ),
+    )
+    .unwrap();
+    let edit = |team: &str| {
+        format!(
+            r#"{{"op":"erp.replace-resource","erp":"{}","resource":"{}","source":"tune.bin"}}"#,
+            file(team),
+            data(team)
+        )
+    };
+    let haas = archive_of("WEP", &[&data("haas")], 2);
+    let put = format!(
+        r#"{{"op":"file.put","source":"haas.erp","target":"{}"}}"#,
+        file("haas")
+    );
+    install_ops(
+        &store,
+        &root,
+        "mod.tune",
+        "Tune",
+        &[edit("mclaren"), edit("sauber"), put].join(","),
+        &[("tune.bin", vec![7; 5]), ("haas.erp", haas.clone())],
+    );
+
+    let built = build(&store, "default", &game).unwrap();
+    let source = |rel: &str| {
+        built
+            .plan
+            .added
+            .get(rel)
+            .or_else(|| built.plan.data.get(rel))
+            .unwrap_or_else(|| panic!("{rel}: {:?}", built.warnings))
+            .clone()
+    };
+    assert_eq!(std::fs::read(source(&file("haas"))).unwrap(), haas);
+    let held = ["mclaren", "sauber"]
+        .into_iter()
+        .map(|team| {
+            let erp = ErpFile::open(&source(&file(team))).unwrap();
+            let bytes = erp.load(&erp.erp.resources[0]).unwrap().fragments[0]
+                .data()
+                .unwrap();
+            (team.to_owned(), bytes)
+        })
+        .collect();
+    std::fs::remove_dir_all(&root).ok();
+    (built, held)
+}
+
+#[test]
+fn a_left_out_stock_edit_does_not_stay_the_winner_of_a_conflict() {
+    use crate::asset::Features;
+    use crate::planner::{Planner, Target};
+
+    let mclaren = "2025_asset_groups/environment_package/tracks/melbourne/ai/f1_2025_vehicle_package/mclaren/mclaren.erp";
+    let features = Features::default();
+    let opt_in = BTreeSet::new();
+    let mut planner = Planner::new(&features, &opt_in);
+    for addon in ["layout", "tune", "ai-mod"] {
+        let json = format!(
+            r#"{{"op":"erp.replace-resource","erp":"{mclaren}","resource":"eaid://a","source":"a.bin"}}"#
+        );
+        planner.push(Op {
+            op: serde_json::from_str(&json).unwrap(),
+            origin: Origin {
+                addon: addon.into(),
+                item: None,
+            },
+        });
+    }
+    planner.drop_archive_edits(mclaren, |addon| addon != "ai-mod");
+
+    let conflicts = planner.finish().conflicts;
+    let target = Target::Resource {
+        erp: mclaren.to_owned(),
+        uri: "eaid://a".to_owned(),
+    };
+    let [conflict] = conflicts.as_slice() else {
+        panic!("{conflicts:?}");
+    };
+    assert_eq!(conflict.target, target);
+    assert_eq!(conflict.winner.addon, "tune");
+    let overridden: Vec<_> = conflict.overridden.iter().map(|o| o.addon.as_str()).collect();
+    assert_eq!(overridden, ["layout"]);
+}

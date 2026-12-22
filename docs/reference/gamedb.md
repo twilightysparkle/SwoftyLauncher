@@ -71,13 +71,13 @@ Totals for the shipping database (game build `d873a1c8…`):
 | | |
 |---|---|
 | Records | 742,857 |
-| Records with a known name | 566,078 (76%) |
-| Table families | 2,080 (823 with a full path) |
-| Table instances / rows | 11,209 / 60,782 |
-| Schema keys (`Table_N.field` form) | 16,502 |
+| Records with a known name | 602,934 (81%) |
+| Table families | 2,066 (1,029 with a full path) |
+| Table instances / rows | 11,220 / 60,796 |
+| Schema keys (`Table_N.field` form) | 17,270 |
 | Schema keys whose dotted path a reader uses | 1,888 |
 | Names the exe's database readers use | 8,286 |
-| Exe names found in the database | 4,351 |
+| Exe names found in the database | 4,447 |
 | Exe names not found among the named keys | 3,935 |
 | Full key hashes held as 64-bit immediates in the exe | 1,098 (98 named) |
 | Table meanings: proven / inferred / unknown | 39 / 1,512 / 529 |

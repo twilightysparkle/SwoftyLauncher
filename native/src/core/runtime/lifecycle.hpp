@@ -28,6 +28,7 @@ public:
 
     void when_code_ready(const char *what, void (*fn)(), bool first = false);
     bool code_ready();
+    bool addons_loaded() const { return addons_loaded_.load(); }
     // The runtime setup the first commit queues: closes the asset registrations, then starts the ready subsystems.
     void ready();
 
@@ -60,6 +61,7 @@ private:
        last deferred addon's init too, or the retries giving up), the core arms the game hook points, reports
        undefined points and missing services, and fires game.boot, outside commit_lock. */
     std::atomic<bool> std16_window_{false}, std16_settled_{false};
+    std::atomic<bool> addons_loaded_{false};
 };
 
 }

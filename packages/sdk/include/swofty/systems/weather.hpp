@@ -8,9 +8,10 @@
 // A before handler sets the session's random seed with set_seed and scripts datasets with script; the core forces the
 // seed for that build and rebuilds each scripted dataset after the game's own build. Career Mode Editor's weather plan
 // wins: a seed it forced is kept (seed_forced is set and set_seed is dropped), and a dataset it plans is rebuilt from
-// its plan after the core's script. A Time Trial setup and the game's own scripted weather (game_scripted) take no
-// script. The event needs SWOFTY_WEATHER_CHAIN=1 on a build where the weather setup layout is proven (the KB build and
-// Steam 1.0.145); elsewhere it is not fired.
+// its plan after the core's script. The game's own scripted weather (game_scripted) takes no script, and a Time Trial
+// setup takes neither a script nor a seed. The event is fired when an addon registers a handler in SWOFTY_ON_LOAD, on
+// a build where the weather setup layout is proven (the KB build and Steam 1.0.145). It is not fired online or in a
+// room.
 
 namespace swofty::weather {
 
@@ -50,7 +51,7 @@ struct Setup {                                 // Sess_GameWeatherSystem_SetupSe
     uint32_t size, payload_version;
     uint32_t session_type;                     // the game's session type of the session being set up
     uint8_t game_scripted;                     // the game scripts this setup itself: no dataset takes a script
-    uint8_t time_trial;                        // a Time Trial setup: no dataset takes a script
+    uint8_t time_trial;                        // a Time Trial setup: no seed or script applies
     uint8_t seed_forced;                       // a seed is already forced above the core: set_seed is dropped
     uint8_t set_seed;                          // a before handler set seed
     uint32_t seed;                             // the seed the build uses; a before handler sets it with set_seed

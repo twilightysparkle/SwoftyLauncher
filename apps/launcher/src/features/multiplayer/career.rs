@@ -493,6 +493,19 @@ pub(crate) fn career_by_hand() -> &'static str {
     tr("If F1 25 stays on its main menu, open Career > Two Player Career.")
 }
 
+/// How the host gets through the new career wizard. It asks for a friend to add, whom the room brings instead, and
+/// the career exists only once the last page is confirmed.
+fn wizard_skip() -> &'static str {
+    tr(
+        "At \"Add Friend to Game\" choose Skip, then confirm to the end. Your partner joins by themselves once you're in the lobby.",
+    )
+}
+
+/// The same for the partner, who is often talking to the host.
+fn host_wizard_skip() -> &'static str {
+    tr("They need to choose Skip at \"Add Friend to Game\" and confirm to the end.")
+}
+
 /// What a player does in F1 25 once a career room has started it, as the room page lists it while the game is
 /// on its way. The game opens Two Player Career by itself: the new career wizard for a host whose room has no
 /// career yet, and the careers with the room's one for anyone else, a partner's once the room has its career.
@@ -511,10 +524,7 @@ pub(crate) fn career_steps(host: bool, now: &CareerNow) -> Vec<JoinStep> {
                 wait,
                 tr("It starts for the room and opens the new career wizard by itself."),
             ),
-            step(
-                tr("Create the career"),
-                tr("Then wait in its lobby until your partner joins."),
-            ),
+            step(tr("Create the career"), wizard_skip()),
         ],
         Part::Continues => vec![
             step(
@@ -576,6 +586,26 @@ fn partner_waits(wait: &str, state: &SessionState) -> bool {
     !state.host && waits_for_the_host(wait)
 }
 
+/// What a career room's build step says while the partner waits for the host's career, and the lines under it: the
+/// host takes minutes to create one, and the partner's game starts only once the host is in it.
+pub(crate) fn partner_wait(
+    id: &str,
+    wait: Option<&str>,
+    state: &SessionState,
+) -> Option<(String, Vec<&'static str>)> {
+    let waits = id == "build" && is_career(state) && wait.is_some_and(|w| partner_waits(w, state));
+    let host = &state.members.iter().filter(|_| waits).find(|m| m.host)?.name;
+    let created = state.room.as_ref().is_some_and(|r| r.career_id.is_some());
+    let title = if created {
+        trf!("{host} is opening the career", host = host)
+    } else {
+        trf!("{host} is creating the career", host = host)
+    };
+    let after = tr("Your F1 25 starts by itself after that, please stay in the room.");
+    let wizard = (!created).then(host_wizard_skip);
+    Some((title, wizard.into_iter().chain([after]).collect()))
+}
+
 /// Whether a career room's `wait` on its lobby step is for its player to act in F1 25: the game is up on its
 /// own menus, out of the room's session, and the session neither sets it up nor waits for the host. Told by
 /// where the game is and not by the wait's words, which are the session module's and change with it.
@@ -621,17 +651,19 @@ pub(crate) fn career_wait_lines(
     let Some(wait) = wait.filter(|_| id == "lobby") else {
         return Vec::new();
     };
+    let created = state.room.as_ref().is_some_and(|r| r.career_id.is_some());
     if partner_waits(wait, state) {
-        return vec![if back {
+        let after = if back {
             tr("You join the career in F1 25 after that.")
         } else {
             tr("F1 25 opens Two Player Career by itself after that.")
-        }];
+        };
+        let wizard = (!created).then(host_wizard_skip);
+        return wizard.into_iter().chain([after]).collect();
     }
     if !asks_the_player(wait, state) {
         return Vec::new();
     }
-    let created = state.room.as_ref().is_some_and(|r| r.career_id.is_some());
     let part = Part::of(state.host, created);
     let mut lines = vec![match (part, back) {
         (Part::Creates, false) => tr("F1 25 opens the new career wizard by itself: create the career there."),
@@ -646,8 +678,10 @@ pub(crate) fn career_wait_lines(
             tr("Two Player Career is under Career: press the career's card there.")
         }
     }];
-    if part != Part::Joins {
-        lines.push(tr("Wait in the career's lobby until your partner joins."));
+    match part {
+        Part::Creates => lines.push(wizard_skip()),
+        Part::Continues => lines.push(tr("Wait in the career's lobby until your partner joins.")),
+        Part::Joins => {}
     }
     if !back {
         lines.push(career_by_hand());

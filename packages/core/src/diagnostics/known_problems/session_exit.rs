@@ -1,8 +1,7 @@
 use super::broken_addons::{ea_1_0_145, steam_1_0_145};
 use super::crash_record::{Fatal, crash_time, frames_start_with, stamp};
 use super::evidence::Evidence;
-use super::memory::{PAGE_FILE_STEP, commit_percent};
-use super::wording::SEND_LOGS;
+use super::wording::{SEND_LOGS, name};
 use super::{Crash, Diagnosis};
 
 struct Shape {
@@ -19,7 +18,12 @@ const EA: Shape = Shape {
     tail: [0x42ef6a2, 0x415d887, 0x449a0d6, 0x3ab0223],
 };
 const SIBLING_FAULT: u64 = 0x43700c6;
-const NEARLY_FULL: u32 = 90;
+/// Driver Display, whose wheel screen puts more than 255 elements under one parent: the game leaves some of them
+/// behind as it takes the screen down, and faults when it releases one. [`DRIVER_DISPLAY_GROUPED`] splits them into
+/// groups.
+const DRIVER_DISPLAY: &str = "sedz.driver-display";
+const DRIVER_DISPLAY_GROUPED: semver::Version = semver::Version::new(2, 3, 22);
+const GUARD_ARMED: &str = "] [ui] root children guard armed";
 const EXITING: &str = "\"StateSession\" Updating -> Exiting";
 const EXIT_SECS: f64 = 5.0;
 
@@ -45,55 +49,55 @@ fn exit_write(e: &Evidence, f: &Fatal, fault: u64, tail: &[u64]) -> bool {
         && after_exit(e, f)
 }
 
-pub(super) fn session_exit_crash(e: &Evidence, f: &Fatal) -> bool {
-    let shape = if steam_1_0_145(e) {
-        &STEAM
-    } else if ea_1_0_145(e) {
-        &EA
+fn session_exit_crash(e: &Evidence, f: &Fatal) -> bool {
+    if steam_1_0_145(e) {
+        exit_write(e, f, STEAM.fault, &STEAM.tail) || exit_write(e, f, SIBLING_FAULT, &STEAM.tail)
     } else {
-        return false;
-    };
-    exit_write(e, f, shape.fault, &shape.tail)
-}
-
-fn sibling_crash(e: &Evidence, f: &Fatal) -> bool {
-    steam_1_0_145(e) && exit_write(e, f, SIBLING_FAULT, &STEAM.tail)
+        ea_1_0_145(e) && exit_write(e, f, EA.fault, &EA.tail)
+    }
 }
 
 pub(super) fn session_exit(c: &Crash) -> Option<Diagnosis> {
-    session_exit_crash(c.evidence, &c.fatal).then(|| Diagnosis {
-        id: "session_exit_fault",
-        title: "F1 25 crashed as a session ended".to_owned(),
-        what: "F1 25 crashed on its own as a session ended and the next one was loading, for example after \
-               qualifying. This is a fault inside the game, it is known, and there is no fix for it yet."
-            .to_owned(),
-        steps: vec!["Press Play again.".to_owned(), SEND_LOGS.to_owned()],
+    session_exit_crash(c.evidence, &c.fatal).then(|| {
+        let guarded = c.evidence.loader.contains(GUARD_ARMED);
+        if !guarded && ungrouped_driver_display(c.evidence) {
+            driver_display(&name(c.evidence, DRIVER_DISPLAY))
+        } else {
+            unknown_screen()
+        }
     })
 }
 
-pub(super) fn session_exit_memory(c: &Crash) -> Option<Diagnosis> {
-    sibling_crash(c.evidence, &c.fatal).then(|| {
-        let full = commit_percent(c.evidence).filter(|p| *p >= NEARLY_FULL);
-        let memory = match full {
-            Some(p) => format!(
-                " Windows' memory commit was {p}% full when it happened, so the PC's memory was nearly full."
-            ),
-            None => String::new(),
-        };
-        Diagnosis {
-            id: "session_exit_memory",
-            title: "F1 25 crashed as a session ended".to_owned(),
-            what: format!(
-                "F1 25 crashed as a session ended and the next one was loading. This is a fault inside the \
-                 game, and it is mostly seen on PCs that are short of memory.{memory}"
-            ),
-            steps: vec![
-                "Turn off add-ons you don't need, especially imported tracks and season packs you aren't racing."
-                    .to_owned(),
-                "Close other apps, such as browsers, launchers and overlays, before you press Play.".to_owned(),
-                PAGE_FILE_STEP.to_owned(),
-                SEND_LOGS.to_owned(),
-            ],
-        }
-    })
+fn ungrouped_driver_display(e: &Evidence) -> bool {
+    e.enabled.iter().any(|id| id == DRIVER_DISPLAY)
+        && e.versions
+            .get(DRIVER_DISPLAY)
+            .is_some_and(|v| semver::Version::parse(v.trim()).is_ok_and(|v| v < DRIVER_DISPLAY_GROUPED))
+}
+
+fn driver_display(addon: &str) -> Diagnosis {
+    Diagnosis {
+        id: "session_exit_fault",
+        title: format!("{addon} crashed F1 25 as a session ended"),
+        what: format!(
+            "F1 25 crashed as a session ended and the next one was loading. {addon}'s wheel screen triggers \
+             it: it puts more items in one group than the game can clean up when it closes the screen."
+        ),
+        steps: vec![
+            "Update SwoftyLauncher to its newest version.".to_owned(),
+            format!("Until then, turn off {addon} in your profile."),
+            SEND_LOGS.to_owned(),
+        ],
+    }
+}
+
+fn unknown_screen() -> Diagnosis {
+    Diagnosis {
+        id: "session_exit_fault",
+        title: "F1 25 crashed as a session ended".to_owned(),
+        what: "F1 25 crashed as a session ended and the next one was loading, for example after qualifying. \
+               This is a fault inside the game as it closes the session's screens."
+            .to_owned(),
+        steps: vec!["Press Play again.".to_owned(), SEND_LOGS.to_owned()],
+    }
 }

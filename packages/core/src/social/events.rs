@@ -155,6 +155,7 @@ mod tests {
             status,
             message: "no".into(),
             retry_after,
+            offline: false,
         }
     }
 

@@ -6,7 +6,7 @@ use super::{Load, Online};
 use crate::shell::{Page, Shell};
 use crate::ui::format::{iso_date, lap_time};
 use crate::ui::kit::DisplayText;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -157,7 +157,7 @@ impl Shell {
                     .id("tt-summary-all")
                     .gap(px(4.))
                     .items_center()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.accent_hover)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(p.text))
@@ -247,18 +247,23 @@ impl Shell {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .child(s.season.clone()),
                     )
                     .child(
                         div()
                             .w(px(50.))
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(medal(s.rank, &p))
                             .child(format!("#{}", s.rank)),
                     )
-                    .child(div().w(px(70.)).text_size(px(13.)).child(score_text(s.points)))
+                    .child(
+                        div()
+                            .w(px(70.))
+                            .text_size(font_px(13.))
+                            .child(score_text(s.points)),
+                    )
                     .into_any_element()
             })
             .collect();
@@ -278,19 +283,19 @@ impl Shell {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .child(format!("{} \u{b7} {}", r.season, r.track)),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(lap_time(r.time_ms)),
                     )
                     .child(
                         div()
                             .w(px(84.))
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(iso_date(&r.date).to_owned()),
                     )
@@ -360,7 +365,7 @@ impl Shell {
                 div()
                     .w(px(44.))
                     .flex_shrink_0()
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(medal(b.position, &p))
                     .child(trf!("P{position}", position = b.position)),
@@ -378,7 +383,7 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(match byline {
                                 Some(by) => format!("{} \u{b7} {by}", b.season),
@@ -391,7 +396,7 @@ impl Shell {
                 div()
                     .w(px(84.))
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(iso_date(&b.date).to_owned()),
             )
@@ -417,11 +422,11 @@ fn note(icon: IconName, title: &'static str, body: String, p: Palette) -> Div {
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title),
                 )
-                .child(div().text_size(px(13.)).text_color(p.text_muted).child(body)),
+                .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(body)),
         )
 }
 
@@ -434,7 +439,12 @@ fn stat_card(label: &'static str, value: String, colour: Hsla, p: Palette) -> Di
         .rounded(px(10.))
         .bg(p.hover)
         .child(div().display(40.).text_color(colour).child(value))
-        .child(div().text_size(px(13.)).text_color(p.text_muted).child(label))
+        .child(
+            div()
+                .text_size(font_px(13.))
+                .text_color(p.text_muted)
+                .child(label),
+        )
 }
 
 #[cfg(test)]

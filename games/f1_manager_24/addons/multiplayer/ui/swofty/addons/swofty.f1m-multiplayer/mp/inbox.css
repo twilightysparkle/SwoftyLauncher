@@ -1,0 +1,7 @@
+.f1m-inbox-row .InboxItem_label { font-family: F1Font, MpF1Ru, MpF1Jp; }
+.f1m-inbox-row .InboxItem_label.unread, .f1m-inbox-row .InboxItem_label.toggled { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; }
+.f1m-inbox-row .InboxItem_sublabel { font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; }
+.f1m-inbox-mail { font-family: F1Font, MpF1Ru, MpF1Jp; }
+.f1m-inbox-mail .InboxContent_subjectLabel { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; }
+.f1m-inbox-mail .InboxBodySectionSegment_text, .f1m-inbox-mail .InboxBody_responseLabel { font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; }
+.f1m-inbox-mail .SimpleButton_label { font-family: F1Font, MpF1Ru, MpF1Jp; }

@@ -151,6 +151,35 @@ fn session_file_lists_built_maps_in_order() {
 }
 
 #[test]
+fn sections_only_change_display_order() {
+    let mut addons = installed();
+    let options = &mut addons.get_mut("a.grid").unwrap().options;
+    fn sections(o: &AddonOption) -> Option<&str> {
+        o.section.as_deref()
+    }
+    assert_eq!(
+        option_sections(options, sections),
+        [(None, options.iter().collect())]
+    );
+    options[0].section = Some("Team".into());
+    options[1].section = Some("Advanced".into());
+    options[3].section = Some(" Team ".into());
+    assert_eq!(
+        option_sections(options, sections),
+        [
+            (None, vec![&options[2]]),
+            (Some("Team"), vec![&options[0], &options[3]]),
+            (Some("Advanced"), vec![&options[1]]),
+        ]
+    );
+    let settings = SessionSettings::build(&Profile::new("x"), &addons, None).unwrap();
+    let json = serde_json::to_value(&settings.addons[1].options).unwrap();
+    assert_eq!(json[0]["section"], "Team");
+    assert!(json[2].get("section").is_none());
+    assert_eq!(json[3]["states"][0]["command"], "swofty_set:a.grid:count:0");
+}
+
+#[test]
 fn session_file_lists_every_addon_with_states_and_commands() {
     let mut p = Profile::new("x");
     let m = manifest();

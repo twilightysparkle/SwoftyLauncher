@@ -32,7 +32,14 @@ public:
     void on_log(std::function<void(const std::string &)> f) { log_ = std::move(f); }
 
 private:
+    // What tells the object a value was written into from whatever holds its memory later.
+    struct Owner {
+        uintptr_t obj = 0, cls = 0, outer = 0;
+        uint64_t name = 0;
+        int32_t index = -1, serial = 0;
+    };
     struct Saved {
+        Owner owner;
         uintptr_t at = 0;
         uint32_t size = 0;
         uint64_t stock = 0;
@@ -41,8 +48,11 @@ private:
 
     bool find_classes();
     void scan();
-    void write_float(uintptr_t obj, uintptr_t cls, std::string_view prop, float value);
-    void write_array_empty(uintptr_t obj, uintptr_t cls, std::string_view prop);
+    Owner owner_of(int32_t index, uintptr_t obj) const;
+    bool alive(const Owner &o) const;
+    void forget_dead(uintptr_t at);
+    void write_float(const Owner &o, std::string_view prop, float value);
+    void write_array_empty(const Owner &o, std::string_view prop);
     void note(Saved s);
     void put_back(std::vector<std::string> *failed);
     void say(const std::string &line) const;

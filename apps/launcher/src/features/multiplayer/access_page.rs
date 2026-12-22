@@ -7,7 +7,7 @@ use swofty_i18n::tr;
 
 use crate::shell::{Page, Shell};
 use crate::ui::discord::INVITE;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 
 impl Shell {
@@ -72,18 +72,18 @@ impl Shell {
                             .text_center()
                             .child(
                                 div()
-                                    .text_size(px(34.))
+                                    .text_size(font_px(34.))
                                     .font_weight(FontWeight::BOLD)
-                                    .line_height(px(42.))
+                                    .line_height(line_px(42.))
                                     .text_color(p.text)
                                     .child(tr("Multiplayer is in beta testing")),
                             )
-                            .child(div().text_size(px(16.)).text_color(p.text_muted).child(tr(
+                            .child(div().text_size(font_px(16.)).text_color(p.text_muted).child(tr(
                                 "Beta testing access is available to Supporter and Supporter+ members.",
                             )))
                             .child(
                                 div()
-                                    .text_size(px(16.))
+                                    .text_size(font_px(16.))
                                     .text_color(p.text_muted)
                                     .child(tr("You can also get access as a Plus One.")),
                             )
@@ -105,7 +105,7 @@ impl Shell {
                             .child(
                                 div()
                                     .text_center()
-                                    .text_size(px(20.))
+                                    .text_size(font_px(20.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(p.text)
                                     .child(tr("How Plus One works")),
@@ -140,15 +140,15 @@ fn plus_one_step(title: &'static str, body: &'static str, stacked: bool, p: Pale
         .text_center()
         .child(
             div()
-                .text_size(px(15.))
+                .text_size(font_px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.text)
                 .child(title),
         )
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(19.))
+                .text_size(font_px(13.))
+                .line_height(line_px(19.))
                 .text_color(p.text_muted)
                 .child(body),
         )

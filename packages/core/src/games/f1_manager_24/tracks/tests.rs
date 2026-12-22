@@ -53,6 +53,7 @@ fn addon(dir: &Path) -> OnAddon {
         paks: Vec::new(),
         career_look: None,
         custom_team: false,
+        requires: Vec::new(),
     }
 }
 

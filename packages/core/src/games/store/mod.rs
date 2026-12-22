@@ -10,7 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
-use swofty_addon::game::GameInfo;
+use swofty_addon::game::{GameId, GameInfo};
 
 use crate::catalog::requires::Event;
 use crate::catalog::{self, Addon, Stage, Version};
@@ -20,6 +20,8 @@ use crate::manifest::AddonManifest;
 use crate::store::swap::SwapLock;
 use crate::{Error, Result, io_err};
 
+const WAITING_STEP: &str = "waiting to replace the installed copy";
+const REPLACING_STEP: &str = "replacing the installed copy";
 pub const GAMES_DIR: &str = "games";
 pub const ADDONS_DIR: &str = "addons";
 pub const ENABLED_FILE: &str = "enabled.json";
@@ -596,9 +598,9 @@ impl<M: Shelved> Store<M> {
                 m.id()
             )));
         }
-        step("waiting to replace the installed copy");
+        step(WAITING_STEP);
         let quiet = M::changing_addons();
-        step("replacing the installed copy");
+        step(REPLACING_STEP);
         let update = listed.is_some() && dest.exists();
         folders::swap_in(&staging, &dest).inspect_err(|_| {
             std::fs::remove_dir_all(&staging).ok();
@@ -651,9 +653,16 @@ impl<M: Shelved> Store<M> {
         let installed = self.unpack(file).and_then(|scratch| {
             let found = crate::addons::import::found_addons(&scratch.0);
             match found.as_slice() {
-                [one] => {
-                    self.install_folder_stepping(one, Some((&addon.id, &v.version)), &|s| watched.step(s))
-                }
+                [one] => self.install_folder_stepping(one, Some((&addon.id, &v.version)), &|s| {
+                    watched.step(s);
+                    if M::GAME.game == GameId::F1Manager24 {
+                        match s {
+                            WAITING_STEP => progress(Event::Stage(Stage::Waiting)),
+                            REPLACING_STEP => progress(Event::Stage(Stage::Installing)),
+                            _ => {}
+                        }
+                    }
+                }),
                 _ => Err(Error::Other(format!(
                     "the download of {} holds {} addons, not one",
                     addon.id,

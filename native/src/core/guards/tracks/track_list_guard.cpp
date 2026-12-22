@@ -1,4 +1,5 @@
 #include "core/guards/guard.hpp"
+#include "core/guards/mid_hook.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -8,6 +9,9 @@
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
+#include <safetyhook.hpp>
+
+#include <array>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -28,8 +32,12 @@
 //
 // site_Career_ScheduleComponent_TrackListPush is the push (rsi = the component, rbx = the matching event row, rbp =
 // the event list's end, r13b = the stored id, r15 = the stored entry, rdi = the stored array). At an entry's first
-// match the guard picks the one row that entry loads: the first row with its id that this load has not pushed yet, or
-// the first match again when every such row is in the calendar (a track twice in one season with one event row). It
+// match the guard picks the one row that entry loads, out of the rows with its id that this load has not pushed yet, or
+// the first match again when every such row is in the calendar (a track twice in one season with one event row). The
+// event list is in date order and an id stored in one byte is shared by rows whose stat ids differ by 256, so the pick
+// is the first row whose activity still has a race weekend on the career calendar, then the first. Once a load has
+// passed over an earlier row this way, an entry with no such row takes the first one dated no earlier than the last
+// pick. It
 // sets rbx to that row and lets the push run; every other match of the entry continues the walk at
 // site_Career_ScheduleComponent_TrackListNextRow, as a row with another id does. So each stored entry loads exactly
 // one event and the calendar keeps its length across saves and loads.
@@ -50,6 +58,18 @@
 // done, and site_Career_ScheduleComponent_TrackListSave logs the count a save writes when it changed for that component.
 //
 // SWOFTY_TRACK_LIST_GUARD=0 turns the guard off; the count lines stay.
+//
+// Two diagnostics for a season whose rounds outnumber its race weekends, which leaves it unfinishable or crashes
+// Career's setWhereToNext on a missing current weekend. After a load whose calendar holds more events than the career
+// calendar has race weekends, one line per event names its event row, date, activity and whether it has a race
+// weekend. Game_Season_CompleteSeason, the game's end-of-season check, logs where the season stands when it is about to
+// end it: the current weekend is the last one and complete, or there is no current weekend.
+//
+// The missing weekend guard. GameModeChampionship::setWhereToNext (0x1407ba8a0 on Steam 1.0.145, called as Team HQ is
+// left) reads the current weekend's progress state with no null check. A season whose career calendar holds more race
+// weekends than the championship has rounds still offers a race weekend after its last round, and with no current
+// weekend the read faults on 0x23c. A null weekend there continues at the function's own branch that sets SessionExit
+// to Team HQ, so nothing loads and nothing in the career changes. SWOFTY_MISSING_WEEKEND_GUARD=0 turns it off.
 
 namespace {
 
@@ -59,6 +79,8 @@ constexpr const char *PUSH = "site_Career_ScheduleComponent_TrackListPush";
 constexpr const char *NEXT_ROW = "site_Career_ScheduleComponent_TrackListNextRow";
 constexpr const char *ENTRY_DONE = "site_Career_ScheduleComponent_TrackListEntryDone";
 constexpr const char *SAVE = "site_Career_ScheduleComponent_TrackListSave";
+constexpr const char *SEASON_MIXIN = "swofty_core.dll (career season completion log)";
+constexpr const char *COMPLETE = "Game_Season_CompleteSeason";
 
 namespace guards = swofty_core::guards;
 namespace tl = runtime::track_list_guard;
@@ -67,8 +89,14 @@ uintptr_t next_row = 0;
 bool guarded = false;
 std::mutex lock;
 tl::Load load;
-std::vector<uintptr_t> matches;
+std::vector<tl::Candidate> matches;
 tl::SaveLog saves;
+tl::CompletionLog completions;
+
+using CompleteSeason = uint64_t (*)(uintptr_t, uint64_t, uint64_t, uint64_t);
+CompleteSeason complete_season = nullptr;
+
+template <class T> bool read_game(uintptr_t at, T &out) { return swofty::mem::read(at, out); }
 
 size_t calendar_size(uintptr_t component)
 {
@@ -80,7 +108,7 @@ size_t calendar_size(uintptr_t component)
 
 size_t race_weekends(uintptr_t component)
 {
-    return tl::race_weekends(component, [](uintptr_t at, auto &out) { return swofty::mem::read(at, out); });
+    return tl::race_weekends(component, [](uintptr_t at, auto &out) { return read_game(at, out); });
 }
 
 void reset(tl::Load &into, uintptr_t component, size_t stored)
@@ -88,6 +116,8 @@ void reset(tl::Load &into, uintptr_t component, size_t stored)
     uint32_t season = 0;
     swofty::mem::read(component + tl::SEASON_EVENTS, season);
     tl::reset(into, component, stored, tl::season_events(season), race_weekends(component));
+    for (const tl::Weekend &w : tl::calendar_weekends(component, [](uintptr_t at, auto &out) { return read_game(at, out); }))
+        into.unraced.push_back(w.id);
 }
 
 void track_list_push(SwoftyContext *c)
@@ -108,8 +138,14 @@ void track_list_push(SwoftyContext *c)
         uint8_t row_id = 0;
         if (!swofty::mem::read(row + 8, row_id))
             break;
-        if (row_id == id)
-            matches.push_back(row);
+        if (row_id != id)
+            continue;
+        tl::Candidate match{row};
+        uint64_t def = 0;
+        if (swofty::mem::read(row + tl::ENTRY_ACTIVITY, def) && def)
+            swofty::mem::read(uintptr_t(def) + tl::DEF_ID, match.activity);
+        swofty::mem::read(row + tl::ENTRY_DATE, match.date);
+        matches.push_back(match);
     }
     uintptr_t pick = tl::choose(load, matches);
     if (!pick)
@@ -132,6 +168,8 @@ void track_list_entry_done(SwoftyContext *c)
     if (guarded && !done.component)
         reset(done, c->rsi, stored);
     swofty::log("%s", tl::load_line(c->rsi, stored, loaded, guarded ? &done : nullptr).c_str());
+    for (const std::string &line : tl::mismatch_lines(c->rsi, [](uintptr_t at, auto &out) { return read_game(at, out); }))
+        swofty::log("%s", line.c_str());
 }
 
 void track_list_save(SwoftyContext *c)
@@ -144,6 +182,63 @@ void track_list_save(SwoftyContext *c)
     }
     swofty::log("%s", tl::save_line(c->r14, count).c_str());
 }
+
+uint64_t season_complete(uintptr_t entity, uint64_t b, uint64_t c, uint64_t d)
+{
+    std::string line;
+    {
+        std::lock_guard<std::mutex> hold(lock);
+        line = completions.line(entity, [](uintptr_t at, auto &out) { return read_game(at, out); });
+    }
+    if (!line.empty())
+        swofty::log("%s", line.c_str());
+    return complete_season(entity, b, c, d);
+}
+
+const runtime::Sig S_CURRENT_WEEKEND_STATE{"site_Career_Championship_WhereToNextWeekendState",
+                                           "49 8B 06 4C 89 F1 FF 90 90 00 00 00 83 B8 3C 02 00 00 02 0F 85",
+                                           0,
+                                           runtime::Sig::addr,
+                                           0,
+                                           12,
+                                           0};
+
+safetyhook::MidHook h_weekend_state;
+uintptr_t team_hq_exit = 0;
+
+void weekend_state(safetyhook::Context &c)
+{
+    if (c.rax)
+        return;
+    swofty::log("[career] missing weekend guard: the season has no current race weekend; back to Team HQ instead of "
+                "faulting");
+    c.rip = team_hq_exit;
+}
+
+uintptr_t weekend_state_site()
+{
+    const runtime::Sig &sig = S_CURRENT_WEEKEND_STATE;
+    uintptr_t at = 0;
+    at = swofty::api->scan(sig.section, sig.pattern, &at) == 1 && at ? at + sig.anchor : 0;
+    std::array<uint8_t, tl::TEAM_HQ_EXIT_SPAN> before{};
+    size_t back = at && swofty::mem::read(at - before.size(), before) ? tl::team_hq_exit_back(before.data(), before.size()) : 0;
+    if (!back) {
+        swofty::log("[career] missing weekend guard off: the weekend state read or its Team HQ branch is not found on "
+                    "this build");
+        return 0;
+    }
+    team_hq_exit = at - back;
+    return at;
+}
+
+const guards::MidHookSpec weekend_spec{
+    .name = "[career] missing weekend guard",
+    .env = "SWOFTY_MISSING_WEEKEND_GUARD",
+    .site = weekend_state_site,
+    .destination = weekend_state,
+    .hook = h_weekend_state,
+    .armed = "a Team HQ exit with no current race weekend stays at Team HQ instead of faulting",
+};
 
 bool env_off()
 {
@@ -184,10 +279,16 @@ private:
         } else {
             out.push_back({LOG_MIXIN, std::move(sites)});
         }
+        if (swofty::api->resolve(COMPLETE))
+            out.push_back(
+                {SEASON_MIXIN, {{COMPLETE, SWOFTY_MIXIN_WRAP, 100, (void *)&season_complete, (void **)&complete_season}}});
+        else
+            swofty::log("[saves] career season completion log off: needs %s, which this build does not resolve", COMPLETE);
     }
 
     void settle() override
     {
+        guards::install_mid_hook(weekend_spec);
         if (guarded) {
             guarded = runtime::core_mixins_active(MIXIN);
             swofty::log("[saves] career calendar track list guard %s",
@@ -196,6 +297,8 @@ private:
         }
         if (offered_set(LOG_MIXIN) && !runtime::core_mixins_active(LOG_MIXIN))
             swofty::log("[saves] custom_track_list count lines %s", guards::NOT_INSTALLED);
+        if (offered_set(SEASON_MIXIN) && !runtime::core_mixins_active(SEASON_MIXIN))
+            swofty::log("[saves] career season completion log %s", guards::NOT_INSTALLED);
     }
 };
 

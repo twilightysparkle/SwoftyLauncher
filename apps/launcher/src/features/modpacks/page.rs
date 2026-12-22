@@ -17,7 +17,7 @@ use crate::ui::badge;
 use crate::ui::format;
 use crate::ui::kit::{Btn, DisplayText, muted};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 
@@ -64,7 +64,7 @@ impl Shell {
             };
             div()
                 .py(px(40.))
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .text_color(p.text_muted)
                 .child(text)
         });
@@ -145,8 +145,8 @@ impl Shell {
             .when(!m.summary.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(14.))
-                        .line_height(px(21.))
+                        .text_size(font_px(14.))
+                        .line_height(line_px(21.))
                         .text_color(p.text_muted)
                         .line_clamp(2)
                         .text_ellipsis()
@@ -189,7 +189,7 @@ impl Shell {
                     d.child(
                         h_flex()
                             .gap(px(4.))
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(color)
                             .child(Icon::new(icon).size(px(12.)))
                             .child(text),
@@ -197,7 +197,7 @@ impl Shell {
                 })
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_placeholder)
                         .truncate()
                         .child(facts.join(" · ")),
@@ -225,8 +225,8 @@ impl Shell {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .text_size(font_px(14.))
+                        .line_height(line_px(20.))
                         .child(f.to_owned()),
                 )
         })))
@@ -263,7 +263,7 @@ impl Shell {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(11.5))
+                    .text_size(font_px(11.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.text_placeholder)
                     .child(trn(total, "Includes {count} addon", "Includes {count} addons")),
@@ -286,7 +286,7 @@ impl Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(11.))
+                .text_size(font_px(11.))
                 .text_color(p.text_muted)
                 .child(format!("+{}", total - shown))
         });
@@ -412,7 +412,7 @@ impl Shell {
                 .text_color(p.error)
                 .into_any_element(),
             _ => div()
-                .text_size(px(11.5))
+                .text_size(font_px(11.5))
                 .text_color(p.text_placeholder)
                 .children(
                     catalog
@@ -425,7 +425,7 @@ impl Shell {
             .h(px(28.))
             .gap(px(9.))
             .items_center()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(if have { p.text } else { p.text_muted })
             .children(self.catalog_icon_of(id, 20., p))
             .child(div().flex_1().min_w_0().truncate().child(name))

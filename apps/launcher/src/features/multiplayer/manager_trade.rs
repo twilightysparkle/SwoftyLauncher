@@ -10,7 +10,7 @@ use swofty_i18n::{tr, trf};
 use super::trade_dialog::{Inbox, TradeClosed, TradeDialog};
 use crate::features::social::people::Person;
 use crate::shell::Shell;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{rail_card, rail_note};
 
@@ -128,7 +128,7 @@ impl Shell {
         let card = rail_card(tr("TRADE DRIVERS"), p).when(waiting > 0, |d| {
             d.child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.warning)
                     .child(trf!("{count} waiting for you", count = waiting)),
             )
@@ -173,8 +173,8 @@ impl Shell {
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
-                                .line_height(px(16.))
+                                .text_size(font_px(12.))
+                                .line_height(line_px(16.))
                                 .text_color(p.text_muted)
                                 .child(line),
                         ),

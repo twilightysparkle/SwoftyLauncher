@@ -10,7 +10,7 @@ use swofty_i18n::tr;
 
 use super::state::{Load, TtPage, Verdict, View};
 use crate::shell::Shell;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{EmptyState, selectable_row};
@@ -117,12 +117,12 @@ impl Shell {
             .child(self.tt_filter_menu(false, cx));
         let list: AnyElement = match &self.tt.runs {
             Load::Failed(e) => div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.error)
                 .child(e.clone())
                 .into_any_element(),
             Load::Idle | Load::Loading => div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(tr("Loading runs…"))
                 .into_any_element(),
@@ -130,7 +130,7 @@ impl Shell {
                 let shown = self.tt.shown_runs();
                 if shown.is_empty() {
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(tr("No runs match"))
                         .into_any_element()
@@ -153,14 +153,14 @@ impl Shell {
                                     .child(
                                         div()
                                             .truncate()
-                                            .text_size(px(14.))
+                                            .text_size(font_px(14.))
                                             .text_color(p.text)
                                             .child(run.driver.name.clone()),
                                     )
                                     .child(
                                         div()
                                             .truncate()
-                                            .text_size(px(12.))
+                                            .text_size(font_px(12.))
                                             .text_color(p.text_muted)
                                             .child(format!("{} · {}", run.season_name(), run.track_title())),
                                     ),
@@ -169,10 +169,10 @@ impl Shell {
                                 v_flex()
                                     .flex_shrink_0()
                                     .items_end()
-                                    .child(div().text_size(px(14.)).child(format_time(run.time_ms)))
+                                    .child(div().text_size(font_px(14.)).child(format_time(run.time_ms)))
                                     .child(
                                         div()
-                                            .text_size(px(11.))
+                                            .text_size(font_px(11.))
                                             .text_color(p.text_muted)
                                             .child(when(&run.date)),
                                     ),
@@ -281,18 +281,23 @@ impl Shell {
         let title = |text: &'static str| {
             div()
                 .pt(px(8.))
-                .text_size(px(15.))
+                .text_size(font_px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(text)
         };
-        let cell =
-            |text: String, width: f32| div().w(px(width)).flex_shrink_0().text_size(px(12.)).child(text);
+        let cell = |text: String, width: f32| {
+            div()
+                .w(px(width))
+                .flex_shrink_0()
+                .text_size(font_px(12.))
+                .child(text)
+        };
         let head = |names: [(&'static str, f32); 3], first: &'static str| {
             h_flex()
                 .gap(px(8.))
                 .pb(px(4.))
                 .text_color(p.text_muted)
-                .child(div().flex_1().min_w_0().text_size(px(12.)).child(tr(first)))
+                .child(div().flex_1().min_w_0().text_size(font_px(12.)).child(tr(first)))
                 .children(names.into_iter().map(|(n, w)| cell(tr(n).to_owned(), w)))
         };
         let checks = run.checks.iter().map(|c| {
@@ -306,14 +311,14 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .child(c.name.replace('.', " · ").replace('_', " ")),
                 )
                 .child(
                     div()
                         .w(px(60.))
                         .flex_shrink_0()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(if c.ok { rgb(0x4cc38a).into() } else { p.error })
                         .child(if c.ok { tr("Pass") } else { tr("Fail") }),
                 )
@@ -331,7 +336,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .child(a.id.clone()),
                 )
                 .child(cell(a.version.clone().unwrap_or_default(), 90.))
@@ -343,7 +348,7 @@ impl Shell {
         let line = |label: &'static str, value: &Option<String>| {
             value.as_ref().filter(|v| !v.is_empty()).map(|v| {
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(format!("{} {v}", tr(label)))
             })
@@ -362,11 +367,11 @@ impl Shell {
                             .items_end()
                             .child(
                                 div()
-                                    .text_size(px(22.))
+                                    .text_size(font_px(22.))
                                     .font_weight(FontWeight::BOLD)
                                     .child(run.driver.name.clone()),
                             )
-                            .child(div().text_size(px(22.)).child(format_time(run.time_ms)))
+                            .child(div().text_size(font_px(22.)).child(format_time(run.time_ms)))
                             .child(
                                 h_flex()
                                     .flex_shrink_0()
@@ -374,35 +379,45 @@ impl Shell {
                                     .gap(px(6.))
                                     .pb(px(3.))
                                     .child(status_dot(&run.status, p))
-                                    .child(div().text_size(px(13.)).child(status_name(&run.status))),
+                                    .child(div().text_size(font_px(13.)).child(status_name(&run.status))),
                             )
                             .when(run.banned, |d| {
                                 d.child(
                                     div()
                                         .pb(px(3.))
-                                        .text_size(px(13.))
+                                        .text_size(font_px(13.))
                                         .text_color(p.error)
                                         .child(tr("Banned")),
                                 )
                             }),
                     )
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(format!(
-                        "{} · {} · {} · {}",
-                        run.season_name(),
-                        run.track_title(),
-                        when(&run.date),
-                        run.lap_id
-                    )))
+                    .child(
+                        div()
+                            .text_size(font_px(13.))
+                            .text_color(p.text_muted)
+                            .child(format!(
+                                "{} · {} · {} · {}",
+                                run.season_name(),
+                                run.track_title(),
+                                when(&run.date),
+                                run.lap_id
+                            )),
+                    )
                     .children(line("Note:", &run.note))
                     .child(actions)
                     .child(title(tr("Verification")))
-                    .child(div().text_size(px(12.)).text_color(p.text_muted).child(format!(
-                        "{} {} · {} {}",
-                        run.checks.len() - failed,
-                        tr("passed"),
-                        failed,
-                        tr("failed")
-                    )))
+                    .child(
+                        div()
+                            .text_size(font_px(12.))
+                            .text_color(p.text_muted)
+                            .child(format!(
+                                "{} {} · {} {}",
+                                run.checks.len() - failed,
+                                tr("passed"),
+                                failed,
+                                tr("failed")
+                            )),
+                    )
                     .child(head([("Result", 60.), ("Value", 90.), ("Limit", 90.)], "Check"))
                     .children(checks)
                     .child(title(tr("Addon set")))
@@ -430,11 +445,12 @@ impl Shell {
         let id = lap.to_owned();
         let mut panel = v_flex().gap(px(8.)).px(px(12.)).pb(px(10.)).pt(px(4.));
         if !reasons.is_empty() {
-            panel = panel.child(div().text_size(px(12.)).text_color(p.text_muted).child(format!(
-                "{}: {}",
-                tr("Flagged"),
-                reasons.join(", ")
-            )));
+            panel = panel.child(
+                div()
+                    .text_size(font_px(12.))
+                    .text_color(p.text_muted)
+                    .child(format!("{}: {}", tr("Flagged"), reasons.join(", "))),
+            );
         }
         let url = format!("{}/lap/{}", swofty_core::online::timetrial::boards_url(), lap);
         let buttons = if self.tt.banning {
@@ -515,13 +531,18 @@ impl Shell {
         if let Some((ok, text)) = self.online.replay_notice(lap) {
             panel = panel.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(if *ok { p.text_muted } else { p.error })
                     .child(text.clone()),
             );
         }
         if let Some(note) = &self.tt.notice {
-            panel = panel.child(div().text_size(px(12.)).text_color(p.error).child(note.clone()));
+            panel = panel.child(
+                div()
+                    .text_size(font_px(12.))
+                    .text_color(p.error)
+                    .child(note.clone()),
+            );
         }
         panel.into_any_element()
     }

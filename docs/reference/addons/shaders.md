@@ -277,7 +277,7 @@ An effect's `textures` and `passes` are the [post-process passes](./postfx) cont
 ]
 ```
 
-- A pass has `name`, `shader`, `entry`, `raw`, `threads`, `inputs`, `output`, `when` and `budget_ms`, plus the opt-in `requires_data` gate, as in [post-process passes](./postfx#passes).
+- A pass has `name`, `shader`, `entry`, `raw`, `threads`, `inputs`, `output`, `when` and `budget_ms`, plus the opt-in `requires_data` gate and `scene_lighting`, as in [post-process passes](./postfx#passes). A pass with `"scene_lighting": true` can read the game's [scene lighting](./postfx#native-scene-lighting-steam).
 - `inputs` names the effect's textures, and also `original` (the picture before any pass this frame) and `previous` (the last frame's picture after every pass). Read them with `input(i, uv)` by their place in the list.
 - No `output` writes the picture. A pass that writes a texture is sized by it.
 - A `persistent` texture keeps its contents from frame to frame. The ambient light effect stores its eye adaptation in one.

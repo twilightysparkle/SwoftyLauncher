@@ -11,7 +11,7 @@ use swofty_i18n::{tr, trf};
 use super::{CRUMBS_SHOWN, View};
 use crate::shell::Shell;
 use crate::ui::back_row;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
@@ -42,7 +42,7 @@ impl Shell {
             .min_w_0()
             .truncate()
             .cursor_pointer()
-            .text_size(px(size))
+            .text_size(font_px(size))
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.text)
             .hover(move |s| s.text_color(p.accent).underline())
@@ -66,7 +66,7 @@ impl Shell {
         let row = h_flex()
             .min_w_0()
             .gap(px(4.))
-            .text_size(px(size))
+            .text_size(font_px(size))
             .text_color(p.text_muted)
             .whitespace_nowrap()
             .overflow_hidden();

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -76,6 +76,7 @@ static STATE: Mutex<State> = Mutex::new(State::Idle);
 static CHANGED: Condvar = Condvar::new();
 static REFRESHES: Mutex<Option<HashMap<u64, Refresh>>> = Mutex::new(None);
 static NEXT_REF: AtomicU64 = AtomicU64::new(1);
+static SAVED_COPY: AtomicBool = AtomicBool::new(false);
 static KNOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -92,6 +93,11 @@ fn loaded() -> Result<Arc<Library>, String> {
 /// Whether [`load`] has succeeded in this process.
 pub fn is_loaded() -> bool {
     matches!(&*lock(&STATE), State::Loaded(_))
+}
+
+/// Whether the loaded module is the cached copy because the server's could not be had, so it may be an older one.
+pub fn saved_copy() -> bool {
+    is_loaded() && SAVED_COPY.load(Ordering::Relaxed)
 }
 
 /// Why the last [`load`] failed, as the sentence to show; `None` when it succeeded or never ran.
@@ -143,10 +149,18 @@ pub fn load(data: &Path, token: Option<&str>) -> Result<(), Unavailable> {
         know_secret(token);
     }
     let opened = open(data, token);
+    let mut note = None;
     let mut state = lock(&STATE);
     let result = match opened {
-        Ok(library) => {
+        Ok((library, version, fallback)) => {
             *state = State::Loaded(Arc::new(library));
+            SAVED_COPY.store(fallback.is_some(), Ordering::Relaxed);
+            note = Some(match fallback {
+                None => format!("module {MODULE}: {version}"),
+                Some(why) => format!(
+                    "module {MODULE}: the server's copy could not be had ({why}); using the cached copy {version}"
+                ),
+            });
             Ok(())
         }
         Err(e) => {
@@ -160,13 +174,15 @@ pub fn load(data: &Path, token: Option<&str>) -> Result<(), Unavailable> {
     };
     drop(state);
     CHANGED.notify_all();
-    if result.is_ok() {
+    if let Some(note) = note {
+        line(note);
         remember_launch_env(data);
     }
     result
 }
 
-fn open(data: &Path, token: Option<&str>) -> Result<Library, Unavailable> {
+/// Opens the module; with it its version and, when it is the cached copy, why the server's could not be had.
+fn open(data: &Path, token: Option<&str>) -> Result<(Library, String, Option<String>), Unavailable> {
     let api = Api::new(token.unwrap_or_default());
     let module = modules::ensure(data, &api, MODULE, modules::platform(), MODULE_ABI, &|_| {})?;
     let config = json!({
@@ -178,7 +194,8 @@ fn open(data: &Path, token: Option<&str>) -> Result<Library, Unavailable> {
         call: Box::new(answer),
         notify: Box::new(|_| {}),
     };
-    Library::open(&module, MODULE_ABI, &config, hooks).map_err(Unavailable::from)
+    let library = Library::open(&module, MODULE_ABI, &config, hooks).map_err(Unavailable::from)?;
+    Ok((library, module.version, module.fallback))
 }
 
 /// Starts [`load`] on its own thread unless the module is loaded, a load is running, or a load with the same

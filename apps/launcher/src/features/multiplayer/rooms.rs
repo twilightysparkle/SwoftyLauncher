@@ -2,7 +2,7 @@ use crate::features::online::look::{Art, banner_art, is_swofty, top_line, year_c
 use crate::ui::Segmented;
 use crate::ui::kit::{self, Btn, DisplayText, find};
 use crate::ui::motion::{self, Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::tokens::space::{GAP, GUTTER};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
@@ -42,10 +42,10 @@ impl Shell {
                     .gap(px(GAP))
                     .children(self.room_strip(Page::Multiplayer, p, cx))
                     .when_some(self.rooms.notice.clone(), |d, n| {
-                        d.child(div().text_size(px(13.)).text_color(p.text_muted).child(n))
+                        d.child(div().text_size(font_px(13.)).text_color(p.text_muted).child(n))
                     })
                     .when_some(error, |d, e| {
-                        d.child(div().text_size(px(13.)).text_color(p.error).child(e))
+                        d.child(div().text_size(font_px(13.)).text_color(p.error).child(e))
                     })
                     .child(self.room_list(width, p, cx))
                     .children(ad),
@@ -196,7 +196,7 @@ impl Shell {
                         .child(div().display(30.).truncate().child(title))
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_size(font_px(14.))
                                 .text_color(p.text_muted)
                                 .truncate()
                                 .child(line),
@@ -228,7 +228,7 @@ impl Shell {
         let lobby = &self.rooms.lobby;
         if let Some(why) = &self.rooms.refused {
             return div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(refusal_text(why))
                 .into_any_element();
@@ -275,7 +275,7 @@ impl Shell {
             .px(px(16.))
             .gap(px(14.))
             .items_center()
-            .text_size(px(12.))
+            .text_size(font_px(12.))
             .text_color(p.text_placeholder)
             .child(div().w(px(COVER_W)).child(tr("Season")))
             .child(div().flex_1().min_w_0().child(tr("Track")))
@@ -373,7 +373,7 @@ impl Shell {
             .w(px(ADDONS_W))
             .gap(px(4.))
             .items_center()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .child(ready)
             .when(!tiles.is_empty(), |d| {
                 d.cursor_pointer()
@@ -414,7 +414,7 @@ impl Shell {
                 .items_center()
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(format!("{}/{}", room.members, room.max_members)),
                 )
@@ -459,13 +459,13 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(room.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(series),
                     ),
@@ -480,7 +480,7 @@ impl Shell {
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .text_color(p.text_muted)
                                 .child(host.name.clone()),
                         ),
@@ -529,7 +529,7 @@ pub(super) fn list_loading(what: &'static str, p: Palette) -> AnyElement {
                 .child(div().h(px(14.)).w(px(220.)).rounded(px(4.)).bg(p.elevated))
                 .when(i == 0, |d| {
                     d.child(div().flex_1())
-                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(what))
+                        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(what))
                 })
         }))
         .into_any_element()
@@ -554,11 +554,11 @@ pub(super) fn list_note(icon: IconName, title: String, body: &'static str, p: Pa
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title),
                 )
-                .child(div().text_size(px(13.)).text_color(p.text_muted).child(body)),
+                .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(body)),
         )
         .into_any_element()
 }

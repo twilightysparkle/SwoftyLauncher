@@ -20,6 +20,35 @@ void RaceRules::say(const std::string &line) const
         log_(line);
 }
 
+RaceRules::Owner RaceRules::owner_of(int32_t index, uintptr_t obj) const
+{
+    Owner o;
+    o.obj = obj;
+    o.index = index;
+    o.cls = r_.class_of(obj);
+    o.outer = r_.outer_of(obj);
+    o.serial = r_.item_serial(index);
+    p_.get(obj + ue::OBJ_NAME, &o.name);
+    return o;
+}
+
+// A slot's serial number is 0 until something takes a weak pointer to the object, so a 0 saved matches any later one.
+bool RaceRules::alive(const Owner &o) const
+{
+    if (r_.object(o.index) != o.obj ||
+        (r_.item_flags(o.index) & (ue::ITEM_GARBAGE | ue::ITEM_UNREACHABLE | ue::ITEM_PENDING_KILL)))
+        return false;
+    Owner now = owner_of(o.index, o.obj);
+    return now.cls == o.cls && now.outer == o.outer && now.name == o.name && (!o.serial || now.serial == o.serial);
+}
+
+void RaceRules::forget_dead(uintptr_t at)
+{
+    auto it = saved_.find(at);
+    if (it != saved_.end() && !alive(it->second.owner))
+        saved_.erase(it);
+}
+
 void RaceRules::note(Saved s)
 {
     auto it = saved_.find(s.at);
@@ -29,18 +58,20 @@ void RaceRules::note(Saved s)
         it->second.wrote = s.wrote;
 }
 
-void RaceRules::write_float(uintptr_t obj, uintptr_t cls, std::string_view prop, float value)
+void RaceRules::write_float(const Owner &o, std::string_view prop, float value)
 {
-    auto pr = r_.find_property(cls, prop);
+    auto pr = r_.find_property(o.cls, prop);
     if (!pr || pr->size != sizeof(float))
         return;
     float now = 0;
-    uintptr_t at = obj + pr->offset;
+    uintptr_t at = o.obj + pr->offset;
+    forget_dead(at);
     if (!p_.get(at, &now))
         return;
     uint32_t wrote = 0;
     std::memcpy(&wrote, &value, sizeof wrote);
     Saved s;
+    s.owner = o;
     s.at = at;
     s.size = sizeof(float);
     std::memcpy(&s.stock, &now, sizeof now);
@@ -50,23 +81,25 @@ void RaceRules::write_float(uintptr_t obj, uintptr_t cls, std::string_view prop,
     if (now != value && !p_.put(at, value))
         return;
     if (!saved_.count(at))
-        say("race.rules: " + std::string(prop) + " of " + r_.object_name(obj) + " " + std::to_string(now) + " -> " +
+        say("race.rules: " + std::string(prop) + " of " + r_.object_name(o.obj) + " " + std::to_string(now) + " -> " +
             std::to_string(value));
     note(s);
 }
 
-void RaceRules::write_array_empty(uintptr_t obj, uintptr_t cls, std::string_view prop)
+void RaceRules::write_array_empty(const Owner &o, std::string_view prop)
 {
-    auto pr = r_.find_property(cls, prop);
+    auto pr = r_.find_property(o.cls, prop);
     if (!pr)
         return;
-    uintptr_t at = obj + pr->offset + ue::TARRAY_NUM;
+    uintptr_t at = o.obj + pr->offset + ue::TARRAY_NUM;
+    forget_dead(at);
     int32_t num = 0;
     if (!p_.get(at, &num))
         return;
     if (num == 0 && !saved_.count(at))
         return;
     Saved s;
+    s.owner = o;
     s.at = at;
     s.size = sizeof(int32_t);
     s.stock = static_cast<uint32_t>(num);
@@ -74,7 +107,7 @@ void RaceRules::write_array_empty(uintptr_t obj, uintptr_t cls, std::string_view
     if (num != 0 && !p_.put(at, int32_t{0}))
         return;
     if (!saved_.count(at))
-        say("race.rules: " + std::string(prop) + " of " + r_.object_name(obj) + " " + std::to_string(num) + " -> 0");
+        say("race.rules: " + std::string(prop) + " of " + r_.object_name(o.obj) + " " + std::to_string(num) + " -> 0");
     note(s);
 }
 
@@ -115,20 +148,20 @@ void RaceRules::scan()
         if (r_.item_flags(i) & (ue::ITEM_GARBAGE | ue::ITEM_UNREACHABLE | ue::ITEM_PENDING_KILL))
             continue;
         if (drs_off_ && c == classes_[0] && !is_default(r_, obj)) {
-            write_array_empty(obj, c, "m_DRSZoneStart");
-            write_array_empty(obj, c, "m_DRSZoneEnd");
-            write_array_empty(obj, c, "m_DRSDetection");
+            write_array_empty(owner_of(i, obj), "m_DRSZoneStart");
+            write_array_empty(owner_of(i, obj), "m_DRSZoneEnd");
+            write_array_empty(owner_of(i, obj), "m_DRSDetection");
             drs++;
         } else if (drs_off_ && c == classes_[1]) {
-            write_float(obj, c, "MaxWaterOnTrackForDRS_MM", race_rules::WATER_LIMIT_OFF);
+            write_float(owner_of(i, obj), "MaxWaterOnTrackForDRS_MM", race_rules::WATER_LIMIT_OFF);
             drs++;
         } else if (ers_off_ && c == classes_[2]) {
             auto inactive = r_.find_property(c, "ERSAccelerationMultiplier_Inactive");
             float neutral = 0;
             if (inactive && p_.get(obj + inactive->offset, &neutral)) {
-                write_float(obj, c, "ERSAccelerationMultiplier_Active", neutral);
-                write_float(obj, c, "ERSAccelDeployBatteryRate", 0.0f);
-                write_float(obj, c, "ERSBrakingChargeBatteryRate", 0.0f);
+                write_float(owner_of(i, obj), "ERSAccelerationMultiplier_Active", neutral);
+                write_float(owner_of(i, obj), "ERSAccelDeployBatteryRate", 0.0f);
+                write_float(owner_of(i, obj), "ERSBrakingChargeBatteryRate", 0.0f);
                 ers++;
             }
         }
@@ -173,7 +206,7 @@ void RaceRules::put_back(std::vector<std::string> *failed)
 {
     for (auto &[at, s] : saved_) {
         uint64_t now = 0;
-        if (!p_.read(at, &now, s.size)) {
+        if (!alive(s.owner) || !p_.read(at, &now, s.size)) {
             continue;
         }
         if (std::memcmp(&now, &s.wrote, s.size) != 0)

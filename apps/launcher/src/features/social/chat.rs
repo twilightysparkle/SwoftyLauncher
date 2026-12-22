@@ -18,7 +18,7 @@ use super::session::now_ms;
 use super::state::{Conversation, Pending};
 use crate::shell::Shell;
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 
 /// The longest message the server takes.
@@ -107,21 +107,21 @@ impl Shell {
                             .items_baseline()
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(font_px(15.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()
                                     .child(user.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_placeholder)
                                     .child(format!("@{}", user.handle)),
                             ),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .truncate()
                             .child(format::status_line(user, now)),
@@ -201,7 +201,7 @@ impl Shell {
                 .items_center()
                 .rounded(px(5.))
                 .cursor_pointer()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(if danger { p.error } else { p.text })
                 .hover(|s| s.bg(p.hover))
                 .child(Icon::new(icon).size(px(14.)))
@@ -297,7 +297,7 @@ impl Shell {
                             div()
                                 .pl(px(FACE + 12.))
                                 .pt(px(2.))
-                                .text_size(px(11.))
+                                .text_size(font_px(11.))
                                 .text_color(p.text_placeholder)
                                 .child(tr("Seen"))
                                 .into_any_element(),
@@ -334,11 +334,11 @@ impl Shell {
                                 .child(self.social_face(user, 64., p))
                                 .child(
                                     div()
-                                        .text_size(px(15.))
+                                        .text_size(font_px(15.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child(user.name.clone()),
                                 )
-                                .child(div().text_size(px(13.)).text_color(p.text_muted).child(trf!(
+                                .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(trf!(
                                     "This is the start of your messages with {name}.",
                                     name = user.name.clone()
                                 ))),
@@ -359,8 +359,8 @@ impl Shell {
     ) -> impl IntoElement + use<> {
         let body = match m.removed {
             true => div()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(font_px(14.))
+                .line_height(line_px(20.))
                 .italic()
                 .text_color(p.text_placeholder)
                 .child(tr("Message removed by staff"))
@@ -381,7 +381,7 @@ impl Shell {
                     .w(px(FACE))
                     .flex_shrink_0()
                     .pt(px(3.))
-                    .text_size(px(10.))
+                    .text_size(font_px(10.))
                     .text_color(p.text_placeholder)
                     .invisible()
                     .group_hover("msg", |s| s.visible())
@@ -400,14 +400,14 @@ impl Shell {
                                 .items_baseline()
                                 .child(
                                     div()
-                                        .text_size(px(14.))
+                                        .text_size(font_px(14.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(super::avatar::accent(from).unwrap_or(p.text))
                                         .child(from.name.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(11.))
+                                        .text_size(font_px(11.))
                                         .text_color(p.text_placeholder)
                                         .child(time),
                                 ),
@@ -452,7 +452,7 @@ impl Shell {
                     .when(first, |d| {
                         d.child(
                             div()
-                                .text_size(px(14.))
+                                .text_size(font_px(14.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(super::avatar::accent(me).unwrap_or(p.text))
                                 .child(me.name.clone()),
@@ -477,7 +477,7 @@ impl Shell {
                             h_flex()
                                 .gap(px(6.))
                                 .items_center()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.error)
                                 .child(Icon::new(IconName::CircleAlert).size(px(12.)))
                                 .child(tr("Couldn't send"))
@@ -536,8 +536,8 @@ impl Shell {
         }
         let styled = StyledText::new(body.to_owned()).with_highlights(highlights);
         let text = div()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .text_size(font_px(14.))
+            .line_height(line_px(20.))
             .text_color(color)
             .whitespace_normal();
         if ranges.is_empty() {
@@ -614,7 +614,7 @@ impl Shell {
                     .bg(p.surface)
                     .border_1()
                     .border_color(p.border_variant)
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text_muted)
                     .child(line)
                     .into_any_element(),
@@ -631,7 +631,7 @@ impl Shell {
                         h_flex()
                             .gap(px(6.))
                             .items_center()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.error)
                             .child(Icon::new(IconName::CircleAlert).size(px(13.)))
                             .child(message),
@@ -641,7 +641,7 @@ impl Shell {
             .when(open && count > COUNTER_FROM, |d| {
                 d.child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .text_color(if over { p.error } else { p.text_placeholder })
                         .child(format!("{count}/{MAX_BODY}")),
                 )
@@ -659,7 +659,7 @@ fn day_separator(label: &str, p: Palette) -> impl IntoElement {
         .child(div().flex_1().h(px(1.)).bg(p.border_variant))
         .child(
             div()
-                .text_size(px(11.))
+                .text_size(font_px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.text_placeholder)
                 .child(label.to_owned()),

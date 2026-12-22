@@ -26,7 +26,7 @@ use crate::shell::notices::Notification;
 use crate::shell::{Page, Shell};
 use crate::ui::kit::{Btn, DisplayText};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{EmptyState, back_row, badge, label};
@@ -439,7 +439,7 @@ fn badge_chip(b: Badge, p: Palette) -> Option<Div> {
             .bg(colour.opacity(0.14))
             .border_1()
             .border_color(colour.opacity(0.35))
-            .text_size(px(11.))
+            .text_size(font_px(11.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(colour)
             .child(Icon::new(icon).size(px(12.)).text_color(colour))
@@ -801,7 +801,7 @@ impl Shell {
                 .bg(p.accent.opacity(0.14))
                 .border_1()
                 .border_color(p.accent.opacity(0.35))
-                .text_size(px(11.))
+                .text_size(font_px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.accent_hover)
                 .cursor_pointer()
@@ -873,7 +873,7 @@ impl Shell {
             h_flex()
                 .gap(px(6.))
                 .items_center()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(div().size(px(8.)).rounded_full().bg(status_colour(pr.status, p)))
                 .child(presence_line(pr))
@@ -897,7 +897,7 @@ impl Shell {
                     .gap(px(14.))
                     .flex_wrap()
                     .items_center()
-                    .text_size(px(14.))
+                    .text_size(font_px(14.))
                     .text_color(p.text_muted)
                     .child(format!("@{}", profile.user.handle))
                     .children(activity)
@@ -1002,7 +1002,7 @@ impl Shell {
             .pb(px(4.))
             .child(
                 div()
-                    .text_size(px(24.))
+                    .text_size(font_px(24.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.text)
                     .truncate()
@@ -1014,7 +1014,7 @@ impl Shell {
                     .flex_wrap()
                     .items_center()
                     .children(f1.then(|| self.rank_chip(&driver.id, p, cx)).flatten())
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(hint)),
+                    .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(hint)),
             );
         v_flex()
             .child(self.profile_banner(&banner, None, width, p))
@@ -1099,7 +1099,7 @@ impl Shell {
                                     .id("profile-coop-all")
                                     .gap(px(4.))
                                     .items_center()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.accent_hover)
                                     .cursor_pointer()
                                     .hover(move |s| s.text_color(p.text))
@@ -1193,7 +1193,7 @@ impl Shell {
                         .id("profile-levels-all")
                         .gap(px(4.))
                         .items_center()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.accent_hover)
                         .cursor_pointer()
                         .hover(move |s| s.text_color(p.text))
@@ -1207,7 +1207,7 @@ impl Shell {
             });
         let quiet = |text: &str| {
             div()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .text_color(p.text_placeholder)
                 .child(text.to_owned())
         };
@@ -1290,7 +1290,7 @@ impl Shell {
                 .gap(px(6.))
                 .items_center()
                 .min_w_0()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .cursor_pointer()
                 .hover(move |s| s.text_color(p.text))
@@ -1324,7 +1324,7 @@ impl Shell {
                     .when(career.partner.is_none() && !own, |d| {
                         d.child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .text_color(p.text_muted)
                                 .truncate()
                                 .child(trf!("With you and {name}", name = profile.user.name.clone())),
@@ -1333,7 +1333,7 @@ impl Shell {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_placeholder)
                             .child(coop_line(career, now)),
                     ),
@@ -1518,7 +1518,7 @@ impl Shell {
                                         .child(
                                             div()
                                                 .truncate()
-                                                .text_size(px(13.))
+                                                .text_size(font_px(13.))
                                                 .text_color(p.text_muted)
                                                 .child(sub),
                                         ),
@@ -1547,8 +1547,8 @@ impl Shell {
         };
         let text = |s: String, muted: bool| {
             div()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(font_px(14.))
+                .line_height(line_px(20.))
                 .text_color(if muted { p.text_placeholder } else { p.text })
                 .child(s)
                 .into_any_element()
@@ -1565,7 +1565,7 @@ impl Shell {
                     .gap(px(8.))
                     .items_center()
                     .child(div().w(px(6.)).h(px(18.)).rounded(px(2.)).bg(colour))
-                    .child(div().text_size(px(14.)).child(name))
+                    .child(div().text_size(font_px(14.)).child(name))
                     .into_any_element(),
                 None => text(tr("Not picked").to_owned(), true),
             });
@@ -1598,8 +1598,8 @@ impl Shell {
             Some(code) => h_flex()
                 .gap(px(8.))
                 .items_center()
-                .child(div().text_size(px(16.)).child(flag(code)))
-                .child(div().text_size(px(14.)).child(country_name(code).to_owned()))
+                .child(div().text_size(font_px(16.)).child(flag(code)))
+                .child(div().text_size(font_px(14.)).child(country_name(code).to_owned()))
                 .into_any_element(),
             None => text(tr("Not picked").to_owned(), true),
         };
@@ -1620,7 +1620,7 @@ impl Shell {
                             .border_color(p.surface)
                             .bg(crate::ui::face_color(&format!("mutual-{i}"), p).opacity(0.7))
                     })))
-                    .child(div().text_size(px(14.)).child(trn(
+                    .child(div().text_size(font_px(14.)).child(trn(
                         profile.mutual,
                         "{count} mutual friend",
                         "{count} mutual friends",
@@ -1687,7 +1687,7 @@ impl Shell {
                     .child(heading(tr("Showcase").to_owned()))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .text_color(p.text_placeholder)
                             .child(tr("Pick up to four addons to show here in Edit profile.")),
                     ),
@@ -1708,7 +1708,7 @@ impl Shell {
             h_flex()
                 .gap(px(8.))
                 .items_center()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(
                     Icon::new(IconName::MessageSquare)
@@ -1759,14 +1759,14 @@ impl Shell {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_size(font_px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .truncate()
                                     .child(name),
                             )
                             .children(author.map(|a| {
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_muted)
                                     .truncate()
                                     .child(trf!("by {author}", author = a))
@@ -1776,8 +1776,8 @@ impl Shell {
                 .when(!summary.trim().is_empty(), |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(17.))
                             .text_color(p.text_muted)
                             .text_ellipsis()
                             .line_clamp(2)
@@ -1787,7 +1787,7 @@ impl Shell {
                 .child(
                     h_flex()
                         .gap(px(4.))
-                        .text_size(px(11.))
+                        .text_size(font_px(11.))
                         .text_color(p.text_placeholder)
                         .child(Icon::new(IconName::Download).size(px(11.)))
                         .child(crate::ui::format::compact(downloads)),

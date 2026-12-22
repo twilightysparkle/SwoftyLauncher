@@ -12,7 +12,7 @@ use crate::features::time_trial::Load;
 use crate::shell::Shell;
 use crate::ui::kit::{Btn, DisplayText, Look, surface};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::{GAP, GUTTER};
 
@@ -34,8 +34,8 @@ fn perk_row(icon: IconName, text: &'static str, accent: Hsla, color: Hsla) -> Di
         .child(
             div()
                 .min_w_0()
-                .text_size(px(15.))
-                .line_height(px(21.))
+                .text_size(font_px(15.))
+                .line_height(line_px(21.))
                 .text_color(color)
                 .child(text),
         )
@@ -58,7 +58,7 @@ fn tier_head(
             d.child(
                 div()
                     .ml(px(6.))
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(hue(GREEN))
                     .child(tr("Your tier")),
@@ -76,7 +76,7 @@ fn price(amount: &'static str, size: f32, color: Hsla, p: Palette) -> Div {
         .child(
             div()
                 .pb(px(size * 0.1))
-                .text_size(px(15.))
+                .text_size(font_px(15.))
                 .text_color(p.text_muted)
                 .child(tr("a month")),
         )
@@ -214,7 +214,7 @@ impl Shell {
                     .child(
                         div()
                             .pb(px(14.))
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .text_color(white.opacity(0.8))
                             .child(tr("a month")),
                     ),
@@ -222,7 +222,7 @@ impl Shell {
             .child(
                 div()
                     .mt(px(14.))
-                    .text_size(px(17.))
+                    .text_size(font_px(17.))
                     .text_color(white)
                     .child(tr("Play new addons before anyone else")),
             )
@@ -278,7 +278,7 @@ impl Shell {
             .child(
                 div()
                     .mt(px(12.))
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .text_color(p.text_muted)
                     .child(tr("Back the launcher and lose the ads")),
             )
@@ -330,7 +330,7 @@ impl Shell {
         let active = matches!(&self.store_page.me, Load::Ready(me) if me.active);
         let status = match &self.store_page.me {
             _ if self.account.session.is_none() => {
-                Some(muted(tr("Sign in with Discord to subscribe."), p).text_size(px(13.)))
+                Some(muted(tr("Sign in with Discord to subscribe."), p).text_size(font_px(13.)))
             }
             _ if email => Some(self.store_email_status(p, cx)),
             Load::Ready(me) if me.active => {
@@ -345,7 +345,7 @@ impl Shell {
                                 .text_color(hue(if plus { PLUS_NAME } else { PINK }))
                                 .child(tier_name(if plus { "supporter_plus" } else { "supporter" })),
                         )
-                        .child(div().text_size(px(13.)).text_color(p.text_muted).child(trf!(
+                        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(trf!(
                             "{months} months left (expires {date})",
                             months = me.months_left.unwrap_or(0),
                             date = when
@@ -377,7 +377,7 @@ impl Shell {
             .notice
             .as_ref()
             .filter(|_| !self.store_page.claim_open && !self.store_page.listing_open)
-            .map(|(ok, text)| notice(*ok, text.clone(), p).text_size(px(13.)));
+            .map(|(ok, text)| notice(*ok, text.clone(), p).text_size(font_px(13.)));
         let buy = |label: &'static str, per: f64, color: Hsla| {
             let n = months(&typed, per);
             h_flex()
@@ -386,7 +386,7 @@ impl Shell {
                 .items_baseline()
                 .border_b_1()
                 .border_color(p.border)
-                .child(div().text_size(px(15.)).child(label))
+                .child(div().text_size(font_px(15.)).child(label))
                 .child(div().flex_1())
                 .child(
                     div()
@@ -397,7 +397,7 @@ impl Shell {
                 .child(
                     div()
                         .min_w(px(52.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_placeholder)
                         .child(if n == 1 { tr("month") } else { tr("months") }),
                 )
@@ -428,13 +428,13 @@ impl Shell {
                             .flex_1()
                             .min_w_0()
                             .display(60.)
-                            .child(Input::new(&amount).appearance(false).text_size(px(26.))),
+                            .child(Input::new(&amount).appearance(false).text_size(font_px(26.))),
                     ),
             )
             .child(
                 div()
                     .mt(px(12.))
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .text_color(p.text_muted)
                     .child(tr("Converts to whole months of a tier")),
             )
@@ -490,7 +490,7 @@ impl Shell {
                 d.cursor_pointer()
                     .hover(|s| s.bg(rgb(crate::ui::discord::BLURPLE_HOVER)))
             })
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(white)
             .child(
@@ -506,7 +506,7 @@ impl Shell {
         v_flex()
             .items_center()
             .gap(px(8.))
-            .child(muted(text, p).text_size(px(12.)).text_center())
+            .child(muted(text, p).text_size(font_px(12.)).text_center())
             .child(button)
     }
 

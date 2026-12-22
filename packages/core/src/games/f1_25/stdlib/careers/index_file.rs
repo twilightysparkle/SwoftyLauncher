@@ -205,8 +205,7 @@ pub fn migrate(data: &Path, game: &Path) -> crate::Result<Vec<String>> {
     Ok(out)
 }
 
-/// Before the game folder's `swofty/` goes (Restore game files): move anything the core left there
-/// into the data folder, so nothing is lost. The data folder is not touched by the restore.
+/// At a rollback: move anything the core left in the game folder's `swofty/` into the data folder.
 pub fn keep(data: &Path, game: &Path) -> crate::Result<()> {
     migrate(data, game).map(|_| ())
 }

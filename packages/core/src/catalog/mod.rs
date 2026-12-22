@@ -691,6 +691,7 @@ pub enum Stage {
     Downloading(u64),
     Verifying,
     Installing,
+    Waiting,
 }
 
 /// One addon with every version it can read and its 30-day trend.

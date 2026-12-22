@@ -437,6 +437,68 @@ float4 apply(float2 uv, uint2 pixel)
     }
 
     #[test]
+    fn the_scene_lighting_accessors_compile_to_dxil_and_spirv() {
+        let Some(dxc) = dxc() else { return };
+        let dir = scratch("lighting");
+        let cache = dir.join("cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        let src = dir.join("lighting.hlsl");
+        std::fs::write(
+            &src,
+            r#"#include "swofty/postfx.hlsli"
+float4 effect(float2 uv, uint2 pixel)
+{
+    SwoftySun sun;
+    float3 camera;
+    float4 c = scene(uv);
+    if (scene_sun(sun))
+        c.rgb *= sun.colour + sun.ambient_colour + sun.direction * sun.diffuse_scale * sun.tan_angular_radius;
+    float3 right, up, forward;
+    if (scene_camera_position(camera) && scene_camera_basis(right, up, forward)) {
+        float3 normals[6] = {right, -right, up, -up, forward, -forward};
+        float3 irradiance[6], single;
+        if (scene_diffuse_irradiance_batch(camera, normals, irradiance)) {
+            [unroll] for (uint n = 0; n < 6; ++n)
+                c.rgb += irradiance[n];
+        }
+        if (scene_diffuse_irradiance(camera, up, single))
+            c.rgb += single;
+        if (scene_specular_radiance(camera, forward, 0.3, single))
+            c.rgb += single;
+        if (scene_baked_illumination(camera, single))
+            c.rgb += single;
+        SwoftyDirectLightCounts counts;
+        if (scene_direct_light_counts(counts)) {
+            SwoftyDirectLightSample light;
+            for (uint i = 0; i < counts.sky_count; ++i)
+                if (scene_sky_light_at(i, camera, light))
+                    c.rgb += light.diffuse + light.specular + light.direction;
+            for (uint j = 0; j < counts.point_count; ++j)
+                if (scene_point_light_at(j, camera, light))
+                    c.rgb += light.diffuse + light.specular + light.direction;
+            for (uint k = 0; k < counts.spot_count; ++k)
+                if (scene_spot_light_at(k, camera, light))
+                    c.rgb += light.diffuse + light.specular + light.direction;
+        }
+    }
+    return has_scene_exposure() ? c * scene_exposure() : c;
+}
+"#,
+        )
+        .unwrap();
+        for target in [Target::Dxil, Target::Spirv] {
+            let pass = PassEntry {
+                name: None,
+                raw: false,
+            };
+            let includes = [("swofty/postfx.hlsli", HEADER)];
+            let blob = compile_pass(&src, pass, target, &dxc, &includes, &cache).unwrap();
+            assert!(valid(&blob, target));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_missing_compiler_is_an_error_not_a_panic() {
         let (effect, dir, cache) = setup("nodxc");
         let err = compile(

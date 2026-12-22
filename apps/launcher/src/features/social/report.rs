@@ -12,7 +12,7 @@ use swofty_i18n::{tr, trf};
 
 use crate::shell::Shell;
 use crate::ui::Overlay;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const NOTE_MAX: usize = 300;
@@ -180,7 +180,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(17.))
+                    .text_size(font_px(17.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(r.target.title()),
             )
@@ -204,7 +204,7 @@ impl Shell {
                 )
                 .child(
                     div()
-                        .text_size(px(15.))
+                        .text_size(font_px(15.))
                         .text_center()
                         .child(tr("Thanks, the moderators will take a look.")),
                 )
@@ -221,7 +221,7 @@ impl Shell {
                 .gap(px(14.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .child(tr("What's wrong? Only the moderators see your report.")),
                 )
@@ -245,7 +245,7 @@ impl Shell {
                         .child(Textarea::new(&r.note).disabled(r.sending))
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(if note_len > NOTE_MAX {
                                     p.error
                                 } else {
@@ -257,7 +257,7 @@ impl Shell {
                 .children(
                     r.error
                         .clone()
-                        .map(|e| div().text_size(px(13.)).text_color(p.error).child(e)),
+                        .map(|e| div().text_size(font_px(13.)).text_color(p.error).child(e)),
                 )
                 .child(
                     h_flex()

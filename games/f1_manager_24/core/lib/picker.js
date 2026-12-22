@@ -110,7 +110,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
     }
 
     function listed(cat) {
-        const all = career.list();
+        const all = career.list().filter((t) => !t.closed);
         return (cat === undefined ? catMode : cat) ? all.filter((t) => t.stock || t.custom_team === true) : all;
     }
 
@@ -554,7 +554,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
         const ID = m.Screens.ScreenID;
         const set = Nav.set;
         Nav.set = function (id, props) {
-            if (id === ID.FrontendCinematics && Nav.get() === ID.MainMenu && !career.isFlowing() && career.hasTypes()) {
+            if (id === ID.FrontendCinematics && Nav.get() === ID.MainMenu && !career.isFlowing() && listed(false).length > 1) {
                 dropPlay = true;
                 return set.call(Nav, PICKER_ID, props);
             }
@@ -871,6 +871,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
 
     exports.install = install;
     exports.setCalls = setCalls;
+    exports.listed = listed;
     exports.reveal = reveal;
     exports.wheel = wheel;
     exports.PICKER_ID = PICKER_ID;

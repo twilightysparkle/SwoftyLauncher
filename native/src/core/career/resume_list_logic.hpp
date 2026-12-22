@@ -151,6 +151,14 @@ inline std::string failed_text()
            "fixed.";
 }
 
+// Shown on the Career menu, after a continue screen with no game mode for its data group was left.
+inline std::string unlisted_text()
+{
+    return "This career couldn't be listed. Your saves are safe. Choose Driver Career or My Team, then this career's season, "
+           "and select your save again. Don't start a new career. If that season isn't there, turn its add-on on in the "
+           "launcher and restart the game.";
+}
+
 inline bool setup_after_press(std::string_view flow, uint64_t press_at, uint64_t now)
 {
     return flow == SETUP_FLOW && press_at != 0 && now - press_at <= SETUP_DIAG_MS;

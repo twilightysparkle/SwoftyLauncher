@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::Instant;
 
+use swofty_core::online::modules::RoomPlugin;
 use swofty_core::online::multiplayer::client::Session;
 use swofty_core::online::multiplayer::types::{GameStatus, LaunchAsk, Screen};
 
@@ -64,6 +65,8 @@ pub(crate) struct RoomGame {
     pub(super) exited_at: Option<Instant>,
     /// Latched once the room's game joined the session, so a return to the main menu afterwards reads as a leave.
     pub(super) entered: bool,
+    /// What the build of the game the room started placed as the in-game room plugin, once it is known.
+    pub(super) plugin: Option<RoomPlugin>,
 }
 
 impl RoomGame {
@@ -113,6 +116,8 @@ impl RoomGame {
         root: &Path,
     ) -> Option<RoomLaunch> {
         self.closing = None;
+        self.plugin = None;
+        RoomPlugin::clear(root);
         let row_ids = match &ask.row_ids {
             Some(ids) => {
                 let file = root.join("state/room-row-ids.json");
@@ -211,6 +216,20 @@ impl RoomGame {
         }
     }
 
+    /// Reads what the room's build placed as the in-game plugin, once per start. Gives it when it is new.
+    pub(crate) fn read_plugin(&mut self, root: &Path) -> Option<&RoomPlugin> {
+        if self.ask_seq == 0 || self.plugin.is_some() || !(self.launching || self.seen) {
+            return None;
+        }
+        self.plugin = RoomPlugin::read(root);
+        self.plugin.as_ref()
+    }
+
+    /// Whether the game the room started may have an older plugin than the server's.
+    pub(crate) fn saved_copy(&self) -> bool {
+        self.plugin.as_ref().is_some_and(RoomPlugin::may_be_old)
+    }
+
     /// Follows the game. True once the game the room started has exited and nothing is starting it again.
     pub(crate) fn exited(&mut self, running: bool, busy: bool) -> bool {
         if running && self.ask_seq != 0 && self.closing.is_none() {
@@ -243,7 +262,7 @@ mod tests {
     use swofty_core::online::multiplayer::types::{GameStatus, LaunchAsk, Role, Screen};
     use swofty_core::row_ids::Overrides;
 
-    use super::{RoomGame, RoomSession, Withdrawn};
+    use super::{RoomGame, RoomPlugin, RoomSession, Withdrawn};
     use crate::features::multiplayer::RoomLaunch;
 
     fn game(screen: Screen, in_session: bool) -> GameStatus {
@@ -276,6 +295,30 @@ mod tests {
             g.left_to_menu(Some(&game(Screen::MainMenu, false))),
             "back on the main menu, out of the session, is a quit to the menu"
         );
+    }
+
+    #[test]
+    fn the_plugin_of_each_start_is_read_once() {
+        let root = std::env::temp_dir().join(format!("swofty-room-plugin-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("state")).unwrap();
+        let old = RoomPlugin {
+            version: Some("1.0".into()),
+            why: Some("timeout: global".into()),
+        };
+        old.write(&root).unwrap();
+        let mut g = RoomGame::default();
+        assert!(g.read_plugin(&root).is_none(), "the room started no game");
+        let session = Told::asking(3, None);
+        g.begin(&session, session.launch_ask().unwrap(), &root).unwrap();
+        assert!(g.read_plugin(&root).is_none(), "the last start's note is gone");
+        assert!(!g.saved_copy());
+        old.write(&root).unwrap();
+        assert_eq!(g.read_plugin(&root), Some(&old));
+        assert!(g.read_plugin(&root).is_none(), "said once");
+        assert!(g.saved_copy());
+        g.begin(&session, session.launch_ask().unwrap(), &root).unwrap();
+        assert!(!g.saved_copy(), "a new start asks again");
+        std::fs::remove_dir_all(root).ok();
     }
 
     #[derive(Default)]

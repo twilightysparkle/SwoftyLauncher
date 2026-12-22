@@ -368,6 +368,8 @@ An explicit `stat_id` you ship stays your record's id from then on. Other addons
 
 Rows an older addon's database operations copy with `add-row` keep their ids the same way, in `$DATA/registry/row-ids.json`, keyed by addon, table and row label ([Kept ids](/reference/ops/database#kept-ids)); a clash in one profile moves a row's id in that profile only. A copy never takes an id `ids.json` holds, and the `ids.json` pools never allocate an id `row-ids.json` keeps for a row.
 
+A game start in someone else's room uses the host's ids. The launcher keeps them with the time of the start in `$DATA/registry/room-ids.json`, since a replay recorded in the room holds them. When you open such a replay in Theatre later, the core reads that file, takes the room that ran when the replay was written, and maps the host's team, vehicle and driver ids to yours. A replay whose season is off or not installed is refused with the game's own message.
+
 ```text
 [registry] stat ids: driver.identity swofty.f1-1990/alain_prost -> 241 (pool 208-16382, 16117 free after this)
 [registry] stat ids: track mod.sochi/sochi -> 18 (kept from ids.json)

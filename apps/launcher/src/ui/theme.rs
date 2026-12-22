@@ -144,7 +144,7 @@ fn apply(light: bool, cx: &mut App) {
     Theme::change(if light { ThemeMode::Light } else { ThemeMode::Dark }, None, cx);
     Theme::update(cx, |t| {
         t.font_family = crate::ui::tokens::font::BODY.into();
-        t.font_size = px(14.);
+        t.font_size = crate::ui::scale::font_px(14.);
         t.radius = px(crate::ui::tokens::radius::CONTROL);
         t.radius_lg = px(crate::ui::tokens::radius::SURFACE);
         t.shadow = false;

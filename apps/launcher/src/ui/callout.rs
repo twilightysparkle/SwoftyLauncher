@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use super::tokens::{Tone, radius, space, text};
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{line_px, px};
 use crate::ui::theme::palette;
 
 /// A tinted box with an icon and a message: info, warning or error.
@@ -90,7 +90,7 @@ impl RenderOnce for Callout {
                     .child(
                         div()
                             .text_size(text::body())
-                            .line_height(px(19.))
+                            .line_height(line_px(19.))
                             .text_color(p.text)
                             .child(self.body),
                     )

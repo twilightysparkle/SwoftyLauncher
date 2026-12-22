@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::scroll::Scrollbar;
@@ -218,16 +218,16 @@ impl Shell {
                     .pt(px(1.))
                     .child(
                         div()
-                            .text_size(px(16.))
-                            .line_height(px(22.))
+                            .text_size(font_px(16.))
+                            .line_height(line_px(22.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(d.list.title.clone()),
                     )
                     .when(!d.list.subtitle.is_empty(), |c| {
                         c.child(
                             div()
-                                .text_size(px(13.))
-                                .line_height(px(18.))
+                                .text_size(font_px(13.))
+                                .line_height(line_px(18.))
                                 .text_color(p.text_muted)
                                 .child(d.list.subtitle.clone()),
                         )
@@ -290,8 +290,8 @@ impl Shell {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(13.))
-                        .line_height(px(19.))
+                        .text_size(font_px(13.))
+                        .line_height(line_px(19.))
                         .text_color(p.text)
                         .child(text),
                 )
@@ -300,7 +300,7 @@ impl Shell {
             .flex_1()
             .min_w_0()
             .gap(px(8.))
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(p.text_muted)
             .when(running, |s| s.child("Working…"))
             .when(running && counts.total > 0, |s| {
@@ -415,8 +415,8 @@ fn task_row(item: &TaskItem, last: bool, p: Palette) -> Div {
                 .pt(px(1.))
                 .child(
                     div()
-                        .text_size(px(13.))
-                        .line_height(px(18.))
+                        .text_size(font_px(13.))
+                        .line_height(line_px(18.))
                         .text_color(label_color)
                         .truncate()
                         .child(item.label.clone()),
@@ -424,8 +424,8 @@ fn task_row(item: &TaskItem, last: bool, p: Palette) -> Div {
                 .when_some(item.note.clone(), |c, note| {
                     c.child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(17.))
                             .text_color(note_color)
                             .child(note),
                     )

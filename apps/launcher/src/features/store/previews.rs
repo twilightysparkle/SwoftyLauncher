@@ -8,7 +8,7 @@ use super::parts::*;
 use crate::features::time_trial::Load;
 use crate::shell::Shell;
 use crate::ui::kit::{Btn, DisplayText, Look};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 
 const ICON: f32 = 64.;
@@ -74,7 +74,7 @@ impl Shell {
                         .pt(px(14.))
                         .border_t_1()
                         .border_color(hsla(0., 0., 1., 0.12))
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .text_color(rgb(0xe9b3ff))
                         .child(Icon::new(IconName::Lock).size(px(15.)))
                         .child(tr("Addons need Supporter+ to install")),
@@ -112,7 +112,7 @@ impl Shell {
             .justify_center()
             .rounded(px(12.))
             .bg(diagonal())
-            .text_size(px(17.))
+            .text_size(font_px(17.))
             .font_weight(FontWeight::EXTRA_BOLD)
             .text_color(hue(WHITE))
             .child(letter)
@@ -161,8 +161,8 @@ impl Shell {
                     .children(line.map(|l| {
                         div()
                             .min_w_0()
-                            .text_size(px(14.))
-                            .line_height(px(19.))
+                            .text_size(font_px(14.))
+                            .line_height(line_px(19.))
                             .text_color(lilac)
                             .line_clamp(2)
                             .child(l)
@@ -175,7 +175,7 @@ impl Shell {
                             .justify_between()
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(rgb(0xa99fbd))
                                     .child(posted.unwrap_or_default()),
                             )

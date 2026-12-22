@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -127,7 +127,7 @@ impl ShadersView {
             h_flex()
                 .gap(px(8.))
                 .items_center()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(line.1)
                 .child(Icon::new(line.0).size(px(13.)))
                 .child(div().flex_1().min_w_0().child(line.2))
@@ -156,7 +156,7 @@ impl ShadersView {
             .child(icon.size(px(24.)).text_color(p.text_placeholder))
             .child(
                 div()
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
@@ -164,7 +164,7 @@ impl ShadersView {
                 d.child(
                     div()
                         .max_w(px(420.))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.text_muted)
                         .text_center()
                         .child(text),
@@ -195,11 +195,11 @@ impl ShadersView {
             .child(Icon::new(IconName::Download).size(px(24.)).text_color(p.accent))
             .child(
                 div()
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr("Getting the preview clips")),
             )
-            .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
                 "A few seconds of F1 25 footage to try your shaders on. This happens once.",
             )))
             .child(
@@ -210,7 +210,7 @@ impl ShadersView {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(label),
             )
@@ -347,7 +347,7 @@ impl ShadersView {
                 div()
                     .w(px(112.))
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(time),
             )
@@ -374,7 +374,7 @@ pub(super) fn wipe_label(text: &'static str, left: bool, p: Palette) -> Div {
         .py(px(3.))
         .rounded(px(4.))
         .bg(p.chrome.opacity(0.75))
-        .text_size(px(11.))
+        .text_size(font_px(11.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text)
         .child(text)

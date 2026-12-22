@@ -1,9 +1,12 @@
 #include "core/diagnostics/perf.hpp"
+#include "core/guards/guard.hpp"
 #include "core/hud/arm_policy.hpp"
 #include "core/render/d3d12/hooking.hpp"
 #include "core/render/d3d12/subscribers.hpp"
 #include "core/render/d3d12/swapchains.hpp"
+#include "core/render/d3d12/window_wait_logic.hpp"
 #include "core/render/d3d12_hooks.hpp"
+#include "core/runtime/imports.hpp"
 
 #include <safetyhook.hpp>
 #include <swofty/mixin.hpp>
@@ -160,6 +163,155 @@ void PresentLog::count(IDXGISwapChain3 *sc, void *caller, const char *how)
     }
 }
 
+using WaitFn = DWORD(WINAPI *)(HANDLE, DWORD);
+
+constinit window_wait::Presents presents;
+std::atomic<WaitFn> wait_original;
+std::atomic<DWORD> window_thread;
+std::atomic<IDXGISwapChain3 *> window_chain;
+std::atomic<HWND> window_handle;
+std::atomic<int> waits_helped;
+
+// The game window's procedure from the first stuck Present on. It passes everything on, but what window_wait holds back
+// during a wait goes to the next procedure once the game's message loop runs again.
+struct WindowGate {
+    HWND window = nullptr;
+    WNDPROC next = nullptr;
+    UINT replay = 0;
+    bool lost = false;
+    window_wait::Held held;
+
+    bool ready();
+    void ask();
+    template <class Work> void during(Work work)
+    {
+        held.during(work);
+        ask();
+    }
+    static LRESULT CALLBACK proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp);
+};
+
+constinit WindowGate gate;
+
+// False when the game's window is not behind this procedure; the wait then stays the game's own.
+bool WindowGate::ready()
+{
+    HWND wnd = window_handle.load();
+    if (window) {
+        bool other = window != wnd;
+        if (!other && GetWindowLongPtrW(wnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(&proc))
+            return true;
+        if (!lost)
+            swofty::log("[d3d12] window wait: %s; a stuck Present no longer gets the window's messages handled",
+                        other ? "the game has a new window" : "another window procedure is in front of the core's");
+        lost = true;
+        return false;
+    }
+    replay = RegisterWindowMessageW(L"SwoftyWindowWaitReplay");
+    next = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(wnd, GWLP_WNDPROC));
+    if (!replay || !next || !SetWindowLongPtrW(wnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&proc)))
+        return false;
+    window = wnd;
+    return true;
+}
+
+void WindowGate::ask()
+{
+    held.ask([&] { return PostMessageW(window, replay, 0, 0) != 0; });
+}
+
+LRESULT CALLBACK WindowGate::proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == gate.replay) {
+        int handled = 0;
+        gate.held.replay([&](const window_wait::Message &m) {
+            if (!handled++)
+                swofty::log("[d3d12] window wait: %d message(s) held back during the wait are handled now",
+                            int(gate.held.size()));
+            CallWindowProcW(gate.next, wnd, m.id, m.wide, m.data);
+            return IsWindow(wnd) != 0;
+        });
+        return 0;
+    }
+    bool kept = gate.held.keep({msg, wp, lp});
+    gate.ask();
+    return kept ? 0 : CallWindowProcW(gate.next, wnd, msg, wp, lp);
+}
+
+struct WindowWait {
+    HANDLE object;
+    bool told = false;
+
+    uint32_t wait(uint32_t ms) { return wait_original.load()(object, ms); }
+    uint32_t wait_or_message(uint32_t ms)
+    {
+        // Wine can send the window its focus messages from inside this call.
+        uint32_t r = window_wait::FAILED;
+        gate.during([&] { r = MsgWaitForMultipleObjectsEx(1, &object, ms, QS_SENDMESSAGE, MWMO_INPUTAVAILABLE); });
+        return r;
+    }
+    bool present_stuck() { return presents.stuck(GetCurrentThreadId(), GetTickCount64()) && gate.ready(); }
+    void handle_sent()
+    {
+        if (!told && waits_helped.fetch_add(1) < 10)
+            swofty::log("[d3d12] a Present on another thread waits for the game window while its thread waits for the GPU; "
+                        "the window's messages are handled during the wait");
+        told = true;
+        gate.during([] {
+            MSG m;
+            PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+        });
+    }
+};
+
+DWORD WINAPI wait_hook(HANDLE object, DWORD ms)
+{
+    if (ms != INFINITE || GetCurrentThreadId() != window_thread.load(std::memory_order_relaxed))
+        return wait_original.load()(object, ms);
+    WindowWait os{object};
+    return window_wait::wait(os);
+}
+
+// Hooks the game's own import of WaitForSingleObject. SWOFTY_WINDOW_WAIT=0 or off leaves it alone.
+void hook_window_wait()
+{
+    char v[16];
+    if (swofty_core::guards::env_off("SWOFTY_WINDOW_WAIT", v)) {
+        swofty::log("[d3d12] window wait off (SWOFTY_WINDOW_WAIT=%s)", v);
+        return;
+    }
+    HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+    void *target = kernel ? reinterpret_cast<void *>(GetProcAddress(kernel, "WaitForSingleObject")) : nullptr;
+    int slots = 0;
+    if (target)
+        runtime::each_import(kernel, "kernel32.dll", [&](const runtime::ImportSlot &s) {
+            if (s.fn != target)
+                return;
+            auto held = reinterpret_cast<WaitFn>(*s.slot);
+            WaitFn first = nullptr;
+            if (!held || (!wait_original.compare_exchange_strong(first, held) && first != held))
+                return;
+            if (runtime::write_slot(s.slot, reinterpret_cast<void *>(&wait_hook)))
+                slots++;
+        });
+    swofty::log(slots ? "[d3d12] window wait armed: %d import slot(s); a stuck Present on another thread gets the window's "
+                        "messages handled"
+                      : "[d3d12] window wait off: %d import slot(s) of WaitForSingleObject found",
+                slots);
+}
+
+void follow_window(IDXGISwapChain3 *sc)
+{
+    if (window_chain.load(std::memory_order_relaxed) == sc)
+        return;
+    HWND wnd = nullptr;
+    if (SUCCEEDED(sc->GetHwnd(&wnd)) && wnd) {
+        window_handle.store(wnd);
+        window_thread.store(GetWindowThreadProcessId(wnd, nullptr));
+    }
+    window_chain.store(sc);
+}
+
 // Present and Present1 both close a frame. One that runs inside the other on the same thread, as DXVK's Present
 // calls its Present1, is the same frame and is dispatched once, by the outer call.
 template <class Original>
@@ -181,8 +333,11 @@ HRESULT dispatch_present(IDXGISwapChain3 *sc, UINT sync, UINT flags, void *calle
             subscribers.presents.fns[i](sc, known ? &c : nullptr, caller);
         in_present.store(false);
     }
+    follow_window(sc);
     uint64_t before = perf::stamp();
+    int slot = presents.enter(GetCurrentThreadId(), GetTickCount64());
     HRESULT hr = original();
+    presents.leave(slot);
     if (!(flags & DXGI_PRESENT_TEST))
         perf::presented(sc, sync, flags, hr, entry, before, perf::stamp());
     for (int i = 0, n = subscribers.presenteds.n.load(); i < n; i++)
@@ -325,6 +480,7 @@ bool arm_swapchain()
             break;
         if (FAILED(swap1->QueryInterface(IID_PPV_ARGS(&swap))))
             break;
+        swapchains.calibrate(swap, q);
         void **sc_vt = *reinterpret_cast<void ***>(swap);
         void **f_vt = *reinterpret_cast<void ***>(factory);
         ok = hook_factory(f_vt) &&
@@ -348,6 +504,8 @@ bool arm_swapchain()
     release(dev);
     DestroyWindow(wnd);
     UnregisterClassW(wc.lpszClassName, wc.hInstance);
+    if (ok)
+        hook_window_wait();
     return settle(hooks, ok);
 }
 

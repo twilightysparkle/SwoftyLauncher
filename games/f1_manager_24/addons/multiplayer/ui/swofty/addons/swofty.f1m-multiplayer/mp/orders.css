@@ -1,0 +1,22 @@
+/* The order stands in the driver panel's own name row, in its type, in the room between the name and DRS. */
+.f1m-orders-room { min-width: 0; overflow: hidden; pointer-events: none; }
+.f1m-orders-status {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-right: 0.5555555556rem;
+    color: var(--text);
+    white-space: nowrap;
+}
+.f1m-orders-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0.6; }
+.f1m-orders-word { flex-shrink: 0; margin-left: 0.3333333333rem; }
+.f1m-orders-status.waiting .f1m-orders-word, .f1m-orders-status.warning .f1m-orders-word { color: var(--caution); }
+.f1m-orders-status.ready .f1m-orders-word { color: var(--positive); }
+.f1m-orders-status.lost .f1m-orders-word { color: var(--negative); }
+
+/* The row is white while the camera is on the car: only red still reads on it. */
+.f1m-orders-status.focused { color: var(--interactive); }
+.f1m-orders-status.focused.waiting .f1m-orders-word, .f1m-orders-status.focused.warning .f1m-orders-word, .f1m-orders-status.focused.ready .f1m-orders-word { color: var(--interactive); }
+
+.f1m-orders-reason { font-family: F1Font, MpF1Ru, MpF1Jp; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }

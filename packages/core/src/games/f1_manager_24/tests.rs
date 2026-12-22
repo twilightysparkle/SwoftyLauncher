@@ -635,6 +635,7 @@ struct FakeHost {
     launching: bool,
     launched: Option<std::time::Instant>,
     heroic_open: bool,
+    room: bool,
 }
 
 impl play::Host for FakeHost {
@@ -651,6 +652,10 @@ impl play::Host for FakeHost {
 
     fn heroic_open(&mut self) -> bool {
         self.heroic_open
+    }
+
+    fn room_waits(&mut self) -> bool {
+        self.room
     }
 
     fn bring_up(
@@ -678,6 +683,7 @@ impl play::Host for FakeHost {
     fn open_uri(&mut self, uri: &str) -> crate::Result<()> {
         self.asked.push(format!("open {uri}"));
         self.running = std::mem::take(&mut self.starts);
+        self.launched = Some(std::time::Instant::now());
         Ok(())
     }
 
@@ -886,6 +892,43 @@ fn late_game(shows_after_ms: u64, launching: bool) -> FakeHost {
 }
 
 #[test]
+fn an_epic_start_gets_as_long_as_a_steam_one_only_while_a_room_waits_for_it() {
+    let t = Tree::new("epic-late");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let route = play::Route::Epic(epic_app("ns", "item", "app"));
+    let e = play::start_with(
+        &data,
+        &game,
+        &route,
+        true,
+        &mut late_game(500, false),
+        &mut |_| {},
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("didn't start within 0 s"), "{e}");
+
+    let mut host = late_game(500, false);
+    host.room = true;
+    let started = play::start_with(&data, &game, &route, true, &mut host, &mut |_| {}).unwrap();
+    assert_eq!(started.pid(), 42);
+
+    let asked = std::time::Instant::now();
+    let mut host = late_game(60_000, false);
+    host.room = true;
+    let e = play::start_with(&data, &game, &route, true, &mut host, &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("didn't start within"), "{e}");
+    assert!(
+        asked.elapsed() >= std::time::Duration::from_millis(900),
+        "{:?}",
+        asked.elapsed()
+    );
+}
+
+#[test]
 fn play_keeps_waiting_while_steam_is_still_starting_the_game_up_to_three_times_as_long() {
     let t = Tree::new("launching");
     let data = t.0.join("data");
@@ -999,6 +1042,53 @@ fn tidy_applies_when_the_addons_change_and_waits_while_the_game_runs() {
     let names = |a: &applied::Applied| a.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
     assert_eq!(names(&after), names(&alone));
     assert!(play::tidy_with(&data, &idle, Some(&game), Place::Mods).is_empty());
+}
+
+#[test]
+fn a_tidy_stopped_mid_build_rebuilds_even_after_the_change_is_taken_back() {
+    let t = Tree::new("tidy-taken-back");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let store = addons::Store::new(&data);
+    let tidy = || play::tidy_with(&data, &idle, Some(&game), Place::Mods);
+    let built = || build::saved(&build::build_dir(&data));
+    tidy();
+    let applied = applied::Applied::read(&store).unwrap();
+    assert!(built().is_some());
+    store
+        .install_folder(&ui_addon(&t, "src/o", "a.ui", "f1_manager_24"), None)
+        .unwrap();
+    play::CHANGE_AFTER.set(Some(3));
+    let yielding = play::yielding();
+    assert!(tidy().iter().any(|l| l == play::GAVE_WAY));
+    drop(yielding);
+    play::CHANGE_AFTER.set(None);
+    assert!(built().is_none());
+    store.set_enabled("a.ui", false).unwrap();
+    let launcher = crate::updates::release::current_version().to_string();
+    assert_eq!(
+        addons::inputs(&store, &game, &applied.dir, &launcher),
+        applied.inputs
+    );
+    tidy();
+    assert!(built().is_some());
+}
+
+#[test]
+fn the_build_play_starts_does_not_give_way() {
+    let t = Tree::new("play-no-yield");
+    let data = t.0.join("data");
+    let game = game(&t);
+    play::CHANGE_AFTER.set(Some(0));
+    play::apply_into(&data, &game, &applied::mods_dir(&game)).unwrap();
+    let yielding = play::yielding();
+    addons::Store::new(&data)
+        .install_folder(&ui_addon(&t, "src/o", "a.ui", "f1_manager_24"), None)
+        .unwrap();
+    let stopped = play::apply_into(&data, &game, &applied::mods_dir(&game)).unwrap_err();
+    assert_eq!(stopped.to_string(), play::GAVE_WAY);
+    drop(yielding);
+    play::CHANGE_AFTER.set(None);
 }
 
 #[test]
@@ -3589,6 +3679,22 @@ fn a_restart_counts_only_when_it_runs_from_the_game_folder() {
         dir
     ));
     assert!(!crate::games::runs_from(r"D:\Other\F1Manager24.exe", dir));
+}
+
+#[test]
+fn a_rebuild_names_which_of_its_inputs_changed() {
+    let parts = |lines: &[&str]| lines.iter().map(|l| (*l).to_owned()).collect::<Vec<_>>();
+    let old = "launcher 1.13.6\npicks 1\na.one 1.0.0 5 0\na.two 1.0.0 5 0";
+    let same = parts(&["launcher 1.13.6", "picks 1", "a.one 1.0.0 5 0", "a.two 1.0.0 5 0"]);
+    assert_eq!(addons::changed_inputs(old, &same), "nothing");
+    let order = parts(&["launcher 1.13.6", "picks 1", "a.two 1.0.0 5 0", "a.one 1.0.0 5 0"]);
+    assert_eq!(addons::changed_inputs(old, &order), "load order");
+    let new = parts(&["launcher 1.13.8", "picks 1", "a.one 1.0.1 6 0", "a.new 1.0.0 5 0"]);
+    assert_eq!(
+        addons::changed_inputs(old, &new),
+        "launcher version, version of a.one, manifest of a.one, enabled add-ons (a.new on), \
+         enabled add-ons (a.two off)"
+    );
 }
 
 #[test]

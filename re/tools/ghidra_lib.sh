@@ -14,7 +14,10 @@ fi
 KB=$(readlink -f "$KB")
 MASTER=$RE/ghidra/master
 SCRIPTS=$RE/ghidra/scripts
-PIN=(taskset -c 2-7,10,11,14-31 nice -n 10)
+PIN=(nice -n 10)
+if [[ $(nproc) -gt 16 ]]; then
+    PIN=(taskset -c 16-31 "${PIN[@]}")
+fi
 
 kb_stamp() {
     (cd "$KB" && for f in functions.tsv globals.tsv structs/*.h; do if [[ -f $f ]]; then echo "== $f"; cat "$f"; fi; done; cat "$SCRIPTS/KbApply.java") | sha1sum | cut -c1-12

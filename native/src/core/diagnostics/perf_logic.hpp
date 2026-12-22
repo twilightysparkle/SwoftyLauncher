@@ -28,6 +28,8 @@ struct VqMinute {
     uint64_t exe_calls = 0;
     double exe_ms = 0;
     uint64_t page_resident = 0, page_region = 0;
+    uint64_t short_answered = 0, short_not_resident = 0, short_protection = 0, short_too_short = 0, short_failed = 0;
+    double short_ms = 0, fallback_ms = 0;
 };
 
 struct ThreadCpu {
@@ -126,6 +128,14 @@ inline std::string vq_line(const VqMinute &m)
         out += "; game exe " + grouped(m.exe_calls) + " calls " + fmt("%.1f ms", m.exe_ms);
     out += "; memory checks: " + grouped(m.page_resident) + " page(s) from the working set, " + grouped(m.page_region) +
            " from VirtualQuery";
+    uint64_t fallbacks = m.short_not_resident + m.short_protection + m.short_too_short + m.short_failed;
+    if (m.short_answered || fallbacks) {
+        out += "; short answers: " + grouped(m.short_answered) + " answered " + fmt("%.1f ms", m.short_ms) + ", " +
+               grouped(fallbacks) + " fell back " + fmt("%.1f ms", m.fallback_ms);
+        if (fallbacks)
+            out += " (not resident " + grouped(m.short_not_resident) + ", protection " + grouped(m.short_protection) +
+                   ", too short " + grouped(m.short_too_short) + ", query failed " + grouped(m.short_failed) + ")";
+    }
     return out;
 }
 

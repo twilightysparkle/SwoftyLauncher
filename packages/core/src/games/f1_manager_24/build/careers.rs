@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::addons::OnAddon;
+use super::held::Held;
 use super::records::{Dropped, Record, Resolved};
 use super::stock::Stock;
 use super::ui::Tree;
-use crate::games::f1_manager_24::volta::{self, Named};
+use crate::games::f1_manager_24::volta::{self, Failed, Named};
 use crate::{Error, Result, io_err};
 
 /// The folder of the type databases, in the build's folder.
@@ -37,6 +38,8 @@ pub struct Made {
     pub lines: Vec<String>,
     pub warnings: Vec<String>,
     pub dropped: Vec<Dropped>,
+    /// The changes the game's SQLite can't read.
+    pub unreadable: Vec<Failed>,
 }
 
 /// The marker rows of the career `record` of `addon`.
@@ -125,6 +128,7 @@ pub fn build(
     };
     let base = volta::sqlite_range(&package).map(|r| package[r].to_vec())?;
     for record in types {
+        super::super::play::give_way()?;
         let Some(addon) = on.iter().find(|a| a.id == record.addon) else {
             continue;
         };
@@ -157,6 +161,8 @@ pub fn build(
             made.dropped.push(Dropped::of(&record.addon, text.clone()));
             made.warnings.push(text);
         }
+        made.unreadable.extend(applied.unreadable);
+        made.lines.extend(applied.notes);
         let target = path(dir, &record.addon, &record.key);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(io_err(parent))?;
@@ -196,6 +202,10 @@ pub struct Career {
     pub year: i64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub custom_team: bool,
+    /// No new career of this type can start: its database can't be built whole. Its saved careers still load, so it
+    /// stays in the list and only the picker leaves it out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tagline: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -235,7 +245,14 @@ pub struct Team {
 
 /// The `careers` list of the registry: each career type in `resolved` by year then load order, its files resolved
 /// to paths under `/Game/UIGameface/` and checked against `tree`; a file that isn't there is a warning and left out.
-pub fn list(on: &[OnAddon], resolved: &Resolved, tree: &mut Tree, warnings: &mut Vec<String>) -> Vec<Career> {
+/// The types of the addons in `held` are [`Career::closed`].
+pub fn list(
+    on: &[OnAddon],
+    resolved: &Resolved,
+    held: &Held,
+    tree: &mut Tree,
+    warnings: &mut Vec<String>,
+) -> Vec<Career> {
     let mut out: Vec<Career> = Vec::new();
     for r in resolved.of("career") {
         let Some(addon) = on.iter().find(|a| a.id == r.addon) else {
@@ -310,6 +327,7 @@ pub fn list(on: &[OnAddon], resolved: &Resolved, tree: &mut Tree, warnings: &mut
                 .get("custom_team")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            closed: held.has(&r.addon),
             tagline: text("tagline"),
             description: text("description"),
             art: card.map(|card| Art { card, background }),

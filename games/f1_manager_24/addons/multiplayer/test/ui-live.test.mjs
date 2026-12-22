@@ -14,7 +14,7 @@ function addon() {
     return factory();
 }
 
-const { isEscape, createToasts, dayLabel, playerState, chatEscapeGuard, notLiveLine } = addon();
+const { isEscape, createToasts, dayLabel, playerState, chatEscapeGuard, notLiveLine, dayChoice, dayChoiceBlock, lineText, screensOff, aloneText, Client } = addon();
 
 test("only the Escape key counts as Escape in the chat field", () => {
     assert.equal(isEscape({ keyCode: 27 }), true);
@@ -95,4 +95,94 @@ test("a room that isn't live yet says who it waits for and why", () => {
     assert.match(member, /Continue waits/);
     const host = notLiveLine({ me: "h", members, not_live: "the room has no key yet" });
     assert.equal(host, "Your game isn't playing the room live yet (the room has no key yet). Close the game and press Play on the room page.");
+});
+
+const older = { date: "2024-02-18", room_date: "2024-02-28", days: 10 };
+
+test("an older day the host's game opened: the room's day comes first, and going back says what it costs", () => {
+    const first = dayChoice({ older }, false);
+    assert.equal(first.text, "Your game opened 18 Feb 2024. The room is on 28 Feb 2024.");
+    assert.deepEqual(Array.from(first.actions, (a) => a.label), ["OPEN 28 FEB 2024", "GO BACK TO 18 FEB 2024"]);
+    assert.equal(first.actions[1].act, undefined, "the first press only asks again");
+    const asked = dayChoice({ older }, true);
+    assert.equal(asked.text, "Go back to 18 Feb 2024? Everyone loses 10 days.");
+    assert.deepEqual(Array.from(asked.actions, (a) => a.act), ["keep_day", "go_back"]);
+    assert.match(dayChoice({ older: { ...older, days: 1 } }, true).text, /loses 1 day\.$/);
+    assert.equal(dayChoice({ undo_back: "2024-02-28" }, false).actions[0].act, "undo_back");
+    assert.equal(dayChoice({}, false), null);
+});
+
+test("going back takes two presses, and another older day asks from the start", () => {
+    const acts = [];
+    const c = { busy: null, askBack: null, act: (name) => acts.push(name) };
+    const h = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat() });
+    const buttons = (live) => dayChoiceBlock(h, c, live).children[1].children;
+    buttons({ older })[1].props.onClick();
+    assert.deepEqual(acts, []);
+    assert.equal(buttons({ older: { ...older, date: "2024-02-19" } })[1].children[0], "GO BACK TO 19 FEB 2024");
+    assert.equal(buttons({ older })[1].children[0], "GO BACK");
+    buttons({ older })[1].props.onClick();
+    assert.deepEqual(acts, ["go_back"]);
+    assert.equal(c.askBack, null);
+    assert.equal(dayChoiceBlock(h, c, {}), null);
+});
+
+test("a session start held for the room is let go once the room is left, closed or without a launcher", () => {
+    const enter = () => {
+        const w = { released: 0 };
+        const gate = {
+            held: true, release: () => { w.released += 1; gate.held = false; return Promise.resolve({}); },
+            onStartPressed: () => {}, onPreSession: () => {}, onAlone: (fn) => { w.alone = fn; },
+        };
+        const socket = { on: () => {}, call: () => Promise.resolve(null) };
+        w.client = new Client({ gate, native: { plugin: () => socket } });
+        w.gate = gate;
+        return w;
+    };
+    const live = { me: "a", members: [] };
+    const room = { code: "F1-ABCD" };
+    for (const doc of [{ room: null, link: null, live: null }, { room, link: { state: "closed" }, live }]) {
+        const w = enter();
+        w.client.take({ room, link: { state: "live" }, live }, true);
+        w.client.take({ error: "The launcher is busy." }, false);
+        w.client.take({ room, link: { state: "retrying" }, live: null }, true);
+        assert.equal(w.released, 0, "a room that is only out of reach keeps it");
+        assert.equal(aloneText(w.client, Date.now()), null);
+        w.client.take(doc, true);
+        w.client.take(doc, true);
+        assert.equal(w.released, 1);
+        assert.equal(aloneText(w.client, Date.now()), "The room is gone. You can go on alone.");
+        assert.equal(aloneText(w.client, Date.now() + 20000), null);
+        w.gate.held = false;
+    }
+    const w = enter();
+    w.alone();
+    assert.equal(aloneText(w.client, Date.now()), "The room is gone. You can go on alone.");
+    const quiet = enter();
+    quiet.gate.held = false;
+    quiet.client.take({ room: null }, true);
+    assert.equal(aloneText(quiet.client, Date.now()), null, "nothing is said when no start was held");
+});
+
+test("the room's list turns screens off next to the player's own option", () => {
+    const names = (option, doc) => screensOff({ option: () => option }, doc).split(/\s+/).filter(Boolean);
+    assert.deepEqual(names("", { ui_off: "menu" }), ["menu"]);
+    assert.deepEqual(names("without", { ui_off: "menu" }), ["without", "menu"]);
+    assert.deepEqual(names("", null), []);
+});
+
+test("the line in the game tells the host about an older day", () => {
+    assert.equal(lineText({ older }), "Your game opened 18 Feb 2024. The room is on 28 Feb 2024. Choose on the Multiplayer page.");
+    assert.equal(lineText({}), null);
+    assert.equal(lineText(null), null);
+});
+
+test("a guest can always answer the game's radio question, which pauses their game until it is answered", () => {
+    const css = fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/main.css"), "utf8");
+    assert.doesNotMatch(css, /TeamCommSkin/);
+    assert.doesNotMatch(source, /TeamCommSkin/);
+});
+
+test("the race page has no orders of its own: those would change the guest's own game and never reach the host's", () => {
+    assert.doesNotMatch(source, /"race\.control"/);
 });

@@ -27,6 +27,91 @@ pub(super) const STANDINGS_PRESET_AT: [u64; 3] = [0xa7c41eb, 0xa7c4225, 0xab01ec
 /// 1.0.145 (fn 0x140c154f0 + 0x28b), then KB.
 pub(super) const EMPTY_SETUP_TAB_AT: [u64; 2] = [0xc1577b, 0xc14cbb];
 
+/// One crash on a database row an addon added or pointed at: the fault addresses on Steam 1.0.145 and on KB, and what
+/// the player reads. The game looks a row or one of its keys up by name, tests the result for null and reads through
+/// it, so what faults is a value that is neither null nor a pointer. A missing row or key most likely put it there; a
+/// bad reference in the one field read at that address fails the same way.
+pub(super) struct RowCrash {
+    pub id: &'static str,
+    pub at: [u64; 2],
+    /// When the game crashes, as in "while it loaded its database".
+    pub when: &'static str,
+    /// What the addon's data lacks.
+    pub cause: &'static str,
+    /// What its author has to change.
+    pub fix: &'static str,
+}
+
+/// `Team_Load_Recognition` (fn 0x141060f00, KB 0x141060240): the career recognition rows of a team without a career
+/// slot. Seen with a 13th team; the same addon without that one row reached the main menu.
+pub(super) const RECOGNITION_TEAM: RowCrash = RowCrash {
+    id: "season_recognition_team",
+    at: [0x1062e36, 0x1062176],
+    when: "while it loaded its database, before the main menu",
+    cause: "a recognition row (recognition.RecognitionDataGroup, team_modifiers) for a team that has no place in the \
+            career",
+    fix: "Ask its author to give recognition team_modifiers rows only to the teams of the career's own list.",
+};
+
+/// `Sess_Parse_EntrantTemplateRef` (fn 0x1424dffe0, KB 0x1424de3e0): an entrant reference to a row nobody adds. Adding
+/// the missing row ended the crash.
+pub(super) const ENTRANT_REFERENCE: RowCrash = RowCrash {
+    id: "season_entrant_reference",
+    at: [0x24e0016, 0x24de416],
+    when: "while it loaded its database, before the main menu",
+    cause: "a driver pool or entrant list that refers to an entrant (entrant_reference) no row has",
+    fix: "Ask its author to add a row for every entrant the season's pools and lists refer to.",
+};
+
+/// `Ai_Build_DataFileNamesFromRow` (fn 0x140611c70, KB 0x140611c30) under `Sess_Loader_CollectVehicleAssetGroups`: a
+/// vehicle package folder of an addon's own without its table in `ai.asset_data`. Adding the table ended the crash.
+pub(super) const AI_ASSET_DATA: RowCrash = RowCrash {
+    id: "season_ai_asset_data",
+    at: [0x611d12, 0x611cd2],
+    when: "as the session loaded its cars",
+    cause: "cars in a vehicle package folder of their own without the folder's AI table (ai.asset_data.<folder>)",
+    fix: "Ask its author to add an ai.asset_data table for the folder, with one row for every car in it.",
+};
+
+/// `Career_ActivityOnTrackCutscene_BuildFromGdb` (fn 0x141279460, KB 0x141278e20): an activity row copied without all of
+/// its source's keys. The same row with all 17 keys ended the crash.
+pub(super) const ACTIVITY_KEYS: RowCrash = RowCrash {
+    id: "season_activity_keys",
+    at: [0x12797c0, 0x1279180],
+    when: "while it loaded its database, before the main menu",
+    cause: "a career event row (schedule.activities.activity_on_track_cutscene) that lacks some of the keys \
+            its stock rows have",
+    fix: "Ask its author to copy every key of the stock row (list them with swofty db), nested ones included.",
+};
+
+/// `Ent_EntrantsSystem_LoadDriverRecordsFromGdb` (fn 0x142465740, KB 0x142463b40): a driver row copied without all of
+/// its source's keys, the rev lights configuration first. The cause is read from the code and the copied keys, not from a run with the keys added.
+pub(super) const DRIVER_KEYS: RowCrash = RowCrash {
+    id: "season_driver_keys",
+    at: [0x24679d2, 0x2465dd2],
+    when: "while it loaded its database, before the main menu",
+    cause: "most likely a driver row (entrants.drivers) that lacks some of the keys its stock rows have, such as \
+            rev_lights_configuration",
+    fix: "Ask its author to list the full names of the rev_lights_configuration and date_of_birth keys in the \
+          fields of the op file, then build the addon again.",
+};
+
+pub(super) const ROW_CRASHES: [&RowCrash; 5] = [
+    &RECOGNITION_TEAM,
+    &ENTRANT_REFERENCE,
+    &AI_ASSET_DATA,
+    &ACTIVITY_KEYS,
+    &DRIVER_KEYS,
+];
+
+/// Where the game's animation sampler (`Ne_NeAnimPacketL3fp16ntk_SampleConstantTracksMasked`) writes past a driver's
+/// joints when the head and the suit of the driver use different bodies: Steam 1.0.145, then KB. Seen three times as the
+/// grid loaded; giving the drivers a head with the suit's body ended the crash.
+pub(super) const DRIVER_BODY_AT: [u64; 2] = [0x3a3deb2, 0x3a3b8e2];
+
+/// The access of [`DRIVER_BODY_AT`]'s fault. The sampler also faults there on other data, which another address tells.
+pub(super) const DRIVER_BODY_WRITE: &str = "writing 0x12f0";
+
 /// The core's line as a setup layout's scope starts, as in `[setups] layout vmknolle.season-1950/f50_setup entered:`.
 pub(super) const LAYOUT_ENTERED: &str = "[setups] layout ";
 
@@ -61,6 +146,44 @@ pub(super) fn own_setup_mode() -> Diagnosis {
                 "Ask its author to build the season with the shared setup mode {SHARED_SETUP_MODE} instead of its \
                  own."
             ),
+        ],
+    }
+}
+
+pub(super) fn row_crash(f: &Fatal) -> Option<&'static RowCrash> {
+    ROW_CRASHES.into_iter().find(|c| faulted_at(f, &c.at))
+}
+
+pub(super) fn row_data(c: &RowCrash) -> Diagnosis {
+    Diagnosis {
+        id: c.id,
+        title: "A season or car addon's database rows crashed F1 25".to_owned(),
+        what: format!("F1 25 crashed {}. An addon has {}.", c.when, c.cause),
+        steps: vec![
+            "Turn off the season or car addon you added or updated last, and press Play again.".to_owned(),
+            c.fix.to_owned(),
+            SEND_LOGS.to_owned(),
+        ],
+    }
+}
+
+pub(super) fn driver_body_crash(f: &Fatal) -> bool {
+    faulted_at(f, &DRIVER_BODY_AT) && f.record.iter().any(|l| l.trim_end().ends_with(DRIVER_BODY_WRITE))
+}
+
+pub(super) fn driver_body() -> Diagnosis {
+    Diagnosis {
+        id: "season_driver_body",
+        title: "A driver's head and suit don't fit together".to_owned(),
+        what: "F1 25 crashed as it loaded the drivers of a race. This crash comes when a season gives a driver a race \
+               suit made for its own body model and a head made for another one, such as a stock head."
+            .to_owned(),
+        steps: vec![
+            "Turn off the season or driver addon you raced with, or update it, and press Play again.".to_owned(),
+            "Ask its author to give every driver of the season a head with the same body as the suit, placeholders and \
+             reserve drivers included."
+                .to_owned(),
+            SEND_LOGS.to_owned(),
         ],
     }
 }
@@ -167,6 +290,12 @@ pub(super) fn season_data(e: &Evidence, f: &Fatal) -> Option<Diagnosis> {
     }
     if standings_preset_crash(f) {
         return Some(standings_preset());
+    }
+    if let Some(c) = row_crash(f) {
+        return Some(row_data(c));
+    }
+    if driver_body_crash(f) {
+        return Some(driver_body());
     }
     if empty_setup_tab_crash(f) {
         return Some(empty_setup_tab(e, f));

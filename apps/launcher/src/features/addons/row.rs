@@ -5,7 +5,7 @@ use crate::features::browser::Browser;
 use crate::services::library::{AddonItem, Source};
 use crate::shell::Shell;
 use crate::ui::motion::{self, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{addon_icon, badge, logo, track_badge};
 use gpui_kit::assets::IconName;
@@ -52,7 +52,7 @@ pub(super) fn marker(icon: IconName, text: impl Into<SharedString>, color: Hsla)
         .gap(px(4.))
         .flex_shrink_0()
         .text_color(color)
-        .text_size(px(12.))
+        .text_size(font_px(12.))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .child(Icon::new(icon).size(px(12.)).flex_shrink_0())
@@ -102,7 +102,7 @@ impl Shell {
             .flex_shrink_0()
             .flex()
             .justify_end()
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .text_color(p.text_placeholder)
             .when(!ticking, |d| d.children(position.map(|n| n.to_string())))
             .when(ticking, |d| {
@@ -174,7 +174,7 @@ impl Shell {
                                 h_flex()
                                     .gap(px(12.))
                                     .min_w_0()
-                                    .text_size(px(12.5))
+                                    .text_size(font_px(12.5))
                                     .text_color(if off { p.text_placeholder } else { p.text_muted })
                                     .child(div().flex_shrink_0().whitespace_nowrap().child(meta))
                                     .child(notes_inline(self, m, p)),
@@ -260,7 +260,7 @@ fn category_box(m: &AddonItem, list_w: f32, p: Palette) -> Div {
             .items_center()
             .justify_center()
             .bg(color.opacity(0.28))
-            .text_size(px(13.5))
+            .text_size(font_px(13.5))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.text)
             .whitespace_nowrap()
@@ -304,7 +304,7 @@ impl Shell {
         } else if m.locked {
             h_flex()
                 .gap(px(5.))
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .whitespace_nowrap()
                 .child(Icon::new(IconName::Lock).size(px(12.)))
@@ -329,7 +329,7 @@ impl Shell {
                     .child(switch)
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text_placeholder)
                             .whitespace_nowrap()
                             .child(tr("Its shader config stays in Shaders while it's off")),
@@ -369,7 +369,7 @@ impl Shell {
                 .h(px(32.))
                 .px(px(12.))
                 .rounded(px(8.))
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .icon(Icon::new(IconName::CircleArrowUp).size(px(16.)))
                 .label(tr("Update"))
@@ -533,7 +533,7 @@ fn row_title(m: &AddonItem, off: bool, flag: Option<AnyElement>, p: Palette) -> 
     h_flex().gap(px(8.)).items_baseline().children(flag).child(
         div()
             .min_w_0()
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .font_weight(FontWeight::MEDIUM)
             .when(off, |d| d.text_color(p.text_muted))
             .truncate()

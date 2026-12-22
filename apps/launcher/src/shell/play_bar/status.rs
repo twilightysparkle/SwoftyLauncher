@@ -1,6 +1,6 @@
 //! The status line beside Play, and the save area under it.
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -198,7 +198,7 @@ impl Shell {
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(font_px(12.))
                                     .text_color(p.text_muted)
                                     .truncate()
                                     .child(summary),
@@ -228,7 +228,7 @@ impl Shell {
                                 .child(div().min_w_0().truncate().child(n.headline))
                                 .child(
                                     div()
-                                        .text_size(px(12.))
+                                        .text_size(font_px(12.))
                                         .text_color(p.text_muted)
                                         .truncate()
                                         .child(n.detail),
@@ -343,7 +343,7 @@ impl Shell {
                 .max_w(px(330.))
                 .min_w_0()
                 .gap(px(1.))
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(colour)
                 .child(div().min_w_0().child(line.headline))
                 .when_some(line.reason, |d, reason| {

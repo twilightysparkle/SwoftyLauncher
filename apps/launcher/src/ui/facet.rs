@@ -3,7 +3,7 @@ use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::ui::scale::{ctl, px};
+use crate::ui::scale::{ctl, font_px, px};
 use crate::ui::theme::Palette;
 
 pub(crate) const FILTERS_W: f32 = 226.;
@@ -65,13 +65,13 @@ pub(crate) fn facet_row_with(
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(if dim { p.text_placeholder } else { p.text })
                 .child(text.into()),
         )
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(if on { p.text_muted } else { p.text_placeholder })
                 .child(count),
         )

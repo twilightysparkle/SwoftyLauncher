@@ -1,6 +1,7 @@
 #include "core/guards/guard.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/build_proof.hpp"
+#include "core/runtime/loader/code_encryption.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <swofty/mem.hpp>
@@ -254,7 +255,7 @@ bool write_suffix(void *wizard, const std::string &suffix)
 {
     auto w = reinterpret_cast<uintptr_t>(wizard);
     uint64_t cap = 0, chars = 0;
-    if (suffix.empty() || !mem::read(w + WIZARD_SUFFIX_CAP, cap))
+    if (!mem::read(w + WIZARD_SUFFIX_CAP, cap))
         return false;
     if (cap < suffix.size() + 1) {
         if (!reserve_str)
@@ -282,6 +283,31 @@ bool find_set_data_group()
     return set_data_group != 0;
 }
 
+rl::GroupWrite group_write;
+
+std::string wizard_suffix(void *wizard)
+{
+    uintptr_t chars = 0;
+    std::string text;
+    if (wizard && mem::read(reinterpret_cast<uintptr_t>(wizard) + WIZARD_SUFFIX_CHARS, chars) && chars)
+        mem::c_string(chars, text, 96);
+    return text;
+}
+
+void put_back(bool no_cards)
+{
+    void *wizard = const_cast<void *>(group_write.wizard);
+    if (!wizard || !mem::readable(wizard, 0x200))
+        return;
+    const std::string was = wizard_group(wizard);
+    if (!rl::restore_group(group_write, was, no_cards))
+        return;
+    reinterpret_cast<SetDataGroup *>(set_data_group)(wizard, group_write.previous.c_str());
+    write_suffix(wizard, group_write.previous_suffix);
+    swofty::log("[career] resume screen: the refused row's wizard data group %s is put back to %s", rl::group_text(was).c_str(),
+                rl::group_text(wizard_group(wizard)).c_str());
+}
+
 void match_wizard(void *vm, const rl::Target &t, rl::Facts &f)
 {
     f.want_group = t.group;
@@ -291,10 +317,11 @@ void match_wizard(void *vm, const rl::Target &t, rl::Facts &f)
         return;
     if (!find_set_data_group())
         return;
-    const std::string was = f.wizard_group;
+    const std::string was = f.wizard_group, was_suffix = wizard_suffix(wizard);
     reinterpret_cast<SetDataGroup *>(set_data_group)(wizard, t.group.c_str());
-    bool suffixed = write_suffix(wizard, t.suffix);
+    bool suffixed = !t.suffix.empty() && write_suffix(wizard, t.suffix);
     f.wizard_group = wizard_group(wizard);
+    rl::note_group_write(group_write, wizard, was, was_suffix, f.wizard_group);
     swofty::log("[career] resume screen: row %zu: the wizard data group was %s, set to %s (suffix %s)", t.row,
                 rl::group_text(was).c_str(), rl::group_text(f.wizard_group).c_str(),
                 t.suffix.empty() ? "kept"
@@ -433,13 +460,142 @@ struct ListAsk {
 
 void go_back(Handle *orig, void *vm);
 
-void refuse(Handle *orig, void *vm, const rl::Facts &f, const std::string &why)
+constexpr size_t LIST_SAVES_SLOT = 27;
+constexpr uintptr_t MODE_LOOKUP_VT = 31 * 8;
+constexpr uint8_t LIST_SAVES_HEAD[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xCE, 0xC6, 0x44, 0x24,
+                                       0x27, 0x00, 0x48, 0x8B, 0x01, 0xFF, 0x90, 0xF8, 0x00, 0x00, 0x00};
+constexpr uint8_t MODE_LOOKUP_HEAD[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x68, 0x48, 0x8B, 0x81, 0x70, 0x13, 0x00, 0x00, 0x48,
+                                        0x8B, 0x89, 0xA0, 0x02, 0x00, 0x00, 0x48, 0x8B, 0x80, 0x28, 0x01, 0x00, 0x00};
+using ListSaves = uint64_t(void *vm);
+using ModeLookup = void *(void *vm);
+ListSaves *orig_list_driver = nullptr, *orig_list_my_team = nullptr;
+
+template <size_t N> bool code_is(uintptr_t fn, const uint8_t (&want)[N])
 {
-    if (!rl::busy_reason(f).empty()) {
+    uint8_t b = 0;
+    for (size_t i = 0; i < N; i++)
+        if (!mem::read(fn + i, b) || b != want[i])
+            return false;
+    return true;
+}
+
+ModeLookup *mode_lookup_in(ListSaves *orig, uintptr_t vt)
+{
+    uintptr_t fn = 0;
+    if (!code_is(reinterpret_cast<uintptr_t>(orig), LIST_SAVES_HEAD) || !mem::in_image(vt) ||
+        !mem::read(vt + MODE_LOOKUP_VT, fn) || !mem::in_image(fn) || !code_is(fn, MODE_LOOKUP_HEAD))
+        return nullptr;
+    return reinterpret_cast<ModeLookup *>(fn);
+}
+
+ModeLookup *verified_mode_lookup(ListSaves *orig, void *vm)
+{
+    uintptr_t vt = 0;
+    return mem::read(reinterpret_cast<uintptr_t>(vm), vt) ? mode_lookup_in(orig, vt) : nullptr;
+}
+
+const char *lookup_at_install(ListSaves *orig, const char *vtable)
+{
+    if (!orig)
+        return "off (the list screen is not on)";
+    uintptr_t vt = swofty::api->resolve(vtable), fn = 0;
+    if (mode_lookup_in(orig, vt))
+        return "active";
+    auto &code = runtime::loader::code();
+    if (code.packed() && (code.page_encrypted(reinterpret_cast<uintptr_t>(orig)) ||
+                          (mem::read(vt + MODE_LOOKUP_VT, fn) && code.page_encrypted(fn))))
+        return "unknown (the code still reads encrypted; it is checked again when the screen opens)";
+    return "OFF (the code is not what it was checked on)";
+}
+
+rl::Unlisted unlisted;
+
+struct ContinueScreen {
+    Handle *orig;
+    bool my_team;
+    void *view;
+    rl::Target row = {};
+    bool pressed_row = false;
+    uint64_t listed = 0;
+
+    ListSaves *orig_list() const { return my_team ? orig_list_my_team : orig_list_driver; }
+    ModeLookup *lookup() const { return verified_mode_lookup(orig_list(), view); }
+    const void *vm() const { return view; }
+    bool has_row() { return pressed_row = rl::peek_target(my_team, row); }
+    bool lookup_verified() const { return lookup() != nullptr; }
+    bool wizard_bound() const { return wizard_of(view) != nullptr; }
+    std::string group() const { return rl::group_text(wizard_group(wizard_of(view))); }
+    rl::Modes modes() const
+    {
+        ModeLookup *find = lookup();
+        const bool bound = wizard_bound();
+        return rl::modes_of(find != nullptr, bound, find && bound && find(view));
+    }
+    void not_written(rl::Early why) const
+    {
+        if (why == rl::Early::unverified) {
+            swofty::log("[career] resume screen: row %zu: the continue screen's mode lookup is not the code this was checked "
+                        "on; the wizard data group is not written early",
+                        row.row);
+            return;
+        }
+        uintptr_t raw = 0;
+        mem::read(reinterpret_cast<uintptr_t>(view) + VM_WIZARD, raw);
+        swofty::log("[career] resume screen: row %zu: the continue screen's wizard state is NOT BOUND (vm+0x1370 = 0x%llx) "
+                    "as it lists its saves; the wizard data group is not written early",
+                    row.row, (unsigned long long)raw);
+    }
+    void write_group()
+    {
+        rl::Facts f;
+        f.row = row.row;
+        match_wizard(view, row, f);
+    }
+    void no_mode_before_listing() const
+    {
+        swofty::log("[career] resume screen: row %zu: no game mode matches wizard data group %s, so listing its saves would "
+                    "crash",
+                    row.row, group().c_str());
+    }
+    rl::GroupWrite &written() { return group_write; }
+    void restore(bool no_cards) { put_back(no_cards); }
+    void list()
+    {
+        if (pressed_row)
+            swofty::log("[career] resume screen: row %zu: the wizard data group for the continue screen's listing is %s", row.row,
+                        group().c_str());
+        listed = orig_list()(view);
+    }
+    void not_listed() const
+    {
+        swofty::log("[career] resume screen: no game mode matches the continue screen's wizard data group %s; its saves are "
+                    "not listed, which would crash",
+                    group().c_str());
+    }
+    void drop_row()
+    {
+        rl::Target dropped;
+        rl::take_target(my_team, dropped);
+    }
+    void leave_unlisted()
+    {
+        swofty::log("[career] resume screen: leaving the continue screen: no game mode matches its wizard data group, so no "
+                    "card on it can be pressed");
+        if (!career::wizard::fire_route(view, "back_1"))
+            go_back(orig, view);
+        runtime::popup_show(rl::REFUSE_TITLE, rl::unlisted_text(), "swofty_core");
+    }
+};
+
+void refuse(Handle *orig, bool my_team, void *vm, const rl::Facts &f, const std::string &why)
+{
+    ContinueScreen screen{orig, my_team, vm};
+    const rl::Refused refused = rl::refuse_row(unlisted, screen, f, why);
+    if (refused == rl::Refused::quiet || refused == rl::Refused::unlisted) {
         swofty::log("[career] resume screen: row %zu: not pressed: %s", f.row, why.c_str());
         return;
     }
-    if (rl::leave_empty_screen(f)) {
+    if (refused == rl::Refused::empty) {
         swofty::log("[career] resume screen: row %zu: not pressed: %s. No save cards, taking Back", f.row, why.c_str());
         // Both stock Continue screens use back_1 to close Continue and open fe_career.
         // A list launch has no parent wizard to pick the destination for back_pressed.
@@ -476,7 +632,7 @@ void press_selected(Handle *orig, void *vm, bool my_team, const rl::Target &t)
     read_screen(vm, f);
     std::string why = rl::press_refusal(f);
     if (!why.empty()) {
-        refuse(orig, vm, f, why);
+        refuse(orig, my_team, vm, f, why);
         return;
     }
     uint8_t card = 0;
@@ -576,7 +732,7 @@ void load_target(Handle *orig, bool my_team, void *vm)
             why = rl::wizard_reason(f);
     }
     if (!why.empty()) {
-        refuse(orig, vm, f, why);
+        refuse(orig, my_team, vm, f, why);
         return;
     }
     if (!rl::stock_group(t.group) || !rl::stock_has(f.stock, f.target)) {
@@ -607,9 +763,32 @@ void load_target(Handle *orig, bool my_team, void *vm)
     swofty::log("[career] resume screen: row %zu: asking Load Anyway / Back (%s)", t.row, t.body.c_str());
 }
 
+uint64_t list_saves_of(bool my_team, void *vm)
+{
+    ContinueScreen screen{my_team ? orig_my_team : orig_driver, my_team, vm};
+    rl::list_saves(unlisted, screen);
+    return screen.listed;
+}
+
+uint64_t driver_list_saves(void *vm) { return list_saves_of(false, vm); }
+uint64_t my_team_list_saves(void *vm) { return list_saves_of(true, vm); }
+
 uint64_t entry(Handle *orig, bool my_team, void *vm, void *cmd, void *value)
 {
     uint32_t hash = command_hash(cmd);
+    ContinueScreen screen{orig, my_team, vm};
+    if (hash == rg::CMD_TRANSITION_IN && unlisted.skipped == vm) {
+        uint64_t r = orig(vm, cmd, value);
+        {
+            std::lock_guard<std::mutex> g(lock);
+            rg::screen_changed(state);
+            pending.open = false;
+        }
+        rl::arrive_unlisted(unlisted, screen);
+        return r;
+    }
+    if (hash == rg::CMD_SLOT_PRESSED && rl::swallow_press(unlisted, screen))
+        return 0;
     if (hash == rg::CMD_TRANSITION_IN && ((probe_armed && !probe_done.load()) || career::resume_list::armed())) {
         uint64_t r = orig(vm, cmd, value);
         {
@@ -723,6 +902,12 @@ private:
              {{DRIVER_VT, SWOFTY_MIXIN_WITH_ARG(SWOFTY_MIXIN_VTABLE, 10), 100, (void *)&driver_entry, (void **)&orig_driver},
               {MY_TEAM_VT, SWOFTY_MIXIN_WITH_ARG(SWOFTY_MIXIN_VTABLE, 10), 100, (void *)&my_team_entry,
                (void **)&orig_my_team}}});
+        if (list_on) {
+            out.back().mixins.push_back({DRIVER_VT, SWOFTY_MIXIN_WITH_ARG(SWOFTY_MIXIN_VTABLE, LIST_SAVES_SLOT), 100,
+                                         (void *)&driver_list_saves, (void **)&orig_list_driver});
+            out.back().mixins.push_back({MY_TEAM_VT, SWOFTY_MIXIN_WITH_ARG(SWOFTY_MIXIN_VTABLE, LIST_SAVES_SLOT), 100,
+                                         (void *)&my_team_list_saves, (void **)&orig_list_my_team});
+        }
     }
 
     void settle() override
@@ -733,6 +918,10 @@ private:
                 "[career] resume screen: armed; Resume Career opens the list screen when the content select hooks are live");
         } else if (career::resume_list::wanted())
             swofty::log("[career] resume screen: not armed (the gate or the direct load is not available on this build)");
+        if (offered_set(MIXIN))
+            swofty::log(
+                "[career] resume screen: the no game mode protection of the continue screens: Driver Career %s, My Team %s",
+                lookup_at_install(orig_list_driver, DRIVER_VT), lookup_at_install(orig_list_my_team, MY_TEAM_VT));
         if (offered_set(MIXIN))
             swofty::log("[career] resume gate %s; a career that needs add-ons this profile lacks asks before it loads (%s)",
                         guards::install_state(runtime::core_mixins_active(MIXIN), "armed"),
@@ -748,11 +937,12 @@ namespace career::resume_list {
 
 void set_wizard_group_early(size_t row, const std::string &group, const std::string &suffix)
 {
+    group_write = {};
     void *wizard = career::wizard::running_wizard();
     auto at = reinterpret_cast<uintptr_t>(wizard);
     if (!wizard || (at & 7) || !mem::readable(wizard, 0x200)) {
         swofty::log("[career] resume screen: row %zu: no running career wizard state to set the data group on; the continue "
-                    "screen opens with the group its last tile left",
+                    "screen's own state takes it before the screen lists its saves",
                     row);
         return;
     }
@@ -761,8 +951,10 @@ void set_wizard_group_early(size_t row, const std::string &group, const std::str
         return;
     if (!find_set_data_group())
         return;
+    const std::string was_suffix = wizard_suffix(wizard);
     reinterpret_cast<SetDataGroup *>(set_data_group)(wizard, group.c_str());
-    bool suffixed = write_suffix(wizard, suffix);
+    bool suffixed = !suffix.empty() && write_suffix(wizard, suffix);
+    note_group_write(group_write, wizard, was, was_suffix, wizard_group(wizard));
     swofty::log("[career] resume screen: row %zu: before the continue screen opens, the wizard data group was %s, set to %s "
                 "(suffix %s); the screen's save lookup reads it",
                 row, group_text(was).c_str(), group_text(wizard_group(wizard)).c_str(),

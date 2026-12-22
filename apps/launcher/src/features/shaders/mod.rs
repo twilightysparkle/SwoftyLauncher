@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -375,13 +375,13 @@ impl ShadersView {
                         .min_w_0()
                         .child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(tr("You have an addon which forces this shader configuration")),
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_muted)
                                 .child(trf!("{addon} chooses the shaders while it is on.", addon = addon)),
                         ),
@@ -454,9 +454,9 @@ impl ShadersView {
             linear_color_stop(p.background.blend(p.tab_library.opacity(0.22)), 1.),
         );
         let current = match &self.error {
-            Some(e) => div().text_size(px(13.)).text_color(p.error).child(e.clone()),
+            Some(e) => div().text_size(font_px(13.)).text_color(p.error).child(e.clone()),
             None => div()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .text_color(rgb(0xcfd2dd))
                 .child(self.subtitle()),
         };

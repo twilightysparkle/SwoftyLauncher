@@ -1,7 +1,7 @@
 //! The draft addon's details: name, version, author, category and description.
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{WindowExt, h_flex, v_flex};
 use gpui_kit::*;
@@ -65,7 +65,7 @@ impl Shell {
                         ))
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(font_px(12.))
                                 .text_color(p.text_placeholder)
                                 .child(trf!("ID {id} · versions look like 1.2.0", id = id)),
                         ),

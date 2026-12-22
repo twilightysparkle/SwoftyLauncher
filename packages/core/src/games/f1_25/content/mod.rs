@@ -6,4 +6,5 @@ pub mod postfx;
 pub mod runtime_assets;
 pub mod shaders;
 pub mod texture_check;
+pub mod texture_scan;
 pub mod track_package;

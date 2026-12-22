@@ -8,7 +8,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::rc::Rc;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::{font, radius, size};
 
@@ -19,15 +19,15 @@ pub(crate) trait DisplayText: Styled + Sized {
     fn display(self, size: f32) -> Self {
         self.font_family(font::DISPLAY)
             .font_weight(FontWeight::EXTRA_BOLD)
-            .text_size(px(size))
-            .line_height(px(size * 1.05))
+            .text_size(font_px(size))
+            .line_height(font_px(size) * 1.05)
     }
 
     fn display_bold(self, size: f32) -> Self {
         self.font_family(font::DISPLAY)
             .font_weight(FontWeight::BOLD)
-            .text_size(px(size))
-            .line_height(px(size * 1.1))
+            .text_size(font_px(size))
+            .line_height(font_px(size) * 1.1)
     }
 }
 
@@ -46,7 +46,7 @@ pub(crate) fn surface(p: Palette) -> Div {
 /// The small grey line beside a heading or under a name.
 pub(crate) fn muted(text: impl Into<SharedString>, p: Palette) -> Div {
     div()
-        .text_size(px(13.))
+        .text_size(font_px(13.))
         .text_color(p.text_placeholder)
         .child(text.into())
 }
@@ -220,7 +220,7 @@ impl RenderOnce for Btn {
             .when(fit, |d| d.max_w_full())
             .bg(bg)
             .text_color(fg)
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .font_weight(if self.look == Look::Go {
                 FontWeight::SEMIBOLD
             } else {
@@ -249,7 +249,7 @@ impl RenderOnce for Btn {
             }))
             .children(self.count.map(|c| {
                 div()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(p.text_placeholder)
                     .child(c)
@@ -309,7 +309,7 @@ pub(crate) fn tab(
         .items_center()
         .gap(px(6.))
         .cursor_pointer()
-        .text_size(px(14.))
+        .text_size(font_px(14.))
         .whitespace_nowrap()
         .map(|d| {
             if active {
@@ -319,7 +319,12 @@ pub(crate) fn tab(
             }
         })
         .child(label.into())
-        .children(count.map(|c| div().text_size(px(13.)).text_color(p.text_placeholder).child(c)))
+        .children(count.map(|c| {
+            div()
+                .text_size(font_px(13.))
+                .text_color(p.text_placeholder)
+                .child(c)
+        }))
         .when(active, |d| {
             d.child(crate::ui::motion::grow_from_centre(
                 div()
@@ -343,7 +348,7 @@ pub(crate) fn count_badge(count: usize, p: Palette) -> Div {
         .rounded(px(9.))
         .bg(p.accent)
         .text_color(p.on_accent)
-        .text_size(px(11.))
+        .text_size(font_px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .flex()
         .items_center()
@@ -380,11 +385,11 @@ pub(crate) fn none(
         .text_color(p.text_muted)
         .child(
             div()
-                .text_size(px(17.))
+                .text_size(font_px(17.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.text)
                 .child(title.into()),
         )
-        .child(div().text_size(px(14.)).text_center().child(body.into()))
+        .child(div().text_size(font_px(14.)).text_center().child(body.into()))
         .children(action.map(|a| div().mt(px(16.)).child(a)))
 }

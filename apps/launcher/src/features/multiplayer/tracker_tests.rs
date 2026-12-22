@@ -4,7 +4,8 @@ use swofty_core::online::multiplayer::types::SessionState;
 use super::model::{StepCard, closed_subtitle, room_status};
 use super::preview::{FIXTURES, fixture, room};
 use super::tracker::{
-    Act, Banner, Here, Mark, PlayWord, Tracker, banner, play_word, same_words, shows_closed, shows_players,
+    Act, Banner, Here, Mark, PlayWord, Tracker, banner, play_word, same_words, saved_copy_line, shows_closed,
+    shows_players,
 };
 
 /// Everything the room page shows for one state, as the page works it out.
@@ -282,7 +283,7 @@ fn each_state_renders_one_story() {
         Row {
             name: "career-partner-waiting",
             current: Some("build"),
-            title: Some("Waiting for Ana to open the lobby"),
+            title: Some("Ana is opening the career"),
             warned: false,
             closed: false,
             acts: &[],
@@ -462,6 +463,8 @@ fn career_story(name: &str) -> (String, Vec<String>) {
 fn a_career_rooms_wait_is_its_live_status_with_what_the_session_leaves_out() {
     let lobby = "Wait in the career's lobby until your partner joins.";
     let by_hand = "If F1 25 stays on its main menu, open Career > Two Player Career.";
+    let skip = "At \"Add Friend to Game\" choose Skip, then confirm to the end. Your partner joins by themselves once you're in the lobby.";
+    let host_skips = "They need to choose Skip at \"Add Friend to Game\" and confirm to the end.";
     let story = |title: &str, lines: &[&str]| {
         (
             title.to_owned(),
@@ -474,7 +477,7 @@ fn a_career_rooms_wait_is_its_live_status_with_what_the_session_leaves_out() {
             "Open Two Player Career in F1 25 and create the career",
             &[
                 "F1 25 opens the new career wizard by itself: create the career there.",
-                lobby,
+                skip,
                 by_hand
             ]
         )
@@ -515,13 +518,37 @@ fn a_career_rooms_wait_is_its_live_status_with_what_the_session_leaves_out() {
         career_story("career-partner-new"),
         story(
             "Waiting for Ana to create the career",
-            &["F1 25 opens Two Player Career by itself after that."]
+            &[host_skips, "F1 25 opens Two Player Career by itself after that."]
         )
     );
     assert_eq!(
         career_story("career-partner-waiting"),
-        story("Waiting for Ana to open the lobby", &[]),
+        story(
+            "Ana is opening the career",
+            &["Your F1 25 starts by itself after that, please stay in the room."]
+        ),
         "before the partner's game starts, on the step that starts it"
+    );
+    let (mut state, here) = named("career-partner-waiting");
+    state.room.as_mut().unwrap().career_id = None;
+    assert_eq!(
+        title(&page(&state, here)),
+        Some("Ana is creating the career"),
+        "a room with no career yet"
+    );
+    assert_eq!(
+        page(&state, here).tracker.focus.unwrap().lines,
+        [
+            host_skips,
+            "Your F1 25 starts by itself after that, please stay in the room."
+        ],
+        "with what the host has to press, only for a new career"
+    );
+    state.host = true;
+    assert_eq!(
+        title(&page(&state, here)),
+        Some("Waiting for Ana to open the lobby"),
+        "only the partner waits for the host's career"
     );
     assert_eq!(
         career_story("career-setup"),
@@ -627,6 +654,34 @@ fn an_outdated_session_module_is_told_once_where_the_room_stopped() {
     assert_eq!(focus.mark, Mark::Failed);
     assert!(focus.lines.is_empty() && focus.acts.is_empty());
     assert_eq!(texts(&p).iter().filter(|t| same_words(t, said)).count(), 1);
+}
+
+#[test]
+fn the_room_says_when_its_software_is_the_copy_saved_on_this_pc() {
+    let (state, here) = named("restart-needed");
+    let line = saved_copy_line();
+    let said = |here: Here| {
+        texts(&page(&state, here))
+            .iter()
+            .filter(|t| t.as_str() == line)
+            .count()
+    };
+    assert_eq!(said(here), 0);
+    assert_eq!(
+        said(Here {
+            saved_copy: true,
+            ..here
+        }),
+        1
+    );
+    assert_eq!(
+        said(Here {
+            saved_copy: true,
+            leaving: true,
+            ..here
+        }),
+        0
+    );
 }
 
 #[test]

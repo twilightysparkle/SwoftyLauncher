@@ -23,6 +23,9 @@ pub struct ApiError {
     pub status: u16,
     pub message: String,
     pub retry_after: Option<u64>,
+    /// This machine has no way to the server: its name did not resolve, or the connection was refused or had no
+    /// route. A server that is slow or hangs up is not offline.
+    pub offline: bool,
 }
 
 impl fmt::Display for ApiError {
@@ -33,12 +36,33 @@ impl fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
+/// Whether `e` says there is no way to the server, for [`ApiError::offline`]. A failed name lookup has no error kind
+/// of its own, so every failure counts but the ones of a connection that was made or that timed out.
+fn no_way(e: &ureq::Error) -> bool {
+    use std::io::ErrorKind;
+    match e {
+        ureq::Error::HostNotFound => true,
+        ureq::Error::Io(e) => !matches!(
+            e.kind(),
+            ErrorKind::ConnectionReset
+                | ErrorKind::ConnectionAborted
+                | ErrorKind::BrokenPipe
+                | ErrorKind::UnexpectedEof
+                | ErrorKind::TimedOut
+                | ErrorKind::WouldBlock
+                | ErrorKind::Interrupted
+        ),
+        _ => false,
+    }
+}
+
 impl ApiError {
     pub fn network(message: impl Into<String>) -> Self {
         Self {
             status: 0,
             message: message.into(),
             retry_after: None,
+            offline: false,
         }
     }
 
@@ -68,6 +92,7 @@ impl ApiError {
             status,
             message,
             retry_after: doc.get("retry_after").and_then(Value::as_u64),
+            offline: false,
         }
     }
 
@@ -242,6 +267,7 @@ impl Api {
             status: 200,
             message: format!("the server's answer to GET /v1/tt/integrity is not valid: {e}"),
             retry_after: None,
+            offline: false,
         })
     }
 
@@ -255,7 +281,7 @@ impl Api {
     }
 
     /// What the server offers of the modules `asked` for (`name`, `abi`) on `platform`: the ones this sign-in
-    /// may download and, for the others, why not. `timeout` is capped at the usual call timeout.
+    /// may download and, for the others, why not.
     pub fn modules(
         &self,
         platform: &str,
@@ -266,11 +292,12 @@ impl Api {
         for (name, abi) in asked {
             path.push_str(&format!("&abi.{name}={abi}"));
         }
-        let bytes = self.get(&path, timeout.min(CALL_TIMEOUT), 256 * 1024)?;
+        let bytes = self.get(&path, timeout, 256 * 1024)?;
         serde_json::from_slice(&bytes).map_err(|e| ApiError {
             status: 200,
             message: format!("the server's answer to GET /v1/modules is not valid: {e}"),
             retry_after: None,
+            offline: false,
         })
     }
 
@@ -328,6 +355,7 @@ impl Api {
             status: 200,
             message: format!("the server's answer to GET {path} is not valid: {e}"),
             retry_after: None,
+            offline: false,
         })
     }
 
@@ -360,6 +388,7 @@ impl Api {
             status: 200,
             message: format!("the server's answer to GET {path} is not valid: {e}"),
             retry_after: None,
+            offline: false,
         })
     }
 
@@ -389,8 +418,10 @@ impl Api {
             .http_status_as_error(false)
             .build()
             .call();
-        let mut response =
-            sent.map_err(|e| ApiError::network(format!("couldn't reach {}: {e}", self.server)))?;
+        let mut response = sent.map_err(|e| ApiError {
+            offline: no_way(&e),
+            ..ApiError::network(format!("couldn't reach {}: {e}", self.server))
+        })?;
         let status = response.status().as_u16();
         let retry_after = response
             .headers()
@@ -464,6 +495,7 @@ impl Api {
             status,
             message: format!("the server's answer to {method} {path} is not valid: {e}"),
             retry_after: None,
+            offline: false,
         })
     }
 
@@ -554,6 +586,19 @@ fn gzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
 #[cfg(test)]
 pub(in crate::online) mod tests {
     use super::*;
+
+    #[test]
+    fn no_way_to_the_server_is_told_from_a_slow_one() {
+        use std::io::{Error, ErrorKind};
+        let io = |e: Error| no_way(&ureq::Error::Io(e));
+        assert!(no_way(&ureq::Error::HostNotFound));
+        assert!(io(Error::other("failed to lookup address information")));
+        assert!(io(ErrorKind::ConnectionRefused.into()));
+        assert!(io(ErrorKind::NetworkUnreachable.into()));
+        assert!(!io(ErrorKind::ConnectionReset.into()));
+        assert!(!io(ErrorKind::UnexpectedEof.into()));
+        assert!(!no_way(&ureq::Error::Timeout(ureq::Timeout::Global)));
+    }
 
     #[test]
     fn reads_the_servers_error() {

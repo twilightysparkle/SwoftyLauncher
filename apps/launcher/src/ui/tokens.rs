@@ -1,6 +1,6 @@
 use gpui_kit::{Hsla, Pixels};
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 /// The two typefaces: Swofty Display for names, headings and big numbers, Onest for everything people read.
@@ -26,23 +26,23 @@ pub mod text {
     pub const HEADING: f32 = 18.;
 
     pub fn caption() -> Pixels {
-        px(CAPTION)
+        font_px(CAPTION)
     }
 
     pub fn small() -> Pixels {
-        px(SMALL)
+        font_px(SMALL)
     }
 
     pub fn body() -> Pixels {
-        px(BODY)
+        font_px(BODY)
     }
 
     pub fn title() -> Pixels {
-        px(TITLE)
+        font_px(TITLE)
     }
 
     pub fn heading() -> Pixels {
-        px(HEADING)
+        font_px(HEADING)
     }
 }
 

@@ -381,7 +381,8 @@ pub fn write_aged(root: &Path, path: &Path, save: &Save) -> Result<Option<PathBu
 }
 
 /// Writes a repair of the save [`read_held`] as `held`: refused while the game runs (`running`) or once the file no
-/// longer holds `held`, both checked again right before the file is replaced. `held` goes to `sibling` and into the
+/// longer holds `held`, both checked again right before the file is replaced. A save that couldn't be replaced leaves no
+/// new backups, so trying again on every Play doesn't pile them up. `held` goes to `sibling` and into the
 /// data folder's [`BACKUPS`], the file keeps its modified time, and `held` goes back if what was written can't be read.
 pub fn write_repair(
     root: &Path,
@@ -405,10 +406,16 @@ pub fn write_repair(
         Ok(())
     };
     untouched()?;
+    let new_sibling = !sibling.exists();
     put(sibling, held)?;
     let age = std::fs::metadata(path).and_then(|m| m.modified()).ok();
-    backup(root, path)?;
-    put_checked(path, &save.to_bytes(), &untouched)?;
+    let kept = backup(root, path)?;
+    put_checked(path, &save.to_bytes(), &untouched).inspect_err(|_| {
+        std::fs::remove_file(&kept).ok();
+        if new_sibling {
+            std::fs::remove_file(sibling).ok();
+        }
+    })?;
     if let Err(e) = read(path) {
         put(path, held)?;
         return Err(e);

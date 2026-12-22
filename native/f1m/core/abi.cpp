@@ -217,10 +217,14 @@ SwoftyF1mStatus puppet_end()
     return to_c(s.ok() ? live().puppet(false) : s);
 }
 
-SwoftyF1mStatus puppet_apply(const char *, const char *)
+SwoftyF1mStatus puppet_apply(const char *frame, const char *)
 {
-    return pending(SWOFTY_F1M_CAP_RACE_PUPPET, "apply", "race.puppet.writes");
+    Status s = allowed(SWOFTY_F1M_CAP_RACE_PUPPET, "apply");
+    if (s.ok() && !frame)
+        s = Status::refused("apply needs the host's frame");
+    return to_c(s.ok() ? live().apply(frame, [](const Status &, std::string) {}) : s);
 }
+
 SwoftyF1mStatus puppet_incidents(int off)
 {
     Status s = allowed(SWOFTY_F1M_CAP_RACE_PUPPET, "incidents");

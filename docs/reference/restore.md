@@ -70,7 +70,9 @@ A `swofty/` folder that holds no files, only empty folders, does not count as le
 
 If a file has unexpected contents, leave it alone and report it. Never restore files from an old game build over a newer one.
 
-Before a rollback undoes a journal, the files in each `swofty/addons/<id>/` folder the journal placed files in, other than files `placed.json` or the journal records, move to `$DATA/addon-storage/<id>/`. The next install with that addon moves them back, except at a path it places and where the game folder already holds a file. A restore moves those files out of every addon folder before it removes `swofty/`.
+Before a rollback undoes a journal, the files in each `swofty/addons/<id>/` folder the journal placed files in, other than files `placed.json` or the journal records, move to `$DATA/addon-storage/<id>/`. The next install with that addon moves them back, except at a path it places and where the game folder already holds a file. A restore does the same, then moves every file still in `swofty/` to `$DATA/set-aside/unrecorded/`, at its game path, and removes the folder. The caches the core builds again (`addons/swofty.logos/`, `addons/swofty.garage/`, `cache/`) are removed, not set aside, and a file set-aside already holds with the same content isn't stored twice. Those are files this data folder has no record of placing, as another data folder's or an older launcher's; one log line counts them. The next install that places an addon takes its files from there, where its storage has none at that path.
+
+While a data folder's install is in the game folder, `swofty-session.json` there names that data folder. A restore from another data folder stops while the named one holds its `session.lock`. When the named one is idle, as after a crash, its files go to `$DATA/set-aside/other-data/`, which no install takes from.
 
 ## Free space
 

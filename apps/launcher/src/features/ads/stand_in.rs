@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use std::sync::LazyLock;
 
 use super::Unit;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
@@ -35,7 +35,7 @@ pub(super) fn stand_in(unit: Unit, p: Palette) -> Option<Div> {
             .gap(px(6.))
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(font_px(11.))
                     .text_color(p.text_placeholder)
                     .child(tr("Advertisement")),
             )
@@ -49,7 +49,7 @@ pub(super) fn stand_in(unit: Unit, p: Palette) -> Option<Div> {
                     .rounded(px(4.))
                     .border_1()
                     .border_color(p.border)
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(format!(
                         "{} \u{00d7} {}",

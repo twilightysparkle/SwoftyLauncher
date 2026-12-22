@@ -2,7 +2,7 @@
 //! game and Play, Send logs, Settings and the account.
 
 use crate::ui::kit::DisplayText;
-use crate::ui::scale::{fixed, px};
+use crate::ui::scale::{fixed, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{logo, wordmark, wordmark_on_light};
 use gpui_kit::assets::IconName;
@@ -109,7 +109,7 @@ impl Shell {
             .cursor_pointer()
             .occlude()
             .font_weight(FontWeight::MEDIUM)
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .bg(if settings_open { p.selected } else { p.hover })
             .text_color(p.text)
             .hover(move |s| s.bg(p.border))
@@ -138,7 +138,7 @@ impl Shell {
             .cursor_pointer()
             .occlude()
             .font_weight(FontWeight::MEDIUM)
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .bg(p.hover)
             .text_color(p.text)
             .hover(move |s| s.bg(p.border))
@@ -240,7 +240,7 @@ impl Shell {
             .cursor_pointer()
             .occlude()
             .whitespace_nowrap()
-            .text_size(px(15.))
+            .text_size(font_px(15.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(if active { p.text } else { p.text_muted })
             .when(active, |d| {
@@ -334,7 +334,7 @@ impl Shell {
                         .border_color(p.chrome)
                         .bg(p.accent)
                         .text_color(p.on_accent)
-                        .text_size(px(10.))
+                        .text_size(font_px(10.))
                         .font_weight(FontWeight::BOLD)
                         .child(badge_text(count)),
                     SharedString::from(format!("notice-badge-{count}")),
@@ -366,7 +366,7 @@ impl Shell {
                 .rounded(px(8.))
                 .when(focused, |d| d.border_1().border_color(p.text))
                 .cursor_pointer()
-                .text_size(px(14.))
+                .text_size(font_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.on_accent)
                 .bg(p.accent)
@@ -417,8 +417,8 @@ impl Shell {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(14.))
-                                        .line_height(px(18.))
+                                        .text_size(font_px(14.))
+                                        .line_height(line_px(18.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(p.text)
                                         .child(name.clone()),
@@ -426,8 +426,8 @@ impl Shell {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(12.5))
-                                        .line_height(px(16.))
+                                        .text_size(font_px(12.5))
+                                        .line_height(line_px(16.))
                                         .text_color(p.text_muted)
                                         .child(status),
                                 ),
@@ -487,7 +487,7 @@ impl Shell {
                 h_flex()
                     .gap(px(9.))
                     .items_center()
-                    .text_size(px(15.))
+                    .text_size(font_px(15.))
                     .font_weight(FontWeight::MEDIUM)
                     .children(shown.map(|t| Icon::new(t.icon()).size(px(20.)).text_color(tint)))
                     .child(shown.map_or(tr("Menu"), |t| t.label()))

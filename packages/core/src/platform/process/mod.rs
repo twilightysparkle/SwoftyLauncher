@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use swofty_addon::launcher::GameStatus;
 
@@ -127,6 +127,18 @@ pub fn started_at(pid: u32) -> Option<SystemTime> {
     #[cfg(not(any(target_os = "linux", windows)))]
     {
         let _ = pid;
+        None
+    }
+}
+
+/// The CPU time this process has used so far on every core together, where the system shows it.
+pub fn own_cpu() -> Option<Duration> {
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        times::own_cpu()
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
         None
     }
 }

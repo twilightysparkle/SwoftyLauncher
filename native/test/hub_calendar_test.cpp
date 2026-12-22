@@ -522,8 +522,24 @@ static void finished_weekend_over_next()
     expect(hc::finished_overlap(today, false, done).finished == -1, "a season break that decides is left to its own fix");
 }
 
+static void more_weekends_than_rounds()
+{
+    hc::Weekend w;
+    w.round = 11;
+    w.rounds = 11;
+    std::string line = hc::more_weekends_line(24, w, 0, 24, 24, "f1_career_sw_progressive", "swofty.swofty-seasons-progressive");
+    expect(line.find("24 race weekends on the career calendar, 11 championship rounds") != std::string::npos &&
+               line.find("season length 24") != std::string::npos &&
+               line.find("owner swofty.swofty-seasons-progressive") != std::string::npos,
+           "more weekends than rounds is named with both numbers, the length and the owner");
+    expect(hc::more_weekends_line(11, w, 0, 24, 24, "", "").empty(), "matching counts say nothing");
+    w.rounds = 0;
+    expect(hc::more_weekends_line(24, w, 0, 24, 24, "", "").empty(), "a season with no rounds read says nothing");
+}
+
 int main()
 {
+    more_weekends_than_rounds();
     secret_meeting_on_p1();
     meeting_inserted_ahead();
     states_and_edges();

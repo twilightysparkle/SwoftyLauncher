@@ -25,6 +25,7 @@ mod saves;
 mod season_data;
 mod session_exit;
 mod slow_init;
+mod sound_bundle;
 mod stall;
 mod startup;
 mod system;
@@ -252,6 +253,7 @@ const RULES: &[Rule] = &[
     |c| td_wheel_off_anim_crash(c.evidence, &c.fatal).then(|| td_wheel_off_anim(c.evidence)),
     |c| anim_clip_crash(c.evidence, &c.fatal).then(anim_clip_nan),
     |c| unloaded_ai_line_crash(&c.fatal).then(|| unloaded_ai_line(c.evidence, &c.fatal)),
+    |c| sound_bundle::sound_bundle_crash(&c.fatal).then(|| sound_bundle::sound_bundle(c.evidence)),
     |c| track_data::track_data_crash(&c.fatal).map(|t| track_data::track_data(c.evidence, &c.fatal, t)),
     |c| marshal_lights_crash(c.evidence, &c.fatal).then(|| marshal_lights(c.evidence, &c.fatal)),
     |c| hardware_settings_crash(c.evidence, &c.fatal).then(|| hardware_settings(c.evidence)),
@@ -269,9 +271,9 @@ const RULES: &[Rule] = &[
     |c| third_car_line_crash(c.evidence, &c.fatal).then(|| third_car_line(c.evidence)),
     |c| season_data::season_data(c.evidence, &c.fatal),
     |c| null_vehicle_crash(&c.fatal).then(|| career_over_grid(c.evidence, &c.fatal)),
+    graphics::texture_upload_crash,
     render_slots::render_slots,
     session_exit::session_exit,
-    session_exit::session_exit_memory,
     graphics::device_removed,
     graphics::out_of_graphics_memory,
     graphics::graphics_mod_crash,

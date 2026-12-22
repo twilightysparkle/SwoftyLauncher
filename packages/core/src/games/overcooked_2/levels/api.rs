@@ -174,6 +174,7 @@ pub fn refusal(status: u16, body: &[u8], retry_after: Option<u64>) -> ApiError {
         status,
         message,
         retry_after: doc.get("retry_after").and_then(Value::as_u64).or(retry_after),
+        offline: false,
     }
 }
 
@@ -244,6 +245,7 @@ impl Client {
                 status: 401,
                 message: "sign in with Discord to upload or delete levels".into(),
                 retry_after: None,
+                offline: false,
             }),
         }
     }

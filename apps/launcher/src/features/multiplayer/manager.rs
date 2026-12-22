@@ -15,6 +15,8 @@ use swofty_core::games::f1_manager_24::multiplayer::{
     self as mp, AddonAt, Client, GAME, Here, Link, Listed, LivePage, Look, MissingAddon, Plays, Refusal, Room,
 };
 use swofty_core::games::f1_manager_24::saves;
+use swofty_core::online::server::usage;
+use swofty_core::platform::process::own_cpu;
 use swofty_i18n::{tr, trf};
 
 use crate::app::app_log::note;
@@ -26,6 +28,10 @@ use crate::shell::{Page, Shell};
 const ROOMS_EVERY: Duration = Duration::from_secs(20);
 /// How long a watcher that couldn't be set up waits before it is tried again.
 const ARM_RETRY: Duration = Duration::from_secs(30);
+/// How long a game an earlier launcher left open waits before it is tried again.
+const ATTACH_RETRY: Duration = Duration::from_secs(5);
+/// How often the launcher's own CPU time goes into the log while it is in a room.
+const LOAD_EVERY: Duration = Duration::from_secs(60);
 /// The most players a room seats: the ten Formula 1 teams.
 pub(crate) const SEATS: u32 = 10;
 
@@ -79,6 +85,7 @@ pub(crate) enum Work {
     GetAddons,
     UpdateAddons,
     Advance,
+    OpenCareer,
 }
 
 /// The popup over the page.
@@ -104,6 +111,12 @@ pub(crate) struct ManagerRooms {
     watching: Option<String>,
     arming: bool,
     arm_failed: Option<Instant>,
+    /// Whether the room's game may still be open from an earlier launcher: looked for once the watcher runs, until
+    /// there is an answer.
+    attach_due: bool,
+    attaching: bool,
+    attach_tried: Option<Instant>,
+    attach_failed: Option<String>,
     /// The game the launcher started for the room runs, with the module's session around it.
     pub(super) playing: bool,
     pub(crate) view: View,
@@ -112,6 +125,7 @@ pub(crate) struct ManagerRooms {
     pub(crate) rooms_failed: bool,
     rooms_loading: bool,
     rooms_read: Option<Instant>,
+    pub(super) kept: super::manager_careers::Kept,
     /// Why the server refuses F1 Manager 2024 rooms: an older server, or no access.
     pub(crate) refused: Option<String>,
     pub(crate) working: Option<Work>,
@@ -134,6 +148,10 @@ pub(crate) struct ManagerRooms {
     pub(crate) tools_open: Vec<&'static str>,
     /// The live-ready check this launcher last reported to the room.
     pub(crate) reported: Option<mp::report::Report>,
+    /// Whether this computer's copy can go into a room.
+    pub(crate) copy_check: super::copy_check::CopyCheck,
+    /// When the launcher's CPU time was last read in this room, and what it was.
+    load: Option<(Instant, Duration)>,
 }
 
 impl ManagerRooms {
@@ -142,6 +160,10 @@ impl ManagerRooms {
             watching: None,
             arming: false,
             arm_failed: None,
+            attach_due: false,
+            attaching: false,
+            attach_tried: None,
+            attach_failed: None,
             playing: false,
             view: View::default(),
             rooms: Vec::new(),
@@ -149,6 +171,7 @@ impl ManagerRooms {
             rooms_failed: false,
             rooms_loading: false,
             rooms_read: None,
+            kept: Default::default(),
             refused: None,
             working: None,
             error: None,
@@ -166,6 +189,28 @@ impl ManagerRooms {
             trading: Default::default(),
             tools_open: Vec::new(),
             reported: None,
+            copy_check: Default::default(),
+            load: None,
+        }
+    }
+
+    /// Writes the launcher's own CPU time to the log once a minute in a room, the room's module with it: that
+    /// runs in this process.
+    fn log_load(&mut self, in_room: bool) {
+        if !in_room {
+            self.load = None;
+            return;
+        }
+        if self.load.is_some_and(|(at, _)| at.elapsed() < LOAD_EVERY) {
+            return;
+        }
+        let Some(now) = own_cpu() else { return };
+        if let Some((at, was)) = self.load.replace((Instant::now(), now)) {
+            note(&format!(
+                "multiplayer: F1 Manager 2024: load: {:.0} s; CPU: the launcher {:.2} s",
+                at.elapsed().as_secs_f64(),
+                now.saturating_sub(was).as_secs_f64()
+            ));
         }
     }
 }
@@ -193,6 +238,13 @@ impl Ask {
         let saves = saves_folder()?;
         let here = Here::read(&self.root, &saves, self.copy.as_deref());
         f(&here).map_err(|e| sentence(&e))
+    }
+
+    /// Refuses a copy of the game that can't go into a room.
+    pub(super) fn copy_fits(&self) -> Result<(), String> {
+        self.copy
+            .as_deref()
+            .map_or(Ok(()), |copy| super::copy_check::check(&self.root, copy))
     }
 }
 
@@ -310,22 +362,62 @@ pub(crate) fn ago(at: i64, now: i64) -> String {
     }
 }
 
+/// What became of the room's game an earlier launcher may have left open.
+enum Attached {
+    /// There is none.
+    Not,
+    /// Not yet, with why when it failed.
+    Later(Option<String>),
+    OtherCore,
+    Game(Box<swofty_core::games::Started>, Option<usage::Session>),
+}
+
+/// Finds the game of `room` an earlier launcher left open in `copy` and has the module go on with it, off the UI thread.
+fn attach(root: &Path, copy: &Path, room: &Room, client: &Client) -> Attached {
+    let open = match mp::attach::find(root, copy, room, swofty_core::catalog::now_secs()) {
+        mp::attach::Left::Nothing => return Attached::Not,
+        mp::attach::Left::Held => return Attached::Later(None),
+        mp::attach::Left::OtherCore => return Attached::OtherCore,
+        mp::attach::Left::Game(open) => open,
+    };
+    match client.session_attach(copy, &open.grant) {
+        Ok(lines) => {
+            for line in lines {
+                note(&format!("play: F1 Manager 2024: multiplayer: {line}"));
+            }
+            let usage = usage::Session::start(root, GameId::F1Manager24, copy, None);
+            Attached::Game(Box::new(open.started), usage)
+        }
+        Err(e) => Attached::Later(Some(e)),
+    }
+}
+
 impl Shell {
     pub(crate) fn manager_token(&self) -> Option<String> {
         let s = self.account.session.as_ref()?;
         (s.allowed_in(GAME) != Some(false)).then(|| s.token.clone())
     }
 
-    fn manager_copy(&self) -> Option<PathBuf> {
+    pub(super) fn manager_copy(&self) -> Option<PathBuf> {
         self.games
             .side_of(GameId::F1Manager24)
             .and_then(|s| s.copy())
             .map(|c| c.dir.clone())
     }
 
-    /// Why this computer's game can't manage a team in a live room, from its live-ready check.
+    /// Why this computer's game can't manage a team in a live room, from the look at its copy and its live-ready check.
     pub(crate) fn manager_live_refusal(&self) -> Option<String> {
-        mp::report::of(&self.store.root, self.manager_copy().as_deref()).and_then(|r| r.refusal())
+        if let Some(block) = self.manager.copy_check.block() {
+            return Some(super::copy_check::block_text(block).to_owned());
+        }
+        mp::report::of(&self.store.root, self.manager_copy().as_deref())
+            .and_then(|r| r.unfit())
+            .map(|u| {
+                note(&format!(
+                    "multiplayer: F1 Manager 2024: this copy can't manage a team: {u:?}"
+                ));
+                super::copy_check::unfit_text(&u)
+            })
     }
 
     pub(crate) fn manager_access(&self) -> Access {
@@ -397,6 +489,9 @@ impl Shell {
         {
             mp::load_in_background(&self.store.root, t);
         }
+        for line in mp::take_lines() {
+            note(&format!("multiplayer: F1 Manager 2024: {line}"));
+        }
         let client = mp::loaded();
         let room = client.as_ref().and_then(|c| c.room());
         let want = room.as_ref().and(token);
@@ -417,6 +512,9 @@ impl Shell {
         if let Some(token) = want.filter(|t| m.watching.as_ref() != Some(t) && !m.arming && retry) {
             self.manager_arm(token, cx);
         }
+        if let Some(room) = &room {
+            self.manager_attach(room, cx);
+        }
         let view = View {
             room,
             link: live.link,
@@ -433,6 +531,7 @@ impl Shell {
             (false, _) => self.manager.reported = None,
             _ => {}
         }
+        self.manager.log_load(view.room.is_some());
         if view != self.manager.view {
             let was = self.manager.view.room.as_ref();
             for text in [
@@ -458,6 +557,7 @@ impl Shell {
         self.career_lease(cx);
         self.manager_trades_poll(cx);
         self.manager_born_tick(cx);
+        self.manager_look_at_copy(cx);
         let shown = self.games.active == GameId::F1Manager24 && self.navigation.page == Page::Multiplayer;
         if shown {
             self.manager_read_logos(cx);
@@ -465,6 +565,9 @@ impl Shell {
         let due = self.manager.rooms_read.is_none_or(|t| t.elapsed() >= ROOMS_EVERY);
         if shown && due && self.manager.view.room.is_none() {
             self.manager_list(cx);
+        }
+        if shown && self.manager.view.room.is_none() && self.manager.kept.due() {
+            self.manager_read_careers(cx);
         }
     }
 
@@ -491,6 +594,9 @@ impl Shell {
                     Ok(()) => {
                         m.watching = Some(token);
                         m.arm_failed = None;
+                        m.attach_due = true;
+                        m.attach_tried = None;
+                        m.attach_failed = None;
                     }
                     Err(e) => {
                         note(&format!("multiplayer: F1 Manager 2024: {e}"));
@@ -505,9 +611,86 @@ impl Shell {
         .detach();
     }
 
+    /// Whether the launcher is taking up a game an earlier one left open, which a Play would end; says so.
+    pub(crate) fn manager_taking_up(&self, cx: &mut Context<Self>) -> bool {
+        if self.manager.attaching {
+            post(
+                Notification::info(tr(
+                    "F1 Manager 2024 is being checked. Press Play again in a moment.",
+                )),
+                cx,
+            );
+        }
+        self.manager.attaching
+    }
+
+    /// Goes on with the room's game when an earlier launcher left it open: the module's session starts around it and the
+    /// launcher follows it as if it had started it.
+    fn manager_attach(&mut self, room: &Room, cx: &mut Context<Self>) {
+        let starting = self.games.side_of(GameId::F1Manager24).is_none_or(|s| s.starting);
+        let m = &mut self.manager;
+        let wait = m.attach_tried.is_some_and(|t| t.elapsed() < ATTACH_RETRY);
+        if !m.attach_due || m.watching.is_none() || m.arming || m.attaching || starting || wait {
+            return;
+        }
+        let (Some(copy), Some(client)) = (self.manager_copy(), mp::loaded()) else {
+            return;
+        };
+        self.manager.attaching = true;
+        self.manager.attach_tried = Some(Instant::now());
+        let (root, room) = (self.store.root.clone(), room.clone());
+        cx.spawn(async move |this, cx| {
+            let attached = cx
+                .background_executor()
+                .spawn(async move { attach(&root, &copy, &room, &client) })
+                .await;
+            this.update(cx, |this, cx| {
+                let m = &mut this.manager;
+                m.attaching = false;
+                match attached {
+                    Attached::Not => m.attach_due = false,
+                    Attached::Later(why) => {
+                        if why.is_some() && why != m.attach_failed {
+                            note(&format!(
+                                "multiplayer: F1 Manager 2024: the room's open game: {}",
+                                why.as_deref().unwrap_or_default()
+                            ));
+                        }
+                        m.attach_failed = why;
+                    }
+                    Attached::OtherCore => {
+                        m.attach_due = false;
+                        note("multiplayer: F1 Manager 2024: the room's open game has another version of the core");
+                        post(
+                            Notification::warning(tr(
+                                "F1 Manager 2024 is still open with another version of the launcher's files, so it can't go on in your room. Close the game, then press Play.",
+                            )),
+                            cx,
+                        );
+                    }
+                    Attached::Game(started, usage) => {
+                        m.attach_due = false;
+                        m.playing = true;
+                        if this.take_up_game(GameId::F1Manager24, *started, usage) {
+                            post(
+                                Notification::info(tr("Your game was still open, so the room goes on with it.")),
+                                cx,
+                            );
+                        }
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Opens the section: the open rooms read again.
     pub(crate) fn enter_manager_rooms(&mut self, cx: &mut Context<Self>) {
         self.manager.rooms_read = None;
+        self.manager.kept.look_again();
+        self.manager.copy_check.look_again();
         self.manager_read_shown(cx);
         self.manager_tick(cx);
     }
@@ -644,7 +827,10 @@ impl Shell {
         self.manager.dialog = Some(Dialog::Join(Join::default()));
         self.manager_run(
             Work::Look,
-            move |ask, client| ask.with(|here| client.look(&ask.token, here, &code)),
+            move |ask, client| {
+                ask.copy_fits()?;
+                ask.with(|here| client.look(&ask.token, here, &code))
+            },
             |this, got: Result<Look, String>, _| {
                 let Some(Dialog::Join(j)) = this.manager.dialog.as_mut() else {
                     if let Ok(look) = got {
@@ -744,6 +930,7 @@ impl Shell {
         self.manager_run(
             Work::Join,
             move |ask, client| {
+                ask.copy_fits()?;
                 ask.with(|here| client.join(&ask.token, &ask.user, &ask.display, here, &code, team))
             },
             move |this, joined: Result<Room, String>, cx| match joined {
@@ -791,13 +978,32 @@ impl Shell {
     }
 
     pub(crate) fn manager_leave(&mut self, cx: &mut Context<Self>) {
+        let stays = self
+            .manager
+            .view
+            .room
+            .as_ref()
+            .and_then(super::manager_careers::stays_line);
         self.manager_run(
             Work::Leave,
             |ask, client| client.leave(&ask.token).map_err(|e| sentence(&e)),
-            |this, left: Result<(), String>, _| {
-                if let Err(e) = left {
-                    this.manager.error = Some(e);
+            move |this, left: Result<Option<mp::LastDays>, String>, cx| match left {
+                Ok(last) => {
+                    this.manager.kept.look_again();
+                    if let Some(last) = last.filter(|l| !l.saved) {
+                        note(&format!(
+                            "F1 Manager 2024: multiplayer: left without the last days: {}",
+                            last.why.as_deref().unwrap_or("no reason given")
+                        ));
+                        post(
+                            Notification::warning(super::manager_careers::behind_line(&last)),
+                            cx,
+                        );
+                    } else if let Some(line) = stays {
+                        post(Notification::info(line), cx);
+                    }
                 }
+                Err(e) => this.manager.error = Some(e),
             },
             cx,
         );
@@ -807,7 +1013,10 @@ impl Shell {
     pub(crate) fn manager_reopen(&mut self, cx: &mut Context<Self>) {
         self.manager_run(
             Work::Reopen,
-            |ask, client| ask.with(|here| client.reopen(&ask.token, here)),
+            |ask, client| {
+                ask.copy_fits()?;
+                ask.with(|here| client.reopen(&ask.token, here))
+            },
             |this, got: Result<Room, String>, _| {
                 if let Err(e) = got {
                     this.manager.error = Some(e);
@@ -900,7 +1109,10 @@ impl Shell {
         }
         self.manager_run(
             Work::Rejoin,
-            move |ask, client| ask.with(|here| client.rejoin(&ask.token, here, &code)),
+            move |ask, client| {
+                ask.copy_fits()?;
+                ask.with(|here| client.rejoin(&ask.token, here, &code))
+            },
             |this, got: Result<Room, String>, _| match got {
                 Ok(_) => this.manager.dialog = None,
                 Err(e) => this.manager.error = Some(e),
@@ -921,7 +1133,7 @@ impl Shell {
     }
 
     /// The game the launcher started for the room closed: the bridge stops, the career's newest save goes into the
-    /// room's slot and is synced, and the player's own autosave comes back, off the UI thread.
+    /// room's slot, and the player's own autosave comes back, off the UI thread.
     pub(crate) fn manager_game_closed(&mut self, cx: &mut Context<Self>) {
         self.manager_born_closed(cx);
         let relaunch = self.manager.relaunch.take();
@@ -957,14 +1169,19 @@ pub(crate) fn before_start(
     intent: Option<&mp::launch::LaunchIntent>,
     token: Option<&str>,
 ) -> Result<(), String> {
+    if saves::game_running() {
+        return Err(tr("F1 Manager 2024 is already open. Close it, then press Play.").to_owned());
+    }
+    super::copy_check::check(root, copy)?;
     let client = mp::loaded();
     if let Some(c) = client
         .as_ref()
         .filter(|c| c.room().is_some_and(|r| r.team.is_some()))
         && let Some(report) = mp::report::of(root, Some(copy))
     {
-        if let Some(why) = report.refusal() {
-            return Err(why);
+        if let Some(unfit) = report.unfit() {
+            note(&format!("play: F1 Manager 2024: multiplayer: refused: {unfit:?}"));
+            return Err(super::copy_check::unfit_text(&unfit));
         }
         // The room's start waits for every seated game's report, this one's too: it goes now, so a start right
         // after a room opens doesn't race the page's own report.

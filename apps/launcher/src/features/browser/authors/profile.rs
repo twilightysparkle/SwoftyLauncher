@@ -16,7 +16,7 @@ use super::{author_links, author_totals, joined, text_link};
 use crate::features::browser::*;
 use crate::shell::Shell;
 use crate::ui::kit::DisplayText;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
@@ -81,12 +81,12 @@ impl Shell {
             .flex_1()
             .min_w_0()
             .gap(px(8.))
-            .child(div().display(54.).line_height(px(52.)).child(name.clone()))
+            .child(div().display(54.).line_height(line_px(52.)).child(name.clone()))
             .when_some(since, |d, since| {
                 d.child(
                     h_flex()
                         .gap(px(6.))
-                        .text_size(px(15.))
+                        .text_size(font_px(15.))
                         .text_color(p.text_muted)
                         .child(Icon::new(IconName::CalendarDays).size(px(15.)))
                         .child(since),
@@ -95,8 +95,8 @@ impl Shell {
             .child(
                 v_flex()
                     .max_w(px(720.))
-                    .text_size(px(16.))
-                    .line_height(px(25.))
+                    .text_size(font_px(16.))
+                    .line_height(line_px(25.))
                     .text_color(if paragraphs.is_empty() {
                         p.text_placeholder
                     } else {
@@ -135,7 +135,7 @@ impl Shell {
             return Some(
                 h_flex()
                     .gap(px(6.))
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(Spinner::new().icon(IconName::LoaderCircle).with_size(px(12.)))
                     .child(tr("Loading the profile…"))
@@ -147,7 +147,7 @@ impl Shell {
             h_flex()
                 .id("browser-author-failed")
                 .gap(px(8.))
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.warning)
                 .child(Icon::new(IconName::CircleAlert).size(px(13.)))
                 .child(tr("Couldn't load the full profile"))
@@ -185,7 +185,7 @@ impl Shell {
         let rows = self.card_rows(&addons, &Query::default(), self.layout.content_width, p, cx);
         let empty = (count == 0).then(|| {
             div()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_placeholder)
                 .child(if loading {
                     tr("Loading their addons…")
@@ -213,7 +213,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .text_color(p.text_placeholder)
                             .child(count.to_string()),
                     )

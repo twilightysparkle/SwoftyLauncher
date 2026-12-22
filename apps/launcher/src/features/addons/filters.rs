@@ -4,7 +4,7 @@ use crate::services::library::{AddonItem, Source};
 use crate::shell::Shell;
 use crate::ui::dropdown::{Choice, Dropdown, Mode};
 use crate::ui::filter_bar::{self, PILL_H, divider};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -109,7 +109,7 @@ impl Shell {
                         .ghost()
                         .h(px(PILL_H))
                         .px(px(12.))
-                        .text_size(px(14.))
+                        .text_size(font_px(14.))
                         .text_color(p.text_muted)
                         .icon(Icon::new(IconName::X).size(px(15.)))
                         .label(tr("Clear"))

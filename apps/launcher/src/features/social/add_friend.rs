@@ -13,7 +13,7 @@ use swofty_i18n::tr;
 
 use crate::shell::Shell;
 use crate::ui::Overlay;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::{Palette, palette};
 
 const WIDTH: f32 = 500.;
@@ -100,7 +100,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(17.))
+                            .text_size(font_px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Add friend")),
                     )
@@ -115,7 +115,7 @@ impl Shell {
                             })),
                     ),
             )
-            .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+            .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
                 "Search by username. Press Enter to send a request to an exact username.",
             )))
             .child(Input::new(&ui.add).prefix(div().text_color(p.text_placeholder).child("@")))
@@ -124,7 +124,7 @@ impl Shell {
                     h_flex()
                         .gap(px(6.))
                         .items_center()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .text_color(p.error)
                         .child(Icon::new(IconName::CircleAlert).size(px(14.)))
                         .child(e),
@@ -146,7 +146,7 @@ impl Shell {
                             d.child(
                                 div()
                                     .py(px(10.))
-                                    .text_size(px(13.))
+                                    .text_size(font_px(13.))
                                     .text_color(p.text_placeholder)
                                     .child(hint),
                             )
@@ -189,14 +189,14 @@ impl Shell {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(u.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text_muted)
                             .child(format!("@{}", u.handle)),
                     ),
@@ -263,11 +263,11 @@ impl Shell {
                     .border_color(p.border_variant)
                     .child(
                         div()
-                            .text_size(px(17.))
+                            .text_size(font_px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr("Leave the launcher?")),
                     )
-                    .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
+                    .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
                         "This link opens in your browser. Only open links from people you trust.",
                     )))
                     .child(
@@ -275,7 +275,7 @@ impl Shell {
                             .p(px(10.))
                             .rounded(px(6.))
                             .bg(p.background)
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .text_color(p.text)
                             .child(link),
                     )

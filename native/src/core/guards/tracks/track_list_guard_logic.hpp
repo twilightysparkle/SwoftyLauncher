@@ -35,14 +35,67 @@ constexpr size_t MAX_SEASONS = 64;
 constexpr size_t MAX_CALENDARS = 256;
 constexpr size_t MAX_ACTIVITIES = 4096;
 
+constexpr uintptr_t COMPONENT_CAREER = 0x278;
+constexpr uintptr_t CAREER_DATA = 0xf58;
+constexpr uintptr_t DATA_EVENT_LIST = 0x138;
+constexpr uintptr_t LIST_BEGIN = 0x8;
+constexpr uintptr_t LIST_END = 0x10;
+constexpr size_t MAX_EVENT_ROWS = 4096;
+constexpr uintptr_t ENTRY_ID = 0x8;
+constexpr uintptr_t ENTRY_ACTIVITY = 0x10;
+constexpr uintptr_t ENTRY_MINUTES = 0x18;
+constexpr uintptr_t ENTRY_DATE = 0x20;
+constexpr uintptr_t DEF_ID = 0x8;
+constexpr uintptr_t DEF_MODES = 0x60;
+constexpr uintptr_t DEF_TRACK = 0xb0;
+constexpr uintptr_t ACTIVITY_DAY = 0xa;
+constexpr uint32_t MINUTES_PER_DAY = 1440;
+
+constexpr uintptr_t ENTITY_CHAMPIONSHIP = 0x1058;
+constexpr uintptr_t CHAMPIONSHIP_SEASONS_BEGIN = 0x548;
+constexpr uintptr_t CHAMPIONSHIP_SEASONS_END = 0x550;
+constexpr uintptr_t CHAMPIONSHIP_SEASON_INDEX = 0x560;
+constexpr uintptr_t SEASON_ENTRY = 0x10;
+constexpr uintptr_t SEASON_ENTRY_SEASON = 0x8;
+constexpr uintptr_t SEASON_WEEKENDS_BEGIN = 0x288;
+constexpr uintptr_t SEASON_WEEKENDS_END = 0x290;
+constexpr uintptr_t SEASON_CURRENT_WEEKEND = 0x2a0;
+constexpr uintptr_t SEASON_COMPLETION = 0x538;
+constexpr uintptr_t WEEKEND_STATE = 0x23c;
+constexpr uint32_t SEASON_COMPLETED = 2;
+
+constexpr uint8_t TEAM_HQ_EXIT[] = {0x48, 0x89, 0xf1, 0xb2, 0x05, 0x45, 0x31, 0xc0, 0xe8};
+constexpr size_t TEAM_HQ_EXIT_SPAN = 0x400;
+
+inline size_t team_hq_exit_back(const uint8_t *before, size_t n)
+{
+    size_t back = 0;
+    for (size_t i = 0; i + sizeof TEAM_HQ_EXIT <= n; ++i) {
+        if (!std::equal(TEAM_HQ_EXIT, TEAM_HQ_EXIT + sizeof TEAM_HQ_EXIT, before + i))
+            continue;
+        if (back)
+            return 0;
+        back = n - i;
+    }
+    return back;
+}
+
 struct Load {
     uintptr_t component = 0;
     uint64_t entry = UINT64_MAX;
     int prev_id = -1;
     size_t stored = 0, season = 0, weekends = 0, limit = 0;
     bool blown = false;
-    size_t kept = 0, dropped = 0, reused = 0, extra = 0;
+    size_t kept = 0, dropped = 0, reused = 0, extra = 0, moved = 0;
+    int64_t last_date = 0;
+    std::vector<uint16_t> unraced;
     std::unordered_set<uintptr_t> rows;
+};
+
+struct Candidate {
+    uintptr_t row = 0;
+    uint16_t activity = 0;
+    int64_t date = 0;
 };
 
 inline size_t entries(uintptr_t begin, uintptr_t end) { return end > begin ? (end - begin) / ENTRY : 0; }
@@ -117,24 +170,37 @@ inline bool enter(Load &load, uint64_t entry, uint8_t id)
     return true;
 }
 
-inline uintptr_t choose(Load &load, const std::vector<uintptr_t> &matches)
+inline uintptr_t choose(Load &load, const std::vector<Candidate> &matches)
 {
     if (matches.empty())
         return 0;
-    uintptr_t pick = 0;
-    for (uintptr_t row : matches)
-        if (!load.rows.count(row)) {
-            pick = row;
-            break;
-        }
-    if (!pick) {
-        pick = matches.front();
-        ++load.reused;
+    const Candidate *first = nullptr, *raced = nullptr, *later = nullptr;
+    for (const Candidate &c : matches) {
+        if (load.rows.count(c.row))
+            continue;
+        if (!first)
+            first = &c;
+        if (!later && c.date >= load.last_date)
+            later = &c;
+        if (!raced && std::find(load.unraced.begin(), load.unraced.end(), c.activity) != load.unraced.end())
+            raced = &c;
     }
-    load.rows.insert(pick);
+    const Candidate *pick = raced ? raced : load.moved && later ? later : first;
+    if (!pick) {
+        pick = &matches.front();
+        ++load.reused;
+    } else {
+        if (pick != first)
+            ++load.moved;
+        load.last_date = pick->date;
+    }
+    auto weekend = std::find(load.unraced.begin(), load.unraced.end(), pick->activity);
+    if (weekend != load.unraced.end())
+        load.unraced.erase(weekend);
+    load.rows.insert(pick->row);
     load.extra += matches.size() - 1;
     ++load.kept;
-    return pick;
+    return pick->row;
 }
 
 inline bool last_entry(uint64_t index, uint64_t stored) { return index + 1 >= stored; }
@@ -174,6 +240,11 @@ inline std::string load_line(uintptr_t component, size_t stored, size_t loaded, 
     if (guard->extra) {
         snprintf(buf, sizeof buf, "; %zu more matching event%s the game would also have loaded skipped", guard->extra,
                  guard->extra == 1 ? "" : "s");
+        s += buf;
+    }
+    if (guard->moved) {
+        snprintf(buf, sizeof buf, "; %zu entr%s took a later event with the same id to match the career calendar", guard->moved,
+                 guard->moved == 1 ? "y" : "ies");
         s += buf;
     }
     if (guard->reused) {
@@ -218,6 +289,197 @@ struct SaveLog {
         count[next] = n;
         next = (next + 1) % 8;
         return true;
+    }
+};
+
+struct Weekend {
+    uint16_t id = 0;
+    uint16_t day = 0;
+    bool used = false;
+};
+
+template <class Read> std::vector<Weekend> calendar_weekends(uintptr_t component, Read &&read)
+{
+    std::vector<Weekend> best;
+    uint64_t sb = 0, se = 0;
+    uint32_t index = 0;
+    if (!read(component + SEASONS_BEGIN, sb) || !read(component + SEASONS_END, se) || !read(component + SEASON_INDEX, index))
+        return best;
+    if (!sb || se <= sb || (se - sb) % SEASON_RECORD || (se - sb) / SEASON_RECORD > MAX_SEASONS ||
+        index >= (se - sb) / SEASON_RECORD)
+        return best;
+    uintptr_t season = uintptr_t(sb) + index * SEASON_RECORD;
+    uint64_t cb = 0, ce = 0;
+    if (!read(season + DRIVER_CALENDARS_BEGIN, cb) || !read(season + DRIVER_CALENDARS_END, ce))
+        return best;
+    if (!cb || ce <= cb || (ce - cb) % DRIVER_CALENDAR || (ce - cb) / DRIVER_CALENDAR > MAX_CALENDARS)
+        return best;
+    for (uintptr_t calendar = uintptr_t(cb); calendar < ce; calendar += DRIVER_CALENDAR) {
+        uint64_t ab = 0, ae = 0;
+        if (!read(calendar + ACTIVITIES_BEGIN, ab) || !read(calendar + ACTIVITIES_END, ae))
+            continue;
+        if (!ab || ae <= ab || (ae - ab) % ACTIVITY_SLOT || (ae - ab) / ACTIVITY_SLOT > MAX_ACTIVITIES)
+            continue;
+        std::vector<Weekend> found;
+        for (uintptr_t slot = uintptr_t(ab); slot < ae; slot += ACTIVITY_SLOT) {
+            uint64_t activity = 0, def = 0;
+            uint8_t type = 0;
+            Weekend w;
+            if (read(slot + SLOT_ACTIVITY, activity) && activity && read(uintptr_t(activity) + ACTIVITY_DEF, def) && def &&
+                read(uintptr_t(def) + DEF_TYPE, type) && type == RACE_WEEKEND && read(uintptr_t(def) + DEF_ID, w.id) &&
+                read(uintptr_t(activity) + ACTIVITY_DAY, w.day))
+                found.push_back(w);
+        }
+        if (found.size() > best.size())
+            best.swap(found);
+    }
+    return best;
+}
+
+inline std::string date_text(int64_t seconds)
+{
+    if (seconds <= 0 || seconds >= 7258118400)
+        return std::to_string(seconds);
+    int64_t z = seconds / 86400 + 719468;
+    int64_t era = z / 146097;
+    int64_t doe = z - era * 146097;
+    int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    int64_t mp = (5 * doy + 2) / 153;
+    int day = int(doy - (153 * mp + 2) / 5 + 1);
+    int month = int(mp < 10 ? mp + 3 : mp - 9);
+    int year = int(yoe + era * 400 + (month <= 2));
+    char buf[48];
+    snprintf(buf, sizeof buf, "%04d-%02d-%02d", year, month, day);
+    return buf;
+}
+
+struct Event {
+    uint8_t id = 0;
+    uint64_t def = 0;
+    uint32_t minutes = 0;
+    int64_t date = 0;
+};
+
+template <class Read> bool read_event(uintptr_t at, Event &e, Read &&read)
+{
+    return read(at + ENTRY_ID, e.id) && read(at + ENTRY_ACTIVITY, e.def) && read(at + ENTRY_MINUTES, e.minutes) &&
+           read(at + ENTRY_DATE, e.date);
+}
+
+template <class Read> std::vector<std::string> mismatch_lines(uintptr_t component, Read &&read)
+{
+    std::vector<std::string> lines;
+    std::vector<Weekend> weekends = calendar_weekends(component, read);
+    uint64_t cb = 0, ce = 0;
+    if (!read(component + CALENDAR_BEGIN, cb) || !read(component + CALENDAR_END, ce))
+        return lines;
+    size_t count = entries(uintptr_t(cb), uintptr_t(ce));
+    if (weekends.empty() || count <= weekends.size() || count > SEASON_MAX)
+        return lines;
+
+    std::vector<Event> rows;
+    uint64_t career = 0, data = 0, list = 0, rb = 0, re = 0;
+    if (read(component + COMPONENT_CAREER, career) && career && read(uintptr_t(career) + CAREER_DATA, data) && data &&
+        read(uintptr_t(data) + DATA_EVENT_LIST, list) && list && read(uintptr_t(list) + LIST_BEGIN, rb) &&
+        read(uintptr_t(list) + LIST_END, re) && entries(uintptr_t(rb), uintptr_t(re)) <= MAX_EVENT_ROWS) {
+        for (uintptr_t row = uintptr_t(rb); row < re; row += ENTRY) {
+            Event e;
+            read_event(row, e, read);
+            rows.push_back(e);
+        }
+    }
+
+    std::vector<Event> calendar(count);
+    std::vector<uint16_t> ids(count, 0);
+    std::vector<int> taken(count, -1);
+    for (size_t i = 0; i < count; i++) {
+        read_event(uintptr_t(cb) + i * ENTRY, calendar[i], read);
+        if (calendar[i].def)
+            read(uintptr_t(calendar[i].def) + DEF_ID, ids[i]);
+    }
+    for (int pass = 0; pass < 2; pass++)
+        for (size_t i = 0; i < count; i++)
+            for (size_t w = 0; w < weekends.size() && taken[i] < 0; w++)
+                if (!weekends[w].used && calendar[i].def && weekends[w].id == ids[i] &&
+                    (pass == 1 || weekends[w].day == calendar[i].minutes / MINUTES_PER_DAY)) {
+                    weekends[w].used = true;
+                    taken[i] = int(w);
+                }
+
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "[saves] career calendar mismatch (schedule component 0x%llx): %zu events, %zu race weekends on the career "
+             "calendar, %zu rows in the event list",
+             (unsigned long long)component, count, weekends.size(), rows.size());
+    lines.push_back(buf);
+    for (size_t i = 0; i < count; i++) {
+        const Event &e = calendar[i];
+        size_t matched = 0;
+        long chosen = -1;
+        for (size_t r = 0; r < rows.size(); r++) {
+            if (rows[r].id != e.id)
+                continue;
+            ++matched;
+            if (chosen < 0 && rows[r].def == e.def && rows[r].date == e.date)
+                chosen = long(r);
+        }
+        uint8_t type = 0, track = 0;
+        uint32_t modes = 0;
+        if (e.def) {
+            read(uintptr_t(e.def) + DEF_TYPE, type);
+            read(uintptr_t(e.def) + DEF_TRACK, track);
+            read(uintptr_t(e.def) + DEF_MODES, modes);
+        }
+        std::string weekend = "no race weekend";
+        if (taken[i] >= 0)
+            weekend = "race weekend on day " + std::to_string(weekends[taken[i]].day);
+        snprintf(buf, sizeof buf,
+                 "[saves] calendar event %zu of %zu: stat id %u, row %ld of %zu matching, date %s, day %u, activity %u "
+                 "(type %u, modes 0x%x, track %u): %s",
+                 i + 1, count, unsigned(e.id), chosen, matched, date_text(e.date).c_str(), unsigned(e.minutes / MINUTES_PER_DAY),
+                 unsigned(ids[i]), unsigned(type), unsigned(modes), unsigned(track), weekend.c_str());
+        lines.push_back(buf);
+    }
+    for (const Weekend &w : weekends)
+        if (!w.used) {
+            snprintf(buf, sizeof buf, "[saves] calendar race weekend without an event: activity %u on day %u", unsigned(w.id),
+                     unsigned(w.day));
+            lines.push_back(buf);
+        }
+    return lines;
+}
+
+struct CompletionLog {
+    uint64_t season = 0;
+    uint32_t current = 0;
+
+    template <class Read> std::string line(uintptr_t entity, Read &&read)
+    {
+        uint64_t champ = 0, sb = 0, se = 0, found = 0, wb = 0, we = 0, weekend = 0;
+        uint32_t index = 0, now = 0, completion = 0, state = 0;
+        if (!read(entity + ENTITY_CHAMPIONSHIP, champ) || !champ || !read(uintptr_t(champ) + CHAMPIONSHIP_SEASONS_BEGIN, sb) ||
+            !read(uintptr_t(champ) + CHAMPIONSHIP_SEASONS_END, se) ||
+            !read(uintptr_t(champ) + CHAMPIONSHIP_SEASON_INDEX, index) || !sb || se <= sb || index >= (se - sb) / SEASON_ENTRY ||
+            !read(uintptr_t(sb + index * SEASON_ENTRY + SEASON_ENTRY_SEASON), found) || !found ||
+            !read(uintptr_t(found) + SEASON_COMPLETION, completion) || completion == SEASON_COMPLETED ||
+            !read(uintptr_t(found) + SEASON_CURRENT_WEEKEND, now) || (found == season && now == current))
+            return {};
+        read(uintptr_t(found) + SEASON_WEEKENDS_BEGIN, wb);
+        read(uintptr_t(found) + SEASON_WEEKENDS_END, we);
+        size_t weekends = wb && we > wb ? size_t(we - wb) / sizeof(uint64_t) : 0;
+        bool have = now < weekends && read(uintptr_t(wb + now * sizeof(uint64_t)), weekend) && weekend &&
+                    read(uintptr_t(weekend) + WEEKEND_STATE, state);
+        if (have && (now + 1 < weekends || state != SEASON_COMPLETED))
+            return {};
+        season = found;
+        current = now;
+        char buf[240];
+        snprintf(buf, sizeof buf,
+                 "[saves] career season completion: season index %u, round %u, %zu weekends, current weekend index %u "
+                 "(weekend state %d, season completion %u)",
+                 index, now + 1, weekends, now, have ? int(state) : -1, completion);
+        return buf;
     }
 };
 

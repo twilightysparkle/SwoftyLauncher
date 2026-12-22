@@ -8,7 +8,7 @@
 use super::Unit;
 use crate::features::time_trial::Load;
 use crate::shell::{PlayState, Shell};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -34,7 +34,7 @@ pub(crate) struct AdVideo {
 
 fn label(p: Palette) -> Div {
     div()
-        .text_size(px(11.))
+        .text_size(font_px(11.))
         .text_color(p.text_placeholder)
         .child(tr("Advertisement"))
 }

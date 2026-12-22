@@ -480,6 +480,16 @@ impl Builder {
             .ok_or_else(|| err("br_customisation has no position"))
     }
 
+    /// The stock dial's customisation box, as `[x0, y_top, x1, y_bottom]`.
+    pub fn stock_box(&self) -> Result<[f64; 4]> {
+        let root = scene_root(&self.pkg)?;
+        let corner = |name: &str| {
+            idf::position(idf::expect(root, name)?).ok_or_else(|| err(format!("{name} has no position")))
+        };
+        let (tl, br) = (corner("tl_customisation")?, corner("br_customisation")?);
+        Ok([tl[0], tl[1], br[0], br[1]])
+    }
+
     pub fn existing(&self, name: &str) -> bool {
         self.stock_names.contains(name) || self.names.contains(name)
     }
@@ -1407,6 +1417,17 @@ pub fn union_box(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     [a[0].min(b[0]), a[1].max(b[1]), a[2].max(b[2]), a[3].min(b[3])]
 }
 
+/// Adds a record's box to the dial's selection box, unless the record draws away from the stock
+/// dial (an onboard tower at the side of the screen). One box stretched out to it goes off screen
+/// as soon as the player moves or resizes the dial, and HUD customisation then refuses to save.
+pub fn grow_box(sum: Option<[f64; 4]>, b: [f64; 4], stock: [f64; 4]) -> Option<[f64; 4]> {
+    let touches = b[0] <= stock[2] && b[2] >= stock[0] && b[3] <= stock[1] && b[1] >= stock[3];
+    if !touches {
+        return sum;
+    }
+    Some(sum.map_or(b, |s| union_box(s, b)))
+}
+
 /// Keeps a dial's customisation box inside the HUD editor's on-screen bounds at its default
 /// position: `updateBoundingBoxes` flags any element extending past `±10.08` X or `±5.67` Y and
 /// blocks saving (`hud_customisation_invalid_elements`). Dials anchor on `anchor_bottom` (`-5.4`)
@@ -1440,6 +1461,19 @@ mod tests {
         // An already-valid box above stock_bottom stays untouched.
         let valid = [-2.0, 2.0, 2.0, -0.1];
         assert_eq!(clamp_box(valid, stock_bottom), valid);
+    }
+
+    #[test]
+    fn a_record_away_from_the_dial_leaves_the_selection_box_alone() {
+        let stock = [-1.5, 1.6, 1.5, -0.288365];
+        let dial = [-1.044, 1.044, 1.326, -0.288365];
+        // swofty-seasons-2008's onboard tower, at the left of the screen
+        let tower = [-8.61, 2.308, -6.269, -0.332];
+        assert_eq!(grow_box(None, tower, stock), None);
+        assert_eq!(grow_box(None, dial, stock), Some(dial));
+        assert_eq!(grow_box(Some(dial), tower, stock), Some(dial));
+        let halo = [-1.8, 2.0, 1.98, -0.288365];
+        assert_eq!(grow_box(Some(dial), halo, stock), Some(halo));
     }
 
     #[test]

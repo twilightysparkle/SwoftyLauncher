@@ -76,6 +76,16 @@ static void vq_line()
     idle.modules = {{"core", 0, 0}};
     CHECK_EQ(lg::vq_line(idle), "[perf] last 60 s: VirtualQuery from swofty 0 calls 0.0 ms (game threads 0 calls 0.0 ms); memory "
                                 "checks: 0 page(s) from the working set, 0 from VirtualQuery");
+    lg::VqMinute quick;
+    quick.secs = 60;
+    quick.short_answered = 25000;
+    quick.short_ms = 80.5;
+    CHECK(lg::vq_line(quick).find("; short answers: 25,000 answered 80.5 ms, 0 fell back 0.0 ms") != std::string::npos);
+    quick.short_not_resident = 1200;
+    quick.short_too_short = 3;
+    quick.fallback_ms = 2400;
+    CHECK(lg::vq_line(quick).find("1,203 fell back 2400.0 ms (not resident 1,200, protection 0, too short 3, query "
+                                  "failed 0)") != std::string::npos);
 }
 
 static void ranked()

@@ -25,3 +25,4 @@ first	last	owner	granted	notes
 285000	285999	gt3-vr	2026-12-10	the gt3 blind verifier (gt3-v1) on the terminal damage retire branch (feat/terminal-damage-retire)
 286000	286999	gt3-vg	2026-12-10	the gt3 blind verifier (gt3-v1) on the team select groups branch (feat/team-select-groups)
 287000	287999	gt3-vh	2026-12-10	the gt3 blind verifier (gt3-v1) on the humans first branch (feat/humans-first)
+288000	288999	bigrid-blind	2026-12-22	the blind verifier of the big grid guard and grid rundown logo sites

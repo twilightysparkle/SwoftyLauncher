@@ -38,7 +38,18 @@
    "native/src/core/guards/session/humans_first_guard.cpp"
   ]
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-22",
+   "verifier": "bigrid-blind",
+   "kind": "global",
+   "item": "site_Game_ChampionshipMode_ParticipantOrder",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x1407b7b90-0x1407b9793,0x14079d540;xref:0x145646b58,0x1407b833e,0x1407b84b6,0x1407b85d6,0x1407b8616,0x1407b8761,0x140d78c4f,0x14079dd64",
+   "notes": "V288000 Agree: mov r14,[rsp+0x88] loads the begin of the vector of 0x88-byte entrant record pointers (alloc rsp+0x80, begin +0x88, end +0x90); the walk after it gives each resolved entry the next index and writes it to +0x82, so reordering the pointers here reorders participant ids. rax and r14 are dead; no branch lands inside the patch window. [rsp+0x60] is the championship entity (set 0x1407b833e); its +0xf80 is the network system (key 0x1460bed80, stored 0x14079dd64); entrant +0x4b bit 0x10 is tested as human at 0x140d78c4f. Not proven statically: that the stock vector never holds more than 27 entries, and that the season list's human records carry the bit. Pattern matches exactly once in its section on Steam 141, Steam 26566308 and both decrypted EA dumps (1789128892, 1794315435); the containing function is identical on all four (mnemonics and operands, rip and external branch targets masked), site at the same offset. Seen before my own description: the name, address, level, signature pattern and proofs, the task's one line on each guard, grep fragments of guard header comments, native/README.md lines and core_sites_unexported.txt reasons; record notes and guard source only after it."
+  }
+ ],
  "proofs": [
   {
    "by": "vtable",

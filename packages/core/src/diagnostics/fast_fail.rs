@@ -1,3 +1,4 @@
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 pub const STACK_BUFFER_OVERRUN: u32 = 0xc000_0409;
@@ -5,6 +6,7 @@ pub const FAIL_FAST_EXCEPTION: u32 = 0xc000_0602;
 pub const INVALID_CRUNTIME_PARAMETER: u32 = 0xc000_0417;
 
 pub const LOADER_TAIL_LINES: usize = 8;
+const LOG_READ: u64 = 64 << 10;
 
 const FAST_FAIL: &[(u32, &str)] = &[
     (
@@ -86,9 +88,17 @@ pub fn session_lines(session: &Path) -> Vec<String> {
     let Some(code) = record.end.as_ref().and_then(|e| e.exit_code).or(record.exit_code) else {
         return Vec::new();
     };
-    let log = std::fs::read(session.join("loader.log")).unwrap_or_default();
-    let tail = &log[log.len().saturating_sub(64 << 10)..];
-    lines(code as u32, &String::from_utf8_lossy(tail))
+    let tail = tail(&session.join("loader.log"), LOG_READ).unwrap_or_default();
+    lines(code as u32, &String::from_utf8_lossy(&tail))
+}
+
+fn tail(path: &Path, cap: u64) -> std::io::Result<Vec<u8>> {
+    let mut file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(cap)))?;
+    let mut data = Vec::new();
+    file.take(cap).read_to_end(&mut data)?;
+    Ok(data)
 }
 
 #[cfg(test)]

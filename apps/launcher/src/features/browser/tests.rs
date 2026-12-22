@@ -164,6 +164,13 @@ fn tallies_every_download_of_an_install() {
     job.track("root", Event::Stage(Stage::Installing));
     assert_eq!(job.item(), None);
     assert_eq!(job.progress().long(None), "Installing…");
+    job.track("root", Event::Stage(Stage::Waiting));
+    assert_eq!(
+        job.progress().long(None),
+        "Waiting for F1 Manager's files to finish…"
+    );
+    job.track("root", Event::Stage(Stage::Installing));
+    assert_eq!(job.progress().long(None), "Installing…");
 }
 
 #[test]

@@ -98,6 +98,7 @@ pub fn reset(data: &Path, game: &Game, other_mods: bool) -> Result<Reset> {
         crate::game_folder::recovery::Wait::NONE,
         &running,
     )?;
+    crate::game_folder::recovery::refuse_foreign_session(data, &game.dir)?;
     let first = match crate::game_folder::recovery::restore_locked(&lock, data, game) {
         Err(e) if Source::detect(&game.dir) == Source::Unknown => return Err(e),
         r => r,

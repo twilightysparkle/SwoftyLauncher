@@ -375,6 +375,7 @@ impl Shell {
                         );
                     }
                 }
+                this.manager.copy_check.look_again();
                 this.reload_side(cx);
                 this.rediscover_games(cx);
             })
@@ -408,6 +409,7 @@ impl Shell {
                         );
                     }
                 }
+                this.manager.copy_check.look_again();
                 this.reload_side(cx);
                 this.rediscover_games(cx);
             })

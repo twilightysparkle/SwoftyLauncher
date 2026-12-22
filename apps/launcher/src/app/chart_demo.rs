@@ -1,7 +1,7 @@
 //! Standalone gallery using the same renderer as addon Chart blocks. No game,
 //! profile, helper, or application store is opened in this mode.
 use crate::blocks::chart;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{self, ScrollArea};
 use gpui_kit::component::{TitleBar, h_flex, v_flex};
 use gpui_kit::*;
@@ -158,7 +158,7 @@ impl Render for Gallery {
                     .gap(px(16.))
                     .child(
                         div()
-                            .text_size(px(24.))
+                            .text_size(font_px(24.))
                             .font_weight(FontWeight::BOLD)
                             .child(tr("Native charts")),
                     )

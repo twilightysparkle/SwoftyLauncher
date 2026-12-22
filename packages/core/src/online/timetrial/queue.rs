@@ -378,6 +378,7 @@ impl Queue {
             status: 400,
             message: e.to_string(),
             retry_after: None,
+            offline: false,
         })?;
         let answer = api.upload(&bytes, &Meta::new(header.nonce.clone(), fingerprint.clone()))?;
         let mut done = Done::of(Some(&header), now);

@@ -17,7 +17,7 @@ use swofty_i18n::tr;
 use crate::features::ads::Unit;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use swofty_ads::Consent;
 
@@ -473,7 +473,7 @@ impl Shell {
                         .gap(px(8.))
                         .items_center()
                         .child(Icon::new(IconName::ArrowLeft).size(px(18.)))
-                        .child(div().text_size(px(16.)).child(tr("Back"))),
+                        .child(div().text_size(font_px(16.)).child(tr("Back"))),
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.onboarding_back(cx)))
                 .into_any_element(),
@@ -484,7 +484,7 @@ impl Shell {
                 .px(px(20.))
                 .child(
                     div()
-                        .text_size(px(15.))
+                        .text_size(font_px(15.))
                         .text_color(p.text_muted)
                         .child(if privacy_only { tr("Close") } else { tr("Skip") }),
                 )
@@ -504,7 +504,7 @@ impl Shell {
                     .items_center()
                     .child(
                         div()
-                            .text_size(px(16.))
+                            .text_size(font_px(16.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(self.forward_label(step)),
                     )

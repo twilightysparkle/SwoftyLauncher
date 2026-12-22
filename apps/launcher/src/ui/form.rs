@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -55,8 +55,8 @@ impl RenderOnce for Notice {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(13.))
-                    .line_height(px(18.))
+                    .text_size(font_px(13.))
+                    .line_height(line_px(18.))
                     .text_color(color)
                     .child(self.text),
             )
@@ -77,7 +77,7 @@ pub fn usage_bar(
             div()
                 .w(px(130.))
                 .flex_shrink_0()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .truncate()
                 .child(name.into()),
         )
@@ -93,7 +93,7 @@ pub fn usage_bar(
             div()
                 .w(px(76.))
                 .flex_shrink_0()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .text_right()
                 .child(size.into()),

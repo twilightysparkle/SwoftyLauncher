@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
@@ -50,7 +50,7 @@ impl Shell {
                 .gap(px(6.))
                 .flex_shrink_0()
                 .cursor_pointer()
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .text_color(p.text_placeholder)
                 .hover(move |s| s.text_color(p.text_muted))
                 .child(chevron(notes_open, p))
@@ -154,7 +154,7 @@ impl Shell {
             .child(div().flex_1())
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(count),
             )
@@ -173,7 +173,7 @@ impl Shell {
             .gap(px(8.))
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(sc.title.clone()),
             )
@@ -237,7 +237,7 @@ impl Shell {
             .flex_shrink_0()
             .border_b_1()
             .border_color(p.border_variant)
-            .text_size(px(11.))
+            .text_size(font_px(11.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.text_placeholder)
             .child(div().w(px(NAME_W)).flex_shrink_0().child(tr("NAME")))

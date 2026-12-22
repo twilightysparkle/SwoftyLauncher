@@ -96,9 +96,20 @@ pub(super) fn build_page(src: &Sources, e: &Entry, rows: &[Row], adjustable: boo
     ];
     let first = rows.first().ok_or_else(|| err(format!("{sname} has no rows")))?;
     kids.extend(panel(src, sname, e, &first.title, &first.body)?);
+    let start = kids.len();
     let mut rows_at = Vec::new();
     for r in rows {
         let key = r.key.as_str();
+        if let Some(section) = r.section {
+            // The stock header is a group with a label. Leave it out of the focus chain and view model.
+            kids.push(instance(
+                src.t("settings_edit_group_header")?,
+                sname,
+                &format!("section_{key}"),
+                &[("label", &fit(section.to_owned()))],
+                false,
+            )?);
+        }
         let mut t = match &r.kind {
             RowKind::Info(value) => {
                 let mut t = instance(
@@ -216,31 +227,50 @@ pub(super) fn build_page(src: &Sources, e: &Entry, rows: &[Row], adjustable: boo
         kids.push(t);
     }
     chain_focus(sname, &mut kids, &rows_at)?;
-    fr.before_focus = scroll_rows(sname, &mut kids, &rows_at)?;
+    fr.before_focus = scroll_rows(sname, &mut kids, start, &rows_at)?;
     let first = kids[rows_at[0]].name().to_owned();
     finish(scr, fr, kids, &first)
 }
 
-pub(super) fn scroll_rows(sname: &str, kids: &mut [Node], rows_at: &[usize]) -> Result<Vec<Node>> {
-    if rows_at.len() <= VISIBLE_ROWS {
+/// The stacker counts every child from `start`, including headings. Only the rows
+/// in `rows_at` can take focus, so a single step can scroll more than one child.
+pub(super) fn scroll_rows(
+    sname: &str,
+    kids: &mut [Node],
+    start: usize,
+    rows_at: &[usize],
+) -> Result<Vec<Node>> {
+    if kids.len() - start <= VISIBLE_ROWS {
         return Ok(Vec::new());
     }
-    let paths: Vec<String> = rows_at
+    let paths: Vec<String> = kids[start..]
         .iter()
-        .map(|&k| format!("{sname}.{}", kids[k].name()))
+        .map(|k| format!("{sname}.{}", k.name()))
         .collect();
-    for (i, &k) in rows_at.iter().enumerate() {
-        let mut evs = Vec::new();
-        if i + 1 < paths.len() && i + 1 >= VISIBLE_ROWS {
-            evs.push(event(
-                "navDown",
-                vec![sig(&paths[i + 1 - VISIBLE_ROWS], "hide", "navDown")],
-            ));
+    let mut top = 0;
+    for pair in rows_at.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let hidden = |row: usize| (row + 1 - start).saturating_sub(VISIBLE_ROWS);
+        let hide = &paths[hidden(a)..hidden(b)];
+        if !hide.is_empty() {
+            add_events(
+                &mut kids[a],
+                vec![event(
+                    "navDown",
+                    hide.iter().map(|p| sig(p, "hide", "navDown")).collect(),
+                )],
+            )?;
         }
-        if i > 0 {
-            evs.push(event("navUp", vec![sig(&paths[i - 1], "show", "navUp")]));
-        }
-        add_events(&mut kids[k], evs)?;
+        // Bring the previous setting and its heading back together.
+        let show = &paths[top..=a - start];
+        add_events(
+            &mut kids[b],
+            vec![event(
+                "navUp",
+                show.iter().map(|p| sig(p, "show", "navUp")).collect(),
+            )],
+        )?;
+        top = a + 1 - start;
     }
     // The game keeps hidden rows across visits. Restore them before the frame focuses row zero.
     Ok(super::home::scroll_to(&paths, 0, VISIBLE_ROWS, "opened_screen"))

@@ -39,6 +39,13 @@
 // the calendar event in rdi: an event whose track has no record faults reading 0x2c0 at F1_25.exe+0x23296cf. The code after
 // the load is the same lea/test/lea/cmovne fallback, so it resumes after the load with rax 0 and logs once per track.
 //
+// Ui_Rnd_BuildGotoDepartmentButtonA (0x1416b82c0 on Steam 1.0.145, 0x1416b6cd0 on the KB build) draws the flag of the
+// race weekend an upgrade arrives at: the same unchecked item load (event +0xb0), then the child "flag_circle" of the
+// record's node at +0x2e0. A weekend on a track with no record (a database edit that sets a race weekend's track to
+// imola_prototype) faults reading 0x2e8 at F1_25.exe+0x1326792d as the R&D page of that department opens. At
+// site_Career_RndGotoDepartmentFlag a null record skips the lookup and the flag bind, leaving the button's flag as it
+// was; the game's next instruction after them needs r15 = the button index (rdi) * 0x120, which the guard sets.
+//
 // The sites are found by byte scan (the KB rows are L1: subsystem career is owned by career-re).
 //
 // SWOFTY_TEAMHQ_TRACK_GUARD=0 turns it off.
@@ -71,16 +78,27 @@ const runtime::Sig S_MYTEAM_VM_RECORD_NODE{"site_Career_TeamHqMyTeamVMRecordNode
                                            0x14,
                                            0};
 
+const runtime::Sig S_RND_FLAG{"site_Career_RndGotoDepartmentFlag",
+                              "41 0F B6 87 B0 00 00 00 48 8B 4A 28 48 8B 52 30 48 29 CA 48 C1 FA 04 48 39 C2 76 0B 48 C1 "
+                              "E0 04 48 8B 4C 01 08 EB 02 31 C9 48 8B BC 24 C0 00 00 00 48 81 C1 E0 02 00 00 48 8D 15",
+                              0x16b88a8,
+                              runtime::Sig::addr,
+                              0,
+                              0x31,
+                              0};
+
+constexpr size_t RND_BIND_LEN = 0x2e;
+constexpr size_t RND_BUTTON_STRIDE = 0x120;
 constexpr size_t VM_EVENT_TRACK = 0xb0;
 constexpr size_t EVENT_TRACK = 0x18;
 constexpr size_t RECORD_INDEX = 0x1;
 constexpr size_t RECORD_LOAD_LEN = 7;
 constexpr size_t TRACK_LOAD_LEN = 0xf;
 
-uintptr_t handle_next = 0, node_next = 0, track_next = 0, vm_next = 0, myteam_next = 0;
-guards::FirstBytes seen, vm_seen, myteam_seen;
+uintptr_t handle_next = 0, node_next = 0, track_next = 0, vm_next = 0, myteam_next = 0, rnd_next = 0;
+guards::FirstBytes seen, vm_seen, myteam_seen, rnd_seen;
 std::mutex seen_lock;
-safetyhook::MidHook h_handle, h_node, h_track, h_vm, h_myteam;
+safetyhook::MidHook h_handle, h_node, h_track, h_vm, h_myteam, h_rnd;
 
 using runtime::teamhq_track::Load;
 
@@ -115,6 +133,28 @@ void say_myteam(uint64_t record, uint8_t id)
     }
     if (first)
         swofty::log("[career] teamhq: my team view model track %u has no track data; the event shows no track", unsigned(id));
+}
+
+void say_rnd(uint8_t id)
+{
+    bool first;
+    {
+        std::lock_guard<std::mutex> hold(seen_lock);
+        first = runtime::teamhq_track::says(Load::record, 0, 0, rnd_seen, id);
+    }
+    if (first)
+        swofty::log("[career] teamhq: R&D arrival track %u has no track data; the button shows no flag", unsigned(id));
+}
+
+void rnd_flag(safetyhook::Context &c)
+{
+    if (!runtime::teamhq_track::skips(Load::record, c.rcx, 0))
+        return;
+    uint8_t id = 0;
+    if (mem::read(c.r15 + VM_EVENT_TRACK, id))
+        say_rnd(id);
+    c.r15 = c.rdi * RND_BUTTON_STRIDE;
+    c.rip = rnd_next;
 }
 
 void myteam_record_node(safetyhook::Context &c)
@@ -193,13 +233,15 @@ void setup()
               handle = arm(h_handle, S_RECORD_HANDLE, record_handle, handle_next, RECORD_LOAD_LEN),
               node = arm(h_node, S_RECORD_NODE, record_node, node_next, RECORD_LOAD_LEN),
               vm = arm(h_vm, S_VM_RECORD_NODE, vm_record_node, vm_next, RECORD_LOAD_LEN),
-              myteam = arm(h_myteam, S_MYTEAM_VM_RECORD_NODE, myteam_record_node, myteam_next, RECORD_LOAD_LEN);
-    if (track && handle && node && vm && myteam)
+              myteam = arm(h_myteam, S_MYTEAM_VM_RECORD_NODE, myteam_record_node, myteam_next, RECORD_LOAD_LEN),
+              rnd = arm(h_rnd, S_RND_FLAG, rnd_flag, rnd_next, RND_BIND_LEN);
+    if (track && handle && node && vm && myteam && rnd)
         swofty::log("[career] teamhq track guard armed: a Team HQ event whose track has no track data shows no track "
                     "instead of faulting");
     else
-        swofty::log("[career] teamhq track guard: not hooked: %s%s%s%s", track ? "" : "track load ",
-                    handle ? "" : "record handle ", node ? "" : "record node ", vm ? "" : "view model record node");
+        swofty::log("[career] teamhq track guard: not hooked: %s%s%s%s%s", track ? "" : "track load ",
+                    handle ? "" : "record handle ", node ? "" : "record node ", vm ? "" : "view model record node ",
+                    rnd ? "" : "R&D arrival flag");
 }
 
 }

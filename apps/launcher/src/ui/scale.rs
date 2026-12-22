@@ -7,6 +7,10 @@ use swofty_core::session::{UiMode, clamp_ui_scale};
 pub const TV_SCALE: f32 = 1.3;
 /// A PC window draws everything at 85%: the redesign's sizes are its 100%.
 pub const PC_SCALE: f32 = 0.85;
+/// A PC window draws its reading text this much larger than the layout around it. TV text is large already.
+pub const PC_TEXT: f32 = 1.1;
+/// The largest size that grows with [`PC_TEXT`]: bigger text is a heading and keeps its size.
+const READING_TEXT: f32 = 18.;
 const BASE_REM: f32 = 16.;
 const BASE_FONT: f32 = 14.;
 
@@ -78,6 +82,30 @@ pub fn px(value: f32) -> Pixels {
     gpui_kit::px(scaled(value, current()))
 }
 
+/// How much larger than the layout the reading text is now.
+pub fn text_scale() -> f32 {
+    if is_tv() { 1. } else { PC_TEXT }
+}
+
+fn text_size(value: f32) -> f32 {
+    if value > READING_TEXT {
+        value
+    } else {
+        value * text_scale()
+    }
+}
+
+/// A font size: [`px`], with reading text enlarged by [`text_scale`].
+pub fn font_px(value: f32) -> Pixels {
+    px(text_size(value))
+}
+
+/// A line height for text set with [`font_px`].
+pub fn line_px(value: f32) -> Pixels {
+    let reading = value <= READING_TEXT * 1.5;
+    px(if reading { value * text_scale() } else { value })
+}
+
 /// The width a page has for its content, in layout units: the window's width in
 /// pixels, divided back down by the scale, less the page gutters.
 pub fn content_width(viewport_px: f32, scale: f32) -> f32 {
@@ -90,7 +118,7 @@ pub fn apply(mode: UiMode, percent: Option<u16>, window: &mut Window, cx: &mut A
     TV.store(mode.is_tv(), Ordering::Relaxed);
     window.set_rem_size(gpui_kit::px(BASE_REM * scale));
     Theme::update(cx, |t| {
-        t.font_size = gpui_kit::px(BASE_FONT * scale);
+        t.font_size = font_px(BASE_FONT);
         t.notification.margins.bottom = gpui_kit::px(16. * scale);
     });
     Theme::sync_base(cx);
@@ -158,6 +186,13 @@ mod tests {
         assert!(near(scale_with(UiMode::Pc, Some(9999)), PC_SCALE * 4.));
         assert!(near(scale_with(UiMode::Pc, Some(0)), PC_SCALE * 0.01));
         assert!(near(scale_with(UiMode::Pc, Some(237)), PC_SCALE * 2.37));
+    }
+
+    #[test]
+    fn reading_text_grows_and_headings_stay() {
+        assert_eq!(text_size(13.), 13. * text_scale());
+        assert_eq!(text_size(24.), 24.);
+        assert!(text_size(READING_TEXT) < 20.);
     }
 
     #[test]

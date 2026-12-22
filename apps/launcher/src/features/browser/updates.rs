@@ -18,7 +18,7 @@ use super::*;
 use crate::services::library::{AddonItem, Library};
 use crate::shell::play_bar::link;
 use crate::shell::{PlayState, Shell};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 /// The updates for addons in `on` that haven't failed at the version offered in `held`, and whose
@@ -579,13 +579,13 @@ impl Shell {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(label),
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .truncate()
                             .text_color(if running { p.text_muted } else { p.on_accent })
                             .when(!running, |d| d.opacity(0.85))

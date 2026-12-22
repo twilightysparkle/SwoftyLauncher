@@ -214,6 +214,7 @@ pub fn compose_with(
         let text_from = (dial != Dial::F126).then_some(om_xm.as_slice());
         let mut b = Builder::new(facts, &scene_bytes, &mods, &bar, text_from)?;
         b.with_donors(&stacked, &lap_counter)?;
+        let stock_box = b.stock_box()?;
         let end = anim_end(stock, facts);
         if here.iter().any(|e| units::used(&e.rec.elements)) {
             b.units = units::load(stock, dials::STOCK_ERP)?;
@@ -278,7 +279,7 @@ pub fn compose_with(
                 live_f125_hides = true;
             }
             let sb = scene::scene_box(&plan);
-            footprint = Some(footprint.map_or(sb, |f| scene::union_box(f, sb)));
+            footprint = scene::grow_box(footprint, sb, stock_box);
             plans.push((e, plan));
         }
         if want_preview {
@@ -297,7 +298,7 @@ pub fn compose_with(
                     }
                     None => scene::scene_box(&plan),
                 };
-                footprint = Some(footprint.map_or(sb, |f| scene::union_box(f, sb)));
+                footprint = scene::grow_box(footprint, sb, stock_box);
                 if rec
                     .editor
                     .as_ref()

@@ -19,7 +19,7 @@ static int failures;
 
 using namespace career::standings;
 
-static uint32_t key_of(uint16_t stat, uint8_t kind = 1) { return uint32_t(stat) << 16 | kind; }
+static uint32_t key_of(uint16_t stat, uint8_t kind = 0) { return uint32_t(stat) << 16 | kind; }
 
 static Driver driver(uint16_t stat, int32_t points, std::vector<Round> rounds)
 {
@@ -49,17 +49,19 @@ static Constructors teams_table()
 {
     Constructors c;
     c.rounds = 2;
-    c.teams.push_back({key_of(3, 2), 66, {40, 26}});
-    c.teams.push_back({key_of(5, 2), 23, {0, 23}});
-    c.teams.push_back({key_of(8, 2), 18, {18, 0}});
+    c.teams.push_back({key_of(3), 66, {40, 26}});
+    c.teams.push_back({key_of(5), 23, {0, 23}});
+    c.teams.push_back({key_of(8), 18, {18, 0}});
     return c;
 }
+
+static Seat seat(uint16_t d, uint16_t team, uint8_t number) { return {key_of(d), key_of(team), number}; }
 
 static Lineups lineups()
 {
     Lineups l;
-    l.now = {{9, 3, 1}, {7, 5, 44}, {4, 3, 16}};
-    l.rounds = {{{9, 3, 1}, {7, 8, 44}, {4, 3, 16}}, {{9, 3, 1}, {7, 5, 44}, {4, 3, 16}}};
+    l.now = {seat(9, 3, 1), seat(7, 5, 44), seat(4, 3, 16)};
+    l.rounds = {{seat(9, 3, 1), seat(7, 8, 44), seat(4, 3, 16)}, {seat(9, 3, 1), seat(7, 5, 44), seat(4, 3, 16)}};
     l.races = {15, 16};
     return l;
 }
@@ -72,8 +74,8 @@ static Where where()
     w.season_index = 1;
     w.round = 2;
     w.rounds = 2;
-    w.player_driver = 7;
-    w.player_team = 5;
+    w.player_driver = key_of(7);
+    w.player_team = key_of(5);
     return w;
 }
 
@@ -124,7 +126,7 @@ static void test_fallbacks()
 {
     Lineups l = lineups();
     l.races.clear();
-    l.now = {{9, 3, 1}, {4, 3, 16}};
+    l.now = {seat(9, 3, 1), seat(4, 3, 16)};
     Snapshot s = snapshot(drivers_table(), teams_table(), l, where());
     CHECK(s.drivers[0].wins == 2, "with the weekends unread the round's last results session is its race");
     CHECK(s.drivers[1].team == 5 && s.drivers[1].race_number == 44, "a driver off the grid names his last round's team");
@@ -137,6 +139,40 @@ static void test_fallbacks()
                 f.session = f.session == 15 ? 3 : 4;
     Snapshot t = snapshot(d, teams_table(), lineups(), where());
     CHECK(t.drivers[0].wins == 2 && t.season.raced == 2, "results with no race session ids take the last one");
+}
+
+static void test_shared_stat_id()
+{
+    Standings d;
+    d.rounds = 1;
+    d.sessions = {{15}};
+    d.drivers.push_back(driver(3, 25, {round_of(25, {{15, 1, 0}})}));
+    d.drivers.push_back(driver(3, 18, {round_of(18, {{15, 2, 0}})}));
+    d.drivers[1].key = key_of(3, 1);
+    Constructors c;
+    c.rounds = 1;
+    c.teams.push_back({key_of(3), 25, {25}});
+    c.teams.push_back({key_of(3, 1), 18, {18}});
+    Lineups l;
+    l.now = {{key_of(3), key_of(3), 14}, {key_of(3, 1), key_of(3, 1), 3}};
+    l.rounds = {l.now};
+    l.races = {15};
+    Where w = where();
+    w.player_driver = key_of(3, 1);
+    w.player_team = key_of(3, 1);
+    Snapshot s = snapshot(d, c, l, w);
+    CHECK(s.drivers[0].driver == 3 && s.drivers[1].driver == 3 && s.drivers[0].driver_kind == SWOFTY_STANDINGS_KIND_DATABASE &&
+              s.drivers[1].driver_kind == 2,
+          "a database and a created driver with one stat id differ by kind");
+    CHECK(s.drivers[0].race_number == 14 && s.drivers[1].race_number == 3 && s.drivers[0].wins == 1 && s.drivers[1].wins == 0 &&
+              s.drivers[1].podiums == 1,
+          "each takes his own seat and finishes");
+    CHECK(!s.drivers[0].flags && s.drivers[1].flags == SWOFTY_STANDINGS_PLAYER, "only the player's own row is flagged");
+    CHECK(s.constructors[0].wins == 1 && s.constructors[0].podiums == 1 && s.constructors[1].wins == 0 &&
+              s.constructors[1].podiums == 1 && !s.constructors[0].flags && s.constructors[1].flags == SWOFTY_STANDINGS_PLAYER,
+          "each driver's podium counts for his own team");
+    CHECK(s.constructors[0].driver_kind == SWOFTY_STANDINGS_KIND_UNKNOWN, "a constructors row names no driver kind");
+    CHECK(blank_row().driver_kind == SWOFTY_STANDINGS_KIND_UNKNOWN, "a row without the field reads as not known");
 }
 
 static void test_same_and_copy()
@@ -228,6 +264,7 @@ int main()
     test_constructors();
     test_season();
     test_fallbacks();
+    test_shared_stat_id();
     test_same_and_copy();
     test_sdk_fake();
     test_points_system();

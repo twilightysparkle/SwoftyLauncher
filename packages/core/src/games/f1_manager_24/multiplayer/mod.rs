@@ -4,6 +4,8 @@
 //! container, the in-game Multiplayer addon and the game, and answers the module's own requests for them
 //! ([`host`]). Every function here does nothing, or returns the reason, while the module isn't loaded.
 
+pub mod attach;
+pub mod block;
 mod grant;
 mod host;
 pub mod launch;
@@ -61,6 +63,46 @@ struct Failure {
 
 static STATE: Mutex<State> = Mutex::new(State::Idle);
 static CHANGED: Condvar = Condvar::new();
+static LINES: Mutex<ModuleLog> = Mutex::new(ModuleLog {
+    waiting: Vec::new(),
+    last: None,
+});
+
+/// What became of asking the server for the module, for the launcher's log. The same answer again is not repeated:
+/// an open Multiplayer page asks every half minute.
+struct ModuleLog {
+    waiting: Vec<String>,
+    last: Option<String>,
+}
+
+impl ModuleLog {
+    fn add(&mut self, line: String) {
+        if self.last.as_ref() != Some(&line) {
+            self.waiting.push(line.clone());
+            self.last = Some(line);
+        }
+    }
+}
+
+/// The lines about the module since the last call.
+pub fn take_lines() -> Vec<String> {
+    std::mem::take(&mut lock(&LINES).waiting)
+}
+
+/// The number asked for and what came back: the version, or why there is none.
+fn asked_line(abi: u32, version: Option<&str>, failed: Option<&Unavailable>) -> String {
+    let asked = format!("asked the server for room module {MODULE} number {abi}");
+    let status = |e: &Unavailable| match e.status {
+        0 => String::new(),
+        status => format!(" (HTTP {status})"),
+    };
+    match (version, failed) {
+        (Some(v), None) => format!("{asked}: version {v}"),
+        (Some(v), Some(e)) => format!("{asked}: version {v}, which did not load: {}", e.why),
+        (None, Some(e)) => format!("{asked}: none: {}{}", e.why, status(e)),
+        (None, None) => asked,
+    }
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -94,8 +136,13 @@ pub fn load(data: &Path, token: &str) -> Result<Arc<Client>, Unavailable> {
         *state = State::Loading;
     }
     let api = Api::new(token);
-    let opened = modules::ensure(data, &api, MODULE, modules::platform(), MODULE_ABI, &|_| {})
-        .and_then(|module| Client::open(&module, data, api.server()).map_err(Unavailable::from));
+    let found = modules::ensure(data, &api, MODULE, modules::platform(), MODULE_ABI, &|line| {
+        lock(&LINES).add(line.to_owned());
+    });
+    let version = found.as_ref().ok().map(|m| m.version.clone());
+    let opened =
+        found.and_then(|module| Client::open(&module, data, api.server()).map_err(Unavailable::from));
+    lock(&LINES).add(asked_line(MODULE_ABI, version.as_deref(), opened.as_ref().err()));
     let mut state = lock(&STATE);
     let result = match opened {
         Ok(client) => {
@@ -177,7 +224,7 @@ fn load_for_settle(root: &Path) -> Option<Arc<Client>> {
 }
 
 /// What this computer brings to a room, as the module reads it: the game's saves folder and game folder, Steam's
-/// build of the game (none when Play starts an Epic Games copy), the addons on (by id and version) and whether the game runs.
+/// build of the game (none when Play starts a copy Steam didn't install), the addons on (by id and version) and whether the game runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Here {
     pub saves: PathBuf,
@@ -190,16 +237,23 @@ pub struct Here {
     pub running: bool,
 }
 
+/// Steam's build number of the copy in `game_dir`: none when that copy isn't the one Steam installed, so an Epic Games
+/// copy never goes by the Steam copy next to it, not even one of a version nobody knows. With no copy chosen, Steam's own.
+fn steam_build(game_dir: Option<&Path>, roots: &[PathBuf]) -> Option<u64> {
+    use crate::platform::steam;
+    let app = swofty_addon::game::F1_MANAGER_24.steam_app_id()?;
+    match game_dir {
+        Some(dir) => steam::copy_in(app, dir, roots),
+        None => roots.iter().find_map(|r| steam::find_app_in(r, app)),
+    }?
+    .build_id
+}
+
 impl Here {
     /// This computer for the data folder `root`, with the game's saves in `saves` and the copy Play starts in
     /// `game_dir`.
     pub fn read(root: &Path, saves: &Path, game_dir: Option<&Path>) -> Self {
-        let epic = game_dir.is_some_and(|d| super::build_support::check(&super::native::exe(d)).is_epic());
-        let steam_build = swofty_addon::game::F1_MANAGER_24
-            .steam_app_id()
-            .filter(|_| !epic)
-            .and_then(crate::platform::steam::find_app)
-            .and_then(|i| i.build_id);
+        let steam_build = steam_build(game_dir, &crate::platform::steam::steam_roots());
         let store = super::addons::Store::new(root);
         let ids = |list: Vec<super::addons::Stored>| -> Vec<(String, String)> {
             list.into_iter()
@@ -293,6 +347,22 @@ pub struct Room {
     /// The teams no player manages, with the career's names for them. None from an older server or module, or before
     /// the room knows its players.
     pub open_seats: Option<Vec<OpenSeat>>,
+    /// The career Play opens by itself. None while the game is open, while the room's save isn't certain, and from a
+    /// module that doesn't say.
+    pub loads: Option<Loads>,
+}
+
+/// The room's career on this computer, which the game opens by itself after Play.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Loads {
+    /// The save's name in the game's saves folder, such as `save4`.
+    pub slot: String,
+    pub team: String,
+    /// The day this computer last sent or took, `2024-03-03`; the room can be further on.
+    pub date: Option<String>,
+    /// The same in the module's words, which it also puts in [`Room::warnings`] for launchers that don't read this.
+    pub line: String,
 }
 
 /// A team in the room's career that no player manages yet.
@@ -305,6 +375,12 @@ pub struct OpenSeat {
 }
 
 impl Room {
+    /// What the host should know about the career, without the line [`Room::loads`] stands for.
+    pub fn told(&self) -> impl Iterator<Item = &String> {
+        let line = self.loads.as_ref().map(|l| &l.line);
+        self.warnings.iter().filter(move |w| Some(*w) != line)
+    }
+
     /// The addons the room's sessions play with: none from a module that doesn't keep the room's set
     /// ([`Room::room_addons`]), or in a room from before it did.
     pub fn played_set(&self) -> &[AddonAt] {
@@ -625,6 +701,25 @@ pub struct ListedHost {
     pub name: String,
 }
 
+/// Days of the room's career that the room server didn't have when its host left.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct LastDays {
+    pub day: i64,
+    /// Whether the room server has them now.
+    pub saved: bool,
+    /// The save on this computer that has them, such as `save4`. None when only the open game does.
+    pub slot: Option<String>,
+    /// Why they weren't saved.
+    pub why: Option<String>,
+}
+
+impl LastDays {
+    fn of(answer: Value) -> Option<Self> {
+        serde_json::from_value(answer.get("last_days")?.clone()).ok()?
+    }
+}
+
 /// A shared career the server keeps for this player.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -633,7 +728,22 @@ pub struct Career {
     /// Whether this player owns it, which lets them host it.
     pub owned: bool,
     pub version: u64,
+    /// When it last changed, in Unix seconds; 0 from a module that doesn't say.
+    pub updated_at: i64,
     pub meta: Value,
+    /// The players in it, its host first.
+    pub members: Vec<CareerPlayer>,
+    /// The invite code of the open room that plays it.
+    pub room: Option<String>,
+}
+
+/// A player in a career the server keeps.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CareerPlayer {
+    pub user_id: String,
+    pub name: String,
+    pub owner: bool,
 }
 
 /// A refusal from the room server, or no answer at all (`status` 0).
@@ -840,9 +950,10 @@ impl Client {
             .map(drop)
     }
 
-    /// Leaves the room this launcher is in. The career's save stays in its slot.
-    pub fn leave(&self, token: &str) -> Result<(), String> {
-        self.call("leave", json!({ "token": token })).map(drop)
+    /// Leaves the room this launcher is in. The career's save stays in its slot. Gives what became of the host's days
+    /// that the room server didn't have; None when there were none or the module doesn't say.
+    pub fn leave(&self, token: &str) -> Result<Option<LastDays>, String> {
+        self.call("leave", json!({ "token": token })).map(LastDays::of)
     }
 
     /// Opens the room again for its career after it closed, as its host.
@@ -1023,8 +1134,25 @@ impl Client {
         }
     }
 
+    /// Goes on with the room's game that is open already in the copy `game_dir`, started by an earlier launcher with
+    /// `grant`, which this launcher owns from here to [`Client::session_exited`]. Nothing is synced, no save is put in
+    /// place and no career is loaded: the game holds it. Gives a line for what it did.
+    pub fn session_attach(
+        &self,
+        game_dir: &Path,
+        grant: &super::native::Grant,
+    ) -> Result<Vec<String>, String> {
+        let lines = self
+            .read::<Lines>("session.attach", json!({ "room": grant.room, "grant": grant }))?
+            .lines;
+        self.window
+            .open(grant::Opened::of(self.room().as_ref(), game_dir));
+        super::native::take_grant(game_dir, grant).map_err(|e| e.to_string())?;
+        Ok(lines)
+    }
+
     /// After the game the launcher started for the room closed, or a start that didn't start it: the bridge stops,
-    /// the career's newest save goes into the room's slot and is synced, and the player's own autosave comes back.
+    /// the career's newest save goes into the room's slot, and the player's own autosave comes back.
     pub fn session_exited(&self) -> Vec<String> {
         let mut lines = self
             .read::<Lines>("session.exited", Value::Null)

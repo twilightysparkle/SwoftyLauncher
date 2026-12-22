@@ -98,6 +98,27 @@ impl Overrides {
             .collect()
     }
 
+    /// The addons in `order` whose cars the finished build numbered otherwise than the host's, with how
+    /// many: the game crashes on a race the host starts with a car whose id its own table lacks. `built`
+    /// holds the ids of the database the game loads, by addon.
+    pub fn cars_missed(
+        &self,
+        order: &[String],
+        built: &BTreeMap<String, BTreeMap<String, i64>>,
+    ) -> BTreeMap<String, usize> {
+        let missed = |addon: &String| {
+            let (host, ours) = (self.rows.get(addon)?, built.get(addon)?);
+            let n = host
+                .iter()
+                .filter(|(row, id)| {
+                    row.starts_with("entrants.vehicles.vehicle/") && ours.get(*row).is_some_and(|o| o != *id)
+                })
+                .count();
+            (n > 0).then(|| (addon.clone(), n))
+        };
+        order.iter().filter_map(missed).collect()
+    }
+
     /// What goes into the build's cache key for the addons in `order`; empty when none apply.
     pub fn stamp(&self, order: &[String]) -> Option<String> {
         let keys = self.keys(order);

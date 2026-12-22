@@ -14,6 +14,7 @@ mod lend;
 mod order;
 mod owners;
 mod registry;
+mod rooms;
 mod seed;
 mod tracks;
 mod unlocks;

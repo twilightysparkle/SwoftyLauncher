@@ -1,3 +1,4 @@
+#include "core/guards/session/replay_angle_logic.hpp"
 #include "core/guards/session/replay_grid_logic.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/loader/hook_install.hpp"
@@ -60,6 +61,13 @@
 // null array: ACCESS_VIOLATION at the first record. The read is entered through a jmp after its writer; when the
 // replay holds more records than the component has items, the stream is moved past all of them (8 + 11 per record, as
 // the game's loop leaves it) and nothing is applied.
+//
+// Car_State_Read_Snapshot blends each wheel's spin angle from the one it holds to the replay's, then wraps the result
+// by adding or subtracting one period until it is in range, twice per wheel: the wheel's own angle (CarWheel+0x18c) and
+// the drawn one (+0x268 + wheel * 4 of the car's visual component). A replay float of -9.15e37 does not change when a
+// period is added, so the loop never ends and the game freezes as the session starts (+0x47123e0 on Steam 26566308).
+// Before each pair of loops, a held or replayed angle that is not finite or is past 10000 radians is set to 0; any
+// other angle reaches the game's code unchanged.
 //
 // SWOFTY_REPLAY_GRID_GUARD=0 turns it off.
 
@@ -355,6 +363,50 @@ void setup_reset_read()
                     "has items no longer crashes");
 }
 
+const runtime::Sig S_SPIN{
+    "site_Car_SnapshotWheelSpinBlend",
+    "C4 C1 7A 10 AD 88 01 00 00 C4 C1 7A 10 8D 8C 01 00 00 C5 FA 10 15 ?? ?? ?? ?? C5 EA 5C C3 C5 5A 5C D9 C4 41 78 2E D8",
+    0x470e20e,
+    runtime::Sig::addr,
+    0,
+    30,
+    0};
+const runtime::Sig S_DRAWN{"site_Car_SnapshotWheelDrawnBlend",
+                           "C5 FA 10 99 88 01 00 00 C4 A1 7A 10 84 B3 68 02 00 00 C5 F8 2E FB C5 F2 5C D0",
+                           0x470fa29,
+                           runtime::Sig::addr,
+                           0,
+                           18,
+                           0};
+constexpr uintptr_t VEHICLE_ID = 0xe8;
+constexpr uintptr_t VISUAL_VEHICLE = 0x8;
+safetyhook::MidHook h_spin, h_drawn;
+runtime::replay_angle::Tally angle_tally;
+
+void repair_angle(float &angle, uintptr_t vehicle, uint32_t wheel, const char *which)
+{
+    const float was = angle;
+    if (!runtime::replay_angle::repair(angle) || !angle_tally.note())
+        return;
+    uint8_t car = 0xff;
+    swofty::mem::read(vehicle + VEHICLE_ID, car);
+    swofty::log("%s", runtime::replay_angle::line(car, wheel, which, was).c_str());
+}
+
+void spin_angle(safetyhook::Context &c)
+{
+    repair_angle(c.xmm1.f32[0], c.r15, uint32_t(c.rbx), "held");
+    repair_angle(c.xmm4.f32[0], c.r15, uint32_t(c.rbx), "replayed");
+}
+
+void drawn_angle(safetyhook::Context &c)
+{
+    uintptr_t vehicle = 0;
+    swofty::mem::read(c.rbx + VISUAL_VEHICLE, vehicle);
+    repair_angle(c.xmm0.f32[0], vehicle, uint32_t(c.r14), "held drawn");
+    repair_angle(c.xmm1.f32[0], vehicle, uint32_t(c.r14), "replayed drawn");
+}
+
 bool arm_read(safetyhook::MidHook &slot_hook, const runtime::Sig &s, uintptr_t at, void (*fn)(safetyhook::Context &))
 {
     runtime::loader::Installed r = runtime::loader::install(slot_hook, at, s.what, fn);
@@ -363,12 +415,25 @@ bool arm_read(safetyhook::MidHook &slot_hook, const runtime::Sig &s, uintptr_t a
     return bool(r);
 }
 
+void setup_wheel_angles()
+{
+    const uintptr_t spin_at = runtime::find(S_SPIN, "replay", "replay");
+    const uintptr_t drawn_at = runtime::find(S_DRAWN, "replay", "replay");
+    if (!spin_at || !drawn_at) {
+        swofty::log("[replay] wheel angle guard off: this build does not resolve its sites");
+        return;
+    }
+    if (arm_read(h_spin, S_SPIN, spin_at, spin_angle) && arm_read(h_drawn, S_DRAWN, drawn_at, drawn_angle))
+        swofty::log("[replay] wheel angle guard armed: a broken wheel angle in a replay is set to 0 instead of looping forever");
+}
+
 void setup_read()
 {
     char v[16] = {};
     if (guards::env_off("SWOFTY_REPLAY_GRID_GUARD", v))
         return;
     setup_reset_read();
+    setup_wheel_angles();
     full_at = runtime::find(S_FULL, "replay", "replay");
     delta_at = runtime::find(S_DELTA, "replay", "replay");
     if (!full_at || !delta_at) {

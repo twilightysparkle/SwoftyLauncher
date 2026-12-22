@@ -1,4 +1,4 @@
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
@@ -17,7 +17,7 @@ pub(crate) fn numbered_step(n: u32, title: &'static str, body: &'static str, p: 
                 .justify_center()
                 .rounded_full()
                 .bg(p.selected)
-                .text_size(px(12.))
+                .text_size(font_px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.accent)
                 .child(n.to_string()),
@@ -29,15 +29,15 @@ pub(crate) fn numbered_step(n: u32, title: &'static str, body: &'static str, p: 
                 .gap(px(1.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.text)
                         .child(title),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(18.))
+                        .text_size(font_px(12.))
+                        .line_height(line_px(18.))
                         .text_color(p.text_muted)
                         .child(body),
                 ),

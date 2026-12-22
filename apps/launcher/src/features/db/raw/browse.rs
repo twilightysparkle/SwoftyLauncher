@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
@@ -57,7 +57,7 @@ impl Shell {
                             .px(px(6.))
                             .py(px(2.))
                             .rounded(px(4.))
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .map(|d| {
                                 if i == last {
                                     d.font_weight(FontWeight::SEMIBOLD).text_color(p.text)
@@ -130,7 +130,7 @@ impl Shell {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .truncate()
                     .child(summary),
@@ -291,14 +291,14 @@ impl Shell {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(title),
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .text_color(p.text_muted)
                             .truncate()
                             .child(detail),
@@ -310,7 +310,7 @@ impl Shell {
                     .flex_shrink_0()
                     .flex()
                     .justify_end()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(if edited { p.accent } else { p.text })
                     .child(
                         div()
@@ -353,7 +353,7 @@ impl Shell {
             .flex_shrink_0()
             .border_b_1()
             .border_color(p.border_variant)
-            .text_size(px(11.))
+            .text_size(font_px(11.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.text_placeholder)
             .child(div().w(px(GRID_LABEL)).flex_shrink_0().child(tr("ROW")))
@@ -450,7 +450,7 @@ impl Shell {
                             .flex_shrink_0()
                             .pr(px(10.))
                             .cursor_pointer()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .truncate()
                             .child(title)
@@ -483,7 +483,7 @@ impl Shell {
                             .flex()
                             .items_center()
                             .pr(px(10.))
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(color)
                             .when(selected, |d| d.bg(p.selected))
                             .when(cell.is_some(), |d| d.cursor_pointer())

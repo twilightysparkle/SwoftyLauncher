@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState, NumberInput};
 use gpui_kit::component::select::{Select, SelectDelegate, SelectEvent, SelectState};
@@ -406,7 +406,7 @@ impl Shell {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.text_muted)
                         .child(match count {
                             0 => String::new(),
@@ -469,7 +469,12 @@ impl Shell {
                     .tap_sm()
                     .disabled(disabled)
                     .when_some(nf.unit.clone(), |n, u| {
-                        n.suffix(div().text_size(px(12.)).text_color(p.text_placeholder).child(u))
+                        n.suffix(
+                            div()
+                                .text_size(font_px(12.))
+                                .text_color(p.text_placeholder)
+                                .child(u),
+                        )
                     })
                     .into_any_element(),
                 None => div().into_any_element(),
@@ -495,7 +500,7 @@ impl Shell {
                                 .min_w(px(64.))
                                 .flex()
                                 .justify_end()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .text_color(p.text)
                                 .whitespace_nowrap()
                                 .child(text),
@@ -562,7 +567,7 @@ impl Shell {
                     .when(cf.hex, |d| {
                         d.child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(font_px(13.))
                                 .text_color(if rgb.is_some() { p.text } else { p.text_placeholder })
                                 .child(rgb.map_or_else(|| tr("None").to_owned(), colour_hex)),
                         )
@@ -599,7 +604,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(if on { p.text } else { p.text_muted })
                             .child(if on { tr("On") } else { tr("Off") }),
                     )
@@ -616,7 +621,7 @@ impl Shell {
                     .gap(px(6.))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(font_px(12.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(p.text_muted)
                             .child(field.label().unwrap_or(field.id()).to_owned()),
@@ -627,8 +632,8 @@ impl Shell {
             .when_some(field.help().map(str::to_owned), |d, h| {
                 d.child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_size(font_px(12.))
+                        .line_height(line_px(17.))
                         .text_color(p.text_placeholder)
                         .child(h),
                 )

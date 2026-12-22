@@ -89,6 +89,41 @@ fn a_fault_near_but_not_at_a_season_address_is_not_named() {
     assert_ne!(id, Some("setup_layout_empty_tab"));
 }
 
+#[test]
+fn a_missing_row_fault_names_its_table_on_both_builds() {
+    for c in ROW_CRASHES {
+        for at in c.at {
+            let d = diagnose(&season_on(&fault_log("", at, "reading 0xffffffffffffffff"))).unwrap();
+            assert_eq!(d.id, c.id, "{at:#x}");
+            assert!(d.what.contains(c.when) && d.what.contains(c.cause), "{}", d.what);
+            assert_eq!(d.steps[1], c.fix);
+        }
+    }
+}
+
+#[test]
+fn row_crash_addresses_and_ids_are_unique() {
+    let mut at: Vec<u64> = ROW_CRASHES.iter().flat_map(|c| c.at).collect();
+    at.extend(DRIVER_BODY_AT);
+    let mut ids: Vec<&str> = ROW_CRASHES.iter().map(|c| c.id).collect();
+    let (n, m) = (at.len(), ids.len());
+    at.sort_unstable();
+    at.dedup();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!((at.len(), ids.len()), (n, m));
+}
+
+#[test]
+fn a_driver_body_fault_needs_its_own_write() {
+    for at in DRIVER_BODY_AT {
+        let d = diagnose(&season_on(&fault_log("", at, DRIVER_BODY_WRITE))).unwrap();
+        assert_eq!(d.id, "season_driver_body", "{at:#x}");
+        let other = diagnose(&season_on(&fault_log("", at, "writing 0x40"))).map(|d| d.id);
+        assert_ne!(other, Some("season_driver_body"), "{at:#x}");
+    }
+}
+
 const RACE_HEAP_LOG: &str = "\
 2026-12-12 01:14:55.100 [7] [crash] Ne heap error 0xc (fatal) on thread 7: Requested size 1963, Free Memory 73712, Largest Free Block 1728; heap 000000006CB5F0B0 'RACE', capacity 20971520, used 20897808
 2026-12-12 01:14:55.101 [6] [crash] writing a crash report: fatal Ne heap error 0xc in heap 'RACE': Requested size 1963, Free Memory 73712, Largest Free Block 1728

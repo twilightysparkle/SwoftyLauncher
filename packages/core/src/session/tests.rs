@@ -6,6 +6,23 @@ use super::record::*;
 use super::*;
 
 #[test]
+fn closed_sections_persist_per_addon_and_reopening_the_last_one_clears_the_preference() {
+    let mut config = Config::default();
+    config.set_addon_section_collapsed("a.grid", "Weather", true);
+    config.set_addon_section_collapsed("a.grid", "Display", true);
+    config.set_addon_section_collapsed("a.hud", "Display", true);
+    let mut loaded: Config = serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
+    loaded.set_addon_section_collapsed("a.grid", "Display", false);
+    assert!(loaded.collapsed_addon_sections["a.hud"].contains("Display"));
+    assert!(loaded.collapsed_addon_sections["a.grid"].contains("Weather"));
+    loaded.set_addon_section_collapsed("a.grid", "Weather", false);
+    assert!(!loaded.collapsed_addon_sections.contains_key("a.grid"));
+    loaded.set_addon_section_collapsed("a.hud", "Display", false);
+    let json = serde_json::to_value(loaded).unwrap();
+    assert!(json.get("collapsed_addon_sections").is_none());
+}
+
+#[test]
 fn wine_loads_a_native_version_dll_unless_the_player_set_one() {
     assert_eq!(with_version_override(None).as_deref(), Some("version=n,b"));
     assert_eq!(with_version_override(Some(" ")).as_deref(), Some("version=n,b"));

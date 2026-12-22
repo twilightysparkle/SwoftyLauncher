@@ -8,7 +8,7 @@ use super::featured::Strip;
 use super::*;
 use crate::shell::Shell;
 use crate::ui::kit::DisplayText;
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const TILE_MIN: f32 = 200.;
@@ -110,7 +110,7 @@ impl Shell {
                         .items_center()
                         .rounded(px(6.))
                         .bg(p.chrome.opacity(0.7))
-                        .text_size(px(13.))
+                        .text_size(font_px(13.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.text)
                         .child(format!("+{rest}")),
@@ -170,7 +170,7 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(font_px(14.))
                             .text_color(if empty {
                                 p.text_placeholder
                             } else {
@@ -216,5 +216,10 @@ pub(super) fn section_head(title: &'static str, note: Option<String>, p: Palette
         .gap(px(12.))
         .items_center()
         .child(div().display_bold(34.).child(title))
-        .children(note.map(|n| div().text_size(px(14.)).text_color(p.text_placeholder).child(n)))
+        .children(note.map(|n| {
+            div()
+                .text_size(font_px(14.))
+                .text_color(p.text_placeholder)
+                .child(n)
+        }))
 }

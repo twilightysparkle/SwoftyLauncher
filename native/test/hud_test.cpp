@@ -896,6 +896,8 @@ static void test_guard()
           "with no NVIDIA module in the process the device hooks stay off");
 
     CHECK(unread_queue_step(false, false, false) == UnreadQueue::Arm, "the first unreadable queue asks to arm");
+    CHECK(unread_queue_step(false, false, true) == UnreadQueue::Arm,
+          "a queue seen while only ExecuteCommandLists is hooked still asks to arm the device set");
     CHECK(unread_queue_step(false, true, false) == UnreadQueue::Refuse &&
               unread_queue_step(false, true, true) == UnreadQueue::Refuse,
           "a swapchain is refused once the arming was asked and ExecuteCommandLists is still not hooked");
@@ -958,6 +960,16 @@ static void test_guard()
               gate_for_swapchain("", true, true, [] { return false; }) == Gate::Direct &&
               gate_for_swapchain("", true, false, [] { return false; }) == Gate::FrameGenStreamline,
           "a swapchain learned after the device hooks armed on demand is drawn on at Present; others keep their gate");
+    {
+        int a = 0, b = 0, c = 0;
+        std::vector<ExecSeen> ran = {{&a, LIST_TYPE_DIRECT, 1, 1}, {&b, 2, 1, 2}};
+        CHECK(seen_direct(ran, &a), "a held queue that executed as a direct queue is used");
+        CHECK(!seen_direct(ran, &b) && !seen_direct(ran, &c) && !seen_direct(ran, nullptr),
+              "a held pointer that is no direct queue the core saw is not used");
+    }
+    CHECK(!queue_safe_at_present(true, true), "a guessed queue on a Streamline swapchain is never drawn on at Present");
+    CHECK(queue_safe_at_present(false, true) && queue_safe_at_present(true, false) && queue_safe_at_present(false, false),
+          "a queue read from the swapchain or its creation, or guessed without Streamline, is drawn on");
     CHECK(std::string(fg_setting(hw).word()) == "off" && std::string(fg_setting("<frame_gen mode=\"2\" />").word()) == "on" &&
               std::string(fg_setting("").word()) == "unknown",
           "the start log words the game's frame generation setting");

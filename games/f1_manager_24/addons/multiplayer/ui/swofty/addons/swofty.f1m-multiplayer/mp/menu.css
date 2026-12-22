@@ -1,0 +1,9 @@
+/* The players, where the core shows Discord and the latest video otherwise: its width and margins (core.css), the frame of the game's news panel (Carousel.css). */
+.f1m-menu-players { position: relative; align-self: flex-end; width: 25.5555555556rem; margin: 0 1.1111111111rem 1.1111111111rem 0; }
+.f1m-menu-list { position: relative; display: flex; flex-direction: column; margin: 0.2222222222rem; padding: 0.4rem 0.8888888889rem 0.3rem 0.8888888889rem; border-width: 0.1111111111rem; border-style: solid; border-color: rgba(var(--whiteColor-triplet), 0.1); border-radius: 0.3333333333rem; }
+.f1m-menu-heading { flex-shrink: 0; padding-bottom: 0.3333333333rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f1m-menu-heading.CarouselContent_label { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; }
+.f1m-menu-foot.FrontendContinueButton_saveDescr { font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; }
+.f1m-menu-row { display: flex; flex-direction: row; align-items: center; flex-shrink: 0; height: 1.9444444444rem; border-top-width: 0.0555555556rem; border-top-style: solid; border-top-color: rgba(var(--whiteColor-triplet), 0.1); }
+.f1m-menu-name { display: flex; flex-direction: row; align-items: center; flex: 1 1 0; min-width: 0; margin: 0 0.5555555556rem; overflow: hidden; }
+.f1m-menu-row .mp-name-s, .f1m-menu-row .mp-name-tail, .f1m-menu-row .mp-state { font-size: var(--fontSize16); }

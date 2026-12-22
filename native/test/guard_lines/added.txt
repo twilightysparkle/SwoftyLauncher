@@ -162,6 +162,9 @@ off [season] missing track guard off (SWOFTY_SEASON_TRACK_GUARD=%s)
 unresolved [season] missing track guard off: needs site_Game_SeasonDocument_MissingTrack, which this build does not resolve
 armed [season] missing track guard armed: a championship event whose track this game does not have unpacks with an empty track record and track byte 0 instead of faulting
 not_installed [season] missing track guard did not install (see the [core] lines)
+part_unresolved [season] empty track row guard off: needs site_Game_SeasonDocument_EmptyTrackRow, which this build does not resolve
+part_armed [season] empty track row guard armed: a championship event whose track id no track of this game has unpacks with an empty track record and track byte 0 while the session plugin ends the join, instead of faulting
+part_not_installed [season] empty track row guard did not install (see the [core] lines)
 
 [camera_target_key]
 off [camera] target key guard off (SWOFTY_CAMERA_TARGET_KEY_GUARD=%s)
@@ -199,3 +202,9 @@ not_installed [session] empty stint list guard did not install (see the [core] l
 off [options] restriction condition guard off (SWOFTY_OPTION_CONDITION_GUARD=%s)
 failed [options] restriction condition guard: the hook failed: %s
 armed [options] restriction condition guard armed: a restriction condition of an unknown kind is skipped and a moved condition list ends its walk, instead of faulting
+
+[ai_corner_marker_guard]
+off [ai] corner marker guard off (SWOFTY_AI_CORNER_MARKER_GUARD=%s)
+unresolved [ai] corner marker guard off: needs Ai_TrackLine_FindSideMarkerInCorner, which this build does not resolve
+armed [ai] corner marker guard armed: a car whose corner start line or its marker is missing gets no side marker inside that corner
+not_installed [ai] corner marker guard did not install (see the [core] lines)

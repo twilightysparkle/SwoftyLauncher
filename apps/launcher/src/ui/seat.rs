@@ -6,7 +6,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::ui::motion::{Enter, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::tag;
 use crate::ui::theme::{Palette, palette};
 
@@ -40,7 +40,7 @@ pub(crate) fn team_mark(
             tile.bg(colour.opacity(0.18))
                 .border_1()
                 .border_color(colour.opacity(0.45))
-                .text_size(px(size * 0.42))
+                .text_size(font_px(size * 0.42))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colour)
                 .child(letter)
@@ -223,7 +223,7 @@ impl RenderOnce for SeatCard {
                                 .flex_1()
                                 .min_w_0()
                                 .when(!self.dense, |d| d.truncate())
-                                .text_size(px(name))
+                                .text_size(font_px(name))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(if self.open { p.text_muted } else { p.text })
                                 .child(self.title),
@@ -239,8 +239,8 @@ impl RenderOnce for SeatCard {
                     }))
                     .children(self.status.map(|(text, colour)| {
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .text_size(font_px(12.))
+                            .line_height(line_px(16.))
                             .text_color(colour)
                             .child(text.clone())
                             .enter(SharedString::from(format!("{key}-status-{text}")), Enter::Fade)

@@ -606,6 +606,7 @@ mod tests {
             status: 500,
             message: message.to_owned(),
             retry_after: None,
+            offline: false,
         }
     }
 

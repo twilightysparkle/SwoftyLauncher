@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::shell::notices::{Notification, Notify};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
@@ -520,13 +520,13 @@ impl Shell {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(15.))
+                            .text_size(font_px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(label),
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(font_px(11.))
                             .truncate()
                             .text_color(if active { p.on_accent } else { p.text_muted })
                             .when(active, |d| d.opacity(0.85))
@@ -568,7 +568,7 @@ impl Shell {
             .py(px(8.))
             .gap(px(12.))
             .bg(p.surface)
-            .text_size(px(13.));
+            .text_size(font_px(13.));
         let Some((version, tag, reason)) = self.updates.blocked_notice() else {
             let notice = self.updates.waiting_notice()?;
             return Some(

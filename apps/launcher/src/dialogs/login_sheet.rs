@@ -9,7 +9,7 @@ use swofty_i18n::tr;
 
 use crate::shell::Shell;
 use crate::shell::account::Account;
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Overlay, logo};
 
@@ -55,7 +55,7 @@ impl Shell {
             .items_center()
             .justify_center()
             .rounded(px(8.))
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(0xffffff))
             .bg(rgb(crate::ui::discord::BLURPLE))
@@ -92,7 +92,7 @@ impl Shell {
             .border_1()
             .border_color(p.border)
             .bg(p.elevated)
-            .text_size(px(14.))
+            .text_size(font_px(14.))
             .font_weight(FontWeight::SEMIBOLD)
             .map(|d| {
                 if busy || game_busy {
@@ -120,7 +120,7 @@ impl Shell {
                 .min_w_0()
                 .gap(px(8.))
                 .items_center()
-                .text_size(px(13.))
+                .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(
                     h_flex()
@@ -173,13 +173,13 @@ impl Shell {
                     .gap(px(6.))
                     .child(
                         div()
-                            .text_size(px(20.))
+                            .text_size(font_px(20.))
                             .font_weight(FontWeight::BOLD)
                             .child(tr("Log in to Swofty Launcher")),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(font_px(13.))
                             .text_color(p.text_muted)
                             .text_center()
                             .child(tr("Add friends, chat, join rooms and comment on addons.")),
@@ -198,7 +198,7 @@ impl Shell {
                     h_flex()
                         .gap(px(6.))
                         .items_center()
-                        .text_size(px(12.))
+                        .text_size(font_px(12.))
                         .text_color(p.warning)
                         .child(Icon::new(IconName::TriangleAlert).size(px(14.)))
                         .child(tr("Close the game to log in")),

@@ -12,6 +12,31 @@ namespace dr = runtime::dred;
 
 static int g_fail;
 
+struct Files {
+    bool flag = false, flag_stuck = false, writable = true, readable = true;
+    std::string checked, newest, report = "exception at 887a0006";
+    int writes = 0;
+
+    bool take_flag(bool &cleared)
+    {
+        bool had = flag;
+        if (had && flag_stuck)
+            cleared = false;
+        else
+            flag = false;
+        return had;
+    }
+    std::string read_checked() { return readable ? checked : std::string(); }
+    void write_checked(const std::string &text)
+    {
+        writes++;
+        if (writable)
+            checked = text;
+    }
+    std::string newest_name() { return newest; }
+    std::string read_report() { return report; }
+};
+
 #define CHECK(c)                                                                                                                 \
     do {                                                                                                                         \
         if (!(c)) {                                                                                                              \
@@ -103,10 +128,16 @@ int main()
     std::string line = dr::debug_line(3, 1, 9, 1234, "bad call\r\n");
     CHECK(line == "[d3d-debug] #3 ERROR EXECUTION id=1234: bad call");
     CHECK(dr::debug_line(1, 0, 99, 7, nullptr).find("CORRUPTION UNKNOWN_CATEGORY id=7") != std::string::npos);
-    CHECK(dr::debug_missing_note(dr::kSdkLayersMissing).find("0x887a002b") != std::string::npos);
+    CHECK(dr::debug_missing_note(dr::kSdkLayersMissing).find("0x887a002d") != std::string::npos);
     CHECK(dr::debug_missing_note(0).find("Graphics Tools") != std::string::npos);
     CHECK(dr::report_shows_removal("rbp 0x00000000887A0001 rdi 0x887a0005"));
     CHECK(dr::report_shows_removal("rdi=0x887a0020"));
+    CHECK(dr::report_shows_removal("GetDeviceRemovedReason 0x887a002b"));
+    CHECK(dr::is_removal_hresult(0x887a002b));
+    CHECK(dr::is_removal_hresult(0xffffffff887a002bull));
+    CHECK(std::string(dr::removal_name(0x887a002b)) == "DXGI_ERROR_ACCESS_DENIED");
+    CHECK(!dr::is_removal_hresult(dr::kSdkLayersMissing));
+    CHECK(!dr::report_shows_removal("rdi=0x887a002d"));
     CHECK(!dr::report_shows_removal("rdi=0x887a0002 rax=0x1"));
     CHECK(!dr::report_shows_removal("Ne_FatalAbort only"));
     CHECK(dr::report_shows_removal("#1 Ne_FatalAbort\n#2 Render_Check_GfxResult+0x40"));
@@ -152,6 +183,38 @@ int main()
     CHECK(stops.all().size() == 2 && stops.all()[0].list == 0x83e897e0 && stops.all()[1].nth == 1);
     stops.clear();
     CHECK(stops.all().empty());
+
+    Files clean;
+    CHECK(!dr::prior_removal_from(clean).removed);
+    Files flagged;
+    flagged.flag = true;
+    auto prior = dr::prior_removal_from(flagged);
+    CHECK(prior.removed && prior.once && std::string(prior.how) == "dred.flag");
+    CHECK(!dr::prior_removal_from(flagged).removed);
+    Files stuck;
+    stuck.flag = stuck.flag_stuck = true;
+    for (int launch = 0; launch < 2; launch++) {
+        prior = dr::prior_removal_from(stuck);
+        CHECK(prior.removed && !prior.once);
+    }
+    Files crashed;
+    crashed.newest = "crash-20261222-100000.txt";
+    prior = dr::prior_removal_from(crashed);
+    CHECK(prior.removed && prior.once && std::string(prior.how) == "the newest crash report");
+    CHECK(!dr::prior_removal_from(crashed).removed && crashed.writes == 1);
+    Files unwritable;
+    unwritable.newest = "crash-20261222-100000.txt";
+    unwritable.writable = false;
+    prior = dr::prior_removal_from(unwritable);
+    CHECK(prior.removed && !prior.once);
+    Files unreadable = crashed;
+    unreadable.readable = false;
+    prior = dr::prior_removal_from(unreadable);
+    CHECK(prior.removed && !prior.once);
+    Files other;
+    other.newest = "crash-20261222-100000.txt";
+    other.report = "an access violation";
+    CHECK(!dr::prior_removal_from(other).removed && other.writes == 1);
 
     if (!g_fail)
         std::printf("dred test passed\n");

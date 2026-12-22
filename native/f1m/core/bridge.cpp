@@ -7,6 +7,7 @@
 #include <swofty/json.hpp>
 
 #include "crash.hpp"
+#include "load.hpp"
 #include "log.hpp"
 #include "ws.hpp"
 
@@ -20,6 +21,8 @@ struct Bridge::Conn {
     bool dead = false;
     std::string in, out, partial;
     int partial_op = -1;
+    // The number of the last message sent.
+    uint64_t sent = 0;
     std::set<int64_t> in_flight;
 };
 
@@ -41,6 +44,12 @@ std::optional<Code> code_from(std::string_view name)
         if (name == code_name(c))
             return c;
     return std::nullopt;
+}
+
+// A message, a JSON object with a field at least, with its number as the first one.
+std::string numbered(uint64_t n, std::string_view message)
+{
+    return "{\"n\":" + std::to_string(n) + "," + std::string(message.substr(1));
 }
 
 std::string refusal(std::string_view why)
@@ -392,6 +401,7 @@ void Bridge::flush(Conn &c)
 void Bridge::run()
 {
     while (!stop_) {
+        bridge_cpu_us = thread_cpu_us();
         std::vector<net::PollItem> items(1 + conns_.size());
         items[0].h = listener_;
         for (size_t i = 0; i < conns_.size(); i++) {
@@ -425,7 +435,7 @@ void Bridge::run()
                 if (o.answers)
                     c->in_flight.erase(o.call);
                 if (!c->closing)
-                    c->out += ws::encode(ws::TEXT, o.message);
+                    c->out += ws::encode(ws::TEXT, numbered(++c->sent, o.message));
             }
         }
         for (auto &c : conns_)

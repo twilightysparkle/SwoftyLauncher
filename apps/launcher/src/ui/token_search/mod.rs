@@ -22,7 +22,7 @@ use swofty_i18n::tr;
 
 use crate::ui::label;
 use crate::ui::motion::{Enter as Arrive, Motion};
-use crate::ui::scale::px;
+use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
 const FIELD_H: f32 = 54.;
@@ -210,7 +210,7 @@ fn kbd(text: &'static str, p: Palette) -> Div {
         .border_1()
         .border_color(p.border)
         .bg(p.background)
-        .text_size(px(10.5))
+        .text_size(font_px(10.5))
         .text_color(p.text_muted)
         .child(text)
 }
@@ -347,7 +347,12 @@ impl<T: 'static> TokenField<T> {
                     .flex_1()
                     .min_w(px(80.))
                     .relative()
-                    .child(Input::new(&input).appearance(false).px(px(0.)).text_size(px(16.)))
+                    .child(
+                        Input::new(&input)
+                            .appearance(false)
+                            .px(px(0.))
+                            .text_size(font_px(16.)),
+                    )
                     .when(empty, |d| {
                         d.child(
                             div()
@@ -355,7 +360,7 @@ impl<T: 'static> TokenField<T> {
                                 .inset_0()
                                 .flex()
                                 .items_center()
-                                .text_size(px(16.))
+                                .text_size(font_px(16.))
                                 .text_color(p.text_placeholder)
                                 .truncate()
                                 .child(search.placeholder),
@@ -402,7 +407,7 @@ impl<T: 'static> TokenField<T> {
             .border_1()
             .border_color(tint.opacity(0.45))
             .bg(tint.opacity(0.14))
-            .text_size(px(13.))
+            .text_size(font_px(13.))
             .cursor_default()
             .children(c.icon)
             .child(div().text_color(tint).child(format!("{}:", c.key)))
@@ -493,7 +498,7 @@ impl<T: 'static> TokenField<T> {
                                 .flex_shrink_0()
                                 .border_t_1()
                                 .border_color(p.border_variant)
-                                .text_size(px(11.))
+                                .text_size(font_px(11.))
                                 .text_color(p.text_placeholder)
                                 .child(hint("↑ ↓", tr("to move")))
                                 .child(hint("Enter", tr("to pick")))
@@ -563,7 +568,7 @@ impl<T: 'static> TokenField<T> {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(13.))
+                    .text_size(font_px(13.))
                     .text_color(p.text)
                     .child(StyledText::new(row.label).with_highlights(marked)),
             )
@@ -572,7 +577,7 @@ impl<T: 'static> TokenField<T> {
                     .flex_shrink_0()
                     .max_w(px(260.))
                     .truncate()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_placeholder)
                     .child(hint)
             }))
@@ -581,7 +586,7 @@ impl<T: 'static> TokenField<T> {
                     .flex_shrink_0()
                     .min_w(px(24.))
                     .text_right()
-                    .text_size(px(12.))
+                    .text_size(font_px(12.))
                     .text_color(p.text_muted)
                     .child(n.to_string())
             }))

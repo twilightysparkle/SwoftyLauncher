@@ -37,6 +37,15 @@ pub(crate) struct Launching {
     pub(crate) played: bool,
 }
 
+/// Why a launch that shows no notice ended: a cancelled build says that it was cancelled here, for the room that
+/// waited for the game.
+fn ended_without_notice(failure: String) -> String {
+    match failure.contains(swofty_core::game_folder::busy::CANCELLED) {
+        true => tr("Cancel build was pressed on this PC").to_owned(),
+        false => failure,
+    }
+}
+
 /// What a Play press came to once its checks passed or stopped it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Played {
@@ -93,7 +102,10 @@ impl Launching {
                 None => failed.unwrap_or_else(|| launch.failure()),
             })
             .filter(|n| !n.contains(swofty_core::game_folder::busy::CANCELLED));
-            let why = self.notice.clone().unwrap_or_else(|| launch.failure());
+            let why = self
+                .notice
+                .clone()
+                .unwrap_or_else(|| ended_without_notice(launch.failure()));
             if self.notice.is_some() {
                 crate::app::app_log::action("start F1 25").failed(&why);
             }
@@ -423,6 +435,7 @@ impl Launching {
         let rtss_ack = std::mem::take(&mut launching.rtss_ack_once);
         cx.notify();
         let is_room = room.is_some();
+        let (store, checking) = (inputs.store.clone(), inputs.profile.clone());
         cx.spawn_in(window, async move |this, cx| {
             let checked = cx
                 .background_executor()
@@ -439,6 +452,19 @@ impl Launching {
                 cx.notify();
             })
             .ok();
+            let (note, lines) = cx
+                .background_executor()
+                .spawn(async move { play_checks::late_textures(&store, &checking) })
+                .await;
+            for line in &lines {
+                crate::app::app_log::note(line);
+            }
+            if let Some(note) = note {
+                this.update_in(cx, |host, window, cx| {
+                    host.prompt(Prompt::Notice(note_notification(&note)), window, cx);
+                })
+                .ok();
+            }
         })
         .detach();
         true
@@ -668,7 +694,7 @@ mod tests {
 
     use swofty_core::install::Source;
 
-    use super::{Launching, Played, Press, Step};
+    use super::{Launching, Played, Press, Step, ended_without_notice};
 
     #[test]
     fn a_room_launch_plays_the_room_profile_and_others_the_active_one() {
@@ -767,6 +793,22 @@ mod tests {
             launching.play_state(&game, false, None),
             PlayState::Running
         ));
+    }
+
+    #[test]
+    fn a_cancelled_build_says_it_was_cancelled_here() {
+        let cancelled = format!(
+            "the wrapper exited (exit code: 1) before the game started: {}",
+            swofty_core::game_folder::busy::CANCELLED
+        );
+        assert_eq!(
+            ended_without_notice(cancelled),
+            "Cancel build was pressed on this PC"
+        );
+        assert_eq!(
+            ended_without_notice("the wrapper exited".into()),
+            "the wrapper exited"
+        );
     }
 
     #[test]

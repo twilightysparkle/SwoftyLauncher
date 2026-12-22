@@ -2,6 +2,7 @@
 // gate, the row resolver, the capability table and its call checks, the game-thread queue, the WebSocket codec, the
 // conflict check, a whole core start, the core methods over a real bridge (local_command, serve and emit), and the plugin
 // ABI tables over it.
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -244,6 +245,17 @@ static void build_rows()
     expect(id(on_epic111, "career.export").why.empty() &&
                id(on_epic111, "career.export").address == reinterpret_cast<uintptr_t>(code.data() + 128),
            "on Epic 1.11.0 career.export's thunk is found in .rsrc, the analysed .udata");
+    const uint8_t second_row[] = {0x49, 0x6b, 0xd6, 0x3c, 0x4c, 0x89, 0x7c, 0x24, 0x68, 0x8b, 0xc1, 0xf3, 0x48, 0x0f, 0x2a, 0xc0,
+                                  0x48, 0x63, 0xc1, 0x4c, 0x69, 0xe8, 0x30, 0x05, 0x00, 0x00, 0xf3, 0x0f, 0x5c, 0xf8, 0x0f, 0x57,
+                                  0xc0, 0x49, 0x63, 0xc0, 0x4c, 0x69, 0xf8, 0x30, 0x05, 0x00, 0x00, 0xf3, 0x0f, 0x5c, 0xdf, 0x49,
+                                  0x81, 0xc5, 0x84, 0x8c, 0x00, 0x00, 0x4c, 0x03, 0xea, 0x49, 0x81, 0xc7, 0x84, 0x8c, 0x00, 0x00};
+    std::memcpy(code.data() + 256, second_row, sizeof second_row);
+    const std::vector<Section> sections = {{".rsrc", code.data(), code.size(), 0x1000}};
+    auto writes = id(resolve_rows(*epic111, sections), "race.puppet.writes");
+    expect(writes.why.empty() && writes.address == reinterpret_cast<uintptr_t>(code.data() + 256),
+           "race.puppet.writes is found on Epic 1.11.0");
+    writes = id(resolve_rows(*epic, sections), "race.puppet.writes");
+    expect(has(writes.why, "not ported") && !writes.address, "and stays off on Epic 1.10.0, whatever its code holds");
 }
 
 static void rows()
@@ -286,7 +298,9 @@ static void table()
 {
     using namespace f1m;
     const auto &defs = capability_defs();
-    expect(defs.size() == 19, "nineteen capabilities (std-native 1.0, track.ai_base, career.looks, career.guard, track.guard, "
+    expect(defs.size() == 23, "twenty-three capabilities (std-native 1.0, career.import_file, race.control.no_pause, "
+                              "race.control.practice_drivers, race.puppet.writes, track.ai_base, "
+                              "career.looks, career.guard, track.guard, "
                               "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock and string.guard)");
     auto *slots = capability_def("track.slots");
     expect(slots && !slots->needs_grant("list") && slots->rows.size() == 1 && slots->rows[0] == "track.slots.enum_params",
@@ -295,6 +309,12 @@ static void table()
     auto *live = capability_def("career.live");
     expect(live && live->needs_grant("import") && live->needs_grant("load_slot") && !live->needs_grant("export"),
            "career.live: import and load_slot need the grant, export does not");
+    auto *file = capability_def("career.import_file");
+    expect(file && file->needs_grant("import") &&
+               std::all_of(
+                   live->rows.begin(), live->rows.end(),
+                   [&](const std::string &r) { return std::find(file->rows.begin(), file->rows.end(), r) != file->rows.end(); }),
+           "career.import_file: needs the grant, and every row of career.live");
     auto *puppet = capability_def("race.puppet");
     expect(puppet && puppet->needs_grant("anything"), "race.puppet: every method needs the grant");
     auto *read = capability_def("race.read");
@@ -640,6 +660,11 @@ static void core_start()
                    hello["session"]["state"].as_string() == "fresh" &&
                    hello["session"]["capabilities"][0].as_string() == "career.live",
                "the hello: name, build, api, capability table and session");
+        expect(hello["capabilities"]["race.control.no_pause"].is_string(),
+               "the hello tells whether a list of layers that do not pause is safe to give");
+        expect(hello["import_args"].size() == 2 && hello["import_args"][0].as_string() == "career" &&
+                   hello["import_args"][1].as_string() == "own",
+               "the hello lists what the imports take besides the image");
         expect(hello["track_slots"].is_array() && hello["track_slots"].size() == 0,
                "the hello lists no track names while track.slots is not ok");
 
@@ -806,6 +831,12 @@ static void relay()
     auto a = call(page, 2, "swofty.mp", "", "local_command", "{\"car\": 1, \"command\": \"pace\", \"args\": {\"value\": 2}}");
     expect(a["status"].as_string() == "unavailable" && a["reason"].as_string() == "ue.guobjectarray",
            "local_command is a core method that answers race.control's status");
+    a = call(page, 8, "swofty.mp", "race.control", "frame_limit", "{\"on\": true}");
+    expect(a["status"].as_string() == "unavailable", "frame_limit answers race.control's status");
+    a = call(page, 2, "swofty.core", "", "screen", "{\"id\": \"hub\"}");
+    expect(a["status"].as_string() == "ok", "the page tells which screen it shows");
+    a = call(page, 2, "swofty.core", "", "screen", "{}");
+    expect(a["status"].as_string() == "refused", "a screen needs its name");
     a = call(module, 1, "", "", "serve", "{\"name\": \"swofty.mp\", \"nonce\": \"wrong\"}");
     expect(a["status"].as_string() == "refused" && has(a["reason"].as_string(), "nonce"), "serve needs the session's nonce");
     a = call(module, 2, "", "", "serve", "{\"name\": \"race.mp\", \"nonce\": \"" + NONCE + "\"}");

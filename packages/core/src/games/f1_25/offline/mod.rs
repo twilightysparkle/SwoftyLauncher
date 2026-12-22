@@ -41,7 +41,7 @@ pub use self::extension::{Artifacts, artifacts, fetch, install};
 use self::heal::{ea_signed, heal_disk, not_eas, require_launcher, set_aside};
 pub use self::heal::{heal_before_check, heal_stale_backup};
 pub(crate) use self::journal::Journal;
-pub use self::journal::{Slot, restage, restore, restore_pending, slot, stage};
+pub use self::journal::{Slot, eas_launcher_in_place, restage, restore, restore_pending, slot, stage};
 pub use self::probe::{Probe, probe, probe_cached, probe_path};
 
 const EAC_EXE: &str = "EAAntiCheat.GameServiceLauncher.exe";

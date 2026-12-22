@@ -207,6 +207,7 @@ void step_dred(Request &r)
     if (r.has_prior)
         look(r.prior.ctx);
     std::string text = runtime::dred::section(removal);
+    text += render::d3d12::removal_trace_text();
     if (text.empty())
         return;
     report_writer.out.put("%s", text.c_str());
