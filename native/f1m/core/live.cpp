@@ -1,6 +1,7 @@
 #include "live.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <climits>
 #include <cstdio>
 #include <cstring>
@@ -22,7 +23,7 @@ namespace {
 constexpr int64_t GATE_MAX_HOLD_MS = 600000;
 constexpr int64_t TICK_FRESH_MS = 2000;
 // UGameEventManager, as the AdvanceToNextEvent handler's view holds it.
-constexpr uintptr_t VIEW_EVENT_MANAGER = 0x38;
+constexpr uintptr_t VIEW_EVENT_MANAGER = 0x38, EVENT_MANAGER_DB = 0x248;
 // How often the engine tick reads game.state for its events.
 constexpr int64_t STATE_POLL_MS = 500;
 constexpr int64_t PRUNE_RETRY_MS = 1000;
@@ -59,6 +60,7 @@ const std::vector<Need> &needs()
         {Hook::time_scale_pop, "race.time_scale_pop", {"race.control"}},
         {Hook::registrar, "race.cmd_registrar", {"race.control"}},
         {Hook::advance_handler, "career.flow.advance_handler", {"career.flow"}},
+        {Hook::advance_days, "career.flow.advance_days", {"career.flow"}},
         {Hook::day_end, "career.humans.ai_teams_dayend", {"career.flow"}},
         {Hook::can_advance_day, "career.flow.can_advance_day", {"career.flow", "career.advance_lock"}},
         {Hook::ai_team_filter, "career.humans.ai_team_filter_site", {"career.humans"}},
@@ -104,6 +106,8 @@ const char *hook_name(Hook h)
         return "RaceGUIEvents::RegisterEvents";
     case Hook::advance_handler:
         return "ManagementGUIEvents::OnAdvanceToNextEvent";
+    case Hook::advance_days:
+        return "GameEventManager::AdvanceDays";
     case Hook::day_end:
         return "AITeamsManager::ProcessEvent_DayEnd";
     case Hook::can_advance_day:
@@ -415,6 +419,12 @@ bool Live::on_advance_pressed(uintptr_t view)
         event_manager_ = gem;
     if (!held_)
         return true;
+    report_continue();
+    return false;
+}
+
+void Live::report_continue()
+{
     std::string reason;
     {
         std::lock_guard<std::mutex> lock(m_);
@@ -423,7 +433,119 @@ bool Live::on_advance_pressed(uintptr_t view)
     if (emit_)
         emit_(SWOFTY_F1M_EVENT_CONTINUE_PRESSED,
               swofty::json::dump(swofty::json::Value(swofty::json::Object{{"reason", reason}})));
+}
+
+bool Live::on_advance_days(uintptr_t gem, int32_t days, uint8_t mode)
+{
+    constexpr uint8_t NEW_SEASON = 3, TEAM_CHANGE = 4;
+    if (gem)
+        event_manager_ = gem;
+    if (!held_ || own_advance_ || (mode != NEW_SEASON && mode != TEAM_CHANGE))
+        return true;
+    GameState g = read_state(*p_, state_rows_, true);
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        season_step_ = SeasonStep{days, mode, g.day};
+    }
+    if (log_)
+        log_("career.flow: held the " + std::string(mode == NEW_SEASON ? "new season's day" : "team change's skip") + " (" +
+             std::to_string(days) + " days)");
+    report_continue();
     return false;
+}
+
+std::optional<Live::SeasonStep> Live::take_season_step()
+{
+    std::optional<SeasonStep> step;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        step.swap(season_step_);
+    }
+    if (!step || !step->day)
+        return step;
+    GameState g = read_state(*p_, state_rows_, true);
+    return g.day && *g.day != *step->day ? std::nullopt : step;
+}
+
+bool Live::call_advance_days(uintptr_t gem, uintptr_t days, uint8_t mode)
+{
+    uintptr_t ret = 0;
+    own_advance_ = true;
+    bool ok = p_->call(row("career.flow.advance_days"), gem, days, mode, &ret);
+    own_advance_ = false;
+    return ok;
+}
+
+std::vector<std::string> Live::day_blockers(uintptr_t dbm)
+{
+    uintptr_t fn = row("career.flow.can_advance_day");
+    if (!p_ || !dbm || !fn)
+        return {};
+    auto target = [&](uintptr_t at, std::initializer_list<uint8_t> op) -> uintptr_t {
+        uint8_t code[7] = {};
+        int32_t rel = 0;
+        size_t n = op.size() + 4;
+        if (!p_->read(fn + at, code, n) || !std::equal(op.begin(), op.end(), code))
+            return 0;
+        std::memcpy(&rel, code + op.size(), 4);
+        return fn + at + n + static_cast<intptr_t>(rel);
+    };
+    auto callee = [&](uintptr_t at) { return target(at, {0xE8}); };
+    auto named = [&](uintptr_t at, std::string_view want) -> uintptr_t {
+        uintptr_t text = target(at, {0x48, 0x8D, 0x15});
+        char got[32] = {};
+        return text && p_->read(text, got, want.size() + 1) && want == got ? text : 0;
+    };
+    const uintptr_t player_team = callee(0x1d), season_of = callee(0x2d), name_of = callee(0x47), count_of = callee(0x5a),
+                    day_of = callee(0x67), race_on = callee(0x7b), date_of = callee(0xc7), epoch = callee(0xcf),
+                    pit_locked = callee(0x13d), pit_plan = callee(0x150), packages = callee(0x16c), deadline = callee(0x17a),
+                    engagement = callee(0x18d);
+    const uintptr_t mail = named(0x38, "GetMailBlockerCount"), popups = named(0xfd, "GetFanfaresCount");
+    uint8_t first[7] = {};
+    constexpr uint8_t FIRST_SEASON[7] = {0x48, 0x81, 0xFB, 0xE8, 0x07, 0x00, 0x00};
+    if (!player_team || !season_of || !name_of || !count_of || !day_of || !race_on || !date_of || !epoch || !pit_locked ||
+        !pit_plan || !packages || !deadline || !engagement || !mail || !popups || !p_->read(fn + 0x196, first, sizeof first) ||
+        std::memcmp(first, FIRST_SEASON, sizeof first))
+        return {};
+
+    uintptr_t ret = 0;
+    bool ok = true;
+    auto ask = [&](uintptr_t f, uintptr_t a, uintptr_t b = 0, uintptr_t c = 0) {
+        ret = 0;
+        ok = ok && p_->call(f, a, b, c, &ret);
+        return ret;
+    };
+    auto yes = [&](uintptr_t f, uintptr_t b = 0) { return (ask(f, dbm, b) & 0xff) != 0; };
+    auto count = [&](uintptr_t text) {
+        uint64_t name = 0;
+        ask(name_of, reinterpret_cast<uintptr_t>(&name), text, 1);
+        return static_cast<int32_t>(ask(count_of, dbm, reinterpret_cast<uintptr_t>(&name)));
+    };
+    int64_t team = 0, season = -1, race = -1;
+    ask(player_team, reinterpret_cast<uintptr_t>(&team), dbm);
+    ask(season_of, reinterpret_cast<uintptr_t>(&season), dbm);
+    const auto t = static_cast<uintptr_t>(team);
+    std::vector<std::string> out;
+    if (count(mail))
+        out.push_back("mail");
+    if (count(popups))
+        out.push_back("popup");
+    const auto day = static_cast<int32_t>(ask(day_of, dbm));
+    const bool sponsor_day = yes(deadline, 0x0f);
+    if (sponsor_day && !yes(packages, t))
+        out.push_back("sponsor_packages");
+    if (((season == 2024 && sponsor_day) || yes(deadline, 0x10)) && !yes(engagement, t))
+        out.push_back("sponsor_engagement");
+    if (!yes(pit_locked) && !yes(pit_plan, t))
+        out.push_back("pit_crew");
+    const auto last = std::chrono::sys_days(std::chrono::year(static_cast<int>(season == -1 ? 2024 : season)) / 12 / 31) -
+                      std::chrono::sys_days(std::chrono::year(1899) / 12 / 30);
+    if (day == last.count())
+        out.push_back("season_end");
+    ask(race_on, reinterpret_cast<uintptr_t>(&race), dbm, static_cast<uintptr_t>(day + 2));
+    if (race != -1)
+        out.push_back("race_weekend");
+    return ok ? out : std::vector<std::string>{};
 }
 
 void Live::on_day_end(int32_t day, uintptr_t manager)
@@ -451,11 +573,19 @@ void Live::on_day_end(int32_t day, uintptr_t manager)
         p_->call(row("career.flow.request_stop"), event_manager(), 0, 0, &ret);
 }
 
-void Live::on_can_advance_day(bool can)
+void Live::on_can_advance_day(bool can, uintptr_t dbm)
 {
-    std::lock_guard<std::mutex> lock(m_);
-    if (!can && advance_.on && advance_.stopped_by.empty())
+    if (can)
+        return;
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (!advance_.on || !advance_.stopped_by.empty())
+            return;
         advance_.stopped_by = "blocker";
+    }
+    auto blockers = day_blockers(dbm);
+    std::lock_guard<std::mutex> lock(m_);
+    advance_.blockers = std::move(blockers);
 }
 
 bool Live::on_can_advance_refused(uintptr_t dbm, uintptr_t caller, const std::function<bool()> &again)
@@ -873,6 +1003,22 @@ void Live::finish_advance(const char *why)
     if (!a.open)
         o["target"] = a.target;
     o["stopped_by"] = stopped_by;
+    if (stopped_by == "blocker") {
+        uintptr_t dbm = 0;
+        if (a.blockers.empty() && p_ && read_state(*p_, state_rows_, false).db_here &&
+            p_->get(event_manager() + EVENT_MANAGER_DB, &dbm))
+            a.blockers = day_blockers(dbm);
+        swofty::json::Array names;
+        std::string line;
+        for (const auto &b : a.blockers) {
+            names.push_back(swofty::json::Value(b));
+            line += (line.empty() ? "" : ", ") + b;
+        }
+        if (!names.empty())
+            o["blockers"] = std::move(names);
+        if (log_)
+            log_("career.flow: the game stopped after day " + std::to_string(day) + ": " + (line.empty() ? "unknown" : line));
+    }
     std::string json = swofty::json::dump(swofty::json::Value(std::move(o)));
     if (emit_)
         emit_(SWOFTY_F1M_EVENT_ADVANCED, json);
@@ -1334,17 +1480,24 @@ Status Live::flow_hold(std::string reason)
 Status Live::flow_release()
 {
     held_ = false;
-    return Status::good();
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        if (!season_step_)
+            return Status::good();
+    }
+    return game_queue().post([this] {
+        if (held_)
+            return;
+        uintptr_t gem = event_manager();
+        if (auto step = take_season_step(); step && gem && !advancing(gem))
+            call_advance_days(gem, static_cast<uintptr_t>(step->days), step->mode);
+    });
 }
 
 Status Live::flow_advance_to(int64_t day, Done done)
 {
     if (!p_)
         return Status::unavailable("hooks");
-    int64_t today = last_day_;
-    if (today >= 0 && day <= today)
-        return Status::refused("day " + std::to_string(day) + " is not ahead (the last day that ended is " +
-                               std::to_string(today) + ")");
     return start_advance(day, std::move(done));
 }
 
@@ -1368,7 +1521,6 @@ Status Live::start_advance(std::optional<int64_t> target_day, Done done)
     }
     Status s = game_queue().post([this] {
         uintptr_t gem = event_manager();
-        uintptr_t ret = 0;
         auto fail = [this](Status st) {
             Advance a;
             {
@@ -1386,16 +1538,28 @@ Status Live::start_advance(std::optional<int64_t> target_day, Done done)
             fail(Status::busy("days are advancing already"));
             return;
         }
+        GameState now = read_state(*p_, state_rows_, true);
+        if (now.day)
+            last_day_ = int64_t{*now.day} - 1;
         int64_t today = last_day_, target;
         bool open;
         {
             std::lock_guard<std::mutex> lock(m_);
-            advance_.started = true;
             target = advance_.target;
             open = advance_.open;
         }
+        if (!open && today >= 0 && target <= today) {
+            fail(Status::refused("day " + std::to_string(target) + " is not ahead (the last day that ended is " +
+                                 std::to_string(today) + ")"));
+            return;
+        }
+        auto step = take_season_step();
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            advance_.started = true;
+        }
         uintptr_t days = !open && today >= 0 ? static_cast<uintptr_t>(std::min<int64_t>(target - today, INT_MAX)) : INT_MAX;
-        if (!p_->call(row("career.flow.advance_days"), gem, days, 1, &ret)) {
+        if (!call_advance_days(gem, step ? static_cast<uintptr_t>(step->days) : days, step ? step->mode : 1)) {
             fail(Status::failed("the game's AdvanceDays faulted"));
             return;
         }
@@ -1644,6 +1808,10 @@ void Live::poll_slot()
             !g.saving.value_or(false)) {
             GameState d = read_state(*p_, state_rows_, true);
             last_day_ = d.day ? int64_t{*d.day} - 1 : -1;
+            {
+                std::lock_guard<std::mutex> lock(m_);
+                season_step_.reset();
+            }
             finish_slot(Status::good());
         } else if (waited > LOAD_TIMEOUT_MS)
             finish_slot(Status::failed("the load did not reach the career in " + std::to_string(LOAD_TIMEOUT_MS / 1000) + " s"));

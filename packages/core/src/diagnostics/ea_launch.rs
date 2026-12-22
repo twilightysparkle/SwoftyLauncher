@@ -293,8 +293,57 @@ fn scrub_profiles(text: &str) -> String {
     out
 }
 
-/// Windows event text without user folder names, account fields and computer names.
+/// How the security identifiers of accounts on a computer, a domain or Entra ID start.
+const SID_STARTS: [&str; 2] = ["S-1-5-21-", "S-1-12-1-"];
+
+fn scrub_sids(mut text: String) -> String {
+    for prefix in SID_STARTS {
+        while let Some(start) = text.find(prefix) {
+            let rest = &text[start + prefix.len()..];
+            let end = rest
+                .find(|c: char| !c.is_ascii_digit() && c != '-')
+                .unwrap_or(rest.len());
+            text.replace_range(start..start + prefix.len() + end, "[sid]");
+        }
+    }
+    text
+}
+
+/// `text` with `name` replaced by `tag` wherever it stands as a word of its own, in any case.
+fn scrub_name(text: &str, name: &str, tag: &str) -> String {
+    if name.len() < 3 {
+        return text.to_owned();
+    }
+    let lower = text.to_ascii_lowercase();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (start, found) in lower.match_indices(&name.to_ascii_lowercase()) {
+        let end = start + found.len();
+        let in_word = text[..start]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric)
+            || text[end..].chars().next().is_some_and(char::is_alphanumeric);
+        if !in_word {
+            out.push_str(&text[at..start]);
+            out.push_str(tag);
+            at = end;
+        }
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
+/// Windows event text without user folder names, security identifiers, account fields and the names of this
+/// computer and account.
 pub fn scrub_events(text: &str) -> String {
+    let own = |var: &str| std::env::var(var).unwrap_or_default();
+    scrub_events_for(text, &own("USERNAME"), &own("COMPUTERNAME"))
+}
+
+/// [`scrub_events`] for the account `user` on `computer`. The values are replaced too because the field labels
+/// may be translated.
+fn scrub_events_for(text: &str, user: &str, computer: &str) -> String {
     let computers: Vec<&str> = text
         .lines()
         .filter_map(|l| l.trim_start().strip_prefix("Computer:"))
@@ -318,7 +367,8 @@ pub fn scrub_events(text: &str) -> String {
     for computer in computers {
         out = out.replace(computer, "[computer]");
     }
-    scrub_profiles(&out)
+    let out = scrub_sids(scrub_profiles(&out));
+    scrub_name(&scrub_name(&out, computer, "[computer]"), user, "[user]")
 }
 
 pub fn events_report(text: &str) -> String {
@@ -668,6 +718,25 @@ Attached files: \\\\DESKTOP-ABC1234\\share D:/Users/Jane Doe
         }
         assert!(report.contains(r"C:\Users\[user]\AppData\Local\Swofty\swofty-launcher.exe"));
         assert!(report.contains("Exception code: 0xc0000409"));
+    }
+
+    #[test]
+    fn translated_labels_let_no_sid_account_or_computer_name_through() {
+        let event = "\
+  Benutzer: S-1-5-21-1111111111-222222222-333333333-1001
+  Benutzername: desktop-abc1234\\jane
+  Computername: DESKTOP-ABC1234
+  Azure: S-1-12-1-4444444444-55555-66666-77777.
+  Modul: janet.dll";
+        assert_eq!(
+            scrub_events_for(event, "Jane", "DESKTOP-ABC1234"),
+            "\
+  Benutzer: [sid]
+  Benutzername: [computer]\\[user]
+  Computername: [computer]
+  Azure: [sid].
+  Modul: janet.dll"
+        );
     }
 
     #[test]

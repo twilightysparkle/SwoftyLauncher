@@ -328,6 +328,7 @@ void watchdog_flow(uint32_t hash, uint32_t to, const char *name);
 // A flow state changed (career.cpp): the crash handler takes the game's root state exiting as its quit (crash.cpp).
 void crash_flow(uint32_t hash, uint32_t to);
 void watchdog_load(const char *why);
+void watchdog_screen(const char *name);
 void hub_calendar_flow(uint32_t hash, uint32_t to);
 void hub_calendar_team_hq();
 void hub_calendar_load_loop();

@@ -780,6 +780,9 @@ pub fn build(
             }
             Err(e) => {
                 clear(dir)?;
+                if out_of_space(&e) {
+                    return Err(e);
+                }
                 built
                     .warnings
                     .push(format!("the changed packages are left out: {e}"));
@@ -794,6 +797,7 @@ pub fn build(
     for set in &sets {
         match container::write_named(dir, &set.name, &set.packages, &set.files, &PakWriter::new(MOUNT)) {
             Ok(files) => written.extend(files),
+            Err(e) if out_of_space(&e) => return Err(e),
             Err(e) => {
                 built.problems.push(Problem {
                     text: format!("the container {} couldn't be written: {e}", set.name),
@@ -816,7 +820,7 @@ pub fn build(
         sets.iter()
             .flat_map(|s| s.packages.iter().map(|p| p.path.clone())),
     );
-    let (placed, lines, warnings) = paks::placed(&on, dir, &rewritten);
+    let (placed, lines, warnings) = paks::placed(&on, dir, &rewritten)?;
     let (overlapping, overlap_warnings) = paks::overlaps(&on);
     built.conflicts.extend(overlapping);
     built.warnings.extend(overlap_warnings);
@@ -965,6 +969,19 @@ fn split_race_data(packages: Vec<Package>) -> (Vec<Package>, Vec<Package>) {
     })
 }
 
+/// Whether `e` says the disk is full: a build that left something out for that must not be kept, or it is never
+/// made again.
+fn out_of_space(e: &crate::Error) -> bool {
+    use swofty_formats::Error as Formats;
+    match e {
+        crate::Error::Io { source, .. }
+        | crate::Error::Formats(Formats::Io(source) | Formats::IoAt { source, .. }) => {
+            crate::platform::disk::is_full(source)
+        }
+        _ => false,
+    }
+}
+
 /// Takes the last build's generated files out of `dir`.
 fn clear(dir: &Path) -> Result<()> {
     for name in paks::EXTENSIONS
@@ -979,8 +996,7 @@ fn clear(dir: &Path) -> Result<()> {
     }
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let ours = (name.starts_with(super::car_data::SET_PREFIX)
-            || name.starts_with(hook::RACE_DATA_PREFIX))
+        let ours = name.starts_with(paks::SET_PREFIX)
             && paks::EXTENSIONS
                 .iter()
                 .any(|ext| name.ends_with(&format!("_P.{ext}")));

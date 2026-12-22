@@ -1,5 +1,8 @@
 #pragma once
 
+#include "core/diagnostics/load_stall_logic.hpp"
+
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -14,12 +17,22 @@
 // its heavy work in Updating after the flow leaves Entering), or a career load was started (career.starting, a
 // resume row's PressSlot taking the career) no more than kLoadMaxMs ago (a career load started from the menu enters
 // no new flow), and the frame tick has been silent for at most kCapMs;
-// past the cap the game's own kill runs. Every refusal has a Verdict so the log can name it. bucket: which
-// kBucketMs-wide slice of the stall the silence is in, so the log speaks once per slice.
+// past the cap the game's own kill runs.
+//
+// A running session gets no grace past kRunningCapMs: StateSession in Updating, StateLoadSession and
+// StateUnloadSession in None, no loading screen up, the frame tick fed for kRunningFramesMs or more after the newest
+// flow change, loading screen or career load, and no screen opened since the tick stopped (a game that still opens
+// screens is slow, not dead). A deadlock in a race would otherwise lock the player out until a young enough flow ran
+// out. kRunningCapMs leaves the load-stall watchdog, asked at the first held kill, time to write its report. Every
+// refusal has a Verdict so the log can name it. bucket: which kBucketMs-wide slice of the stall the silence is in, so
+// the log speaks once per slice.
 
 namespace runtime::watchdog_grace {
 
 constexpr uint32_t kCapMs = 180000;
+constexpr uint32_t kRunningCapMs = 35000;
+constexpr uint64_t kRunningFramesMs = 30000;
+constexpr uint64_t kScreenAfterTickMs = 1000;
 constexpr uint64_t kEnteringMaxMs = 600000;
 constexpr uint64_t kUpdatingMaxMs = 300000;
 constexpr uint64_t kLoadMaxMs = 300000;
@@ -27,7 +40,7 @@ constexpr uint32_t kBucketMs = 30000;
 constexpr size_t kSlots = 16;
 constexpr size_t kName = 48;
 
-enum class Verdict { Hold, CapReached, NoFlow, TooOld, LockBusy, Shutdown };
+enum class Verdict { Hold, CapReached, NoFlow, TooOld, LockBusy, Shutdown, Running };
 
 inline const char *verdict_name(Verdict v)
 {
@@ -44,6 +57,8 @@ inline const char *verdict_name(Verdict v)
         return "flow table busy";
     case Verdict::Shutdown:
         return "shutdown flag set";
+    case Verdict::Running:
+        return "session running";
     }
     return "?";
 }
@@ -60,12 +75,15 @@ struct Latest {
     uint64_t entering = 0;
     uint64_t updating = 0;
     uint64_t load = 0;
+    uint64_t running = 0;
+    uint64_t screen = 0;
 };
 
 struct Judgement {
     Verdict verdict = Verdict::NoFlow;
     uint64_t age = 0;
     uint32_t state = 0;
+    uint32_t cap = kCapMs;
 };
 
 inline Judgement judge(uint32_t elapsed_ms, uint64_t now, const Latest &l)
@@ -74,6 +92,17 @@ inline Judgement judge(uint32_t elapsed_ms, uint64_t now, const Latest &l)
     if (elapsed_ms > kCapMs) {
         j.verdict = Verdict::CapReached;
         return j;
+    }
+    if (l.running && now >= elapsed_ms) {
+        const uint64_t last_frame = now - elapsed_ms, changed = std::max(l.running, l.load);
+        if (last_frame >= changed + kRunningFramesMs && l.screen <= last_frame + kScreenAfterTickMs) {
+            j.cap = kRunningCapMs;
+            if (elapsed_ms > kRunningCapMs) {
+                j.verdict = Verdict::Running;
+                j.age = last_frame - changed;
+                return j;
+            }
+        }
     }
     bool seen = false;
     uint64_t best_age = 0;
@@ -112,6 +141,13 @@ class Flows {
 public:
     void flow(uint32_t hash, uint32_t to, uint64_t now, const char *name)
     {
+        changed_ = now;
+        if (name && !std::strcmp(name, "StateSession"))
+            session_ = to == 2;
+        else if (load_stall::unload_flow(name))
+            unloading_ = to != 0;
+        else if (load_stall::session_load_flow(name))
+            loading_ = to != 0;
         for (auto &e : slots_)
             if (e.used && e.hash == hash) {
                 e.used = false;
@@ -141,10 +177,22 @@ public:
 
     void load(uint64_t now) { load_ = now; }
 
+    void screen(const char *name, uint64_t now)
+    {
+        const bool loading = load_stall::loading_screen(name);
+        if (loading || loading_screen_)
+            changed_ = now;
+        loading_screen_ = loading;
+        screen_ = now;
+    }
+
     Latest latest() const
     {
         Latest l;
         l.load = load_;
+        if (session_ && !loading_ && !unloading_ && !loading_screen_)
+            l.running = changed_;
+        l.screen = screen_;
         for (auto &e : slots_) {
             if (!e.used)
                 continue;
@@ -186,6 +234,9 @@ public:
 private:
     Entering slots_[kSlots];
     uint64_t load_ = 0;
+    uint64_t changed_ = 0;
+    uint64_t screen_ = 0;
+    bool session_ = false, loading_ = false, unloading_ = false, loading_screen_ = false;
 };
 
 inline uint64_t state_max(uint32_t s) { return s == 1 ? kEnteringMaxMs : s == 2 ? kUpdatingMaxMs : kLoadMaxMs; }

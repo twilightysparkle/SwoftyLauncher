@@ -7,7 +7,6 @@
 #include "core/apply/content/appliers.hpp"
 #include "core/apply/facts.hpp"
 #include "core/apply/scheduler.hpp"
-#include "core/registry/table.hpp"
 #include "core/boxes/box_options.hpp"
 
 #include <cstdio>
@@ -37,7 +36,7 @@ struct Plan {
     bool career = false, off = false;
     int year = 0;
     uint8_t *mode = nullptr;
-    std::string host, key;
+    std::string host, key, why;
     swofty_core::apply::content::CareerBox box;
 };
 
@@ -102,6 +101,7 @@ Plan plan_of(uintptr_t ctx, bool room_set)
     p.off = swofty_core::guards::env_off("SWOFTY_CAREER_RULES", off);
     if (p.off) {
         p.box.line = std::string("off (SWOFTY_CAREER_RULES=") + off + "): the career keeps the game's rules";
+        p.why = p.box.line;
         return p;
     }
     p.mode = current_setup_mode(ctx, p.host);
@@ -110,6 +110,9 @@ Plan plan_of(uintptr_t ctx, bool room_set)
     swofty_core::registry::Context c = swofty_core::apply::scheduler().context();
     p.year = c.has_year ? c.year : 0;
     p.box = swofty_core::apply::content::career_box_now(c, safety_car_on());
+    p.why = p.box.line;
+    if (!p.box.package.empty() && !p.mode)
+        p.why += "; not applied (no game setup mode is current)";
     if (!p.box.package.empty() && !p.box.runs.empty() && p.mode) {
         char at[32];
         std::snprintf(at, sizeof at, "%p", static_cast<void *>(p.mode));
@@ -137,19 +140,14 @@ struct Game {
                 c.has_year ? c.year : 0,
                 reinterpret_cast<uintptr_t>(current_setup_mode(ctx, host)),
                 safety_car_on(),
-                swofty_core::registry::store().generation()};
+                swofty_core::apply::content::career_records_now()};
     }
 
     Plan look_up() const { return plan_of(ctx, false); }
 
     void say(const std::string &line) const { box_rules.career_log.say(line); }
 
-    void nothing(Plan &p) const
-    {
-        if (!p.off && !p.box.package.empty() && !p.mode)
-            p.box.line += "; not applied (no game setup mode is current)";
-        say(p.box.line);
-    }
+    void nothing(const Plan &p) const { say(p.why); }
 
     void write(const Plan &p) const
     {

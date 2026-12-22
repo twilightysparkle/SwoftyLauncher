@@ -11,6 +11,7 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/ai/ai_speed_walk_guard.cpp
   src/core/guards/session/race_strategy_plan_guard.cpp
   src/core/guards/career/leverage_event_guard.cpp
   src/core/guards/session/compound_notice_guard.cpp
@@ -184,6 +185,7 @@ init
   src/core/guards/session/race_retirement_guard.cpp
   src/core/guards/career/sequencer_records_guard.cpp
   src/core/guards/career/activity_resume_guard.cpp
+  src/core/guards/session/grid_reveal_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
   src/core/hud/toast.cpp
@@ -280,6 +282,7 @@ exit
   src/core/hud/toast.cpp
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
+  src/core/guards/session/grid_reveal_guard.cpp
   src/core/guards/career/activity_resume_guard.cpp
   src/core/guards/career/sequencer_records_guard.cpp
   src/core/guards/session/race_retirement_guard.cpp
@@ -453,7 +456,9 @@ exit
   src/core/guards/session/compound_notice_guard.cpp
   src/core/guards/career/leverage_event_guard.cpp
   src/core/guards/session/race_strategy_plan_guard.cpp
+  src/core/guards/ai/ai_speed_walk_guard.cpp
 mixins
+  src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk)
   src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan)
   src/core/guards/career/leverage_event_guard.cpp  SWOFTY_MID_HOOK_GUARD(leverage_event)
   src/core/guards/session/compound_notice_guard.cpp  SWOFTY_MID_HOOK_GUARD(compound_notice)
@@ -482,6 +487,7 @@ mixins
   src/core/guards/session/race_retirement_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_retirement)
   src/core/guards/career/sequencer_records_guard.cpp  SWOFTY_HOOK_GUARD(sequencer_records)
   src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume)
+  src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -489,6 +495,7 @@ mixins
   src/core/frontend/home_tiles.cpp  SWOFTY_WRAP(FeHome_Handle_Command)
   src/core/frontend/home_tiles.cpp  SWOFTY_ON_LOAD
 on-load
+  src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk), arms ai_speed_walk
   src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan), arms race_strategy_plan
   src/core/guards/career/leverage_event_guard.cpp  SWOFTY_MID_HOOK_GUARD(leverage_event), arms leverage_event
   src/core/guards/session/compound_notice_guard.cpp  SWOFTY_MID_HOOK_GUARD(compound_notice), arms compound_notice
@@ -517,6 +524,7 @@ on-load
   src/core/guards/session/race_retirement_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_retirement), arms race_retirement
   src/core/guards/career/sequencer_records_guard.cpp  SWOFTY_HOOK_GUARD(sequencer_records), arms sequencer_records
   src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume), arms activity_resume
+  src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal), arms grid_reveal
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -525,6 +533,7 @@ bindings
   src/core/assets/entitlements.cpp
   src/core/frontend/home_tiles.cpp
 explicit
+  ai_speed_walk  src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk), arms ai_speed_walk
   race_strategy_plan  src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan), arms race_strategy_plan
   leverage_event  src/core/guards/career/leverage_event_guard.cpp  SWOFTY_MID_HOOK_GUARD(leverage_event), arms leverage_event
   compound_notice  src/core/guards/session/compound_notice_guard.cpp  SWOFTY_MID_HOOK_GUARD(compound_notice), arms compound_notice
@@ -553,6 +562,7 @@ explicit
   race_retirement  src/core/guards/session/race_retirement_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_retirement), arms race_retirement
   sequencer_records  src/core/guards/career/sequencer_records_guard.cpp  SWOFTY_HOOK_GUARD(sequencer_records), arms sequencer_records
   activity_resume  src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume), arms activity_resume
+  grid_reveal  src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal), arms grid_reveal
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD
   ui  src/core/frontend/ui.cpp  SWOFTY_ON_LOAD

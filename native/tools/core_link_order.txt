@@ -71,6 +71,7 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/session/grid_reveal_guard.cpp
 src/core/guards/career/activity_resume_guard.cpp
 src/core/guards/career/sequencer_records_guard.cpp
 src/core/guards/session/race_retirement_guard.cpp
@@ -295,3 +296,4 @@ src/core/guards/session/results_points_guard.cpp
 src/core/guards/session/compound_notice_guard.cpp
 src/core/guards/career/leverage_event_guard.cpp
 src/core/guards/session/race_strategy_plan_guard.cpp
+src/core/guards/ai/ai_speed_walk_guard.cpp

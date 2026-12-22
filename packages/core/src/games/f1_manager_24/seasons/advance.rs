@@ -10,7 +10,7 @@ use crate::games::f1_manager_24::build::addons::{Folder, OnAddon, Source};
 use crate::games::f1_manager_24::build::{self, careers::TABLE as MARKER};
 use crate::games::f1_manager_24::career::db::Db;
 use crate::games::f1_manager_24::saves::{self, Save};
-use crate::{Error, Result, io_err};
+use crate::{Error, Result};
 
 pub const ADDON: &str = "swofty.f1m-progressive";
 pub const ROW: &str = "progressive";
@@ -275,7 +275,16 @@ pub fn backup_path(save: &Path) -> PathBuf {
 }
 
 pub fn advance_save(root: &Path, path: &Path, packs: &dyn Fn(i64) -> Option<PathBuf>) -> Result<Outcome> {
-    let mut save = saves::read(path)?;
+    advance_save_while(root, path, packs, &saves::game_running)
+}
+
+pub(super) fn advance_save_while(
+    root: &Path,
+    path: &Path,
+    packs: &dyn Fn(i64) -> Option<PathBuf>,
+    running: &dyn Fn() -> bool,
+) -> Result<Outcome> {
+    let (mut save, held) = saves::read_held(path)?;
     if save.db.is_empty() {
         return Ok(Outcome::Nothing);
     }
@@ -297,7 +306,6 @@ pub fn advance_save(root: &Path, path: &Path, packs: &dyn Fn(i64) -> Option<Path
             due.from, due.year
         )));
     };
-    let before = std::fs::read(path).map_err(io_err(path))?;
     let custom = custom_team::is_custom(&db.conn)?;
     let season = match custom {
         true => custom_team::neutral_season(&season, &last)?,
@@ -312,11 +320,7 @@ pub fn advance_save(root: &Path, path: &Path, packs: &dyn Fn(i64) -> Option<Path
     save.db = bytes.clone();
     save.older[0] = bytes;
     refresh(&db, &mut save)?;
-    let backup = backup_path(path);
-    std::fs::write(&backup, &before).map_err(io_err(&backup))?;
-    saves::write_aged(root, path, &save).inspect_err(|_| {
-        std::fs::write(path, &before).ok();
-    })?;
+    saves::write_repair(root, path, &save, &held, &backup_path(path), running)?;
     Ok(Outcome::Applied(due.year))
 }
 

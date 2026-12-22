@@ -15,6 +15,7 @@
 #include "core/diagnostics/crash/prologue_cache_logic.hpp"
 #include "core/diagnostics/crash/symbolizer.hpp"
 #include "core/diagnostics/perf.hpp"
+#include "core/diagnostics/small_pool_logic.hpp"
 #include "core/runtime/loader/scanner.hpp"
 #include "core/runtime/pages.hpp"
 
@@ -54,21 +55,29 @@ void clean(char *s)
 
 static std::atomic_flag small_block_logged{};
 
+static bool read_pool(uint64_t at, void *out, size_t n)
+{
+    if (!readable(uintptr_t(at), n))
+        return false;
+    memcpy(out, reinterpret_cast<const void *>(at), n);
+    return true;
+}
+
 static void log_small_block_pool(uintptr_t pool)
 {
-    constexpr uintptr_t kBase = 0xc8, kCapacity = 0xd0, kTop = 0xd8;
-    if (pool - process.exe_base >= process.exe_size || !readable(pool, kTop + 8)) {
+    if (pool - process.exe_base >= process.exe_size) {
         cl("[crash] GLOBAL_SMALL_ALLOCS pool %p is not in the game image, layout not read", reinterpret_cast<void *>(pool));
         return;
     }
-    uint64_t base = 0, capacity = 0, top = 0;
-    memcpy(&base, reinterpret_cast<const void *>(pool + kBase), 8);
-    memcpy(&capacity, reinterpret_cast<const void *>(pool + kCapacity), 8);
-    memcpy(&top, reinterpret_cast<const void *>(pool + kTop), 8);
-    cl("[crash] GLOBAL_SMALL_ALLOCS pool at exe+0x%llx (the erroring heap, fields read with the Steam 1.0.145 layout, unchecked "
-       "elsewhere): base 0x%llx, capacity %llu MiB, used top 0x%llx (%llu MiB past base)",
-       (unsigned long long)(pool - process.exe_base), (unsigned long long)base, (unsigned long long)(capacity >> 20),
-       (unsigned long long)top, (unsigned long long)(top >= base ? (top - base) >> 20 : 0));
+    namespace sp = runtime::small_pool;
+    sp::Reading r = sp::capture(read_pool, pool);
+    char text[192];
+    sp::line(r, "the first exhaustion", text, sizeof text);
+    cl("[crash] %s; pool at exe+0x%llx, base 0x%llx (fields read with the Steam 1.0.145 layout, unchecked elsewhere)", text,
+       (unsigned long long)(pool - process.exe_base), (unsigned long long)r.base);
+    char pages[320];
+    sp::census_line(sp::census(read_pool, r), "the first exhaustion", pages, sizeof pages);
+    cl("[crash] %s", pages);
 }
 
 // Paired room logs show this warning seconds before an exit with no fatal stack.
@@ -80,7 +89,9 @@ static void log_first_small_block_exhaustion(void *heap)
     log_small_block_pool(reinterpret_cast<uintptr_t>(heap));
     void *frames[16]{};
     const USHORT count = RtlCaptureStackBackTrace(1, 16, frames, nullptr);
-    cl("[crash] first GLOBAL_SMALL_ALLOCS exhaustion: allocation stack (%u frames)", unsigned(count));
+    cl("[crash] first GLOBAL_SMALL_ALLOCS exhaustion: allocation stack (%u frames), the first request that found the pool full, "
+       "not what filled it",
+       unsigned(count));
     for (USHORT i = 0; i < count; ++i) {
         char frame[192];
         where_into(frame, sizeof frame, reinterpret_cast<uintptr_t>(frames[i]), false);

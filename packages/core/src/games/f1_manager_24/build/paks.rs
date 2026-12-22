@@ -17,6 +17,9 @@ use crate::games::f1_manager_24::pak_import;
 use crate::games::{Conflict, Won};
 use crate::{Result, io_err};
 
+/// How every set the launcher writes or places is named.
+pub const SET_PREFIX: &str = "zzzz_swofty_";
+
 /// The files of one container set.
 pub const EXTENSIONS: &[&str] = &["pak", "utoc", "ucas"];
 
@@ -131,7 +134,12 @@ pub fn without(
         Ok(bytes) => bytes,
         Err(_) => PakWriter::new(super::MOUNT).to_bytes()?,
     };
-    std::fs::write(&paths[2], bytes).map_err(io_err(&paths[2]))?;
+    std::fs::write(&paths[2], bytes).map_err(|e| {
+        for path in &paths {
+            std::fs::remove_file(path).ok();
+        }
+        io_err(&paths[2])(e)
+    })?;
     Ok(Some(paths))
 }
 
@@ -139,7 +147,11 @@ pub fn without(
 /// a package in `rewritten` (one the build writes into the generated set) is placed without it, written into
 /// `dir`: which of two containers holding the same package wins the engine's mount is not something to rely on,
 /// so the game only ever sees the build's copy.
-pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>, Vec<String>, Vec<String>) {
+pub fn placed(
+    on: &[OnAddon],
+    dir: &Path,
+    rewritten: &[String],
+) -> Result<(Vec<Placed>, Vec<String>, Vec<String>)> {
     let mut out = Vec::new();
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
@@ -184,6 +196,7 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
                             .collect();
                     }
                     Ok(None) => {}
+                    Err(e) if super::out_of_space(&e) => return Err(e),
                     Err(e) => {
                         warnings.push(format!("{}: paks/{stem} is left out: {e}", addon.id));
                         continue;
@@ -198,7 +211,7 @@ pub fn placed(on: &[OnAddon], dir: &Path, rewritten: &[String]) -> (Vec<Placed>,
             }));
         }
     }
-    (out, lines, warnings)
+    Ok((out, lines, warnings))
 }
 
 /// The game files two pak addons both have, as one conflict for each pair of them: the one later in the load order

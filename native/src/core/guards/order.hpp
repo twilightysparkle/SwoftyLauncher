@@ -12,6 +12,7 @@ namespace swofty_core::guards {
 // order (tools/core_link_order.txt): lld lays a DLL's static constructors out in link order and the mingw crt calls them
 // from the last (gccmain.c __do_global_ctors), and the SDK lists on-load entries as they are constructed.
 enum class HookGuardId : uint8_t {
+    ai_speed_walk,
     race_strategy_plan,
     leverage_event,
     compound_notice,
@@ -35,12 +36,14 @@ enum class HookGuardId : uint8_t {
     race_retirement,
     sequencer_records,
     activity_resume,
+    grid_reveal,
     count,
 };
 
 constexpr size_t HOOK_GUARD_COUNT = size_t(HookGuardId::count);
 
 constexpr std::array<std::string_view, HOOK_GUARD_COUNT> HOOK_GUARD_NAMES = {
+    "ai_speed_walk",
     "race_strategy_plan",
     "leverage_event",
     "compound_notice",
@@ -64,6 +67,7 @@ constexpr std::array<std::string_view, HOOK_GUARD_COUNT> HOOK_GUARD_NAMES = {
     "race_retirement",
     "sequencer_records",
     "activity_resume",
+    "grid_reveal",
 };
 
 constexpr std::string_view hook_guard_name(HookGuardId id) { return HOOK_GUARD_NAMES[size_t(id)]; }

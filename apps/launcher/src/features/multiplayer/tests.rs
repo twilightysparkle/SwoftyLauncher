@@ -1241,7 +1241,19 @@ mod room_fit {
         );
         let mut other_launcher = hosting(vec![entry("x.a", "A", "1.0.0", Some('a'))]);
         other_launcher.addons.as_mut().unwrap().launcher = Some("1.10.12".into());
-        assert!(matches!(room_fit(&other_launcher, Some(&me)), Fit::Blocked(_)));
+        assert_eq!(
+            room_fit(&other_launcher, Some(&me)),
+            Fit::Blocked(
+                "The host plays on Swofty Launcher 1.10.12, older than yours; ask them to update it".into()
+            )
+        );
+        other_launcher.addons.as_mut().unwrap().launcher = Some("1.10.15".into());
+        assert_eq!(
+            room_fit(&other_launcher, Some(&me)),
+            Fit::Blocked(
+                "The host plays on Swofty Launcher 1.10.15; update to the same version to join".into()
+            )
+        );
     }
 
     #[test]

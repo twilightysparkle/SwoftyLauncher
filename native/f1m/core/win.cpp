@@ -93,8 +93,8 @@ void reentry_report(const char *hook, int limit)
 bool cut(const f1m::Reentry &in, const char *hook) { return f1m::reentry_cut(in, hook, reentry_report); }
 
 safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_pop, g_registrar, g_advance, g_day_end,
-    g_can_advance, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data, g_track_fallback_autogen, g_car_setup,
-    g_string_guard;
+    g_can_advance, g_advance_days, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data, g_track_fallback_autogen,
+    g_car_setup, g_string_guard;
 std::vector<safetyhook::Allocation> g_relays;
 uintptr_t g_controller_leaf = 0, g_team_filter = 0, g_team_build = 0, g_team_copy = 0, g_tryload = 0;
 
@@ -109,6 +109,7 @@ struct AdvanceTag;
 struct StageTag;
 struct DayEndTag;
 struct CanAdvanceTag;
+struct AdvanceDaysTag;
 struct CarSetupTag;
 struct AiSetupTag;
 struct TrackEntryTag;
@@ -199,6 +200,16 @@ uintptr_t advance_pressed(void *view, uintptr_t a, uintptr_t b, uintptr_t c)
     return g_advance.call<uintptr_t>(view, a, b, c);
 }
 
+uintptr_t advance_days(void *manager, int32_t days, uint8_t mode)
+{
+    f1m::Reentry in(f1m::ReentryDepth<AdvanceDaysTag>::value);
+    if (cut(in, "advance days"))
+        return 0;
+    if (!f1m::live().on_advance_days(reinterpret_cast<uintptr_t>(manager), days, mode))
+        return 0;
+    return g_advance_days.call<uintptr_t>(manager, days, mode);
+}
+
 uintptr_t stage_proceed(void *weekend, uintptr_t b, uintptr_t c, uintptr_t d)
 {
     f1m::Reentry in(f1m::ReentryDepth<StageTag>::value);
@@ -229,7 +240,7 @@ bool can_advance_day(void *dbm)
     if (!r)
         r = f1m::live().on_can_advance_refused(reinterpret_cast<uintptr_t>(dbm), caller,
                                                [dbm] { return g_can_advance.call<bool>(dbm); });
-    f1m::live().on_can_advance_day(r);
+    f1m::live().on_can_advance_day(r, reinterpret_cast<uintptr_t>(dbm));
     return r;
 }
 
@@ -500,6 +511,8 @@ public:
                 });
             return error;
         }
+        case f1m::Hook::advance_days:
+            return inline_hook(g_advance_days, at, reinterpret_cast<void *>(&advance_days));
         case f1m::Hook::day_end:
             return inline_hook(g_day_end, at, reinterpret_cast<void *>(&day_end));
         case f1m::Hook::can_advance_day:

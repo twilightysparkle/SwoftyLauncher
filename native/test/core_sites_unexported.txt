@@ -4,3 +4,5 @@ site_Game_ChampionshipMode_ParticipantOrder	L2 record without an agree row from 
 site_Game_TrackInformationSystem_CarCountStore	L2 record without an agree row from a second contributor yet (binding.py agree); until then the track info car count guard stays off
 site_Game_ParameterStudioSystem_VehicleSlotIndex	L2 record without an agree row from a second contributor yet (binding.py agree); until then the parameter studio slot guard stays off
 site_Game_ParameterStudioSystem_VehicleLoopNext	L2 record without an agree row from a second contributor yet (binding.py agree); until then the parameter studio slot guard stays off
+site_Ai_Update_VehicleDriver_SpeedWalkStart	found by byte scan through the shared WALK pattern
+site_Ai_Update_VehicleDriver_SpeedWalkTest	found by byte scan through the shared WALK pattern

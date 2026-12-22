@@ -1454,7 +1454,10 @@ static void flow()
     l.on_day_end(100);
     expect(ev.has(SWOFTY_F1M_EVENT_DAY_ADVANCED, "\"day\":100"), "each day end is reported");
     Answer a;
-    expect(l.flow_advance_to(100, a.done()).code == Code::refused, "a day that has passed is refused");
+    expect(l.flow_advance_to(100, a.done()).ok(), "advance_to asks the game's day on the game thread");
+    l.on_engine_tick();
+    expect(a.called && a.status.code == Code::refused && advanced.empty(), "a day that has passed is refused");
+    a = {};
     expect(l.flow_advance_to(103, a.done()).ok(), "advance_to is queued");
     expect(l.flow_advance_to(104, a.done()).code == Code::busy, "one advance_to at a time");
     l.on_engine_tick();
@@ -1524,6 +1527,147 @@ static void flow()
     l.on_engine_tick();
     expect(a.called && a.status.ok() && has(a.result, "\"stopped_by\":\"blocker\"") && has(a.result, "\"day\":141"),
            "an advance the game cannot go on with reports the blocker");
+
+    a = {};
+    advanced.clear();
+    ev = {};
+    l.flow_hold("room");
+    expect(l.on_advance_days(g, 1, 2) && ev.got.empty(), "the race weekend's own day runs while held");
+    expect(!l.on_advance_days(g, 1, 3) && ev.has(SWOFTY_F1M_EVENT_CONTINUE_PRESSED, "room") && advanced.empty(),
+           "the new-season screen's day is kept while held and reported as Continue");
+    l.flow_advance(a.done());
+    l.on_engine_tick();
+    expect(advanced.size() == 1 && advanced[0] == std::vector<uintptr_t>{g, 1, 3},
+           "the room's advance runs the kept season day the way the screen asked for it");
+    l.on_day_end(142);
+    days_left = 0;
+    l.on_engine_tick();
+    expect(a.called && a.status.ok() && has(a.result, "\"day\":142"), "the season day is answered as any advance");
+    a = {};
+    l.flow_advance(a.done());
+    l.on_engine_tick();
+    expect(advanced.size() == 2 && advanced[1] == std::vector<uintptr_t>{g, INT_MAX, 1}, "a kept season day runs once");
+    days_left = 0;
+    l.on_engine_tick();
+    advanced.clear();
+    expect(!l.on_advance_days(g, 40, 4), "the team change's skip is kept while held");
+    l.flow_release();
+    l.on_engine_tick();
+    expect(advanced.size() == 1 && advanced[0] == std::vector<uintptr_t>{g, 40, 4},
+           "the release runs a kept season step, so its screen is not left waiting");
+    expect(l.on_advance_days(g, 1, 3), "not held, the new-season screen runs its day itself");
+}
+
+// CanAdvanceDay as Steam 1.11 has it at the offsets day_blockers reads, calling fakes.
+static void blockers()
+{
+    using namespace f1m;
+    Fake p;
+    Live l;
+    Events ev;
+    std::vector<uint8_t> code(0x4000, 0);
+    p.allow(code.data(), code.size());
+    auto base = reinterpret_cast<uintptr_t>(code.data());
+    auto rel = [&](size_t at, std::initializer_list<uint8_t> op, size_t to) {
+        std::copy(op.begin(), op.end(), code.begin() + at);
+        auto d = static_cast<int32_t>(to - (at + op.size() + 4));
+        std::memcpy(code.data() + at + op.size(), &d, 4);
+    };
+    int mail = 0, popups = 0;
+    int64_t season = 2026, race = -1;
+    uintptr_t day = 46076;
+    bool d15 = false, d16 = false, packages = false, engagement = false, locked = true, plan = false;
+    int asked = 0;
+    auto fake = [&](size_t at, size_t to, Fn f) {
+        rel(at, {0xE8}, to);
+        p.fns[base + to] = std::move(f);
+    };
+    using U = uintptr_t;
+    fake(0x1d, 0x1000, [&](U o, U, U) { return *reinterpret_cast<int64_t *>(o) = 5, o; });
+    fake(0x2d, 0x1010, [&](U o, U, U) { return *reinterpret_cast<int64_t *>(o) = season, o; });
+    fake(0x47, 0x1020, [&](U o, U text, U) {
+        return *reinterpret_cast<uint64_t *>(o) = reinterpret_cast<const char *>(text)[3] == 'M' ? 1 : 2, o;
+    });
+    fake(0x5a, 0x1030, [&](U, U name, U) {
+        asked++;
+        return U(*reinterpret_cast<uint64_t *>(name) == 1 ? mail : popups);
+    });
+    fake(0x67, 0x1040, [&](U, U, U) { return day; });
+    fake(0x7b, 0x1050, [&](U o, U, U d) { return *reinterpret_cast<int64_t *>(o) = d == day + 2 ? race : -1, o; });
+    fake(0xc7, 0x1060, [&](U, U, U) { return U(0); });
+    fake(0xcf, 0x1070, [&](U, U, U) { return U(0); });
+    fake(0x13d, 0x1080, [&](U, U, U) { return U(0xff00 | locked); });
+    fake(0x150, 0x1090, [&](U, U, U) { return U(plan); });
+    fake(0x16c, 0x10a0, [&](U, U, U) { return U(packages); });
+    fake(0x17a, 0x10b0, [&](U, U type, U) { return U(type == 0x0f ? d15 : d16); });
+    fake(0x18d, 0x10c0, [&](U, U, U) { return U(engagement); });
+    rel(0x38, {0x48, 0x8D, 0x15}, 0x2000);
+    rel(0xfd, {0x48, 0x8D, 0x15}, 0x2040);
+    std::strcpy(reinterpret_cast<char *>(code.data() + 0x2000), "GetMailBlockerCount");
+    std::strcpy(reinterpret_cast<char *>(code.data() + 0x2040), "GetFanfaresCount");
+    const uint8_t first[] = {0x48, 0x81, 0xFB, 0xE8, 0x07, 0x00, 0x00};
+    std::copy(std::begin(first), std::end(first), code.begin() + 0x196);
+
+    std::vector<uint8_t> view(0x40, 0), gem(0x2c0, 0), pool(0x100, 0), block(0x40, 0), cls(0x40, 0);
+    auto g = reinterpret_cast<uintptr_t>(gem.data());
+    auto header = static_cast<uint16_t>(16 << 6);
+    std::memcpy(block.data(), &header, 2);
+    std::memcpy(block.data() + 2, "GameEventManager", 16);
+    auto b = reinterpret_cast<uintptr_t>(block.data()), c = reinterpret_cast<uintptr_t>(cls.data());
+    std::memcpy(pool.data() + ue::POOL_BLOCKS, &b, 8);
+    std::memcpy(gem.data() + ue::OBJ_CLASS, &c, 8);
+    std::memcpy(view.data() + 0x38, &g, 8);
+    for (auto *v : {&view, &gem, &pool, &block, &cls})
+        p.allow(v->data(), v->size());
+    auto rows = all_rows();
+    rows["ue.name_pool"].address = reinterpret_cast<uintptr_t>(pool.data());
+    rows["career.flow.can_advance_day"].address = base;
+    auto t = table();
+    std::vector<std::string> lines;
+    l.start(&p, rows, t, ev.emit(), [&](const std::string &s) { lines.push_back(s); });
+    l.on_advance_pressed(reinterpret_cast<uintptr_t>(view.data()));
+    p.fns[at(rows, "career.flow.is_advancing")] = [](U, U, U) { return U(0); };
+    p.fns[at(rows, "career.flow.advance_days")] = [&](U, U, U) {
+        l.on_can_advance_day(false, 0x7000);
+        return U(0);
+    };
+    auto stop = [&] {
+        Answer a;
+        l.flow_advance(a.done());
+        l.on_engine_tick();
+        return a.result;
+    };
+    popups = 1;
+    lines.clear();
+    expect(has(stop(), "\"blockers\":[\"popup\"]"), "a pop-up on the host's screen is named");
+    expect(std::any_of(lines.begin(), lines.end(), [](const std::string &s) { return has(s, "popup"); }),
+           "and the log says which blocker stopped the day");
+    popups = 0;
+    mail = 2;
+    expect(has(stop(), "\"blockers\":[\"mail\"]"), "a mail that waits is named");
+    mail = 0;
+    d15 = true;
+    expect(has(stop(), "\"blockers\":[\"sponsor_packages\"]"), "the sponsor choice is named");
+    packages = true;
+    d15 = false;
+    d16 = true;
+    expect(has(stop(), "\"blockers\":[\"sponsor_engagement\"]"), "the engagement choice is named");
+    d16 = false;
+    locked = false;
+    expect(has(stop(), "\"blockers\":[\"pit_crew\"]"), "the pit crew plan is named");
+    plan = true;
+    race = 3;
+    expect(has(stop(), "\"blockers\":[\"race_weekend\"]"), "the race weekend is named");
+    race = -1;
+    day = 46387;
+    expect(has(stop(), "\"blockers\":[\"season_end\"]"), "31 December of the season is named");
+    day = 46076;
+    std::string none = stop();
+    expect(has(none, "\"stopped_by\":\"blocker\"") && !has(none, "blockers"), "no name is made up");
+    popups = 1;
+    code[0x196] = 0x90;
+    asked = 0;
+    expect(!has(stop(), "blockers") && asked == 0, "code that is not the known CanAdvanceDay is not called into");
 }
 
 static void ai_base()
@@ -2378,6 +2522,7 @@ int main()
     radio();
     race_incidents();
     flow();
+    blockers();
     ai_base();
     track_guard();
     heap_guard();

@@ -29,6 +29,14 @@
 [log ai/ai_marker_cap_guard.cpp]
 [ai] marker cap: an AI lane has %u markers on one channel, more than the game's 256 (side %u, brake %u, corner end %u, corner start %u, ch4 %u, retire %u, width class %u); core compiled its tables (%llu bytes, %u channels dropped)%s
 
+[log ai/ai_speed_walk_guard.cpp]
+[ai] speed walk: a car's acceleration table reaches %.2f m/s of the %.2f m/s it drives after %u segments (%u with no gain); the walk ends there%s
+[ai] speed walk guard: %s: the hook failed: %s
+[ai] speed walk guard off (SWOFTY_AI_SPEED_WALK_GUARD=%s)
+[ai] speed walk guard off: the walk is not found on this build
+[ai] speed walk guard armed: an AI speed walk that stops gaining speed ends instead of hanging the frame
+[ai] speed walk guard off: a hook failed, the ones placed are removed
+
 [log ai/ai_vehicle_slots_guard.cpp]
 [ai] vehicle slot %u (register id 0x%02x) %s; left to the game
 [ai] vehicle slot %u is past the game's 30 names: %s, recordable id 0x%02x, teardown id %s%s
@@ -284,6 +292,7 @@
 [core] boot watchdog grace declined: the game's shutdown flag is set (rdi low byte 0x%02x), the frame tick was silent %u ms
 [core] boot watchdog grace declined: the frame tick was silent %u ms, past the %u ms cap
 [core] boot watchdog grace declined: the frame tick was silent %u ms and the newest flow in %s has been there %llu ms (limit %llu ms)
+[core] boot watchdog grace declined: the frame tick was silent %u ms in a running session, which drew frames for %llu ms after its newest flow change
 [core] boot watchdog grace declined: the frame tick was silent %u ms and no flow is in Entering (limit %llu ms) or Updating (limit %llu ms)
 [core] boot watchdog grace: the flow table stayed busy for %d ms, reading the lock-free snapshot
 [core] boot watchdog grace: the frame tick has been silent %u ms with flow "%s" in %s; the game's watchdog kill is held (up to %u ms)
@@ -533,6 +542,10 @@
 [trackinfo] height tiles off: %s is not set (on, or a number of tiles above 100, turns it on) and %s has no %s
 [trackinfo] height tiles: %s is not set; %s asks for %s tiles (a track in this profile needs more than the game's %u)
 %s
+
+[log session/grid_reveal_guard.cpp]
+[session] grid reveal: %llu teams, the scene has names for %llu; the teams past them are left out of the lineup instead of faulting
+[session] grid reveal team guard off: needs %s, which this build does not resolve
 
 [log session/humans_first_guard.cpp]
 [cap] humans first: this session is a %s room, so its %zu cars keep the game's order and a human may get a vehicle id past %zu%s

@@ -30,6 +30,9 @@ enum class Hook {
     registrar,
     // career.flow.advance_handler: the AdvanceToNextEvent handler; skipped while Live::on_advance_pressed says so.
     advance_handler,
+    // career.flow.advance_days: AdvanceDays(event manager, days, mode), which the new-season screen and the team change
+    // call without the Continue handler; Live::on_advance_days says whether it runs now.
+    advance_days,
     // career.humans.ai_teams_dayend: UAITeamsManager::ProcessEvent_DayEnd(day); Live::on_day_end after the game's.
     day_end,
     // career.flow.can_advance_day: CanAdvanceDay(dbm); Live::on_can_advance_day sees what it answered.

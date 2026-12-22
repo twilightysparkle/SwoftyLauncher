@@ -65,7 +65,10 @@ public:
     bool on_advance_pressed(uintptr_t view);
     // `manager` is the UAITeamsManager the game ran the day end on (0 when a caller has none).
     void on_day_end(int32_t day, uintptr_t manager = 0);
-    void on_can_advance_day(bool can);
+    void on_can_advance_day(bool can, uintptr_t dbm = 0);
+    // Whether the game's AdvanceDays runs. While held, a season step (the new-season screen's day, the team change's
+    // skip to pre-season) is kept, reported as a Continue press, and run by the next advance or the release.
+    bool on_advance_days(uintptr_t gem, int32_t days, uint8_t mode);
     // career.advance_lock: CanAdvanceDay answered false to the day body (`caller` is its return address). When the day
     // is one a sponsor engagement period starts and the player team has no row in the engagement lock table, writes the
     // row through the game's own writer and asks again through `again`; answers what the game's check says in the end.
@@ -260,8 +263,21 @@ private:
         bool on = false, started = false, open = false;
         int64_t target = 0;
         std::string stopped_by;
+        std::vector<std::string> blockers;
         Done done;
     } advance_;
+    struct SeasonStep {
+        int32_t days = 0;
+        uint8_t mode = 0;
+        std::optional<int32_t> day;
+    };
+    std::optional<SeasonStep> season_step_;
+    std::atomic<bool> own_advance_{false};
+    std::optional<SeasonStep> take_season_step();
+    bool call_advance_days(uintptr_t gem, uintptr_t days, uint8_t mode);
+    // What CanAdvanceDay refuses the day for, read from the functions its own code calls. Empty when unreadable.
+    std::vector<std::string> day_blockers(uintptr_t dbm);
+    void report_continue();
     std::unique_ptr<Looks> looks_;
     std::unique_ptr<RaceRules> rules_;
     RaceRules *rules();

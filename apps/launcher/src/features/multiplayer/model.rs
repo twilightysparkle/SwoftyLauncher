@@ -119,7 +119,14 @@ pub(crate) fn fit_of(plan: &Plan) -> Fit {
 /// What stops a join, one sentence.
 pub(crate) fn blocker_line(b: &Blocker) -> String {
     match b {
-        Blocker::Launcher { host } => trf!(
+        Blocker::Launcher {
+            host,
+            host_older: true,
+        } => trf!(
+            "The host plays on Swofty Launcher {version}, older than yours; ask them to update it",
+            version = host
+        ),
+        Blocker::Launcher { host, .. } => trf!(
             "The host plays on Swofty Launcher {version}; update to the same version to join",
             version = host
         ),

@@ -1895,13 +1895,13 @@ fn play_fixes_every_season_save_that_is_still_at_its_first_tutorial_dialog() {
     set(&older, 1_000_000);
     set(&newest, 2_000_000);
     let before = std::fs::read(&older).unwrap();
-    let said = super::start::release_stuck(&d.0, &d.0).unwrap();
+    let said = super::start::release_stuck(&d.0, &d.0, &|| false).unwrap();
     assert!(said.contains("save1") && !said.contains("save2"));
     assert_eq!(
         std::fs::read(super::start::release_backup(&older)).unwrap(),
         before
     );
-    assert!(super::start::release_stuck(&d.0, &d.0).is_none());
+    assert!(super::start::release_stuck(&d.0, &d.0, &|| false).is_none());
     let plain = std::fs::read(&newest).unwrap();
     assert_eq!(plain, std::fs::read(fx.join("fresh.sav")).unwrap());
 }
@@ -3901,6 +3901,458 @@ fn the_feeder_duplicates_repair_runs_once_inside_the_save_repair_and_a_second_ru
             "SELECT count(*) FROM temp.sqlite_master WHERE name LIKE 'feeder_%'"
         ),
         0
+    );
+}
+
+fn feeder_season_db() -> Connection {
+    let c = Connection::open_in_memory().unwrap();
+    stamp(&c, &[("career", super::shift::POWERTRAIN_CAREER.into())]).unwrap();
+    c.execute_batch(
+        "CREATE TABLE Player_State (Day INTEGER, CurrentSeason INTEGER);
+         INSERT INTO Player_State VALUES (46497, 2027);
+         CREATE TABLE Teams (TeamID INTEGER PRIMARY KEY, Formula INTEGER);
+         INSERT INTO Teams VALUES (1, 1), (11, 2), (12, 2), (22, 3);
+         CREATE TABLE Staff_DriverData (StaffID INTEGER PRIMARY KEY);
+         INSERT INTO Staff_DriverData VALUES (5), (10), (11), (12), (13), (20), (21), (22);
+         CREATE TABLE Staff_Contracts (StaffID INTEGER NOT NULL, ContractType INTEGER NOT NULL DEFAULT 0, TeamID INTEGER NOT NULL, PosInTeam INTEGER NOT NULL, StartDay INTEGER NOT NULL, EndSeason INTEGER NOT NULL, Salary INTEGER NOT NULL, PRIMARY KEY (StaffID, ContractType, TeamID));
+         INSERT INTO Staff_Contracts VALUES
+           (5, 0, 1, 1, 46388, 2028, 1), (10, 0, 11, 1, 46388, 2027, 1), (11, 0, 11, 2, 46388, 2027, 1),
+           (12, 0, 12, 1, 46388, 2027, 1), (13, 0, 12, 2, 46388, 2027, 1), (90, 0, 11, 3, 46388, 2027, 1),
+           (20, 0, 22, 1, 46388, 2027, 1), (21, 0, 22, 2, 46388, 2027, 1), (22, 0, 22, 3, 46388, 2027, 1),
+           (13, 1, 11, 1, 46388, 2028, 1);
+         CREATE TABLE Races_DriverStandings (SeasonID INTEGER NOT NULL, DriverID INTEGER NOT NULL, Points INTEGER NOT NULL, Position INTEGER NOT NULL, LastPointsChange INTEGER DEFAULT 0, LastPositionChange INTEGER DEFAULT 0, RaceFormula INTEGER DEFAULT (1) NOT NULL, PRIMARY KEY (SeasonID, DriverID, RaceFormula));
+         INSERT INTO Races_DriverStandings VALUES
+           (2026, 10, 100, 1, 0, 0, 2), (2026, 12, 50, 2, 0, 0, 2), (2026, 20, 30, 1, 0, 0, 3), (2027, 5, 25, 1, 0, 0, 1);
+         CREATE TABLE Races_FeatureRaceResults (SeasonID INTEGER, RaceID INTEGER, FinishingPos INTEGER, DriverID INTEGER, RaceFormula INTEGER, ChampionshipPoints REAL);
+         INSERT INTO Races_FeatureRaceResults VALUES
+           (2027, 148, 1, 10, 2, 25), (2027, 148, 2, 11, 2, 18), (2027, 148, 3, 13, 2, 15), (2027, 148, 1, 20, 3, 10), (2026, 140, 1, 12, 2, 99);
+         CREATE TABLE Races_QualifyingResults (SeasonID INTEGER, RaceID INTEGER, DriverID INTEGER, RaceFormula INTEGER, ChampionshipPoints INTEGER);
+         INSERT INTO Races_QualifyingResults VALUES
+           (2027, 148, 11, 2, 2), (2027, 148, 22, 3, 2), (2027, 148, 10, 2, 0), (2027, 148, 5, 1, 1), (2026, 140, 12, 2, 2);
+         CREATE TABLE Races_SprintResults (SeasonID INTEGER, RaceID INTEGER, DriverID INTEGER, RaceFormula INTEGER, ChampionshipPoints REAL);
+         INSERT INTO Races_SprintResults VALUES (2027, 148, 12, 2, 10), (2027, 148, 21, 3, 7), (2027, 148, 5, 1, 8);",
+    )
+    .unwrap();
+    c
+}
+
+fn feeder_season_state(c: &Connection) -> String {
+    c.prepare("SELECT SeasonID || ':' || RaceFormula || ':' || DriverID || ':' || Points || ':' || Position FROM Races_DriverStandings ORDER BY SeasonID, RaceFormula, Position, DriverID")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn a_season_the_rollover_left_without_feeder_standings_gets_them_from_its_results_and_feeder_seats() {
+    let c = feeder_season_db();
+    assert_eq!(super::shift::repair_feeder_season(&c).unwrap(), 7);
+    assert_eq!(
+        feeder_season_state(&c),
+        "2026:2:10:100:1 2026:2:12:50:2 2026:3:20:30:1 2027:1:5:25:1 \
+         2027:2:10:25:1 2027:2:11:20:2 2027:2:13:15:3 2027:2:12:10:4 \
+         2027:3:20:10:1 2027:3:21:7:2 2027:3:22:2:3"
+    );
+    let state = feeder_season_state(&c);
+    assert_eq!(super::shift::repair_feeder_season(&c).unwrap(), 0);
+    assert_eq!(feeder_season_state(&c), state);
+}
+
+#[test]
+fn a_season_with_feeder_standings_a_first_season_a_non_2026_save_and_a_bare_db_are_left_alone() {
+    let healthy = feeder_season_db();
+    healthy
+        .execute_batch(
+            "INSERT INTO Races_DriverStandings VALUES (2027, 10, 0, 1, 0, 0, 2), (2027, 11, 0, 2, 0, 0, 2), (2027, 13, 0, 3, 0, 0, 2), (2027, 20, 0, 1, 0, 0, 3)",
+        )
+        .unwrap();
+    let state = feeder_season_state(&healthy);
+    assert_eq!(super::shift::repair_feeder_season(&healthy).unwrap(), 0);
+    assert_eq!(feeder_season_state(&healthy), state);
+
+    let first = feeder_season_db();
+    first
+        .execute_batch(
+            "UPDATE Player_State SET Day = 46100, CurrentSeason = 2026;
+             DELETE FROM Races_DriverStandings WHERE SeasonID = 2027;
+             UPDATE Races_DriverStandings SET SeasonID = 2025;
+             UPDATE Races_FeatureRaceResults SET SeasonID = 2026;
+             UPDATE Races_SprintResults SET SeasonID = 2026;",
+        )
+        .unwrap();
+    let state = feeder_season_state(&first);
+    assert_eq!(super::shift::repair_feeder_season(&first).unwrap(), 0);
+    assert_eq!(feeder_season_state(&first), state);
+
+    let other = feeder_season_db();
+    stamp(&other, &[("career", "stock".into())]).unwrap();
+    let state = feeder_season_state(&other);
+    assert_eq!(super::shift::repair_feeder_season(&other).unwrap(), 0);
+    assert_eq!(feeder_season_state(&other), state);
+    assert_eq!(
+        q(
+            &other,
+            "SELECT count(*) FROM sqlite_master WHERE type = 'trigger'"
+        ),
+        0
+    );
+
+    let bare = Connection::open_in_memory().unwrap();
+    assert_eq!(super::shift::repair_feeder_season(&bare).unwrap(), 0);
+}
+
+#[test]
+fn a_first_season_2026_career_gets_the_feeder_season_trigger_and_its_rollover_then_fills_the_feeder_standings()
+ {
+    let c = feeder_season_db();
+    c.execute_batch(
+        "UPDATE Player_State SET Day = 46100, CurrentSeason = 2026;
+         DELETE FROM Races_DriverStandings WHERE SeasonID = 2027;",
+    )
+    .unwrap();
+    let state = feeder_season_state(&c);
+    assert_eq!(super::shift::repair_feeder_season(&c).unwrap(), 0);
+    assert_eq!(feeder_season_state(&c), state);
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'SW_FeederSeasonStandings2_OnDay'"
+        ),
+        1
+    );
+    c.execute_batch("UPDATE Player_State SET Day = 46497, CurrentSeason = 2027")
+        .unwrap();
+    assert_eq!(
+        feeder_season_state(&c),
+        "2026:2:10:100:1 2026:2:12:50:2 2026:3:20:30:1 \
+         2027:2:10:25:1 2027:2:11:20:2 2027:2:13:15:3 2027:2:12:10:4 \
+         2027:3:20:10:1 2027:3:21:7:2 2027:3:22:2:3"
+    );
+    let filled = feeder_season_state(&c);
+    c.execute_batch("UPDATE Player_State SET Day = Day + 1").unwrap();
+    assert_eq!(feeder_season_state(&c), filled);
+    assert_eq!(super::shift::repair_feeder_season(&c).unwrap(), 0);
+}
+
+#[test]
+fn level_feeder_drivers_are_ranked_on_feature_race_count_back_in_the_repair_and_the_trigger() {
+    let level = || {
+        let c = feeder_season_db();
+        c.execute_batch(
+            "DELETE FROM Staff_Contracts WHERE StaffID <> 5;
+             DELETE FROM Races_FeatureRaceResults;
+             DELETE FROM Races_SprintResults;
+             DELETE FROM Races_QualifyingResults;
+             INSERT INTO Races_FeatureRaceResults VALUES
+               (2027, 148, 3, 10, 2, 15), (2027, 151, 3, 10, 2, 15),
+               (2027, 148, 2, 11, 2, 18), (2027, 151, 5, 11, 2, 10),
+               (2027, 148, 1, 12, 2, 25), (2027, 151, 11, 12, 2, 0),
+               (2027, 148, 4, 13, 2, 12), (2027, 151, 4, 13, 2, 12);
+             INSERT INTO Races_SprintResults VALUES
+               (2027, 148, 10, 2, 0), (2027, 148, 11, 2, 2), (2027, 148, 13, 2, 6);",
+        )
+        .unwrap();
+        c
+    };
+    let ranked = |c: &Connection| {
+        c.prepare("SELECT DriverID FROM Races_DriverStandings WHERE SeasonID = 2027 AND RaceFormula = 2 ORDER BY Position")
+            .unwrap()
+            .query_map([], |r| r.get::<_, i64>(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>()
+    };
+    let repaired = level();
+    super::shift::repair_feeder_season(&repaired).unwrap();
+    let triggered = level();
+    triggered
+        .execute_batch("UPDATE Player_State SET CurrentSeason = 2026")
+        .unwrap();
+    super::shift::repair_feeder_season(&triggered).unwrap();
+    triggered
+        .execute_batch("UPDATE Player_State SET CurrentSeason = 2027, Day = Day + 1")
+        .unwrap();
+    assert_eq!(ranked(&repaired), [11, 10, 13, 12]);
+    assert_eq!(ranked(&triggered), ranked(&repaired));
+}
+
+#[test]
+fn every_feeder_repair_write_keeps_the_save_as_it_was_just_before_over_an_older_copy() {
+    let d = Dir::new("feeder-backup");
+    let plain = d.0.join("plain.db");
+    feeder_season_db()
+        .execute("VACUUM INTO ?1", [plain.to_str().unwrap()])
+        .unwrap();
+    let db = std::fs::read(&plain).unwrap();
+    let path = d.0.join("autosave.sav");
+    std::fs::write(
+        &path,
+        crate::games::f1_manager_24::saves::tests::career_file([&db, &db, &db]),
+    )
+    .unwrap();
+    let kept = d.0.join("autosave.sav.swofty-pre-feeder");
+    std::fs::write(&kept, b"another career's autosave").unwrap();
+    let before = std::fs::read(&path).unwrap();
+    assert!(super::start::repair_feeder(&d.0, &path).unwrap());
+    assert_eq!(std::fs::read(&kept).unwrap(), before);
+    let history = saves::backups(&d.0);
+    assert_eq!(history.len(), 1);
+    assert_eq!(std::fs::read(&history[0]).unwrap(), before);
+    assert!(!super::start::repair_feeder(&d.0, &path).unwrap());
+    assert_eq!(std::fs::read(&kept).unwrap(), before);
+}
+
+#[test]
+fn play_writes_the_feeder_season_trigger_into_a_save_that_needs_nothing_else() {
+    let d = Dir::new("feeder-trigger-kept");
+    let first = feeder_season_db();
+    first
+        .execute_batch(
+            "UPDATE Player_State SET Day = 46100, CurrentSeason = 2026;
+             DELETE FROM Races_DriverStandings WHERE SeasonID = 2027;",
+        )
+        .unwrap();
+    let plain = d.0.join("plain.db");
+    first
+        .execute("VACUUM INTO ?1", [plain.to_str().unwrap()])
+        .unwrap();
+    let db = std::fs::read(&plain).unwrap();
+    let path = d.0.join("autosave.sav");
+    std::fs::write(
+        &path,
+        crate::games::f1_manager_24::saves::tests::career_file([&db, &db, &db]),
+    )
+    .unwrap();
+    assert!(super::start::repair_feeder(&d.0, &path).unwrap());
+    let kept = Db::open(&saves::read(&path).unwrap().db).unwrap();
+    assert_eq!(
+        q(
+            &kept.conn,
+            "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'SW_FeederSeasonStandings2_OnDay'"
+        ),
+        1
+    );
+    assert!(!super::start::repair_feeder(&d.0, &path).unwrap());
+}
+
+fn stuck_feeder_save(d: &Dir) -> PathBuf {
+    let plain = d.0.join("plain.db");
+    feeder_season_db()
+        .execute("VACUUM INTO ?1", [plain.to_str().unwrap()])
+        .unwrap();
+    let db = std::fs::read(&plain).unwrap();
+    let path = d.0.join("autosave.sav");
+    std::fs::write(
+        &path,
+        crate::games::f1_manager_24::saves::tests::career_file([&db, &db, &db]),
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn no_save_is_repaired_while_the_game_runs() {
+    let d = Dir::new("feeder-running");
+    let path = stuck_feeder_save(&d);
+    let before = std::fs::read(&path).unwrap();
+    let (notice, log) = super::start::repair_feeder_all(&d.0, &d.0, &|| true);
+    assert_eq!(notice, None);
+    assert!(log[0].contains("is running"), "{log:?}");
+    assert_eq!(super::start::release_stuck(&d.0, &d.0, &|| true), None);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert!(saves::backups(&d.0).is_empty());
+    assert!(!d.0.join("autosave.sav.swofty-pre-feeder").exists());
+    let (notice, _) = super::start::repair_feeder_all(&d.0, &d.0, &|| false);
+    assert!(notice.unwrap().contains("autosave"));
+    assert_ne!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn a_save_written_or_a_game_started_during_its_repair_is_left_as_it_is() {
+    let d = Dir::new("feeder-raced");
+    let path = stuck_feeder_save(&d);
+    let (save, held) = saves::read_held(&path).unwrap();
+    let mut changed = save.clone();
+    changed.db.push(0);
+    let sibling = d.0.join("autosave.sav.swofty-pre-feeder");
+    for newer_on_call in [1, 2] {
+        std::fs::write(&path, &held).unwrap();
+        let calls = std::cell::Cell::new(0);
+        let write_under_it = || {
+            calls.set(calls.get() + 1);
+            if calls.get() == newer_on_call {
+                std::fs::write(&path, b"the game's newer autosave").unwrap();
+            }
+            false
+        };
+        let refused =
+            saves::write_repair(&d.0, &path, &changed, &held, &sibling, &write_under_it).unwrap_err();
+        assert!(refused.to_string().contains("changed"), "{refused}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"the game's newer autosave");
+    }
+    std::fs::write(&path, &held).unwrap();
+    let calls = std::cell::Cell::new(0);
+    let starts_late = || {
+        calls.set(calls.get() + 1);
+        calls.get() == 2
+    };
+    let refused = saves::write_repair(&d.0, &path, &changed, &held, &sibling, &starts_late).unwrap_err();
+    assert!(refused.to_string().contains("is running"), "{refused}");
+    assert_eq!(std::fs::read(&path).unwrap(), held);
+    assert!(
+        std::fs::read_dir(&d.0).unwrap().all(|e| !e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("swofty-tmp"))
+    );
+}
+
+#[test]
+fn an_older_feeder_trigger_is_replaced_and_a_newer_one_is_kept() {
+    let triggers = |c: &Connection| {
+        c.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect::<Vec<_>>()
+    };
+    let with = |name: &str| {
+        let c = feeder_season_db();
+        c.execute_batch(&format!(
+            "CREATE TRIGGER {name} AFTER UPDATE OF Day ON Player_State BEGIN SELECT 1; END;"
+        ))
+        .unwrap();
+        c
+    };
+    let older = with("SW_FeederSeasonStandings_OnDay");
+    assert!(
+        super::shift::repair_save_facts(&older, &mut Vec::new(), &mut Vec::new(), &mut Vec::new()).unwrap()
+            > 0
+    );
+    assert_eq!(triggers(&older), ["SW_FeederSeasonStandings2_OnDay"]);
+    let newer = with("SW_FeederSeasonStandings3_OnDay");
+    super::shift::repair_feeder_season(&newer).unwrap();
+    assert_eq!(triggers(&newer), ["SW_FeederSeasonStandings3_OnDay"]);
+}
+
+#[test]
+fn a_rolled_back_feeder_season_repair_does_not_say_it_added_the_trigger() {
+    let c = feeder_season_db();
+    c.execute_batch(
+        "CREATE TRIGGER refuse BEFORE INSERT ON Races_DriverStandings BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .unwrap();
+    let (mut skipped, mut facts) = (Vec::new(), Vec::new());
+    super::shift::repair_save_facts(&c, &mut skipped, &mut Vec::new(), &mut facts).unwrap();
+    assert!(
+        skipped.iter().any(|s| s.starts_with(super::shift::FEEDER_SEASON)),
+        "{skipped:?}"
+    );
+    assert!(
+        !facts.iter().any(|f| f.starts_with(super::shift::FEEDER_SEASON)),
+        "{facts:?}"
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM sqlite_master WHERE name = 'SW_FeederSeasonStandings2_OnDay'"
+        ),
+        0
+    );
+}
+
+#[test]
+fn a_career_a_session_put_into_a_slot_is_repaired_and_the_autosave_is_left_as_it_is() {
+    let d = Dir::new("feeder-placed");
+    let autosave = stuck_feeder_save(&d);
+    let stuck = std::fs::read(&autosave).unwrap();
+    let slot = d.0.join("save3.sav");
+    std::fs::write(&slot, &stuck).unwrap();
+    let (notice, _, _) = super::start::repair_slots(&d.0, &d.0, &|| false);
+    assert!(notice.unwrap().contains("save3"));
+    assert_eq!(std::fs::read(&autosave).unwrap(), stuck);
+    let placed = Db::open(&saves::read(&slot).unwrap().db).unwrap();
+    assert_eq!(
+        q(
+            &placed.conn,
+            "SELECT count(*) FROM Races_DriverStandings WHERE SeasonID = 2027 AND RaceFormula IN (2, 3)"
+        ),
+        7
+    );
+}
+
+#[test]
+fn a_feeder_formula_missing_a_driver_who_raced_is_filled_and_ranked_again() {
+    let partly = || {
+        let c = feeder_season_db();
+        c.execute_batch(
+            "INSERT INTO Races_DriverStandings VALUES (2027, 12, 10, 1, 0, 0, 2), (2027, 20, 10, 1, 0, 0, 3), (2027, 21, 7, 2, 0, 0, 3);",
+        )
+        .unwrap();
+        c
+    };
+    let filled = "2026:2:10:100:1 2026:2:12:50:2 2026:3:20:30:1 2027:1:5:25:1 \
+                  2027:2:10:25:1 2027:2:11:20:2 2027:2:13:15:3 2027:2:12:10:4 \
+                  2027:3:20:10:1 2027:3:21:7:2";
+    let repaired = partly();
+    assert_eq!(super::shift::repair_feeder_season(&repaired).unwrap(), 3);
+    assert_eq!(feeder_season_state(&repaired), filled);
+    assert_eq!(super::shift::repair_feeder_season(&repaired).unwrap(), 0);
+    let triggered = partly();
+    triggered
+        .execute_batch("UPDATE Player_State SET CurrentSeason = 2026")
+        .unwrap();
+    super::shift::repair_feeder_season(&triggered).unwrap();
+    triggered
+        .execute_batch("UPDATE Player_State SET CurrentSeason = 2027, Day = Day + 1")
+        .unwrap();
+    assert_eq!(feeder_season_state(&triggered), filled);
+}
+
+#[test]
+fn the_feeder_season_repair_runs_inside_the_save_repair_and_a_second_run_changes_nothing() {
+    let c = feeder_season_db();
+    let mut skipped = Vec::new();
+    let mut done = Vec::new();
+    super::shift::repair_save_done(&c, &mut skipped, &mut done).unwrap();
+    assert!(done.contains(&super::shift::FEEDER_SEASON), "{done:?}");
+    assert!(
+        !skipped.iter().any(|s| s.starts_with(super::shift::FEEDER_SEASON)),
+        "{skipped:?}"
+    );
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Races_DriverStandings WHERE SeasonID = 2027 AND RaceFormula IN (2, 3)"
+        ),
+        7
+    );
+    let state = feeder_season_state(&c);
+    let mut again = Vec::new();
+    super::shift::repair_save_done(&c, &mut Vec::new(), &mut again).unwrap();
+    assert!(!again.contains(&super::shift::FEEDER_SEASON), "{again:?}");
+    assert_eq!(feeder_season_state(&c), state);
+    let fresh = feeder_season_db();
+    let mut facts = Vec::new();
+    super::shift::repair_save_facts(&fresh, &mut Vec::new(), &mut Vec::new(), &mut facts).unwrap();
+    assert_eq!(
+        facts
+            .iter()
+            .filter(|f| f.starts_with(super::shift::FEEDER_SEASON))
+            .count(),
+        1,
+        "{facts:?}"
+    );
+    let mut later = Vec::new();
+    super::shift::repair_save_facts(&fresh, &mut Vec::new(), &mut Vec::new(), &mut later).unwrap();
+    assert!(
+        !later.iter().any(|f| f.starts_with(super::shift::FEEDER_SEASON)),
+        "{later:?}"
     );
 }
 

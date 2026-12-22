@@ -1197,7 +1197,7 @@ fn a_track_addon_places_its_paks() {
     paks_holding(&dir, "Scenery", &["/Game/SwoftyTracks/TestLoop/Lvl_TestLoop"]);
     let on = vec![addon(&dir.0)];
     assert_eq!(on[0].kinds, [Kind::Track]);
-    let (placed, _, _) = paks::placed(&on, &dir.0, &[]);
+    let (placed, _, _) = paks::placed(&on, &dir.0, &[]).unwrap();
     let mut names: Vec<&str> = placed.iter().map(|p| p.name.as_str()).collect();
     names.sort();
     assert_eq!(

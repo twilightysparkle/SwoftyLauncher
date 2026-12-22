@@ -163,3 +163,8 @@ off [camera] target key guard off (SWOFTY_CAMERA_TARGET_KEY_GUARD=%s)
 unresolved [camera] target key guard off: needs site_Game_CameraTargetKeyReadA, site_Game_CameraTargetKeyReadB, site_Game_CameraTargetKeyReadC and site_Game_CameraTargetKeyReadD, which this build does not resolve
 armed [camera] target key guard armed: a camera target table entry with no key is read as having no entity instead of faulting after a session ends
 not_installed [camera] target key guard did not install (see the [core] lines)
+
+[hook grid_reveal]
+off [session] grid reveal team guard off (SWOFTY_GRID_REVEAL_GUARD=%s)
+failed [session] grid reveal team guard: the hook failed: %s
+armed [session] grid reveal team guard armed: a grid reveal with more than 12 teams leaves the ones past them out instead of faulting

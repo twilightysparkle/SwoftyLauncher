@@ -532,6 +532,7 @@ struct Reg {
     std::vector<Adapter> adapters;
     std::map<std::string, std::shared_ptr<const Value>> schema_of;
     Eval eval;
+    uint64_t written = 0;
 };
 
 struct Watcher {
@@ -555,6 +556,7 @@ struct Store::Impl {
     bool registering = true;
     uint64_t seq = 0;
     std::atomic<uint64_t> gen{1};
+    uint64_t rereads = 0;
     uint32_t next_handle = 1, next_token = 1;
     std::vector<Refusal> refusals;
     std::vector<Watcher> watchers;
@@ -641,6 +643,7 @@ struct Store::Impl {
                 note("[registry] option " + k.second + " of " + k.first +
                      " changed; the layers that read it run again at the next read");
                 option_reads.clear();
+                ++rereads;
                 touch();
                 return;
             }
@@ -686,6 +689,12 @@ struct Store::Impl {
     }
 
     void touch() { ++gen; }
+
+    void touch(Reg &r)
+    {
+        ++r.written;
+        touch();
+    }
 
     Reg *reg(const std::string &name)
     {
@@ -1850,7 +1859,7 @@ int Store::declare_def(const Def &def, const std::string &addon, const Value *sc
         return SWOFTY_ASSET_OK;
     if (def.core || (def.major == r.def.major && def.minor > r.def.minor)) {
         r.def = def;
-        d->touch();
+        d->touch(r);
     }
     return SWOFTY_ASSET_OK;
 }
@@ -1880,7 +1889,7 @@ int Store::add_base(const std::string &registry, const std::string &key, const V
         return SWOFTY_ASSET_UNAVAILABLE;
     std::string id = r->def.shared && !r->def.shared_prefix.empty() ? r->def.shared_prefix + "/" + key : "game/" + key;
     r->provs[id].push_back({"game", false, strip_meta(value), {}, {}, ++d->seq, -1, "core"});
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -1893,7 +1902,7 @@ int Store::define_tag(const std::string &registry, const std::string &tag, const
     auto &t = r->tags[tag];
     for (auto &m : members)
         t.push_back({m, "game"});
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -1902,7 +1911,7 @@ void Store::stock_loaded(const std::string &registry, bool loaded)
     std::lock_guard g(d->mu);
     if (Reg *r = d->reg(registry)) {
         r->stock = loaded;
-        d->touch();
+        d->touch(*r);
     }
 }
 
@@ -1942,7 +1951,7 @@ int Store::add(const std::string &addon, const std::string &registry, const std:
                 r->protect[rid].emplace_back(f.as_string());
     if (id)
         *id = rid;
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -1963,7 +1972,7 @@ int Store::put_older(const std::string &addon, const std::string &registry, cons
     if (!value) {
         if (had) {
             r->provs.erase(it);
-            d->touch();
+            d->touch(*r);
         }
         return SWOFTY_ASSET_OK;
     }
@@ -1979,7 +1988,7 @@ int Store::put_older(const std::string &addon, const std::string &registry, cons
         r->provs[rid].push_back({addon, false, strip_meta(*value), {}, {}, d->take_seq(), d->next_op(addon), source});
         d->note("[registry] " + registry + " " + rid + ": provided by " + addon + " (" + source + ")");
     }
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -2035,7 +2044,7 @@ int Store::variant(const std::string &addon, const std::string &registry, const 
     if (id)
         *id = rid;
     d->note("[registry] " + registry + " " + rid + ": variant of " + base);
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -2054,7 +2063,7 @@ int Store::provide_fn(const std::string &addon, const std::string &registry, Swo
         return d->refuse(addon, registry, "", op, "late",
                          "provide by " + addon + " refused (late): " + registry + " applies at boot", SWOFTY_ASSET_LATE);
     r->dyns.push_back({addon, fn, list, user, d->take_seq(), {}, false, {}});
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -2075,7 +2084,7 @@ int Store::invalidate(const std::string &registry, const std::string *id)
             dy.listed = false;
             dy.ids.clear();
         }
-        d->touch();
+        d->touch(*r);
         if (id)
             ids.push_back(*id);
         else {
@@ -2187,7 +2196,7 @@ int Store::layer(const LayerSpec &spec, uint32_t *handle)
     if (!d->registering_now())
         d->note("[registry] layer from " + spec.addon + " on " + spec.registry + (rid.empty() ? "" : " " + rid) +
                 " registered at run time; applies from the next read of that data");
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -2250,7 +2259,7 @@ int Store::layer_batch(const std::string &addon, const std::string &registry, co
             touched++;
     }
     d->in_batch = false;
-    d->touch();
+    d->touch(*r);
     if (touched && !d->registering_now())
         d->note("[registry] " + std::to_string(touched) + " layer(s) from " + addon + " on " + registry +
                 " registered at run time; applies from the next read of that data");
@@ -2271,7 +2280,7 @@ int Store::layer_in(const std::string &addon, uint32_t handle, const Value &sele
                 std::string id = it->spec.selector ? std::string() : it->spec.id;
                 std::string who = it->spec.addon;
                 r.layers.erase(it);
-                d->touch();
+                d->touch(r);
                 return d->refuse(who, name, id, op, "boot_filtered",
                                  "layer from " + who + " has .in(), but " + name + " applies at boot; refused",
                                  SWOFTY_ASSET_INVALID);
@@ -2283,7 +2292,7 @@ int Store::layer_in(const std::string &addon, uint32_t handle, const Value &sele
                     it->spec.in.push_back(e);
             else if (selectors.is_object())
                 it->spec.in.push_back(selectors);
-            d->touch();
+            d->touch(r);
             return SWOFTY_ASSET_OK;
         }
     if (d->pending_handles.count(handle)) {
@@ -2305,7 +2314,7 @@ int Store::clear_layer(const std::string &addon, const std::string &registry, co
     auto n = std::erase_if(r->layers, [&](const Layer &o) {
         return !o.spec.selector && o.spec.addon == addon && o.spec.id == id && o.spec.scope == scope && o.owner == owner;
     });
-    d->touch();
+    d->touch(*r);
     return n ? SWOFTY_ASSET_OK : SWOFTY_ASSET_OK;
 }
 
@@ -2323,7 +2332,7 @@ int Store::tag_add(const std::string &addon, const std::string &registry, const 
         return d->refuse(addon, registry, id, op, "invalid", "tag_add: " + tag + " is not a tag the core defines on " + registry,
                          SWOFTY_ASSET_INVALID);
     r->tags[tag].push_back({id, addon});
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -2344,7 +2353,7 @@ int Store::protect(const std::string &addon, const std::string &registry, const 
     for (auto &f : fields)
         if (std::find(list.begin(), list.end(), f) == list.end())
             list.push_back(f);
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -2359,7 +2368,7 @@ int Store::check(const std::string &addon, const std::string &registry, SwoftyCh
         return SWOFTY_ASSET_INVALID;
     }
     r->checks.emplace_back(fn, user);
-    d->touch();
+    d->touch(*r);
     return SWOFTY_ASSET_OK;
 }
 
@@ -2649,6 +2658,13 @@ std::vector<Conflict> Store::conflicts()
 }
 
 uint64_t Store::generation() const { return d->gen.load(std::memory_order_acquire); }
+
+uint64_t Store::written(const std::string &registry) const
+{
+    std::lock_guard g(d->mu);
+    Reg *r = d->reg(registry);
+    return d->rereads + (r ? r->written : 0);
+}
 
 bool Store::would_wait() const { return d->waits(); }
 

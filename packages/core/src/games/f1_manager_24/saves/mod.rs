@@ -22,6 +22,7 @@ use crate::{Error, Result, io_err};
 pub const CAREER_CLASS: &str = "/Script/RaceGame.CareerSaveGame";
 /// Where [`write`] keeps the file it replaces, in the data folder.
 pub const BACKUPS: &str = "games/f1_manager_24/career-backups";
+const TMP: &str = ".swofty-tmp";
 const SAVE_GAMES: [&str; 3] = ["F1Manager24", "Saved", "SaveGames"];
 pub(crate) const META: &str = "MetaData";
 const OLDER_META: &str = "m_metadataBackup";
@@ -347,8 +348,14 @@ pub fn peek_meta(path: &Path) -> Result<Option<Meta>> {
 }
 
 pub fn read(path: &Path) -> Result<Save> {
+    read_held(path).map(|(save, _)| save)
+}
+
+/// [`read`] with the bytes the save was read from, for [`write_repair`].
+pub fn read_held(path: &Path) -> Result<(Save, Vec<u8>)> {
     let bytes = std::fs::read(path).map_err(io_err(path))?;
-    Save::parse(&bytes).map_err(|e| Error::Other(format!("{}: {e}", path.display())))
+    let save = Save::parse(&bytes).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
+    Ok((save, bytes))
 }
 
 /// Writes `save` to `path`, after copying the file there into the data folder's [`BACKUPS`]; gives the backup's
@@ -368,13 +375,56 @@ pub fn write_aged(root: &Path, path: &Path, save: &Save) -> Result<Option<PathBu
     let age = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     let backup = write(root, path, save)?;
     if let Some(age) = age {
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(path)
-            .and_then(|f| f.set_modified(age))
-            .ok();
+        set_age(path, age);
     }
     Ok(backup)
+}
+
+/// Writes a repair of the save [`read_held`] as `held`: refused while the game runs (`running`) or once the file no
+/// longer holds `held`, both checked again right before the file is replaced. `held` goes to `sibling` and into the
+/// data folder's [`BACKUPS`], the file keeps its modified time, and `held` goes back if what was written can't be read.
+pub fn write_repair(
+    root: &Path,
+    path: &Path,
+    save: &Save,
+    held: &[u8],
+    sibling: &Path,
+    running: &dyn Fn() -> bool,
+) -> Result<()> {
+    let untouched = || -> Result<()> {
+        if running() {
+            return Err(Error::Other(
+                "F1 Manager 2024 is running, so the save was left alone".into(),
+            ));
+        }
+        if std::fs::read(path).map_err(io_err(path))? != held {
+            return Err(Error::Other(
+                "the save changed while it was being repaired, so it was left alone".into(),
+            ));
+        }
+        Ok(())
+    };
+    untouched()?;
+    put(sibling, held)?;
+    let age = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    backup(root, path)?;
+    put_checked(path, &save.to_bytes(), &untouched)?;
+    if let Err(e) = read(path) {
+        put(path, held)?;
+        return Err(e);
+    }
+    if let Some(age) = age {
+        set_age(path, age);
+    }
+    Ok(())
+}
+
+fn set_age(path: &Path, age: std::time::SystemTime) {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .and_then(|f| f.set_modified(age))
+        .ok();
 }
 
 /// Writes `save` to `path` without keeping the file there, for a save whose earlier version a backup already holds.
@@ -390,12 +440,22 @@ pub fn restore(from: &Path, path: &Path) -> Result<()> {
 }
 
 fn put(path: &Path, bytes: &[u8]) -> Result<()> {
-    let tmp = path.with_extension("sav.swofty-tmp");
-    std::fs::write(&tmp, bytes).map_err(io_err(&tmp))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
+    put_checked(path, bytes, &|| Ok(()))
+}
+
+fn put_checked(path: &Path, bytes: &[u8], check: &dyn Fn() -> Result<()>) -> Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!("{TMP}-{}", std::process::id()));
+    let tmp = path.with_file_name(name);
+    let written = std::fs::File::create(&tmp)
+        .and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all()))
+        .map_err(io_err(&tmp))
+        .and_then(|()| check())
+        .and_then(|()| std::fs::rename(&tmp, path).map_err(io_err(path)));
+    if written.is_err() {
         std::fs::remove_file(&tmp).ok();
-        io_err(path)(e)
-    })
+    }
+    written
 }
 
 /// Copies the save at `path` into the data folder's [`BACKUPS`] as `<time>-<file name>`.
@@ -413,7 +473,7 @@ pub fn backup(root: &Path, path: &Path) -> Result<PathBuf> {
         n += 1;
         to = dir.join(format!("{stamp}-{n}-{name}"));
     }
-    std::fs::copy(path, &to).map_err(io_err(&to))?;
+    put(&to, &std::fs::read(path).map_err(io_err(path))?)?;
     Ok(to)
 }
 
@@ -425,7 +485,7 @@ pub fn backups(root: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file())
+        .filter(|p| p.is_file() && !p.to_string_lossy().contains(TMP))
         .collect();
     out.sort();
     out.reverse();

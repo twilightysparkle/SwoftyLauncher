@@ -248,11 +248,22 @@ fn another_launcher_or_game_build_blocks_the_match() {
         other.blockers,
         [
             Blocker::Launcher {
-                host: "1.10.12".into()
+                host: "1.10.12".into(),
+                host_older: true
             },
             Blocker::Game
         ]
     );
+    for (host, host_older) in [("1.10.15", false), ("1.9.20", true), ("dev", false)] {
+        assert_eq!(
+            plan(&[], Some(host), HostGame::default(), None, &me).blockers,
+            [Blocker::Launcher {
+                host: host.into(),
+                host_older
+            }],
+            "{host}"
+        );
+    }
     assert!(
         plan(&[], Some("1.10.14"), exe(&sha('E')), None, &me)
             .blockers

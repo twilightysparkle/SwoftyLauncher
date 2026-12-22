@@ -188,6 +188,7 @@ const std::vector<std::string> SETTLED = {
 // last entry (gccmain.c __do_global_ctors). So 1.9.63 armed them in the reverse of its build.sh link order. A hook
 // guard added since links after the listed sources (tools/core_link_order.txt), so it arms first.
 const std::vector<std::string> HOOKED = {
+    "ai_speed_walk",
     "race_strategy_plan",
     "leverage_event",
     "compound_notice",
@@ -211,6 +212,7 @@ const std::vector<std::string> HOOKED = {
     "race_retirement",
     "sequencer_records",
     "activity_resume",
+    "grid_reveal",
 };
 
 int failures = 0;

@@ -105,6 +105,8 @@ pub enum Unlisted {
 pub enum Blocker {
     Launcher {
         host: String,
+        /// The host's launcher is the older one, so the host is the one who has to update.
+        host_older: bool,
     },
     Game,
     Dlc,
@@ -249,8 +251,12 @@ pub fn plan(
 ) -> Plan {
     let mut out = Plan::default();
     if let Some(host) = launcher.filter(|l| *l != own.launcher) {
+        let version = |v: &str| semver::Version::parse(v).ok();
         out.blockers.push(Blocker::Launcher {
             host: host.to_owned(),
+            host_older: version(host)
+                .zip(version(&own.launcher))
+                .is_some_and(|(host, mine)| host < mine),
         });
     }
     if own.plays_another_game(game) {

@@ -25,8 +25,8 @@
 // the hook continues at site_Ne_WatchdogKillSkip, the branch the game takes while the delay has not run out, when
 // a flow is in Entering, entered Updating within the last 5 minutes (career.cpp reports every flow transition), or a career load
 // started within the last 5 minutes (career.starting, a resume row's PressSlot),
-// and the silence is under 180 s. A stall with no such flow, or one past 180 s, reaches the game's kill unchanged and
-// the reason is logged once. A kill with the shutdown flag set (dil, the object's +0x120) is never held. The flow
+// and the silence is under 180 s. A stall with no such flow, one past 180 s, or one past 35 s in a session that was
+// running (watchdog_grace_logic.hpp) reaches the game's kill unchanged and the reason is logged once. A kill with the shutdown flag set (dil, the object's +0x120) is never held. The flow
 // table is read under its lock for up to 50 ms, then from a lock-free mirror of the newest Entering and Updating times.
 //
 // A held kill also asks the load-stall watchdog for a report of every thread's stack (load_stall.cpp), which runs on
@@ -45,7 +45,7 @@ constexpr const char *KILL_SKIP = "site_Ne_WatchdogKillSkip";
 uintptr_t kill_skip = 0;
 std::mutex lock;
 wg::Flows flows;
-std::atomic<uint64_t> mirror_entering{0}, mirror_updating{0}, mirror_load{0};
+std::atomic<uint64_t> mirror_entering{0}, mirror_updating{0}, mirror_load{0}, mirror_running{0}, mirror_screen{0};
 std::atomic<uint32_t> last_bucket{~0u};
 std::atomic<uint32_t> last_elapsed{0};
 std::atomic<uint32_t> declined{0};
@@ -76,6 +76,11 @@ void decline(wg::Verdict v, uint32_t elapsed, const wg::Judgement &j, uint8_t rd
                     "been there %llu ms (limit %llu ms)",
                     elapsed, state_name(j.state), static_cast<unsigned long long>(j.age),
                     static_cast<unsigned long long>(wg::state_max(j.state)));
+        break;
+    case wg::Verdict::Running:
+        swofty::log("[core] boot watchdog grace declined: the frame tick was silent %u ms in a running session, which drew "
+                    "frames for %llu ms after its newest flow change",
+                    elapsed, static_cast<unsigned long long>(j.age));
         break;
     default:
         swofty::log("[core] boot watchdog grace declined: the frame tick was silent %u ms and no flow is in Entering "
@@ -114,6 +119,8 @@ void kill_path(SwoftyContext *c)
         l.entering = mirror_entering.load();
         l.updating = mirror_updating.load();
         l.load = mirror_load.load();
+        l.running = mirror_running.load();
+        l.screen = mirror_screen.load();
         j = wg::judge(elapsed, now, l);
         std::snprintf(where.name, sizeof where.name, "(snapshot)");
     }
@@ -128,7 +135,16 @@ void kill_path(SwoftyContext *c)
     if (last_bucket.exchange(b) != b)
         swofty::log("[core] boot watchdog grace: the frame tick has been silent %u ms with flow \"%s\" in %s; the "
                     "game's watchdog kill is held (up to %u ms)",
-                    elapsed, where.name, state_name(j.state), wg::kCapMs);
+                    elapsed, where.name, state_name(j.state), j.cap);
+}
+
+void publish()
+{
+    wg::Latest l = flows.latest();
+    mirror_entering.store(l.entering);
+    mirror_updating.store(l.updating);
+    mirror_running.store(l.running);
+    mirror_screen.store(l.screen);
 }
 
 namespace guards = swofty_core::guards;
@@ -155,9 +171,16 @@ void watchdog_flow(uint32_t hash, uint32_t to, const char *name)
         return;
     std::lock_guard<std::mutex> g(lock);
     flows.flow(hash, to, GetTickCount64(), name);
-    wg::Latest l = flows.latest();
-    mirror_entering.store(l.entering);
-    mirror_updating.store(l.updating);
+    publish();
+}
+
+void watchdog_screen(const char *name)
+{
+    if (!kill_skip)
+        return;
+    std::lock_guard<std::mutex> g(lock);
+    flows.screen(name, GetTickCount64());
+    publish();
 }
 
 void watchdog_load(const char *why)
@@ -168,6 +191,7 @@ void watchdog_load(const char *why)
     std::lock_guard<std::mutex> g(lock);
     flows.load(now);
     mirror_load.store(now);
+    publish();
     swofty::log("[core] boot watchdog grace: %s; the game's watchdog kill is held for %llu ms from now", why,
                 static_cast<unsigned long long>(wg::kLoadMaxMs));
 }

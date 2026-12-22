@@ -4029,6 +4029,28 @@ fn the_last_races_files_are_cleared_whatever_the_race_data_chunk_was() {
             std::fs::write(dir.join(format!("{stem}.{ext}")), b"old").unwrap();
         }
     }
+    for ext in paks::EXTENSIONS {
+        std::fs::write(
+            dir.join(format!("{}.{ext}", paks::set_name("a.track", 1))),
+            b"part",
+        )
+        .unwrap();
+    }
     clear(&dir).unwrap();
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+}
+
+#[test]
+fn a_full_disk_is_told_apart_from_other_failures() {
+    use std::io::{Error, ErrorKind};
+    let full = || Error::from(ErrorKind::StorageFull);
+    let at = |source| swofty_formats::Error::IoAt {
+        path: "set.ucas".into(),
+        source,
+    };
+    assert!(out_of_space(&crate::Error::Formats(at(full()))));
+    assert!(out_of_space(&crate::io_err("set.pak")(full())));
+    assert!(!out_of_space(&crate::Error::Formats(at(Error::from(
+        ErrorKind::PermissionDenied
+    )))));
 }

@@ -1,6 +1,7 @@
 #include "core/boxes/picker/career_rebuild_logic.hpp"
 
 #include <cstdio>
+#include <vector>
 
 static int failures;
 
@@ -20,13 +21,14 @@ using namespace era_picker::career_rebuild;
 
 struct Plan {
     bool career = false;
-    std::string key;
+    std::string key, why;
 };
 
 struct Game {
     Rules<Plan> rules;
     Season now{"dc-1", "f1_career_x", 2008, 0x1000, false, 1};
-    std::string record = "box";
+    std::string record = "box", why = "box stock/f1: no rule a career runs";
+    std::vector<std::string> said;
     bool write_adds_records = false;
     int looked_up = 0, written = 0;
 
@@ -35,7 +37,7 @@ struct Game {
     Plan look_up()
     {
         looked_up++;
-        return {true, record};
+        return {true, record, why};
     }
     void write(const Plan &)
     {
@@ -43,7 +45,7 @@ struct Game {
         now.records += write_adds_records;
     }
     void nothing(const Plan &) {}
-    void say(const std::string &) {}
+    void say(const std::string &line) { said.push_back(line); }
 
     Step rebuild(bool season_changed = false) { return rules.rebuild(*this, true, season_changed, "x"); }
     void rebuilds()
@@ -65,6 +67,14 @@ void run_of_rebuilds()
     none.record.clear();
     none.rebuilds();
     CHECK(none.looked_up == 1 && !none.written, "a season with nothing to put in is looked up once");
+
+    CHECK(none.said.size() == 1 && none.said[0] == "x: the career season puts no rule in (box stock/f1: no rule a career runs)",
+          "and its reason is said once");
+    none.why = "no season is for 2009";
+    none.now.year = 2009;
+    none.rebuilds();
+    CHECK(none.said.size() == 2 && none.said[1].find("no season is for 2009") != std::string::npos,
+          "and again when the reason changes");
 
     g.rules.dropped();
     g.rebuilds();
@@ -106,15 +116,14 @@ int main()
     Facts f;
     CHECK(step(f) == Step::not_career && !runs(step(f)), "a rebuild outside a career puts nothing in");
     f.career = true;
-    f.season_known = true;
+    f.has_rules = true;
     CHECK(step(f) == Step::apply && runs(step(f)), "a career rebuild with its season known puts the season's rules in first");
     f.applied = true;
     CHECK(step(f) == Step::keep && !runs(step(f)), "a rebuild after the rules are in keeps them");
     f.applied = false;
-    f.season_known = false;
-    CHECK(step(f) == Step::unknown_season && !runs(step(f)), "a rebuild before the career's season is known waits for it");
-    CHECK(line(step(f), "x").find("not known yet") != std::string::npos, "and says so");
-    f.season_known = true;
+    f.has_rules = false;
+    CHECK(step(f) == Step::nothing && !runs(step(f)), "a rebuild whose season has nothing to put in writes nothing");
+    f.has_rules = true;
     f.lock_free = false;
     CHECK(step(f) == Step::busy && !runs(step(f)), "a rebuild inside a session load leaves the rules to the load");
     f.lock_free = true;

@@ -6,10 +6,10 @@
 
 namespace era_picker::career_rebuild {
 
-enum class Step { apply, keep, not_career, off, unknown_season, busy };
+enum class Step { apply, keep, not_career, off, nothing, busy };
 
 struct Facts {
-    bool career = false, off = false, season_known = false, applied = false, lock_free = true;
+    bool career = false, off = false, has_rules = false, applied = false, lock_free = true;
 };
 
 inline Step step(const Facts &f)
@@ -20,8 +20,8 @@ inline Step step(const Facts &f)
         return Step::off;
     if (!f.lock_free)
         return Step::busy;
-    if (!f.season_known)
-        return Step::unknown_season;
+    if (!f.has_rules)
+        return Step::nothing;
     return f.applied ? Step::keep : Step::apply;
 }
 
@@ -71,8 +71,8 @@ inline std::string line(Step s, const std::string &what)
         return what + ": the career season's rules go in before the game builds the standings";
     case Step::keep:
         return what + ": the career season's rules are already in";
-    case Step::unknown_season:
-        return what + ": the career's season is not known yet; the standings build under the game's own rules";
+    case Step::nothing:
+        return what + ": the career season puts no rule in";
     case Step::busy:
         return what + ": a session load holds the rules; the standings build with what it put in";
     case Step::off:
@@ -82,8 +82,9 @@ inline std::string line(Step s, const std::string &what)
     return std::string();
 }
 
-// The career season's rules of one game. Plan has `bool career` and `std::string key` (empty: nothing to put in). Host:
-// gate(), season() (cheap), look_up() (the plan, expensive), write(plan), nothing(plan) and say(line).
+// The career season's rules of one game. Plan has `bool career`, `std::string key` (empty: nothing to put in) and
+// `std::string why` (what the season comes to). Host: gate(), season() (cheap), look_up() (the plan, expensive),
+// write(plan), nothing(plan) and say(line).
 template <class Plan> class Rules {
 public:
     bool hold(Plan plan)
@@ -111,17 +112,28 @@ public:
         auto look_up = [&] {
             pending_ = host.look_up();
             looked_up = true;
+            why_ = pending_.why;
             return pending_.key;
         };
         if (f.career && !f.off && lock_free) {
             const std::string &key = lookups_.key(host.season(), look_up);
-            f.season_known = !key.empty();
-            f.applied = f.season_known && key == applied_;
+            f.has_rules = !key.empty();
+            f.applied = f.has_rules && key == applied_;
         }
         const Step s = step(f);
         if (runs(s) && !looked_up)
             look_up();
-        if (std::string said = line(s, what); !said.empty())
+        std::string said = line(s, what);
+        if (s == Step::nothing) {
+            if (why_ == said_why_)
+                said.clear();
+            else
+                said += " (" + why_ + ")";
+            said_why_ = why_;
+        } else if (s == Step::apply || s == Step::keep) {
+            said_why_.clear();
+        }
+        if (!said.empty())
             host.say(said);
         if (runs(s)) {
             put_in(host);
@@ -136,6 +148,7 @@ public:
     {
         pending_ = {};
         lookups_.forget();
+        said_why_.clear();
         return !applied_.empty();
     }
 
@@ -158,7 +171,7 @@ private:
     }
 
     Plan pending_;
-    std::string applied_;
+    std::string applied_, why_, said_why_;
     Lookups lookups_;
 };
 

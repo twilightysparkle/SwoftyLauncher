@@ -132,6 +132,75 @@ int main()
         CHECK(f.latest().load == nineMin);
         CHECK(wg::judge(40000, nineMin + 1000, wg::Latest{0, 0, nineMin}).verdict == wg::Verdict::Hold);
     }
+    {
+        const uint64_t report = 1000000, silent = 30638, tick = report - silent;
+        wg::Flows f;
+        f.flow(0xe1, 2, report - 913200, "#e11edb87");
+        f.flow(0x7c, 1, report - 454200, "#7c8bb060");
+        f.flow(0x55, 2, report - 333500, "StateSession");
+        f.flow(0x8a, 2, report - 333500, "#8ad771dc");
+        f.flow(0xba, 2, report - 236900, "#ba16bc16");
+        f.flow(0x03, 2, report - 236900, "#03d0c539");
+        f.screen("pause", report - 81900);
+        wg::Judgement j = f.judge(silent, report);
+        CHECK(j.verdict == wg::Verdict::Hold && j.cap == wg::kRunningCapMs);
+        CHECK(f.judge(wg::kRunningCapMs, tick + wg::kRunningCapMs).verdict == wg::Verdict::Hold);
+        j = f.judge(wg::kRunningCapMs + 1, tick + wg::kRunningCapMs + 1);
+        CHECK(j.verdict == wg::Verdict::Running && j.age == 236900 - silent);
+        CHECK(wg::judge(60660, tick + 60660, f.latest()).verdict == wg::Verdict::Running);
+        CHECK(!std::strcmp(wg::verdict_name(j.verdict), "session running"));
+    }
+    {
+        auto session = [](wg::Flows &f) {
+            f.flow(1, 1, 1000, "StateLoadSession");
+            f.flow(1, 2, 1100, "StateLoadSession");
+            f.flow(2, 1, 9000, "StateSession");
+            f.flow(2, 2, 10000, "StateSession");
+        };
+        auto held = [](const wg::Flows &f, uint64_t tick) {
+            const wg::Judgement j = f.judge(120000, tick + 120000);
+            return j.verdict == wg::Verdict::Hold && j.cap == wg::kCapMs;
+        };
+        wg::Flows f;
+        session(f);
+        CHECK(held(f, 100000));
+        f.flow(1, 0, 11000, "StateLoadSession");
+        CHECK(held(f, 11000 + wg::kRunningFramesMs - 1));
+        CHECK(!held(f, 11000 + wg::kRunningFramesMs));
+        f.flow(3, 1, 90000, "#podium");
+        CHECK(held(f, 90000 + 5000));
+        CHECK(!held(f, 90000 + wg::kRunningFramesMs));
+        f.load(150000);
+        CHECK(held(f, 150000 + 5000));
+        f.screen("loading_transitions", 200000);
+        CHECK(held(f, 250000));
+        f.screen("hud", 260000);
+        CHECK(held(f, 260000 + 5000));
+        CHECK(!held(f, 260000 + wg::kRunningFramesMs));
+        f.flow(2, 3, 300000, "StateSession");
+        f.flow(4, 1, 300000, "StateUnloadSession");
+        f.flow(4, 2, 300100, "StateUnloadSession");
+        CHECK(held(f, 350000));
+    }
+    {
+        wg::Flows f;
+        f.flow(1, 2, 1000, "StateTeamHQ");
+        f.flow(2, 2, 50000, "StateTeamHQToSession");
+        CHECK(f.latest().running == 0);
+        CHECK(f.judge(120000, 50000 + 120000).verdict == wg::Verdict::Hold);
+        CHECK(f.judge(wg::kCapMs, 50000 + wg::kCapMs).verdict == wg::Verdict::Hold);
+    }
+    {
+        const uint64_t signal = 1000000, silent = 30039, tick = signal - silent;
+        wg::Flows f;
+        f.flow(0x55, 2, signal - 108200, "StateSession");
+        f.flow(0x03, 2, signal - 62600, "#03d0c539");
+        CHECK(f.judge(120000, tick + 120000).verdict == wg::Verdict::Running);
+        f.screen("pause", signal - 2400);
+        CHECK(f.judge(120000, tick + 120000).verdict == wg::Verdict::Hold);
+        f.screen("hud", tick + wg::kScreenAfterTickMs);
+        CHECK(f.judge(120000, tick + 120000).verdict == wg::Verdict::Running);
+    }
     CHECK(wg::bucket(0) == 0 && wg::bucket(29999) == 0 && wg::bucket(30000) == 1 && wg::bucket(179999) == 5);
     if (g_fail) {
         std::printf("watchdog grace test: %d failure(s)\n", g_fail);

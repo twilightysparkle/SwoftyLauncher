@@ -170,12 +170,18 @@ impl ContainerWriter {
     pub fn write_set(&self, dir: &Path, pak: &PakWriter) -> Result<[PathBuf; 3]> {
         let paths = ["utoc", "ucas", "pak"].map(|ext| dir.join(format!("{}.{ext}", self.name)));
         self.write_files(&paths[0], &paths[1])?;
-        std::fs::write(&paths[2], pak.to_bytes()?).map_err(io_at(&paths[2]))?;
+        removing_on_failure(&paths, || {
+            std::fs::write(&paths[2], pak.to_bytes()?).map_err(io_at(&paths[2]))
+        })?;
         Ok(paths)
     }
 
-    /// [`ContainerWriter::write`] into the files `utoc` and `ucas`.
+    /// [`ContainerWriter::write`] into the files `utoc` and `ucas`; neither is left when it fails.
     pub fn write_files(&self, utoc: &Path, ucas: &Path) -> Result<()> {
+        removing_on_failure(&[utoc, ucas], || self.create_files(utoc, ucas))
+    }
+
+    fn create_files(&self, utoc: &Path, ucas: &Path) -> Result<()> {
         let paths = [utoc, ucas];
         let create = |p: &Path| File::create(p).map(BufWriter::new).map_err(io_at(p));
         let (mut utoc, mut ucas) = (create(paths[0])?, create(paths[1])?);
@@ -351,6 +357,15 @@ impl ContainerWriter {
         }
         Ok(out)
     }
+}
+
+/// Runs `write` and, when it fails, deletes `files`, so no part of a set is left behind.
+fn removing_on_failure(files: &[impl AsRef<Path>], write: impl FnOnce() -> Result<()>) -> Result<()> {
+    write().inspect_err(|_| {
+        for file in files {
+            std::fs::remove_file(file).ok();
+        }
+    })
 }
 
 /// The chunk hash UE 5.1 stores in the TOC: the first 20 bytes of the chunk's BLAKE3 hash, zero-padded.

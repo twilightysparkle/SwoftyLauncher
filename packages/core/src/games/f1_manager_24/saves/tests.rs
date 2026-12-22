@@ -325,7 +325,13 @@ fn lists_career_saves_newest_first_and_writes_with_a_backup() {
     let second = write(&root, &path, &read(&path).unwrap()).unwrap().unwrap();
     assert_ne!(second, backup);
     assert_eq!(backups(&root).len(), 2);
-    assert!(!dir.join("save0.sav.swofty-tmp").exists());
+    assert!(
+        std::fs::read_dir(&dir).unwrap().all(|e| !e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("swofty-tmp"))
+    );
 
     let fresh = dir.join("save9.sav");
     assert_eq!(write(&root, &fresh, &save).unwrap(), None);

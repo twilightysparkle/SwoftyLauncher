@@ -227,13 +227,28 @@ impl Launch for Play {
         let Some(folder) = saves::folder_for(Some(game_dir)) else {
             return crate::games::CareerFix::default();
         };
-        let (feeder, log) = seasons::start::repair_feeder_all(root, &folder);
-        let tutorial = seasons::start::release_stuck(root, &folder);
+        let running = &saves::game_running;
+        let (repaired, log) = seasons::start::repair_feeder_all(root, &folder, running);
+        let tutorial = seasons::start::release_stuck(root, &folder, running);
         let ours = applied::Applied::read(&addons::Store::new(root));
-        let overrides = applied::database_override_note(&applied::players_paks(game_dir, ours.as_ref()));
-        let parts: Vec<String> = [feeder, tutorial, overrides].into_iter().flatten().collect();
+        let warning = applied::database_override_note(&applied::players_paks(game_dir, ours.as_ref()));
         crate::games::CareerFix {
-            notice: (!parts.is_empty()).then(|| parts.join(" ")),
+            repaired,
+            tutorial,
+            warning,
+            log,
+        }
+    }
+
+    fn fix_placed_career(&self, root: &Path, game_dir: &Path) -> crate::games::CareerFix {
+        let Some(folder) = saves::folder_for(Some(game_dir)) else {
+            return crate::games::CareerFix::default();
+        };
+        let (repaired, tutorial, log) = seasons::start::repair_slots(root, &folder, &saves::game_running);
+        crate::games::CareerFix {
+            repaired,
+            tutorial,
+            warning: None,
             log,
         }
     }

@@ -169,6 +169,8 @@ inline CareerSeasonFacts career_facts(const registry::Context &ctx, bool safety_
     return {ctx.career, ctx.data_group, ctx.has_year ? ctx.year : 0, safety_car};
 }
 
+inline uint64_t career_records(const registry::Store &st) { return st.written("career.season") + st.written("content.package"); }
+
 inline CareerBox career_box(registry::Store &st, const registry::Context &ctx, bool safety_car = false)
 {
     CareerSeasonFacts f = career_facts(ctx, safety_car);

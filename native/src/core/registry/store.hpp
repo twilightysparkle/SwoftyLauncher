@@ -184,6 +184,8 @@ public:
     // Both read without the store's lock: generation() moves on every change to the store, would_wait() says a
     // get on this thread would wait for a career load to finish.
     uint64_t generation() const;
+    // Moves when this registry's records can read differently: a write to it, or an option its layers read changing.
+    uint64_t written(const std::string &registry) const;
     bool would_wait() const;
     std::size_t layer_count(const std::string &addon, const std::string &registry) const;
     void set_op_index(const std::string &addon, int op);

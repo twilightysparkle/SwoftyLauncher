@@ -186,7 +186,19 @@ void filter_tests()
         spec.change.patch = parse(change);
         st.layer(spec, nullptr);
     };
+    uint64_t records = content::career_records(st);
+    Context elsewhere = st.context();
+    st.set_context(elsewhere);
+    st.declare("mod.o.strings", parse(R"({"type":"object","x-version":"1.0"})"), false);
+    st.add("mod.o", "mod.o.strings", "title", parse(R"({"text":"a"})"), nullptr);
+    st.end_career_load();
+    check(content::career_records(st) == records, "a write outside the career's records moves no stamp");
+
     patch("swofty.progressive/2012", R"({"box":"a/other"})");
+    check(content::career_records(st) != records, "a patch of a season does");
+    records = content::career_records(st);
+    st.add("mod.o", "content.package", "f1", parse(R"({"entrant_list":"f1"})"), nullptr);
+    check(content::career_records(st) != records, "and so does a package");
     check(held() == Ids{"swofty.progressive/2010"}, "a patch of another field brings no season in");
     patch("mod.o/moved", R"({"data_group":"f1_career_progressive","year":2010})");
     check(held() == Ids{"mod.o/moved", "swofty.progressive/2010"}, "a season a patch moves into the year is computed");

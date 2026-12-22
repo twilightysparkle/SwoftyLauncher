@@ -1,4 +1,5 @@
 #include "core/diagnostics/part_pool_logic.hpp"
+#include "core/diagnostics/small_pool_logic.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/hook_errors.hpp"
 #include "core/runtime/runtime.hpp"
@@ -20,12 +21,14 @@
 // exception and never touch a page: at every StateLoadSession Entering and about 5 s after StateSession starts running
 // it logs the set bits, the capacity and the high-water index (part_pool_logic.hpp). It reads without the allocator's
 // lock, so a count taken while a model loads can be a few slots behind. Steam 1.0.145 only: the bit layout was read
-// there. SWOFTY_PART_POOL_LOG=0 turns it off.
+// there. SWOFTY_PART_POOL_LOG=0 turns it off. The same two moments log the GLOBAL_SMALL_ALLOCS pool (small_pool_logic.hpp),
+// found by signature in the code that constructs it and only read, with no hook.
 
 namespace {
 
 namespace bp = runtime::build_proof;
 namespace pp = runtime::part_pool;
+namespace sp = runtime::small_pool;
 
 const runtime::Sig SITE{"the bit allocator call in the render model slot loop",
                         "49 8B 4C 24 20 E8 ?? ?? ?? ?? 49 8B 4C 24 58 89 04 B9 48 FF C7 0F B7 46 48 48 39 C7 72",
@@ -33,6 +36,14 @@ const runtime::Sig SITE{"the bit allocator call in the render model slot loop",
                         runtime::Sig::addr,
                         0,
                         5};
+const runtime::Sig SMALL_POOL{"the GLOBAL_SMALL_ALLOCS pool in its constructor call",
+                              "48 8D 35 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 4C 8D 44 24 28 48 89 F1 45 31 C9 E8",
+                              0x614a700,
+                              runtime::Sig::riprel,
+                              0,
+                              3,
+                              7,
+                              ".data1"};
 constexpr DWORD SETTLE_MS = 5000;
 
 constexpr bp::Proof LAYOUT{"the model part pool's allocator layout (+0x8, +0x10, +0x20, +0x24, +0x59)",
@@ -41,6 +52,7 @@ constexpr bp::Gate GATE{"the model part pool log", &LAYOUT};
 
 safetyhook::MidHook hook;
 constinit std::atomic<uint64_t> allocator{0};
+constinit std::atomic<uint64_t> small_allocs{0};
 constinit std::atomic<bool> armed{false};
 constinit std::atomic<uint32_t> running_serial{0};
 
@@ -57,9 +69,16 @@ bool read_game(uint64_t at, void *out, size_t n)
 void report(const char *when)
 {
     pp::Reading r = pp::capture(read_game, allocator.load(std::memory_order_relaxed));
-    char text[256];
+    char text[320];
     pp::line(r, when, text, sizeof text);
     swofty::log("%s", text);
+    if (uint64_t pool = small_allocs.load(std::memory_order_relaxed)) {
+        sp::Reading blocks = sp::capture(read_game, pool);
+        sp::line(blocks, when, text, sizeof text);
+        swofty::log("[heap] %s", text);
+        sp::census_line(sp::census(read_game, blocks), when, text, sizeof text);
+        swofty::log("[heap] %s", text);
+    }
 }
 
 DWORD WINAPI settle(LPVOID arg)
@@ -100,6 +119,7 @@ void part_pool_setup()
         return;
     }
     hook = std::move(*made);
+    small_allocs.store(runtime::find(SMALL_POOL, "setup", "heap"));
     armed.store(true);
     swofty::log("[render] model part pool log hooked at 0x%llx (%s): it logs the part pool's set bits, capacity and "
                 "high-water index at StateLoadSession and 5 s after the session is ready",
