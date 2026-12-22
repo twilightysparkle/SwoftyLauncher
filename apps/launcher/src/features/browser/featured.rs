@@ -20,7 +20,6 @@ use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 
 const ROW_LEN: usize = 12;
-const ROW_CARD_W: f32 = 330.;
 
 /// A sideways row of addons on Discover's landing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,7 +121,7 @@ impl Shell {
         let card_w = if wide {
             ((width - 1. - GAP * (per - 1.)) / per).floor()
         } else {
-            ROW_CARD_W
+            CARD_W
         };
         let row = h_flex()
             .id(strip.id())
@@ -252,6 +251,7 @@ impl Shell {
             )
             .child(
                 h_flex()
+                    .flex_wrap()
                     .mt(px(10.))
                     .gap(px(8.))
                     .items_center()
@@ -271,15 +271,19 @@ impl Shell {
                     .child(if installed {
                         got(p).h(px(32.)).into_any_element()
                     } else {
-                        self.offer_btn(
-                            a,
-                            format!("browser-trending-offer-{}", a.id),
-                            tr("Install"),
-                            34.,
-                            p,
-                            cx,
-                        )
-                        .into_any_element()
+                        div()
+                            .flex_shrink_0()
+                            .max_w_full()
+                            .ml_auto()
+                            .child(self.offer_btn(
+                                a,
+                                format!("browser-trending-offer-{}", a.id),
+                                tr("Install"),
+                                34.,
+                                p,
+                                cx,
+                            ))
+                            .into_any_element()
                     }),
             )
             .into_any_element()

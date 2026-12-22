@@ -119,6 +119,8 @@ impl Shell {
         };
         div()
             .flex_shrink_0()
+            .max_w_full()
+            .ml_auto()
             .child(shown)
             .spring_to(swap, slot, None, motion::gentle(), move |el, v| {
                 el.opacity((1. - (v - slot).abs()).clamp(0., 1.))
@@ -137,15 +139,15 @@ impl Shell {
         let target = a.id.clone();
         let (icon, label, look, off) = match self.offer(a) {
             Offer::Install => (IconName::Download, install.to_owned(), Look::Go, false),
-            Offer::Update(from, to) => (
+            Offer::Update(_, to) => (
                 IconName::CircleArrowUp,
-                trf!("Installed v{from} · v{to} in the play bar", from = from, to = to),
+                trf!("v{to} in the play bar", to = to),
                 Look::Plain,
                 true,
             ),
-            Offer::UpdateHere(from, to) => (
+            Offer::UpdateHere(_, to) => (
                 IconName::CircleArrowUp,
-                trf!("Installed v{from} · Update to v{to}", from = from, to = to),
+                trf!("Update to v{to}", to = to),
                 Look::Go,
                 false,
             ),
@@ -188,13 +190,25 @@ impl Shell {
             Offer::Working(progress) => (IconName::Download, progress.short(), Look::Go, true),
         };
         let offer = self.offer(a);
-        let separate = matches!(offer, Offer::Separate(_)).then(|| self.separate_text(a));
+        let tip = match &offer {
+            Offer::Separate(_) => Some(self.separate_text(a)),
+            Offer::Update(from, to) => Some(trf!(
+                "Installed v{from} · v{to} in the play bar",
+                from = from,
+                to = to
+            )),
+            Offer::UpdateHere(from, to) => {
+                Some(trf!("Installed v{from} · Update to v{to}", from = from, to = to))
+            }
+            _ => None,
+        };
         let button = Btn::new(SharedString::from(id), label, p)
             .height(height)
             .icon(icon)
             .look(look)
             .disabled(off)
-            .when_some(separate, |b, tip| b.tooltip(tip));
+            .fit()
+            .when_some(tip, |b, tip| b.tooltip(tip));
         match offer {
             Offer::Failed => button.on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();

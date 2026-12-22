@@ -680,6 +680,7 @@ fn f1_manager_24_addons_build_restore_and_a_dry_run_play() {
         "define([], () => {});",
     );
     root.write("game/F1Manager24.exe", "MZ");
+    root.write("game/F1Manager24/Content/Paks/global.utoc", "x");
     let src = root.0.join("src/overlay").display().to_string();
     let game = root.0.join("game").display().to_string();
     let out = root.ok(&with(&["addons", "install", &src]));

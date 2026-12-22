@@ -55,6 +55,7 @@ impl Starter {
             c
         });
         c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        c.env_remove(crate::session::COMPAT_LAYER);
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut c, 0);
         #[cfg(windows)]

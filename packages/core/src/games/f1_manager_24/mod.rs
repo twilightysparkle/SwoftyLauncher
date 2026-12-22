@@ -257,6 +257,17 @@ impl Launch for Play {
         play::careers_at_risk(root)
     }
 
+    fn careers_needing_files(&self, root: &Path, game_dir: Option<&Path>) -> usize {
+        saves::folder_for(game_dir).map_or(0, |saves| tracks::careers::needing_files(root, &saves))
+    }
+
+    fn stranded_careers(&self, root: &Path, game_dir: &Path) -> usize {
+        match addons::Store::new(root).vanilla_active() {
+            true => self.careers_needing_files(root, Some(game_dir)),
+            false => 0,
+        }
+    }
+
     fn career_unloadable(&self, root: &Path, game_dir: &Path) -> Option<crate::games::UnloadableCareer> {
         tracks::careers::unloadable(
             root,

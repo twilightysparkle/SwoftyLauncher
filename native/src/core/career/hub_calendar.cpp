@@ -23,9 +23,9 @@
 // CareerTimeComponent.current_minutes, and the weekend through moments::career_weekend. A build whose game headers lack
 // one of those fields fails to compile.
 //
-// The one write, the season break fix (hub_calendar_logic.hpp): as the hub opens, a started SeasonBreak listed ahead of
-// a started race weekend running today, with nothing else the check weighs before that weekend, gets
-// CalendarActivity.state 4 (Ignored), one "[career] season break over race weekend" line per item, and the calendar
+// The one write, the season break fix (hub_calendar_logic.hpp): as the hub opens, a started SeasonBreak or
+// DynamicBreak listed ahead of a started race weekend running today, with nothing else the check weighs before that
+// weekend, gets CalendarActivity.state 4 (Ignored), one "[career] season break over race weekend" line per item, and the calendar
 // is logged again. It runs on the thread that sets the hub's status, before the hub's onStateUpdate reads the calendar.
 // An item whose state no longer reads 1 or whose memory is not writable is left as it is. SWOFTY_HUB_BREAK_FIX=0 turns
 // it off; the line then says the break is left.
@@ -37,7 +37,7 @@
 // writable is left as it is. SWOFTY_HUB_OVERLAP_FIX=0 turns it off; the line then says the weekend is left.
 //
 // At every Team HQ entry the core logs today's calendar items and whether they keep Team HQ's Advance off. When the
-// only items keeping it off are ignored season breaks (hc::ended_breaks: the weekend the break ran over is done), each
+// only items keeping it off are ignored breaks (hc::ended_breaks: the weekend the break ran over is done), each
 // one's CalendarActivity.day moves back so the break ends the day before, one "[career] ignored season break over Team
 // HQ" line per item, and the calendar is logged again. An item whose state or day no longer reads as read, or whose
 // memory is not writable, is left; SWOFTY_HUB_BREAK_FIX=0 turns this off too.

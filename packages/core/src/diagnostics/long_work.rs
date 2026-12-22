@@ -17,6 +17,7 @@ pub(crate) struct Watched {
     what: String,
     step: Arc<Mutex<Option<String>>>,
     began: Instant,
+    failed: bool,
     stop: Option<Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -35,6 +36,12 @@ impl Watched {
     pub(crate) fn step(&self, step: &str) {
         *self.step.lock().unwrap_or_else(|e| e.into_inner()) = Some(step.to_owned());
         crate::catalog::log(&self.root, &line(&self.what, step, self.began));
+    }
+
+    /// Ends the watch with the work's `result`, so that the last line says when it failed.
+    pub(crate) fn finish<T>(mut self, result: crate::Result<T>) -> crate::Result<T> {
+        self.failed = result.is_err();
+        result
     }
 }
 
@@ -61,6 +68,7 @@ fn watch_every(root: &Path, what: impl Into<String>, every: Duration) -> Watched
         what,
         step,
         began,
+        failed: false,
         stop: Some(stop),
         thread,
     }
@@ -74,6 +82,8 @@ impl Drop for Watched {
         }
         let state = if std::thread::panicking() {
             "panicked"
+        } else if self.failed {
+            "failed"
         } else {
             "ended"
         };
@@ -102,6 +112,13 @@ mod tests {
         assert!(log.contains("still running, step \"unpacking\""), "{log}");
         assert!(
             log.lines().last().unwrap().contains("test work: ended after"),
+            "{log}"
+        );
+        let failed: crate::Result<()> = Err(crate::Error::Other("no".into()));
+        assert!(watch(&root, "bad work").finish(failed).is_err());
+        let log = std::fs::read_to_string(root.join(crate::catalog::LOG_FILE)).unwrap();
+        assert!(
+            log.lines().last().unwrap().contains("bad work: failed after"),
             "{log}"
         );
         std::fs::remove_dir_all(&root).ok();

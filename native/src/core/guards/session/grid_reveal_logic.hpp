@@ -6,7 +6,9 @@ namespace runtime::grid_reveal {
 
 constexpr uint64_t NAMED_TEAMS = 12;
 
-inline bool past_names(uint64_t index) { return index >= NAMED_TEAMS; }
+constexpr uint64_t FALLBACK_TEAMS = 10;
+
+inline bool past_lineup(uint64_t index, uint64_t teams) { return teams > NAMED_TEAMS && index >= FALLBACK_TEAMS; }
 
 inline uint64_t loop_exit(uint64_t site, int32_t jge_rel) { return site + uint64_t(int64_t(jge_rel)); }
 

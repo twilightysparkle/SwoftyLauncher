@@ -21,11 +21,12 @@ pub fn free_space(path: &Path) -> Option<u64> {
     sys::free_space(existing(path)?)
 }
 
-/// Whether `e` says the volume is full.
+/// Whether `e` says the volume, or this account's quota on it, is full.
 pub fn is_full(e: &std::io::Error) -> bool {
     const ERROR_HANDLE_DISK_FULL: i32 = 39;
     const ERROR_DISK_FULL: i32 = 112;
-    e.kind() == std::io::ErrorKind::StorageFull
+    use std::io::ErrorKind::{QuotaExceeded, StorageFull};
+    matches!(e.kind(), StorageFull | QuotaExceeded)
         || (cfg!(windows) && matches!(e.raw_os_error(), Some(ERROR_HANDLE_DISK_FULL | ERROR_DISK_FULL)))
 }
 
@@ -188,6 +189,7 @@ mod tests {
     #[test]
     fn tells_a_full_disk_from_other_errors() {
         assert!(is_full(&std::io::Error::from(std::io::ErrorKind::StorageFull)));
+        assert!(is_full(&std::io::Error::from(std::io::ErrorKind::QuotaExceeded)));
         assert!(!is_full(&std::io::Error::from(
             std::io::ErrorKind::PermissionDenied
         )));

@@ -479,7 +479,8 @@ impl Shell {
                         )
                         .child(div().text_size(px(13.)).text_color(p.text_muted).child(tr(
                             "Your addons stay installed. Switch to a profile to turn them on and set their order.",
-                        ))),
+                        )))
+                        .children(self.vanilla_career_line(p, cx)),
                 )
                 .children(switch),
         )

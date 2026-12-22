@@ -632,6 +632,17 @@ impl Applier for Tracks {
                 }
             }
             Err(e) => {
+                if !standins.is_empty() {
+                    out.warnings.push(format!(
+                        "no stand-in could be made for track id(s) {}, so the game crashes loading a career that \
+                         races them: {e}",
+                        standins
+                            .iter()
+                            .map(|s| s.id.to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ));
+                }
                 for p in &built {
                     out.left_out(&p.record.addon, left_out(p.record, &e));
                 }

@@ -1,6 +1,6 @@
 use crate::shell::notices::{Notification, Notify};
 use gpui_kit::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use swofty_core::session::{Appearance, Config, LaunchMode, SocialPopups};
 
 use super::Shell;
@@ -26,6 +26,7 @@ pub(crate) struct Prefs {
     pub(crate) update_check: bool,
     pub(crate) start_store: bool,
     pub(crate) vr_profiles: BTreeSet<String>,
+    pub(crate) career_notices_dismissed: BTreeMap<String, BTreeMap<String, bool>>,
 }
 
 impl Prefs {
@@ -43,6 +44,7 @@ impl Prefs {
             update_check: config.updates.check,
             start_store: config.launch.start_store,
             vr_profiles: config.vr_profiles.clone(),
+            career_notices_dismissed: config.career_notices_dismissed.clone(),
         }
     }
 

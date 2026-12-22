@@ -126,8 +126,6 @@ struct PointsBox {
 };
 PointsBox points_for_box(const std::string &entrant_list, const std::string &host = "swofty_f1");
 
-uint64_t career_records_now();
-
 // The box of the loaded career's season (career_rules.hpp) in this context, read from the registry store; safety_car
 // runs the season's rules.safety_car too (SWOFTY_CAREER_SAFETY_CAR=1).
 CareerBox career_box_now(const registry::Context &ctx, bool safety_car = false);

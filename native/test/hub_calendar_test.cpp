@@ -336,12 +336,6 @@ static void season_break_left_alone()
     expect(today.size() == 3 && hc::breaks_before_weekend(today, false).weekend == -1,
            "a break with a secret meeting ahead of the weekend is left: ignoring it would not keep the hub");
 
-    Memory dynamic;
-    calendar(dynamic, {{166, 1}, {169, 1}}, defs, {3, 1});
-    hc::collect(CAL, 170, L, read, &dynamic, today);
-    expect(hc::decide(today, false).verdict == hc::Verdict::team_hq && hc::breaks_before_weekend(today, false).weekend == -1,
-           "a DynamicBreak ahead of the weekend is not a season break and is left");
-
     Memory twice;
     calendar(twice, {{166, 4}, {169, 2}, {176, 1}}, defs, {0, 1, 1});
     hc::collect(CAL, 177, L, read, &twice, today);
@@ -442,6 +436,31 @@ static void season_break_over_team_hq()
         expect(!hc::blocks_advance(t), std::string(hc::type_name(t)) + " does not");
 }
 
+static void dynamic_break_over_added_round()
+{
+    std::vector<Def> defs{{90, hc::DYNAMIC_BREAK, 24}, {6, hc::RACE_WEEKEND, 4}};
+    std::vector<hc::Item> today;
+
+    Memory m;
+    calendar(m, {{96, 1}, {99, 1}}, defs, {0, 1});
+    hc::collect(CAL, 100, L, read, &m, today);
+    expect(hc::describe(hc::decide(today, false), today, false) == "go to Team HQ (item 1, DynamicBreak, decides)",
+           "andreaa_5107's round 8, day 100: the DynamicBreak 96-119 decides");
+    hc::BreakFix f = hc::breaks_before_weekend(today, false);
+    expect(f.breaks.size() == 1 && f.breaks[0] == 0 && f.weekend == 1, "the fix names the DynamicBreak ahead of the weekend");
+
+    m.put<uint8_t>(today[0].at + L.item_state, hc::IGNORED);
+    hc::collect(CAL, 100, L, read, &m, today);
+    expect(hc::decide(today, false).verdict == hc::Verdict::stay, "with the break ignored the weekend keeps the hub");
+
+    hc::collect(CAL, 103, L, read, &m, today);
+    std::vector<hc::BreakMove> mv = hc::ended_breaks(today, 103);
+    expect(mv.size() == 1 && mv[0].first == 79, "after the weekend the ignored DynamicBreak moves to days 79-102");
+    m.put<uint16_t>(today[0].at + L.item_day, mv[0].first);
+    hc::collect(CAL, 103, L, read, &m, today);
+    expect(today.empty() && hc::advance_blocker(today) == -1, "and Team HQ's Advance is on");
+}
+
 static void finished_weekend_over_next()
 {
     std::vector<Def> defs{{12, hc::RACE_WEEKEND, 4}, {14, hc::RACE_WEEKEND, 4}, {36, hc::SEASON_BREAK, 15}, {20, 0x06, 1}};
@@ -516,6 +535,7 @@ int main()
     season_break_over_weekend();
     season_break_left_alone();
     season_break_over_team_hq();
+    dynamic_break_over_added_round();
     finished_weekend_over_next();
     std::printf("%s\n", failed ? "FAILED" : "all passed");
     return failed ? 1 : 0;

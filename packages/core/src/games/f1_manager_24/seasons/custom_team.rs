@@ -253,6 +253,59 @@ fn renumber_standings(conn: &Connection, year: i64) -> Result<()> {
     Ok(())
 }
 
+pub fn seat_standings(conn: &Connection, year: i64) -> Result<usize> {
+    for table in ["Races_DriverStandings", "Staff_Contracts", "Staff_GameData"] {
+        if !exists(conn, "main", table)? {
+            return Ok(0);
+        }
+    }
+    conn.execute(
+        &format!(
+            "INSERT OR IGNORE INTO main.Races_DriverStandings (SeasonID, DriverID, Points, Position, RaceFormula) \
+             SELECT ?1, c.StaffID, 0, (SELECT MAX(d.Position) FROM main.Races_DriverStandings d WHERE d.SeasonID = ?1 AND d.RaceFormula = 1) \
+                 + ROW_NUMBER() OVER (ORDER BY p.Position IS NULL, p.Position, c.TeamID, c.PosInTeam), 1 \
+             FROM (SELECT k.StaffID, MIN(k.TeamID) AS TeamID, MIN(k.PosInTeam) AS PosInTeam FROM main.Staff_Contracts k \
+                   JOIN main.Staff_GameData g ON g.StaffID = k.StaffID AND g.StaffType = 0 \
+                   WHERE k.ContractType = 0 AND k.PosInTeam IN (1, 2) AND (k.TeamID BETWEEN 1 AND 10 OR k.TeamID = {TEAM}) \
+                   GROUP BY k.StaffID) c \
+             LEFT JOIN main.Races_DriverStandings p ON p.SeasonID = ?1 - 1 AND p.RaceFormula = 1 AND p.DriverID = c.StaffID \
+             WHERE EXISTS (SELECT 1 FROM main.Races_DriverStandings d WHERE d.SeasonID = ?1 AND d.RaceFormula = 1) \
+               AND NOT EXISTS (SELECT 1 FROM main.Races_DriverStandings d WHERE d.SeasonID = ?1 AND d.RaceFormula = 1 AND d.DriverID = c.StaffID)"
+        ),
+        [year],
+    )
+    .map_err(sql)
+}
+
+/// The race seats of the grid that more than one driver holds, as a line for the log; only reads the save.
+pub fn doubled_seats(conn: &Connection) -> Option<String> {
+    if !is_custom(conn).ok()? {
+        return None;
+    }
+    let seats: Vec<(i64, i64, String)> = conn
+        .prepare(&format!(
+            "SELECT k.TeamID, k.PosInTeam, group_concat(k.StaffID, ', ') FROM main.Staff_Contracts k \
+             JOIN main.Staff_GameData g ON g.StaffID = k.StaffID AND g.StaffType = 0 \
+             WHERE k.ContractType = 0 AND k.PosInTeam IN (1, 2) AND (k.TeamID BETWEEN 1 AND 10 OR k.TeamID = {TEAM}) \
+             GROUP BY k.TeamID, k.PosInTeam HAVING count(*) > 1 ORDER BY k.TeamID, k.PosInTeam"
+        ))
+        .and_then(|mut s| {
+            s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })
+        .ok()?;
+    let named: Vec<String> = seats
+        .iter()
+        .map(|(team, pos, staff)| format!("team {team} seat {pos} (staff {staff})"))
+        .collect();
+    (!named.is_empty()).then(|| {
+        format!(
+            "custom_team: more than one driver holds {}; the save is left as it is",
+            named.join(", ")
+        )
+    })
+}
+
 pub fn keep(conn: &Connection, year: i64, delta: i64, yd: i64) -> Result<Vec<String>> {
     let mut notes = Vec::new();
     notes.push(format!(
@@ -270,6 +323,7 @@ pub fn keep(conn: &Connection, year: i64, delta: i64, yd: i64) -> Result<Vec<Str
         ));
     }
     notes.extend(unfit_picks(conn, year)?);
+    seat_standings(conn, year)?;
     car_numbers(conn)?;
     conn.execute_batch(&format!(
         "UPDATE main.Staff_Contracts SET StartDay = {start}, EndSeason = MAX({year}, EndSeason - {yd}) WHERE TeamID = {TEAM}",
@@ -913,6 +967,97 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[test]
+    fn a_free_driver_given_a_seat_gets_a_current_season_standings_row() {
+        let c = career();
+        drivers(&c, &[30]);
+        c.execute_batch("UPDATE Staff_DriverData SET HasSuperLicense = 0 WHERE StaffID = 30")
+            .unwrap();
+        for (id, first, last) in [
+            (30, "Max", "Junior"),
+            (20, "Adult", "Pick"),
+            (21, "Free", "First"),
+        ] {
+            person(&c, id, first, last, 29000, 0);
+        }
+        seat(&c, 30, 32, 1);
+        seat(&c, 20, 32, 2);
+        for (staff, team, pos) in [(10, 1, 1), (11, 1, 2), (12, 2, 1), (13, 2, 2)] {
+            seat(&c, staff, team, pos);
+        }
+        c.execute_batch(
+            "INSERT INTO Races_DriverStandings VALUES (2008, 10, 0, 1, 1), (2008, 11, 0, 2, 1), (2008, 12, 0, 3, 1), (2008, 13, 0, 4, 1), (2008, 20, 0, 5, 1)",
+        )
+        .unwrap();
+        remember(&c).unwrap();
+        keep(&c, 2008, 364, 16).unwrap();
+        let rows = standings_of(&c, 2008);
+        assert_eq!(rows.len(), 6, "{rows:?}");
+        assert!(rows.contains(&(21, 6)), "{rows:?}");
+        assert_eq!(seat_standings(&c, 2008).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_added_drivers_follow_last_seasons_order() {
+        let c = career();
+        for (staff, team, pos) in [(10, 1, 1), (11, 1, 2), (12, 2, 1), (13, 2, 2)] {
+            seat(&c, staff, team, pos);
+        }
+        c.execute_batch(
+            "INSERT INTO Races_DriverStandings VALUES (2008, 10, 0, 1, 1), (2007, 13, 40, 1, 1), (2007, 12, 30, 2, 1)",
+        )
+        .unwrap();
+        assert_eq!(seat_standings(&c, 2008).unwrap(), 3);
+        for (driver, position) in [(13, 2), (12, 3), (11, 4)] {
+            assert!(standings_of(&c, 2008).contains(&(driver, position)), "{driver}");
+        }
+    }
+
+    #[test]
+    fn the_play_repair_gives_a_custom_team_save_its_rows_once() {
+        let c = career();
+        seat(&c, 10, 1, 1);
+        seat(&c, 20, 32, 1);
+        c.execute_batch(
+            "CREATE TABLE Player_State (CurrentSeason INTEGER, Day INTEGER);
+             INSERT INTO Player_State VALUES (2008, 39500);
+             INSERT INTO Races_DriverStandings VALUES (2008, 10, 0, 1, 1);
+             UPDATE Player SET CustomTeamEnabled = 0",
+        )
+        .unwrap();
+        let repaired = |c: &Connection| {
+            let mut done = Vec::new();
+            super::super::shift::repair_save_done(c, &mut Vec::new(), &mut done).unwrap();
+            done.contains(&super::super::shift::SEAT_STANDINGS)
+        };
+        assert!(!repaired(&c));
+        assert_eq!(standings_of(&c, 2008).len(), 1);
+        c.execute_batch("UPDATE Player SET CustomTeamEnabled = 1")
+            .unwrap();
+        assert!(repaired(&c));
+        assert_eq!(standings_of(&c, 2008).len(), 2);
+        assert!(!repaired(&c));
+        assert_eq!(standings_of(&c, 2008).len(), 2);
+    }
+
+    #[test]
+    fn two_drivers_in_one_seat_are_reported_and_left() {
+        let c = career();
+        seat(&c, 10, 1, 1);
+        assert_eq!(doubled_seats(&c), None);
+        seat(&c, 11, 1, 1);
+        let line = doubled_seats(&c).unwrap();
+        assert!(line.contains("team 1 seat 1 (staff "), "{line}");
+        assert_eq!(q(&c, "SELECT count(*) FROM Staff_Contracts"), 2);
+    }
+
+    #[test]
+    fn a_season_without_standings_gets_no_rows() {
+        let c = career();
+        seat(&c, 10, 1, 1);
+        assert_eq!(seat_standings(&c, 2008).unwrap(), 0);
     }
 
     #[test]

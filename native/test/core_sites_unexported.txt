@@ -6,3 +6,6 @@ site_Game_ParameterStudioSystem_VehicleSlotIndex	L2 record without an agree row 
 site_Game_ParameterStudioSystem_VehicleLoopNext	L2 record without an agree row from a second contributor yet (binding.py agree); until then the parameter studio slot guard stays off
 site_Ai_Update_VehicleDriver_SpeedWalkStart	found by byte scan through the shared WALK pattern
 site_Ai_Update_VehicleDriver_SpeedWalkTest	found by byte scan through the shared WALK pattern
+site_Career_RnDGraph_TeamRowLoad	found by byte scan through LOOP_PATTERN in absent_team_logic.hpp, which absent_team_test checks
+site_Career_RnDGraph_PlayerColourRead	found by byte scan through PLAYER_PATTERN in absent_team_logic.hpp, which absent_team_test checks
+site_Team_RnDEntry_EnabledTest	found by byte scan through PANEL_PATTERN in absent_team_logic.hpp, which absent_team_test checks

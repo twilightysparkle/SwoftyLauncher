@@ -15,6 +15,9 @@ impl Execute for UninstallArgs {
         for line in &report.lines {
             println!("restored: {line}");
         }
+        for line in &report.warnings {
+            println!("warning: {line}");
+        }
         if report.left.is_empty() {
             println!("restored: nothing of the launcher's is left in any game; you can remove it now");
             return Ok(ExitCode::SUCCESS);

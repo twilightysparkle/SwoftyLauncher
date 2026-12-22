@@ -17,10 +17,12 @@ pub struct Found {
     pub build_id: Option<u64>,
 }
 
-/// The copy Play uses among `found`: the one the player picked while it is still there, else the first.
-pub fn play_copy<'a>(found: &'a [Found], picked: Option<&Path>) -> Option<&'a Found> {
+/// The copy Play uses among `found`: the one the player picked while it is still there, else the first. A pick saved
+/// as the game's nested folder is the copy around it ([`game_root`]).
+pub fn play_copy<'a>(info: &GameInfo, found: &'a [Found], picked: Option<&Path>) -> Option<&'a Found> {
     picked
-        .and_then(|p| found.iter().find(|f| same_dir(&f.dir, p)))
+        .map(|p| game_root(info, p))
+        .and_then(|p| found.iter().find(|f| same_dir(&f.dir, &p)))
         .or_else(|| found.first())
 }
 
@@ -55,12 +57,14 @@ impl Detect for ByStores {
     fn find(&self, info: &'static GameInfo, probe: &Probe<'_>) -> Vec<Found> {
         let mut out: Vec<Found> = Vec::new();
         let has_exe = |dir: &Path| info.exes.iter().any(|e| dir.join(e).is_file());
-        let mut folders = probe
+        let mut folders: Vec<PathBuf> = probe
             .config
             .game_folders
             .get(info.id)
-            .cloned()
-            .unwrap_or_default();
+            .into_iter()
+            .flatten()
+            .map(|d| game_root(info, d))
+            .collect();
         folders.retain(|d| holds_exe(info, d));
         for store in info.stores {
             match *store {
@@ -95,13 +99,25 @@ impl Detect for ByStores {
 /// folder named for the game.
 const EXE_PLACES: [&str; 3] = ["", "Binaries/Win64", "F1Manager24/Binaries/Win64"];
 
-/// The install folder for a folder the player picked: when `dir` is the game's own nested folder (its exe is in
-/// `Binaries/Win64` below it, not at its root) and the folder around it holds the launcher exe at its root, that
+/// F1 Manager 2024's folder for its own files inside the install folder.
+const NESTED_GAME_FOLDER: &str = "F1Manager24";
+
+/// Whether `dir` has the shape of that nested folder: named for the game, with the game's paks right below it.
+fn is_nested_game_folder(dir: &Path) -> bool {
+    dir.file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case(NESTED_GAME_FOLDER))
+        && dir.join("Content/Paks").is_dir()
+}
+
+/// The install folder for a folder the player picked: when `dir` is the game's own nested folder (no exe at its root,
+/// and either the folder around it holds the launcher exe at its root or `dir` holds the game's `Content/Paks`), that
 /// folder around it, since an addon build reads the game's files as `<install folder>/<game folder>/...`.
 pub fn game_root(info: &GameInfo, dir: &Path) -> PathBuf {
     let at_root = |d: &Path| info.exes.iter().any(|e| d.join(e).is_file());
     match dir.parent() {
-        Some(parent) if !at_root(dir) && at_root(parent) => parent.to_path_buf(),
+        Some(parent) if !at_root(dir) && (at_root(parent) || is_nested_game_folder(dir)) => {
+            parent.to_path_buf()
+        }
         _ => dir.to_path_buf(),
     }
 }

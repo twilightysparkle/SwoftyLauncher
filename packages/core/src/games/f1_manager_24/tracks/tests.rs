@@ -2864,62 +2864,8 @@ fn steam_layout_save(dir: &Dir, sql: &str) -> PathBuf {
     dir.0.join("SaveGames")
 }
 
-fn own_id_addon(dir: &Dir) {
-    let at = "data/games/f1_manager_24/addons/x.tracks";
-    dir.file(
-        &format!("{at}/swofty.json"),
-        json!({ "id": "x.tracks", "name": "Three tracks", "version": "1.0.0", "kind": ["track"],
-            "compat": { "game": "f1_manager_24", "std": "^1" } })
-        .to_string()
-        .as_bytes(),
-    );
-    let record = |key: &str, id: u32| {
-        json!({ "registry": "track", "key": key,
-            "data": { "slot": "new", "id": id, "base": "bahrain", "name": key } })
-    };
-    dir.file(
-        &format!("{at}/registry/track.json"),
-        json!({ "records": [record("hanoi", 34), record("hockenheim", 35), record("sepang", 39)] })
-            .to_string()
-            .as_bytes(),
-    );
-}
-
-fn built_in_schemas() -> crate::games::f1_manager_24::build::records::Schemas {
-    let mut schemas = crate::games::f1_manager_24::build::records::Schemas::built_in();
-    schemas.insert("track", schema());
-    schemas
-}
-
 #[test]
-fn a_steam_career_naming_tracks_no_addon_takes_is_offered_to_move_aside_and_put_back() {
-    let dir = Dir::new("steam-unloadable");
-    let saves = steam_layout_save(
-        &dir,
-        "UPDATE Races SET TrackID = 34 WHERE RaceID = 151; UPDATE Races SET TrackID = 35 WHERE RaceID = 152;
-         INSERT INTO Races VALUES (153, 2025, 45742, 39, 0);",
-    );
-    let root = dir.0.join("data");
-    let schemas = built_in_schemas();
-    let found = careers::unloadable_with(&root, &saves, false, || false, &schemas).expect("no addon is on");
-    assert_eq!(found.tracks, ["Hanoi (34)", "Hockenheim (35)", "Sepang (39)"]);
-    assert!(
-        !found.needs_steam,
-        "a Steam copy can take the tracks once an addon does"
-    );
-
-    let aside = careers::move_aside(&root, &found.save).unwrap();
-    assert!(!found.save.exists());
-    assert!(aside.backup.is_file(), "backed up first");
-    assert!(careers::unloadable_with(&root, &saves, false, || false, &schemas).is_none());
-    let said = careers::restore_aside(&aside).unwrap();
-    assert!(said.contains("is back in the saves folder"), "{said}");
-    assert!(found.save.is_file());
-    assert!(careers::unloadable_with(&root, &saves, false, || false, &schemas).is_some());
-}
-
-#[test]
-fn a_steam_career_whose_tracks_an_addon_on_takes_is_left_alone_and_a_free_slot_is_not() {
+fn only_a_copy_that_cannot_take_the_tracks_is_offered_to_move_a_career_aside() {
     let dir = Dir::new("steam-covered");
     let saves = steam_layout_save(
         &dir,
@@ -2927,37 +2873,31 @@ fn a_steam_career_whose_tracks_an_addon_on_takes_is_left_alone_and_a_free_slot_i
          INSERT INTO Races VALUES (153, 2025, 45742, 39, 0);",
     );
     let root = dir.0.join("data");
-    let schemas = built_in_schemas();
-    own_id_addon(&dir);
+    assert_eq!(careers::needing_files(&root, &saves), 1);
     assert!(
-        careers::unloadable_with(&root, &saves, false, || false, &schemas).is_some(),
-        "installed but off"
+        careers::unloadable_with(&root, &saves, false, || false).is_none(),
+        "stand-ins cover every track on such a copy"
     );
-    dir.file(
-        "data/games/f1_manager_24/enabled.json",
-        br#"{"enabled": ["x.tracks"]}"#,
-    );
-    assert!(
-        careers::unloadable_with(&root, &saves, false, || false, &schemas).is_none(),
-        "with the addon on, Steam can load all three"
-    );
-    let off = careers::unloadable_with(&root, &saves, true, || false, &schemas).expect("an Epic copy can't");
-    assert_eq!(off.tracks.len(), 3);
+    let off = careers::unloadable_with(&root, &saves, true, || false).expect("an Epic copy can't");
+    assert_eq!(off.tracks, ["Hanoi (34)", "Hockenheim (35)", "Sepang (39)"]);
     assert!(off.needs_steam);
 
-    let conflict = careers::unloadable_with(&root, &saves, false, || true, &schemas)
+    let conflict = careers::unloadable_with(&root, &saves, false, || true)
         .expect("the community multiplayer mod disables native track slots on Steam");
-    assert_eq!(conflict.tracks, ["Hanoi (34)", "Hockenheim (35)", "Sepang (39)"]);
     assert!(!conflict.needs_steam);
     assert!(conflict.blocked_by_community_mod);
 
     let dir = Dir::new("steam-free-slot");
     let saves = steam_layout_save(&dir, "UPDATE Races SET TrackID = 8 WHERE RaceID = 151;");
-    let found = careers::unloadable_with(&dir.0.join("data"), &saves, false, || false, &schemas).unwrap();
-    assert_eq!(found.tracks, ["PaulRicard (8)"]);
-    let conflict = careers::unloadable_with(&dir.0.join("data"), &saves, false, || true, &schemas).unwrap();
-    assert_eq!(conflict.tracks, ["PaulRicard (8)"]);
-    assert!(!conflict.blocked_by_community_mod);
+    assert!(careers::unloadable_with(&dir.0.join("data"), &saves, true, || false).is_none());
+}
+
+#[test]
+fn careers_on_the_games_own_tracks_and_unreadable_saves_need_no_files() {
+    let dir = Dir::new("needing-none");
+    let saves = steam_layout_save(&dir, "UPDATE Races SET TrackID = 2 WHERE RaceID = 151;");
+    dir.file("SaveGames/Broken.sav", b"not a career");
+    assert_eq!(careers::needing_files(&dir.0.join("data"), &saves), 0);
 }
 
 #[test]
@@ -3067,7 +3007,11 @@ fn a_save_racing_count_or_a_stock_id_without_data_gets_a_stand_in_copying_hungar
         SLOTS.iter().find(|s| s.id == careers::FALLBACK_BASE).unwrap().key,
         "hungaroring"
     );
-    let lines = careers::check_with(&root, &saves, &schemas);
+    let bare = careers::check_with(&root, &saves, &schemas, true);
+    assert!(bare.iter().all(|l| !l.contains("stand-in")), "{bare:?}");
+    assert!(bare.iter().any(|l| l.contains("the vanilla profile")), "{bare:?}");
+    assert!(careers::needing_files(&root, &saves) > 0);
+    let lines = careers::check_with(&root, &saves, &schemas, false);
     assert_eq!(lines.len(), 3, "{lines:?}");
     assert!(
         lines

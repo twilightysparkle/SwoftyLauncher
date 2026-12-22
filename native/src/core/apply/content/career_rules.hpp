@@ -156,6 +156,13 @@ inline CareerBox career_box_pick(const CareerSeasonFacts &f, const std::vector<s
     return b;
 }
 
+// Whether a career in this context races under the game's own rules: its season is known and puts none in.
+inline bool keeps_game_rules(const registry::Context &ctx, const CareerBox &box)
+{
+    return !ctx.career.empty() && !ctx.data_group.empty() && ctx.has_year && ctx.year &&
+           (box.package.empty() || box.runs.empty());
+}
+
 // Whether a session load of facts mode `mode` runs the career season's rules: a Driver Career or My Team, and an online
 // career in a room whose addon set is known (room_set), which runs as a Driver Career (facts::box_mode).
 inline bool season_rules_run(std::string_view mode, bool room_set)

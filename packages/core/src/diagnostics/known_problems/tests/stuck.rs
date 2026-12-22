@@ -110,6 +110,15 @@ fn the_same_crash_on_a_core_without_the_calendar_reads_asks_for_an_update() {
 }
 
 #[test]
+fn a_dynamic_break_over_the_weekend_asks_for_an_update() {
+    let log = SENT_TO_HUB.replace("SeasonBreak", "DynamicBreak");
+    let d = diagnose(&ev(&log, &[])).expect("a diagnosis");
+    assert_eq!(d.id, "sent_to_team_hq");
+    assert!(d.what.contains("season break running over"), "{}", d.what);
+    assert!(d.steps[0].starts_with("Update Swofty Launcher"), "{:?}", d.steps);
+}
+
+#[test]
 fn after_the_season_break_fix_the_crash_asks_for_logs_only() {
     let fixed = SENT_TO_HUB.replacen(
         "vt 0x1456d31f0\n2026-11-19 21:58:03.513",

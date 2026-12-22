@@ -457,6 +457,45 @@ fn a_listed_install_refuses_anything_else_before_replacing_an_addon() {
 }
 
 #[test]
+fn a_listed_update_keeps_each_profile_and_a_new_requirement_arrives_off() {
+    let root = tmp("update-state");
+    let store = Store::new(root.join("data"));
+    for id in ["t.on", "t.off"] {
+        write_addon(&root.join(id), id);
+        store.install_addon(&root.join(id)).unwrap();
+    }
+    store
+        .update_profile(DEFAULT_PROFILE, |p| p.set_enabled("t.on", true))
+        .unwrap();
+    store.create_profile("race", Some(DEFAULT_PROFILE)).unwrap();
+    store
+        .update_profile("race", |p| p.set_enabled("t.on", false))
+        .unwrap();
+    let state = |name: &str| -> Vec<(String, bool)> {
+        let p = store.profile(name).unwrap();
+        p.addons.iter().map(|a| (a.id.clone(), a.enabled)).collect()
+    };
+    let (before, race) = (state(DEFAULT_PROFILE), state("race"));
+    let v1 = semver::Version::new(1, 0, 0);
+    for id in ["t.on", "t.off"] {
+        store.install_listed(&root.join(id), None, id, &v1).unwrap();
+    }
+    assert_eq!(state(DEFAULT_PROFILE), before);
+    assert_eq!(state("race"), race);
+
+    write_addon(&root.join("t.new"), "t.new");
+    store
+        .install_listed(&root.join("t.new"), None, "t.new", &v1)
+        .unwrap();
+    for (name, was) in [(DEFAULT_PROFILE, before), ("race", race)] {
+        let (new, others): (Vec<_>, Vec<_>) = state(name).into_iter().partition(|(id, _)| id == "t.new");
+        assert_eq!(others, was, "{name}");
+        assert_eq!(new, [("t.new".to_owned(), false)], "{name}");
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn manages_the_team_simplified_addon() {
     let root = tmp("managed-addon");
     let store = Store::new(root.join("data"));

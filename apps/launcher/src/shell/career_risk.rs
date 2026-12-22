@@ -1,12 +1,13 @@
-//! Careers with rounds at a stock slot a track addon of the old kind had: the one question Play still asks, which
-//! track they were, when more than one installed addon on now claims the slot.
+//! What Play asks about careers before it starts the game: whether to start without the files some need, and which
+//! track the rounds at a stock slot a track addon of the old kind had were, when more than one addon on now claims
+//! the slot.
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::*;
 use swofty_core::games::{CareerMigration, Launch};
-use swofty_i18n::{tr, trf};
+use swofty_i18n::{tr, trf, trn};
 
 use super::Shell;
 use super::games::Opening;
@@ -14,6 +15,107 @@ use super::notices::{Notification, Notify};
 use crate::ui::scale::px;
 
 impl Shell {
+    /// Says how many careers the start would crash, and asks before starting `opening` anyway.
+    pub(super) fn ask_stranded(
+        &mut self,
+        opening: Opening,
+        careers: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        crate::app::app_log::note(&format!(
+            "play: {}",
+            swofty_core::games::needs_files_warning(careers)
+        ));
+        let text = format!(
+            "{} {}",
+            needs_files_warning(careers),
+            tr("To play them, switch to a profile with their track add-ons on.")
+        );
+        let shell = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (shell, opening) = (shell.clone(), opening.clone());
+            let footer = DialogFooter::new()
+                .justify_end()
+                .flex_wrap()
+                .gap(px(8.))
+                .child(
+                    Button::new("stranded-anyway")
+                        .outline()
+                        .label(tr("Start anyway"))
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            let opening = opening.clone();
+                            shell
+                                .update(cx, |s, cx| s.start_side_with(opening, false, true, window, cx))
+                                .ok();
+                        }),
+                )
+                .child(
+                    Button::new("stranded-cancel")
+                        .primary()
+                        .label(tr("Cancel"))
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                );
+            alert
+                .width(px(560.))
+                .title(tr("Some careers need add-on tracks"))
+                .description(text.clone())
+                .footer(footer)
+        });
+    }
+
+    /// Moves the career save `save` into the launcher's backups, off the UI thread, and says what it did.
+    pub(crate) fn move_career_aside(
+        &mut self,
+        save: std::path::PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(launch) = self.games.side().and_then(|s| s.def.launch) else {
+            return;
+        };
+        let root = self.store.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { launch.move_career_aside(&root, &save) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                match done {
+                    Ok(a) => {
+                        crate::app::app_log::note(&format!(
+                            "play: moved {} aside to {}",
+                            a.career,
+                            a.backup.display()
+                        ));
+                        window.notify(
+                            Notification::success(trf!(
+                                "{career} is out of the game's saves now. Its copy is in the launcher's backups, and Put it back returns it.",
+                                career = a.career
+                            ))
+                            .title(tr("Career moved aside")),
+                            cx,
+                        );
+                    }
+                    Err(e) => {
+                        crate::app::app_log::action("move a career aside").failed(&e);
+                        window.notify(
+                            Notification::error(e.to_string()).title(tr("Couldn't move the career")),
+                            cx,
+                        );
+                    }
+                }
+                if let Some(side) = this.games.side_mut() {
+                    side.unloadable.found = None;
+                }
+                this.reload_side(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// Asks which track a career's rounds in a free stock slot were, when more than one addon had the slot, before Play
     /// starts the side game for `opening`: one career at a time, then Play starts again and asks about the next. The
     /// answer moves the career's rounds and records to that track's id after a backup.
@@ -256,4 +358,13 @@ impl Shell {
         })
         .detach();
     }
+}
+
+/// The warning for `careers` career saves that need the launcher's files, in the player's language.
+pub(super) fn needs_files_warning(careers: usize) -> String {
+    trn(
+        careers,
+        "{count} career save uses add-on tracks and will crash the game without Swofty's files.",
+        "{count} career saves use add-on tracks and will crash the game without Swofty's files.",
+    )
 }

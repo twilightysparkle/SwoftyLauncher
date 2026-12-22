@@ -158,7 +158,8 @@ guards::SiteGuard guard{
         .keeps = {{KILL_SKIP, &kill_skip}},
         .needs = {KILL_PATH, KILL_SKIP},
         .mixins = {{KILL_PATH, SWOFTY_MIXIN_SITE, 100, (void *)&kill_path, nullptr}},
-        .armed = "the game's watchdog kill is held for up to 180 s while a flow is in Entering or recently Updating",
+        .armed = "the game's watchdog kill is held for up to 180 s while a flow is in Entering or recently Updating, "
+                 "and up to 35 s once a session is running",
     }};
 
 }

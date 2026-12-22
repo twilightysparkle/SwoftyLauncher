@@ -352,7 +352,7 @@ impl Shell {
             // Give unvisited rows height so scrolling is not clamped to only the measured content.
             self.browser
                 .grid_scroll
-                .reset_with_uniform_height(rows + header_rows, px(260.));
+                .reset_with_uniform_height(rows + header_rows, px(281.));
             self.browser.grid_scroll.scroll_to(offset);
             self.browser.grid_layout = layout;
         }

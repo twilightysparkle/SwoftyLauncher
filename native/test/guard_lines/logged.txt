@@ -41,6 +41,15 @@
 [ai] vehicle slot %u (register id 0x%02x) %s; left to the game
 [ai] vehicle slot %u is past the game's 30 names: %s, recordable id 0x%02x, teardown id %s%s
 
+[log career/absent_team_guard.cpp]
+[career] R&D graph: a team of this career has no team record (is the add-on that brought it in off?); its line is drawn grey
+[career] R&D comparison: team stat id %u of this career has no team record (is the add-on that brought it in off?); left out
+[career] R&D comparison: team stat id %u is the one compared against; the panel uses another team, or shows none
+[career] absent team guard: %s is not resolved on this build, so its screen can still fault
+[career] absent team guard: %s: the hook failed: %s
+[career] absent team guard off (SWOFTY_ABSENT_TEAM_GUARD=%s)
+[career] absent team guard armed: R&D screens no longer fault on a career team whose add-on is off
+
 [log career/activity_resume_guard.cpp]
 [career] activity resume: the championship has no race length fields (its track is not in the game mode's track list); the report keeps the default
 [career] activity resume guard: %s: the hook failed: %s
@@ -250,6 +259,12 @@
 [audio] queue fix: moved %zu queued worker request(s) from slots 12-23 to slots 0-11 %s (%llu in all%s)%s
 [audio] queue fix: first worker request (worker %p, job type %u, %u worker(s)) runs through thunk %zu
 [audio] queue fix: no thunk left for worker %p; its requests pass through
+
+[log engine/blank_element_guard.cpp]
+[session] blank UI element: the screen "%s" cannot be built without the missing element, so the rest of it is left out
+[session] blank UI element: left out "%s" (type "%s", id 0x%08x) under "%s" on screen "%s"; %u of the %u definitions there have no type
+[session] blank UI element guard off: needs %s and the return after it, which this build does not resolve
+[session] blank UI element guard off: the callers that need the element could not be guarded
 
 [log engine/heap_sizes.cpp]
 %s
@@ -544,9 +559,13 @@
 %s
 
 [log session/grid_reveal_guard.cpp]
-[session] grid reveal: %llu teams, the scene has names for %llu; the teams past them are left out of the lineup instead of faulting
+[session] grid reveal: %llu teams, the scene has layouts for up to %llu; only %llu places are lined up, so some teams, perhaps the player's, are not shown
 [session] grid reveal team guard off: needs %s, which this build does not resolve
 
 [log session/humans_first_guard.cpp]
 [cap] humans first: this session is a %s room, so its %zu cars keep the game's order and a human may get a vehicle id past %zu%s
 [cap] humans first: %zu cars, %zu of %zu humans moved to the front of the participant order (position old->new, the vehicle id when every entry before it resolves): %s%s
+
+[log session/track_probe_guard.cpp]
+[session] track probe set: no entry at index %llu (the set has %llu); the track loads without that asset group
+[session] track probe set guard off: needs %s, which this build does not resolve

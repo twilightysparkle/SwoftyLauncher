@@ -14,6 +14,7 @@
 namespace runtime::loader {
 
 enum class CoreRank : uint8_t {
+    absent_team,
     ai_speed_walk,
     race_strategy_plan,
     leverage_event,
@@ -26,6 +27,7 @@ enum class CoreRank : uint8_t {
     team_move_sort,
     myteam_partrates,
     pit_garage_state,
+    cutscene_wait,
     session_job_probe,
     car_live,
     session_points,
@@ -44,6 +46,8 @@ enum class CoreRank : uint8_t {
     sequencer_records,
     activity_resume,
     grid_reveal,
+    track_probe,
+    blank_element,
     player_name,
     items,
     ui,

@@ -3557,13 +3557,15 @@ fn an_overcooked_2_session_counts_as_a_game_session() {
 
 #[test]
 fn the_overcooked_2_copy_is_the_one_picked_else_the_first_found() {
+    let info = &swofty_addon::game::OVERCOOKED_2;
     let copies = vec![steam_copy(Path::new("/a")), steam_copy(Path::new("/b"))];
-    let pick =
-        |p: Option<&str>| crate::games::detect::play_copy(&copies, p.map(Path::new)).map(|f| f.dir.clone());
+    let pick = |p: Option<&str>| {
+        crate::games::detect::play_copy(info, &copies, p.map(Path::new)).map(|f| f.dir.clone())
+    };
     assert_eq!(pick(Some("/b")), Some(PathBuf::from("/b")));
     assert_eq!(pick(Some("/gone")), Some(PathBuf::from("/a")));
     assert_eq!(pick(None), Some(PathBuf::from("/a")));
-    assert_eq!(crate::games::detect::play_copy(&[], None), None);
+    assert_eq!(crate::games::detect::play_copy(info, &[], None), None);
 }
 
 #[test]

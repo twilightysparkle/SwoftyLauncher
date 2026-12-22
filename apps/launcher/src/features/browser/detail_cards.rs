@@ -117,7 +117,7 @@ impl Shell {
                 )
             });
         let actions = v_flex()
-            .w(px(210.))
+            .w(px(260.))
             .flex_shrink_0()
             .gap(px(8.))
             .child(

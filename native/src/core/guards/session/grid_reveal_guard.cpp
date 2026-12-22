@@ -18,9 +18,13 @@
 // reads the bytes after the table as a name pointer and faults in the node lookup: ACCESS_VIOLATION at
 // F1_25.exe+0x23f96a on Steam build 26566308, called from the reveal setup at +0x3430d0.
 //
-// At the head of the loop's body (r13 = the team's position, rax = the team count) a position past the table leaves the
-// loop by the exit its own bound check takes, so the reveal plays its first 12 teams and the session carries on. A
-// career with up to 12 teams runs the game's code unchanged.
+// The game has layouts for 11 and 12 teams and uses the 10-team one for any other count. Past 12 teams that layout's
+// places 11 and 12 show two of its first ten teams again, on the nodes grid_lineup_02 and grid_lineup_03, so at most 10
+// different teams appear and the player's own may not be one of them.
+//
+// At the head of the loop's body (r13 = the team's position, rax = the team count) a career with more than 12 teams
+// leaves the loop at its 11th place, by the exit its own bound check takes: the reveal shows what a 10-team career's
+// would and the session carries on. A career with up to 12 teams runs the game's code unchanged.
 //
 // The site is found by byte scan; the exit is read from the loop's bound check before it.
 // SWOFTY_GRID_REVEAL_GUARD=0 turns it off.
@@ -44,12 +48,12 @@ safetyhook::MidHook h_team;
 
 void team_lineup(safetyhook::Context &c)
 {
-    if (!gr::past_names(c.r13))
+    if (!gr::past_lineup(c.r13, c.rax))
         return;
     if (tally.first())
-        swofty::log("[session] grid reveal: %llu teams, the scene has names for %llu; the teams past them are left out of "
-                    "the lineup instead of faulting",
-                    (unsigned long long)c.rax, (unsigned long long)gr::NAMED_TEAMS);
+        swofty::log("[session] grid reveal: %llu teams, the scene has layouts for up to %llu; only %llu places are lined "
+                    "up, so some teams, perhaps the player's, are not shown",
+                    (unsigned long long)c.rax, (unsigned long long)gr::NAMED_TEAMS, (unsigned long long)gr::FALLBACK_TEAMS);
     c.rip = exit_at;
 }
 
@@ -72,7 +76,7 @@ const swofty_core::guards::MidHookSpec spec{
     .site = site,
     .destination = team_lineup,
     .hook = h_team,
-    .armed = "a grid reveal with more than 12 teams leaves the ones past them out instead of faulting",
+    .armed = "a grid reveal with more than 12 teams lines up 10 of them instead of faulting",
 };
 
 }

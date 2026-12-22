@@ -728,6 +728,7 @@ mod tests {
                 ("a".to_owned(), vec![kind("a/2022", 2022), kind("a/2021", 2021)]),
                 ("off".to_owned(), vec![kind("off/2019", 2019)]),
             ]),
+            ..Careers::default()
         };
         let offered = seasons_on(&careers, |id| id != "off");
         let ids: Vec<&str> = offered.iter().map(|t| t.id.as_str()).collect();

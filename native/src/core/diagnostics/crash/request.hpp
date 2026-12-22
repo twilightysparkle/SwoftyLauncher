@@ -18,6 +18,7 @@ struct Snapshot {
     DWORD tid;
     ULONGLONG ms;
     uintptr_t lo, hi;
+    bool in_close;
 };
 
 struct Request {

@@ -1379,6 +1379,7 @@ pub const CADILLAC: &str = "cadillac";
 pub const CADILLAC_GAPS: &str = "cadillac_gaps";
 pub const FEEDER_DUPLICATES: &str = "feeder_duplicates";
 pub const FEEDER_SEASON: &str = "feeder_season";
+pub const SEAT_STANDINGS: &str = "seat_standings";
 
 pub fn repair_save_done(
     conn: &Connection,
@@ -1396,6 +1397,7 @@ pub fn repair_save_facts(
 ) -> Result<usize> {
     let mut changed = 0;
     facts.extend(tutorial_fact(conn));
+    facts.extend(custom_team::doubled_seats(conn));
     let watched = feeder_season_triggers(conn)?;
     for (name, n) in [
         (FEEDER, repair_feeder(conn)?),
@@ -1428,6 +1430,10 @@ pub fn repair_save_facts(
             }
             n
         }),
+        (
+            SEAT_STANDINGS,
+            guarded(conn, SEAT_STANDINGS, skipped, repair_seat_standings)?,
+        ),
         (POWERTRAINS, {
             let mut left = Vec::new();
             let n = guarded(conn, POWERTRAINS, skipped, |c| {
@@ -1444,6 +1450,14 @@ pub fn repair_save_facts(
     }
     changed += usize::from(watched != feeder_season_triggers(conn)?);
     Ok(changed)
+}
+
+fn repair_seat_standings(conn: &Connection) -> Result<usize> {
+    if !exists(conn, "main", "Player_State")? || !custom_team::is_custom(conn)? {
+        return Ok(0);
+    }
+    let season = one(conn, "SELECT CurrentSeason FROM main.Player_State")?;
+    custom_team::seat_standings(conn, season)
 }
 
 fn guarded(

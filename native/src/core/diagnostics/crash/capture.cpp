@@ -145,7 +145,9 @@ void keep_fatal(EXCEPTION_POINTERS *e)
     capture.last_fatal.rec.ExceptionRecord = nullptr;
     memcpy(&capture.last_fatal.ctx, e->ContextRecord, sizeof(CONTEXT));
     capture.last_fatal.tid = GetCurrentThreadId();
+    const ULONGLONG close_seen = capture.close_ms;
     capture.last_fatal.ms = GetTickCount64();
+    capture.last_fatal.in_close = exit_logic::during_close(close_seen, capture.last_fatal.ms);
     stack_bounds(capture.last_fatal.lo, capture.last_fatal.hi);
     InterlockedExchange(&capture.snapshot_lock, 0);
 }
@@ -397,7 +399,13 @@ void on_exit(const char *fn, UINT code)
         backtrace(ctx, true);
     leave();
     ULONGLONG now = GetTickCount64(), since = capture.last_fatal.ms ? now - capture.last_fatal.ms : ~0ull;
-    exit_logic::Exit x{code, since < EXIT_AFTER_FATAL_MS, now, capture.close_ms, code && launcher_stop(), capture.last_fatal.ms};
+    exit_logic::Exit x{code,
+                       since < EXIT_AFTER_FATAL_MS,
+                       now,
+                       capture.close_ms,
+                       code && launcher_stop(),
+                       capture.last_fatal.ms,
+                       capture.last_fatal.in_close};
     switch (exit_logic::verdict(x)) {
     case exit_logic::Verdict::Clean:
         return;
@@ -406,7 +414,8 @@ void on_exit(const char *fn, UINT code)
            x.stop_requested ? "the launcher asked the session to stop"
                             : fmt("%s %.1f s earlier", capture.close_msg, double(now - x.close_ms) / 1000).c_str(),
            x.after_fatal
-               ? fmt(", after a fatal-class exception %.1f s into the close", double(x.fatal_ms - x.close_ms) / 1000).c_str()
+               ? fmt(", after a fatal-class exception %.1f s into the close", double(int64_t(x.fatal_ms - x.close_ms)) / 1000)
+                     .c_str()
                : "");
         return;
     case exit_logic::Verdict::Crash:

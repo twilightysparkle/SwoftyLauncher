@@ -603,7 +603,13 @@ fn saves_of_a_type_whose_addon_is_off_or_missing_warn_and_an_addon_lists_its_typ
         r#"{"enabled":["s.season"]}"#,
     )
     .unwrap();
-    assert!(career_type::careers_in(&root, Some(&dir)).warnings.is_empty());
+    let on = career_type::careers_in(&root, Some(&dir));
+    assert!(on.warnings.is_empty() && !on.unread);
+    for unreadable in [dir.join("gone"), dir.join("a.sav")] {
+        let none = career_type::careers_in(&root, Some(&unreadable));
+        assert!(none.warnings.is_empty() && none.unread);
+    }
+    assert!(career_type::careers_in(&root, None).unread);
 
     std::fs::remove_dir_all(&addon).unwrap();
     let missing = career_type::careers_in(&root, Some(&dir));

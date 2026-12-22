@@ -196,6 +196,7 @@ impl Shell {
                 let undo = Button::new(SharedString::from(format!("settings-undo-setup-{}", side.def.info.id)))
                     .outline()
                     .label(label)
+                    .loading(side.checking_undo)
                     .on_click(cx.listener(move |this, _, window, cx| this.undo_side_setup(game, window, cx)));
                 SettingRow::new(title).description(description).control(undo)
             }

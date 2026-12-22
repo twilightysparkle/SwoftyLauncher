@@ -115,8 +115,12 @@ impl Execute for RestoreArgs {
             .launch
             .filter(|_| invocation.game.addons.is_some())
         {
+            let careers = launch.careers_needing_files(&invocation.store.root, None);
             for line in launch.restore(&invocation.store.root)? {
                 println!("restored: {line}");
+            }
+            if careers > 0 {
+                println!("warning: {}", swofty_core::games::needs_files_warning(careers));
             }
             return Ok(ExitCode::SUCCESS);
         }

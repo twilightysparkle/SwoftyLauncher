@@ -58,7 +58,7 @@ not_installed [audio] queue fix did not install (see the [core] lines)
 [watchdog_grace]
 off [core] boot watchdog grace off (SWOFTY_BOOT_WATCHDOG_GRACE=%s)
 unresolved [core] boot watchdog grace off: needs site_Ne_WatchdogKillPath and site_Ne_WatchdogKillSkip, which this build does not resolve
-armed [core] boot watchdog grace armed: the game's watchdog kill is held for up to 180 s while a flow is in Entering or recently Updating
+armed [core] boot watchdog grace armed: the game's watchdog kill is held for up to 180 s while a flow is in Entering or recently Updating, and up to 35 s once a session is running
 not_installed [core] boot watchdog grace did not install (see the [core] lines)
 
 [fe_tile_guard]

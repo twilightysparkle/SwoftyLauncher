@@ -11,6 +11,7 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/career/absent_team_guard.cpp
   src/core/guards/ai/ai_speed_walk_guard.cpp
   src/core/guards/session/race_strategy_plan_guard.cpp
   src/core/guards/career/leverage_event_guard.cpp
@@ -55,6 +56,7 @@ init
   src/core/guards/ai/ai_line_set_guard.cpp
   src/core/diagnostics/part_pool.cpp
   src/core/diagnostics/session_loader.cpp
+  src/core/diagnostics/cutscene_wait.cpp
   src/core/diagnostics/session_job_probe.cpp
   src/core/guards/session/session_enter.cpp
   src/core/guards/frontend/tile_list_select_guard.cpp
@@ -186,6 +188,8 @@ init
   src/core/guards/career/sequencer_records_guard.cpp
   src/core/guards/career/activity_resume_guard.cpp
   src/core/guards/session/grid_reveal_guard.cpp
+  src/core/guards/session/track_probe_guard.cpp
+  src/core/guards/engine/blank_element_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
   src/core/hud/toast.cpp
@@ -282,6 +286,8 @@ exit
   src/core/hud/toast.cpp
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
+  src/core/guards/engine/blank_element_guard.cpp
+  src/core/guards/session/track_probe_guard.cpp
   src/core/guards/session/grid_reveal_guard.cpp
   src/core/guards/career/activity_resume_guard.cpp
   src/core/guards/career/sequencer_records_guard.cpp
@@ -415,6 +421,7 @@ exit
   src/core/guards/frontend/tile_list_select_guard.cpp
   src/core/guards/session/session_enter.cpp
   src/core/diagnostics/session_job_probe.cpp
+  src/core/diagnostics/cutscene_wait.cpp
   src/core/diagnostics/session_loader.cpp
   src/core/diagnostics/part_pool.cpp
   src/core/guards/ai/ai_line_set_guard.cpp
@@ -457,7 +464,9 @@ exit
   src/core/guards/career/leverage_event_guard.cpp
   src/core/guards/session/race_strategy_plan_guard.cpp
   src/core/guards/ai/ai_speed_walk_guard.cpp
+  src/core/guards/career/absent_team_guard.cpp
 mixins
+  src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team)
   src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk)
   src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan)
   src/core/guards/career/leverage_event_guard.cpp  SWOFTY_MID_HOOK_GUARD(leverage_event)
@@ -470,6 +479,7 @@ mixins
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort)
   src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates)
   src/core/guards/garage/pit_garage_state.cpp  SWOFTY_HOOK_GUARD(pit_garage_state)
+  src/core/diagnostics/cutscene_wait.cpp  SWOFTY_ON_LOAD
   src/core/diagnostics/session_job_probe.cpp  SWOFTY_ON_LOAD
   src/core/hooks/car_live.cpp  SWOFTY_ON_LOAD
   src/core/hooks/session_points.cpp  SWOFTY_ON_LOAD
@@ -488,6 +498,8 @@ mixins
   src/core/guards/career/sequencer_records_guard.cpp  SWOFTY_HOOK_GUARD(sequencer_records)
   src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume)
   src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal)
+  src/core/guards/session/track_probe_guard.cpp  SWOFTY_MID_HOOK_GUARD(track_probe)
+  src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -495,6 +507,7 @@ mixins
   src/core/frontend/home_tiles.cpp  SWOFTY_WRAP(FeHome_Handle_Command)
   src/core/frontend/home_tiles.cpp  SWOFTY_ON_LOAD
 on-load
+  src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team), arms absent_team
   src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk), arms ai_speed_walk
   src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan), arms race_strategy_plan
   src/core/guards/career/leverage_event_guard.cpp  SWOFTY_MID_HOOK_GUARD(leverage_event), arms leverage_event
@@ -507,6 +520,7 @@ on-load
   src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort), arms team_move_sort
   src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates), arms myteam_partrates
   src/core/guards/garage/pit_garage_state.cpp  SWOFTY_HOOK_GUARD(pit_garage_state), arms pit_garage_state
+  src/core/diagnostics/cutscene_wait.cpp  SWOFTY_ON_LOAD
   src/core/diagnostics/session_job_probe.cpp  SWOFTY_ON_LOAD
   src/core/hooks/car_live.cpp  SWOFTY_ON_LOAD
   src/core/hooks/session_points.cpp  SWOFTY_ON_LOAD
@@ -525,6 +539,8 @@ on-load
   src/core/guards/career/sequencer_records_guard.cpp  SWOFTY_HOOK_GUARD(sequencer_records), arms sequencer_records
   src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume), arms activity_resume
   src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal), arms grid_reveal
+  src/core/guards/session/track_probe_guard.cpp  SWOFTY_MID_HOOK_GUARD(track_probe), arms track_probe
+  src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element), arms blank_element
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -533,6 +549,7 @@ bindings
   src/core/assets/entitlements.cpp
   src/core/frontend/home_tiles.cpp
 explicit
+  absent_team  src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team), arms absent_team
   ai_speed_walk  src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk), arms ai_speed_walk
   race_strategy_plan  src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan), arms race_strategy_plan
   leverage_event  src/core/guards/career/leverage_event_guard.cpp  SWOFTY_MID_HOOK_GUARD(leverage_event), arms leverage_event
@@ -545,6 +562,7 @@ explicit
   team_move_sort  src/core/guards/career/team_move_sort_guard.cpp  SWOFTY_HOOK_GUARD(team_move_sort), arms team_move_sort
   myteam_partrates  src/core/guards/career/myteam_partrates_guard.cpp  SWOFTY_HOOK_GUARD(myteam_partrates), arms myteam_partrates
   pit_garage_state  src/core/guards/garage/pit_garage_state.cpp  SWOFTY_HOOK_GUARD(pit_garage_state), arms pit_garage_state
+  cutscene_wait  src/core/diagnostics/cutscene_wait.cpp  SWOFTY_ON_LOAD
   session_job_probe  src/core/diagnostics/session_job_probe.cpp  SWOFTY_ON_LOAD
   car_live  src/core/hooks/car_live.cpp  SWOFTY_ON_LOAD
   session_points  src/core/hooks/session_points.cpp  SWOFTY_ON_LOAD
@@ -563,6 +581,8 @@ explicit
   sequencer_records  src/core/guards/career/sequencer_records_guard.cpp  SWOFTY_HOOK_GUARD(sequencer_records), arms sequencer_records
   activity_resume  src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume), arms activity_resume
   grid_reveal  src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal), arms grid_reveal
+  track_probe  src/core/guards/session/track_probe_guard.cpp  SWOFTY_MID_HOOK_GUARD(track_probe), arms track_probe
+  blank_element  src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element), arms blank_element
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD
   ui  src/core/frontend/ui.cpp  SWOFTY_ON_LOAD

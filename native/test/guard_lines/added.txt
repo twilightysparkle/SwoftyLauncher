@@ -167,4 +167,14 @@ not_installed [camera] target key guard did not install (see the [core] lines)
 [hook grid_reveal]
 off [session] grid reveal team guard off (SWOFTY_GRID_REVEAL_GUARD=%s)
 failed [session] grid reveal team guard: the hook failed: %s
-armed [session] grid reveal team guard armed: a grid reveal with more than 12 teams leaves the ones past them out instead of faulting
+armed [session] grid reveal team guard armed: a grid reveal with more than 12 teams lines up 10 of them instead of faulting
+
+[hook track_probe]
+off [session] track probe set guard off (SWOFTY_TRACK_PROBE_GUARD=%s)
+failed [session] track probe set guard: the hook failed: %s
+armed [session] track probe set guard armed: a team with no probe entry on a track loads it without that asset group instead of faulting
+
+[hook blank_element]
+off [session] blank UI element guard off (SWOFTY_BLANK_ELEMENT_GUARD=%s)
+failed [session] blank UI element guard: the hook failed: %s
+armed [session] blank UI element guard armed: a UI definition with no known type is left out of its screen instead of faulting

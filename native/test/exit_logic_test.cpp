@@ -39,18 +39,23 @@ int main()
            "a close time after the exit is not a close before it");
     expect(verdict(Exit{0, false, now, now - 1000, true}) == Verdict::Clean, "a clean exit after a close stays clean");
 
-    expect(verdict(Exit{1, true, now, now - 1000, true, now - 2000}) == Verdict::Crash,
+    expect(verdict(Exit{1, true, now, now - 1000, true, now - 2000, false}) == Verdict::Crash,
            "an exit just after a fatal-class exception from before the close gets a report");
-    expect(verdict(Exit{0, true, now, now - 3000, false, now - 1}) == Verdict::Close,
+    expect(verdict(Exit{0, true, now, now - 3000, false, now - 1, true}) == Verdict::Close,
            "TerminateProcess(0) just after a fatal-class exception in the game's exit path, 3 s into a WM_CLOSE, is that close");
-    expect(verdict(Exit{0, true, now, now - 3000, false, now - 3000}) == Verdict::Close,
-           "a fatal-class exception in the same tick as WM_CLOSE is part of the close");
-    expect(verdict(Exit{0, true, now, now - 3000, false, now - 3001}) == Verdict::Crash,
-           "a fatal-class exception a tick before WM_CLOSE is not part of it");
-    expect(verdict(Exit{0, true, now, now - exit_logic::CLOSE_MS, false, now - 1}) == Verdict::Crash,
+    expect(verdict(Exit{0, true, now, now - 3000, false, now - 3000, true}) == Verdict::Close,
+           "a fatal-class exception after WM_CLOSE in the same millisecond is part of the close");
+    expect(verdict(Exit{0, true, now, now - 3000, false, now - 3000, false}) == Verdict::Crash,
+           "a fatal-class exception before WM_CLOSE in the same millisecond is not");
+    expect(verdict(Exit{0, true, now, now - exit_logic::CLOSE_MS, false, now - 1, true}) == Verdict::Crash,
            "a fatal-class exception a minute after a close the game ignored gets a report");
-    expect(verdict(Exit{0, true, now, 0, false, now - 1}) == Verdict::Crash,
+    expect(verdict(Exit{0, true, now, 0, false, now - 1, false}) == Verdict::Crash,
            "a fatal-class exception with no close asked for gets a report");
+
+    expect(!exit_logic::during_close(0, now), "an exception with no close recorded yet is not in one");
+    expect(exit_logic::during_close(now, now), "one that sees a close of its own millisecond is in it");
+    expect(exit_logic::during_close(now - exit_logic::CLOSE_MS + 1, now), "one just inside the close window is in it");
+    expect(!exit_logic::during_close(now - exit_logic::CLOSE_MS, now), "one a minute after an ignored close is not");
     expect(verdict(Exit{0xC0000005, true, now, 0, true}) == Verdict::Crash,
            "a crash while the launcher stops the game still gets a report");
 

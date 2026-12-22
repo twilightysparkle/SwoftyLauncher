@@ -66,6 +66,7 @@ pub(crate) struct Background {
     _updates: Task<()>,
     _catalog: Task<()>,
     _games: Task<()>,
+    _lookups: Subscription,
 }
 
 impl Shell {
@@ -117,6 +118,7 @@ impl Shell {
         if let Some(note) = ads.take_notice() {
             window.notify(note, cx);
         }
+        let lookups = cx.observe_self(Self::look_for_unloadable);
         let window_moved = cx.observe_window_bounds(window, |this, _, _| this.ads.moved());
         let mut shell = Self {
             library,
@@ -183,6 +185,7 @@ impl Shell {
                 _updates: updates,
                 _catalog: catalog,
                 _games: games_watch,
+                _lookups: lookups,
             },
             overlays: super::overlays::Overlays::default(),
             games,
@@ -207,6 +210,8 @@ impl Shell {
         shell.social_follow_account(cx);
         shell.update_discord_presence();
         shell.rediscover_games(cx);
+        shell.settle_career_notice();
+        shell.look_for_unloadable(cx);
         match asked_page().as_deref() {
             Some("saves") => shell.open_page(Page::Careers, cx),
             Some("shaders") => shell.open_page(Page::Shaders, cx),

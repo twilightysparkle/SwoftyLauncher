@@ -1,0 +1,161 @@
+#include "core/apply/files_api.hpp"
+#include "core/diagnostics/cutscene_wait_logic.hpp"
+#include "core/runtime/loader/core_rank.hpp"
+#include "core/runtime/loader/hook_install.hpp"
+#include "core/runtime/runtime.hpp"
+
+#include <windows.h>
+
+#include <safetyhook.hpp>
+#include <swofty/mem.hpp>
+#include <swofty/mixin.hpp>
+
+#include <cstdint>
+#include <cstring>
+#include <mutex>
+#include <string>
+
+// Cutscene asset wait log. Cutscene scripts, the New Season Grid Reveal among them, hold their Load step until
+// Game_CutsceneManager_AreAssetGroupsLoaded(manager, set) answers 1 for the set of asset groups they asked for
+// (re/bindings/game). A set that never loads leaves the career in that step with nothing in the log. The hook calls the
+// game's function, returns its answer unchanged, and after 60 s of "not loaded" logs the manager's record of the set
+// and the path of every asset group in it (cutscene_wait_logic.hpp). The manager keeps one state for the whole set, so
+// the log cannot name the group that is unfinished. A path names its team, car or driver; an add-on is named when the
+// core's own file route redirects that group's archive (archives the launcher merged are not tracked by the core).
+// A set that loads logs nothing.
+// SWOFTY_CUTSCENE_WAIT_LOG=0 turns it off.
+
+namespace {
+
+namespace mem = swofty::mem;
+namespace cw = runtime::cutscene_wait;
+
+constexpr uintptr_t NAME_CALL = 0xbf;
+constexpr uintptr_t ENTRIES_BEGIN = 0xb8;
+constexpr uintptr_t ENTRIES_END = 0xc0;
+constexpr uintptr_t ENTRY_SIZE = 0x20;
+constexpr uintptr_t ENTRY_REQUEST = 0x10;
+constexpr uintptr_t ENTRY_FLAGS = 0x18;
+constexpr uintptr_t ENTRY_REFS = 0x1c;
+constexpr uintptr_t REQUEST_JOB = 0x10;
+constexpr uintptr_t JOB_STATE = 0x20;
+constexpr uintptr_t SET_BEGIN = 0x8;
+constexpr uintptr_t SET_END = 0x10;
+constexpr size_t ENTRIES_READ = 256;
+
+const runtime::Sig S_LOADED{"Game_CutsceneManager_AreAssetGroupsLoaded",
+                            "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 48 01 00 00 48 89 D7 48 89 CE 48 8B 09", 0x14022a110};
+
+// The game's asset group name builder, as the hooked function calls it: it fills a fixed-capacity string.
+struct Name {
+    void *vtable;
+    uint64_t capacity;
+    const char *text;
+    char room[0x108];
+};
+using NameFn = void (*)(Name *, uint64_t);
+
+safetyhook::InlineHook hook;
+NameFn name_of = nullptr;
+std::mutex lock;
+cw::Tracker tracker;
+
+cw::State state_of(uintptr_t manager, uintptr_t set)
+{
+    cw::State s;
+    uint64_t begin = 0, end = 0;
+    if (!mem::read(manager + ENTRIES_BEGIN, begin) || !mem::read(manager + ENTRIES_END, end) || end < begin)
+        return s;
+    for (size_t i = 0; i < ENTRIES_READ && begin + i * ENTRY_SIZE < end; i++) {
+        uintptr_t entry = uintptr_t(begin + i * ENTRY_SIZE);
+        uint64_t held = 0, request = 0, job = 0;
+        uint8_t flags[4] = {};
+        if (!mem::read(entry, held) || held != set)
+            continue;
+        if (!mem::read(entry + ENTRY_FLAGS, flags) || !mem::read(entry + ENTRY_REFS, s.references))
+            return s;
+        s.tracked = true;
+        s.loading = flags[0];
+        s.loaded = flags[1];
+        s.unloading = flags[2];
+        s.unloaded = flags[3];
+        uint8_t done = 0;
+        if (mem::read(entry + ENTRY_REQUEST, request) && request && mem::read(uintptr_t(request) + REQUEST_JOB, job) && job &&
+            mem::read(uintptr_t(job) + JOB_STATE, done))
+            s.request = done;
+        return s;
+    }
+    return s;
+}
+
+std::string group_path(uint64_t record)
+{
+    uint64_t id = 0;
+    if (!name_of || !mem::read(uintptr_t(record), id))
+        return {};
+    Name name{};
+    name_of(&name, id);
+    return name.text ? std::string(name.text, strnlen(name.text, sizeof name.room)) : std::string();
+}
+
+void report(uintptr_t manager, uintptr_t set)
+{
+    uint64_t begin = 0, end = 0;
+    size_t count = 0;
+    if (mem::read(set + SET_BEGIN, begin) && mem::read(set + SET_END, end) && end >= begin)
+        count = size_t((end - begin) / sizeof(uint64_t));
+    swofty::log("%s", cw::head_line(state_of(manager, set), count).c_str());
+    for (size_t i = 0; i < count && i < cw::kGroups; i++) {
+        uint64_t record = 0;
+        std::string path, addon;
+        if (mem::read(uintptr_t(begin + i * sizeof(uint64_t)), record))
+            path = group_path(record);
+        std::string archive = cw::archive_of(path);
+        if (!archive.empty())
+            addon = swofty_core::apply::files::winner(archive);
+        swofty::log("%s", cw::group_line(i, path, addon).c_str());
+    }
+    if (count > cw::kGroups)
+        swofty::log("[cutscene-wait]   and %zu more", count - cw::kGroups);
+}
+
+uint64_t loaded_hook(void *manager, const uint64_t *set_ref)
+{
+    uint64_t answer = hook.call<uint64_t>(manager, set_ref);
+    uint64_t set = 0;
+    if (!mem::read(reinterpret_cast<uintptr_t>(set_ref), set) || !set)
+        return answer;
+    bool due;
+    {
+        std::lock_guard<std::mutex> hold(lock);
+        due = tracker.poll(uintptr_t(set), (answer & 0xff) != 0, GetTickCount64());
+    }
+    if (due)
+        report(reinterpret_cast<uintptr_t>(manager), uintptr_t(set));
+    return answer;
+}
+
+void setup()
+{
+    char v[16] = {};
+    DWORD n = GetEnvironmentVariableA("SWOFTY_CUTSCENE_WAIT_LOG", v, sizeof v);
+    if (n && n < sizeof v && (!strcmp(v, "0") || !strcmp(v, "off"))) {
+        swofty::log("[cutscene-wait] off (SWOFTY_CUTSCENE_WAIT_LOG=%s)", v);
+        return;
+    }
+    uintptr_t at = runtime::find(S_LOADED, "cutscene-wait", "cutscene-wait");
+    if (!at)
+        return;
+    uint8_t call = 0;
+    int32_t rel = 0;
+    if (mem::read(at + NAME_CALL, call) && call == 0xe8 && mem::read(at + NAME_CALL + 1, rel))
+        name_of = reinterpret_cast<NameFn>(at + NAME_CALL + 5 + rel);
+    if (auto r = runtime::loader::install(hook, at, S_LOADED.what, reinterpret_cast<void *>(&loaded_hook)); !r)
+        swofty::log("[cutscene-wait] not hooked: %s", r.why.c_str());
+}
+
+}
+
+SWOFTY_CORE_RANK(cutscene_wait)
+
+SWOFTY_ON_LOAD { runtime::when_code_ready("cutscene wait log", setup); }

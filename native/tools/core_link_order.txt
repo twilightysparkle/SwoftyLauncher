@@ -71,6 +71,8 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/engine/blank_element_guard.cpp
+src/core/guards/session/track_probe_guard.cpp
 src/core/guards/session/grid_reveal_guard.cpp
 src/core/guards/career/activity_resume_guard.cpp
 src/core/guards/career/sequencer_records_guard.cpp
@@ -241,6 +243,7 @@ src/core/guards/frontend/theatre_list.cpp
 src/core/guards/frontend/tile_list_select_guard.cpp
 src/core/guards/session/session_enter.cpp
 src/core/diagnostics/session_job_probe.cpp
+src/core/diagnostics/cutscene_wait.cpp
 src/core/diagnostics/session_loader.cpp
 src/core/diagnostics/part_pool.cpp
 src/core/guards/ai/ai_line_set_guard.cpp
@@ -297,3 +300,4 @@ src/core/guards/session/compound_notice_guard.cpp
 src/core/guards/career/leverage_event_guard.cpp
 src/core/guards/session/race_strategy_plan_guard.cpp
 src/core/guards/ai/ai_speed_walk_guard.cpp
+src/core/guards/career/absent_team_guard.cpp

@@ -192,9 +192,9 @@ pub(crate) fn copy(invocation: &Invocation, game: &GameDef) -> Result<PathBuf> {
     let picked = config
         .game_copies
         .get(game.info.id)
-        .filter(|d| found.iter().any(|f| &f.dir == *d) || d.is_dir());
+        .map(|d| swofty_core::games::detect::game_root(game.info, d))
+        .filter(|d| found.iter().any(|f| &f.dir == d) || d.is_dir());
     picked
-        .cloned()
         .or_else(|| found.into_iter().next().map(|f| f.dir))
         .with_context(|| format!("{} was not found; pass --dir <game folder>", game.info.name))
 }

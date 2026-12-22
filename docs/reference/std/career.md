@@ -223,7 +223,7 @@ A career session enters `SessionStateCareerHub` (`#42843edb`) right after `State
 [events] session.end (StateSession exited)
 ```
 
-A calendar can start a race weekend inside the season break. The stock 2026 season's break, `season_break_2026`, runs 15 days from 27 July, and Historical Calendar 1.4.8 has a round on 30 July in 2016, 2017, 2019 to 2022, 2024 and 2025. The break starts first and is item 1: the calendar check sends the session to Team HQ as practice 1 opens, and the game crashes at `F1_25.exe+0x1f8be5c`. As the hub opens, the core sets every started season break listed ahead of a started race weekend running that day to ignored (state 4), the state the game gives a season break inside a dynamic break, and logs the calendar again:
+A calendar can start a race weekend inside the season break. The stock 2026 season's break, `season_break_2026`, runs 15 days from 27 July, and Historical Calendar 1.4.8 has a round on 30 July in 2016, 2017, 2019 to 2022, 2024 and 2025. The break starts first and is item 1: the calendar check sends the session to Team HQ as practice 1 opens, and the game crashes at `F1_25.exe+0x1f8be5c`. The game also places breaks of its own, `DynamicBreak` items, in the long gaps of a calendar. A round added into such a gap, as Career Mode Editor's Add Round does, starts inside one and ends the same way. As the hub opens, the core sets every started season break or dynamic break listed ahead of a started race weekend running that day to ignored (state 4), the state the game gives a season break inside a dynamic break, and logs the calendar again:
 
 ```text
 [career] hub opened: day 170, season 0, 2 of 29 calendar items running today (driver 0x00090000, calendar 0x345517370); the calendar check reads: go to Team HQ (item 1, SeasonBreak, decides)
@@ -237,7 +237,7 @@ A calendar can start a race weekend inside the season break. The stock 2026 seas
 
 The rest of the break doesn't run. A break with any other item the check weighs ahead of the weekend, or with no started weekend running that day, is left as it is. `SWOFTY_HUB_BREAK_FIX=0` turns the fix off, and the line then ends `left as it is (SWOFTY_HUB_BREAK_FIX=0)`.
 
-The ignored break still keeps Team HQ's Advance off on the days after that weekend, and the game's own break flow only starts a break that has not started. At each Team HQ entry, when the only items keeping Advance off are ignored season breaks, the core moves each one back so it ends the day before and logs the calendar again:
+The ignored break still keeps Team HQ's Advance off on the days after that weekend, and the game's own break flow only starts a break that has not started. At each Team HQ entry, when the only items keeping Advance off are ignored season or dynamic breaks, the core moves each one back so it ends the day before and logs the calendar again:
 
 ```text
 [career] Team HQ calendar: day 172, season 0, 1 of 31 calendar items running today (driver 0x00c90000, calendar 0x344755b18); the calendar check reads: go to Team HQ (no running activity decides); Team HQ's Advance is off (item 1, SeasonBreak, keeps it off)
@@ -246,7 +246,7 @@ The ignored break still keeps Team HQ's Advance off on the days after that weeke
 [career] Team HQ calendar after the season break move: day 172, season 0, 0 of 31 calendar items running today (driver 0x00c90000, calendar 0x344755b18); the calendar check reads: go to Team HQ (no running activity decides); Team HQ's Advance is on (nothing running today keeps it off)
 ```
 
-A race weekend, dynamic break, end of season or a break in another state running that day leaves the break as it is, and so does `SWOFTY_HUB_BREAK_FIX=0`.
+A race weekend, end of season or a break in another state running that day leaves the break as it is, and so does `SWOFTY_HUB_BREAK_FIX=0`.
 
 An add-on calendar can also start a second race weekend inside the first (F2 Revamp's 32 rounds). The first weekend finishes, but its calendar item stays started, the check keeps answering that the hub stays, and the session load finds the race already ran on every pass. At the first pass of that load loop, when the weekend that decides is complete in every session and a race weekend that has not started begins inside its days, the core sets the finished item to completed (state 2), the state the game's own finish writes, and logs the calendar again:
 

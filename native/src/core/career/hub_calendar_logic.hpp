@@ -22,6 +22,9 @@
 // 0x1412682d0 gives a SeasonBreak inside a dynamic break, so the weekend decides. A started break's own start hook
 // (ScheduleEntry vt+0x78) does nothing, so there is nothing to undo.
 //
+// The game's own DynamicBreak does the same to a round added into the gap it fills (Career Mode Editor's Add Round
+// into a shortened calendar): it starts first and the weekend days later opens inside it. Both kinds are breaks here.
+//
 // The ignored break then keeps Team HQ's Advance off once the weekend is over: Career_TeamHqAdvance_PopulateButtons
 // 0x1422c5900 sets canAdvance (vm+0x758) false when any activity running today (the same collector) has a definition
 // of type EndSeason, RaceWeekend, DynamicBreak or SeasonBreak, whatever its state, and
@@ -184,8 +187,10 @@ inline Decision decide(const std::vector<Item> &today, bool season_over)
     return {Verdict::team_hq, -1};
 }
 
-// The started season breaks listed ahead of the first started race weekend running today (breaks, in list order) and
-// that weekend (weekend), when every item the check weighs before the weekend is a season break. Nothing to do (no
+inline bool is_break(uint8_t type) { return type == SEASON_BREAK || type == DYNAMIC_BREAK; }
+
+// The started breaks listed ahead of the first started race weekend running today (breaks, in list order) and
+// that weekend (weekend), when every item the check weighs before the weekend is a break. Nothing to do (no
 // breaks, weekend -1) otherwise, and when the season is over.
 struct BreakFix {
     std::vector<size_t> breaks;
@@ -206,7 +211,7 @@ inline BreakFix breaks_before_weekend(const std::vector<Item> &today, bool seaso
                 f.weekend = int(i);
             return f;
         }
-        if (it.type != SEASON_BREAK)
+        if (!is_break(it.type))
             return {};
         f.breaks.push_back(i);
     }
@@ -237,16 +242,16 @@ inline std::string describe_advance(const std::vector<Item> &today)
     return s;
 }
 
-// An ignored season break that alone keeps Advance off (item) and the first day that makes it end the day before
+// An ignored break that alone keeps Advance off (item) and the first day that makes it end the day before
 // today (first).
 struct BreakMove {
     size_t item = 0;
     uint16_t first = 0;
 };
 
-// Every item keeping Advance off on day is a season break in state 4 that fits in the days before today: each one, with
-// its new first day. Empty otherwise: a race weekend, a dynamic break, the end of the season or a break in another
-// state still running today is left to the game.
+// Every item keeping Advance off on day is a break in state 4 that fits in the days before today: each one, with its
+// new first day. Empty otherwise: a race weekend, the end of the season or a break in another state still running
+// today is left to the game.
 inline std::vector<BreakMove> ended_breaks(const std::vector<Item> &today, uint16_t day)
 {
     std::vector<BreakMove> out;
@@ -255,7 +260,7 @@ inline std::vector<BreakMove> ended_breaks(const std::vector<Item> &today, uint1
         if (!it.def || it.id == NO_ID || !blocks_advance(it.type))
             continue;
         uint16_t length = uint16_t(it.last - it.first + 1);
-        if (it.type != SEASON_BREAK || it.state != IGNORED || it.last < it.first || length > day)
+        if (!is_break(it.type) || it.state != IGNORED || it.last < it.first || length > day)
             return {};
         out.push_back({i, uint16_t(day - length)});
     }

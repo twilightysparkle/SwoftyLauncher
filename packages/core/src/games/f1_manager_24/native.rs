@@ -436,45 +436,96 @@ pub const NOT_LOADED_AFTER: i64 = 20;
 const NATIVE_LOG: &str = "native.log";
 const LOADER_LOG: &str = "loader.log";
 
+/// The programs, besides the game's own exes, whose compatibility flags Windows hands on to the game they start.
+const LAYER_CARRIERS: &[&str] = &["steam.exe", "swofty-launcher.exe"];
+
+/// Flags sessions have shown the loader running under, so they are never named as what kept it out.
+const HARMLESS_LAYERS: &[&str] = &["HIGHDPIAWARE", "RUNASADMIN"];
+
+/// The flags of `layers` that can be why Windows loaded its own `version.dll`.
+fn suspect_flags(layers: &str) -> Vec<String> {
+    layers
+        .split_whitespace()
+        .map(|f| f.trim_start_matches('~').to_ascii_uppercase())
+        .filter(|f| !f.is_empty() && !HARMLESS_LAYERS.contains(&f.as_str()))
+        .collect()
+}
+
+/// The suspect compatibility flags the game can inherit: those set on [`LAYER_CARRIERS`] and the ones the launcher was
+/// itself started with. None when there are none.
+fn carried_layers() -> Option<String> {
+    let set: Vec<_> = LAYER_CARRIERS
+        .iter()
+        .flat_map(|file| crate::platform::run_as_admin::layers_named(file))
+        .collect();
+    carriers_line(&set, std::env::var(crate::session::COMPAT_LAYER).ok().as_deref())
+}
+
+fn carriers_line(
+    set: &[crate::platform::run_as_admin::AdminLayer],
+    inherited: Option<&str>,
+) -> Option<String> {
+    let mut found: Vec<String> = set
+        .iter()
+        .filter_map(|l| {
+            let flags = suspect_flags(&l.layers);
+            (!flags.is_empty()).then(|| format!("{} ({}, {})", l.name, flags.join(" "), l.scope()))
+        })
+        .collect();
+    if let Some(flags) = inherited.map(suspect_flags).filter(|f| !f.is_empty()) {
+        found.push(format!(
+            "the launcher itself (started with __COMPAT_LAYER={})",
+            flags.join(" ")
+        ));
+    }
+    (!found.is_empty()).then(|| {
+        format!(
+            "Windows hands compatibility flags on to the programs a program starts, and they are set on {}. Clear \
+             them there, then restart Steam and the launcher.",
+            found.join(" and ")
+        )
+    })
+}
+
 /// Why Swofty Std native did not load, for a session of `ran` seconds that started with the native files in the
 /// copy: the core writes `native.log` in the session folder as it starts, the loader writes `loader.log` in the game's
-/// `Saved/Swofty` when the game loads it. None while the session is young or the core wrote its log.
+/// `Saved/Swofty` when the game loads it. None when the core wrote its log, or while the session is young and nothing
+/// shows the loader was kept out: only Windows' own `version.dll` in `modules.log`, or no `loader.log` from a game that
+/// has its `Saved` folder. A compatibility flag is named only when its shim was loaded and kept the loader out.
 pub fn not_loaded(game_dir: &Path, session: &Path, ran: i64) -> Option<String> {
     not_loaded_with(
         game_dir,
         session,
         ran,
         &crate::platform::run_as_admin::layers_named(super::modules::GAME_EXE),
+        carried_layers(),
     )
 }
 
-/// What the player is told when Windows has a compatibility layer on the game's exe: it loads the system
-/// `version.dll` before the game's own folder is searched, so the native layer never starts. None without one.
-pub fn layers_notice(found: &[crate::platform::run_as_admin::AdminLayer]) -> Option<String> {
+/// What the player is told about suspect compatibility flags on the game's exe. None without any.
+fn layers_notice(found: &[crate::platform::run_as_admin::AdminLayer]) -> Option<String> {
     let mut flags: Vec<String> = Vec::new();
-    for l in found {
-        for f in l.layers.split_whitespace().filter(|f| *f != "~") {
-            let f = f.to_ascii_uppercase();
-            if !flags.contains(&f) {
-                flags.push(f);
-            }
+    for f in found.iter().flat_map(|l| suspect_flags(&l.layers)) {
+        if !flags.contains(&f) {
+            flags.push(f);
         }
     }
-    (!found.is_empty()).then(|| {
-        let admin = flags.iter().any(|f| f == "RUNASADMIN");
+    (!flags.is_empty()).then(|| {
         format!(
-            "Windows compatibility flags are set on F1Manager24.exe ({}): they stop Swofty mods from loading{}. Clear \
-             them on both F1Manager24.exe files, the one in the game folder and the one in F1Manager24\\Binaries\\Win64: \
-             right-click each > Properties > Compatibility, untick everything (and Change settings for all users), then \
-             Play.",
-            flags.join(", "),
-            if admin {
-                ", and run as administrator stops the launcher reaching the game"
-            } else {
-                ""
-            }
+            "Windows compatibility flags are set on F1Manager24.exe ({}). Clear them on both F1Manager24.exe files, \
+             the one in the game folder and the one in F1Manager24\\Binaries\\Win64: right-click each > Properties > \
+             Compatibility, untick them (and under Change settings for all users), then Play.",
+            flags.join(", ")
         )
     })
+}
+
+/// Whether `modules.log` shows the game running on Windows' `version.dll` alone: a loader that did load lists the
+/// system's too, which it forwards to.
+fn kept_out(modules: &str) -> bool {
+    let versions = || modules.lines().filter(|l| l.starts_with("version.dll:"));
+    versions().any(|l| l.ends_with(super::modules::SYSTEM_PROXY))
+        && !versions().any(|l| l.ends_with("(the game's Win64 folder)"))
 }
 
 fn not_loaded_with(
@@ -482,34 +533,49 @@ fn not_loaded_with(
     session: &Path,
     ran: i64,
     layers: &[crate::platform::run_as_admin::AdminLayer],
+    carried: Option<String>,
 ) -> Option<String> {
-    if ran < NOT_LOADED_AFTER || session.join(NATIVE_LOG).is_file() {
+    if session.join(NATIVE_LOG).is_file() {
         return None;
     }
+    let modules = std::fs::read_to_string(session.join(super::modules::FILE)).unwrap_or_default();
     let win64 = win64_dir(game_dir);
     let loader = win64.join(LOADER).is_file();
     let core = native_dir(game_dir).join(CORE).is_file();
-    let loader_ran = super::saved_dir(game_dir)
+    let system_proxy = loader && core && kept_out(&modules);
+    let saved = super::saved_dir(game_dir);
+    let loader_ran = saved
+        .as_ref()
         .map(|d| d.join("Swofty").join(LOADER_LOG))
         .and_then(|l| std::fs::metadata(l).ok()?.modified().ok()?.elapsed().ok())
         .is_some_and(|age| age.as_secs() as i64 <= ran + 60);
+    let never_started = loader && !loader_ran && saved.is_some_and(|d| d.is_dir());
+    if ran < NOT_LOADED_AFTER && !system_proxy && !never_started {
+        return None;
+    }
     let control = smart_app_control_line()
         .map(|l| format!(" {l}"))
         .unwrap_or_default();
-    if let Some(notice) = layers_notice(layers) {
-        return Some(format!("SWOFTY native layer did not load: {notice}{control}"));
-    }
-    let system_proxy = std::fs::read_to_string(session.join(super::modules::FILE))
-        .is_ok_and(|m| m.contains("version.dll:") && m.contains(super::modules::SYSTEM_PROXY));
+    let lost = "Add-on tracks, and careers that use them, won't work in this session.";
     if system_proxy {
+        let lower = modules.to_ascii_lowercase();
+        let shimmed = lower.contains("aclayers.dll") || lower.contains("acgenral.dll");
+        let setting: Vec<String> = [layers_notice(layers), carried]
+            .into_iter()
+            .flatten()
+            .filter(|_| shimmed)
+            .collect();
+        let why = if setting.is_empty() {
+            "modules.log in Send Logs lists what Windows has set.".to_owned()
+        } else {
+            setting.join(" ")
+        };
         return Some(format!(
-            "SWOFTY native layer did not load: Windows loaded the system version.dll instead of the one in the game's \
-             Win64 folder; likely cause: Exploit Protection, a signature mitigation or KnownDLLs.{control} \
-             modules.log in Send Logs lists what Windows has set."
+            "SWOFTY native layer did not load: Windows loaded its own version.dll before the one in the game's Win64 \
+             folder. {lost} {why}{control}"
         ));
     }
-    let guarded = std::fs::read_to_string(session.join(super::modules::FILE))
-        .is_ok_and(|m| m.contains("process not opened (access denied)"));
+    let guarded = modules.contains("process not opened (access denied)");
     let why = match (loader, core, loader_ran) {
         (false, _, _) | (_, false, _) => {
             "a file of it is missing from the game folder after the start, which is what an antivirus quarantine does"
@@ -528,8 +594,8 @@ fn not_loaded_with(
         }
     };
     Some(format!(
-        "SWOFTY native layer did not load (a Windows compatibility layer on F1Manager24.exe, an antivirus block or \
-         another version.dll in Win64?): {why}. Send Logs lists the game's Win64 folder.{control}"
+        "SWOFTY native layer did not load (an antivirus block or another version.dll in Win64?): {why}. {lost} Send \
+         Logs lists the game's Win64 folder.{control}"
     ))
 }
 
@@ -1220,19 +1286,25 @@ pub fn has_override(options: &str) -> bool {
 #[cfg(test)]
 mod not_loaded_tests {
     #[test]
-    fn a_system_proxy_in_the_modules_log_names_exploit_protection() {
+    fn a_system_proxy_alone_is_said_to_have_loaded_first() {
         let dir = game("proxy");
         let session = dir.join("session");
+        std::fs::write(win64_dir(&dir).join(LOADER), b"x").unwrap();
+        std::fs::write(native_dir(&dir).join(CORE), b"x").unwrap();
+        let system = "version.dll: C:\\Windows\\System32\\version.dll (the system's)\n";
+        std::fs::write(session.join(super::super::modules::FILE), system).unwrap();
+        let text = not_loaded(&dir, &session, 300).unwrap();
+        assert!(
+            text.contains("loaded its own version.dll before") && text.contains("won't work"),
+            "{text}"
+        );
         std::fs::write(
             session.join(super::super::modules::FILE),
-            "version.dll: C:\\Windows\\System32\\version.dll (the system's)\n",
+            format!("version.dll: D:\\g\\version.dll (the game's Win64 folder)\n{system}"),
         )
         .unwrap();
         let text = not_loaded(&dir, &session, 300).unwrap();
-        assert!(
-            text.contains("system version.dll") && text.contains("KnownDLLs"),
-            "{text}"
-        );
+        assert!(!text.contains("loaded its own version.dll"), "{text}");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1362,34 +1434,45 @@ mod not_loaded_tests {
     }
 
     #[test]
-    fn a_compatibility_layer_on_the_exe_is_named_first() {
+    fn a_flag_is_named_only_when_its_shim_kept_the_loader_out() {
         use crate::platform::run_as_admin::AdminLayer;
         let dir = game("layers");
+        let session = dir.join("session");
         std::fs::write(win64_dir(&dir).join(LOADER), b"x").unwrap();
-        let layer = AdminLayer {
-            all_users: false,
-            name: "F1Manager24.exe".into(),
-            exe: r"D:\Games\F1Manager24.exe".into(),
-            layers: "~ WIN8RTM".into(),
+        std::fs::write(native_dir(&dir).join(CORE), b"x").unwrap();
+        let on = |name: &str, layers: &str| AdminLayer {
+            all_users: true,
+            name: name.into(),
+            exe: format!(r"D:\Games\{name}"),
+            layers: layers.into(),
         };
-        let text = not_loaded_with(&dir, &dir.join("session"), 300, std::slice::from_ref(&layer)).unwrap();
-        assert!(text.starts_with(
-            "SWOFTY native layer did not load: Windows compatibility flags are set on F1Manager24.exe (WIN8RTM)"
-        ));
-        assert!(text.contains("Properties > Compatibility") && text.contains("Binaries\\Win64"));
-        assert!(!text.contains("antivirus") && !text.contains("run as administrator"));
-        let admin = AdminLayer {
-            layers: "~ WIN8RTM RUNASADMIN".into(),
-            ..layer
-        };
-        let both = layers_notice(&[admin]).unwrap();
+        let exe = [on("F1Manager24.exe", "~ RUNASADMIN WIN8RTM HIGHDPIAWARE")];
+        let plain = not_loaded_with(&dir, &session, 300, &exe, None).unwrap();
+        assert!(!plain.contains("WIN8RTM"), "{plain}");
+        let system = "version.dll: C:\\Windows\\System32\\version.dll (the system's)\n";
+        std::fs::write(session.join(super::super::modules::FILE), system).unwrap();
+        let unshimmed = not_loaded_with(&dir, &session, 5, &exe, None).unwrap();
+        assert!(!unshimmed.contains("WIN8RTM"), "{unshimmed}");
+        std::fs::write(
+            session.join(super::super::modules::FILE),
+            format!("{system}loaded before the system version.dll (2 modules): ntdll.dll, AcLayers.DLL\n"),
+        )
+        .unwrap();
+        let carried = carriers_line(&[on("steam.exe", "~ WINXPSP3")], Some("HIGHDPIAWARE"));
+        let named = not_loaded_with(&dir, &session, 5, &exe, carried).unwrap();
+        assert!(named.contains("set on F1Manager24.exe (WIN8RTM)"), "{named}");
+        assert!(named.contains("steam.exe (WINXPSP3, for all users)"), "{named}");
         assert!(
-            both.contains("(WIN8RTM, RUNASADMIN)")
-                && both.contains("run as administrator stops the launcher")
+            !named.contains("HIGHDPIAWARE") && !named.contains("RUNASADMIN"),
+            "{named}"
         );
-        assert!(layers_notice(&[]).is_none());
-        let plain = not_loaded_with(&dir, &dir.join("session"), 300, &[]).unwrap();
-        assert!(plain.contains("compatibility layer on F1Manager24.exe, an antivirus block"));
+        let harmless = [on("F1Manager24.exe", "~ HIGHDPIAWARE")];
+        let carried = carriers_line(&[on("steam.exe", "~ HIGHDPIAWARE")], None);
+        let unexplained = not_loaded_with(&dir, &session, 5, &harmless, carried).unwrap();
+        assert!(
+            unexplained.contains("loaded its own version.dll") && !unexplained.contains("HIGHDPIAWARE"),
+            "{unexplained}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

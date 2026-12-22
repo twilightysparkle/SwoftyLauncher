@@ -1,6 +1,7 @@
 #include "rows_test.hpp"
 
 #include "core/apply/content/career_rules.hpp"
+#include "core/boxes/picker/career_season.hpp"
 #include "core/apply/content/drs.hpp"
 #include "core/apply/content/points.hpp"
 
@@ -217,6 +218,64 @@ void filter_tests()
     check(held() == Ids{"mod.o/moved", "mod.o/variant", "swofty.progressive/2010"}, "so is a variant that changes its year");
 }
 
+void game_rules_tests()
+{
+    Context ctx;
+    ctx.career = "dc:1";
+    ctx.data_group = "f1_career_progressive";
+    ctx.year = 2011;
+    ctx.has_year = true;
+    content::CareerBox none;
+    check(content::keeps_game_rules(ctx, none), "a known season with no box of its own races under the game's rules");
+    content::CareerBox box;
+    box.package = "a/b";
+    check(content::keeps_game_rules(ctx, box), "so does one whose box has no rule a career runs");
+    box.runs = {"points"};
+    check(!content::keeps_game_rules(ctx, box), "a season with a rule does not");
+    ctx.has_year = false;
+    check(!content::keeps_game_rules(ctx, none), "and a season whose year is not known yet says nothing either way");
+}
+
+void season_stamp_tests()
+{
+    Store st;
+    st.set_log([](const std::string &) {});
+    bool on = true;
+    st.set_option_source([&on](const std::string &, const std::string &, Value &out) {
+        out = Value(on);
+        return true;
+    });
+    for (const char *name : {"career.season", "content.package", "mod.o.strings"})
+        st.declare(name, parse(R"({"type":"object","x-version":"1.0"})"), std::string(name) != "mod.o.strings");
+    st.add("swofty.progressive", "career.season", "2010",
+           parse(R"({"data_group":"f1_career_progressive","year":2010,"box":"a/stock"})"), nullptr);
+    swofty_core::registry::LayerSpec spec;
+    spec.addon = "mod.o";
+    spec.registry = "career.season";
+    spec.id = "swofty.progressive/2010";
+    spec.when = parse(R"({"option":"other_box","is":true})");
+    spec.change.is_patch = true;
+    spec.change.patch = parse(R"({"box":"a/other"})");
+    st.layer(spec, nullptr);
+    Context ctx = st.context();
+    ctx.career = "dc:1";
+    ctx.data_group = "f1_career_progressive";
+    ctx.year = 2010;
+    ctx.has_year = true;
+    content::career_box(st, ctx);
+    auto season = [&] { return era_picker::career_season_of(st, ctx, 0x1000, false); };
+    auto was = season();
+    st.add("mod.o", "mod.o.strings", "title", parse(R"({"text":"a"})"), nullptr);
+    st.get("mod.o.strings", "mod.o/title");
+    check(season() == was, "the season a rebuild compares stays through an unrelated write");
+    on = false;
+    st.get("mod.o.strings", "mod.o/title");
+    check(!(season() == was), "and changes with an option a layer reads");
+    was = season();
+    st.add("mod.o", "content.package", "f1", parse(R"({"entrant_list":"f1"})"), nullptr);
+    check(!(season() == was), "and with a package record");
+}
+
 void room_tests()
 {
     check(content::season_rules_run("driver_career", false) && content::season_rules_run("my_team", false) &&
@@ -268,4 +327,6 @@ void career_rules_tests()
     store_tests();
     filter_tests();
     room_tests();
+    game_rules_tests();
+    season_stamp_tests();
 }

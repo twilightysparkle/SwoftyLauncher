@@ -354,7 +354,7 @@ impl Host for Here {
     fn spawn(&mut self, game_dir: &Path) -> Result<()> {
         let exe = game_dir.join(EXE);
         let mut c = std::process::Command::new(&exe);
-        c.current_dir(game_dir);
+        c.current_dir(game_dir).env_remove(crate::session::COMPAT_LAYER);
         let mut child = crate::platform::process::detach(&mut c).map_err(io_err(&exe))?;
         std::thread::spawn(move || child.wait().ok());
         Ok(())
@@ -655,7 +655,7 @@ pub fn start_with(
             note(ClientNote::Log(format!("warning: {line}")));
             risks.push(line);
         }
-        for line in tracks::careers::check(root, &saves) {
+        for line in tracks::careers::check(root, &saves, Store::new(root).vanilla_active()) {
             note(ClientNote::Log(line));
         }
     }
@@ -669,13 +669,6 @@ pub fn start_with(
     }
     if armed(root, game_dir)
         && let Some(line) = native::smart_app_control_line()
-    {
-        note(ClientNote::Log(format!("warning: {line}")));
-    }
-    if armed(root, game_dir)
-        && let Some(line) = native::layers_notice(&crate::platform::run_as_admin::layers_named(
-            super::modules::GAME_EXE,
-        ))
     {
         note(ClientNote::Log(format!("warning: {line}")));
     }

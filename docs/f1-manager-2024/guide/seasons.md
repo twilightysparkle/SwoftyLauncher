@@ -24,7 +24,7 @@ With no season addon on, **New Career** is the game's own.
 A career remembers its type. **Load Career** and **Continue** open it with its season's database, whether or not you press **Play** with other addons on.
 
 - The [DB Editor](/f1-manager-2024/guide/db-editor) shows each save's type under its date, such as `2021 Season · SWOFTY 2021`; a stock career says `F1 Manager 2024`. `swofty --game f1_manager_24 career list` prints it too, as the type's name and its addon id.
-- The **Library** warns when a save needs a season addon that is off or not installed: `Your 2021 Season career in save3 needs SWOFTY 2021.` **Turn it on** switches an installed one on.
+- The **Library** warns when a save needs a season addon that is off or not installed: `Your 2021 Season career in save3 needs SWOFTY 2021.` **Turn it on** switches an installed one on. With several seasons affected it is one line, `3 seasons have careers but are turned off`, and **Show list** opens each one. In the vanilla profile it only says `Your careers from 3 seasons need another profile.`, or that a season isn't installed. **Dismiss** hides it until a save needs another season, or a season you dismissed is uninstalled, or is turned on and then affected again.
 - A season addon's page in the **Library** lists its career types and how many saves each has.
 - A season can have its own team colours and car looks, which apply only while a career of that type is active.
 
@@ -43,6 +43,8 @@ The 2026 season gives team 32 to Cadillac. A Create a Team career has no Cadilla
 A driver the season puts on another team who is under contract with the custom team stays with the custom team, and the seat they leave goes to the best free driver of the last season's standings. The launcher says so in the shift's notes.
 
 The Create a Team screens build their driver list from the game's stock 2024 database, so a player can pick a driver who cannot race in the chosen season: one under 18 on 1 January of the season, one without a super licence, one retired or missing from the season, or the driver the game generates for an empty seat of the custom team. After the shift, every race seat of the custom team that holds such a driver goes to the best free super-licensed driver of the season, ranked as the refills above are. A pick who can race keeps the seat, and the seat the season gives them elsewhere gets the usual refill. The driver who loses the seat becomes a free agent and leaves the standings, and the game's generated drivers are never chosen as a replacement. The shift's notes list one line per swap, `custom_team: seat N: <pick> can't race in <year> (<reason>), <driver> takes it`.
+
+Every driver in a race seat gets a row in the season's championship standings, as the game reads that row for each car when a race starts and crashes without it. Pressing Play adds the missing rows to a Create a Team save made before this.
 
 The custom team's car is the stock My Team car. A set of paks that replaces the My Team car with a season's own team car (the 2026 Cadillac) lists `"custom_team": "off"` beside its `career` in `paks`, and the same set is then left out of a Create a Team career. A set that is for a Create a Team career only lists `"custom_team": "on"`. The key takes only `on` or `off`.
 

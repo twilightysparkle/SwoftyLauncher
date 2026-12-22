@@ -12,6 +12,7 @@ mod tests;
 pub struct Report {
     pub lines: Vec<String>,
     pub left: Vec<String>,
+    pub warnings: Vec<String>,
 }
 
 pub fn run(root: &Path, config: &Config) -> Report {
@@ -30,6 +31,14 @@ pub fn run(root: &Path, config: &Config) -> Report {
 
 fn f1_manager(root: &Path, found: &[Found], report: &mut Report) {
     let name = f1_manager_24::DEF.info.name;
+    let careers = f1_manager_24::DEF.launch.map_or(0, |launch| {
+        launch.careers_needing_files(root, found.first().map(|copy| copy.dir.as_path()))
+    });
+    if careers > 0 {
+        report
+            .warnings
+            .push(format!("{name}: {}", super::needs_files_warning(careers)));
+    }
     match f1_manager_24::play::restore(root) {
         Ok(lines) => report
             .lines

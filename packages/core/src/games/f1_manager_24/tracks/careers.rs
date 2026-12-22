@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use rusqlite::{Connection, OpenFlags};
@@ -165,6 +166,27 @@ fn referenced_in(save: &Listed, work: &Path) -> Result<Vec<u32>> {
     })
 }
 
+/// The file one read unpacks a save's database to, removed once the read is over. Each has its own name, so reads for
+/// different caches that overlap never open each other's database.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(work: &Path) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        Self(work.join(format!(
+            "career-check-{}-{}.db",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        std::fs::remove_file(&self.0).ok();
+    }
+}
+
 /// `find` run on the database of the save `save`, read through a copy of it in `work`, or what `cache` has from the last
 /// time the save was this old.
 fn cached<T: Clone>(
@@ -182,13 +204,12 @@ fn cached<T: Clone>(
     }
     let db = saves::read(&save.path)?.db;
     std::fs::create_dir_all(work).map_err(|e| Error::Other(format!("{}: {e}", work.display())))?;
-    let path = work.join("career-check.db");
-    std::fs::write(&path, &db).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
-    let found = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    let scratch = Scratch::new(work);
+    let path = &scratch.0;
+    std::fs::write(path, &db).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
+    let found = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| Error::Other(format!("{}: {e}", save.path.display())))
-        .and_then(|c| find(&c));
-    std::fs::remove_file(&path).ok();
-    let found = found?;
+        .and_then(|c| find(&c))?;
     known.insert(save.path.clone(), (save.modified, save.size, found.clone()));
     Ok(found)
 }
@@ -245,13 +266,13 @@ pub fn uncovered(conn: &Connection) -> rusqlite::Result<Vec<String>> {
 
 /// The lines Play logs about the saves in `saves_dir` before it starts the game: each track id a save has that no track
 /// data entry exists for (with the stand-in the build gives it), and what [`uncovered`] finds. Nothing here changes a
-/// save or stops Play.
-pub fn check(root: &Path, saves_dir: &Path) -> Vec<String> {
-    check_with(root, saves_dir, &Std::find().schemas)
+/// save or stops Play. With `bare`, the start places none of the launcher's files, so no stand-in is named.
+pub fn check(root: &Path, saves_dir: &Path, bare: bool) -> Vec<String> {
+    check_with(root, saves_dir, &Std::find().schemas, bare)
 }
 
 /// [`check`] with the registries' `schemas`.
-pub fn check_with(root: &Path, saves_dir: &Path, schemas: &Schemas) -> Vec<String> {
+pub fn check_with(root: &Path, saves_dir: &Path, schemas: &Schemas, bare: bool) -> Vec<String> {
     let folder = Folder::new(root);
     let stand = standins_with(&folder, Some(saves_dir), schemas);
     let (on, _) = folder.on();
@@ -264,6 +285,13 @@ pub fn check_with(root: &Path, saves_dir: &Path, schemas: &Schemas) -> Vec<Strin
     for save in saves::list(saves_dir) {
         let name = career_name(&save);
         for id in referenced_in(&save, &work).unwrap_or_default() {
+            if bare {
+                out.push(format!(
+                    "save check: {name}: TrackID {id} has no track data entry in the game, and the vanilla profile \
+                     adds none, so the game crashes when it loads this career"
+                ));
+                continue;
+            }
             if taken_now.contains(&id) {
                 continue;
             }
@@ -494,59 +522,47 @@ pub fn at_risk_with(root: &Path, saves_dir: &Path, schemas: &Schemas) -> Vec<Car
     out
 }
 
-/// The newest career save in `saves_dir` when it still races, or has a template for, tracks the game can't load: an id
-/// of its own when the game build or community multiplayer mod prevents `track.slots`, or a track in a free slot
-/// that no addon on in the data folder `root` takes.
+/// The careers in `saves_dir` that name tracks the game has only with the launcher's files.
+pub fn needing_files(root: &Path, saves_dir: &Path) -> usize {
+    let work = build::build_dir(root);
+    saves::list(saves_dir)
+        .iter()
+        .filter(|save| referenced_in(save, &work).is_ok_and(|ids| !ids.is_empty()))
+        .count()
+}
+
+/// The newest career save in `saves_dir` when it names tracks with an id of their own and the copy can't take those,
+/// because of its game build (`own_ids_off`) or a community multiplayer mod: no addon or stand-in can cover them.
 pub fn unloadable(
     root: &Path,
     saves_dir: &Path,
     own_ids_off: bool,
     game_dir: &Path,
 ) -> Option<crate::games::UnloadableCareer> {
-    unloadable_with(
-        root,
-        saves_dir,
-        own_ids_off,
-        || !super::super::conflicts::find(game_dir).is_empty(),
-        &Std::find().schemas,
-    )
+    unloadable_with(root, saves_dir, own_ids_off, || {
+        !super::super::conflicts::find(game_dir).is_empty()
+    })
 }
 
-/// [`unloadable`] with the registries' `schemas`.
+/// [`unloadable`], asking `has_community_mod` whether such a mod is installed.
 pub fn unloadable_with(
     root: &Path,
     saves_dir: &Path,
     own_ids_off: bool,
     has_community_mod: impl FnOnce() -> bool,
-    schemas: &Schemas,
 ) -> Option<crate::games::UnloadableCareer> {
+    let blocked_by_community_mod = !own_ids_off && has_community_mod();
+    if !own_ids_off && !blocked_by_community_mod {
+        return None;
+    }
     let save = saves::list(saves_dir).into_iter().next()?;
-    let found = read(&save, &build::build_dir(root)).ok()?;
-    let folder = Folder::new(root);
-    let (on, _) = folder.on();
-    let now: Vec<u32> = taken(&on, schemas, &folder.picks())
+    let tracks: Vec<String> = referenced_in(&save, &build::build_dir(root))
+        .ok()?
         .into_iter()
-        .map(|t| t.0)
-        .collect();
-    let blocked_by_community_mod =
-        !own_ids_off && found.iter().any(|u| u.slot > super::MAX_ID) && has_community_mod();
-    let own_ids_unavailable = own_ids_off || blocked_by_community_mod;
-    let tracks: Vec<String> = found
-        .iter()
-        .map(|u| u.slot)
-        .filter(|id| {
-            if own_ids_unavailable && *id > super::MAX_ID {
-                true
-            } else {
-                !now.contains(id)
-            }
-        })
+        .filter(|id| *id > super::MAX_ID)
         .map(|id| match known_track(id) {
             Some((_, name)) => format!("{name} ({id})"),
-            None => match SLOTS.iter().find(|s| s.id == id) {
-                Some(s) => format!("{} ({id})", s.name),
-                None => format!("track {id}"),
-            },
+            None => format!("track {id}"),
         })
         .collect();
     (!tracks.is_empty()).then(|| crate::games::UnloadableCareer {
@@ -1027,4 +1043,24 @@ pub fn migrate_all_with(
         }
     }
     Ok(lines)
+}
+
+#[cfg(test)]
+mod scratch_tests {
+    use super::Scratch;
+
+    #[test]
+    fn every_read_has_its_own_file_and_leaves_none_behind() {
+        let work = crate::games::f1_manager_24::saves::tests::temp("career-check-scratch");
+        std::fs::create_dir_all(&work).unwrap();
+        let (a, b) = (Scratch::new(&work), Scratch::new(&work));
+        assert_ne!(a.0, b.0);
+        std::fs::write(&a.0, "a").unwrap();
+        std::fs::write(&b.0, "b").unwrap();
+        drop(a);
+        assert_eq!(std::fs::read_to_string(&b.0).unwrap(), "b");
+        drop(b);
+        assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
+        std::fs::remove_dir_all(&work).ok();
+    }
 }

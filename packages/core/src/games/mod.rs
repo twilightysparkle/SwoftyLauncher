@@ -213,6 +213,17 @@ pub trait Launch: Sync {
         Vec::new()
     }
 
+    /// How many career saves name tracks only the launcher's files give the game, so it crashes loading one without
+    /// them. A save that can't be read isn't counted.
+    fn careers_needing_files(&self, _root: &Path, _game_dir: Option<&Path>) -> usize {
+        0
+    }
+
+    /// How many of those careers Play would strand, starting the copy in `game_dir` without the launcher's files.
+    fn stranded_careers(&self, _root: &Path, _game_dir: &Path) -> usize {
+        0
+    }
+
     /// The newest career save of the copy in `game_dir` when it names tracks this copy can't load, which crashes the game at start; the F1 Manager page offers to move it aside.
     fn career_unloadable(&self, _root: &Path, _game_dir: &Path) -> Option<UnloadableCareer> {
         None
@@ -690,6 +701,15 @@ pub struct Installed {
     pub notes: Vec<String>,
 }
 
+/// The warning for `careers` career saves that need the launcher's files, as the launcher's dialogs word it in
+/// English.
+pub fn needs_files_warning(careers: usize) -> String {
+    match careers {
+        1 => "1 career save uses add-on tracks and will crash the game without Swofty's files.".to_owned(),
+        n => format!("{n} career saves use add-on tracks and will crash the game without Swofty's files."),
+    }
+}
+
 /// A career save naming tracks the copy can't load.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnloadableCareer {
@@ -766,6 +786,8 @@ pub struct AddonCareer {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Careers {
     pub warnings: Vec<CareerWarning>,
+    /// The saves folder couldn't be read, so no warnings says nothing about the saves.
+    pub unread: bool,
     /// The career types each installed addon adds, by addon id.
     pub of_addon: std::collections::BTreeMap<String, Vec<AddonCareer>>,
 }
@@ -860,7 +882,8 @@ pub trait Addons: Sync {
     fn save_folders(&self, root: &Path, folders: &crate::profile::folders::Folders) -> crate::Result<()>;
     /// The Addon Browser's catalog for the game.
     fn feed(&self, root: &Path) -> crate::catalog::Feed;
-    /// Downloads `v` of `addon` from the catalog, checks it and installs it.
+    /// Downloads `v` of `addon` from the catalog, checks it and installs it. A new addon comes on; an update
+    /// leaves it on or off, and where it is in the load order, as it was.
     fn install_listed(
         &self,
         root: &Path,
@@ -992,6 +1015,7 @@ impl GameDef {
     pub fn play_copy_in(&self, probe: &Probe<'_>) -> Option<Found> {
         let found = self.find(probe);
         detect::play_copy(
+            self.info,
             &found,
             probe.config.game_copies.get(self.info.id).map(PathBuf::as_path),
         )

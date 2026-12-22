@@ -363,7 +363,10 @@ pub fn careers_in(root: &Path, saves: Option<&Path>) -> crate::games::Careers {
     let (installed, _) = crate::games::f1_manager_24::addons::Store::new(root).read();
     let listed = saves.map(super::list).unwrap_or_default();
     let listed = typed(root, listed);
-    let mut out = Careers::default();
+    let mut out = Careers {
+        unread: saves.is_none_or(|dir| std::fs::read_dir(dir).is_err()),
+        ..Careers::default()
+    };
     for a in &installed {
         let mut types: Vec<AddonCareer> = records(&a.dir)
             .into_iter()

@@ -77,6 +77,7 @@ pub(crate) struct Btn {
     look: Look,
     height: f32,
     full: bool,
+    fit: bool,
     disabled: bool,
     tooltip: Option<SharedString>,
     count: Option<SharedString>,
@@ -94,12 +95,19 @@ impl Btn {
             look: Look::Plain,
             height: size::CONTROL,
             full: false,
+            fit: false,
             disabled: false,
             tooltip: None,
             count: None,
             on_click: None,
             palette: p,
         }
+    }
+
+    /// Shortens the label with an ellipsis where the button's parent is narrower than it.
+    pub(crate) fn fit(mut self) -> Self {
+        self.fit = true;
+        self
     }
 
     /// A square 40 px button with just an icon: give it a tooltip.
@@ -196,6 +204,7 @@ impl RenderOnce for Btn {
         let square = self.label.is_none();
         let hover_fg = if self.look == Look::Ghost { p.text } else { fg };
         let disabled = self.disabled;
+        let fit = self.fit;
         let tooltip = self.tooltip.clone();
         h_flex()
             .id(self.id)
@@ -208,6 +217,7 @@ impl RenderOnce for Btn {
             .when(square, |d| d.w(px(self.height)))
             .when(!square, |d| d.px(px(14.)))
             .when(self.full, |d| d.w_full())
+            .when(fit, |d| d.max_w_full())
             .bg(bg)
             .text_color(fg)
             .text_size(px(14.))
@@ -225,11 +235,18 @@ impl RenderOnce for Btn {
                         .hover(move |s| s.bg(hover).text_color(hover_fg))
                 }
             })
-            .children(
-                self.icon
-                    .map(|i| Icon::new(i).size(px(if square { 18. } else { 16. }))),
-            )
-            .children(self.label.filter(|l| !l.is_empty()))
+            .children(self.icon.map(|i| {
+                Icon::new(i)
+                    .size(px(if square { 18. } else { 16. }))
+                    .flex_shrink_0()
+            }))
+            .children(self.label.filter(|l| !l.is_empty()).map(|l| {
+                if fit {
+                    div().min_w_0().truncate().child(l).into_any_element()
+                } else {
+                    l.into_any_element()
+                }
+            }))
             .children(self.count.map(|c| {
                 div()
                     .text_size(px(13.))

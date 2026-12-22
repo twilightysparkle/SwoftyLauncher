@@ -83,8 +83,9 @@ inline std::string line(Step s, const std::string &what)
 }
 
 // The career season's rules of one game. Plan has `bool career`, `std::string key` (empty: nothing to put in) and
-// `std::string why` (what the season comes to). Host: gate(), season() (cheap), look_up() (the plan, expensive),
-// write(plan), nothing(plan) and say(line).
+// `std::string why` (what the season comes to), `bool game_rules` (the season is known and has nothing to put in, so
+// the career races under the game's rules). Host: gate(), season() (cheap), look_up() (the plan, expensive),
+// write(plan), nothing(plan), put_back() and say(line).
 template <class Plan> class Rules {
 public:
     bool hold(Plan plan)
@@ -113,6 +114,7 @@ public:
             pending_ = host.look_up();
             looked_up = true;
             why_ = pending_.why;
+            game_rules_ = pending_.game_rules;
             return pending_.key;
         };
         if (f.career && !f.off && lock_free) {
@@ -135,6 +137,10 @@ public:
         }
         if (!said.empty())
             host.say(said);
+        if (s == Step::nothing && game_rules_ && !applied_.empty()) {
+            host.put_back();
+            applied_.clear();
+        }
         if (runs(s)) {
             put_in(host);
             lookups_.keep(host.season(), applied_);
@@ -173,6 +179,7 @@ private:
     Plan pending_;
     std::string applied_, why_, said_why_;
     Lookups lookups_;
+    bool game_rules_ = false;
 };
 
 }

@@ -29,13 +29,22 @@ struct Exit {
     bool stop_requested;
     // GetTickCount64 of the last fatal-class exception; 0 when there was none.
     uint64_t fatal_ms = 0;
+    // during_close as it answered when that exception was raised.
+    bool fatal_in_close = false;
 };
 
 inline bool window_closing(const Exit &e) { return e.close_ms && e.close_ms <= e.now_ms && e.now_ms - e.close_ms < CLOSE_MS; }
 
-// Whether the last fatal-class exception came while the game was closing: on or after the close its window was asked
-// for, inside the close window.
-inline bool fatal_while_closing(const Exit &e) { return window_closing(e) && e.fatal_ms && e.fatal_ms >= e.close_ms; }
+// Asked by the handler of a fatal-class exception, with the close time it can see then. The order is taken from what
+// had been recorded, not from the two times: GetTickCount64 gives an exception and a WM_CLOSE in the same millisecond
+// the same count whichever came first.
+inline bool during_close(uint64_t close_seen_ms, uint64_t fault_ms)
+{
+    return close_seen_ms && fault_ms - close_seen_ms < CLOSE_MS;
+}
+
+// Whether the last fatal-class exception came while the game was closing.
+inline bool fatal_while_closing(const Exit &e) { return window_closing(e) && e.fatal_in_close; }
 
 inline Verdict verdict(const Exit &e)
 {

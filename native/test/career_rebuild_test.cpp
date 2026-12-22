@@ -22,6 +22,7 @@ using namespace era_picker::career_rebuild;
 struct Plan {
     bool career = false;
     std::string key, why;
+    bool game_rules = false;
 };
 
 struct Game {
@@ -30,14 +31,15 @@ struct Game {
     std::string record = "box", why = "box stock/f1: no rule a career runs";
     std::vector<std::string> said;
     bool write_adds_records = false;
-    int looked_up = 0, written = 0;
+    int looked_up = 0, written = 0, put_backs = 0;
+    bool game_rules = false;
 
     Gate gate() const { return {true, false}; }
     Season season() const { return now; }
     Plan look_up()
     {
         looked_up++;
-        return {true, record, why};
+        return {true, record, why, game_rules};
     }
     void write(const Plan &)
     {
@@ -45,6 +47,7 @@ struct Game {
         now.records += write_adds_records;
     }
     void nothing(const Plan &) {}
+    void put_back() { put_backs++; }
     void say(const std::string &line) { said.push_back(line); }
 
     Step rebuild(bool season_changed = false) { return rules.rebuild(*this, true, season_changed, "x"); }
@@ -109,6 +112,41 @@ void run_of_rebuilds()
     CHECK(load.looked_up == before + 1 && load.written == 2, "a career loaded again looks its season up again");
 }
 
+void next_season(Game &g, bool game_rules)
+{
+    g.record.clear();
+    g.game_rules = game_rules;
+    g.now.year++;
+    g.rebuild(true);
+    g.rebuilds();
+}
+
+void season_without_rules()
+{
+    Game g;
+    g.rebuild(true);
+    next_season(g, true);
+    CHECK(g.put_backs == 1, "a season with no rules of its own puts the last season's back, once");
+    g.record = "box";
+    g.now.year++;
+    g.rebuild(true);
+    CHECK(g.written == 2, "and a later season's rules go in again");
+
+    Game never;
+    next_season(never, true);
+    CHECK(!never.put_backs, "a career that never had rules put in is left alone");
+
+    Game dropped;
+    dropped.rebuild(true);
+    dropped.rules.dropped();
+    next_season(dropped, true);
+    CHECK(!dropped.put_backs, "so is one whose rules a box press or a put back already took out");
+
+    Game unsure;
+    unsure.rebuild(true);
+    next_season(unsure, false);
+    CHECK(!unsure.put_backs, "a season that names rules it cannot put in yet keeps what is in");
+}
 }
 
 int main()
@@ -131,5 +169,6 @@ int main()
     CHECK(step(f) == Step::off && line(step(f), "x").empty(), "SWOFTY_CAREER_RULES=0 puts nothing in and says nothing");
 
     run_of_rebuilds();
+    season_without_rules();
     return failures ? 1 : 0;
 }

@@ -3,6 +3,7 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_i18n::{tr, trf};
@@ -92,8 +93,7 @@ impl Shell {
         row.child(div().flex_shrink_0().child(tr("by")))
             .child(
                 self.author_link(key, &owner.id, &owner.name, size, p, cx)
-                    .flex_shrink_0()
-                    .max_w(relative(0.75)),
+                    .when(credit.is_some(), |d| d.flex_shrink_0().max_w(relative(0.75))),
             )
             .children(credit)
     }

@@ -329,6 +329,22 @@ fn config_remembers_vr_per_profile() {
 }
 
 #[test]
+fn config_remembers_dismissed_career_notices_per_profile() {
+    let mut config = Config::default();
+    assert!(
+        !serde_json::to_string(&config)
+            .unwrap()
+            .contains("career_notices_dismissed")
+    );
+    config
+        .career_notices_dismissed
+        .insert("g/Default".into(), [("y21".to_owned(), false)].into());
+    let back: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+    assert!(!back.career_notices_dismissed["g/Default"]["y21"]);
+    assert!(!back.career_notices_dismissed.contains_key("g/Other"));
+}
+
+#[test]
 fn config_remembers_closed_news() {
     let mut config = Config::default();
     assert!(!serde_json::to_string(&config).unwrap().contains("news_seen"));

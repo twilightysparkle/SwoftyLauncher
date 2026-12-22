@@ -506,8 +506,9 @@ pub(super) fn sent_to_team_hq(e: &Evidence, f: &Fatal) -> Diagnosis {
         });
     let (item, fixed) = line.map_or((None, false), |l| hub_decision(e, l));
     let unreadable = item.is_none();
+    let is_break = matches!(item, Some("SeasonBreak" | "DynamicBreak"));
     let why = match item {
-        Some("SeasonBreak") if !fixed => {
+        Some("SeasonBreak" | "DynamicBreak") if !fixed => {
             " The calendar has a season break running over this race weekend, and the check put the break first."
                 .to_owned()
         }
@@ -515,7 +516,7 @@ pub(super) fn sent_to_team_hq(e: &Evidence, f: &Fatal) -> Diagnosis {
         None => String::new(),
     };
     let mut steps = Vec::new();
-    if !fixed && (unreadable || item == Some("SeasonBreak")) {
+    if !fixed && (unreadable || is_break) {
         steps.push(
             "Update Swofty Launcher to the newest version. As the session opens, its core sets a season break that \
              runs over the race weekend to ignored, and the weekend's first session loads."

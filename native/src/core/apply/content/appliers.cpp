@@ -1585,8 +1585,6 @@ TyreChangeBox tyre_change_for_box(const std::string &entrant_list, const std::st
     return {pick.required, pick.line};
 }
 
-uint64_t career_records_now() { return career_records(registry::store()); }
-
 CareerBox career_box_now(const registry::Context &ctx, bool safety_car) { return career_box(registry::store(), ctx, safety_car); }
 
 void start_boot_ahead()

@@ -360,6 +360,14 @@ pub fn problems_with(source: &dyn Source, std_lib: &Std, dir: &Path) -> Vec<Prob
 /// files when an addon on asks for native capabilities ([`super::native::arm`]). The multiplayer room addon's
 /// `native` list counts only while a room session holds a live grant for the copy ([`super::native::live_grant`]).
 pub fn run(root: &Path, game_dir: &Path) -> Result<Built> {
+    if !stock::paks_dir(game_dir).is_dir() {
+        return Err(crate::Error::Other(format!(
+            "this isn't the game's folder: {} has no {}; choose the folder that holds F1Manager24.exe and the \
+             F1Manager24 folder",
+            game_dir.display(),
+            stock::PAKS_DIR
+        )));
+    }
     let folder = Folder::new(root);
     let source = Bridged::new(
         &folder,

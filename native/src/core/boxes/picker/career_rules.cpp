@@ -1,13 +1,14 @@
 #include "core/boxes/picker/picker.hpp"
 #include "core/guards/guard.hpp"
 
-#include "core/boxes/picker/career_rebuild_logic.hpp"
+#include "core/boxes/picker/career_season.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include "core/apply/content/appliers.hpp"
 #include "core/apply/facts.hpp"
 #include "core/apply/scheduler.hpp"
 #include "core/boxes/box_options.hpp"
+#include "core/registry/table.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -21,8 +22,8 @@
 // car option only by default, see below).
 // A load of the same career, season, box and setup mode keeps what the last load put in, unless a put back ran since
 // (put_back_drs); any other load puts the last rules back first (leave_front_end), and the career's unload puts them
-// back (put_back_career_rules). The swaps are dropped with the setup modes when Sess_Apply_ContentAvailability rebuilds
-// them (drop_setup_pointers).
+// back (put_back_career_rules), as does a standings rebuild that finds the career's season has no rules of its own. The
+// swaps are dropped with the setup modes when Sess_Apply_ContentAvailability rebuilds them (drop_setup_pointers).
 // SWOFTY_CAREER_RULES=0 turns it off.
 // SWOFTY_CAREER_SAFETY_CAR=1 also runs the season box's rules.safety_car: the load sets the options store's
 // safety_car_frequency (box_options.cpp, the option a box press sets and the safety car logic's deployment points
@@ -33,7 +34,7 @@ namespace era_picker {
 namespace {
 
 struct Plan {
-    bool career = false, off = false;
+    bool career = false, off = false, game_rules = false;
     int year = 0;
     uint8_t *mode = nullptr;
     std::string host, key, why;
@@ -111,6 +112,7 @@ Plan plan_of(uintptr_t ctx, bool room_set)
     p.year = c.has_year ? c.year : 0;
     p.box = swofty_core::apply::content::career_box_now(c, safety_car_on());
     p.why = p.box.line;
+    p.game_rules = swofty_core::apply::content::keeps_game_rules(c, p.box);
     if (!p.box.package.empty() && !p.mode)
         p.why += "; not applied (no game setup mode is current)";
     if (!p.box.package.empty() && !p.box.runs.empty() && p.mode) {
@@ -119,6 +121,13 @@ Plan plan_of(uintptr_t ctx, bool room_set)
         p.key = p.box.line + "|" + p.host + "|" + at;
     }
     return p;
+}
+
+void put_back_season(const std::string &why)
+{
+    put_back_drs();
+    clear_fuel();
+    box_rules.career_log.say(why + ": the career season's rules put back");
 }
 
 struct Game {
@@ -133,14 +142,9 @@ struct Game {
 
     career_rebuild::Season season() const
     {
-        swofty_core::registry::Context c = swofty_core::apply::scheduler().context();
         std::string host;
-        return {c.career,
-                c.data_group,
-                c.has_year ? c.year : 0,
-                reinterpret_cast<uintptr_t>(current_setup_mode(ctx, host)),
-                safety_car_on(),
-                swofty_core::apply::content::career_records_now()};
+        return career_season_of(swofty_core::registry::store(), swofty_core::apply::scheduler().context(),
+                                reinterpret_cast<uintptr_t>(current_setup_mode(ctx, host)), safety_car_on());
     }
 
     Plan look_up() const { return plan_of(ctx, false); }
@@ -148,6 +152,8 @@ struct Game {
     void say(const std::string &line) const { box_rules.career_log.say(line); }
 
     void nothing(const Plan &p) const { say(p.why); }
+
+    void put_back() const { put_back_season("the career season has no rules of its own"); }
 
     void write(const Plan &p) const
     {
@@ -199,11 +205,8 @@ void career_rules_before_standings(const char *what, bool season_changed)
 void put_back_career_rules(const char *why)
 {
     std::lock_guard<std::mutex> g(hold.lock);
-    if (!rules().unload())
-        return;
-    put_back_drs();
-    clear_fuel();
-    box_rules.career_log.say(std::string(why) + ": the career season's rules put back");
+    if (rules().unload())
+        put_back_season(why);
 }
 
 void forget_career_rules() { rules().dropped(); }

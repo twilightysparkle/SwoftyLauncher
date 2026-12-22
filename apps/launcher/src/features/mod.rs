@@ -1,6 +1,7 @@
 pub(crate) mod addons;
 pub(crate) mod ads;
 pub(crate) mod browser;
+pub(crate) mod career_notice;
 pub(crate) mod career_saves;
 pub(crate) mod comments;
 pub(crate) mod console;
