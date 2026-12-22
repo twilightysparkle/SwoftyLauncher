@@ -9,6 +9,7 @@
 
 pub mod fetch;
 pub mod library;
+pub(crate) mod transfer;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -21,13 +22,13 @@ pub use self::fetch::Retry;
 #[cfg(test)]
 use self::fetch::cdn_link;
 use self::fetch::{Keys, OFFER_FILE};
+pub use self::transfer::Progress;
 use crate::game_folder::baseline::sha256_bytes;
 use crate::online::server::api::{Api, ApiError};
 use crate::online::server::integrity::valid_version;
 
 const SIGNED_PREFIX: &str = "swofty-module-v1";
 const MAX_SIZE: u64 = 64 * 1024 * 1024;
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const ENV_PREFIX: &str = "SWOFTY_MODULE_";
 /// The version of a module [`local`] names.
 pub const LOCAL_VERSION: &str = "local";
@@ -168,6 +169,9 @@ pub struct Unavailable {
     pub kind: Kind,
     /// The status of the server's refusal; 0 when the server did not answer one.
     pub status: u16,
+    /// The file was offered and its download broke off with every try used, so nothing asks again by itself for a
+    /// while.
+    pub broke_off: bool,
 }
 
 /// What kept a signed file from the session.
@@ -188,6 +192,7 @@ impl Unavailable {
             why: why.into(),
             kind: Kind::Invalid,
             status: 0,
+            broke_off: false,
         }
     }
 
@@ -266,6 +271,15 @@ struct Listing {
     refused: Vec<Refusal>,
 }
 
+fn what(name: &str) -> String {
+    format!("module {name}")
+}
+
+/// How far the download of the module `name` is that this process runs now; `None` when it runs none.
+pub fn progress(name: &str) -> Option<Progress> {
+    transfer::progress(&what(name))
+}
+
 /// `<data>/modules/<name>/<platform>`, the folder that holds one folder per cached version.
 pub fn dir(data: &Path, name: &str, platform: &str) -> PathBuf {
     data.join("modules").join(name).join(platform)
@@ -307,7 +321,8 @@ fn local_at(name: &str, path: &Path) -> Result<Module, Unavailable> {
 /// be reached or the download is refused as busy, the newest cached copy of that abi that still verifies.
 /// The listing and the download are asked for again as [`Retry::default`] allows, for [`ROOM_SOFTWARE`] as
 /// [`Retry::patient`] does; `out` gets a line for each try again and for a cached copy used in place of the
-/// server's.
+/// server's. A download may take ten minutes in all, two with a cached copy
+/// ([`transfer::Limits`]); [`progress`] tells how far it is.
 pub fn ensure(
     data: &Path,
     api: &Api,
@@ -358,7 +373,7 @@ fn ensure_retrying(
         return Err("the module name is not a plain name".into());
     }
     let source = Server { name, platform, abi };
-    let f = fetch::ensure(data, api, &source, keys, retry, &format!("module {name}"), out)?;
+    let f = fetch::ensure(data, api, &source, keys, retry, &what(name), out)?;
     if let Some(why) = &f.fallback {
         out(&format!(
             "module {name}: the server's copy could not be had ({why}); using the cached copy {}, verified offline",
@@ -446,12 +461,8 @@ impl fetch::Source for Server<'_> {
         check(keys, offer)
     }
 
-    fn download(&self, api: &Api, offer: &Offer, timeout: Duration) -> Result<Vec<u8>, ApiError> {
-        api.module_file(self.name, self.platform, &offer.version, offer.size, timeout)
-    }
-
-    fn download_timeout(&self) -> Duration {
-        DOWNLOAD_TIMEOUT
+    fn file(&self, offer: &Offer) -> String {
+        Api::module_file(self.name, self.platform, &offer.version)
     }
 }
 

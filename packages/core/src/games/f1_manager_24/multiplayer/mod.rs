@@ -121,13 +121,32 @@ pub fn loaded() -> Option<Arc<Client>> {
 /// is waited for; a load that failed less than [`RETRY_SOON`] ago with the same `token` is answered with that
 /// failure.
 pub fn load(data: &Path, token: &str) -> Result<Arc<Client>, Unavailable> {
+    load_unless(data, token, |f| f.at.elapsed() < RETRY_SOON)
+}
+
+/// [`load`] for what the page asks by itself: a download that broke off is not started again for [`RETRY_LATER`].
+pub fn load_unasked(data: &Path, token: &str) -> Result<Arc<Client>, Unavailable> {
+    load_unless(data, token, |f| {
+        f.at.elapsed()
+            < match f.why.broke_off {
+                true => RETRY_LATER,
+                false => RETRY_SOON,
+            }
+    })
+}
+
+fn load_unless(
+    data: &Path,
+    token: &str,
+    stands: impl Fn(&Failure) -> bool,
+) -> Result<Arc<Client>, Unavailable> {
     {
         let mut state = lock(&STATE);
         loop {
             match &*state {
                 State::Loaded(client) => return Ok(client.clone()),
                 State::Loading => state = CHANGED.wait(state).unwrap_or_else(|e| e.into_inner()),
-                State::Failed(f) if f.token == token && f.at.elapsed() < RETRY_SOON => {
+                State::Failed(f) if f.token == token && stands(f) => {
                     return Err(f.why.clone());
                 }
                 State::Idle | State::Failed(_) => break,

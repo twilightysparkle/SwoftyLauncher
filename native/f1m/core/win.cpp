@@ -23,6 +23,7 @@
 #include "conflicts.hpp"
 #include "core.hpp"
 #include "crash.hpp"
+#include "exit_record.hpp"
 #include "guard.hpp"
 #include "guard_veh.hpp"
 #include "live.hpp"
@@ -743,6 +744,8 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreStart(const SwoftyF1mBoot *boot)
     };
     f1m::fault_flag().disarm = [] { f1m::crash::disarm_fault_flag(fault_flag_path.empty() ? nullptr : fault_flag_path.c_str()); };
     int started = f1m::core().start(env);
+    if (auto log = f1m::log().path(); !log.empty())
+        f1m::log().line("%s", f1m::exit_record::install(log.c_str()));
     if (!env.saved_dir.empty()) {
         auto dir = env.saved_dir / L"Swofty";
         std::error_code ec;

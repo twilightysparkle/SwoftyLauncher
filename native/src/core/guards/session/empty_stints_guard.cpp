@@ -47,8 +47,8 @@ const runtime::Sig S_PREDICT{"Sess_RaceStrategy_PredictNextPitStop_FromTyreWear"
                              "C8 02 00 00 C5 78 29 BC 24 B0 02 00 00 C5 78 29 B4",
                              0x369f920,
                              runtime::Sig::addr,
-                             0x10,
                              0,
+                             0x10,
                              0};
 
 namespace guards = swofty_core::guards;

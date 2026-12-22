@@ -386,27 +386,95 @@ fn car_numbers(conn: &Connection) -> Result<()> {
     .map_err(sql)
 }
 
-fn free_driver(conn: &Connection, year: i64) -> Result<Option<i64>> {
-    let stand_in = match generated_column(conn)? {
-        true => {
-            "AND g.StaffID NOT IN (SELECT StaffID FROM main.Staff_BasicData WHERE IFNULL(IsGeneratedForCustomTeam, 0) = 1)"
-        }
-        false => "",
-    };
+/// Who may take a race seat that needs a driver, the best kind first. Everyone is at least 18 on 1 January, not
+/// retired and not a stand-in the game generated.
+#[derive(Clone, Copy)]
+enum Pool {
+    Free,
+    Reserve,
+    Unlicensed,
+    Feeder,
+}
+
+const POOLS: [Pool; 4] = [Pool::Free, Pool::Reserve, Pool::Unlicensed, Pool::Feeder];
+
+const RACE_SEAT: &str = "c.PosInTeam IN (1, 2) AND (c.TeamID BETWEEN 1 AND 10 OR c.TeamID = 32)";
+
+fn signed(filter: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM main.Staff_Contracts c WHERE c.StaffID = g.StaffID AND c.ContractType = 0 AND {filter})"
+    )
+}
+
+fn pick(conn: &Connection, year: i64, team: i64, filter: &str, skip: &[i64]) -> Result<Option<i64>> {
+    let skip: Vec<String> = skip.iter().map(i64::to_string).collect();
     Ok(conn
         .query_row(
             &format!(
                 "SELECT g.StaffID FROM main.Staff_GameData g \
+                 JOIN main.Staff_DriverData d ON d.StaffID = g.StaffID \
                  LEFT JOIN main.Races_DriverStandings p ON p.DriverID = g.StaffID AND p.SeasonID = {year} - 1 AND p.RaceFormula = 1 \
-                 WHERE g.StaffType = 0 AND g.Retired = 0 {stand_in} \
-                 AND NOT EXISTS (SELECT 1 FROM main.Staff_Contracts c WHERE c.StaffID = g.StaffID AND c.ContractType = 0) \
-                 AND g.StaffID IN (SELECT StaffID FROM main.Staff_DriverData WHERE HasSuperLicense = 1) \
-                 ORDER BY p.Position IS NULL, p.Position, g.StaffID LIMIT 1"
+                 WHERE g.StaffType = 0 AND g.Retired = 0 AND g.StaffID NOT IN ({skip}) AND {filter} \
+                 ORDER BY d.HasSuperLicense DESC, NOT {own}, p.Position IS NULL, p.Position, g.StaffID LIMIT 1",
+                skip = skip.join(", "),
+                own = signed(&format!("c.TeamID = {team}"))
             ),
             [],
             |r| r.get(0),
         )
         .ok())
+}
+
+fn replacement(conn: &Connection, year: i64, team: i64, skip: &[i64]) -> Result<Option<i64>> {
+    let mut grown = String::from("1");
+    if generated_column(conn)? {
+        grown.push_str(
+            " AND g.StaffID NOT IN (SELECT StaffID FROM main.Staff_BasicData WHERE IFNULL(IsGeneratedForCustomTeam, 0) = 1)",
+        );
+    }
+    if exists(conn, "main", "Staff_BasicData")? {
+        grown.push_str(&format!(
+            " AND g.StaffID NOT IN (SELECT StaffID FROM main.Staff_BasicData WHERE DOB > 0 \
+             AND date('1899-12-30', '+' || DOB || ' days') > '{}-01-01')",
+            year - 18
+        ));
+    }
+    for pool in POOLS {
+        let free = format!("NOT {}", signed("1"));
+        let filter = match pool {
+            Pool::Free => format!("{free} AND d.HasSuperLicense = 1"),
+            Pool::Reserve => format!(
+                "{} AND NOT {}",
+                signed("(c.TeamID BETWEEN 1 AND 10 OR c.TeamID = 32) AND c.PosInTeam > 2"),
+                signed(RACE_SEAT)
+            ),
+            Pool::Unlicensed => free,
+            Pool::Feeder => format!(
+                "{} AND NOT {}",
+                signed("c.TeamID BETWEEN 11 AND 31"),
+                signed(RACE_SEAT)
+            ),
+        };
+        if let Some(found) = pick(conn, year, team, &format!("{grown} AND {filter}"), skip)? {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
+/// Ends the reserve or feeder contract of a driver who takes a race seat and gives them the super licence.
+fn call_up(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute(
+        "DELETE FROM main.Staff_Contracts WHERE StaffID = ?1 AND ContractType = 0",
+        [id],
+    )
+    .map_err(sql)?;
+    conn.execute(
+        "UPDATE main.Staff_DriverData SET HasSuperLicense = 1 WHERE StaffID = ?1",
+        [id],
+    )
+    .map_err(sql)?;
+    Ok(())
 }
 
 fn generated_column(conn: &Connection) -> Result<bool> {
@@ -515,17 +583,22 @@ fn unfit_picks(conn: &Connection, year: i64) -> Result<Vec<String>> {
     let in_season = season_attached(conn)? && exists(conn, "s", "Staff_GameData")?;
     let generated = generated_column(conn)?;
     let mut notes = Vec::new();
+    let mut gone = Vec::new();
     for (pos, old) in seats {
         let Some(why) = unfit_reason(conn, old, year, in_season, generated)? else {
             continue;
         };
-        let Some(free) = free_driver(conn, year)? else {
-            return Err(Error::Other(format!(
-                "no free driver is left for seat {pos} of your custom team, which holds {} who cannot race in {year}",
+        gone.push(old);
+        let Some(free) = replacement(conn, year, TEAM, &gone)? else {
+            gone.pop();
+            notes.push(format!(
+                "custom_team: seat {pos}: {} can't race in {year} ({why}), and no other driver can take the seat, so they keep it",
                 name_of(conn, old)
-            )));
+            ));
+            continue;
         };
         let (was, now) = (name_of(conn, old), name_of(conn, free));
+        call_up(conn, free)?;
         conn.execute(
             &format!(
                 "UPDATE main.Staff_Contracts SET StaffID = {free} WHERE StaffID = {old} AND ContractType = 0 AND TeamID = {TEAM}"
@@ -576,12 +649,16 @@ fn displaced(conn: &Connection, year: i64) -> Result<(usize, usize)> {
         .map_err(sql)?;
     let columns = "ContractType, TeamID, PosInTeam, StartDay, EndSeason, Salary, StartingBonus, RaceBonus, RaceBonusTargetPos, BreakoutClause, AffiliateDualRoleClause";
     for (team, pos) in &seats {
-        let free = free_driver(conn, year)?;
+        let free = match replacement(conn, year, *team, &[])? {
+            Some(found) => Some(found),
+            None => pick(conn, year, *team, &format!("NOT {}", signed(RACE_SEAT)), &[])?,
+        };
         let Some(free) = free else {
             return Err(Error::Other(format!(
                 "no free driver is left for seat {pos} of team {team}, which a driver of your custom team left empty"
             )));
         };
+        call_up(conn, free)?;
         let done = conn
             .execute(
                 &format!(
@@ -1302,6 +1379,109 @@ mod tests {
             ),
             0
         );
+    }
+
+    fn without_the_spare_drivers() -> Connection {
+        let c = career();
+        c.execute_batch(
+            "DELETE FROM Staff_DriverData WHERE StaffID IN (20, 21, 22); DELETE FROM Staff_GameData WHERE StaffID IN (20, 21, 22);
+             INSERT INTO Teams VALUES (11, 'Feeder', 0);",
+        )
+        .unwrap();
+        for (staff, team, pos) in [(10, 1, 1), (11, 1, 2), (12, 2, 1), (13, 2, 2)] {
+            seat(&c, staff, team, pos);
+        }
+        c
+    }
+
+    fn race_seat(c: &Connection, team: i64, pos: i64) -> i64 {
+        q(
+            c,
+            &format!(
+                "SELECT StaffID FROM Staff_Contracts WHERE TeamID = {team} AND PosInTeam = {pos} AND ContractType = 0"
+            ),
+        )
+    }
+
+    #[test]
+    fn a_2009_start_with_no_adult_free_driver_calls_up_reserves_for_both_seats() {
+        let c = without_the_spare_drivers();
+        drivers(&c, &[30, 31, 33, 41, 42]);
+        c.execute_batch("UPDATE Staff_DriverData SET HasSuperLicense = 0 WHERE StaffID = 42")
+            .unwrap();
+        for (id, first, last, dob, generated) in [
+            (30, "Stock", "Junior", 33604, 0),
+            (31, "Minna", "Bruun", 29000, 1),
+            (33, "Sachiko", "Sano", 29000, 1),
+            (41, "First", "Reserve", 29000, 0),
+            (42, "Second", "Reserve", 29000, 0),
+        ] {
+            person(&c, id, first, last, dob, generated);
+        }
+        seat(&c, 31, 32, 1);
+        seat(&c, 33, 32, 2);
+        seat(&c, 41, 1, 3);
+        seat(&c, 42, 2, 3);
+        remember(&c).unwrap();
+        keep(&c, 2009, 364, 15).unwrap();
+        assert_eq!((race_seat(&c, 32, 1), race_seat(&c, 32, 2)), (41, 42));
+        assert_eq!(
+            q(
+                &c,
+                "SELECT count(*) FROM Staff_Contracts WHERE StaffID IN (30, 41, 42) AND (TeamID <> 32)"
+            ),
+            0
+        );
+        assert_eq!(
+            q(
+                &c,
+                "SELECT HasSuperLicense FROM Staff_DriverData WHERE StaffID = 42"
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn the_seats_two_picks_left_on_other_teams_go_to_each_teams_own_reserve() {
+        let c = without_the_spare_drivers();
+        drivers(&c, &[41, 42]);
+        seat(&c, 42, 1, 3);
+        seat(&c, 41, 2, 3);
+        seat(&c, 10, 32, 1);
+        seat(&c, 12, 32, 2);
+        remember(&c).unwrap();
+        keep(&c, 2009, 364, 15).unwrap();
+        assert_eq!((race_seat(&c, 1, 1), race_seat(&c, 2, 1)), (42, 41));
+    }
+
+    #[test]
+    fn a_seat_goes_to_a_free_driver_then_a_reserve_then_an_unlicensed_adult_then_a_feeder_driver() {
+        let c = without_the_spare_drivers();
+        drivers(&c, &[40, 41, 42, 43, 44]);
+        c.execute_batch("UPDATE Staff_DriverData SET HasSuperLicense = 0 WHERE StaffID IN (42, 43)")
+            .unwrap();
+        person(&c, 44, "Under", "Age", 33604, 0);
+        seat(&c, 41, 1, 3);
+        seat(&c, 43, 11, 1);
+        for expected in [40, 41, 42, 43] {
+            assert_eq!(replacement(&c, 2009, TEAM, &[]).unwrap(), Some(expected));
+            call_up(&c, expected).unwrap();
+            seat(&c, expected, TEAM, 1);
+        }
+        assert_eq!(replacement(&c, 2009, TEAM, &[]).unwrap(), None);
+    }
+
+    #[test]
+    fn a_pick_nobody_can_replace_keeps_the_seat_and_the_start_goes_on() {
+        let c = without_the_spare_drivers();
+        drivers(&c, &[31, 45]);
+        person(&c, 31, "Minna", "Bruun", 29000, 1);
+        seat(&c, 31, 32, 1);
+        seat(&c, 45, 32, 2);
+        remember(&c).unwrap();
+        let notes = keep(&c, 2009, 364, 15).unwrap();
+        assert!(notes.iter().any(|n| n.contains("they keep it")), "{notes:?}");
+        assert_eq!(race_seat(&c, 32, 1), 31);
     }
 
     fn standings_of(c: &Connection, season: i64) -> Vec<(i64, i64)> {

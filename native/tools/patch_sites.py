@@ -174,6 +174,8 @@ def signatures(path):
                 raise ValueError('it has no what or no pattern')
             if s['kind'] not in ('addr', 'rel32', 'riprel'):
                 raise ValueError(f'kind {s["kind"]} is not addr, rel32 or riprel')
+            if s['kind'] == 'addr' and (s.get('insn') or s.get('len')):
+                raise ValueError('an addr signature has no insn or len: its offset into the match is the anchor')
         except ValueError as err:
             s = {'error': f'{decl}: {name}: {err}'}
         out[name] = s

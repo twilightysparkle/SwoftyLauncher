@@ -41,6 +41,13 @@ pub use self::stats::{
 pub use self::ui_merge::{UiConflict, UiMerge, ui_bytes};
 pub use self::write::{BuiltIn, Resized};
 
+fn unread(label: impl std::fmt::Display) -> impl FnOnce(swofty_formats::Error) -> Error {
+    move |e| match e {
+        swofty_formats::Error::File { .. } | swofty_formats::Error::IoAt { .. } => Error::Formats(e),
+        e => fail(format!("{label}: {e}")),
+    }
+}
+
 const SCENE: &str = "UILayout";
 const ASSET_GROUPS: &str = "2025_asset_groups";
 

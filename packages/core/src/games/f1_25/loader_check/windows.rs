@@ -162,6 +162,11 @@ pub fn fill(f: &mut Findings, game: &Path, running: &[GameProcess], since: Syste
     });
 }
 
+pub fn removal_evidence(game: &Path, file: &str, since: SystemTime) -> Vec<String> {
+    let defender = read_log(DEFENDER_LOG, DEFENDER_IDS, since, game);
+    super::lines::removal_lines(file, &antivirus(), &defender)
+}
+
 fn error(code: i32) -> String {
     match code {
         2 => "not found".into(),

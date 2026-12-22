@@ -123,6 +123,8 @@ pub(crate) struct ManagerRooms {
     pub(crate) rooms: Vec<Listed>,
     pub(crate) rooms_loaded: bool,
     pub(crate) rooms_failed: bool,
+    /// Why the last read of the rooms had no module to ask with.
+    pub(super) no_module: Option<String>,
     rooms_loading: bool,
     rooms_read: Option<Instant>,
     pub(super) kept: super::manager_careers::Kept,
@@ -169,6 +171,7 @@ impl ManagerRooms {
             rooms: Vec::new(),
             rooms_loaded: false,
             rooms_failed: false,
+            no_module: None,
             rooms_loading: false,
             rooms_read: None,
             kept: Default::default(),
@@ -559,6 +562,9 @@ impl Shell {
         self.manager_born_tick(cx);
         self.manager_look_at_copy(cx);
         let shown = self.games.active == GameId::F1Manager24 && self.navigation.page == Page::Multiplayer;
+        if shown && swofty_core::online::modules::progress(mp::MODULE).is_some() {
+            cx.notify();
+        }
         if shown {
             self.manager_read_logos(cx);
         }
@@ -706,12 +712,12 @@ impl Shell {
         self.manager.rooms_read = Some(Instant::now());
         let root = self.store.root.clone();
         cx.spawn(async move |this, cx| {
-            let got = cx
+            let (got, no_module) = cx
                 .background_executor()
                 .spawn(async move {
-                    match mp::load(&root, &token) {
-                        Ok(client) => client.rooms(&token),
-                        Err(e) => Err(Refusal::of(&e)),
+                    match mp::load_unasked(&root, &token) {
+                        Ok(client) => (client.rooms(&token), None),
+                        Err(e) => (Err(Refusal::of(&e)), Some(sentence(&e.why))),
                     }
                 })
                 .await;
@@ -719,6 +725,7 @@ impl Shell {
                 let m = &mut this.manager;
                 m.rooms_loading = false;
                 m.rooms_loaded = true;
+                m.no_module = no_module;
                 match got {
                     Ok(rooms) => {
                         m.rooms = rooms;

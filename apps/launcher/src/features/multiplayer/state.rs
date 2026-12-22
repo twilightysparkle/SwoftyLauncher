@@ -389,8 +389,18 @@ impl Multiplayer {
         }
     }
 
+    /// Asks for a room module whose download broke off again at once, as the player asks for it.
+    pub(super) fn load_again(&mut self) {
+        if diag::broke_off() {
+            diag::forget_failure();
+            self.refused = None;
+            self.lobby.refresh();
+        }
+    }
+
     /// Reads the player's careers again at once, as they press Refresh.
     pub(crate) fn refresh_careers(&mut self) {
+        self.load_again();
         self.careers.refresh();
     }
 

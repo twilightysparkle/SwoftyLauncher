@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use ureq::RequestBuilder;
+use ureq::typestate::WithoutBody;
 
 use crate::online::server::http::{self, Field};
 
@@ -38,7 +40,7 @@ impl std::error::Error for ApiError {}
 
 /// Whether `e` says there is no way to the server, for [`ApiError::offline`]. A failed name lookup has no error kind
 /// of its own, so every failure counts but the ones of a connection that was made or that timed out.
-fn no_way(e: &ureq::Error) -> bool {
+pub(crate) fn no_way(e: &ureq::Error) -> bool {
     use std::io::ErrorKind;
     match e {
         ureq::Error::HostNotFound => true,
@@ -271,13 +273,9 @@ impl Api {
         })
     }
 
-    /// The integrity module's bytes for `version`, at most `limit` of them.
-    pub fn integrity_file(&self, version: &str, limit: u64, timeout: Duration) -> Result<Vec<u8>, ApiError> {
-        self.get(
-            &format!("/v1/tt/integrity/file?version={version}"),
-            timeout,
-            limit,
-        )
+    /// Where the integrity module's bytes for `version` are, for [`Api::file`].
+    pub fn integrity_file(version: &str) -> String {
+        format!("/v1/tt/integrity/file?version={version}")
     }
 
     /// What the server offers of the modules `asked` for (`name`, `abi`) on `platform`: the ones this sign-in
@@ -301,20 +299,16 @@ impl Api {
         })
     }
 
-    /// The bytes of one module version, at most `limit` of them.
-    pub fn module_file(
-        &self,
-        name: &str,
-        platform: &str,
-        version: &str,
-        limit: u64,
-        timeout: Duration,
-    ) -> Result<Vec<u8>, ApiError> {
-        self.get(
-            &format!("/v1/modules/file?name={name}&platform={platform}&version={version}"),
-            timeout,
-            limit,
-        )
+    /// Where the bytes of one module version are, for [`Api::file`].
+    pub fn module_file(name: &str, platform: &str, version: &str) -> String {
+        format!("/v1/modules/file?name={name}&platform={platform}&version={version}")
+    }
+
+    /// The signed-in request for the file at `path`, for [`crate::online::modules::transfer`].
+    pub(crate) fn file(&self, path: &str) -> Result<RequestBuilder<WithoutBody>, ApiError> {
+        self.may_send()?;
+        Ok(ureq::get(format!("{}{path}", self.server))
+            .header("Authorization", &format!("Bearer {}", self.token)))
     }
 
     /// A lap's `.swlap` file.
@@ -399,13 +393,19 @@ impl Api {
             .map(|_| ())
     }
 
-    fn get(&self, path: &str, timeout: Duration, limit: u64) -> Result<Vec<u8>, ApiError> {
-        if !http::bearer_allowed(&self.server) {
-            return Err(ApiError::network(format!(
-                "refusing to send the session token to {} over plain http; use https",
-                self.server
-            )));
+    /// Refuses to send the session token over plain http to another machine.
+    fn may_send(&self) -> Result<(), ApiError> {
+        if http::bearer_allowed(&self.server) {
+            return Ok(());
         }
+        Err(ApiError::network(format!(
+            "refusing to send the session token to {} over plain http; use https",
+            self.server
+        )))
+    }
+
+    fn get(&self, path: &str, timeout: Duration, limit: u64) -> Result<Vec<u8>, ApiError> {
+        self.may_send()?;
         let url = format!("{}{path}", self.server);
         let sent = ureq::get(&url)
             .header("Authorization", &format!("Bearer {}", self.token))

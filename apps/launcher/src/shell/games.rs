@@ -426,13 +426,22 @@ impl Side {
         let end = status.session_end(self.def.info.name, run.stopping);
         if self.game() == GameId::F1Manager24
             && !run.stopping
+            && let Some(why) = swofty_core::games::f1_manager_24::native::note_outside_end(
+                &run.started.session,
+                end.exit_code,
+            )
+        {
+            crate::app::app_log::note(&format!("games: {} {why}", self.def.info.name));
+        }
+        if self.game() == GameId::F1Manager24
+            && !run.stopping
             && let Some(saved) = self
                 .copy()
                 .and_then(|c| swofty_core::games::f1_manager_24::saved_dir(&c.dir))
             && swofty_core::games::f1_manager_24::native::mark_looks_fault(&saved, end.exit_code)
         {
             crate::app::app_log::note(&format!(
-                "games: {} ended ({status}) close to a car look apply; the next start counts it as a crash of the look",
+                "games: {} ended ({status}) close to a car look apply; a fault the core saw, or a second such end in a row, pauses the car looks",
                 self.def.info.name
             ));
         }

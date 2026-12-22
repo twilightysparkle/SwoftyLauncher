@@ -2,7 +2,7 @@ use std::path::Path;
 
 use swofty_formats::erp::ErpFile;
 
-use super::{ASSET_GROUPS, fail};
+use super::{ASSET_GROUPS, unread};
 use crate::Result;
 use crate::addons::builtin::loader_files;
 
@@ -94,7 +94,7 @@ pub fn mipmap_names(from: &Path) -> Vec<String> {
 }
 
 pub fn overlay_names(path: &Path) -> Result<Vec<String>> {
-    let file = ErpFile::open(path).map_err(|e| fail(format!("{}: {e}", path.display())))?;
+    let file = ErpFile::open(path).map_err(unread(path.display()))?;
     Ok(file.erp.resources.iter().map(|r| r.name.clone()).collect())
 }
 

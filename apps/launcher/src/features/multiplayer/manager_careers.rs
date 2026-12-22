@@ -134,7 +134,7 @@ impl Shell {
             let got = cx
                 .background_executor()
                 .spawn(async move {
-                    mp::load(&root, &token)
+                    mp::load_unasked(&root, &token)
                         .map_err(|e| e.why.clone())
                         .and_then(|client| client.careers(&token))
                 })

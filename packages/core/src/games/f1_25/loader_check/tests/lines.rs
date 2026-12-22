@@ -1,3 +1,4 @@
+use super::super::lines::removal_lines;
 use super::*;
 
 #[test]
@@ -131,4 +132,31 @@ fn the_manager_layers_line_names_each_setting_and_where_it_is_set() {
         "compatibility layers on F1Manager24.exe: ~ WIN8RTM (for this user, D:\\PC games\\steamapps\\common\\F1 Manager 2024\\F1Manager24\\Binaries\\Win64\\F1Manager24.exe)"
     );
     assert_eq!(layers_line(&[]), "compatibility layers on F1Manager24.exe: none");
+}
+
+#[test]
+fn says_who_could_have_removed_a_file() {
+    let av = Ok(vec![
+        "Avast Antivirus (off)".to_owned(),
+        "Windows Defender (on)".to_owned(),
+    ]);
+    let event = |file: &str| Event {
+        id: 1116,
+        at: Some("21:35:59 UTC".into()),
+        file: Some(file.into()),
+        threat: Some("Trojan:Win32/Example".into()),
+        ..Event::default()
+    };
+    let ours = event(r"file:_W:\F1 25\EAAntiCheat.GameServiceLauncher.exe");
+    let other = event(r"file:_W:\F1 25\version.dll");
+    let lines = removal_lines("EAAntiCheat.GameServiceLauncher.exe", &av, &Ok(vec![other, ours]));
+    assert_eq!(
+        lines[..2],
+        [
+            "antivirus registered with Windows: Avast Antivirus (off), Windows Defender (on)",
+            "Defender log: 1 detection event(s) naming EAAntiCheat.GameServiceLauncher.exe",
+        ]
+    );
+    assert_eq!(lines.len(), 3);
+    assert!(lines[2].contains("Defender 1116 at 21:35:59 UTC"), "{}", lines[2]);
 }

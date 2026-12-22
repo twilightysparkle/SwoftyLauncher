@@ -10,7 +10,8 @@
 // fault. A session that stays up TRUST_MS after the apply, or puts the stock look back, clears both. A start that finds
 // the marker still set and the flag written knows the last session died close to an apply: it counts a strike and
 // pauses the look path for that start and the next ones (COOL_STARTS per strike), then tries it again. A marker without
-// a fault (the player quit) counts nothing. A pause only means the cars keep the stock look; nothing in the game is
+// a fault (the player quit) counts nothing. A flag holding only UNSEEN was written by the launcher for a bad exit code
+// the core saw no fault for, as the game also ends that way while it closes: only a second one in a row is a strike. A pause only means the cars keep the stock look; nothing in the game is
 // touched.
 namespace f1m {
 
@@ -18,12 +19,14 @@ namespace looks_guard {
 inline constexpr int64_t TRUST_MS = 90000;
 inline constexpr int COOL_STARTS = 1;
 inline constexpr int MAX_STRIKES = 4;
+inline constexpr char UNSEEN = 'u';
 
 struct Record {
     std::string state = "ok";
     int strikes = 0;
     int cool = 0;
     int64_t at_ms = 0;
+    int unseen = 0;
 };
 
 Record parse(std::string_view text);
@@ -35,7 +38,7 @@ struct Verdict {
     Record next;
 };
 
-Verdict at_start(const Record &previous, bool faulted, int64_t now_ms);
+Verdict at_start(const Record &previous, bool faulted, int64_t now_ms, bool unseen = false);
 int cool_for(int strikes);
 } // namespace looks_guard
 

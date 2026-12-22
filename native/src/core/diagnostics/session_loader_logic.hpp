@@ -167,6 +167,7 @@ struct IdState {
     uint32_t id = 0;
     Where where = Unread;
     uint64_t node = 0;
+    uint64_t row = 0;
     uint32_t key = 0;
     uint32_t state = 0;
 
@@ -272,6 +273,7 @@ template <class Read> IdState lookup(Read &&read, uint64_t sys, uint32_t id)
     }
     if (!fetch(read, best + kRowState, r.state))
         return r;
+    r.row = best;
     r.where = Found;
     return r;
 }

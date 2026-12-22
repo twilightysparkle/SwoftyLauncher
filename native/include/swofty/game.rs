@@ -25149,6 +25149,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Career_SetupStepRow: Binding = Binding {
+        id: "site_Career_SetupStepRow",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Career_StandingsWeekendTrackDone: Binding = Binding {
         id: "site_Career_StandingsWeekendTrackDone",
         kind: "site",

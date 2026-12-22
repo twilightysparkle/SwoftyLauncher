@@ -274,6 +274,7 @@ fn a_module_the_server_refuses_reads_as_no_access_and_none_on_the_server_as_unsu
         why: why.into(),
         kind: Kind::Refused,
         status,
+        broke_off: false,
     };
     assert_eq!(
         Refusal::of(&refused("needs the beta role", 0)).reason,
@@ -287,6 +288,7 @@ fn a_module_the_server_refuses_reads_as_no_access_and_none_on_the_server_as_unsu
         why: "couldn't reach the server".into(),
         kind: Kind::Unreachable,
         status: 0,
+        broke_off: false,
     };
     assert_eq!(Refusal::of(&away).reason, "");
 }
@@ -892,11 +894,13 @@ fn the_log_says_which_room_module_was_asked_for_and_what_came_back() {
         why: "none published".into(),
         kind: Kind::Refused,
         status: 0,
+        broke_off: false,
     };
     let busy = Unavailable {
         why: "too many requests".into(),
         kind: Kind::Unreachable,
         status: 429,
+        broke_off: false,
     };
     let asked = "asked the server for room module mp-f1m-launcher number 7";
     assert_eq!(

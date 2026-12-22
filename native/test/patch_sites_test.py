@@ -264,6 +264,11 @@ class Check(Fixture):
         bad = self.problems()
         self.assertTrue(any('no signature S_NOPE' in b for b in bad), bad)
 
+    def test_an_addr_signature_with_its_offset_as_insn_fails(self):
+        self.write('core/a/hooks.cpp', HOOKS.replace('runtime::Sig::addr, 0, 2', 'runtime::Sig::addr, 2, 0'))
+        bad = self.problems()
+        self.assertTrue(any('its offset into the match is the anchor' in b for b in bad), bad)
+
     def test_unknown_binding_fails(self):
         self.write('core/a/table.cpp', TABLE.replace('"Game_Call"', '"Game_Nope"'))
         bad = self.problems()

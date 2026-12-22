@@ -48,7 +48,7 @@ pub use self::failure::{check_refusal, named, refused_fix, stale_text};
 pub use self::loader::{Plugins, build_menus, plugin_files, screen_files};
 pub use self::lock::{BuildLock, lock};
 pub use self::op_files::read_op_file;
-pub use self::originals::{heal_stale, original, stock_max_ids};
+pub use self::originals::{BadCarArchive, bad_car_archives, heal_stale, original, stock_max_ids};
 pub use self::tracks::{TrackPackages, track_packages};
 
 pub const GVDB: &str = "game_package/gamedatabases/gamedatabases.2025.bin";

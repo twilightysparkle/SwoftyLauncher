@@ -21,6 +21,10 @@ pub fn named(store: &Store, game: &Path, e: Error) -> Error {
         };
         return damaged_archive(store, game, path, &detail).map_or(e, Error::Other);
     }
+    if let Error::Formats(swofty_formats::Error::File { path, reason }) = &e {
+        let detail = format!("it isn't a readable game archive: {reason}");
+        return damaged_archive(store, game, path, &detail).map_or(e, Error::Other);
+    }
     let (Error::Io { path, source } | Error::Formats(swofty_formats::Error::IoAt { path, source })) = &e
     else {
         return e;

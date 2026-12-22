@@ -5,10 +5,13 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use swofty_core::online::modules;
+use swofty_core::online::multiplayer::client;
 use swofty_core::online::multiplayer::types::Career;
 use swofty_i18n::{tr, trf};
 
 use super::career::{Listing, Offer, Pick, career_title, outdated_lines, partner, pickable};
+use super::model::downloading;
 use super::rooms::{list_loading, list_note};
 use crate::features::online::look::top_line;
 use crate::features::online::look::year_cover;
@@ -152,6 +155,9 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(at) = modules::progress(client::MODULE) {
+            return list_loading(downloading(at), p);
+        }
         let list = match self.rooms.careers.listing() {
             Listing::Loading => return list_loading(tr("Loading careers\u{2026}"), p),
             Listing::Outdated => {

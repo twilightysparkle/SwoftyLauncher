@@ -133,7 +133,13 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                     }
                 }
             }
-            if let Some(stop) = damaged_stop(&damaged) {
+            let stop = damaged_stop(&damaged).or_else(|| {
+                if p.is_vanilla() {
+                    return None;
+                }
+                timings.time("car archives", || car_archive_stop(&store, &game, build_id))
+            });
+            if let Some(stop) = stop {
                 Verdict::Stop(stop)
             } else {
                 let catalog = timings.time("catalog", || {
@@ -268,18 +274,44 @@ pub(crate) fn fresh_hud_editor(
     last.filter(|r| r.built_at >= since)?.hud_editor
 }
 
+/// What stops Play when the build would fail on a car archive. A damaged backup sends the player through
+/// the setup again, which backs the originals up anew.
+fn car_archive_stop(store: &Store, game: &std::path::Path, build_id: Option<u64>) -> Option<String> {
+    let identity =
+        swofty_core::game_folder::baseline::Identity::detect_cached(&store.root, game, build_id).ok()?;
+    let game = swofty_core::install::Game {
+        dir: game.to_path_buf(),
+        user_reg: None,
+        identity,
+    };
+    let bad = swofty_core::build::bad_car_archives(&store.root, &game);
+    let backups: Vec<String> = bad.iter().filter(|b| b.backup).map(|b| b.rel.clone()).collect();
+    if !backups.is_empty() {
+        swofty_core::game_folder::setup::redo(&store.root).ok();
+        return Some(swofty_core::game_folder::setup::backups_damaged(
+            &backups,
+            "not starting with ERPK",
+        ));
+    }
+    let first = bad.first()?;
+    Some(trf!(
+        "{file} in the game folder is damaged. Verify the game files in Steam, or repair F1 25 in the EA app, then press Play. If it isn't one of the game's own files, delete it.",
+        file = first.rel
+    ))
+}
+
 /// What stops Play when the build would fail on a damaged addon.
 pub(crate) fn damaged_stop(damaged: &[Damaged]) -> Option<String> {
     let stopping: Vec<&Damaged> = damaged.iter().filter(|d| d.stops_play()).collect();
     match stopping.as_slice() {
         [] => None,
         [one] => Some(trf!(
-            "{name} is damaged: {files}. Reinstall it, then press Play.",
+            "{name} is damaged: {files}. Reinstall it or turn it off, then press Play.",
             name = one.name,
             files = one.summary()
         )),
         many => Some(trf!(
-            "{names} are damaged. Reinstall them, then press Play.",
+            "{names} are damaged. Reinstall them or turn them off, then press Play.",
             names = many
                 .iter()
                 .map(|d| d.name.as_str())
@@ -951,11 +983,11 @@ mod tests {
         assert_eq!(damaged_stop(&[damaged("a", false)]), None);
         assert_eq!(
             damaged_stop(&[damaged("a", true), damaged("b", false)]).unwrap(),
-            "Liveries a is damaged: assets/lang.json is empty. Reinstall it, then press Play."
+            "Liveries a is damaged: assets/lang.json is empty. Reinstall it or turn it off, then press Play."
         );
         assert_eq!(
             damaged_stop(&[damaged("a", true), damaged("b", true)]).unwrap(),
-            "Liveries a, Liveries b are damaged. Reinstall them, then press Play."
+            "Liveries a, Liveries b are damaged. Reinstall them or turn them off, then press Play."
         );
     }
 
@@ -992,7 +1024,7 @@ mod tests {
         assert_eq!(
             checked.verdict,
             Verdict::Stop(
-                "Real Liveries is damaged: assets/lang.json is empty. Reinstall it, then press Play.".into()
+                "Real Liveries is damaged: assets/lang.json is empty. Reinstall it or turn it off, then press Play.".into()
             )
         );
         assert!(

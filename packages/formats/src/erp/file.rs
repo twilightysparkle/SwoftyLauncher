@@ -21,7 +21,18 @@ pub struct ErpFile {
 }
 
 impl ErpFile {
+    /// Opens the archive at `path` and reads its index. Every error names the file.
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_index(path).map_err(|e| match e {
+            Error::IoAt { .. } => e,
+            e => Error::File {
+                path: path.to_path_buf(),
+                reason: Box::new(e),
+            },
+        })
+    }
+
+    fn open_index(path: &Path) -> Result<Self> {
         let mut file = open(path)?;
         let mut index = vec![0; HEADER_LEN];
         file.read_exact(&mut index).map_err(crate::io_at(path))?;
@@ -34,8 +45,7 @@ impl ErpFile {
         let data_off = u64::from_le_bytes(index[0x20..0x28].try_into().expect("8 bytes"));
         if data_off < HEADER_LEN as u64 {
             return Err(Error::Format(format!(
-                "{}: data starts at {data_off:#x}, inside the {HEADER_LEN:#x}-byte header",
-                path.display()
+                "data starts at {data_off:#x}, inside the {HEADER_LEN:#x}-byte header"
             )));
         }
         let len = file.metadata().map_err(crate::io_at(path))?.len();

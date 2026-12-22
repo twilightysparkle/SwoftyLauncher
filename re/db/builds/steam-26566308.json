@@ -10959,6 +10959,9 @@
   "site_Career_ScheduleComponent_TrackListSave": {
    "match": "0x1272790"
   },
+  "site_Career_SetupStepRow": {
+   "match": "0x1a2d4bf"
+  },
   "site_Career_StandingsWeekendTrackDone": {
    "match": "0x181fcbc"
   },

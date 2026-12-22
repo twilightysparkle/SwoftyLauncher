@@ -112,7 +112,9 @@ fn a_bad_data_offset_or_count_is_an_error_not_a_panic() {
     head[..4].copy_from_slice(MAGIC);
     let path = dir.join("zero.erp");
     std::fs::write(&path, &head).unwrap();
-    assert!(matches!(ErpFile::open(&path), Err(Error::Format(_))));
+    assert!(
+        matches!(ErpFile::open(&path), Err(Error::File { reason, .. }) if matches!(*reason, Error::Format(_)))
+    );
 
     head[0x20..0x28].copy_from_slice(&u64::MAX.to_le_bytes());
     let path = dir.join("huge.erp");
@@ -129,7 +131,9 @@ fn a_bad_data_offset_or_count_is_an_error_not_a_panic() {
     counted.extend_from_slice(&0u32.to_le_bytes());
     let path = dir.join("count.erp");
     std::fs::write(&path, &counted).unwrap();
-    assert!(matches!(ErpFile::open(&path), Err(Error::Eof(_))));
+    assert!(
+        matches!(ErpFile::open(&path), Err(Error::File { reason, .. }) if matches!(*reason, Error::Eof(_)))
+    );
     assert!(matches!(Erp::parse(&counted), Err(Error::Eof(_))));
     std::fs::remove_dir_all(&dir).ok();
 }

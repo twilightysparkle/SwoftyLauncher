@@ -71,6 +71,8 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/career/career_steps_guard.cpp
+src/core/guards/session/penalty_car_guard.cpp
 src/core/guards/engine/ui_root_children_guard.cpp
 src/core/guards/session/option_condition_guard.cpp
 src/core/guards/engine/blank_element_guard.cpp
@@ -311,3 +313,4 @@ src/core/guards/session/race_strategy_plan_guard.cpp
 src/core/guards/ai/ai_speed_walk_guard.cpp
 src/core/guards/career/absent_team_guard.cpp
 src/core/guards/session/replay_page_guard.cpp
+src/core/guards/session/grid_portrait_guard.cpp

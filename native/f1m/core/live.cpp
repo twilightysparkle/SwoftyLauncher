@@ -325,6 +325,7 @@ void Live::poll_state()
         handlers_ = checked_sim_ = 0;
     }
     std::string json = state_json(s, build_);
+    crash::note_state(screen_name(s.screen), static_cast<int32_t>(s.session_state.value_or(-1)));
     if (log_)
         log_("state (engine tick " + std::to_string(ticks_) + "): " + json);
     if (!emit_)

@@ -770,7 +770,7 @@ mod tests {
             "erp/edits.json",
             r#"{"schema_version":1,"ops":[{"op":"patch-pkg","erp":"a.erp","resource":"r","edits":[{"op":"set-value","path":"a","value":1}]}]}"#,
         );
-        write("files/own_head.erp", "erp");
+        write("files/own_head.erp", "ERPK");
         write(
             "ops.json",
             &format!(

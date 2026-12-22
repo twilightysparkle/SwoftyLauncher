@@ -237,6 +237,15 @@ impl Store {
                 }
             }
         }
+        if let Some(rel) = crate::addons::files::bad_erp(&staging) {
+            std::fs::remove_dir_all(&staging).ok();
+            let verb = if fresh { "install" } else { "update" };
+            return Err(Error::Other(format!(
+                "Couldn't {verb} {}: {rel} isn't a game archive (it doesn't start with ERPK), so F1 25 can't load \
+                 it. The download or the file is damaged; get the addon again",
+                m.name
+            )));
+        }
         if let Err(e) = crate::addons::files::seal(&staging) {
             std::fs::remove_dir_all(&staging).ok();
             let verb = if fresh { "install" } else { "update" };

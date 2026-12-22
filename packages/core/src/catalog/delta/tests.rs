@@ -353,7 +353,11 @@ fn e2e_multi_mb_incremental_update_reuses_unchanged_handles_add_modify_delete_an
 
     // Build a realistic ~2 MB v1 addon with 8 big unchanged files + 1 modified + 1 deleted.
     let unchanged: Vec<(String, Vec<u8>)> = (0..8)
-        .map(|i| (format!("assets/track_{i}.erp"), pseudo_bytes(100 + i, 256 * 1024)))
+        .map(|i| {
+            let mut bytes = pseudo_bytes(100 + i, 256 * 1024);
+            bytes[..4].copy_from_slice(b"ERPK");
+            (format!("assets/track_{i}.erp"), bytes)
+        })
         .collect();
     let deleted_bytes = pseudo_bytes(999, 16 * 1024);
     let modified_v1 = b"old handling parameters v1".to_vec();

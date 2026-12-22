@@ -8,7 +8,8 @@ use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::GameId;
-use swofty_core::games::f1_manager_24::multiplayer::{Link, Listed, Room};
+use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Link, Listed, Room};
+use swofty_core::online::modules;
 use swofty_core::social::{RoomRef, Status};
 use swofty_i18n::{tr, trf};
 
@@ -16,6 +17,7 @@ use super::manager::{Access, Dialog, Join, SEATS, Work, can_get_addons, missing_
 use super::manager_careers::stays_line;
 use super::manager_preview;
 use super::manager_shown::{addon_count, career_place, team_colour};
+use super::model::downloading;
 use super::room_dialog::dialog_card;
 use super::rooms::list_loading;
 use crate::features::social::people::{Person, host_then_friends};
@@ -241,7 +243,9 @@ impl Shell {
             true => trf!("OPEN ROOMS \u{00b7} {count}", count = m.rooms.len()),
             false => tr("OPEN ROOMS").to_owned(),
         };
-        let list = if !m.rooms_loaded {
+        let list = if let Some(at) = modules::progress(mp::MODULE) {
+            list_loading(downloading(at), p)
+        } else if !m.rooms_loaded {
             list_loading(tr("Loading rooms\u{2026}"), p)
         } else if m.rooms.is_empty() {
             self.manager_no_rooms(cx)
@@ -273,9 +277,10 @@ impl Shell {
 
     fn manager_no_rooms(&self, cx: &mut Context<Self>) -> AnyElement {
         let m = &self.manager;
-        let body = match m.rooms_failed && m.refused.is_none() {
-            true => tr("The room list didn't load. It tries again in a few seconds."),
-            false => tr("Create one, or join a private room with its invite code."),
+        let body = match (&m.no_module, m.rooms_failed && m.refused.is_none()) {
+            (Some(why), true) => why.clone(),
+            (None, true) => tr("The room list didn't load. It tries again in a few seconds.").to_owned(),
+            (_, false) => tr("Create one, or join a private room with its invite code.").to_owned(),
         };
         EmptyPanel::new(IconName::Users, tr("No open rooms right now"))
             .body(body)

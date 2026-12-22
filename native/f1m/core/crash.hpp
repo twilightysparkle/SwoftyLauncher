@@ -69,6 +69,8 @@ struct Context {
     std::atomic<uint64_t> ticks{0};
     std::atomic<uint64_t> bridge_requests{0};
     std::atomic<uint64_t> guarded_faults{0};
+    std::atomic<const char *> screen{"none"};
+    std::atomic<int32_t> session_state{-1};
     uint64_t start_ms = 0;
 };
 
@@ -99,9 +101,18 @@ bool guarded(uint32_t thread);
 // Opens `file` (the previous run's moves to `previous` first when given), writes its head, and puts the filter in
 // front of the process's exception handlers. False when the file did not open or the filter did not go in.
 bool install(const wchar_t *file, const wchar_t *previous);
+
+// The return addresses on the stack from `rsp` up, into `out`'s frames. Lock-free, so safe at process exit.
+void stack_from(uint64_t rsp, Fault *out);
 #endif
 
 inline void note_tick() { context().ticks.fetch_add(1, std::memory_order_relaxed); }
+// `screen` must be a string that lives as long as the process (screen_name's).
+inline void note_state(const char *screen, int32_t session_state)
+{
+    context().screen.store(screen, std::memory_order_relaxed);
+    context().session_state.store(session_state, std::memory_order_relaxed);
+}
 inline void note_day(int32_t day) { context().day.store(day, std::memory_order_relaxed); }
 inline void note_bridge_request() { context().bridge_requests.fetch_add(1, std::memory_order_relaxed); }
 

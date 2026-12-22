@@ -3,7 +3,7 @@ use std::path::Path;
 
 use swofty_formats::erp::{Entry, ErpFile, Resource};
 
-use super::fail;
+use super::{fail, unread};
 use crate::cache::archive_entry::ArchiveEntry;
 use crate::{Error, Result};
 
@@ -104,7 +104,7 @@ impl Archive {
 
     /// The archive at `path`, every slot the game's own; `rel` names it in errors.
     pub(super) fn open(rel: &str, path: &Path) -> Result<Self> {
-        let file = ErpFile::open(path).map_err(|e| fail(format!("{rel}: {e}")))?;
+        let file = ErpFile::open(path).map_err(unread(rel))?;
         let slots = (0..file.erp.resources.len()).map(Slot::Stock).collect();
         Ok(Self { file, slots })
     }

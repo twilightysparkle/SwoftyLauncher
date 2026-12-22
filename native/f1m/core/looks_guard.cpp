@@ -26,6 +26,7 @@ Record parse(std::string_view text)
     r.strikes = std::clamp(static_cast<int>(in["strikes"].as_int()), 0, MAX_STRIKES);
     r.cool = std::clamp(static_cast<int>(in["cool"].as_int()), 0, MAX_STRIKES * COOL_STARTS * 4);
     r.at_ms = in["at"].as_int();
+    r.unseen = std::clamp(static_cast<int>(in["unseen"].as_int()), 0, 1);
     return r;
 }
 
@@ -36,17 +37,21 @@ std::string format(const Record &r)
     o["strikes"] = static_cast<int64_t>(r.strikes);
     o["cool"] = static_cast<int64_t>(r.cool);
     o["at"] = r.at_ms;
+    o["unseen"] = static_cast<int64_t>(r.unseen);
     return swofty::json::dump(swofty::json::Value(std::move(o)));
 }
 
 int cool_for(int strikes) { return std::min(strikes, MAX_STRIKES) * COOL_STARTS; }
 
-Verdict at_start(const Record &previous, bool faulted, int64_t now_ms)
+Verdict at_start(const Record &previous, bool faulted, int64_t now_ms, bool unseen)
 {
     Verdict v;
     v.next = previous;
     v.next.at_ms = now_ms;
-    if (previous.state == "applied" && faulted) {
+    const bool first_unseen = faulted && unseen && previous.unseen == 0;
+    if (previous.state == "applied")
+        v.next.unseen = first_unseen ? 1 : 0;
+    if (previous.state == "applied" && faulted && !first_unseen) {
         v.next.strikes = std::min(previous.strikes + 1, MAX_STRIKES);
         v.next.cool = cool_for(v.next.strikes);
         v.next.state = "cooling";
@@ -87,9 +92,11 @@ std::string LooksGuard::start(const std::filesystem::path &native_dir, std::stri
     looks_guard::Record previous = text ? looks_guard::parse(*text) : looks_guard::Record{};
     std::error_code size_ec;
     auto flag = dir_ / "looks-fault.flag";
-    bool faulted = std::filesystem::exists(flag, size_ec) && std::filesystem::file_size(flag, size_ec) > 0;
+    const std::string marks = read_file(flag, 4096).value_or(std::string());
+    bool faulted = !marks.empty();
+    bool unseen = faulted && marks.find_first_not_of(looks_guard::UNSEEN) == std::string::npos;
     std::filesystem::remove(flag, size_ec);
-    looks_guard::Verdict v = looks_guard::at_start(previous, faulted, wall_ ? wall_() : 0);
+    looks_guard::Verdict v = looks_guard::at_start(previous, faulted, wall_ ? wall_() : 0, unseen);
     record_ = v.next;
     reason_ = v.reason;
     save();
@@ -116,6 +123,7 @@ void LooksGuard::trusted()
     record_.state = "ok";
     record_.strikes = 0;
     record_.cool = 0;
+    record_.unseen = 0;
     record_.at_ms = wall_ ? wall_() : 0;
     save();
 }

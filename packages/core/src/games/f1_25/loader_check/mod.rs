@@ -307,6 +307,12 @@ pub fn collect(game: &Path, placed: Option<&str>, since: SystemTime, user_reg: O
     f
 }
 
+/// Who could have taken `file` out of the game folder since `since`: the
+/// antivirus products Windows lists and Defender's detections. Windows only.
+pub fn removal_evidence(game: &Path, file: &str, since: SystemTime) -> Vec<String> {
+    platform::removal_evidence(game, file, since)
+}
+
 fn seen_base(g: &GameProcess, game: &Path, modules: Probe<Modules>) -> Seen {
     let image = g.origin.image.clone();
     let image_size = image
@@ -327,6 +333,10 @@ fn seen_base(g: &GameProcess, game: &Path, modules: Probe<Modules>) -> Seen {
 mod platform {
     use super::*;
 
+    pub fn removal_evidence(_: &Path, _: &str, _: SystemTime) -> Vec<String> {
+        Vec::new()
+    }
+
     pub fn fill(f: &mut Findings, game: &Path, running: &[GameProcess], _: SystemTime) {
         f.games = running
             .iter()
@@ -346,4 +356,8 @@ mod platform {
     use super::*;
 
     pub fn fill(_: &mut Findings, _: &Path, _: &[GameProcess], _: SystemTime) {}
+
+    pub fn removal_evidence(_: &Path, _: &str, _: SystemTime) -> Vec<String> {
+        Vec::new()
+    }
 }

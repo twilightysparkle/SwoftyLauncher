@@ -227,6 +227,15 @@ void disarm_fault_flag(const wchar_t *path)
         DeleteFileW(path);
 }
 
+void stack_from(uint64_t rsp, Fault *out)
+{
+    out->frame_count = 0;
+    __try {
+        scan_stack(rsp, out);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
 bool install(const wchar_t *file, const wchar_t *previous)
 {
     if (g_file != INVALID_HANDLE_VALUE || !file)

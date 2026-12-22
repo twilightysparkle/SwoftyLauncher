@@ -2020,6 +2020,7 @@ inline constexpr site<"site_Career_ScheduleComponent_TrackListEntryDone"> site_C
 inline constexpr site<"site_Career_ScheduleComponent_TrackListNextRow"> site_Career_ScheduleComponent_TrackListNextRow{}; // L2 experimental
 inline constexpr site<"site_Career_ScheduleComponent_TrackListPush"> site_Career_ScheduleComponent_TrackListPush{}; // L2 experimental
 inline constexpr site<"site_Career_ScheduleComponent_TrackListSave"> site_Career_ScheduleComponent_TrackListSave{}; // L2 experimental
+inline constexpr site<"site_Career_SetupStepRow"> site_Career_SetupStepRow{}; // L2 experimental
 inline constexpr site<"site_Career_StandingsWeekendTrackDone"> site_Career_StandingsWeekendTrackDone{}; // L2 experimental
 inline constexpr site<"site_Career_StandingsWeekendTrackLoad"> site_Career_StandingsWeekendTrackLoad{}; // L2 experimental
 inline constexpr site<"site_Career_TeamDeptEnumStore"> site_Career_TeamDeptEnumStore{}; // L2 experimental

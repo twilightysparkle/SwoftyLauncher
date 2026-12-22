@@ -14,7 +14,7 @@ pub fn overlay_fits(
     targets: &[String],
     base: &dyn Fn(&str) -> PathBuf,
 ) -> Result<std::result::Result<usize, String>> {
-    let open = |p: &Path| ErpFile::open(p).map_err(|e| Error::Other(format!("{}: {e}", p.display())));
+    let open = |p: &Path| ErpFile::open(p).map_err(Error::Formats);
     let overlay = open(path)?;
     for target in targets {
         let stock = open(&base(target))?;

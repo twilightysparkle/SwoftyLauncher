@@ -5,7 +5,7 @@ use swofty_formats::pkg::{Node, Pkg, Value};
 
 use super::ops::{replaces, whole_write};
 use super::pack;
-use super::{ErpBuild, SCENE, checked, fail, mipmap_path, overlay_names, unsupported};
+use super::{ErpBuild, SCENE, checked, fail, mipmap_path, overlay_names, unread, unsupported};
 use crate::addons::builtin::loader_files;
 use crate::asset::Source;
 use crate::content::pkg_edit::{added_entry, apply_edits, holds_added, sources};
@@ -59,7 +59,7 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 }
 
 fn read_resource(path: &Path, t: &PkgTarget) -> Result<Node> {
-    let found = Erp::read_matching(path, |n| n == t.resource).map_err(|e| fail(format!("{}: {e}", t.erp)))?;
+    let found = Erp::read_matching(path, |n| n == t.resource).map_err(unread(&t.erp))?;
     let [res] = found.as_slice() else {
         return Err(fail(format!(
             "{}: {} found {} times",

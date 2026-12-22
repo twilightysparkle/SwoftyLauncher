@@ -142,6 +142,43 @@ fn broken_archive(path: &Path) -> swofty_formats::Error {
 }
 
 #[test]
+fn an_archive_with_a_wrong_header_names_its_addon_or_the_game_file() {
+    let root = std::env::temp_dir().join(format!("swofty-named-header-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let store = Store::new(root.join("data"));
+    let game = root.join("game");
+    let addon = store.addons_dir().join("mod.adelaid");
+    std::fs::create_dir_all(&addon).unwrap();
+    std::fs::write(
+        addon.join("swofty.json"),
+        r#"{"schema_version":1,"id":"mod.adelaid","name":"Adelaide","version":"1.0.0","author":"t","compat":{"game":"f1_25"}}"#,
+    )
+    .unwrap();
+    let read = |path: &Path| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, [b'x'; 64]).unwrap();
+        Error::Formats(swofty_formats::erp::Erp::read_matching(path, |_| true).unwrap_err())
+    };
+    let detail = "it isn't a readable game archive: bad magic at 0x0: expected ERPK";
+    let theirs = named(&store, &game, read(&addon.join("track/adelaide.erp")));
+    assert_eq!(
+        theirs.to_string(),
+        format!(
+            "Adelaide (mod.adelaid) has a damaged track/adelaide.erp ({detail}). Turn Adelaide off in this profile, \
+             or remove it on the Addons page and install or import it again."
+        )
+    );
+    let stock = named(&store, &game, read(&game.join("2025_asset_groups/adelaide.erp")));
+    assert!(
+        stock.to_string().starts_with(&format!(
+            "2025_asset_groups/adelaide.erp in the game folder is damaged ({detail}); verify the game files in Steam"
+        )),
+        "{stock}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn an_archive_that_does_not_decode_names_its_addon_or_the_game_file() {
     let root = std::env::temp_dir().join(format!("swofty-named-frame-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();

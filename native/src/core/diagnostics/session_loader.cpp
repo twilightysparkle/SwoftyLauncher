@@ -3,6 +3,7 @@
 #include "core/diagnostics/session_loader_logic.hpp"
 #include "core/diagnostics/unload_unstick_logic.hpp"
 #include "core/guards/env.hpp"
+#include "core/guards/session/grid_portrait_guard.hpp"
 #include "core/hooks/hooks.hpp"
 #include "core/hooks/vtable_point.hpp"
 #include "core/runtime/build.hpp"
@@ -27,7 +28,7 @@
 // the first instruction of Game_StreamingAssetLoadTask_Update, which the loader's tick runs every frame while the
 // loader is in state 7, and of Sess_Loader_UnloadSession, which every session unload calls once, keep the loader
 // they were called on (rcx), when and how often. A third on Sess_Loader_Update, the tick of a loader in state 1, gives
-// the loader of a session load, also the first of a launch. A call costs two relaxed stores and one atomic add; nothing
+// the loader of a session load, also the first of a launch; the grid portrait timeout (guards/session) runs from it too. A call costs two relaxed stores and one atomic add; nothing
 // reads game memory there. Where the load's fields are proven, StateLoadSession's update is taken through slot 9 of its
 // vtable (vtable_point.hpp), which keeps the state object for its ready flag (session_load_logic.hpp) and returns what
 // the game's function returns. The report reads the
@@ -116,7 +117,11 @@ void log_entering(uint64_t loader, bool loose, const char *how);
 
 void on_update(safetyhook::Context &c) { seen(update_probe, c.rcx); }
 
-void on_tick(safetyhook::Context &c) { seen(tick_probe, c.rcx); }
+void on_tick(safetyhook::Context &c)
+{
+    seen(tick_probe, c.rcx);
+    runtime::grid_portraits::tick(c.rcx, load_since.load());
+}
 
 void *on_load_state_update(void *state, void *out)
 {
@@ -386,6 +391,7 @@ void session_loader_setup()
         std::snprintf(off_why, sizeof off_why, "SWOFTY_SESSION_LOADER_PROBE=%s", v);
         off.store(true);
         swofty::log("[stall] session loader probes off (SWOFTY_SESSION_LOADER_PROBE=%s)", v);
+        grid_portraits::setup("the session loader probes are off");
         return;
     }
     char u[16] = {};
@@ -402,6 +408,7 @@ void session_loader_setup()
         std::snprintf(off_why, sizeof off_why, "%s", why.c_str());
         off.store(true);
         swofty::log("[stall] session loader probes off: %s", why.c_str());
+        grid_portraits::setup("the session loader probes are off");
         return;
     }
     {
@@ -415,6 +422,9 @@ void session_loader_setup()
     load_decoded.store(runtime::holds(LOAD_GATE));
     if (load_decoded.load())
         take_load_state_update();
+    grid_portraits::setup(!t                     ? "Sess_Loader_Update is not probed"
+                          : !load_decoded.load() ? "the session load's fields are not proven on this build"
+                                                 : nullptr);
     decoded.store(runtime::holds(GATE));
     if (!decoded.load())
         std::snprintf(proof_line, sizeof proof_line, "%s is proven on %s only", LAYOUT.what, bp::proven_builds(LAYOUT).c_str());

@@ -199,6 +199,8 @@ init
   src/core/guards/engine/blank_element_guard.cpp
   src/core/guards/session/option_condition_guard.cpp
   src/core/guards/engine/ui_root_children_guard.cpp
+  src/core/guards/session/penalty_car_guard.cpp
+  src/core/guards/career/career_steps_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
   src/core/hud/toast.cpp
@@ -295,6 +297,8 @@ exit
   src/core/hud/toast.cpp
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
+  src/core/guards/career/career_steps_guard.cpp
+  src/core/guards/session/penalty_car_guard.cpp
   src/core/guards/engine/ui_root_children_guard.cpp
   src/core/guards/session/option_condition_guard.cpp
   src/core/guards/engine/blank_element_guard.cpp
@@ -522,6 +526,8 @@ mixins
   src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element)
   src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition)
   src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children)
+  src/core/guards/session/penalty_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(penalty_car)
+  src/core/guards/career/career_steps_guard.cpp  SWOFTY_MID_HOOK_GUARD(career_steps)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -567,6 +573,8 @@ on-load
   src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element), arms blank_element
   src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition), arms option_condition
   src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children), arms ui_root_children
+  src/core/guards/session/penalty_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(penalty_car), arms penalty_car
+  src/core/guards/career/career_steps_guard.cpp  SWOFTY_MID_HOOK_GUARD(career_steps), arms career_steps
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -613,6 +621,8 @@ explicit
   blank_element  src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element), arms blank_element
   option_condition  src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition), arms option_condition
   ui_root_children  src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children), arms ui_root_children
+  penalty_car  src/core/guards/session/penalty_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(penalty_car), arms penalty_car
+  career_steps  src/core/guards/career/career_steps_guard.cpp  SWOFTY_MID_HOOK_GUARD(career_steps), arms career_steps
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD
   ui  src/core/frontend/ui.cpp  SWOFTY_ON_LOAD

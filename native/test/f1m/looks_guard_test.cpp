@@ -48,6 +48,15 @@ void rules()
            "a second strike pauses for longer");
     Record cap = at_start(Record{"applied", MAX_STRIKES, 0, 0}, true, 50).next;
     expect(cap.strikes == MAX_STRIKES, "strikes stop at the cap");
+    Verdict first = at_start(applied, true, 60, true);
+    expect(!first.paused && first.next.state == "ok" && first.next.strikes == 0 && first.next.unseen == 1,
+           "one bad exit the core never saw is no strike");
+    Record again = first.next;
+    again.state = "applied";
+    v = at_start(again, true, 70, true);
+    expect(v.paused && v.next.strikes == 1 && v.next.unseen == 0, "a second one in a row is a strike");
+    expect(at_start(again, false, 70).next.unseen == 0, "a clean quit in between starts over");
+    expect(parse(format(first.next)).unseen == 1, "the unseen exit is remembered");
     int paused_starts = 0;
     Record walk = at_start(Record{"applied", 1, 0, 0}, true, 0).next;
     for (int i = 0; i < 20; i++) {

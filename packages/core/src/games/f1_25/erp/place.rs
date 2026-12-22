@@ -4,7 +4,7 @@ use swofty_formats::erp::{self, Erp, ErpFile, Resource};
 use swofty_formats::pkg::{Node, Pkg};
 
 use super::pack;
-use super::{ASSET_GROUPS, ErpBuild, Slot, fail};
+use super::{ASSET_GROUPS, ErpBuild, Slot, fail, unread};
 use crate::Result;
 use crate::manifest::relative_inside;
 
@@ -52,7 +52,7 @@ impl ErpBuild<'_> {
 
     pub(super) fn load_from(&mut self, from: &Path, resource: &str) -> Result<Resource> {
         if !self.archives.contains_key(from) {
-            let file = ErpFile::open(from).map_err(|e| fail(format!("{}: {e}", from.display())))?;
+            let file = ErpFile::open(from).map_err(unread(from.display()))?;
             self.archives.insert(from.to_path_buf(), file);
         }
         let file = &self.archives[from];
@@ -111,7 +111,7 @@ impl ErpBuild<'_> {
             for name in names {
                 let path = (self.original)(&format!("{dir}/{name}"));
                 let hits = Erp::read_matching(&path, |n| n == resource)
-                    .map_err(|e| fail(format!("{dir}/{name}: {e}")))?;
+                    .map_err(unread(format_args!("{dir}/{name}")))?;
                 if let Some(r) = hits.into_iter().next() {
                     found = Some(r);
                     break;

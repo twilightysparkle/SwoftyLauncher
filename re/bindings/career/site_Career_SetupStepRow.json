@@ -1,0 +1,112 @@
+{
+ "schema": 1,
+ "name": "site_Career_SetupStepRow",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x141a2bcdf",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "career",
+  "evidence": "decomp:own disasm 0x141a2bc40-0x141a2bfd3;xref:0x141a2bcbf,0x141a2bccc,0x141a2bcd9,0x141a2be77,0x141a2be83,0x141a2bf12,0x141a2bf35",
+  "notes": "mov rbx,[rsi+0x2b8] (7 bytes) in Career_MyTeamEntryPoints_RefreshRows 0x141a2bc40: the first instruction that uses the row for a chosen step whose label is not empty. rsi = the view model, r12 = the row index, r15 = the step byte iterator over [[rsi+0x2d8]+0x100..+0x108). Rows are 0xA0 bytes at [rsi+0x2b8]..[rsi+0x2c0) and r12 is never compared with their count in this loop, so one step too many reads the next heap block as a row (F1_25.exe+0x1a2d4ee on Steam 26566308). Reached by fallthrough only: the two je before it go to 0x141a2be83, which releases the two strings and takes the next step; rdi (the end of the steps) and bx (0xffff) are still set here as that code needs them. The tail at 0x141a2bf12 compares r12 with the count, unsigned, and leaves when it is not below."
+ },
+ "signature": {
+  "id": "career.setup_step_row",
+  "section": ".xtls",
+  "pattern": "48 8B 9E B8 02 00 00 4B 8D 3C A4 48 C1 E7 05",
+  "match": "0x141a2bcdf",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x141a2bcdf",
+  "kind": "mid",
+  "expect": "48 8B 9E B8 02 00 00",
+  "names": [
+   "site_Career_SetupStepRow"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/career_steps_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "agent-a403c37e5d436b930",
+   "kind": "global",
+   "item": "site_Career_SetupStepRow",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x141a2bc40-0x141a2bfd3;xref:0x141a2bccc,0x141a2bcd9,0x141a2bcee,0x141a2be7a,0x141a2be83,0x141a2bf12,0x141a2bf35",
+   "notes": "Blind: chose +0x1a2d4bf in the 26566308 exe and +0x1a279af in the EA 1.0.145 dump, with the skip to +0x1a2d663 / +0x1a27b53, and sent both before opening the record; then read the same place in the KB build, which the evidence addresses are from. Only the fallthrough from the je at 0x141a2bcd9 reaches the hook; no near branch lands inside its 7 bytes. rsi = view model, r12 = row index, rows of 0xa0 bytes from [rsi+0x2b8] to [rsi+0x2c0), row first read at 0x141a2bcee with no count check. The skip target releases both strings and needs bx, rdi and the two stack slots, all still intact at the hook. r12 stays as it is: the code after the loop compares it with the count."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141a2bcdf",
+    "target": "0x141a2bcdf"
+   },
+   "sigcheck": "passed",
+   "digest": "6a74453402f99bda5642756b31cf28e67cf6cba4cc7d1dc09ff321ac8ee67630"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141a2d4bf",
+    "target": "0x141a2d4bf"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "d39447176bd4a84d3c1f7d6121c0229e2f6aed667ae64a710084e1789dae7379"
+  },
+  {
+   "by": "agent-a403c37e5d436b930",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141a2d4bf",
+    "target": "0x141a2d4bf"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "d39447176bd4a84d3c1f7d6121c0229e2f6aed667ae64a710084e1789dae7379"
+  }
+ ]
+}

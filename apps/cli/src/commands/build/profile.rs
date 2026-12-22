@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
@@ -6,7 +7,10 @@ use swofty_core::build::ADDONS_DIR;
 use swofty_core::install::{Game, LOADER_DIR};
 use swofty_core::online::modules::{self, Plugin};
 use swofty_core::online::server::integrity::{self, Module};
+use swofty_core::platform::steam::client::STAGE_FILE;
 use swofty_core::store::Store;
+
+use crate::stores::steam::StageFile;
 
 pub(super) fn timed_build(
     store: &Store,
@@ -131,6 +135,7 @@ pub(super) fn server_plugins(store: &Store, out: &dyn Fn(&str)) -> Vec<(Plugin, 
     };
     let api = swofty_core::online::server::api::Api::new(&session.token);
     let mut found = Vec::new();
+    let stage = RefCell::new(None);
     let wanted = [modules::TT_GAME]
         .into_iter()
         .chain(SESSION_ENV.load(Ordering::Relaxed).then_some(modules::MP_GAME));
@@ -141,8 +146,17 @@ pub(super) fn server_plugins(store: &Store, out: &dyn Fn(&str)) -> Vec<(Plugin, 
             plugin.name,
             modules::GAME_PLATFORM,
             plugin.abi,
-            out,
+            &|line| {
+                out(line);
+                if let Some(at) = modules::progress(plugin.name) {
+                    stage
+                        .borrow_mut()
+                        .get_or_insert_with(|| StageFile(store.root.join(STAGE_FILE)))
+                        .set(&format!("Downloading {at}\u{2026}"));
+                }
+            },
         );
+        stage.take();
         if plugin == modules::MP_GAME
             && let Err(e) = modules::RoomPlugin::of(&got).write(&store.root)
         {

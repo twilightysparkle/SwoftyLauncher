@@ -10,7 +10,7 @@
 //! 4. else download it from the offer's `cdn_url`, when it has one the launcher follows and the bytes there
 //!    verify, else from the server;
 //! 5. when the server can't be reached for the offer or the download, the newest cached copy whose stored
-//!    offer and bytes still verify.
+//!    offer and bytes still verify; a download that broke off is then not started again for [`PAUSE`].
 //!
 //! The offer is kept as `offer.json` beside each cached copy so step 5 can verify it again offline.
 
@@ -23,14 +23,17 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::Unavailable;
+use super::transfer::{Download, Limits};
 use crate::game_folder::baseline::sha256_bytes;
 use crate::online::server::api::{Api, ApiError};
 use crate::online::server::integrity::{ML_DSA_PUBLIC_KEY, PUBLIC_KEY, decode, valid_version};
 
 pub(crate) const OFFER_FILE: &str = "offer.json";
-const CDN_TIMEOUT: Duration = Duration::from_secs(60);
-const CDN_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEP: usize = 2;
+/// Beside the cached versions: the sha256 of the file whose download broke off, written when it did.
+const BROKE_OFF: &str = ".broke-off";
+/// How long the cached copy is used at once after the download of that file broke off.
+const PAUSE: Duration = Duration::from_secs(15 * 60);
 /// The usual timeout of an offer request.
 const CALL: Duration = Duration::from_secs(4);
 
@@ -79,8 +82,8 @@ pub(crate) trait Source {
     /// Everything about an offer that can be judged without the file, the signature included. It is also
     /// what a stored offer must pass for its cached copy to be used offline.
     fn check(&self, keys: &Keys, offer: &Self::Offer) -> Result<(), Unavailable>;
-    fn download(&self, api: &Api, offer: &Self::Offer, timeout: Duration) -> Result<Vec<u8>, ApiError>;
-    fn download_timeout(&self) -> Duration;
+    /// The path of the file on the server.
+    fn file(&self, offer: &Self::Offer) -> String;
     /// How long after the server last offered a version its cached copy may still stand in for the server's.
     fn max_age(&self) -> Option<Duration> {
         None
@@ -106,9 +109,10 @@ pub(crate) enum Origin {
     Cache,
 }
 
-/// How the offer and the download are asked for again: one more try after each `backoff` wait, while the time
+/// How the offer is asked for again: one more try after each `backoff` wait, while the time
 /// since the first try leaves room for the wait and `min_try` within `budget`. A later try gets what is left of
-/// the budget as its timeout, at most the call's usual one.
+/// the budget as its timeout, at most the call's usual one. A download takes only the waits from here; its limits are
+/// [`Limits`]'.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Retry {
     pub backoff: Vec<Duration>,
@@ -170,7 +174,7 @@ pub(crate) fn unreachable(e: &ApiError) -> bool {
     matches!(e.status, 0 | 408 | 429) || e.status >= 500
 }
 
-fn retryable(e: &ApiError) -> bool {
+pub(crate) fn retryable(e: &ApiError) -> bool {
     matches!(e.status, 0 | 408) || e.status >= 500
 }
 
@@ -269,22 +273,30 @@ pub(crate) fn ensure<S: Source>(
     let path = folder.join(offer.file());
     let mut origin = Origin::Cache;
     if !matches(&path, &offer) {
+        if kept.is_some() && paused(&base, offer.sha256()) {
+            return offline(ApiError::network(
+                "its download broke off a short while ago".to_owned(),
+            ));
+        }
         origin = Origin::Cdn;
-        let bytes = match from_cdn(&offer) {
+        let limits = match &kept {
+            Some(_) => Limits::spare(),
+            None => Limits::needed(),
+        };
+        let mut download = Download::new(what, offer.size(), offer.sha256(), limits, out);
+        let bytes = match from_cdn(&offer, &mut download) {
             Some(bytes) => bytes,
-            None => match with_retry(
-                &format!("{what}: downloading it"),
-                retry,
-                started,
-                source.download_timeout(),
-                out,
-                |t| source.download(api, &offer, t),
-            ) {
+            None => match download.tried(retry, || api.file(&source.file(&offer))) {
                 Ok(bytes) => {
                     origin = Origin::Server;
                     bytes
                 }
-                Err(e) if unreachable(&e) => return offline(e),
+                Err(e) if unreachable(&e) => {
+                    if kept.is_some() && e.status == 0 {
+                        std::fs::write(base.join(BROKE_OFF), offer.sha256()).ok();
+                    }
+                    return offline(e).map_err(|e| Unavailable { broke_off: true, ..e });
+                }
                 Err(e) => return Err(Unavailable::answered(e)),
             },
         };
@@ -315,6 +327,15 @@ pub(crate) fn ensure<S: Source>(
         fallback: None,
         origin,
     })
+}
+
+/// Whether the download of the file `sha256` broke off less than [`PAUSE`] ago.
+fn paused(base: &Path, sha256: &str) -> bool {
+    let note = base.join(BROKE_OFF);
+    std::fs::read_to_string(&note).is_ok_and(|s| s == sha256)
+        && std::fs::metadata(&note)
+            .and_then(|m| m.modified())
+            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < PAUSE))
 }
 
 /// The newest cached version under `base` whose stored offer passes `source`'s checks, was offered within
@@ -397,24 +418,9 @@ pub(crate) fn plain(version: &str, sha256: &str, size: u64, max: u64) -> Result<
 
 /// The offered file from its `cdn_url`, when the offer has one the launcher follows and the bytes there have
 /// the offered size and sha256. No sign-in is sent. `None` sends the launcher to the server instead.
-fn from_cdn<O: Signed>(offer: &O) -> Option<Vec<u8>> {
+fn from_cdn<O: Signed>(offer: &O, download: &mut Download<'_>) -> Option<Vec<u8>> {
     let url = offer.cdn_url().filter(|url| cdn_link(url))?;
-    let mut response = ureq::get(url)
-        .header("User-Agent", "swofty-launcher")
-        .header("Accept-Encoding", "identity")
-        .config()
-        .timeout_global(Some(CDN_TIMEOUT))
-        .timeout_connect(Some(CDN_CONNECT_TIMEOUT))
-        .max_redirects(0)
-        .build()
-        .call()
-        .ok()?;
-    let bytes = response
-        .body_mut()
-        .with_config()
-        .limit(offer.size() + 1)
-        .read_to_vec()
-        .ok()?;
+    let bytes = download.elsewhere(ureq::get(url)).ok()?;
     (bytes.len() as u64 == offer.size() && sha256_bytes(&bytes) == offer.sha256()).then_some(bytes)
 }
 

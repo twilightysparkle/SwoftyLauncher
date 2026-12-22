@@ -68,6 +68,11 @@
 [career] calendar: %zu of %zu round(s) kept; the season runs without the %zu round(s) on tracks the game has no track data for
 [career] calendar track guard off: %s is not found on this build
 
+[log career/career_steps_guard.cpp]
+[career] setup steps: the list of chosen steps of career setup "%s" has %llu steps (%s) and the screen has %llu rows; the steps past the last row are not shown
+[career] setup steps guard off: needs %s, which this build does not resolve
+[career] setup steps guard off: the code for a step with no label is not where %s was proven to have it
+
 [log career/driver_head_miss_guard.cpp]
 [drivers] %s
 [drivers] head guard off (SWOFTY_DRIVER_HEAD_GUARD=%s)
@@ -467,6 +472,13 @@
 [log session/estimate_laptime_guard.cpp]
 [session] a virtual session lap estimate has no tyre object for vehicle %u, so it returns the lap time unchanged%s
 
+[log session/grid_portrait_guard.cpp]
+[load] grid portrait %zu of %zu (id 0x%x, task state %u %s, entrant driver id %s) released after %.1f s: %s
+[load] grid portrait timeout off (SWOFTY_GRID_PORTRAIT_GUARD=%s)
+[load] grid portrait timeout off: %s
+[load] grid portrait timeout off: %s does not resolve on this build
+[load] grid portrait timeout armed: a session load that waits only for driver portraits for %u s releases them and goes on (test %s)
+
 [log session/marshal_lights_guard.cpp]
 [guard] +0x%llx null object skipped: the first marshal light is in no marshal light zone, so the zone walk erases it and ends at the start of the light list instead of reading before it%s
 
@@ -475,6 +487,11 @@
 [options] option %s (id %d): restriction %d has condition kind %u, which the game faults on; skipped. Add-on restriction lift on this option: %s. Replay: %s
 [options] restriction condition guard off: this build does not resolve the condition walk
 [options] restriction condition guard off: the condition walk's exit is not the code expected on this build
+
+[log session/penalty_car_guard.cpp]
+[session] penalty car: a penalty for car %u, which this session has not made, is left out of the multiple warnings penalty
+[session] penalty car guard off: this build does not resolve the car walk
+[session] penalty car guard off: the handler's return is not the code expected on this build
 
 [log session/quali_tyres_guard.cpp]
 [tyres] %s: option %u (%s) is qualifying only, refused in session %u%s

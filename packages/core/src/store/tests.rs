@@ -278,7 +278,7 @@ fn a_failed_install_keeps_the_previous_version() {
     let good = root.join("good");
     std::fs::create_dir_all(good.join("track")).unwrap();
     std::fs::write(good.join(MANIFEST_FILE), manifest_json("a.sochi")).unwrap();
-    std::fs::write(good.join("track/sochi.erp"), b"v1").unwrap();
+    std::fs::write(good.join("track/sochi.erp"), b"ERPKv1").unwrap();
     store.install_addon(&good).unwrap();
     let broken = root.join("broken");
     std::fs::create_dir_all(broken.join("track")).unwrap();
@@ -290,7 +290,7 @@ fn a_failed_install_keeps_the_previous_version() {
     std::os::unix::fs::symlink(root.join("nowhere"), broken.join("track/sochi.erp")).unwrap();
     assert!(store.install_addon(&broken).is_err());
     let dest = store.addons_dir().join("a.sochi");
-    assert_eq!(std::fs::read(dest.join("track/sochi.erp")).unwrap(), b"v1");
+    assert_eq!(std::fs::read(dest.join("track/sochi.erp")).unwrap(), b"ERPKv1");
     assert_eq!(store.addons().unwrap()["a.sochi"].version.to_string(), "1.0.0");
     let left = std::fs::read_dir(store.addons_dir())
         .unwrap()
@@ -1505,7 +1505,7 @@ fn installed_with_update(name: &str) -> (PathBuf, Store, PathBuf, PathBuf) {
     let v1 = root.join("v1");
     std::fs::create_dir_all(v1.join("base")).unwrap();
     std::fs::write(v1.join(MANIFEST_FILE), manifest_json("a.livery")).unwrap();
-    std::fs::write(v1.join("base/common.erp"), b"v1").unwrap();
+    std::fs::write(v1.join("base/common.erp"), b"ERPKv1").unwrap();
     store.install_addon(&v1).unwrap();
     let dest = store.addons_dir().join("a.livery");
     let staging = store.addons_dir().join(format!("{STAGING_PREFIX}a.livery"));
@@ -1515,7 +1515,7 @@ fn installed_with_update(name: &str) -> (PathBuf, Store, PathBuf, PathBuf) {
         manifest_json("a.livery").replace("1.0.0", "1.1.0"),
     )
     .unwrap();
-    std::fs::write(staging.join("base/common.erp"), b"v2").unwrap();
+    std::fs::write(staging.join("base/common.erp"), b"ERPKv2").unwrap();
     (root, store, dest, staging)
 }
 
@@ -1552,7 +1552,7 @@ fn a_swap_waits_out_nothing_when_another_process_holds_the_same_addon() {
     )
     .unwrap_err();
     assert!(e.to_string().contains("another Swofty launcher"));
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v1");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv1");
     drop(lock);
     std::fs::remove_dir_all(&root).ok();
 }
@@ -1587,7 +1587,7 @@ fn an_update_blocked_by_a_file_in_use_keeps_the_installed_copy_whole() {
         "{e}"
     );
     assert!(e.contains("Close other Swofty Launcher windows"), "{e}");
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v1");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv1");
     assert_eq!(store.addons().unwrap()["a.livery"].version.to_string(), "1.0.0");
     assert!(old_copies(&store).is_empty(), "{:?}", old_copies(&store));
     std::fs::remove_dir_all(&root).ok();
@@ -1611,7 +1611,7 @@ fn a_failed_swap_puts_the_installed_copy_back() {
     .unwrap_err()
     .to_string();
     assert_eq!(e, "Couldn't update Livery: disk gone");
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v1");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv1");
     assert!(old_copies(&store).is_empty(), "{:?}", old_copies(&store));
     std::fs::remove_dir_all(&root).ok();
 }
@@ -1627,7 +1627,7 @@ fn an_old_copy_still_in_use_is_deleted_on_the_next_start() {
         &mut |_| Err(denied()),
     )
     .unwrap();
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v2");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv2");
     assert_eq!(store.addons().unwrap()["a.livery"].version.to_string(), "1.1.0");
     assert_eq!(old_copies(&store), [format!("{OLD_PREFIX}a.livery")]);
 
@@ -1637,7 +1637,7 @@ fn an_old_copy_still_in_use_is_deleted_on_the_next_start() {
         "{notes:?}"
     );
     assert!(old_copies(&store).is_empty(), "{:?}", old_copies(&store));
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v2");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv2");
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -1651,7 +1651,7 @@ fn an_update_stopped_part_way_is_put_back_on_the_next_start() {
         notes.iter().any(|n| n.starts_with("put back a.livery")),
         "{notes:?}"
     );
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v1");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv1");
     assert!(!aside.exists());
     assert!(!staging.exists());
     std::fs::remove_dir_all(&root).ok();
@@ -1675,7 +1675,7 @@ fn a_second_old_copy_gets_its_own_name() {
     );
     store.migrate().unwrap();
     assert!(old_copies(&store).is_empty(), "{:?}", old_copies(&store));
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v2");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv2");
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -1695,7 +1695,7 @@ fn a_removal_blocked_by_a_file_in_use_deletes_nothing() {
         "{e}"
     );
     assert!(!e.contains(&root.display().to_string()), "{e}");
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v1");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv1");
 
     let e = delete_addon_dir(
         &dest,
@@ -1968,8 +1968,8 @@ fn an_install_of_an_addon_another_launcher_is_changing_is_refused_before_its_sta
     .unwrap();
     let e = store.install_addon(&v3).unwrap_err().to_string();
     assert!(e.contains("another Swofty launcher"), "{e}");
-    assert_eq!(std::fs::read(staging.join("base/common.erp")).unwrap(), b"v2");
-    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"v1");
+    assert_eq!(std::fs::read(staging.join("base/common.erp")).unwrap(), b"ERPKv2");
+    assert_eq!(std::fs::read(dest.join("base/common.erp")).unwrap(), b"ERPKv1");
     drop(lock);
     std::fs::remove_dir_all(&root).ok();
 }

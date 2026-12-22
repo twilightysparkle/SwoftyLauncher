@@ -2,7 +2,7 @@ use swofty_formats::erp::Erp;
 use swofty_formats::pkg::Pkg;
 
 use super::pack;
-use super::{ErpBuild, addon_of, checked, fail};
+use super::{ErpBuild, addon_of, checked, fail, unread};
 use crate::Result;
 
 const SHARE_LEAVES_ENV: &str = "SWOFTY_PKG_SHARE_LEAVES";
@@ -132,7 +132,7 @@ impl ErpBuild<'_> {
             Some(of) => {
                 let path = of(checked(erp)?);
                 Erp::read_matching(&path, |n| n == resource)
-                    .map_err(|e| fail(format!("{erp}: {e}")))?
+                    .map_err(unread(erp))?
                     .into_iter()
                     .next()
                     .filter(|r| r.fragments.len() == 1)

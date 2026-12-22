@@ -678,6 +678,12 @@ pub(crate) fn refusal(shown: Option<String>, loaded: bool, failed: Option<String
     failed.or(shown)
 }
 
+/// How far the download is that a rooms page waits for.
+pub(crate) fn downloading(at: swofty_core::online::modules::Progress) -> String {
+    let (done, size) = at.megabytes();
+    trf!("Downloading {amount}", amount = format!("{done} / {size} MB"))
+}
+
 pub(crate) fn refusal_text(why: &str) -> String {
     trf!("Online sessions aren't available: {why}", why = why)
 }

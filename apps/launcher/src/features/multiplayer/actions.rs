@@ -207,6 +207,7 @@ impl Shell {
             }
             return;
         };
+        self.rooms.load_again();
         self.rooms.careers.preparing = Some(career.career_id.clone());
         cx.notify();
         let store = self.store.clone();
@@ -622,6 +623,7 @@ impl Multiplayer {
                 .and_then(matching::listed_addons),
             Start::Create(_) => None,
         };
+        m.load_again();
         m.starting = Some(starting(&start));
         m.error = None;
         m.careers.asks(match &start {
@@ -749,10 +751,12 @@ impl Multiplayer {
             m.lobby.refresh();
             m.careers.refresh();
         }
+        changed |= swofty_core::online::modules::progress(diag::MODULE).is_some();
         let refused = refusal(m.refused.clone(), diag::is_loaded(), diag::unavailable());
         if refused != m.refused {
-            if refused.is_none() {
-                m.lobby.rooms_at = None;
+            match &refused {
+                Some(why) => crate::app::app_log::note(&format!("multiplayer: not available: {why}")),
+                None => m.lobby.rooms_at = None,
             }
             m.refused = refused;
             changed = true;

@@ -284,12 +284,42 @@ fn normal(rel: &str) -> String {
 /// The first bytes the file of `rel` must start with, for the kinds the build and the game
 /// load whole: ERP archives and native plugins.
 fn magic(rel: &str) -> Option<(&'static [u8], &'static str)> {
+    if apple_double(rel) {
+        return None;
+    }
     let ext = rel.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())?;
     match ext.as_str() {
         "erp" | "erpk" => Some((ERP_MAGIC, "ERPK")),
         "dll" => Some((DLL_MAGIC, "MZ")),
         _ => None,
     }
+}
+
+/// A file macOS adds beside another to hold its attributes, which keeps the other's extension.
+fn apple_double(rel: &str) -> bool {
+    rel.split('/')
+        .any(|part| part == "__MACOSX" || part.starts_with("._"))
+}
+
+/// The first archive under `dir` that has bytes and does not start as an ERP archive does.
+pub(crate) fn bad_erp(dir: &Path) -> Option<String> {
+    let mut files = walk(dir);
+    files.sort();
+    files.into_iter().find(|rel| {
+        magic(rel).is_some_and(|(bytes, expected)| {
+            expected == "ERPK"
+                && first_bytes(&dir.join(rel), bytes.len())
+                    .is_some_and(|head| !head.is_empty() && head != bytes)
+        })
+    })
+}
+
+/// Whether the install wrote the archive `rel` without an ERP archive's first bytes, by its list.
+fn installed_bad(rel: &str, listed: &Listed) -> bool {
+    listed.size > 0
+        && magic(rel).is_some_and(|(bytes, expected)| {
+            expected == "ERPK" && !listed.head.starts_with(&crate::game_folder::baseline::hex(bytes))
+        })
 }
 
 /// Every file under `dir` but the file list, relative with `/`.
@@ -372,7 +402,9 @@ fn sniff(dir: &Path, rel: &str, reads: &Reads) -> Option<(Problem, bool)> {
         return Some((Problem::Blank, false));
     }
     match kind {
-        Some((bytes, expected)) if !head.starts_with(bytes) => Some((Problem::Magic { expected }, false)),
+        Some((bytes, expected)) if !head.starts_with(bytes) => {
+            Some((Problem::Magic { expected }, expected == "ERPK"))
+        }
         _ => None,
     }
 }
@@ -412,6 +444,8 @@ pub fn check(dir: &Path, m: &AddonManifest) -> Vec<Damage> {
                             found,
                         },
                     }
+                } else if installed_bad(rel, listed) {
+                    Problem::Magic { expected: "ERPK" }
                 } else if reads.loads(rel)
                     && found > 0
                     && first_bytes(&path, HEAD)
@@ -757,7 +791,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn without_a_file_list_a_zeroed_archive_or_plugin_stops_play_and_odd_bytes_are_logged() {
+    fn without_a_file_list_a_zeroed_or_wrong_archive_stops_play_and_an_odd_plugin_is_logged() {
         let dir = season_addon("magic");
         let m = season();
         assert_eq!(check(&dir, &m), []);
@@ -775,7 +809,7 @@ pub(crate) mod tests {
                 damage(
                     "erp/frontend/drivers.erpk",
                     Problem::Magic { expected: "ERPK" },
-                    false
+                    true
                 ),
                 damage("native/season.dll", Problem::Magic { expected: "MZ" }, false),
             ]
@@ -798,6 +832,26 @@ pub(crate) mod tests {
             check(&dir, &no_erp_ops),
             [damage("erp/frontend/drivers.erpk", Problem::Zeros, false)]
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_archive_installed_with_a_wrong_header_stops_play_and_a_mac_attribute_file_does_not() {
+        let dir = season_addon("installed-bad");
+        std::fs::write(dir.join("erp/frontend/broken.erp"), b"PK\x03\x04rest").unwrap();
+        std::fs::write(dir.join("erp/frontend/._drivers.erp"), b"\0\x05\x16\x07").unwrap();
+        assert_eq!(bad_erp(&dir).as_deref(), Some("erp/frontend/broken.erp"));
+        seal(&dir).unwrap();
+        assert_eq!(
+            check(&dir, &season()),
+            [damage(
+                "erp/frontend/broken.erp",
+                Problem::Magic { expected: "ERPK" },
+                true
+            )]
+        );
+        std::fs::remove_file(dir.join("erp/frontend/broken.erp")).unwrap();
+        assert_eq!(bad_erp(&dir), None);
         std::fs::remove_dir_all(&dir).ok();
     }
 

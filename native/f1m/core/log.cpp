@@ -19,11 +19,12 @@ bool Log::open(const std::filesystem::path &file)
         auto old = file;
         old.replace_extension(".1.log");
         std::filesystem::rename(file, old, ec);
+        std::filesystem::remove(file, ec);
     }
 #if defined(_WIN32)
-    f_ = _wfopen(file.c_str(), L"wb");
+    f_ = _wfopen(file.c_str(), L"ab");
 #else
-    f_ = std::fopen(file.c_str(), "wb");
+    f_ = std::fopen(file.c_str(), "ab");
 #endif
     path_ = f_ ? file : std::filesystem::path();
     return f_ != nullptr;

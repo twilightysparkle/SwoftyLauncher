@@ -9,6 +9,8 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use swofty_core::online::modules;
+use swofty_core::online::multiplayer::client;
 use swofty_core::online::multiplayer::types::RoomSummary;
 use swofty_i18n::{tr, trf, trn};
 
@@ -226,11 +228,26 @@ impl Shell {
 
     fn room_list(&self, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let lobby = &self.rooms.lobby;
+        if let Some(at) = modules::progress(client::MODULE) {
+            return list_loading(downloading(at), p);
+        }
         if let Some(why) = &self.rooms.refused {
-            return div()
+            return v_flex()
+                .items_start()
+                .gap(px(10.))
                 .text_size(font_px(13.))
                 .text_color(p.text_muted)
                 .child(refusal_text(why))
+                .when(client::broke_off(), |d| {
+                    d.child(
+                        Btn::new("mp-load-again", tr("Try again"), p).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.rooms.load_again();
+                                cx.notify();
+                            },
+                        )),
+                    )
+                })
                 .into_any_element();
         }
         if !lobby.rooms_loaded && lobby.rooms_error.is_none() {
@@ -513,7 +530,8 @@ const ADDONS_W: f32 = 120.;
 const JOIN_W: f32 = 76.;
 
 /// A rooms page's list while its first read is out: two placeholder rows and what is loading.
-pub(super) fn list_loading(what: &'static str, p: Palette) -> AnyElement {
+pub(super) fn list_loading(what: impl Into<SharedString>, p: Palette) -> AnyElement {
+    let what = what.into();
     v_flex()
         .rounded(px(6.))
         .border_1()
@@ -528,8 +546,12 @@ pub(super) fn list_loading(what: &'static str, p: Palette) -> AnyElement {
                 .child(div().size(px(32.)).rounded_full().bg(p.elevated))
                 .child(div().h(px(14.)).w(px(220.)).rounded(px(4.)).bg(p.elevated))
                 .when(i == 0, |d| {
-                    d.child(div().flex_1())
-                        .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(what))
+                    d.child(div().flex_1()).child(
+                        div()
+                            .text_size(font_px(13.))
+                            .text_color(p.text_muted)
+                            .child(what.clone()),
+                    )
                 })
         }))
         .into_any_element()

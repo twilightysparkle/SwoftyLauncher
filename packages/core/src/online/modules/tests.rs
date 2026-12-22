@@ -460,6 +460,56 @@ fn a_busy_download_keeps_the_cached_copy_and_a_refused_one_does_not() {
 }
 
 #[test]
+fn after_a_download_broke_off_the_cached_copy_is_used_at_once_for_a_while() {
+    let key = pair();
+    let d = data("broke-off");
+    fetch(&d, &key, "1.0", 1, BYTES);
+    let next = b"MZ the next build, whose download breaks off";
+    let list = || (LIST, "200 OK", listing(&[offer_of(&key, "1.1", 1, next)]));
+    let note = base(&d).join(".broke-off");
+    let broken = |d: &Path| {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let offers = listing(&[offer_of(&key, "1.1", 1, next)]);
+        std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            for c in listener.incoming() {
+                let mut c = c.unwrap();
+                let mut head = [0u8; 4096];
+                let n = c.read(&mut head).unwrap_or(0);
+                if !String::from_utf8_lossy(&head[..n]).contains(DOWNLOAD) {
+                    write!(
+                        c,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        offers.len()
+                    )
+                    .ok();
+                    c.write_all(&offers).ok();
+                }
+            }
+        });
+        offline_at(d, &key, 1, &url)
+    };
+    assert_eq!(broken(&d).unwrap().version, "1.0");
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), sha256_bytes(next));
+
+    let (got, seen) = ask(&d, &key, vec![list()], 1);
+    assert_eq!(got.unwrap().version, "1.0");
+    assert_eq!(seen.len(), 1, "the file is not asked for again yet");
+
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(16 * 60);
+    std::fs::File::options()
+        .write(true)
+        .open(&note)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let (got, _) = ask(&d, &key, vec![(DOWNLOAD, "200 OK", next.to_vec()), list()], 2);
+    assert_eq!(got.unwrap().version, "1.1");
+    std::fs::remove_dir_all(d).ok();
+}
+
+#[test]
 fn offline_refuses_a_cached_copy_that_no_longer_verifies() {
     let key = pair();
     let d = data("offline-bad");

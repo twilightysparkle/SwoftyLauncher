@@ -234,6 +234,8 @@ core/guards/guard.cpp: ::runtime::loader::Installed r = ::runtime::loader::insta
 core/guards/on_demand.hpp: std::call_once(once_, [this] { armed_.store(install(), std::memory_order_release); }); => none
 core/guards/on_demand.hpp: virtual bool install() = 0; => none
 core/guards/session/race_retirement_guard.cpp: const guards::MidHookSpec spec{ => mid binding SITE
+core/guards/session/penalty_car_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_WALK
+core/guards/career/career_steps_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid binding SITE
 core/guards/engine/ui_root_children_guard.cpp: auto hooked = runtime::loader::install(h_remove, at, S_REMOVE.what, remove_root); => mid sig S_REMOVE
 core/guards/frontend/mfd_pip_guard.cpp: auto first = runtime::loader::install(h_count, count + pip::COUNT_HOOK_AT, S_COUNT_CHANGED.what, in_rcx); => mid sig S_COUNT_CHANGED
 core/guards/frontend/mfd_pip_guard.cpp: auto second = runtime::loader::install(h_leave, count + pip::LEAVE_HOOK_AT, S_COUNT_CHANGED.what, in_rcx); => mid sig S_COUNT_CHANGED
