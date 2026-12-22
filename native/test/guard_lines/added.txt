@@ -18,6 +18,11 @@
 #   failed [strategy] teammate pairs guard: the hook failed: %s
 #   armed [strategy] teammate pairs guard armed: a team with more than two cars pairs its first two for strategy instead of throwing
 
+[hook replay_page]
+off [replay] page write guard off (SWOFTY_REPLAY_PAGE_GUARD=%s)
+failed [replay] page write guard: the hook failed: %s
+armed [replay] page write guard armed: a replay page written again waits for the next page's queued write instead of hanging the game
+
 [hook leverage_event]
 off [career] leverage event guard off (SWOFTY_LEVERAGE_EVENT_GUARD=%s)
 failed [career] leverage event guard: the hook failed: %s
@@ -178,3 +183,19 @@ armed [session] track probe set guard armed: a team with no probe entry on a tra
 off [session] blank UI element guard off (SWOFTY_BLANK_ELEMENT_GUARD=%s)
 failed [session] blank UI element guard: the hook failed: %s
 armed [session] blank UI element guard armed: a UI definition with no known type is left out of its screen instead of faulting
+
+[hook reflect_delay]
+off [audio] reflection delay guard off (SWOFTY_REFLECT_DELAY_GUARD=%s)
+failed [audio] reflection delay guard: the hook failed: %s
+armed [audio] reflection delay guard armed: a reflection more than 21 s behind its sound is muted and its delay line is held at 21 s
+
+[empty_stints]
+off [session] empty stint list guard off (SWOFTY_EMPTY_STINTS_GUARD=%s)
+unresolved [session] empty stint list guard off: needs Sess_RaceStrategy_UpdateVehicle and Sess_RaceStrategy_BuildRedFlagStints, which this build does not resolve
+armed [session] empty stint list guard armed: a car without a race strategy stint gets no pit calls instead of faulting
+not_installed [session] empty stint list guard did not install (see the [core] lines)
+
+[hook option_condition]
+off [options] restriction condition guard off (SWOFTY_OPTION_CONDITION_GUARD=%s)
+failed [options] restriction condition guard: the hook failed: %s
+armed [options] restriction condition guard armed: a restriction condition of an unknown kind is skipped and a moved condition list ends its walk, instead of faulting

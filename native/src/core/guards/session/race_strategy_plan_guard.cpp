@@ -39,7 +39,8 @@
 //     the callee-saved registers restored from its frame and trampoline_rsp on its return address (SafetyHook ignores
 //     writes to rsp), so nothing reads that vehicle;
 //   - otherwise it logs, once per car, what the car's three dry tyre groups hold (the allocation at +0x9c68 of its tyre
-//     component: set session tags at +0x0 and flags at +0x9, with the game's tyre rule globals), and selects the first of the two plans the game selects between (+0x178 = 0 or 1, the other ints 0) that
+//     component: set session tags at +0x0 and flags at +0x9, with the game's tyre rule globals), the allocation's driver
+//     key and preset type and the masks of the component's compound class, and selects the first of the two plans the game selects between (+0x178 = 0 or 1, the other ints 0) that
 //     has stints and points r13 at it; with none it leaves the plan empty and the two stint 0 stores are skipped, each
 //     where it is (the age store continues at the next instruction, the wear store likewise), so the wear block's own
 //     stores, +0x220 included, still run.
@@ -116,6 +117,8 @@ void log_dry_sets(uint64_t strategy, uint8_t car)
     std::string sets = !component    ? "no tyre component"
                        : !allocation ? "no tyre allocation"
                                      : rsp::dry_sets_text(allocation, read, nullptr);
+    if (allocation)
+        sets += "; " + rsp::allocation_text(component, allocation, read, nullptr);
     swofty::log("[session] race strategy plan: car %u dry tyre sets: %s; tyre rules active %lld mode %lld session %lld%s",
                 unsigned(car), sets.c_str(), static_cast<long long>(global_value<uint8_t>("g_Sess_TyreRulesActive")),
                 static_cast<long long>(global_value<uint32_t>("g_Sess_TyreRulesMode")),

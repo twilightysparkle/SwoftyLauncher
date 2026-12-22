@@ -9,7 +9,8 @@ forwarders to the game's DLL renamed `KeplerAPI_real.dll` (`loader/keplerapi.def
 Steam 1.11.0 DLL, sha256 `80ab0fc8...bf4cc`). It is for a copy where Windows loads its own `version.dll` and never the one
 beside the exe (Exploit Protection's "prefer System32", a KnownDLLs entry, another program's module that got there first):
 Windows has no `KeplerAPI.dll` to prefer. With both in the folder, the first loaded takes the mutex
-`Local\SwoftyF1mLoader-<pid>` and the other only forwards. The launcher does not place it yet.
+`Local\SwoftyF1mLoader-<pid>` and the other only forwards. The launcher places it only after a session on the computer
+showed `version.dll` kept out, over a `KeplerAPI.dll` it knows, and then without `version.dll` (`stand_in.rs`).
 
 - **Versions.** A version is a distribution (Steam or Epic) and a game version, one file in `re/db/builds/`:
   `steam-1.11.0.json`, `epic-1.10.0.json`. `signatures.json` holds the rows (pattern, section, how the match resolves)

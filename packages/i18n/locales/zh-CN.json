@@ -1679,5 +1679,11 @@
   "{saves} and {n} more": "{saves} 等另外 {n} 个",
   "Hide saves": "隐藏存档",
   "Your careers from {count} season need a season that isn't installed.": ["{count} 个赛季的生涯需要尚未安装的赛季。"],
-  "Your careers from {count} season need another profile or a season that isn't installed.": ["{count} 个赛季的生涯需要其他配置文件，其中部分还需要尚未安装的赛季。"]
+  "Your careers from {count} season need another profile or a season that isn't installed.": ["{count} 个赛季的生涯需要其他配置文件，其中部分还需要尚未安装的赛季。"],
+  "Seasons missing for your careers": "你的生涯缺少所需赛季",
+  "Loaded without its season, a career counts as a stock one. Turn the season on first, or play anyway and leave that career alone.": "未启用对应赛季时载入的生涯会被视为原版生涯。请先启用该赛季，或仍然开始游戏但不要载入该生涯。",
+  "Loaded without its season, a career counts as a stock one. Switch to a profile with the season on first, or play anyway and leave that career alone.": "未启用对应赛季时载入的生涯会被视为原版生涯。请先切换到已启用该赛季的配置文件，或仍然开始游戏但不要载入该生涯。",
+  "To play them, switch to a profile with their track and season add-ons on. Without its season, a career also counts as a stock one.": "要游玩这些生涯，请切换到已启用其赛道和赛季插件的配置文件。另外，未启用对应赛季的生涯会被视为原版生涯。",
+  "{count} career save couldn't be read, so it may need Swofty's files too.": ["有 {count} 个生涯存档无法读取，它们可能也需要 Swofty 的文件。"],
+  "The saves folder couldn't be read, so careers that need Swofty's files may be missed.": "无法读取存档文件夹，因此可能会漏掉需要 Swofty 文件的生涯。"
 }

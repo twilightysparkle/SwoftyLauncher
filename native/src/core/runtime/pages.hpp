@@ -34,6 +34,8 @@ inline bool readable_region(const MEMORY_BASIC_INFORMATION &m) { return m.State 
 
 inline bool readable_now(uintptr_t a, size_t n)
 {
+    if (a + n < a)
+        return false;
     for (uintptr_t p = a & ~0xfffull; p < a + n; p += 0x1000) {
         MEMORY_BASIC_INFORMATION m;
         if (!VirtualQuery(reinterpret_cast<void *>(p), &m, sizeof m) || !readable_region(m))

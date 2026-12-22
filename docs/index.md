@@ -27,7 +27,7 @@ showcase:
   - id: discover
     title: Discover
     text: Browse every addon by category, creator or what's trending this month, and install it with one click.
-    alt: The Discover page with the addon categories and the addons trending this month
+    alt: The Discover page with the addons trending this month and the cards of recently updated addons
   - id: multiplayer
     title: Multiplayer
     text: Create a room or join one with a code. Joining installs the host's addons and tracks for you.
@@ -39,7 +39,7 @@ showcase:
   - id: friends
     title: Friends
     text: The friends dock stays beside every page. See who's online and what they're playing, message them, and invite them straight into your room.
-    alt: The friends dock open beside the Multiplayer page, with your lobby, friend requests and a conversation with Jordi
+    alt: The friends dock open beside the Multiplayer page, with your lobby, your friends and a conversation with Jordi
   - id: timetrial
     title: Time Trial
     text: Leaderboards for every track, stock and addon, with the fastest laps to race against as ghosts.
@@ -177,7 +177,19 @@ games:
       summary: Edit any career save, put new tracks on your calendar and change addon options inside the game.
       docs: /f1-manager-2024/
       docsText: F1 Manager 2024 docs
-      visual: f1m-editor
+      shots:
+        - id: f1m-drivers
+          title: Drivers
+          text: Every driver by team, with their profile and contract open to edit.
+          alt: The DB Editor's Drivers page with drivers grouped by team and Charles Leclerc's profile and contract open
+        - id: f1m-car
+          title: Car
+          text: Compare every team part by part, then change the figures.
+          alt: The DB Editor's Car performance page with bars comparing each team's engine above a table of figures
+        - id: f1m-calendar
+          title: Calendar
+          text: The season's rounds with their dates, formats and weather.
+          alt: The DB Editor's Calendar page with a picture, date, format and weather for each round
       features:
         - icon: data
           title: DB Editor

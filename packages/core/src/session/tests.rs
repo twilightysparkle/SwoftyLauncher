@@ -342,6 +342,7 @@ fn config_remembers_dismissed_career_notices_per_profile() {
     let back: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
     assert!(!back.career_notices_dismissed["g/Default"]["y21"]);
     assert!(!back.career_notices_dismissed.contains_key("g/Other"));
+    assert!(back.career_play_accepted.is_empty());
 }
 
 #[test]

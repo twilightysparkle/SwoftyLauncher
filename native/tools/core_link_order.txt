@@ -71,13 +71,16 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/session/option_condition_guard.cpp
 src/core/guards/engine/blank_element_guard.cpp
+src/core/guards/engine/reflect_delay_guard.cpp
 src/core/guards/session/track_probe_guard.cpp
 src/core/guards/session/grid_reveal_guard.cpp
 src/core/guards/career/activity_resume_guard.cpp
 src/core/guards/career/sequencer_records_guard.cpp
 src/core/guards/session/race_retirement_guard.cpp
 src/core/guards/session/red_flag_recompute_guard.cpp
+src/core/guards/session/empty_stints_guard.cpp
 src/core/guards/session/quali_tyres_guard.cpp
 src/core/guards/session/teammate_pairs_guard.cpp
 src/core/guards/frontend/setup_vm_guard.cpp
@@ -301,3 +304,4 @@ src/core/guards/career/leverage_event_guard.cpp
 src/core/guards/session/race_strategy_plan_guard.cpp
 src/core/guards/ai/ai_speed_walk_guard.cpp
 src/core/guards/career/absent_team_guard.cpp
+src/core/guards/session/replay_page_guard.cpp

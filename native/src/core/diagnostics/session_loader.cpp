@@ -1,7 +1,10 @@
 #include "core/diagnostics/session_loader.hpp"
+#include "core/diagnostics/session_load_logic.hpp"
 #include "core/diagnostics/session_loader_logic.hpp"
 #include "core/diagnostics/unload_unstick_logic.hpp"
 #include "core/guards/env.hpp"
+#include "core/hooks/hooks.hpp"
+#include "core/hooks/vtable_point.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/runtime.hpp"
@@ -23,9 +26,13 @@
 // Entry probes for the load-stall report's session loader section (session_loader_logic.hpp). Trace-only mid hooks at
 // the first instruction of Game_StreamingAssetLoadTask_Update, which the loader's tick runs every frame while the
 // loader is in state 7, and of Sess_Loader_UnloadSession, which every session unload calls once, keep the loader
-// they were called on (rcx), when and how often. A call costs two relaxed stores and one atomic add; nothing reads
-// game memory there. The report reads the loader from the newest of the two with the core's page-table checked reads,
-// which never raise an exception and never touch a page. SWOFTY_SESSION_LOADER_PROBE=0 turns both off.
+// they were called on (rcx), when and how often. A third on Sess_Loader_Update, the tick of a loader in state 1, gives
+// the loader of a session load, also the first of a launch. A call costs two relaxed stores and one atomic add; nothing
+// reads game memory there. Where the load's fields are proven, StateLoadSession's update is taken through slot 9 of its
+// vtable (vtable_point.hpp), which keeps the state object for its ready flag (session_load_logic.hpp) and returns what
+// the game's function returns. The report reads the
+// loader from the newest of them with the core's page-table checked reads, which never raise an exception and never touch
+// a page. SWOFTY_SESSION_LOADER_PROBE=0 turns them all off.
 
 namespace {
 
@@ -35,6 +42,9 @@ namespace bp = runtime::build_proof;
 
 constexpr const char *UPDATE = "Game_StreamingAssetLoadTask_Update";
 constexpr const char *UNLOAD = "Sess_Loader_UnloadSession";
+constexpr const char *TICK = "Sess_Loader_Update";
+constexpr const char *LOAD_STATE_VT = "vt_Sess_LoadSession";
+constexpr size_t LOAD_STATE_UPDATE_SLOT = 9;
 constexpr const char *LAYERS = "Game_GameMode_AddTrackLayerWorlds";
 constexpr const char *EXTRA = "Game_TrackLayer_BuildExtraWorldDesc";
 
@@ -43,6 +53,12 @@ constexpr bp::Proof LAYOUT{"the session loader's fields (+0x8, +0x10, +0x1c, +0x
                            bp::bit(bp::Build::kb) | bp::bit(bp::Build::ea) | bp::bit(bp::Build::steam_1_0_145) |
                                bp::bit(bp::Build::ea_1_0_145)};
 constexpr bp::Gate GATE{"the session loader's decoded fields", &LAYOUT};
+
+constexpr bp::Proof LOAD_LAYOUT{"the session load's fields (Sess_Loader_Update's gates and lists, StateLoadSession +0xc88 "
+                                "and +0xdf4)",
+                                bp::bit(bp::Build::kb) | bp::bit(bp::Build::ea) | bp::bit(bp::Build::steam_1_0_145) |
+                                    bp::bit(bp::Build::ea_1_0_145)};
+constexpr bp::Gate LOAD_GATE{"the session load's waits", &LOAD_LAYOUT};
 
 constexpr bp::Proof UNLOAD_LAYOUT{"the session loader's unload tick gates (+0xc, +0x10, +0x14, +0x1c, +0x24, +0x110), "
                                   "sub-task lists (+0x1d8, +0x200, +0x1f0) and the vehicle spawning sub-task",
@@ -59,8 +75,16 @@ struct Probe {
     std::atomic<uint64_t> at{0}, ms{0}, calls{0};
 };
 
-safetyhook::MidHook update_hook, unload_hook, layers_hook, extra_hook;
-constinit Probe update_probe, unload_probe;
+safetyhook::MidHook update_hook, unload_hook, tick_hook, layers_hook, extra_hook;
+constinit Probe update_probe, unload_probe, tick_probe;
+using LoadStateUpdate = void *(*)(void *state, void *out);
+constinit std::atomic<LoadStateUpdate> load_state_update{nullptr};
+std::unique_ptr<swofty_core::hooks::VtablePoint> load_state_point;
+constinit std::atomic<uint64_t> load_state{0}, load_state_ms{0};
+constinit std::atomic<uint32_t> load_status{0};
+constinit std::atomic<uint64_t> load_since{0};
+constinit std::atomic<bool> load_decoded{false};
+constinit sl::LoadWait load_wait{};
 constinit std::atomic<bool> off{false};
 constinit std::atomic<bool> decoded{false};
 constinit std::atomic<bool> unload_decoded{false};
@@ -91,6 +115,15 @@ bool read_game(uint64_t at, void *out, size_t n);
 void log_entering(uint64_t loader, bool loose, const char *how);
 
 void on_update(safetyhook::Context &c) { seen(update_probe, c.rcx); }
+
+void on_tick(safetyhook::Context &c) { seen(tick_probe, c.rcx); }
+
+void *on_load_state_update(void *state, void *out)
+{
+    load_state.store(uint64_t(reinterpret_cast<uintptr_t>(state)), std::memory_order_relaxed);
+    load_state_ms.store(GetTickCount64(), std::memory_order_relaxed);
+    return load_state_update.load(std::memory_order_relaxed)(state, out);
+}
 
 void on_unload(safetyhook::Context &c)
 {
@@ -192,6 +225,12 @@ bool read_game(uint64_t at, void *out, size_t n)
     return true;
 }
 
+bool loading()
+{
+    uint32_t status = load_status.load();
+    return status == 1 || status == 2;
+}
+
 sl::Seen seen_of(const Probe &p)
 {
     sl::Seen s;
@@ -200,6 +239,46 @@ sl::Seen seen_of(const Probe &p)
     s.ms = p.ms.load(std::memory_order_relaxed);
     s.calls = p.calls.load(std::memory_order_relaxed);
     return s;
+}
+
+bool write_load_state_slot(void **slot, void *value)
+{
+    DWORD old = 0;
+    if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old))
+        return false;
+    if (value == reinterpret_cast<void *>(&on_load_state_update))
+        load_state_update.store(reinterpret_cast<LoadStateUpdate>(*slot));
+    *slot = value;
+    VirtualProtect(slot, sizeof *slot, old, &old);
+    return true;
+}
+
+void take_load_state_update()
+{
+    swofty_core::hooks::VtableOps ops;
+    ops.game = swofty_core::hooks::game_ops();
+    ops.in_image = [](const void *code) {
+        MEMORY_BASIC_INFORMATION at{};
+        return VirtualQuery(code, &at, sizeof at) && at.AllocationBase == GetModuleHandleA(nullptr);
+    };
+    ops.write_slot = write_load_state_slot;
+    load_state_point =
+        std::make_unique<swofty_core::hooks::VtablePoint>("session.load_state", LOAD_STATE_VT, LOAD_STATE_UPDATE_SLOT,
+                                                          reinterpret_cast<void *>(&on_load_state_update), std::move(ops));
+    load_state_point->install(false, "the load-stall report");
+}
+
+// The state object of the load in flight and the loader to read: the probes' newest, else the state's own.
+sl::LoadState current_load_state(uint64_t &loader)
+{
+    uint64_t object = load_state_ms.load() >= load_since.load() ? load_state.load() : 0;
+    sl::LoadState state = sl::read_load_state(read_game, object);
+    uint64_t other = 0;
+    sl::Seen update = seen_of(update_probe), unload = seen_of(unload_probe), tick = seen_of(tick_probe);
+    loader = sl::pick(update, unload, tick, other);
+    if (state.loader)
+        loader = state.loader;
+    return state;
 }
 
 constinit sl::Snapshot snapshot{};
@@ -318,7 +397,8 @@ void session_loader_setup()
     std::string why;
     bool a = place(update_probe, update_hook, UPDATE, on_update, why);
     bool b = place(unload_probe, unload_hook, UNLOAD, on_unload, why);
-    if (!a && !b) {
+    bool t = place(tick_probe, tick_hook, TICK, on_tick, why);
+    if (!a && !b && !t) {
         std::snprintf(off_why, sizeof off_why, "%s", why.c_str());
         off.store(true);
         swofty::log("[stall] session loader probes off: %s", why.c_str());
@@ -332,6 +412,9 @@ void session_loader_setup()
         swofty::log("[layer] extra world creation probes: %s%s",
                     (lp.hooked.load() && ep.hooked.load()) ? "hooked" : "partly or not hooked: ", lwhy.c_str());
     }
+    load_decoded.store(runtime::holds(LOAD_GATE));
+    if (load_decoded.load())
+        take_load_state_update();
     decoded.store(runtime::holds(GATE));
     if (!decoded.load())
         std::snprintf(proof_line, sizeof proof_line, "%s is proven on %s only", LAYOUT.what, bp::proven_builds(LAYOUT).c_str());
@@ -343,9 +426,10 @@ void session_loader_setup()
     if (!world_decoded.load())
         std::snprintf(world_proof_line, sizeof world_proof_line, "%s is proven on %s only", WORLD_LAYOUT.what,
                       bp::proven_builds(WORLD_LAYOUT).c_str());
-    swofty::log("[stall] session loader probes hooked (%s%s%s): a load-stall report names the loader they last ran on, "
-                "its state, asset load, completion and ids with each id's state%s%s",
-                a ? UPDATE : "", a && b ? ", " : "", b ? UNLOAD : "", why.empty() ? "" : "; ", why.c_str());
+    swofty::log("[stall] session loader probes hooked (%s%s%s%s%s): a load-stall report names the loader they last ran on, "
+                "its state, asset load, completion, ids with each id's state and what a session load waits for%s%s",
+                a ? UPDATE : "", a && b ? ", " : "", b ? UNLOAD : "", (a || b) && t ? ", " : "", t ? TICK : "",
+                why.empty() ? "" : "; ", why.c_str());
 }
 
 size_t session_loader_report(char *out, size_t cap, void (*name)(char *out, size_t cap, uint64_t at))
@@ -355,6 +439,7 @@ size_t session_loader_report(char *out, size_t cap, void (*name)(char *out, size
     std::snprintf(s.why, sizeof s.why, "%s", s.off ? (off_why[0] ? off_why : "not set up") : "");
     s.update = seen_of(update_probe);
     s.unload = seen_of(unload_probe);
+    s.tick = seen_of(tick_probe);
     s.now = GetTickCount64();
     s.proven = decoded.load();
     std::snprintf(s.proof, sizeof s.proof, "%s", proof_line);
@@ -371,9 +456,29 @@ size_t session_loader_report(char *out, size_t cap, void (*name)(char *out, size
     if (s.world_proven)
         for (uint64_t &v : s.world_vtable)
             v += s.image_base;
-    if (!s.off)
-        sl::capture(read_game, s);
-    return sl::text(s, out, cap, name);
+    if (s.off)
+        return sl::text(s, out, cap, name);
+    sl::capture(read_game, s);
+    size_t n = sl::text(s, out, cap, name);
+    if (loading() && n + 1 < cap) {
+        uint64_t loader = 0;
+        sl::LoadState state = current_load_state(loader);
+        sl::read_load_wait(read_game, loader, load_wait);
+        n += sl::load_text(state, load_wait, load_decoded.load(), out + n, cap - n, name);
+    }
+    return n;
+}
+
+size_t session_load_summary(char *out, size_t cap)
+{
+    if (cap)
+        out[0] = 0;
+    if (off.load() || !loading())
+        return 0;
+    uint64_t loader = 0;
+    sl::LoadState state = current_load_state(loader);
+    sl::read_load_wait(read_game, loader, load_wait);
+    return sl::load_summary(state, load_wait, seen_of(tick_probe), GetTickCount64(), load_decoded.load(), out, cap);
 }
 
 void session_loader_flow(uint32_t to, const char *name)
@@ -383,6 +488,11 @@ void session_loader_flow(uint32_t to, const char *name)
     std::snprintf(flow_name, sizeof flow_name, "%s", name);
     flow_status.store(to);
     flow_ms.store(GetTickCount64());
+    if (!std::strcmp(name, "StateLoadSession")) {
+        if (to == 1)
+            load_since.store(GetTickCount64());
+        load_status.store(to);
+    }
     if (to == 3 && !std::strcmp(name, "StateLoadSession"))
         session_ready_ms.store(GetTickCount64());
     if (to == 1 && !std::strcmp(name, "StateLoadSession")) {

@@ -16,6 +16,7 @@
 
 #include <swofty/systems/pitlane.hpp>
 
+#include "core/guards/session/option_condition_logic.hpp"
 #include "swofty_api.h"
 
 // The session operations of version 3 (swofty_api.h, SwoftySessionOps): the red flag shown outside races, the garages
@@ -684,6 +685,11 @@ template <class Tag> struct Logic {
         return group && target > 0 && count >= target;
     }
 
+    static void mark_lifted(uintptr_t restriction)
+    {
+        runtime::option_condition::lifted.mark(rd<uintptr_t>(restriction + RESTRICTION_OPTION));
+    }
+
     static int put_back(size_t i, uintptr_t reg)
     {
         int n = 0;
@@ -691,6 +697,7 @@ template <class Tag> struct Logic {
         bool applied = group_applied(group);
         for (uintptr_t r : lifted[i])
             if (applied && !registered(r)) {
+                mark_lifted(r);
                 deps.call(reg, r, 0, 0);
                 n++;
             }
@@ -728,6 +735,7 @@ template <class Tag> struct Logic {
             each_restriction(group, [&](uintptr_t r) {
                 if (!registered(r))
                     return;
+                mark_lifted(r);
                 deps.call(detach, r, 0, 0);
                 if (std::find(lifted[i].begin(), lifted[i].end(), r) == lifted[i].end())
                     lifted[i].push_back(r);

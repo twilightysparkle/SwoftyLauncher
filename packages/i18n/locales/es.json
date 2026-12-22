@@ -1679,5 +1679,11 @@
   "{saves} and {n} more": "{saves} y {n} más",
   "Hide saves": "Ocultar partidas",
   "Your careers from {count} season need a season that isn't installed.": ["Tus carreras de {count} temporada necesitan una temporada que no está instalada.", "Tus carreras de {count} temporadas necesitan temporadas que no están instaladas."],
-  "Your careers from {count} season need another profile or a season that isn't installed.": ["Tus carreras de {count} temporada necesitan otro perfil o una temporada que no está instalada.", "Tus carreras de {count} temporadas necesitan otro perfil, y algunas necesitan temporadas que no están instaladas."]
+  "Your careers from {count} season need another profile or a season that isn't installed.": ["Tus carreras de {count} temporada necesitan otro perfil o una temporada que no está instalada.", "Tus carreras de {count} temporadas necesitan otro perfil, y algunas necesitan temporadas que no están instaladas."],
+  "Seasons missing for your careers": "Faltan temporadas para tus carreras",
+  "Loaded without its season, a career counts as a stock one. Turn the season on first, or play anyway and leave that career alone.": "Si se carga sin su temporada, una carrera cuenta como la original. Activa antes la temporada, o juega de todos modos sin cargar esa carrera.",
+  "Loaded without its season, a career counts as a stock one. Switch to a profile with the season on first, or play anyway and leave that career alone.": "Si se carga sin su temporada, una carrera cuenta como la original. Cambia antes a un perfil con la temporada activada, o juega de todos modos sin cargar esa carrera.",
+  "To play them, switch to a profile with their track and season add-ons on. Without its season, a career also counts as a stock one.": "Para jugarlas, cambia a un perfil con sus addons de circuitos y temporadas activados. Además, sin su temporada una carrera cuenta como la original.",
+  "{count} career save couldn't be read, so it may need Swofty's files too.": ["No se pudo leer {count} partida de carrera, así que puede que también necesite los archivos de Swofty.", "No se pudieron leer {count} partidas de carrera, así que puede que también necesiten los archivos de Swofty."],
+  "The saves folder couldn't be read, so careers that need Swofty's files may be missed.": "No se pudo leer la carpeta de partidas, así que puede que no se detecten carreras que necesitan los archivos de Swofty."
 }

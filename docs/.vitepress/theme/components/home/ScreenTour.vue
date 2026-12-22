@@ -4,7 +4,7 @@ import Icon from "../Icon.vue";
 import { useLinks } from "../../links";
 
 type Scene = { id: string; title: string; text: string; alt: string };
-const props = defineProps<{ scenes: Scene[] }>();
+const props = defineProps<{ scenes: Scene[]; label?: string; tabs?: string; lazy?: boolean }>();
 
 const { asset } = useLinks();
 
@@ -57,7 +57,7 @@ onBeforeUnmount(() => observer?.disconnect());
   <section
     ref="root"
     class="hp-showcase"
-    aria-label="Screenshots of the launcher"
+    :aria-label="props.label ?? 'Screenshots of the launcher'"
     @mouseenter="paused = true"
     @mouseleave="paused = false"
     @focusin="paused = true"
@@ -75,7 +75,8 @@ onBeforeUnmount(() => observer?.disconnect());
         :aria-hidden="i !== active"
         width="1280"
         height="800"
-        :fetchpriority="i === 0 ? 'high' : 'low'"
+        :fetchpriority="i === 0 && !props.lazy ? 'high' : 'low'"
+        :loading="props.lazy ? 'lazy' : undefined"
         decoding="async"
       />
       <span class="hp-shot-zoom" aria-hidden="true"><Icon name="expand" />Enlarge</span>
@@ -86,7 +87,7 @@ onBeforeUnmount(() => observer?.disconnect());
       :class="{ 'is-paused': paused || !visible, 'is-static': !running }"
       :style="{ '--n': props.scenes.length }"
       role="tablist"
-      aria-label="Launcher pages"
+      :aria-label="props.tabs ?? 'Launcher pages'"
     >
       <button
         v-for="(s, i) in props.scenes"

@@ -1,40 +1,51 @@
-//! What Play asks about careers before it starts the game: whether to start without the files some need, and which
-//! track the rounds at a stock slot a track addon of the old kind had were, when more than one addon on now claims
-//! the slot.
+//! What Play asks about careers before it starts the game: whether to start without the files some need, which track
+//! the rounds at a stock slot a track addon of the old kind had were, when more than one addon on now claims the slot,
+//! and whether to play with saves whose season addon is off or not installed.
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
+use gpui_kit::component::v_flex;
 use gpui_kit::*;
-use swofty_core::games::{CareerMigration, Launch};
+use swofty_core::games::{CareerMigration, CareerWarning, Launch};
 use swofty_i18n::{tr, trf, trn};
 
 use super::Shell;
-use super::games::Opening;
+use super::games::{Accepted, Opening};
 use super::notices::{Notification, Notify};
+use crate::features::career_notice::season_lines;
 use crate::ui::scale::px;
+
+const SEASONS_MAX: f32 = 260.;
 
 impl Shell {
     /// Says how many careers the start would crash, and asks before starting `opening` anyway.
     pub(super) fn ask_stranded(
         &mut self,
         opening: Opening,
-        careers: usize,
+        key: String,
+        saves: Vec<String>,
+        seasons: Vec<CareerWarning>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let careers = saves.len();
         crate::app::app_log::note(&format!(
             "play: {}",
             swofty_core::games::needs_files_warning(careers)
         ));
-        let text = format!(
-            "{} {}",
-            needs_files_warning(careers),
-            tr("To play them, switch to a profile with their track add-ons on.")
-        );
+        let lines = season_lines(&seasons);
+        let switch = match lines.is_empty() {
+            true => tr("To play them, switch to a profile with their track add-ons on."),
+            false => tr(
+                "To play them, switch to a profile with their track and season add-ons on. Without its season, a career also counts as a stock one.",
+            ),
+        };
+        let text = format!("{} {switch}", needs_files_warning(careers));
         let shell = cx.entity().downgrade();
         window.open_alert_dialog(cx, move |alert, _, _| {
-            let (shell, opening) = (shell.clone(), opening.clone());
+            let (shell, opening, seasons) = (shell.clone(), opening.clone(), seasons.clone());
+            let (saves, key) = (saves.clone(), key.clone());
             let footer = DialogFooter::new()
                 .justify_end()
                 .flex_wrap()
@@ -47,7 +58,17 @@ impl Shell {
                             window.close_dialog(cx);
                             let opening = opening.clone();
                             shell
-                                .update(cx, |s, cx| s.start_side_with(opening, false, true, window, cx))
+                                .update(cx, |s, cx| {
+                                    s.remember_stranded(key.clone(), saves.iter().cloned().collect());
+                                    if !seasons.is_empty() {
+                                        s.accept_seasons(key.clone(), &seasons, window, cx);
+                                    }
+                                    let both = Accepted {
+                                        careers: true,
+                                        seasons: true,
+                                    };
+                                    s.start_side_with(opening, false, both, window, cx)
+                                })
                                 .ok();
                         }),
                 )
@@ -57,11 +78,15 @@ impl Shell {
                         .label(tr("Cancel"))
                         .on_click(|_, window, cx| window.close_dialog(cx)),
                 );
-            alert
+            let alert = alert
                 .width(px(560.))
                 .title(tr("Some careers need add-on tracks"))
                 .description(text.clone())
-                .footer(footer)
+                .footer(footer);
+            match lines.is_empty() {
+                true => alert,
+                false => alert.child(season_list(&lines)),
+            }
         });
     }
 
@@ -174,7 +199,13 @@ impl Shell {
                             window.close_dialog(cx);
                             let opening = opening.clone();
                             anyway
-                                .update(cx, |s, cx| s.start_side_with(opening, false, true, window, cx))
+                                .update(cx, |s, cx| {
+                                    let tracks = Accepted {
+                                        careers: true,
+                                        ..Accepted::default()
+                                    };
+                                    s.start_side_with(opening, false, tracks, window, cx)
+                                })
                                 .ok();
                         }),
                 )
@@ -188,6 +219,69 @@ impl Shell {
                 .width(px(560.))
                 .title(tr("Which track were these rounds?"))
                 .description(text.clone())
+                .footer(footer)
+        });
+    }
+
+    /// Says which saves need a season addon that is off or not installed before Play starts the side game for
+    /// `opening`: the game loads such a career as a stock one.
+    pub(super) fn ask_seasons(
+        &mut self,
+        opening: Opening,
+        key: String,
+        accepted: Accepted,
+        found: Vec<CareerWarning>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let lines = season_lines(&found);
+        crate::app::app_log::note(&format!("play: asking about seasons: {}", lines.join(" ")));
+        let text = match self.vanilla() {
+            true => tr(
+                "Loaded without its season, a career counts as a stock one. Switch to a profile with the season on first, or play anyway and leave that career alone.",
+            ),
+            false => tr(
+                "Loaded without its season, a career counts as a stock one. Turn the season on first, or play anyway and leave that career alone.",
+            ),
+        };
+        let shell = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (anyway, opening, found) = (shell.clone(), opening.clone(), found.clone());
+            let key = key.clone();
+            let footer = DialogFooter::new()
+                .justify_end()
+                .flex_wrap()
+                .gap(px(8.))
+                .child(
+                    Button::new("seasons-play-anyway")
+                        .outline()
+                        .label(tr("Play anyway"))
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            let opening = opening.clone();
+                            anyway
+                                .update(cx, |s, cx| {
+                                    s.accept_seasons(key.clone(), &found, window, cx);
+                                    let accepted = Accepted {
+                                        seasons: true,
+                                        ..accepted
+                                    };
+                                    s.start_side_with(opening, false, accepted, window, cx)
+                                })
+                                .ok();
+                        }),
+                )
+                .child(
+                    Button::new("seasons-cancel")
+                        .ghost()
+                        .label(tr("Cancel"))
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                );
+            alert
+                .width(px(560.))
+                .title(tr("Seasons missing for your careers"))
+                .description(text)
+                .child(season_list(&lines))
                 .footer(footer)
         });
     }
@@ -212,7 +306,7 @@ impl Shell {
                     lines
                         .iter()
                         .for_each(|l| crate::app::app_log::note(&format!("play: {l}")));
-                    this.start_side_with(opening, false, false, window, cx);
+                    this.start_side_with(opening, false, Accepted::default(), window, cx);
                 }
                 Err(e) => {
                     crate::app::app_log::action("move a career to its track's own id").failed(&e);
@@ -367,4 +461,43 @@ pub(super) fn needs_files_warning(careers: usize) -> String {
         "{count} career save uses add-on tracks and will crash the game without Swofty's files.",
         "{count} career saves use add-on tracks and will crash the game without Swofty's files.",
     )
+}
+
+/// The season sentences of a Play dialog, scrolling once there are many.
+fn season_list(lines: &[String]) -> impl IntoElement {
+    v_flex()
+        .id("seasons-list")
+        .max_h(px(SEASONS_MAX))
+        .overflow_y_scroll()
+        .gap(px(8.))
+        .children(lines.iter().map(|line| div().child(line.clone())))
+}
+
+/// What to say when the saves couldn't all be read, so the count of careers needing files may be short: `unread`
+/// saves, or the whole folder when there is no count.
+pub(super) fn unread_warning(unread: Option<usize>) -> Option<String> {
+    match unread {
+        Some(0) => None,
+        Some(saves) => Some(trn(
+            saves,
+            "{count} career save couldn't be read, so it may need Swofty's files too.",
+            "{count} career saves couldn't be read, so they may need Swofty's files too.",
+        )),
+        None => Some(
+            tr("The saves folder couldn't be read, so careers that need Swofty's files may be missed.")
+                .to_owned(),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unread_warning;
+
+    #[test]
+    fn an_unread_save_is_never_passed_over_in_silence() {
+        assert_eq!(unread_warning(Some(0)), None);
+        assert!(unread_warning(Some(2)).is_some_and(|w| w.starts_with("2 career saves")));
+        assert!(unread_warning(None).is_some_and(|w| w.starts_with("The saves folder")));
+    }
 }

@@ -1,5 +1,10 @@
 #include "core/diagnostics/load_stall_logic.hpp"
+#include "core/diagnostics/crash/capture.hpp"
+#include "core/diagnostics/crash/exit_logic.hpp"
 #include "core/diagnostics/crash/stall_report.hpp"
+#include "core/diagnostics/session_freeze.hpp"
+#include "core/diagnostics/session_freeze_logic.hpp"
+#include "core/frontend/view_state.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -27,7 +32,11 @@
 // The same thread writes one report per boot when StateFrontendWorld has been entered for 60 s without StateIntro
 // (FrontendStall in load_stall_logic.hpp; SWOFTY_FRONTEND_STALL_MS shortens it for tests).
 //
-// SWOFTY_LOAD_STALL=0 turns it off; SWOFTY_LOAD_STALL_MS sets the loading-screen threshold (tests). The test-only
+// It also reports a session that froze (session_freeze_logic.hpp): no frame, or a physics update that has not come back,
+// for 6 s while StateSession runs. SWOFTY_SESSION_FREEZE=0 turns that off, SWOFTY_SESSION_FREEZE_MS sets the 6 s, and
+// the test-only SWOFTY_TEST_SESSION_FREEZE=<seconds> holds the frame tick that long, once, 20 s into a session.
+//
+// SWOFTY_LOAD_STALL=0 turns it all off; SWOFTY_LOAD_STALL_MS sets the loading-screen threshold (tests). The test-only
 // SWOFTY_TEST_LOAD_STALL=<seconds> holds the first game thread that moves a flow to Exiting on a loading screen other
 // than the boot's splash_transition outside a session load, which is where the 1.9.9 load stopped, for that long;
 // with SWOFTY_TEST_LOAD_STALL_AT=<flow> it holds the first thread that moves that flow to Entering instead
@@ -40,7 +49,12 @@ namespace ls = runtime::load_stall;
 
 std::mutex lock;
 ls::Watch watch;
-ls::FrontendStall frontend;
+ls::FrontendStall boot_front;
+namespace sf = runtime::session_freeze;
+sf::Watch freeze;
+bool freeze_on = false;
+uint64_t freeze_hold_ms = 0;
+std::atomic<uint64_t> freeze_hold_at{0};
 uint64_t frontend_ms = ls::kFrontendMs;
 std::atomic<bool> armed{false};
 uint64_t test_hold_ms = 0;
@@ -79,6 +93,43 @@ __attribute__((noinline)) void load_stall_test_hold(uint64_t ms)
 
 HANDLE test_report_done;
 
+DWORD front_process()
+{
+    HWND front = GetForegroundWindow();
+    DWORD pid = 0;
+    if (front)
+        GetWindowThreadProcessId(front, &pid);
+    return pid;
+}
+
+sf::Look look_at_session()
+{
+    DWORD front = front_process();
+    sf::Look l = sf::look(sf::beats, GetTickCount64(), front, GetCurrentProcessId());
+    l.paused = frontend::view::pause_reasons() != 0;
+    l.debugger = IsDebuggerPresent() != FALSE;
+    exit_logic::Exit e{};
+    e.now_ms = l.now;
+    e.close_ms = crash::capture.close_ms;
+    l.closing = exit_logic::window_closing(e);
+    return l;
+}
+
+bool session_frozen(char *why, size_t why_cap, char *state, size_t state_cap, int &index)
+{
+    sf::Look l = look_at_session();
+    std::lock_guard<std::mutex> g(lock);
+    l.loading = watch.in_loading_screen();
+    sf::Due d = freeze.poll(l);
+    if (!d.what)
+        return false;
+    index = d.index;
+    sf::headline(d, why, why_cap);
+    size_t n = freeze.describe(l, state, state_cap);
+    watch.describe(state + n, state_cap - n, l.now);
+    return true;
+}
+
 DWORD WINAPI loop(void *)
 {
     static char state[8192];
@@ -100,7 +151,7 @@ DWORD WINAPI loop(void *)
         bool front = false;
         {
             std::lock_guard<std::mutex> g(lock);
-            front = frontend.due(GetTickCount64(), frontend_ms);
+            front = boot_front.due(GetTickCount64(), frontend_ms);
             for (uint32_t k = 0; k < ls::kTriggers; k++)
                 if (uint64_t at = signal_at[k].exchange(0))
                     watch.game(k, at, signal_ms[k].load());
@@ -127,12 +178,30 @@ DWORD WINAPI loop(void *)
                           (unsigned long long)frontend_ms);
             runtime::stall_report(1, 1, why, state);
         }
+        int index = 0;
+        if (freeze_on && session_frozen(why, sizeof why, state, sizeof state, index))
+            runtime::stall_report(index, sf::kMaxReports, why, state);
     }
 }
 
 }
 
 namespace runtime {
+
+constinit session_freeze::Beats session_freeze::beats{};
+
+void session_freeze::frame()
+{
+    uint64_t now = GetTickCount64();
+    beats.frame(now);
+    if (!beats.hold.load(std::memory_order_relaxed) || now < freeze_hold_at.load() || !beats.hold.exchange(false))
+        return;
+    uint64_t ms = freeze_hold_ms;
+    freeze_hold_ms = 0;
+    swofty::log("[stall] test: SWOFTY_TEST_SESSION_FREEZE holds the frame tick on thread %lu for %llu s",
+                (unsigned long)GetCurrentThreadId(), (unsigned long long)(ms / 1000));
+    load_stall_test_hold(ms);
+}
 
 void load_stall_signal(uint32_t trigger, uint64_t detail_ms)
 {
@@ -158,7 +227,12 @@ void load_stall_flow(uint32_t hash, uint32_t to, const char *name)
     {
         std::lock_guard<std::mutex> g(lock);
         watch.flow(hash, to, name, GetTickCount64());
-        frontend.flow(hash, to, name, GetTickCount64());
+        boot_front.flow(hash, to, name, GetTickCount64());
+        sf::flow(freeze, sf::beats, to, name, GetTickCount64());
+        if (freeze_hold_ms && freeze.running() && to == ls::Updating && name && !std::strcmp(name, "StateSession")) {
+            freeze_hold_at.store(GetTickCount64() + 20000);
+            sf::beats.hold.store(true);
+        }
         bool at = test_hold_at[0] ? to == ls::Entering && name && !std::strcmp(name, test_hold_at)
                                   : to == ls::Exiting && watch.in_loading_screen() && !watch.in_boot_loading_screen() &&
                                         !watch.session_flow();
@@ -198,6 +272,9 @@ void load_stall_setup()
         frontend_ms = std::max<uint64_t>(1000, env_number("SWOFTY_FRONTEND_STALL_MS", ls::kFrontendMs));
     }
     test_hold_ms = env_number("SWOFTY_TEST_LOAD_STALL", 0) * 1000;
+    freeze_hold_ms = env_number("SWOFTY_TEST_SESSION_FREEZE", 0) * 1000;
+    freeze.silent_ms = std::max<uint64_t>(2000, env_number("SWOFTY_SESSION_FREEZE_MS", sf::kSilentMs));
+    freeze_on = env_number("SWOFTY_SESSION_FREEZE", 1) != 0;
     DWORD at_n = GetEnvironmentVariableA("SWOFTY_TEST_LOAD_STALL_AT", test_hold_at, sizeof test_hold_at);
     if (!at_n || at_n >= sizeof test_hold_at)
         test_hold_at[0] = 0;
@@ -227,6 +304,12 @@ void load_stall_setup()
         (unsigned long long)(ls::kUnloadMs / 1000), (unsigned long long)ls::kRepeatFactor,
         (unsigned long long)(ls::kFollowUpMs / 1000), ls::kMaxReports, test_hold_ms ? "; SWOFTY_TEST_LOAD_STALL is set" : "",
         test_hold_ms && test_hold_at[0] ? " at " : "", test_hold_ms && test_hold_at[0] ? test_hold_at : "");
+    if (freeze_on)
+        swofty::log("[stall] session freeze watch armed: a report of every thread's stack when a running session has no "
+                    "frame, or a physics update that has not come back, for %.1f s (%.1f s while paused); at most %d per process",
+                    double(freeze.silent_ms) / 1000, double(freeze.paused_ms) / 1000, sf::kMaxReports);
+    else
+        swofty::log("[stall] session freeze watch off (SWOFTY_SESSION_FREEZE=0)");
 }
 
 }

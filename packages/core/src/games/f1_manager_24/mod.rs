@@ -22,6 +22,7 @@ pub mod pak_import;
 pub mod play;
 pub mod saves;
 pub mod seasons;
+pub mod stand_in;
 pub mod track_pack;
 pub mod tracks;
 pub mod volta;
@@ -261,10 +262,15 @@ impl Launch for Play {
         saves::folder_for(game_dir).map_or(0, |saves| tracks::careers::needing_files(root, &saves))
     }
 
-    fn stranded_careers(&self, root: &Path, game_dir: &Path) -> usize {
+    fn careers_unread(&self, root: &Path, game_dir: Option<&Path>) -> Option<usize> {
+        tracks::careers::unread(root, &saves::folder_for(game_dir)?)
+    }
+
+    fn stranded_careers(&self, root: &Path, game_dir: &Path) -> Vec<String> {
         match addons::Store::new(root).vanilla_active() {
-            true => self.careers_needing_files(root, Some(game_dir)),
-            false => 0,
+            true => saves::folder_for(Some(game_dir))
+                .map_or_else(Vec::new, |saves| tracks::careers::needing(root, &saves)),
+            false => Vec::new(),
         }
     }
 

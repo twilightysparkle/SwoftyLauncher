@@ -15,9 +15,17 @@ constexpr uint64_t kGapMs = 5000;
 constexpr int kReports = 4;
 constexpr int kSlots = 16;
 constexpr size_t kGroups = 64;
+constexpr size_t kScenes = 32;
+constexpr size_t kSceneName = 96;
+constexpr uint64_t kScenesLock = 0x0;
+constexpr uint64_t kScenesBegin = 0x78;
+constexpr uint64_t kScenesEnd = 0x80;
+constexpr uint64_t kSceneStride = 16;
+constexpr uint64_t kSceneNameSlot = 0x28;
 
 // poll() is true once per wait: the set of asset groups `batch` has answered "not loaded" on every poll for kWaitMs,
-// with no gap of kGapMs between two polls. A "loaded" answer ends the wait. kReports waits are reported per run.
+// with no gap of kGapMs between two polls. A "loaded" answer ends the wait. kReports waits are reported per run. The
+// scene preparation wait uses a second tracker, keyed by the cutscene manager and mode, where "loaded" is "not busy".
 class Tracker {
 public:
     bool poll(uintptr_t batch, bool loaded, uint64_t now)
@@ -109,6 +117,74 @@ inline std::string group_line(size_t index, std::string_view path, std::string_v
     if (!addon.empty())
         out += " (archive redirected to add-on " + std::string(addon) + ")";
     return out;
+}
+
+// One scene of the manager's queue [+0x78,+0x80): the object, its vtable and what vslot +0x28, the name getter the
+// game's own "PREPARING SCENE" line uses, points at.
+struct Scene {
+    bool read = false;
+    uint64_t object = 0, vtable = 0, getter = 0;
+};
+
+struct Scenes {
+    bool read = false;
+    size_t total = 0, got = 0;
+    Scene scene[kScenes];
+};
+
+template <class Read> void read_scenes(Read &&read, uint64_t manager, Scenes &out)
+{
+    out = Scenes{};
+    uint64_t begin = 0, end = 0;
+    if (!read(manager + kScenesBegin, &begin, sizeof begin) || !read(manager + kScenesEnd, &end, sizeof end) || end < begin ||
+        (end - begin) % kSceneStride || (end - begin) / kSceneStride > 4096)
+        return;
+    out.read = true;
+    out.total = size_t((end - begin) / kSceneStride);
+    for (size_t i = 0; i < out.total && i < kScenes; i++) {
+        Scene &s = out.scene[i];
+        if (!read(begin + i * kSceneStride, &s.object, sizeof s.object))
+            break;
+        out.got = i + 1;
+        s.read = s.object && read(s.object, &s.vtable, sizeof s.vtable) && s.vtable &&
+                 read(s.vtable + kSceneNameSlot, &s.getter, sizeof s.getter);
+    }
+}
+
+template <class Read> std::string scene_name(Read &&read, uint64_t at)
+{
+    std::string out;
+    char c = 0;
+    while (at && out.size() < kSceneName && read(at + out.size(), &c, 1) && c)
+        out += c;
+    for (char &k : out)
+        if (static_cast<unsigned char>(k) < 0x20 || static_cast<unsigned char>(k) > 0x7e)
+            k = '?';
+    return out;
+}
+
+inline std::string preparing_head(uint32_t mode, const Scenes &s)
+{
+    std::string out = "[cutscene-wait] the cutscene manager has been preparing scenes for " + std::to_string(kWaitMs / 1000) +
+                      " s (mode " + std::to_string(mode) + "). ";
+    if (!s.read)
+        return out + "Its scene list is not readable";
+    return out + std::to_string(s.total) + " scene(s) queued:";
+}
+
+inline std::string scene_line(size_t index, const Scene &s, std::string_view name, uint64_t image)
+{
+    std::string out = "[cutscene-wait]   scene " + std::to_string(index + 1) + ": ";
+    if (!s.read)
+        return out + "not readable";
+    if (!name.empty())
+        return out + std::string(name);
+    char v[48];
+    if (image && s.vtable >= image && s.vtable - image < 0x20000000)
+        std::snprintf(v, sizeof v, "vtable F1_25.exe+0x%llx", (unsigned long long)(s.vtable - image));
+    else
+        std::snprintf(v, sizeof v, "vtable 0x%llx", (unsigned long long)s.vtable);
+    return out + "name not readable, " + v;
 }
 
 }

@@ -509,6 +509,9 @@ fn apply_unless(
     let _watched = long_work::watch(root, "f1m add-on apply");
     let store = Store::new(root);
     let inputs = addons::inputs(&store, game_dir, dir, &launcher());
+    if let Some(why) = super::stand_in::broken(&store, game_dir) {
+        return Err(Error::Other(why));
+    }
     if store.vanilla_active() {
         let before = Applied::read(&store);
         let placed = before.as_ref().is_some_and(|b| !b.files.is_empty());
@@ -519,6 +522,8 @@ fn apply_unless(
             Some(_) => applied::restore(&store, &inputs)?,
             None => Vec::new(),
         };
+        let mut lines = lines;
+        lines.extend(super::stand_in::take_out(&store, !running().is_empty()));
         let kept = Applied::read(&store).unwrap_or_default();
         if kept.files.is_empty() {
             Applied {
@@ -583,6 +588,12 @@ fn apply_unless(
     if busy() {
         return Ok(None);
     }
+    lines.extend(super::stand_in::select(
+        &store,
+        game_dir,
+        &mut wanted,
+        !running().is_empty(),
+    ));
     crate::now_doing("placing files");
     lines.extend(applied::apply(&store, game_dir, dir, &wanted, &inputs)?);
     Ok(Some(lines))
@@ -848,11 +859,17 @@ pub fn start_with(
         let waited = asked.elapsed();
         if waited >= wait.timeout {
             if waited >= longest || !host.launching() {
-                return Err(Error::Other(format!(
+                let mut why = format!(
                     "F1 Manager 2024 didn't start within {} s; if it starts later the launcher follows it, otherwise \
                      check the game's store for an update or a message waiting, then press Play again",
                     waited.as_secs()
-                )));
+                );
+                let gave_up = stand_in_never_started(route, host, game_dir, &dir, waited.as_secs() as i64);
+                if let Some(told) = gave_up {
+                    note(ClientNote::Log(format!("warning: native: {told}")));
+                    why = format!("{why}. {told}");
+                }
+                return Err(Error::Other(why));
             }
             if !told {
                 told = true;
@@ -886,6 +903,26 @@ pub fn start_with(
         record: None,
         serving: bridge.map(Serving::new),
     })
+}
+
+/// Takes the stand-in out after a start whose game never showed up, when the launcher asked for the game itself or
+/// through a Steam that is no longer starting it or changing its files.
+fn stand_in_never_started(
+    route: &Route,
+    host: &mut dyn Host,
+    game_dir: &Path,
+    session: &Path,
+    waited: i64,
+) -> Option<String> {
+    let asked_to_run = match route {
+        Route::Direct => true,
+        Route::Steam(install) => !host.launching() && crate::platform::steam::busy(install).is_none(),
+        _ => false,
+    };
+    if !asked_to_run || !host.running().is_empty() {
+        return None;
+    }
+    super::stand_in::never_started(session, &super::saved_dir(game_dir)?, waited)
 }
 
 /// Has Heroic start the game with Wine loading the native loader, `version.dll`, from the game folder, as the Steam
@@ -1083,6 +1120,10 @@ pub fn tidy_holding(
     let Some(copy) = copy else {
         return lines;
     };
+    lines.extend(super::stand_in::repair(&store, copy, false));
+    if store.vanilla_active() {
+        lines.extend(super::stand_in::restore_recorded(&store, copy, false));
+    }
     if native::stale_grant(copy, crate::catalog::now_secs()) || native::ownerless_grant(copy) {
         match native::revoke_grant(copy) {
             Ok(_) => lines.push(format!(
@@ -1186,7 +1227,11 @@ pub fn restore(root: &Path) -> Result<Vec<String>> {
         })
         .unwrap_or_default();
     let _held = applying();
-    applied::restore(&store, &inputs)
+    let mut lines = applied::restore(&store, &inputs)?;
+    if let Some(copy) = play_copy(root) {
+        lines.extend(super::stand_in::restore_recorded(&store, &copy, false));
+    }
+    Ok(lines)
 }
 
 /// What Play would do for the copy in `game_dir`, without changing it: the build (made in the data folder), the
@@ -1218,7 +1263,12 @@ pub fn dry_run(root: &Path, game_dir: &Path, how: How) -> Result<Vec<String>> {
     );
     let before = Applied::read(&store).filter(|a| a.game_dir == game_dir);
     let mods = super::files_dir(game_dir)?;
+    let stood_in = super::stand_in::in_place(game_dir);
     for p in &built.files {
+        if stood_in && p.name == native::win64_name(native::LOADER) {
+            lines.push("load through the KeplerAPI.dll stand-in placed before".to_owned());
+            continue;
+        }
         let path = applied::target(game_dir, &mods, &p.name);
         let kept = before.as_ref().is_some_and(|b| {
             b.files_dir() == mods

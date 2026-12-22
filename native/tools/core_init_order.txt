@@ -11,6 +11,7 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/session/replay_page_guard.cpp
   src/core/guards/career/absent_team_guard.cpp
   src/core/guards/ai/ai_speed_walk_guard.cpp
   src/core/guards/session/race_strategy_plan_guard.cpp
@@ -183,13 +184,16 @@ init
   src/core/guards/frontend/setup_vm_guard.cpp
   src/core/guards/session/teammate_pairs_guard.cpp
   src/core/guards/session/quali_tyres_guard.cpp
+  src/core/guards/session/empty_stints_guard.cpp
   src/core/guards/session/red_flag_recompute_guard.cpp
   src/core/guards/session/race_retirement_guard.cpp
   src/core/guards/career/sequencer_records_guard.cpp
   src/core/guards/career/activity_resume_guard.cpp
   src/core/guards/session/grid_reveal_guard.cpp
   src/core/guards/session/track_probe_guard.cpp
+  src/core/guards/engine/reflect_delay_guard.cpp
   src/core/guards/engine/blank_element_guard.cpp
+  src/core/guards/session/option_condition_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
   src/core/hud/toast.cpp
@@ -286,13 +290,16 @@ exit
   src/core/hud/toast.cpp
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
+  src/core/guards/session/option_condition_guard.cpp
   src/core/guards/engine/blank_element_guard.cpp
+  src/core/guards/engine/reflect_delay_guard.cpp
   src/core/guards/session/track_probe_guard.cpp
   src/core/guards/session/grid_reveal_guard.cpp
   src/core/guards/career/activity_resume_guard.cpp
   src/core/guards/career/sequencer_records_guard.cpp
   src/core/guards/session/race_retirement_guard.cpp
   src/core/guards/session/red_flag_recompute_guard.cpp
+  src/core/guards/session/empty_stints_guard.cpp
   src/core/guards/session/quali_tyres_guard.cpp
   src/core/guards/session/teammate_pairs_guard.cpp
   src/core/guards/frontend/setup_vm_guard.cpp
@@ -465,7 +472,9 @@ exit
   src/core/guards/session/race_strategy_plan_guard.cpp
   src/core/guards/ai/ai_speed_walk_guard.cpp
   src/core/guards/career/absent_team_guard.cpp
+  src/core/guards/session/replay_page_guard.cpp
 mixins
+  src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page)
   src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team)
   src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk)
   src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan)
@@ -499,7 +508,9 @@ mixins
   src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume)
   src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal)
   src/core/guards/session/track_probe_guard.cpp  SWOFTY_MID_HOOK_GUARD(track_probe)
+  src/core/guards/engine/reflect_delay_guard.cpp  SWOFTY_MID_HOOK_GUARD(reflect_delay)
   src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element)
+  src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -507,6 +518,7 @@ mixins
   src/core/frontend/home_tiles.cpp  SWOFTY_WRAP(FeHome_Handle_Command)
   src/core/frontend/home_tiles.cpp  SWOFTY_ON_LOAD
 on-load
+  src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page), arms replay_page
   src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team), arms absent_team
   src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk), arms ai_speed_walk
   src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan), arms race_strategy_plan
@@ -540,7 +552,9 @@ on-load
   src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume), arms activity_resume
   src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal), arms grid_reveal
   src/core/guards/session/track_probe_guard.cpp  SWOFTY_MID_HOOK_GUARD(track_probe), arms track_probe
+  src/core/guards/engine/reflect_delay_guard.cpp  SWOFTY_MID_HOOK_GUARD(reflect_delay), arms reflect_delay
   src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element), arms blank_element
+  src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition), arms option_condition
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -549,6 +563,7 @@ bindings
   src/core/assets/entitlements.cpp
   src/core/frontend/home_tiles.cpp
 explicit
+  replay_page  src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page), arms replay_page
   absent_team  src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team), arms absent_team
   ai_speed_walk  src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk), arms ai_speed_walk
   race_strategy_plan  src/core/guards/session/race_strategy_plan_guard.cpp  SWOFTY_HOOK_GUARD(race_strategy_plan), arms race_strategy_plan
@@ -582,7 +597,9 @@ explicit
   activity_resume  src/core/guards/career/activity_resume_guard.cpp  SWOFTY_HOOK_GUARD(activity_resume), arms activity_resume
   grid_reveal  src/core/guards/session/grid_reveal_guard.cpp  SWOFTY_MID_HOOK_GUARD(grid_reveal), arms grid_reveal
   track_probe  src/core/guards/session/track_probe_guard.cpp  SWOFTY_MID_HOOK_GUARD(track_probe), arms track_probe
+  reflect_delay  src/core/guards/engine/reflect_delay_guard.cpp  SWOFTY_MID_HOOK_GUARD(reflect_delay), arms reflect_delay
   blank_element  src/core/guards/engine/blank_element_guard.cpp  SWOFTY_MID_HOOK_GUARD(blank_element), arms blank_element
+  option_condition  src/core/guards/session/option_condition_guard.cpp  SWOFTY_MID_HOOK_GUARD(option_condition), arms option_condition
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD
   ui  src/core/frontend/ui.cpp  SWOFTY_ON_LOAD

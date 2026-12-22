@@ -561,7 +561,7 @@ struct Seen {
 struct Snapshot {
     bool off = false;
     char why[256] = {};
-    Seen update, unload;
+    Seen update, unload, tick;
     uint64_t now = 0;
     uint64_t at = 0;
     uint64_t other = 0;
@@ -596,6 +596,16 @@ inline uint64_t pick(const Seen &update, const Seen &unload, uint64_t &other)
     const Seen *a = update.ms >= unload.ms ? &update : &unload, *b = a == &update ? &unload : &update;
     other = b->at && b->at != a->at ? b->at : 0;
     return a->at;
+}
+
+inline uint64_t pick(const Seen &update, const Seen &unload, const Seen &tick, uint64_t &other)
+{
+    uint64_t at = pick(update, unload, other);
+    if (!tick.at || (at && tick.ms < (update.ms >= unload.ms ? update.ms : unload.ms)))
+        return at;
+    if (at != tick.at)
+        other = at;
+    return tick.at;
 }
 
 template <class Read> void read_module(Read &read, uint64_t object, uint64_t spawn_vtable, Module &m)
@@ -718,7 +728,7 @@ template <class Read> void capture(Read &&read, Snapshot &s)
     s.verdict = IdsUnread;
     s.looked = false;
     s.loader = Loader{};
-    s.at = pick(s.update, s.unload, s.other);
+    s.at = pick(s.update, s.unload, s.tick, s.other);
     if (!s.at)
         return;
     for (size_t r = 0; r < kRaw / kRow; r++)
@@ -1199,6 +1209,8 @@ inline size_t text(const Snapshot &s, char *out, size_t cap, Namer name)
     }
     seen_text(o, "Game_StreamingAssetLoadTask_Update", s.update, s.now);
     seen_text(o, "Sess_Loader_UnloadSession", s.unload, s.now);
+    if (s.tick.hooked)
+        seen_text(o, "Sess_Loader_Update", s.tick, s.now);
     if (!s.at) {
         o.put("  no session loader seen yet\n");
         return o.size();

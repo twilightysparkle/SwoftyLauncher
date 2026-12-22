@@ -1,3 +1,4 @@
+#include "core/diagnostics/crash/crash_heap.hpp"
 #include "core/diagnostics/part_pool_logic.hpp"
 #include "core/diagnostics/small_pool_logic.hpp"
 #include "core/runtime/build.hpp"
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 // Logs how full the game's render model part pool is. A trace-only mid hook on the call of Ne_BitAllocator_AllocBit in
 // the render model slot loop (found by signature, Steam 0x3d3d845) keeps the allocator object the call gets in
@@ -22,7 +24,9 @@
 // it logs the set bits, the capacity and the high-water index (part_pool_logic.hpp). It reads without the allocator's
 // lock, so a count taken while a model loads can be a few slots behind. Steam 1.0.145 only: the bit layout was read
 // there. SWOFTY_PART_POOL_LOG=0 turns it off. The same two moments log the GLOBAL_SMALL_ALLOCS pool (small_pool_logic.hpp),
-// found by signature in the code that constructs it and only read, with no hook.
+// found by signature in the code that constructs it and only read, with no hook. They also log how much of the GAME_DEFAULT
+// and AUDIO_WWISE heaps is allocated: the heap registry is asked for each once, at the first StateLoadSession, on the thread
+// that runs the flow, and the heap objects are only read after that.
 
 namespace {
 
@@ -44,6 +48,15 @@ const runtime::Sig SMALL_POOL{"the GLOBAL_SMALL_ALLOCS pool in its constructor c
                               3,
                               7,
                               ".data1"};
+const runtime::Sig HEAP_REGISTRY{
+    "the heap registry in a GAME_DEFAULT lookup",
+    "48 8B 0D ?? ?? ?? ?? 48 8B 01 48 8D 15 ?? ?? ?? ?? FF 50 08 48 89 C6 48 8B 05 ?? ?? ?? ?? 48 8B "
+    "58 68 45 31 F6 4C 8D 3D",
+    0x612c410,
+    runtime::Sig::riprel,
+    0,
+    3,
+    7};
 constexpr DWORD SETTLE_MS = 5000;
 
 constexpr bp::Proof LAYOUT{"the model part pool's allocator layout (+0x8, +0x10, +0x20, +0x24, +0x59)",
@@ -53,6 +66,9 @@ constexpr bp::Gate GATE{"the model part pool log", &LAYOUT};
 safetyhook::MidHook hook;
 constinit std::atomic<uint64_t> allocator{0};
 constinit std::atomic<uint64_t> small_allocs{0};
+constinit std::atomic<uint64_t> heap_registry{0};
+constexpr const char *HEAPS[] = {"GAME_DEFAULT", "AUDIO_WWISE"};
+constinit std::atomic<uint64_t> heaps[std::size(HEAPS)]{};
 constinit std::atomic<bool> armed{false};
 constinit std::atomic<uint32_t> running_serial{0};
 
@@ -66,12 +82,40 @@ bool read_game(uint64_t at, void *out, size_t n)
     return true;
 }
 
+struct GameReader {
+    bool read(uintptr_t at, void *out, size_t n) { return read_game(at, out, n); }
+};
+
+void find_heaps()
+{
+    uint64_t registry = 0, vtable = 0, get = 0;
+    if (!read_game(heap_registry.load(), &registry, sizeof registry) || !read_game(registry, &vtable, sizeof vtable) ||
+        !read_game(vtable + 8, &get, sizeof get) || !get)
+        return;
+    using Get = uint64_t (*)(uint64_t, const char *);
+    for (size_t i = 0; i < std::size(HEAPS); i++)
+        if (!heaps[i].load())
+            heaps[i].store(reinterpret_cast<Get>(get)(registry, HEAPS[i]));
+}
+
+void report_heaps(const char *when)
+{
+    for (size_t i = 0; i < std::size(HEAPS); i++) {
+        GameReader rd;
+        neheap::Heap heap;
+        if (heaps[i].load() && neheap::decode(rd, uintptr_t(heaps[i].load()), heap) && !std::strcmp(heap.name, HEAPS[i]))
+            swofty::log("[heap] %s heap: %llu of %llu MiB allocated at %s", HEAPS[i], (unsigned long long)(heap.allocated >> 20),
+                        (unsigned long long)(heap.size >> 20), when);
+    }
+}
+
 void report(const char *when)
 {
     pp::Reading r = pp::capture(read_game, allocator.load(std::memory_order_relaxed));
     char text[320];
     pp::line(r, when, text, sizeof text);
     swofty::log("%s", text);
+    report_heaps(when);
     if (uint64_t pool = small_allocs.load(std::memory_order_relaxed)) {
         sp::Reading blocks = sp::capture(read_game, pool);
         sp::line(blocks, when, text, sizeof text);
@@ -120,6 +164,7 @@ void part_pool_setup()
     }
     hook = std::move(*made);
     small_allocs.store(runtime::find(SMALL_POOL, "setup", "heap"));
+    heap_registry.store(runtime::find(HEAP_REGISTRY, "setup", "heap"));
     armed.store(true);
     swofty::log("[render] model part pool log hooked at 0x%llx (%s): it logs the part pool's set bits, capacity and "
                 "high-water index at StateLoadSession and 5 s after the session is ready",
@@ -132,6 +177,7 @@ void part_pool_flow(uint32_t to, const char *name)
         return;
     if (to == 1 && !std::strcmp(name, "StateLoadSession")) {
         running_serial.fetch_add(1);
+        find_heaps();
         report("StateLoadSession");
     } else if (to == 2 && !std::strcmp(name, "StateSession")) {
         uint32_t serial = running_serial.fetch_add(1) + 1;

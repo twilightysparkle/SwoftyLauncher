@@ -136,7 +136,7 @@ pub trait Shelved: Sized + Clone + PartialEq + std::fmt::Debug {
     }
 
     /// The career types of the game's saves and addons in the data folder `root` ([`Addons::careers`]).
-    fn careers(_root: &Path) -> super::Careers {
+    fn careers(_root: &Path, _game_dir: Option<&Path>) -> super::Careers {
         super::Careers::default()
     }
 
@@ -821,8 +821,8 @@ impl<M: Shelved> Addons for Shelf<M> {
         M::core_problems(root)
     }
 
-    fn careers(&self, root: &Path) -> super::Careers {
-        M::careers(root)
+    fn careers(&self, root: &Path, game_dir: Option<&Path>) -> super::Careers {
+        M::careers(root, game_dir)
     }
 
     fn set_core_option(&self, root: &Path, id: &str, value: serde_json::Value) -> Result<()> {

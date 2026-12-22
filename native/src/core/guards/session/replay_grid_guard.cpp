@@ -55,6 +55,12 @@
 // The holder classes are looked up once, on a thread of their own when the guard installs, so the build scan (about
 // 50 ms on a build whose class vtables moved) does not land in a race frame.
 //
+// VehicleResetToGarageComponent reads its replay state into one item per car of its own array and takes the count from
+// the replay. A playback session whose component has no items (a career_27_online replay, 24 records) writes through a
+// null array: ACCESS_VIOLATION at the first record. The read is entered through a jmp after its writer; when the
+// replay holds more records than the component has items, the stream is moved past all of them (8 + 11 per record, as
+// the game's loop leaves it) and nothing is applied.
+//
 // SWOFTY_REPLAY_GRID_GUARD=0 turns it off.
 
 namespace {
@@ -297,6 +303,58 @@ void read_delta(safetyhook::Context &c)
     read_apply(c, rec, delta_at + DELTA_SKIP);
 }
 
+const runtime::Sig S_RESET_READ{"Ne_ResetToGarageState_Read",
+                                "45 0F B6 52 22 45 88 51 01 4C 8B 4A 08 49 FF C1 4C 89 4A 08 49 FF C0 4C 39 C0 75 ?? C3 CC CC "
+                                "CC CC CC CC CC CC CC CC E9 ?? ?? ?? ??",
+                                0xf7993a0,
+                                runtime::Sig::rel32,
+                                0x27,
+                                0x28,
+                                5};
+safetyhook::InlineHook h_reset;
+std::mutex reset_lock;
+runtime::replay_grid::ResetSeen reset_seen;
+
+void reset_read(uintptr_t component, uintptr_t stream)
+{
+    namespace rg = runtime::replay_grid;
+    uintptr_t cursor = 0, begin = 0, end = 0;
+    uint64_t records = 0;
+    if (swofty::mem::read(stream + rg::RESET_STREAM_CURSOR, cursor) && swofty::mem::read(cursor, records) &&
+        swofty::mem::read(component + rg::RESET_ITEMS_BEGIN, begin) && swofty::mem::read(component + rg::RESET_ITEMS_END, end)) {
+        const uint64_t items = rg::reset_items(begin, end);
+        if (rg::reset_overruns(records, items)) {
+            *reinterpret_cast<uintptr_t *>(stream + rg::RESET_STREAM_CURSOR) = rg::reset_cursor_after(cursor, records);
+            std::lock_guard<std::mutex> g(reset_lock);
+            if (reset_seen.fresh(component, records, items))
+                swofty::log("%s", rg::reset_line(records, items).c_str());
+            return;
+        }
+        if (rg::reset_damaged(records, items)) {
+            std::lock_guard<std::mutex> g(reset_lock);
+            if (reset_seen.fresh(component, records, items))
+                swofty::log("%s", rg::reset_damaged_line(records, items).c_str());
+        }
+    }
+    h_reset.call<void>(component, stream);
+}
+
+void setup_reset_read()
+{
+    const uintptr_t at = runtime::find(S_RESET_READ, "replay", "replay");
+    if (!at) {
+        swofty::log("[replay] reset-to-garage read guard not hooked");
+        return;
+    }
+    runtime::loader::Installed r =
+        runtime::loader::install(h_reset, at, S_RESET_READ.what, reinterpret_cast<void *>(&reset_read));
+    if (!r)
+        swofty::log("[replay] reset-to-garage read guard: the hook failed: %s", r.error.c_str());
+    else
+        swofty::log("[replay] reset-to-garage read guard armed: a replay with more car records than the session's component "
+                    "has items no longer crashes");
+}
+
 bool arm_read(safetyhook::MidHook &slot_hook, const runtime::Sig &s, uintptr_t at, void (*fn)(safetyhook::Context &))
 {
     runtime::loader::Installed r = runtime::loader::install(slot_hook, at, s.what, fn);
@@ -310,6 +368,7 @@ void setup_read()
     char v[16] = {};
     if (guards::env_off("SWOFTY_REPLAY_GRID_GUARD", v))
         return;
+    setup_reset_read();
     full_at = runtime::find(S_FULL, "replay", "replay");
     delta_at = runtime::find(S_DELTA, "replay", "replay");
     if (!full_at || !delta_at) {

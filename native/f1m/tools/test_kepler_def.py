@@ -3,6 +3,7 @@
 KeplerAPI_real, sorted, none twice, with every KeplerAPI export the game's exe imports (read from F1Manager24.exe's
 import table, 1.11.0 Steam). Standard library only."""
 
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -20,6 +21,9 @@ IMPORTED = {
     "KeplerAPI_Telemetry_NamedJson",
     "KeplerAPI_User_Set",
 }
+# The names Steam 1.11.0's KeplerAPI.dll exports, by count and by the SHA-256 of them sorted, one per line.
+EXPORTS = 179
+EXPORTS_SHA256 = "25f5a1e12d4cb5ddbd93c4a40b02b617533dd5ee007d3d291e69085ab5bbfdb7"
 
 
 def main() -> int:
@@ -38,6 +42,8 @@ def main() -> int:
         problems.append("an export is listed twice")
     if names != sorted(names):
         problems.append("the exports are not sorted (kepler_def.py writes them sorted)")
+    if len(names) != EXPORTS or hashlib.sha256("\n".join(names).encode()).hexdigest() != EXPORTS_SHA256:
+        problems.append(f"the forwarders are not the {EXPORTS} names the game's KeplerAPI.dll exports")
     problems += [f"the exe imports {n}, which is not forwarded" for n in sorted(IMPORTED - set(names))]
     for p in problems:
         print(f"test_kepler_def: {p}", file=sys.stderr)

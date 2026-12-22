@@ -130,8 +130,8 @@ impl Shelved for Manifest {
         build::problems(root)
     }
 
-    fn careers(root: &Path) -> crate::games::Careers {
-        super::saves::career_type::careers(root)
+    fn careers(root: &Path, game_dir: Option<&Path>) -> crate::games::Careers {
+        super::saves::career_type::careers(root, game_dir)
     }
 
     fn addon_options(root: &Path, id: &str) -> Vec<CoreOption> {

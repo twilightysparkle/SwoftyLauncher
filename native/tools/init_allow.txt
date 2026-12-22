@@ -116,6 +116,7 @@ src/core/guards/garage/garage_setup.cpp: guards::SiteGuard guard{guards::CoreSet
 src/core/guards/garage/garage_slots.cpp: guards::SiteGuard guard{guards::CoreSetId::garage_slots,
 src/core/guards/garage/pit_box.cpp: PitBoxGuard guard;
 src/core/guards/garage/pit_slots.cpp: guards::SiteGuard guard{
+src/core/guards/session/empty_stints_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::empty_stints,
 src/core/guards/session/estimate_laptime_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::estimate_laptime,
 src/core/guards/session/humans_first_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::humans_first,
 src/core/guards/session/marshal_lights_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::marshal_lights,

@@ -1,8 +1,9 @@
 //! The notice for saves whose season addon is off or not installed: one line for one season, a line that opens to
 //! the list for several, one quiet line in the vanilla profile, and nothing once dismissed until another season is
-//! affected. A dismissed season is forgotten as soon as it stops being affected the way it was dismissed.
+//! affected. Play remembers its own question the same way. A season in either record is forgotten as soon as it stops
+//! being affected the way it was recorded.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -10,6 +11,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::game::GameId;
 use swofty_core::games::CareerWarning;
+use swofty_core::session::Config;
 use swofty_i18n::{tr, trf, trn};
 
 use crate::shell::Shell;
@@ -29,33 +31,61 @@ pub(crate) enum CareerNotice {
     Vanilla { seasons: usize, missing: usize },
 }
 
-/// Each dismissed season addon, with whether it was installed then.
-type Dismissed = BTreeMap<String, bool>;
+/// Season addons the player has been told about, each with whether it was installed then.
+pub(crate) type SeenSeasons = BTreeMap<String, bool>;
 
-fn dismissal_key(game: GameId, profile: &str) -> String {
+type Records = BTreeMap<String, SeenSeasons>;
+
+fn record_key(game: GameId, profile: &str) -> String {
     format!("{}/{profile}", game.id())
 }
 
-fn dismissal_of(warnings: &[CareerWarning]) -> Dismissed {
+fn seen_in(warnings: &[CareerWarning]) -> SeenSeasons {
     warnings.iter().map(|w| (w.addon.clone(), w.installed)).collect()
 }
 
-fn forget_settled(dismissed: &mut Dismissed, warnings: &[CareerWarning]) -> bool {
-    let now = dismissal_of(warnings);
+fn forget_settled(dismissed: &mut SeenSeasons, warnings: &[CareerWarning]) -> bool {
+    let now = seen_in(warnings);
     let before = dismissed.len();
     dismissed.retain(|addon, installed| now.get(addon) == Some(&*installed));
     dismissed.len() != before
 }
 
+fn settle_record(records: &mut Records, key: &str, warnings: &[CareerWarning]) -> bool {
+    let Some(seen) = records.get_mut(key) else {
+        return false;
+    };
+    if !forget_settled(seen, warnings) {
+        return false;
+    }
+    if seen.is_empty() {
+        records.remove(key);
+    }
+    true
+}
+
+fn all_seen(seen: Option<&SeenSeasons>, warnings: &[CareerWarning]) -> bool {
+    seen.is_some_and(|s| warnings.iter().all(|w| s.get(&w.addon) == Some(&w.installed)))
+}
+
+/// The warnings Play asks about: all of them once any season in them is new to `accepted`, else none.
+pub(crate) fn seasons_to_ask(
+    warnings: Vec<CareerWarning>,
+    accepted: Option<&SeenSeasons>,
+) -> Vec<CareerWarning> {
+    match all_seen(accepted, &warnings) {
+        true => Vec::new(),
+        false => warnings,
+    }
+}
+
 pub(crate) fn career_notice(
     warnings: &[CareerWarning],
     vanilla: bool,
-    dismissed: Option<&Dismissed>,
+    dismissed: Option<&SeenSeasons>,
 ) -> Option<CareerNotice> {
     let mut groups = group_career_warnings(warnings);
-    if groups.is_empty()
-        || dismissed.is_some_and(|d| groups.iter().all(|g| d.get(&g.addon) == Some(&g.installed)))
-    {
+    if groups.is_empty() || all_seen(dismissed, warnings) {
         return None;
     }
     Some(match (vanilla, groups.len()) {
@@ -108,7 +138,7 @@ fn vanilla_text(seasons: usize, missing: usize) -> String {
 impl Shell {
     fn current_career_notice(&self) -> Option<CareerNotice> {
         let side = self.games.side()?;
-        let key = dismissal_key(side.game(), &self.lib().profile.name);
+        let key = record_key(side.game(), &self.lib().profile.name);
         career_notice(
             &side.careers.warnings,
             self.vanilla(),
@@ -116,39 +146,105 @@ impl Shell {
         )
     }
 
-    /// Forgets the dismissed seasons the active profile's saves no longer miss, so they can warn again.
+    /// Forgets the recorded seasons the active profile's saves no longer miss, so they can warn and ask again.
     pub(crate) fn settle_career_notice(&mut self) {
-        let Some(side) = self.games.side().filter(|s| !s.careers.unread) else {
+        let Some(side) = self.games.side().filter(|s| s.detected && !s.careers.unread) else {
             return;
         };
-        let key = dismissal_key(side.game(), &self.lib().profile.name);
-        let Some(mut dismissed) = self.prefs.career_notices_dismissed.get(&key).cloned() else {
-            return;
-        };
-        if !forget_settled(&mut dismissed, &side.careers.warnings) {
+        let key = record_key(side.game(), &self.lib().profile.name);
+        if !self.prefs.career_notices_dismissed.contains_key(&key)
+            && !self.prefs.career_play_accepted.contains_key(&key)
+        {
             return;
         }
         let mut config = self.store.config();
-        match dismissed.is_empty() {
-            true => config.career_notices_dismissed.remove(&key),
-            false => config.career_notices_dismissed.insert(key, dismissed),
-        };
+        let warnings = &side.careers.warnings;
+        let dismissed = settle_record(&mut config.career_notices_dismissed, &key, warnings);
+        let accepted = settle_record(&mut config.career_play_accepted, &key, warnings);
+        if !(dismissed || accepted) {
+            return;
+        }
         if let Err(e) = self.store.save_config(&config) {
             crate::app::app_log::action("save settings").failed(&e);
         }
         self.prefs.career_notices_dismissed = config.career_notices_dismissed;
+        self.prefs.career_play_accepted = config.career_play_accepted;
+    }
+
+    /// The seasons Play anyway was last chosen for, in the active profile.
+    pub(crate) fn play_accepted_seasons(&self) -> Option<SeenSeasons> {
+        let key = record_key(self.games.side()?.game(), &self.lib().profile.name);
+        self.prefs.career_play_accepted.get(&key).cloned()
+    }
+
+    /// The record of the active game and profile.
+    pub(crate) fn career_record_key(&self) -> String {
+        self.games.side().map_or_else(String::new, |side| {
+            record_key(side.game(), &self.lib().profile.name)
+        })
+    }
+
+    pub(crate) fn accept_seasons(
+        &mut self,
+        key: String,
+        found: &[CareerWarning],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.remember_seasons(|c| &mut c.career_play_accepted, key, seen_in(found), window, cx);
+    }
+
+    /// The saves needing add-on tracks that Start anyway was chosen for, in the active profile.
+    pub(crate) fn stranded_accepted(&self) -> BTreeSet<String> {
+        let Some(side) = self.games.side() else {
+            return BTreeSet::new();
+        };
+        let key = record_key(side.game(), &self.lib().profile.name);
+        self.prefs
+            .career_stranded_accepted
+            .get(&key)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn remember_stranded(&mut self, key: String, saves: BTreeSet<String>) {
+        let mut config = self.store.config();
+        match saves.is_empty() {
+            true => config.career_stranded_accepted.remove(&key),
+            false => config.career_stranded_accepted.insert(key, saves),
+        };
+        match self.store.save_config(&config) {
+            Ok(()) => self.prefs.career_stranded_accepted = config.career_stranded_accepted,
+            Err(e) => {
+                crate::app::app_log::action("save settings").failed(&e);
+            }
+        }
     }
 
     fn dismiss_career_notice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(side) = self.games.side() else {
             return;
         };
-        let key = dismissal_key(side.game(), &self.lib().profile.name);
-        let seasons = dismissal_of(&side.careers.warnings);
+        let seen = seen_in(&side.careers.warnings);
+        let key = self.career_record_key();
+        self.remember_seasons(|c| &mut c.career_notices_dismissed, key, seen, window, cx);
+    }
+
+    fn remember_seasons(
+        &mut self,
+        records: fn(&mut Config) -> &mut Records,
+        key: String,
+        seen: SeenSeasons,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut config = self.store.config();
-        config.career_notices_dismissed.insert(key, seasons);
+        records(&mut config).insert(key, seen);
         match self.store.save_config(&config) {
-            Ok(()) => self.prefs.career_notices_dismissed = config.career_notices_dismissed,
+            Ok(()) => {
+                self.prefs.career_notices_dismissed = config.career_notices_dismissed;
+                self.prefs.career_play_accepted = config.career_play_accepted;
+            }
             Err(e) => {
                 crate::app::app_log::action("save settings").failed(&e);
                 window.notify(Notification::error(e.to_string()), cx);
@@ -338,6 +434,14 @@ fn group_career_warnings(warnings: &[CareerWarning]) -> Vec<CareerGroup> {
     groups
 }
 
+/// One sentence for each season addon the saves in `warnings` miss.
+pub(crate) fn season_lines(warnings: &[CareerWarning]) -> Vec<String> {
+    group_career_warnings(warnings)
+        .iter()
+        .map(career_group_text)
+        .collect()
+}
+
 fn save_key(save: &str) -> (String, Option<u64>) {
     let digits = save.chars().rev().take_while(char::is_ascii_digit).count();
     let (prefix, number) = save.split_at(save.len() - digits);
@@ -431,9 +535,10 @@ fn career_group_text(g: &CareerGroup) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CareerNotice, Dismissed, career_group_text, career_notice, compact_saves};
-    use super::{dismissal_key, dismissal_of, forget_settled, saves_cut};
+    use super::{CareerNotice, SeenSeasons, career_group_text, career_notice, compact_saves, season_lines};
+    use super::{forget_settled, record_key, saves_cut, seen_in};
     use super::{group_career_warnings, summary_text, vanilla_text};
+    use super::{seasons_to_ask, settle_record};
     use swofty_core::game::GameId;
     use swofty_core::games::CareerWarning;
 
@@ -451,7 +556,7 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
-    fn seasons(list: &[&str]) -> Dismissed {
+    fn seasons(list: &[&str]) -> SeenSeasons {
         list.iter().map(|s| (s.to_string(), true)).collect()
     }
 
@@ -526,7 +631,7 @@ mod tests {
 
     #[test]
     fn a_season_turned_on_and_off_again_warns_again() {
-        let mut dismissed = dismissal_of(&two());
+        let mut dismissed = seen_in(&two());
         assert!(forget_settled(&mut dismissed, &two()[2..]));
         assert_eq!(dismissed, seasons(&["y21"]));
         assert!(matches!(
@@ -537,7 +642,7 @@ mod tests {
 
     #[test]
     fn a_dismissed_season_that_is_then_uninstalled_warns_again() {
-        let mut dismissed = dismissal_of(&two()[2..]);
+        let mut dismissed = seen_in(&two()[2..]);
         let gone = [warning("save3", "2021 Season", "y21", false)];
         assert!(matches!(
             career_notice(&gone, false, Some(&dismissed)),
@@ -549,7 +654,7 @@ mod tests {
 
     #[test]
     fn a_season_still_affected_stays_dismissed() {
-        let mut dismissed = dismissal_of(&two());
+        let mut dismissed = seen_in(&two());
         assert!(!forget_settled(&mut dismissed, &two()));
         assert_eq!(dismissed, seasons(&["y09", "y21"]));
     }
@@ -557,7 +662,7 @@ mod tests {
     #[test]
     fn dismissals_are_kept_per_game_and_profile() {
         assert_eq!(
-            dismissal_key(GameId::F1Manager24, "Default"),
+            record_key(GameId::F1Manager24, "Default"),
             format!("{}/Default", GameId::F1Manager24.id())
         );
     }
@@ -622,6 +727,45 @@ mod tests {
         assert_eq!(compact_saves(&saves), "autosave, save1, save3, save5 and 3 more");
         assert!(saves_cut(&saves));
         assert!(!saves_cut(&saves[..4]));
+    }
+
+    #[test]
+    fn play_gets_a_sentence_per_season_and_none_without_warnings() {
+        assert!(season_lines(&[]).is_empty());
+        assert_eq!(
+            season_lines(&two()),
+            [
+                "Your 2009 Season careers (save1, save2; 2 saves) need Y09.",
+                "Your 2021 Season career in save3 needs Y21.",
+            ]
+        );
+    }
+
+    #[test]
+    fn play_asks_until_accepted_and_again_only_when_something_changes() {
+        assert_eq!(seasons_to_ask(two(), None), two());
+        let accepted = seen_in(&two());
+        assert!(seasons_to_ask(two(), Some(&accepted)).is_empty());
+        assert!(seasons_to_ask(two()[..2].to_vec(), Some(&accepted)).is_empty());
+        let mut more_saves = two();
+        more_saves.push(warning("save9", "2021 Season", "y21", true));
+        assert!(seasons_to_ask(more_saves, Some(&accepted)).is_empty());
+        let mut more = two();
+        more.push(warning("save4", "2022 Season", "y22", true));
+        assert_eq!(seasons_to_ask(more.clone(), Some(&accepted)), more);
+        let gone = vec![warning("save3", "2021 Season", "y21", false)];
+        assert_eq!(seasons_to_ask(gone.clone(), Some(&accepted)), gone);
+    }
+
+    #[test]
+    fn a_record_is_cleaned_up_and_removed_once_empty() {
+        let mut records = [("g/Default".to_owned(), seen_in(&two()))].into();
+        assert!(!settle_record(&mut records, "g/Default", &two()));
+        assert!(!settle_record(&mut records, "g/Other", &[]));
+        assert!(settle_record(&mut records, "g/Default", &two()[2..]));
+        assert_eq!(records["g/Default"], seasons(&["y21"]));
+        assert!(settle_record(&mut records, "g/Default", &[]));
+        assert!(records.is_empty());
     }
 
     #[test]

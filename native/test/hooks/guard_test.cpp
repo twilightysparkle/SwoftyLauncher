@@ -5,7 +5,8 @@
 // access violation with no C++ locals; an access violation in a handler that has C++ locals to destroy
 // (every SDK handler does: std::function and swofty::events::Context); a libc++ throw with and without
 // locals; an MSVC-code exception; an SDK-shaped after handler (std::function + a Context-like local)
-// that faults; blamed_call letting the fault reach an outer frame.
+// that faults; blamed_call letting the fault reach an outer frame; a physics update of the session freeze watch
+// (src/core/diagnostics/session_freeze_step.cpp) that returns, faults or throws and still counts as ended.
 #include <windows.h>
 
 #include <cstdio>
@@ -19,9 +20,14 @@
 #include <swofty/hooks.hpp>
 #include <swofty/services.hpp>
 
+#include "core/diagnostics/session_freeze.hpp"
 #include "core/hooks/guard.hpp"
 
 using namespace swofty_core::hooks::guard;
+
+namespace sf = runtime::session_freeze;
+
+constinit sf::Beats sf::beats{};
 
 static void say(bool ok, const char *what)
 {
@@ -117,6 +123,40 @@ static int outer(SwoftyHookFn fn)
     }
 }
 
+static uint32_t inside_during;
+
+static void step_fine(void *) { inside_during = sf::beats.inside.load(); }
+
+static void step_av(void *)
+{
+    inside_during = sf::beats.inside.load();
+    poke(1);
+}
+
+static void step_throw(void *)
+{
+    inside_during = sf::beats.inside.load();
+    throw 42;
+}
+
+static bool step_escapes(void (*update)(void *))
+{
+    __try {
+        sf::step(update, nullptr);
+        return false;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return true;
+    }
+}
+
+static bool step_ends(void (*update)(void *), bool escapes)
+{
+    bool escaped = step_escapes(update);
+    printf("      escaped %d, inside %u during and %u after, %llu finished\n", escaped, inside_during, sf::beats.inside.load(),
+           (unsigned long long)sf::beats.steps.load());
+    return escaped == escapes && inside_during == 1 && sf::beats.inside.load() == 0 && sf::beats.steps.load() == 1;
+}
+
 static bool isolated(SwoftyHookFn fn, void *user, unsigned long want, const char *what = nullptr)
 {
     Payload pl{sizeof pl, 1, 3};
@@ -199,9 +239,18 @@ int main(int argc, char **argv)
         blamed = 0;
         ok = ok && outer(fine) == 0 && blamed == 0;
         say(ok, "blamed: blamed_call names the handler and lets the fault reach the outer frame");
+    } else if (!strcmp(k, "step_fine")) {
+        ok = step_ends(step_fine, false);
+        say(ok, "step_fine: a physics update that returns is counted as ended");
+    } else if (!strcmp(k, "step_av")) {
+        ok = step_ends(step_av, true);
+        say(ok, "step_av: a physics update that faults is counted as ended and the fault passes on");
+    } else if (!strcmp(k, "step_throw")) {
+        ok = step_ends(step_throw, true);
+        say(ok, "step_throw: a physics update that throws is counted as ended and the exception passes on");
     } else {
         printf("usage: guard_test.exe fine|av_plain|av_locals|throw_plain|throw_locals|msvc_code|sdk_av|sdk_throw|"
-               "sdk_service_throw|sdk_blamed|blamed\n");
+               "sdk_service_throw|sdk_blamed|blamed|step_fine|step_av|step_throw\n");
         return 2;
     }
     return ok ? 0 : 1;

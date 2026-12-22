@@ -36,6 +36,13 @@ constexpr int DRY_GROUPS = 3;
 constexpr uint64_t SETS_READ = 32;
 constexpr int SET_KINDS = 6;
 
+constexpr uint64_t ALLOCATION_KEY = 0x0;
+constexpr uint64_t ALLOCATION_PRESET = 0x4;
+constexpr uint64_t COMPONENT_CLASS = 0x9bc0;
+constexpr uint64_t CLASS_SETUP_MODES = 0x158;
+constexpr uint64_t CLASS_SEASONS = 0x15c;
+constexpr uint64_t CLASS_FORMATS = 0x160;
+
 constexpr uint64_t STINT_AGE_STORE_LEN = 7;
 constexpr uint64_t STINT_WEAR_STORE_LEN = 5;
 
@@ -262,6 +269,28 @@ inline std::string dry_sets_text(uint64_t allocation, Read *read, void *ctx)
     for (int g = 0; g < DRY_GROUPS; g++)
         text += (g ? "; group " : "group ") + std::to_string(g) + ": " + dry_group_text(allocation, g, read, ctx);
     return text;
+}
+
+inline std::string allocation_text(uint64_t component, uint64_t allocation, Read *read, void *ctx)
+{
+    uint32_t key = 0, preset = 0;
+    std::string text = "allocation unreadable";
+    if (read(allocation + ALLOCATION_KEY, &key, sizeof key, ctx) &&
+        read(allocation + ALLOCATION_PRESET, &preset, sizeof preset, ctx)) {
+        char part[96];
+        std::snprintf(part, sizeof part, "allocation driver %u id %u preset type %u", key & 0xff, key >> 16, preset);
+        text = part;
+    }
+    uint64_t cls = 0;
+    uint32_t modes = 0, seasons = 0, formats = 0;
+    if (!read_u64(component + COMPONENT_CLASS, read, ctx, cls) || !cls)
+        return text + "; no compound class";
+    if (!read(cls + CLASS_SETUP_MODES, &modes, sizeof modes, ctx) || !read(cls + CLASS_SEASONS, &seasons, sizeof seasons, ctx) ||
+        !read(cls + CLASS_FORMATS, &formats, sizeof formats, ctx))
+        return text + "; compound class unreadable";
+    char part[96];
+    std::snprintf(part, sizeof part, "; compound class masks setup 0x%x season 0x%x format 0x%x", modes, seasons, formats);
+    return text + part;
 }
 
 inline bool on_stint_store(Regs &r, uint64_t site, uint64_t length)

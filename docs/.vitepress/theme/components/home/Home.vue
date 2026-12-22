@@ -240,7 +240,15 @@ function text(s: string) {
             <a v-if="g.docs" class="lp-game-link" :href="to(g.docs)">{{ g.docsText }} <Icon name="arrow" /></a>
           </header>
           <div class="hp-chapter-body">
-            <GameVisual :kind="g.visual" />
+            <ScreenTour
+              v-if="g.shots"
+              class="hp-showcase--inline"
+              :scenes="g.shots"
+              :label="`Screenshots of the ${g.name} DB Editor`"
+              tabs="DB Editor sections"
+              lazy
+            />
+            <GameVisual v-else :kind="g.visual" />
             <ul class="hp-feats">
               <li v-for="f in g.features" :key="f.title">
                 <component :is="f.link ? 'a' : 'div'" class="hp-feat" :href="f.link ? to(f.link) : undefined">

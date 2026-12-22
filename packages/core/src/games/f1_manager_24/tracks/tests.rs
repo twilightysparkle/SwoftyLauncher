@@ -2874,6 +2874,10 @@ fn only_a_copy_that_cannot_take_the_tracks_is_offered_to_move_a_career_aside() {
     );
     let root = dir.0.join("data");
     assert_eq!(careers::needing_files(&root, &saves), 1);
+    assert_eq!(
+        careers::needing(&root, &saves),
+        ["Autosave/14AB3A7D80C56D21706021A9BEE6A2C5"]
+    );
     assert!(
         careers::unloadable_with(&root, &saves, false, || false).is_none(),
         "stand-ins cover every track on such a copy"

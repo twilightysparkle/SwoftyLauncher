@@ -17,6 +17,7 @@
 #include "core/diagnostics/crash/report_text_logic.hpp"
 #include "core/diagnostics/crash/report_writer.hpp"
 #include "core/diagnostics/crash/stall_frames.hpp"
+#include "core/diagnostics/crash/stall_locks_logic.hpp"
 #include "core/diagnostics/crash/stall_order_logic.hpp"
 #include "core/diagnostics/crash/stall_report.hpp"
 #include "core/diagnostics/crash/stall_walk.hpp"
@@ -47,6 +48,8 @@ struct Sampled {
     uint64_t rip[STALL_FRAMES], rsp[STALL_FRAMES];
     uint64_t regs[runtime::stall_order::kRegs];
     runtime::stall_order::Kept kept;
+    uint64_t stack[runtime::stall_locks::kStackQwords];
+    int stack_qwords;
     char desc[80];
 };
 
@@ -191,6 +194,13 @@ int stall_sample()
                 auto tib = static_cast<NT_TIB *>(tbi.teb);
                 lo = reinterpret_cast<uintptr_t>(tib->StackLimit);
                 hi = reinterpret_cast<uintptr_t>(tib->StackBase);
+            }
+            if (ctx.Rsp >= lo && ctx.Rsp < hi && !(ctx.Rsp & 7)) {
+                s.stack_qwords = int(std::min<uint64_t>((hi - ctx.Rsp) / 8, runtime::stall_locks::kStackQwords));
+                SIZE_T got = 0, want = size_t(s.stack_qwords) * 8;
+                if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(ctx.Rsp), s.stack, want, &got) ||
+                    got != want)
+                    s.stack_qwords = 0;
             }
             stall_walk::Kept kept;
             kept.lo = process.exe_base;
@@ -341,6 +351,84 @@ void stall_core_text(int n)
     t.put("  core std::mutex owners are not tracked\n");
 }
 
+bool in_critical_section(const Sampled &s)
+{
+    for (int f = 0; f < s.frames && f < 8; f++) {
+        uint32_t off = 0;
+        const char *name = export_of(s.rip[f], off);
+        if (name && !strcmp(name, "RtlEnterCriticalSection"))
+            return true;
+    }
+    return false;
+}
+
+bool read_section(uint64_t at, runtime::stall_locks::Section &s)
+{
+    SIZE_T got = 0;
+    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(at), &s, sizeof s, &got) && got == sizeof s;
+}
+
+void stall_locks_text(int n)
+{
+    namespace sl = runtime::stall_locks;
+    namespace so = runtime::stall_order;
+    static uint32_t tids[STALL_THREADS];
+    static int owner[STALL_THREADS];
+    Text &t = stall_text;
+    char w[512];
+    for (int i = 0; i < n; i++) {
+        tids[i] = stall_threads[i].tid;
+        owner[i] = -1;
+    }
+    t.put("\n== Critical sections waited for (slim locks and condition variables have no owner to read)\n");
+    int waits = 0;
+    for (int i = 0; i < n; i++) {
+        const Sampled &s = stall_threads[i];
+        if (!s.walked || !in_critical_section(s))
+            continue;
+        waits++;
+        uint64_t v[9 + sl::kStackQwords] = {s.regs[so::Rcx], s.regs[so::Rbx], s.regs[so::Rsi], s.regs[so::Rdi], s.regs[so::Rbp],
+                                            s.regs[so::R12], s.regs[so::R13], s.regs[so::R14], s.regs[so::R15]};
+        memcpy(v + 9, s.stack, size_t(s.stack_qwords) * 8);
+        sl::Section cs{};
+        int at = sl::find(v, 9 + s.stack_qwords, s.tid, tids, n, read_section, cs);
+        if (at < 0) {
+            t.put("  thread %lu waits for a critical section; its owner was not found\n", (unsigned long)s.tid);
+            continue;
+        }
+        for (int j = 0; j < n; j++)
+            if (tids[j] == cs.owner)
+                owner[i] = j;
+        where_into(w, sizeof w, v[at], true);
+        t.put("  thread %lu waits for %016llx (%s), held by thread %lu (recursion %ld)\n", (unsigned long)s.tid,
+              (unsigned long long)v[at], w, (unsigned long)cs.owner, (long)cs.recursion);
+    }
+    for (int i = 0; i < n; i++)
+        if (int k = sl::ring(owner, n, i))
+            t.put("  deadlock: thread %lu is in a ring of %d thread(s) that wait for each other\n", (unsigned long)tids[i], k);
+    if (!waits)
+        t.put("  none\n");
+}
+
+void stall_trail_text()
+{
+    static blackbox::Copy trail[24];
+    unsigned n = 0;
+    recorder.events.each([&](const blackbox::Copy &c) {
+        if (!strcmp(c.kind, "flow") || !strcmp(c.kind, "screen") || !strcmp(c.kind, "session") || !strcmp(c.kind, "session-job"))
+            trail[n++ % 24] = c;
+    });
+    Text &t = stall_text;
+    ULONGLONG ms = GetTickCount64();
+    t.put("\n== Last session steps and jobs (from the black box, oldest first)\n");
+    for (unsigned i = n > 24 ? n - 24 : 0; i < n; i++) {
+        const blackbox::Copy &c = trail[i % 24];
+        t.put("  -%9.3f s [%5lu] %-11s %s\n", double(ms - c.ms) / 1000, (unsigned long)c.tid, c.kind, c.text);
+    }
+    if (!n)
+        t.put("  none\n");
+}
+
 bool create_stall(const std::wstring &dir, const char *stamp, wchar_t *path, HANDLE &f)
 {
     for (int i = 0; i < 100; i++) {
@@ -393,6 +481,9 @@ bool stall_report(int index, int max, const char *why, const char *state)
     local_stamp(now, sizeof now, false);
     local_stamp(stamp, sizeof stamp, true);
     t.put("== Load stall report %d of at most %d (%s)\n", index, max, now);
+    char waits[768];
+    if (runtime::session_load_summary(waits, sizeof waits))
+        t.put("%s", waits);
     t.put("%s\n", why);
     t.put("%s", state);
     t.put("game: F1_25.exe stamp %08x%s, %llu s since the core loaded%s%s\n", process.exe_stamp,
@@ -413,17 +504,20 @@ bool stall_report(int index, int max, const char *why, const char *state)
         stall_running_text(n);
         stall_threads_text(n);
         stall_core_text(n);
+        stall_locks_text(n);
     }
+    stall_trail_text();
     t.put("\n== Black box: last events (%llu recorded, oldest first)\n", (unsigned long long)recorder.events.total());
     ULONGLONG ms = GetTickCount64();
     if (!recorder.events.each([&](const blackbox::Copy &c) {
             t.put("  -%9.3f s [%5lu] %-9s %s\n", double(ms - c.ms) / 1000, (unsigned long)c.tid, c.kind, c.text);
         }))
         t.put("  none\n");
+    // Names only: a module's folder can hold the player's Windows name, and Send Logs sends this file as it is.
     t.put("\n== Loaded modules (%d)\n", modules.nmods);
     for (int i = 0; i < modules.nmods; i++)
         t.put("  %016llx %10llx  %s\n", (unsigned long long)modules.mods[i].base, (unsigned long long)modules.mods[i].size,
-              modules.mods[i].path[0] ? modules.mods[i].path : modules.mods[i].name);
+              modules.mods[i].name);
     wchar_t path[MAX_PATH] = {};
     HANDLE f = INVALID_HANDLE_VALUE;
     std::wstring dir = process.swofty_dir;

@@ -170,4 +170,51 @@ inline std::string room_line(int64_t cars, const std::string &recordable, uint64
     return buf;
 }
 
+// VehicleResetToGarageComponent's replay state: a u64 record count, then 11 bytes per car (two floats and three flags).
+// The game's reader writes record i into item i of the component's pointer array without looking at the array's size.
+constexpr uintptr_t RESET_ITEMS_BEGIN = 0x28, RESET_ITEMS_END = 0x30, RESET_STREAM_CURSOR = 8;
+constexpr uint64_t RESET_COUNT_BYTES = 8, RESET_RECORD_BYTES = 4 + 4 + 1 + 1 + 1;
+
+inline uint64_t reset_items(uintptr_t begin, uintptr_t end) { return begin && end >= begin ? (end - begin) / 8 : 0; }
+
+// A count past the cap is a damaged file: it is left to the game's read, so the cursor is never moved by it.
+constexpr uint64_t RESET_MAX_RECORDS = 64;
+
+inline bool reset_overruns(uint64_t records, uint64_t items) { return records > items && records <= RESET_MAX_RECORDS; }
+
+inline bool reset_damaged(uint64_t records, uint64_t items) { return records > items && records > RESET_MAX_RECORDS; }
+
+inline uintptr_t reset_cursor_after(uintptr_t cursor, uint64_t records)
+{
+    return cursor + uintptr_t(RESET_COUNT_BYTES + records * RESET_RECORD_BYTES);
+}
+
+struct ResetSeen {
+    uintptr_t component = 0;
+    uint64_t records = 0, items = 0;
+
+    bool fresh(uintptr_t at, uint64_t r, uint64_t i)
+    {
+        if (component == at && records == r && items == i)
+            return false;
+        component = at, records = r, items = i;
+        return true;
+    }
+};
+
+inline std::string reset_damaged_line(uint64_t records, uint64_t items)
+{
+    return "[replay] reset-to-garage state: a count of " + std::to_string(records) +
+           " car records (this session's component has " + std::to_string(items) + " item(s)) is past " +
+           std::to_string(RESET_MAX_RECORDS) + ", a damaged replay; the game reads it as it is";
+}
+
+inline std::string reset_line(uint64_t records, uint64_t items)
+{
+    return "[replay] reset-to-garage state: the replay holds " + std::to_string(records) +
+           " car record(s), this session's component has " + std::to_string(items) +
+           " item(s); the records are read past and not applied, so the garage reset timers and flags of the cars are "
+           "not restored from the replay";
+}
+
 }

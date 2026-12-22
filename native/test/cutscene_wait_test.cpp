@@ -4,6 +4,7 @@
 #include "core/diagnostics/cutscene_wait_logic.hpp"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 namespace cw = runtime::cutscene_wait;
@@ -27,8 +28,45 @@ static int poll_for(cw::Tracker &t, uintptr_t batch, uint64_t from, uint64_t to)
     return due;
 }
 
+static void scenes()
+{
+    struct SceneObject {
+        const void *const *vtable;
+    };
+    const void *table[8] = {};
+    table[cw::kSceneNameSlot / 8] = reinterpret_cast<const void *>(uintptr_t(0x1234));
+    SceneObject a{table}, b{nullptr};
+    uint64_t queue[4] = {uint64_t(reinterpret_cast<uintptr_t>(&a)), 0, uint64_t(reinterpret_cast<uintptr_t>(&b)), 0};
+    uint8_t manager[0x90] = {};
+    uint64_t begin = uint64_t(reinterpret_cast<uintptr_t>(queue)), end = begin + sizeof queue;
+    std::memcpy(manager + cw::kScenesBegin, &begin, 8);
+    std::memcpy(manager + cw::kScenesEnd, &end, 8);
+    auto read = [](uint64_t at, void *out, size_t n) {
+        if (at < 0x10000)
+            return false;
+        std::memcpy(out, reinterpret_cast<const void *>(uintptr_t(at)), n);
+        return true;
+    };
+    static cw::Scenes s;
+    cw::read_scenes(read, uint64_t(reinterpret_cast<uintptr_t>(manager)), s);
+    CHECK(s.read && s.total == 2 && s.got == 2);
+    CHECK(s.scene[0].read && s.scene[0].getter == 0x1234);
+    CHECK(!s.scene[1].read);
+    CHECK(cw::preparing_head(1, s) ==
+          "[cutscene-wait] the cutscene manager has been preparing scenes for 60 s (mode 1). 2 scene(s) queued:");
+    CHECK(cw::scene_line(0, s.scene[0], "grid_reveal", 0) == "[cutscene-wait]   scene 1: grid_reveal");
+    CHECK(cw::scene_line(1, s.scene[1], "", 0) == "[cutscene-wait]   scene 2: not readable");
+    CHECK(cw::scene_line(0, s.scene[0], "", 0).find("name not readable, vtable 0x") != std::string::npos);
+    const char raw[] = "ab\x01z";
+    CHECK(cw::scene_name(read, uint64_t(reinterpret_cast<uintptr_t>(raw))) == "ab?z");
+
+    cw::read_scenes(read, 0, s);
+    CHECK(!s.read && cw::preparing_head(0, s).find("not readable") != std::string::npos);
+}
+
 int main()
 {
+    scenes();
     {
         cw::Tracker t;
         CHECK(poll_for(t, 1, 1000, 60000) == 0);

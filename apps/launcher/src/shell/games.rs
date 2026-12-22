@@ -2,7 +2,7 @@
 //! every other game is a [`Side`]: its copies, its own addon store and its Play, all through the services on its
 //! `GameDef`, so a new game needs a `GameDef` and nothing here.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -12,7 +12,7 @@ use gpui_kit::*;
 use swofty_core::game::{GameId, StoreId};
 use swofty_core::games::overcooked_2::inbox::{self, Command};
 use swofty_core::games::{
-    self, Addons, CareerMigration, Exit, Found, GameDef, How, Launch, Listing, Setup, Started,
+    self, Addons, CareerMigration, CareerWarning, Exit, Found, GameDef, How, Launch, Listing, Setup, Started,
 };
 use swofty_core::online::server::usage;
 use swofty_core::platform::ClientNote;
@@ -20,6 +20,7 @@ use swofty_core::session::Config;
 use swofty_i18n::{tr, trf};
 
 use crate::features::browser::Browser;
+use crate::features::career_notice::{SeenSeasons, seasons_to_ask};
 use crate::services::library::Library;
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::tabs::Tab;
@@ -105,6 +106,14 @@ impl<T> Lookup<T> {
     }
 }
 
+/// The questions about careers the player has already answered with Play anyway.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) struct Accepted {
+    /// Careers that need add-on tracks, and the question of which track old rounds were.
+    pub(crate) careers: bool,
+    pub(crate) seasons: bool,
+}
+
 /// Where Play stands for a [`Side`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum SideState {
@@ -150,6 +159,8 @@ pub(crate) struct Side {
     pub(crate) core_problems: Vec<String>,
     /// The career types of the game's saves and addons, which the Library warns about and lists on the addon's page.
     pub(crate) careers: swofty_core::games::Careers,
+    /// The copy whose saves `careers` was read from.
+    careers_from: Option<PathBuf>,
     pub(crate) careers_open: bool,
     /// The season addon whose saves the career notice shows in full.
     pub(crate) careers_saves: Option<String>,
@@ -202,6 +213,7 @@ impl Side {
             core_options: Vec::new(),
             core_problems: Vec::new(),
             careers: swofty_core::games::Careers::default(),
+            careers_from: None,
             careers_open: false,
             careers_saves: None,
             addon_options: HashMap::new(),
@@ -229,7 +241,7 @@ impl Side {
         self.listing = self.shelf.list(root);
         self.core_options = self.shelf.core_options(root);
         self.core_problems = self.shelf.core_problems(root);
-        self.careers = self.shelf.careers(root);
+        self.scan_careers(root);
         self.addon_options = self
             .listing
             .addons
@@ -244,6 +256,18 @@ impl Side {
             .collect();
         self.library = Library::of_side(self.shelf, root, &self.listing, self.core_manifest());
         self.refresh_copy(root);
+    }
+
+    fn scan_careers(&mut self, root: &Path) {
+        self.careers_from = self.copy().map(|c| c.dir.clone());
+        self.careers = self.shelf.careers(root, self.careers_from.as_deref());
+    }
+
+    /// Reads the careers again when the copy Play uses is no longer the one they were read from.
+    fn follow_copy(&mut self, root: &Path) {
+        if self.copy().map(|c| &c.dir) != self.careers_from.as_ref() {
+            self.scan_careers(root);
+        }
     }
 
     /// What depends on the copy Play uses: whether it takes tracks of an id of their own and which addons need the
@@ -340,13 +364,41 @@ impl Side {
         if self.game() == GameId::F1Manager24 && !run.started.placed.is_empty() {
             let ran = (crate::services::game::now_secs() as u64).saturating_sub(run.at) as i64;
             let copy = self.copy().map(|c| c.dir.clone());
-            if let Some(why) =
+            if let Some(saved) = copy
+                .as_deref()
+                .and_then(swofty_core::games::f1_manager_24::saved_dir)
+            {
+                let line = swofty_core::games::f1_manager_24::stand_in::ran_line(&saved, ran);
+                crate::app::app_log::note(&format!("games: {line}"));
+            }
+            let exit_code = status.session_end(self.def.info.name, run.stopping).exit_code;
+            let gave_up = copy
+                .as_deref()
+                .and_then(swofty_core::games::f1_manager_24::saved_dir)
+                .and_then(|saved| {
+                    swofty_core::games::f1_manager_24::stand_in::after_session(
+                        &run.started.session,
+                        &saved,
+                        ran,
+                        exit_code,
+                        run.stopping,
+                    )
+                });
+            if let Some(why) = gave_up {
+                crate::app::app_log::note(&format!("games: {why}"));
+                self.notice = Some(why);
+            } else if let Some(why) =
                 swofty_core::games::f1_manager_24::modules::copy_notice_in(&run.started.session)
             {
                 crate::app::app_log::note(&format!("games: {why}"));
                 self.notice = Some(why);
             } else if let Some(why) = copy.and_then(|dir| {
-                swofty_core::games::f1_manager_24::native::not_loaded(&dir, &run.started.session, ran)
+                use swofty_core::games::f1_manager_24::{native, stand_in};
+                let mut why = native::not_loaded(&dir, &run.started.session, ran)?;
+                if let Some(note) = stand_in::next_start_note(&dir, &run.started.session) {
+                    why = format!("{why} {note}");
+                }
+                Some(why)
             }) {
                 crate::app::app_log::note(&format!("games: {why}"));
                 self.notice = Some(why);
@@ -913,8 +965,10 @@ impl Shell {
                         side.detected = true;
                         side.made_setup = made;
                         side.refresh_copy(&root);
+                        side.follow_copy(&root);
                     }
                 }
+                this.settle_career_notice();
                 cx.notify();
             })
             .ok();
@@ -1164,16 +1218,16 @@ impl Shell {
     /// Starts the side game for `opening`: its main menu, a custom level, or its level editor. A start that needs a
     /// change on this computer first, such as the game's Steam launch option, asks the player before it is made.
     pub(crate) fn start_side(&mut self, opening: Opening, window: &mut Window, cx: &mut Context<Self>) {
-        self.start_side_with(opening, false, false, window, cx);
+        self.start_side_with(opening, false, Accepted::default(), window, cx);
     }
 
-    /// [`Shell::start_side`], making the change the start needs first when `set_up`, and without asking about the
-    /// careers at risk when `careers_ok` (the player chose to play anyway).
+    /// [`Shell::start_side`], making the change the start needs first when `set_up`, and without asking again about
+    /// the careers in `accepted` (the player chose to play anyway).
     pub(super) fn start_side_with(
         &mut self,
         opening: Opening,
         set_up: bool,
-        careers_ok: bool,
+        accepted: Accepted,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1184,7 +1238,7 @@ impl Shell {
         if manager && self.career_pending() {
             let asked = opening.clone();
             self.career_flushed(window, cx, move |this, window, cx| {
-                this.start_side_with(asked, set_up, careers_ok, window, cx)
+                this.start_side_with(asked, set_up, accepted, window, cx)
             });
             return;
         }
@@ -1192,6 +1246,12 @@ impl Shell {
         let how = How {
             direct: false,
             start_store: self.store.config().launch.start_store,
+        };
+        let mut asks = Asks {
+            key: self.career_record_key(),
+            played: self.play_accepted_seasons(),
+            stranded_seen: self.stranded_accepted(),
+            ..Asks::default()
         };
         let Some(side) = self.games.side_mut() else {
             return;
@@ -1207,7 +1267,9 @@ impl Shell {
         let stage = side.stage.clone();
         let game = side.game();
         let name = side.def.info.name;
+        let shelf = side.shelf;
         let room = game == GameId::F1Manager24 && self.manager_starting();
+        let check_seasons = asks_seasons(&opening, room, accepted);
         let intent = self.manager_intent().filter(|_| room);
         let token = self.manager_token();
         crate::app::app_log::note(&format!(
@@ -1217,7 +1279,7 @@ impl Shell {
         let asked = opening.clone();
         let pressed = SystemTime::now();
         cx.spawn_in(window, async move |this, cx| {
-            let (started, report, room, fixed) = cx
+            let (started, report, room, fixed, asks) = cx
                 .background_executor()
                 .spawn(async move {
                     let mut note = |n: ClientNote| match n {
@@ -1253,8 +1315,17 @@ impl Shell {
                     for (_, line) in &fixed {
                         crate::app::app_log::note(&format!("play: {name}: {line}"));
                     }
+                    if !set_up {
+                        let careers = shelf.careers(&root, Some(&copy));
+                        asks.unread = careers.unread;
+                        if check_seasons {
+                            asks.seasons = careers.warnings;
+                        }
+                    }
                     let started = ready.map_err(swofty_core::Error::Other).and_then(|()| {
-                        start_game(launch, &root, &copy, opening, set_up, careers_ok, how, &mut note)
+                        start_game(
+                            launch, &root, &copy, opening, set_up, accepted, &mut asks, how, &mut note,
+                        )
                     });
                     let report = match &started {
                         Ok(Begun::Started(_)) => usage::Session::start(&root, game, &copy, None),
@@ -1271,7 +1342,7 @@ impl Shell {
                     if let Ok(mut s) = stage.lock() {
                         *s = None;
                     }
-                    (started, report, room, fixed)
+                    (started, report, room, fixed, asks)
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
@@ -1282,6 +1353,12 @@ impl Shell {
                 for (title, line) in fixed {
                     window.notify(Notification::info(line).title(title), cx);
                 }
+                if let Some(still) = asks.settled_stranded() {
+                    this.remember_stranded(asks.key.clone(), still);
+                }
+                let Some(side) = this.games.sides.iter_mut().find(|s| s.game() == game) else {
+                    return;
+                };
                 match started {
                     Ok(Begun::Started(started)) => {
                         crate::app::app_log::note(&format!(
@@ -1305,8 +1382,15 @@ impl Shell {
                         this.update_discord_presence();
                     }
                     Ok(Begun::Ask(setup)) => this.ask_setup(asked, setup, name, window, cx),
-                    Ok(Begun::Stranded(found)) => this.ask_stranded(asked, found, window, cx),
+                    Ok(Begun::Stranded(found, seasons)) => {
+                        this.reload_side(cx);
+                        this.ask_stranded(asked, asks.key, found, seasons, window, cx);
+                    }
                     Ok(Begun::Migrate(found)) => this.ask_migration(asked, found, window, cx),
+                    Ok(Begun::Seasons(found)) => {
+                        this.reload_side(cx);
+                        this.ask_seasons(asked, asks.key, accepted, found, window, cx);
+                    }
                     Err(e) => {
                         crate::app::app_log::action(&format!("start {name}")).failed(&e);
                         side.gave_up = side.gave_up.or(Some(pressed));
@@ -1361,7 +1445,13 @@ impl Shell {
                     window.close_dialog(cx);
                     let opening = opening.clone();
                     shell
-                        .update(cx, |s, cx| s.start_side_with(opening, true, true, window, cx))
+                        .update(cx, |s, cx| {
+                            let accepted = Accepted {
+                                careers: true,
+                                seasons: true,
+                            };
+                            s.start_side_with(opening, true, accepted, window, cx)
+                        })
                         .ok();
                     false
                 })
@@ -1385,7 +1475,7 @@ impl Shell {
             return;
         }
         if !matches!(setup, Setup::KeptFiles { .. }) {
-            self.confirm_undo_setup(game, launch, copy, setup, 0, window, cx);
+            self.confirm_undo_setup(game, launch, copy, setup, (0, Some(0)), window, cx);
             return;
         }
         let root = self.store.root.clone();
@@ -1393,7 +1483,10 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let (careers, copy) = cx
                 .background_executor()
-                .spawn(async move { (launch.careers_needing_files(&root, Some(&copy)), copy) })
+                .spawn(async move {
+                    let needing = launch.careers_needing_files(&root, Some(&copy));
+                    ((needing, launch.careers_unread(&root, Some(&copy))), copy)
+                })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.set_checking_undo(game, false, cx);
@@ -1420,7 +1513,7 @@ impl Shell {
         launch: &'static dyn Launch,
         copy: PathBuf,
         setup: Setup,
-        careers: usize,
+        (careers, unread): (usize, Option<usize>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1463,6 +1556,10 @@ impl Shell {
         let text = match careers {
             0 => text.to_string(),
             n => format!("{text} {}", super::career_risk::needs_files_warning(n)),
+        };
+        let text = match super::career_risk::unread_warning(unread) {
+            Some(warning) => format!("{text} {warning}"),
+            None => text,
         };
         let shell = cx.entity().downgrade();
         let root = self.store.root.clone();
@@ -1552,12 +1649,14 @@ impl Shell {
             return;
         };
         side.picked = Some(dir.clone());
+        side.follow_copy(&self.store.root);
         let id = side.def.info.id;
         let mut config = self.store.config();
         config.game_copies.insert(id.to_owned(), dir);
         if let Err(e) = self.store.save_config(&config) {
             crate::app::app_log::action("save the copy picked").failed(&e);
         }
+        self.settle_career_notice();
         self.rediscover_games(cx);
         cx.notify();
     }
@@ -1787,11 +1886,54 @@ enum Begun {
     Started(Box<Started>),
     Ask(Setup),
     Migrate(Vec<CareerMigration>),
-    Stranded(usize),
+    Stranded(Vec<String>, Vec<CareerWarning>),
+    Seasons(Vec<CareerWarning>),
+}
+
+/// What Play knows about the careers before a start, and what the player said about them before.
+#[derive(Default)]
+struct Asks {
+    /// The record of the game and profile Play was pressed in, which the answers go to.
+    key: String,
+    /// The saves whose season addon is off or missing, empty when Play doesn't ask about them.
+    seasons: Vec<CareerWarning>,
+    played: Option<SeenSeasons>,
+    /// The saves needing add-on tracks, once this start read them.
+    stranded: Option<Vec<String>>,
+    stranded_seen: BTreeSet<String>,
+    unread: bool,
+}
+
+impl Asks {
+    /// Whether a save needing add-on tracks was not among those accepted.
+    fn new_stranded(&self, found: &[String]) -> bool {
+        found.iter().any(|save| !self.stranded_seen.contains(save))
+    }
+
+    /// The accepted saves still affected, once some no longer are, so one that breaks again asks again.
+    fn settled_stranded(&self) -> Option<BTreeSet<String>> {
+        if self.unread {
+            return None;
+        }
+        let found = self.stranded.as_ref()?;
+        let still: BTreeSet<String> = self
+            .stranded_seen
+            .iter()
+            .filter(|save| found.contains(save))
+            .cloned()
+            .collect();
+        (still.len() < self.stranded_seen.len()).then_some(still)
+    }
+}
+
+/// Whether Play asks about saves whose season addon is off or missing. A room start doesn't: it loads the room's
+/// career, and a question would end its session.
+fn asks_seasons(opening: &Opening, room: bool, accepted: Accepted) -> bool {
+    *opening == Opening::Game && !room && !accepted.seasons
 }
 
 /// Starts the copy in `copy` with `launch` for `opening`, making the change it needs first when `set_up`, else
-/// handing that change back to be asked about. The careers at risk are handed back first unless `careers_ok` or
+/// handing that change back to be asked about. The careers at risk are handed back first unless `accepted` or
 /// `set_up`, which comes after the player saw them.
 #[allow(clippy::too_many_arguments)]
 fn start_game(
@@ -1800,17 +1942,18 @@ fn start_game(
     copy: &Path,
     opening: Opening,
     set_up: bool,
-    careers_ok: bool,
+    accepted: Accepted,
+    asks: &mut Asks,
     how: How,
     note: &mut dyn FnMut(ClientNote),
 ) -> swofty_core::Result<Begun> {
     if !set_up {
-        let stranded = match careers_ok {
-            true => 0,
-            false => launch.stranded_careers(root, copy),
-        };
-        if stranded > 0 {
-            return Ok(Begun::Stranded(stranded));
+        if !accepted.careers {
+            let stranded = launch.stranded_careers(root, copy);
+            asks.stranded = Some(stranded.clone());
+            if asks.new_stranded(&stranded) {
+                return Ok(Begun::Stranded(stranded, asks.seasons.clone()));
+            }
         }
         let found = launch.careers_to_migrate(root);
         if !found.is_empty() {
@@ -1825,10 +1968,14 @@ fn start_game(
                 .into_iter()
                 .filter(CareerMigration::ask)
                 .collect();
-            if !ask.is_empty() && !careers_ok {
+            if !ask.is_empty() && !accepted.careers {
                 return Ok(Begun::Migrate(ask));
             }
         }
+    }
+    let seasons = seasons_to_ask(asks.seasons.clone(), asks.played.as_ref());
+    if !seasons.is_empty() {
+        return Ok(Begun::Seasons(seasons));
     }
     match set_up {
         true => launch.set_up(root, copy, note)?,
@@ -1883,11 +2030,24 @@ fn fix_notices(fix: games::CareerFix) -> Vec<(&'static str, String)> {
 #[cfg(test)]
 mod tests {
     use super::Lookup;
+    use super::{Accepted, Asks, Found, Opening, asks_seasons};
     use super::{Games, SideState, Switch, has_page, page_for, store_label, switch, tabs_of};
     use crate::shell::Page;
     use crate::shell::tabs::{Tab, group_split};
     use swofty_core::game::{GameId, StoreId};
     use swofty_core::session::Config;
+
+    fn saves(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn accepted_saves(accepted: &[&str], found: &[&str]) -> Asks {
+        Asks {
+            stranded: Some(saves(found)),
+            stranded_seen: saves(accepted).into_iter().collect(),
+            ..Asks::default()
+        }
+    }
 
     #[test]
     fn a_lookup_keeps_only_the_latest_answer() {
@@ -1907,6 +2067,85 @@ mod tests {
         lookup.clear();
         assert!(!lookup.answer(third, Some(3)));
         assert_eq!(lookup.found, None);
+    }
+
+    #[test]
+    fn the_careers_follow_a_copy_that_was_picked_before_the_rediscovery() {
+        let root = std::env::temp_dir().join(format!("swofty-games-copy-{}", std::process::id()));
+        let mut games = Games::new(&root, &Config::default());
+        let side = games
+            .sides
+            .iter_mut()
+            .find(|s| s.game() == GameId::F1Manager24)
+            .unwrap();
+        let (first, second) = (root.join("first"), root.join("second"));
+        side.copies = [&first, &second]
+            .map(|dir| Found {
+                game: GameId::F1Manager24,
+                dir: dir.clone(),
+                store: None,
+                build_id: None,
+            })
+            .into();
+        side.follow_copy(&root);
+        assert_eq!(side.careers_from.as_ref(), Some(&first));
+        side.picked = Some(second.clone());
+        side.follow_copy(&root);
+        assert_eq!(side.careers_from.as_ref(), Some(&second));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_swapped_save_asks_again_though_the_count_is_the_same() {
+        let same = accepted_saves(&["save1/aa"], &["save1/aa"]);
+        assert!(!same.new_stranded(&saves(&["save1/aa"])));
+        assert_eq!(same.settled_stranded(), None);
+        for other in ["save2/bb", "save1/bb"] {
+            let swapped = accepted_saves(&["save1/aa"], &[other]);
+            assert!(swapped.new_stranded(&saves(&[other])));
+            assert_eq!(swapped.settled_stranded(), Some(Default::default()));
+        }
+    }
+
+    #[test]
+    fn a_save_that_is_fixed_and_breaks_again_asks_again() {
+        let fixed = accepted_saves(&["save1/aa", "save2/bb"], &["save2/bb"]);
+        assert!(!fixed.new_stranded(&saves(&["save2/bb"])));
+        let still = fixed.settled_stranded().unwrap();
+        assert_eq!(still, saves(&["save2/bb"]).into_iter().collect());
+        let broken = Asks {
+            stranded_seen: still,
+            ..Asks::default()
+        };
+        assert!(broken.new_stranded(&saves(&["save1/aa", "save2/bb"])));
+    }
+
+    #[test]
+    fn an_unreadable_folder_keeps_the_accepted_saves() {
+        let mut asks = accepted_saves(&["save1/aa"], &[]);
+        asks.unread = true;
+        assert_eq!(asks.settled_stranded(), None);
+        asks.unread = false;
+        asks.stranded = None;
+        assert_eq!(asks.settled_stranded(), None);
+    }
+
+    #[test]
+    fn play_asks_about_seasons_once_and_never_for_a_room() {
+        let none = Accepted::default();
+        assert!(asks_seasons(&Opening::Game, false, none));
+        assert!(!asks_seasons(&Opening::Game, true, none));
+        assert!(!asks_seasons(&Opening::Editor(None), false, none));
+        let tracks = Accepted {
+            careers: true,
+            ..none
+        };
+        assert!(asks_seasons(&Opening::Game, false, tracks));
+        let seasons = Accepted {
+            seasons: true,
+            ..none
+        };
+        assert!(!asks_seasons(&Opening::Game, false, seasons));
     }
 
     #[test]

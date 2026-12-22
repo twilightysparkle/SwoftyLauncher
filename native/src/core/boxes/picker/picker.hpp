@@ -220,6 +220,16 @@ struct AvailabilityGuard {
 
 extern AvailabilityGuard availability_guard;
 
+using ReplayLoad_t = uint64_t(void *manager, void *path, uint64_t keep_slot, uint64_t deserialise, void *header, void *info,
+                              void *progress);
+struct ReplayGuard {
+    ReplayLoad_t *orig = nullptr;
+    std::atomic<bool> bound{};
+    logic::ReplayHold hold;
+};
+
+extern ReplayGuard replay_guard;
+
 using CollectSetupModes_t = void *(void *out, void *allocator);
 struct SetupListGuard {
     CollectSetupModes_t *orig = nullptr;
@@ -300,6 +310,8 @@ void select_entry(void *container, const char *entrant_list);
 
 int entrant_vector_entry(void *vector, void *bag);
 void availability_entry(void *self, void *availability);
+uint64_t replay_load_entry(void *manager, void *path, uint64_t keep_slot, uint64_t deserialise, void *header, void *info,
+                           void *progress);
 void *setup_list_entry(void *out, void *allocator);
 
 std::string text(const char *s);

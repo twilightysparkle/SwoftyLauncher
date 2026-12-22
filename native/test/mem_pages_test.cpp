@@ -3,6 +3,8 @@
 // freed, reserved, no-access, guard and never-touched pages; no exception is ever raised and guard pages stay
 // armed; 8 threads agree; and the cost of a cached check, a working set miss and a VirtualQuery on a large
 // committed region.
+#include "core/runtime/pages.hpp"
+
 #include <swofty/mem.hpp>
 
 #include <atomic>
@@ -54,6 +56,9 @@ int main()
     expect(!mem::readable(uintptr_t(0xffff800000000000ull), 8) && !mem::readable(uintptr_t(0x7ffffffff000ull), 8),
            "kernel and top-of-user-space addresses are refused");
     expect(!mem::readable(uintptr_t(&value), size_t(-1)), "a size that wraps is refused");
+    expect(!runtime::pages::readable_now(~uintptr_t(0) - 0x37, 0x118),
+           "the uncached check refuses a range that wraps past the top of memory, as a register holding -0x38 asks");
+    expect(runtime::pages::readable_now(uintptr_t(&value), 8), "and reads a static as readable");
 
     auto *heap = static_cast<char *>(VirtualAlloc(nullptr, 0x10000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     memset(heap, 1, 0x10000);

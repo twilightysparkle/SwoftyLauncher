@@ -531,6 +531,8 @@ fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)
 /// the files go back in at the next Play or addon change, not before. Gives a line for each thing done or left.
 pub fn restore(store: &Store, inputs: &str) -> Result<Vec<String>> {
     let mut lines = settle(store);
+    let running = !super::play::running().is_empty();
+    lines.extend(super::stand_in::take_out(store, running));
     let Some(applied) = Applied::read(store) else {
         lines.push("the launcher has placed nothing in a copy of F1 Manager 2024".into());
         return Ok(lines);
@@ -571,6 +573,11 @@ pub fn sweep_in(game_dir: &Path, saved_paks: Option<&Path>) -> Vec<String> {
             lines.push(format!("removed the empty {}", dir.display()));
         }
     }
+    lines.extend(super::stand_in::restore(
+        game_dir,
+        !super::play::running().is_empty(),
+    ));
+    super::stand_in::forget_lock(game_dir);
     let loader_name = native::win64_name(native::LOADER);
     let loader = target(game_dir, &mods_dir(game_dir), &loader_name);
     if is_launchers(&loader_name, &loader) && std::fs::remove_file(&loader).is_ok() {

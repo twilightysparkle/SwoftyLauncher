@@ -70,7 +70,7 @@ impl SessionEnd {
                 None,
                 format!(
                     "the core closed F1 25 at the session load (exit code {c}) instead of letting it crash: the save \
-                     names a grid, a list or a track this build doesn't have, and loader.log's [era] line says which"
+                     or replay names a grid, a list or a track this build doesn't have, and loader.log's [era] line says which"
                 ),
             );
         }

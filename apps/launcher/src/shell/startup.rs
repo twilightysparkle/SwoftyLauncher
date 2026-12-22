@@ -404,6 +404,7 @@ impl Shell {
                     Err(e) => eprintln!("swofty-launcher: could not check for an unfinished session: {e}"),
                 }
                 game::vault_at_start(&stale);
+                swofty_core::games::f1_manager_24::tracks::careers::remove_leftovers(&stale.root);
                 if clear_old_session_logs {
                     crate::features::settings::clear_logs_at_start(&stale.root);
                 }

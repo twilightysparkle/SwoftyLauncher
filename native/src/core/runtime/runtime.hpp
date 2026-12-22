@@ -212,6 +212,8 @@ std::string older_addon(const void *from);
 // Makes an entrant list count as the box the player pressed, for a session started without the picker (a replay of that box): the
 // session's car count follows the pressed box.
 void era_press(const char *entrant_list);
+// The player chose a route on the home screen: a replay read earlier does not name the next session.
+void era_home_route();
 void era_session_load();
 // Whether the Time Trial session being loaded holds a list no box names (its name in `list`): its laps get no board.
 bool era_session_unlisted(std::string &list);
@@ -357,6 +359,8 @@ void pit_lane_capacity_setup();
 // SWOFTY_PIT_STREAM_TRACE=1: trace-only hooks on the pit lane replay recordable pair (capacity/pit_stream_trace.cpp).
 void pit_stream_trace_setup();
 void part_pool_flow(uint32_t to, const char *name);
+// Logs, as a session ends, how many too distant reflections the reflection delay guard muted in it.
+void reflect_delay_flow(uint32_t to, const char *name);
 // Forgets the session's parsed barrier components as a session unloads or loads, and the material pair overrides as
 // it unloads; logs the parsed barrier components as a session starts and its barrier activity as it ends
 // (hooks/physics_ops.cpp).

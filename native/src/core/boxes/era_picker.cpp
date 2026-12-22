@@ -1,5 +1,6 @@
 #include "core/boxes/picker/picker.hpp"
 
+#include "core/guards/session/option_condition_logic.hpp"
 #include "core/hooks/ui_points.hpp"
 #include "core/registry/store.hpp"
 #include "core/runtime/loader/core_sets.hpp"
@@ -110,6 +111,7 @@ constinit AliasGuard alias_guard;
 constinit Unlisted unlisted;
 constinit AvailabilityGuard availability_guard;
 constinit SetupListGuard setup_list_guard;
+constinit ReplayGuard replay_guard;
 
 constexpr size_t BOX_TIME_TRIAL = offsetof(SwoftyEraBox, time_trial_entrant_list);
 constexpr size_t BOX_ONLY = offsetof(SwoftyEraBox, only);
@@ -229,6 +231,12 @@ constexpr const char *AVAILABILITY_FN = "Sess_Apply_ContentAvailability";
 // vector grows 1, 2, 3, 4, 6, 9, 13, so a game mode with a 10th matching setup mode asks the arena for 104 more
 // bytes, gets null and the game memcpys to address 0. With the stack arena swapped for the game's default
 // allocator the list grows on the heap; the vector keeps its allocator and the caller frees through it (vt+0x38).
+// Game_Replay_LoadFullReplay(manager, path, keep_slot, deserialise, ...) returns 0 for a replay it read; deserialise is
+// set by the Theatre's load job alone. The set wraps it so the session load that follows knows it loads a replay
+// (replay_pick.hpp).
+constexpr const char *REPLAY_MIXIN = "swofty_core.dll (replay entrant list)";
+constexpr const char *REPLAY_FN = "Game_Replay_LoadFullReplay";
+
 constexpr const char *SETUP_LIST_MIXIN = "swofty_core.dll (era press setup mode list)";
 constexpr const char *SETUP_LIST_FN = "Sess_Collect_GameModeSetupModes";
 
@@ -309,6 +317,14 @@ static std::vector<CoreMixins> tt_guard_mixins()
             {AVAILABILITY_MIXIN,
              {{AVAILABILITY_FN, SWOFTY_MIXIN_WRAP, 100, (void *)&availability_entry, (void **)&availability_guard.orig}}});
     }
+    if (!swofty::api->resolve(REPLAY_FN)) {
+        swofty::log("[era] replay entrant list off: needs %s, which this build does not resolve", REPLAY_FN);
+    } else {
+        replay_guard.bound = true;
+        runtime::option_condition::replay.watched = true;
+        out.push_back(
+            {REPLAY_MIXIN, {{REPLAY_FN, SWOFTY_MIXIN_WRAP, 100, (void *)&replay_load_entry, (void **)&replay_guard.orig}}});
+    }
     if (!swofty::api->resolve(SETUP_LIST_FN) || !swofty::api->resolve("g_Ne_DefaultAllocator")) {
         swofty::log("[era] era press setup mode list off: needs %s and g_Ne_DefaultAllocator, which this build does "
                     "not resolve",
@@ -380,6 +396,10 @@ static void tt_guard_commit()
                     loader::install_state(core_mixins_active(AVAILABILITY_MIXIN),
                                           "armed: when the game rebuilds its setup modes the core drops the pointers it "
                                           "keeps into them"));
+    if (replay_guard.bound)
+        swofty::log("[era] replay entrant list %s",
+                    loader::install_state(core_mixins_active(REPLAY_MIXIN),
+                                          "armed: a replay from a box's session loads with the list that holds its teams"));
     if (setup_list_guard.bound)
         swofty::log("[era] era press setup mode list %s",
                     loader::install_state(core_mixins_active(SETUP_LIST_MIXIN),

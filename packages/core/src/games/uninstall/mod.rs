@@ -54,8 +54,16 @@ fn f1_manager(root: &Path, found: &[Found], report: &mut Report) {
         report
             .lines
             .extend(swept.into_iter().map(|l| format!("{name}: {l}")));
+        if f1_manager_24::stand_in::stands_in(&copy.dir) {
+            report.left.push(format!(
+                "{name} in {}: KeplerAPI.dll is still the launcher's stand-in; {VERIFY}",
+                copy.dir.display()
+            ));
+        }
     }
 }
+
+const VERIFY: &str = "verify the game's files in Steam or Epic, which puts its own KeplerAPI.dll back";
 
 fn by_hand(found: &[Found]) -> Vec<String> {
     let mut out = Vec::new();
@@ -70,6 +78,9 @@ fn by_hand(found: &[Found]) -> Vec<String> {
             "delete version.dll and the swofty folder in {}",
             f1_manager_24::native::win64_dir(&copy.dir).display()
         ));
+        if f1_manager_24::stand_in::stands_in(&copy.dir) {
+            lines.push(VERIFY.to_owned());
+        }
         for line in lines {
             if !out.contains(&line) {
                 out.push(line);

@@ -1753,5 +1753,11 @@
   "{saves} and {n} more": "{saves} und {n} weitere",
   "Hide saves": "Spielstände ausblenden",
   "Your careers from {count} season need a season that isn't installed.": ["Deine Karrieren aus {count} Saison brauchen eine Saison, die nicht installiert ist.", "Deine Karrieren aus {count} Saisons brauchen Saisons, die nicht installiert sind."],
-  "Your careers from {count} season need another profile or a season that isn't installed.": ["Deine Karrieren aus {count} Saison brauchen ein anderes Profil oder eine nicht installierte Saison.", "Deine Karrieren aus {count} Saisons brauchen ein anderes Profil, und manche brauchen nicht installierte Saisons."]
+  "Your careers from {count} season need another profile or a season that isn't installed.": ["Deine Karrieren aus {count} Saison brauchen ein anderes Profil oder eine nicht installierte Saison.", "Deine Karrieren aus {count} Saisons brauchen ein anderes Profil, und manche brauchen nicht installierte Saisons."],
+  "Seasons missing for your careers": "Für deine Karrieren fehlen Saisons",
+  "Loaded without its season, a career counts as a stock one. Turn the season on first, or play anyway and leave that career alone.": "Ohne ihre Saison geladen, zählt eine Karriere als Standardkarriere. Schalte die Saison zuerst ein oder spiele trotzdem und lade diese Karriere nicht.",
+  "Loaded without its season, a career counts as a stock one. Switch to a profile with the season on first, or play anyway and leave that career alone.": "Ohne ihre Saison geladen, zählt eine Karriere als Standardkarriere. Wechsle zuerst zu einem Profil mit aktivierter Saison oder spiele trotzdem und lade diese Karriere nicht.",
+  "To play them, switch to a profile with their track and season add-ons on. Without its season, a career also counts as a stock one.": "Um sie zu spielen, wechsle zu einem Profil mit ihren Strecken- und Saison-Addons. Ohne ihre Saison zählt eine Karriere außerdem als Standardkarriere.",
+  "{count} career save couldn't be read, so it may need Swofty's files too.": ["{count} Karriere-Spielstand konnte nicht gelesen werden und braucht vielleicht auch die Dateien von Swofty.", "{count} Karriere-Spielstände konnten nicht gelesen werden und brauchen vielleicht auch die Dateien von Swofty."],
+  "The saves folder couldn't be read, so careers that need Swofty's files may be missed.": "Der Spielstand-Ordner konnte nicht gelesen werden, daher werden Karrieren, die die Dateien von Swofty brauchen, vielleicht übersehen."
 }

@@ -10,6 +10,7 @@
 #include "core/boxes/box_grid_logic.hpp"
 #include "core/boxes/box_options.hpp"
 #include "core/boxes/tt_loaded_logic.hpp"
+#include "core/guards/session/option_condition_logic.hpp"
 
 #include <optional>
 #include <set>
@@ -279,6 +280,105 @@ std::string grand_prix_load(uintptr_t ctx, std::string &what, bool room_set)
     return chosen;
 }
 
+// The replay's session entrants against the lists of its setup mode (replay_pick.hpp), for a load the game's Theatre made.
+void replay_load(uintptr_t ctx)
+{
+    if (!replay_guard.hold.take(int64_t(GetTickCount64())))
+        return;
+    uintptr_t holder = 0, setup = 0, entrant_setup = 0, list = 0, begin = 0, end = 0, gsm = 0, gsm_holder = 0, gsm_name = 0;
+    if (!mem::read(ctx + MODE_SETUP, holder) || !holder || !mem::read(holder + SETUP_MODES, setup) || !setup ||
+        !mem::read(setup + SELECTED_LIST, list) || !mem::read(setup + logic::MGR_SESSION_BEGIN, begin) ||
+        !mem::read(setup + logic::MGR_SESSION_END, end))
+        return;
+    auto ids_in = [](uintptr_t lb, uintptr_t le) {
+        return logic::ReplayIds{teams_of(lb, le), ids_of(lb, le, logic::ENTRANT_VEHICLE_ID),
+                                ids_of(lb, le, logic::ENTRANT_DRIVER)};
+    };
+    auto list_ids = [&](uintptr_t at) {
+        uintptr_t lb = 0, le = 0;
+        if (!at || !mem::read(at + logic::LIST_ENTRANTS_BEGIN, lb) || !mem::read(at + logic::LIST_ENTRANTS_END, le))
+            return logic::ReplayIds{};
+        return ids_in(lb, le);
+    };
+    logic::ReplayIds replay = ids_in(begin, end);
+    if (logic::distinct_teams(replay.teams).empty() || !mem::read(setup + SETUP_ENTRANT_SETUP, entrant_setup) || !entrant_setup)
+        return;
+    std::string setup_mode;
+    uint8_t list_kind = 0xff;
+    if (mem::read(setup + SETUP_GAME_SETUP_MODE, gsm) && gsm) {
+        if (mem::read(gsm + SETUP_MODE_NAME, gsm_holder) && gsm_holder && mem::read(gsm_holder + 0x10, gsm_name))
+            mem::c_string(gsm_name, setup_mode, 64);
+        mem::read(gsm + logic::SETUP_MODE_LIST_KIND, list_kind);
+    }
+    std::set<std::string> time_trial_lists;
+    {
+        std::lock_guard<std::mutex> g(picker.lock);
+        for (const auto &box : picker.boxes)
+            if (!box.time_trial.empty() && box.time_trial != box.entrant_list)
+                time_trial_lists.insert(box.time_trial);
+    }
+    std::vector<void *> ptrs;
+    auto cars = lists_of(reinterpret_cast<const uint8_t *>(entrant_setup), ptrs);
+    std::vector<logic::ReplayList> lists;
+    for (size_t i = 0; i < ptrs.size(); ++i)
+        lists.push_back(
+            {cars[i].name, list_ids(reinterpret_cast<uintptr_t>(ptrs[i])), time_trial_lists.count(cars[i].name) != 0});
+    const logic::ReplayIds selected = list_ids(list);
+    const logic::ReplayIds *current = list ? &selected : nullptr;
+    logic::ReplayPick pick = logic::replay_list(lists, replay, setup_mode, current);
+    const logic::IdAliases &aliases = id_aliases();
+    if (pick.index < 0 && !std::get<0>(logic::replay_fit(replay, selected)) && aliases.any()) {
+        logic::ReplayIds mapped{logic::remap_teams(aliases, replay.teams), replay.vehicles, replay.drivers};
+        for (uint16_t &v : mapped.vehicles)
+            v = logic::alias_of(aliases.vehicles, v);
+        for (uint16_t &d : mapped.drivers)
+            d = logic::alias_of(aliases.drivers, d);
+        logic::ReplayPick again = logic::replay_list(lists, mapped, setup_mode, current);
+        if (again.index >= 0) {
+            pick = again;
+            uint32_t n = remap_entrants(begin, end, aliases);
+            swofty::log("[era] replay load: mapped %u saved entrant id(s) to the ids the rows have now", n);
+        }
+    }
+    if (pick.index < 0) {
+        if (std::get<0>(logic::replay_fit(replay, selected)))
+            return;
+        if (!list && logic::replay_crashes_without_list(list_kind))
+            stop_session_load(logic::replay_stop(pick.line.empty() ? "no entrant list holds the replay's teams" : pick.line));
+        const char *n = list ? name_of(reinterpret_cast<void *>(list), LIST_NAME) : nullptr;
+        swofty::log("[era] replay load: no list holds all the replay's teams (%s); the load goes on with %s",
+                    logic::team_text(logic::distinct_teams(replay.teams)).c_str(),
+                    !list ? "no list, as the game left it"
+                    : n   ? n
+                          : "the list the game has");
+        return;
+    }
+    void *chosen = ptrs[size_t(pick.index)];
+    ref<void *>(reinterpret_cast<void *>(setup), SELECTED_LIST) = chosen;
+    replay_guard.hold.filled(setup, reinterpret_cast<uintptr_t>(chosen), list);
+    swofty::log("[era] replay load: %s", pick.line.c_str());
+    std::string grid = continue_grid.raise(reinterpret_cast<uint8_t *>(entrant_setup), cars[size_t(pick.index)].cars,
+                                           swofty_core::apply::content::seats_for_box(cars[size_t(pick.index)].name));
+    if (!grid.empty())
+        swofty::log("[era] replay load: %s", grid.c_str());
+}
+
+void release_replay_list()
+{
+    uintptr_t slot = swofty::api ? swofty::api->resolve("g_Game_Manager") : 0, mgr = 0, ctx = 0, holder = 0, setup = 0, list = 0;
+    if (!replay_guard.hold.list)
+        return;
+    if (slot && mem::read(slot, mgr) && mgr && mem::read(mgr + offsetof(swofty::game::GameManager, mode_context), ctx) && ctx &&
+        mem::read(ctx + MODE_SETUP, holder) && holder && mem::read(holder + SETUP_MODES, setup) && setup)
+        mem::read(setup + SELECTED_LIST, list);
+    uintptr_t before = 0;
+    if (!replay_guard.hold.release(setup, list, before))
+        return;
+    continue_grid.restore();
+    ref<uintptr_t>(reinterpret_cast<void *>(setup), SELECTED_LIST) = before;
+    swofty::log("[era] the replay's session unloads: the entrant list set for it is taken back");
+}
+
 // What a session load saw of a Time Trial: the list the session loads once the 24-car guard has chosen.
 struct LoadSeen {
     bool time_trial = false, room_set = false;
@@ -386,6 +486,7 @@ void session_load_held(LoadSeen &seen)
     if (!time_trial(reinterpret_cast<void *>(ctx))) {
         CareerSession career = career_session(ctx, seen.room_set);
         leave_front_end(ctx, career.kept, seen.room_set);
+        replay_load(ctx);
         seen.ctx = ctx;
         seen.list = grand_prix_load(ctx, seen.what, seen.room_set);
         note_list(seen.list);
@@ -395,6 +496,7 @@ void session_load_held(LoadSeen &seen)
         room_career_line(ctx, seen.room_set);
         return;
     }
+    replay_load(ctx);
     seen.time_trial = true;
     seen.ctx = ctx;
     seen.pressed = picker.last_press;
@@ -550,6 +652,7 @@ void drop_setup_pointers()
     {
         std::lock_guard<std::mutex> g(hold.lock);
         p.held = hold.holding;
+        replay_guard.hold.forget();
         hold.holding = false;
         hold.held = {};
         p.narrowed = picker.narrowed_count;
@@ -577,6 +680,21 @@ void drop_setup_pointers()
     std::string line = logic::availability_drop_line(p);
     if (!line.empty() && !availability_guard.logged_dropped.exchange(true))
         swofty::log("[era] %s", line.c_str());
+}
+
+uint64_t replay_load_entry(void *manager, void *path, uint64_t keep_slot, uint64_t deserialise, void *header, void *info,
+                           void *progress)
+{
+    const bool full = deserialise & 0xff;
+    auto &read = runtime::option_condition::replay;
+    read.reading += full;
+    const uint64_t result = replay_guard.orig(manager, path, keep_slot, deserialise, header, info, progress);
+    read.reading -= full;
+    const int64_t now = int64_t(GetTickCount64());
+    if (full && !int(result))
+        read.read_ms = now;
+    replay_guard.hold.game_loaded(full, int(result), now);
+    return result;
 }
 
 void availability_entry(void *self, void *availability)
@@ -608,6 +726,8 @@ void *setup_list_entry(void *out, void *allocator)
 
 namespace runtime {
 
+void era_home_route() { replay_guard.hold.left(); }
+
 void era_session_trace(const char *state, int to)
 {
     static constexpr const char *STEP[4] = {"None", "Entering", "Updating", "Exiting"};
@@ -622,6 +742,7 @@ void era_session_unloaded(const char *state, int to)
         return;
     time_trial_guard.budget = -1;
     std::lock_guard<std::mutex> g(hold.lock);
+    release_replay_list();
     logic::CutsPutBack r = put_back(true);
     if ((r.put || r.failed) && lines.unload_put_back.note())
         swofty::log("[era] StateUnloadSession Exiting: the lists the Time Trial guards left out are back in %zu entrant "

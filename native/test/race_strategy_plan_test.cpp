@@ -201,6 +201,22 @@ int main()
         CHECK(rsp::dry_sets_text(0x1, mem_read, &m).find("group 0: unreadable") == 0, "an unreadable allocation says so");
     }
 
+    {
+        Memory m;
+        constexpr uint64_t COMPONENT = 0x90000, ALLOC = 0x70000, CLASS = 0xa0000;
+        m.i32(ALLOC + rsp::ALLOCATION_KEY, 0x00370004);
+        m.i32(ALLOC + rsp::ALLOCATION_PRESET, 1);
+        m.u64(COMPONENT + rsp::COMPONENT_CLASS, CLASS);
+        m.i32(CLASS + rsp::CLASS_SETUP_MODES, 0x3);
+        m.i32(CLASS + rsp::CLASS_SEASONS, 0x10);
+        m.i32(CLASS + rsp::CLASS_FORMATS, 0x1);
+        CHECK(rsp::allocation_text(COMPONENT, ALLOC, mem_read, &m) ==
+                  "allocation driver 4 id 55 preset type 1; compound class masks setup 0x3 season 0x10 format 0x1",
+              "the allocation's key and preset type and the class masks are named");
+        CHECK(rsp::allocation_text(0x1, 0x1, mem_read, &m) == "allocation unreadable; no compound class",
+              "unreadable memory is said, not read");
+    }
+
     rsp::Regs r;
     r.rax = 0;
     CHECK(rsp::on_stint_store(r, 0x1000, rsp::STINT_AGE_STORE_LEN) && r.rip == 0x1007,

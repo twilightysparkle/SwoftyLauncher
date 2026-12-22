@@ -297,6 +297,11 @@
 [gfx] placed record counter: hook failed: %s
 [gfx] placed record counter on (high-water marks per upload heap); guard %s
 
+[log engine/reflect_delay_guard.cpp]
+[audio] reflection delay guard off: this build does not resolve both delay sites
+[audio] reflection delay guard off: the listener update could not be guarded
+[audio] reflection delay: %llu update(s) of a too distant reflection muted in this session, the longest %u m behind the direct sound
+
 [log engine/ui_walk_guard.cpp]
 [ui] walk guard: a UI tree's walk filled its stack of 256 entries, which ends the game; it stops walking that tree instead (stop %llu). A tree of more than 65536 slots does this: turn off the add-ons that add boards to the standings, such as TV Timing Tower or Project Halo
 [ui] walk guard off: needs %s, which this build does not resolve
@@ -421,11 +426,22 @@
 [log session/camera_target_key_guard.cpp]
 [camera] a camera event handler (%c) found a target table entry with no key, as happens right after a session ends; the entry is read as having no entity instead of faulting%s
 
+[log session/empty_stints_guard.cpp]
+[session] race strategy: car %u has no stints, so its strategy updates are skipped and it gets no pit calls
+[session] empty stint list guard: the pit stop prediction is not found on this build, so it is not guarded
+[session] empty stint list guard: %s: the hook failed: %s
+
 [log session/estimate_laptime_guard.cpp]
 [session] a virtual session lap estimate has no tyre object for vehicle %u, so it returns the lap time unchanged%s
 
 [log session/marshal_lights_guard.cpp]
 [guard] +0x%llx null object skipped: the first marshal light is in no marshal light zone, so the zone walk erases it and ends at the start of the light list instead of reading before it%s
+
+[log session/option_condition_guard.cpp]
+[options] option %s (id %d): its restriction condition list moved while it was walked; the rest of the walk is left out. Add-on restriction lift on this option: %s. Replay: %s
+[options] option %s (id %d): restriction %d has condition kind %u, which the game faults on; skipped. Add-on restriction lift on this option: %s. Replay: %s
+[options] restriction condition guard off: this build does not resolve the condition walk
+[options] restriction condition guard off: the condition walk's exit is not the code expected on this build
 
 [log session/quali_tyres_guard.cpp]
 [tyres] %s: option %u (%s) is qualifying only, refused in session %u%s
@@ -477,9 +493,18 @@
 %s
 %s
 [replay] a recordable the recorder could not hold has no stored state; it keeps its current state instead of reading an empty one
+%s
+%s
+[replay] reset-to-garage read guard not hooked
+[replay] reset-to-garage read guard: the hook failed: %s
+[replay] reset-to-garage read guard armed: a replay with more car records than the session's component has items no longer crashes
 [replay] read guard: %s: the hook failed: %s
 [replay] read guard not hooked: %s%s
 [replay] read guard armed: a recordable with no stored state keeps its current state when a replay is read
+
+[log session/replay_page_guard.cpp]
+[replay] page write: page %u is written again while the next page's write is still queued; waited %llu ms for it%s%s
+[replay] page write guard off: needs %s, which this build does not resolve
 
 [log session/session_enter.cpp]
 [equal-perf] vehicle slot %u (AI hash %llx) takes the AI record of slot 0's car (%llx): Equal Performance is on (session type %d)%s

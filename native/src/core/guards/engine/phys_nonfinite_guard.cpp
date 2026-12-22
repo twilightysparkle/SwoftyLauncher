@@ -1,4 +1,5 @@
 #include "core/capacity/vehicle_table.hpp"
+#include "core/diagnostics/session_freeze.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/runtime.hpp"
@@ -130,7 +131,7 @@ void finish_step(void *stage)
 {
     uintptr_t world = *reinterpret_cast<const uintptr_t *>(reinterpret_cast<uintptr_t>(stage) + pn::STAGE_WORLD);
     bool pending = world && *reinterpret_cast<const uint32_t *>(world + pn::WORLD_STATE) != 0;
-    orig_finish_step(stage);
+    runtime::session_freeze::step(orig_finish_step, stage);
     if (!pending)
         return;
     uint64_t ticks = 0;
