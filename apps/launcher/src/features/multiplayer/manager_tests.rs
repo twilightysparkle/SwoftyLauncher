@@ -1,10 +1,15 @@
-use swofty_core::games::f1_manager_24::multiplayer::{HostEdit, Link, Loads, Refusal, Room};
-
-use super::live_room::loads_line;
-use super::manager::{
-    Access, Mood, access, can_get_addons, can_update_addons, host_edit_news, link_line, missing_line,
-    refused, room_addons_news, room_code, sentence,
+use swofty_core::games::f1_manager_24::multiplayer::{
+    HostEdit, Link, LivePage, Loads, Member, PageMember, Race, Refusal, Room, Seat,
 };
+use swofty_core::online::server::sign_in::Session;
+
+use super::live_room::{Shown, loads_line, seat_of};
+use super::manager::{
+    Access, FromInvite, Leaving, Mood, View, access, can_get_addons, can_update_addons, from_invite,
+    host_edit_news, leaving, link_line, missing_line, refused, room_addons_news, room_code, sentence,
+    watch_token,
+};
+use super::model::OwnFix;
 
 #[test]
 fn the_section_opens_for_anyone_signed_in_unless_the_server_refuses_the_account() {
@@ -220,4 +225,186 @@ fn the_room_card_says_which_career_play_opens() {
     let undated = loads_line(&room(None)).unwrap();
     assert!(undated.contains("McLaren (save4)"), "{undated}");
     assert_eq!(loads_line(&Room::default()), None);
+}
+
+#[test]
+fn a_playing_rooms_connection_outlasts_an_answer_that_the_account_is_not_cleared() {
+    let session = |cleared: Option<bool>| -> Session {
+        let games = cleared.map(|c| serde_json::json!({ "f1_25": true, "f1_manager_24": c }));
+        serde_json::from_value(serde_json::json!({
+            "token": "tok", "id": "1", "name": "Ari", "allowed": true, "allowed_games": games
+        }))
+        .unwrap()
+    };
+    let token = |s: Session, playing| watch_token(Some(&s), playing);
+    assert_eq!(token(session(Some(false)), true).as_deref(), Some("tok"));
+    assert_eq!(token(session(Some(false)), false), None);
+    for playing in [true, false] {
+        assert_eq!(token(session(Some(true)), playing).as_deref(), Some("tok"));
+        assert_eq!(token(session(None), playing).as_deref(), Some("tok"));
+        assert_eq!(watch_token(None, playing), None, "signed out or banned");
+    }
+}
+
+#[test]
+fn the_room_names_the_connected_players_whose_module_is_older() {
+    let member = |user: &str, name: &str| Member {
+        user: user.into(),
+        name: name.into(),
+        ..Member::default()
+    };
+    let mut view = View {
+        room: Some(Room {
+            user: "1".into(),
+            members: vec![member("1", "Ann"), member("2", "Bob"), member("3", "Cat")],
+            ..Room::default()
+        }),
+        online: [
+            ("1".to_owned(), true),
+            ("2".to_owned(), true),
+            ("3".to_owned(), false),
+        ]
+        .into(),
+        ..View::default()
+    };
+    assert_eq!(view.older_line(), None);
+    view.outdated = vec!["2".into(), "3".into()];
+    assert_eq!(
+        view.older_line().as_deref(),
+        Some("Older room software: Bob. Restarting or updating their launcher may help.")
+    );
+    view.outdated.push("1".into());
+    view.own_fix = OwnFix::Restart;
+    assert!(
+        view.older_line()
+            .unwrap()
+            .ends_with("Restart the launcher to update it.")
+    );
+    let race = LivePage {
+        race: Some(Race {
+            session: Some("race".into()),
+            ..Race::default()
+        }),
+        ..LivePage::default()
+    };
+    for (running, live) in [(true, None), (false, Some(race.clone())), (true, Some(race))] {
+        (view.running, view.live) = (running, live);
+        view.own_fix = OwnFix::Restart;
+        assert!(
+            view.older_line()
+                .unwrap()
+                .ends_with("Restart the launcher after this session to update it.")
+        );
+        view.own_fix = OwnFix::UpdateLauncher;
+        assert!(
+            view.older_line()
+                .unwrap()
+                .ends_with("Update the launcher after this session.")
+        );
+        view.own_fix = OwnFix::Nothing;
+        assert!(
+            view.older_line()
+                .unwrap()
+                .ends_with("their launcher after this session may help.")
+        );
+    }
+    (view.running, view.live) = (false, Some(LivePage::default()));
+    view.own_fix = OwnFix::UpdateLauncher;
+    assert!(view.older_line().unwrap().ends_with("Update the launcher."));
+    view.own_fix = OwnFix::Nothing;
+    assert!(
+        view.older_line()
+            .unwrap()
+            .starts_with("Older room software: Bob.")
+    );
+}
+
+#[test]
+fn a_friends_room_is_joined_from_a_closed_room_at_once_and_from_an_open_one_or_a_running_game_after_asking() {
+    let old = Room {
+        code: "F1-OLD001".into(),
+        ..Room::default()
+    };
+    let closed = Link::Closed("the host closed the room".into());
+    let first = |room: Option<&Room>, link: Option<&Link>, running: bool| {
+        from_invite(room, link, running, "F1-NEW001")
+    };
+    assert_eq!(first(None, None, false), FromInvite::Look);
+    assert_eq!(first(None, None, true), FromInvite::Look);
+    assert_eq!(first(Some(&old), Some(&closed), false), FromInvite::Switch);
+    assert_eq!(
+        first(Some(&old), Some(&closed), true),
+        FromInvite::Ask,
+        "its game runs"
+    );
+    let hosted = Room {
+        host: true,
+        ..old.clone()
+    };
+    for running in [false, true] {
+        assert_eq!(first(Some(&hosted), Some(&closed), running), FromInvite::Ask);
+        assert_eq!(first(Some(&hosted), Some(&Link::Live), running), FromInvite::Ask);
+    }
+    assert_eq!(leaving(true, Some(&closed)), Leaving::Unsaved);
+    assert_eq!(leaving(true, Some(&Link::Live)), Leaving::Closes);
+    assert_eq!(leaving(false, Some(&closed)), Leaving::Leaves);
+    assert_eq!(leaving(false, Some(&Link::Live)), Leaving::Leaves);
+    for unsure in [None, Some(Link::Connecting), Some(Link::Down("lost".into()))] {
+        assert_eq!(leaving(true, unsure.as_ref()), Leaving::Unsure, "{unsure:?}");
+    }
+    for open in [
+        None,
+        Some(Link::Connecting),
+        Some(Link::Live),
+        Some(Link::Down("lost".into())),
+    ] {
+        assert_eq!(
+            first(Some(&old), open.as_ref(), false),
+            FromInvite::Ask,
+            "{open:?}"
+        );
+        assert_eq!(
+            first(Some(&old), open.as_ref(), true),
+            FromInvite::Ask,
+            "{open:?}"
+        );
+    }
+    assert_eq!(
+        from_invite(Some(&old), Some(&closed), true, "F1-OLD001"),
+        FromInvite::Here
+    );
+}
+
+#[test]
+fn a_seat_says_who_is_in_the_room_while_no_game_runs() {
+    let seat = |team: Option<i64>| Member {
+        user: "2".into(),
+        team,
+        ..Member::default()
+    };
+    let shown = |page: Option<&LivePage>, here: Option<bool>, team| {
+        let online = here.map(|on| ("2".to_owned(), on)).into_iter().collect();
+        seat_of(page, &online, &seat(team)).0
+    };
+    let away = Shown::Live(Seat::Away);
+    assert_eq!(shown(None, Some(true), Some(3)), Shown::InRoom);
+    assert_eq!(shown(None, Some(true), None), Shown::InRoom);
+    assert_eq!(shown(None, Some(false), None), Shown::Choosing);
+    assert_eq!(shown(None, Some(false), Some(3)), away, "the connection dropped");
+    assert_eq!(shown(None, None, None), away, "in the career and not in the room");
+
+    let page = |connected: bool| LivePage {
+        members: vec![PageMember {
+            id: "2".into(),
+            connected,
+            ..PageMember::default()
+        }],
+        ..LivePage::default()
+    };
+    assert_eq!(
+        shown(Some(&page(true)), Some(true), Some(3)),
+        Shown::Live(Seat::InGame)
+    );
+    assert_eq!(shown(Some(&page(false)), Some(false), None), Shown::Choosing);
+    assert_eq!(shown(Some(&page(false)), None, Some(3)), away);
 }

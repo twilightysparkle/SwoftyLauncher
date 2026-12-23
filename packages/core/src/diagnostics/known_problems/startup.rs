@@ -67,3 +67,28 @@ pub(super) fn storage_startup(c: &Crash) -> Option<Diagnosis> {
         ],
     })
 }
+
+// Steam 26566308, Game_Startup_InitSequence+0x2f3 and +0x372: a startup job past
+// the job system's 15 s limit, which the core's slow load guard holds open when
+// the job then finishes. The warning tells this abort from another step's error.
+// A job past the guard's own limit ends in the same abort, called by the guard.
+pub(super) fn slow_load(c: &Crash) -> Option<Diagnosis> {
+    let gave_up = c
+        .evidence
+        .loader
+        .contains("[boot] slow load guard: the startup job")
+        && c.evidence.loader.contains("had not finished after");
+    let timed_out = c.evidence.loader.contains("The signal timed out")
+        && [0x43c2e23, 0x43c2ea2]
+            .iter()
+            .any(|step| super::crash_record::frames_start_with(&c.fatal, 0, &[0x391a834, *step, 0x43e30c1]));
+    if !c.on_windows || !c.evidence.loader.contains("before the game's window") || !(gave_up || timed_out) {
+        return None;
+    }
+    Some(Diagnosis {
+        id: "slow_load",
+        title: "F1 25 took too long to load".to_owned(),
+        what: "F1 25 took too long to load and closed itself.".to_owned(),
+        steps: vec!["Close other programs and try again; an SSD helps.".to_owned()],
+    })
+}

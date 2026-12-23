@@ -86,7 +86,8 @@ private:
     // Ends the release of a car the host's game shows out of the pits, as the sim's step does (rva 0x22980bd), which a
     // guest's game skips. While it is on, the race screen shows the car in its garage as leaving, without the buttons
     // that set it up or send it out (rva 0x21f2d70).
-    bool end_release(Platform &p, uintptr_t sim, unsigned car);
+    // At once for one the host's room refused (`release_refused` of the car in the frame).
+    bool end_release(Platform &p, uintptr_t sim, unsigned car, bool refused);
 
     // Per car and value offset: the seconds the host's game has shown another value.
     std::map<std::pair<unsigned, uintptr_t>, unsigned> asked_;

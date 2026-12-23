@@ -613,6 +613,7 @@ impl Exit {
             end,
             exit_code,
             crash_code,
+            fault: None,
             reason,
         };
         if stopped {

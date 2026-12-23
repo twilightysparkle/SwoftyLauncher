@@ -16,13 +16,13 @@ function define(file, lookup) {
     return exports;
 }
 
-function load(rules) {
+function load(rules, lookup = { status: 200, json: {} }) {
     const log = { core: { info() {}, warn() {}, error() {}, debug() {} }, flush: () => Promise.resolve() };
     const calls = [];
     const http = {
         stats: () => ({ waiting: 0, active: 0 }),
         failure: (r) => Object.assign(new Error("HTTP " + r.status), { status: r.status }),
-        request: () => Promise.resolve({ status: 200, json: {} }),
+        request: () => Promise.resolve(lookup),
     };
     const quiet = define(QUIET, { "./log": log });
     const career = define(CAREER, { "../lib/log": log, "../lib/quiet": quiet, "../lib/http": http, "../lib/game": { loadAll: () => Promise.resolve({}) }, "../lib/data": { get: () => undefined, getMany: () => ({}), children: () => [] } });
@@ -60,5 +60,18 @@ test("the stock career and a build with no rules never call the native side", as
     const t = load([]);
     await t.career.applyLooks(t.career.find("s/2008"));
     await t.career.restoreLooks();
+    assert.strictEqual(t.calls.length, 0);
+});
+
+test("a fresh view puts the rules back once for a stock career", async () => {
+    const t = load(RULES);
+    await t.career.applyLooks(t.career.find("stock"));
+    await t.career.restoreLooks();
+    assert.deepStrictEqual(t.calls.map((c) => c.method), ["restore"]);
+});
+
+test("a career whose type the launcher does not tell neither sets nor restores the rules", async () => {
+    const t = load(RULES, { status: 500, json: null });
+    await t.career.prepareLoad("save1");
     assert.strictEqual(t.calls.length, 0);
 });

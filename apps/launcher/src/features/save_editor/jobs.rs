@@ -9,6 +9,7 @@ use gpui_kit::*;
 use swofty_core::game::GameId;
 use swofty_core::games::f1_manager_24::career::Career;
 use swofty_core::games::f1_manager_24::career::art::Art;
+use swofty_core::games::f1_manager_24::career::dress;
 use swofty_core::games::f1_manager_24::career::grid::Grid;
 use swofty_core::games::f1_manager_24::career::{loc, names};
 use swofty_core::games::f1_manager_24::multiplayer::{self as mp, RoomCareer};
@@ -37,7 +38,7 @@ impl Shell {
         let game_dir = self.game.install.as_ref().map(|i| i.dir.clone());
         let root = self.store.root.clone();
         cx.spawn(async move |this, cx| {
-            let (folder, listed) = cx
+            let (folder, listed, season_teams) = cx
                 .background_executor()
                 .spawn(async move {
                     let folder = saves::folder_for(game_dir.as_deref());
@@ -45,7 +46,8 @@ impl Shell {
                         .as_deref()
                         .map(|f| saves::career_type::typed(&root, saves::list(f)))
                         .unwrap_or_default();
-                    (folder, listed)
+                    let season_teams = dress::team_names(&root, &listed);
+                    (folder, listed, season_teams)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -54,6 +56,7 @@ impl Shell {
                 e.checked = true;
                 e.folder = folder;
                 e.listed = listed;
+                e.season_teams = season_teams;
                 cx.notify();
             })
             .ok();
@@ -68,11 +71,12 @@ impl Shell {
         }
         self.save_editor.opening = Some(path.clone());
         let started = Instant::now();
+        let root = self.store.root.clone();
         cx.spawn_in(window, async move |this, cx| {
             let opened = cx
                 .background_executor()
                 .spawn(async move {
-                    let career = Career::open(&path).map_err(|e| e.to_string());
+                    let career = Career::open_dressed(&path, &root).map_err(|e| e.to_string());
                     (path, career)
                 })
                 .await;

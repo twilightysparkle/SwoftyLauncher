@@ -4,7 +4,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -78,6 +80,45 @@ inline size_t team_hq_exit_back(const uint8_t *before, size_t n)
         back = n - i;
     }
     return back;
+}
+
+constexpr const char *SESSION_EXIT_NAMES[] = {
+    "eNONE",    "eFRONT_END", "eNEXT_SESSION", "eNEXT_TRACK",      "eFRONT_END_DISCONNECT",
+    "eTEAM_HQ", "eSTORY_HUB", "eCONTRACT",     "eCHALLENGE_CAREER"};
+
+inline const char *session_exit_name(uint32_t exit)
+{
+    return exit < std::size(SESSION_EXIT_NAMES) ? SESSION_EXIT_NAMES[exit] : "unknown";
+}
+
+inline bool career_mode(std::string_view mode) { return mode.starts_with("driver_career") || mode.starts_with("my_team"); }
+
+constexpr unsigned EXIT_WATCH_STATES = 12;
+
+struct ExitWatch {
+    uint64_t fired_ms = 0;
+    unsigned left = 0;
+
+    void fired(uint64_t now)
+    {
+        fired_ms = now ? now : 1;
+        left = EXIT_WATCH_STATES;
+    }
+
+    bool entering(std::string_view state)
+    {
+        if (!left)
+            return false;
+        left = state == "StateLoadSession" || state == "StateTeamHQ" ? 0 : left - 1;
+        return true;
+    }
+};
+
+inline std::string exit_origin(uint64_t fired_ms, uint64_t now)
+{
+    if (!fired_ms)
+        return "SessionExit set by the game, the missing weekend guard has not fired this run";
+    return "SessionExit set to eTEAM_HQ by the missing weekend guard " + std::to_string(now - fired_ms) + " ms ago";
 }
 
 struct Load {

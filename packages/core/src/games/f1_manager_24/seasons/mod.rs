@@ -4,13 +4,34 @@
 pub mod advance;
 #[cfg(test)]
 mod advance_tests;
+pub mod allocation;
+#[cfg(test)]
+mod allocation_tests;
+mod bonuses;
+#[cfg(test)]
+mod bonuses_tests;
 pub mod custom_team;
 pub mod dates;
+pub mod engineers;
+#[cfg(test)]
+mod engineers_tests;
+pub mod figures;
+#[cfg(test)]
+mod figures_tests;
+mod history;
+#[cfg(test)]
+mod history_tests;
 pub(super) mod juniors;
 #[cfg(test)]
 mod juniors_tests;
 pub mod routes;
+mod second_season;
+#[cfg(test)]
+mod second_season_tests;
 pub mod shift;
+mod staff_ids;
+#[cfg(test)]
+mod staff_ids_tests;
 pub mod start;
 #[cfg(test)]
 mod tests;

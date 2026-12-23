@@ -87,3 +87,31 @@ test("a track of its own does not blank the team with the same id", () => {
     assert.strictEqual(TeamLogoConfig.getIconURLForFTeam(32), "TeamLogos/Standard/Stock32");
     assert.strictEqual(TeamLogoConfig.getLargeIconURLForFTeam(32), "TeamLogos/Full/Stock32");
 });
+
+function characters() {
+    class CharacterImage {
+        render(props, state) { return state.faceImage; }
+    }
+    return { CharacterImage };
+}
+
+test("a person the season start moved keeps the season's picture and whoever holds their old id shows their own", () => {
+    const images = load();
+    const module = characters();
+    images.installStaff(module);
+    const face = (staffId) => new module.CharacterImage().render({ staffId }, { faceImage: "game" });
+    let moved = null;
+    images.setMovedStaff(() => moved);
+    images.set("staff.2014.face", "coui://s/2014.png", "season", false, true);
+    images.set("staff.2016.face", "coui://s/2016.png", "season", false, true);
+    images.set("staff.2022.face", "coui://m/2022.png", "faces");
+    assert.strictEqual(face(2014), "'coui://s/2014.png'");
+    assert.strictEqual(face(30000), "game");
+
+    moved = [[2014, 30000], [2022, 30001]];
+    assert.strictEqual(face(30000), "'coui://s/2014.png'");
+    assert.strictEqual(face(2014), "game");
+    assert.strictEqual(face(2016), "'coui://s/2016.png'");
+    assert.strictEqual(face(2022), "'coui://m/2022.png'");
+    assert.strictEqual(face(30001), "game");
+});

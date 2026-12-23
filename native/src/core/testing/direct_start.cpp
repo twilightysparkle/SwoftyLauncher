@@ -12,6 +12,7 @@
 #include <map>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 #include "core/apply/moments.hpp"
 #include "core/testing/direct_start_logic.hpp"
@@ -764,6 +765,8 @@ void link_mid(safetyhook::Context &c)
         *slot = out;
         if (out != ds::LINK_STAY)
             swofty::log("[direct] state %08x: link %08x replaced by %08x", hash, link, out);
+        else if (static bool held = false; !std::exchange(held, true))
+            swofty::log("[direct] state %08x is done and is held before the main menu: %s", hash, ds::phase_name(driver.phase));
     }
     if (driver.phase == ds::Phase::left) {
         describe_state(state, hash, out);
@@ -1636,6 +1639,11 @@ void direct_start_tick()
         std::string why;
         ds::Setup r = set_up_target(why);
         driver.setup_result(r, why);
+        static std::string waits_for;
+        if (r == ds::Setup::pending && !why.empty() && why != waits_for) {
+            waits_for = why;
+            swofty::log("[direct] %s start: the set-up waits: %s", driver.target.name.c_str(), why.c_str());
+        }
         if (r == ds::Setup::done && driver.target.name == "session")
             hud::room_cover::step("Weekend ready", 0.5f, 0.56f);
     }

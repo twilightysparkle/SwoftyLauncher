@@ -25,6 +25,8 @@ const CAREERS_EVERY: Duration = Duration::from_secs(60);
 pub(crate) struct Kept {
     pub(super) list: Vec<Career>,
     read: Option<Instant>,
+    /// When the read that gave `list` started.
+    listed: Option<Instant>,
     loading: bool,
     failed: bool,
     /// The career a room is being opened for, by id.
@@ -35,6 +37,12 @@ impl Kept {
     /// Has the careers read again at the next tick.
     pub(super) fn look_again(&mut self) {
         self.read = None;
+    }
+
+    /// The career `id` as the server had it at `since` or later.
+    pub(super) fn since(&self, since: Instant, id: &str) -> Option<&Career> {
+        self.listed.filter(|at| *at >= since)?;
+        self.list.iter().find(|c| c.career_id == id)
     }
 
     pub(super) fn due(&self) -> bool {
@@ -128,7 +136,8 @@ impl Shell {
         };
         let kept = &mut self.manager.kept;
         kept.loading = true;
-        kept.read = Some(Instant::now());
+        let asked = Instant::now();
+        kept.read = Some(asked);
         let root = self.store.root.clone();
         cx.spawn(async move |this, cx| {
             let got = cx
@@ -144,7 +153,10 @@ impl Shell {
                 kept.loading = false;
                 kept.failed = got.is_err();
                 match got {
-                    Ok(list) => kept.list = list,
+                    Ok(list) => {
+                        kept.list = list;
+                        kept.listed = Some(asked);
+                    }
                     Err(e) => note(&format!(
                         "multiplayer: F1 Manager 2024: the careers didn't load: {e}"
                     )),
@@ -250,7 +262,9 @@ impl Shell {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Career, LastDays, Room, Way, behind_line, detail, stays_line, title, way};
+    use std::time::{Duration, Instant};
+
+    use super::{Career, Kept, LastDays, Room, Way, behind_line, detail, stays_line, title, way};
 
     fn career(owned: bool, room: Value) -> Career {
         serde_json::from_value(json!({
@@ -271,6 +285,21 @@ mod tests {
             Way::Join("F1-ABC123".into())
         );
         assert!(matches!(way(&career(false, Value::Null)), Way::Said(t) if t.contains("host")));
+    }
+
+    #[test]
+    fn a_career_read_before_a_moment_says_nothing_about_it() {
+        let at = Instant::now();
+        let kept = |listed| Kept {
+            list: vec![career(true, Value::Null)],
+            listed,
+            ..Kept::default()
+        };
+        let after = at + Duration::from_secs(1);
+        assert!(kept(None).since(at, "123456789012").is_none());
+        assert!(kept(Some(at)).since(after, "123456789012").is_none());
+        assert!(kept(Some(after)).since(at, "123456789012").is_some());
+        assert!(kept(Some(after)).since(at, "9").is_none());
     }
 
     #[test]

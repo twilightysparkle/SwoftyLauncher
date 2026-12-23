@@ -15,6 +15,8 @@ pub(crate) const AVATAR: &str = "multiplayer/avatar.png";
 pub(crate) const VIDEO_ROUTE: &str = "/v1/video/latest";
 const STATS_ROUTE: &str = "/v1/stats";
 pub(crate) const REFRESH: Duration = Duration::from_secs(300);
+/// The latest video is asked for with one in this many refreshes.
+const VIDEO_EVERY: u32 = 6;
 const THUMBNAIL_LIMIT: u64 = 2 * 1024 * 1024;
 pub(crate) const IMAGE_HOSTS: [&str; 1] = ["i.ytimg.com"];
 pub(crate) const AVATAR_HOSTS: [&str; 1] = ["cdn.discordapp.com"];
@@ -114,7 +116,7 @@ pub(crate) fn base_url() -> String {
 }
 
 fn get(url: &str) -> Option<ureq::Body> {
-    let response = ureq::get(url)
+    let response = crate::online::server::pool::get(url)
         .header("User-Agent", crate::catalog::agent_name())
         .config()
         .timeout_global(Some(TIMEOUT))
@@ -289,20 +291,23 @@ pub(crate) fn watch_from(
     std::thread::spawn(move || {
         let mut online: Option<u64> = None;
         let mut card = cached_card(&data, show_video);
-        let mut first = true;
+        let mut round = 0u32;
         while !flag.load(std::sync::atomic::Ordering::Relaxed) {
-            if first {
+            if round == 0 {
                 fetch_avatar(&data);
             }
-            if show_video && let Some(fresh) = latest_video(&data, &registry) {
+            if show_video
+                && (card.is_none() || round.is_multiple_of(VIDEO_EVERY))
+                && let Some(fresh) = latest_video(&data, &registry)
+            {
                 card = Some(fresh);
             }
             if let Some(n) = fetch_online(&registry) {
                 online = Some(n);
             }
             on(&state(&data, &version, card.clone(), online));
-            first = false;
-            let until = std::time::Instant::now() + every;
+            round = round.wrapping_add(1);
+            let until = std::time::Instant::now() + crate::online::server::pool::spread(every);
             while std::time::Instant::now() < until && !flag.load(std::sync::atomic::Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(200));
             }

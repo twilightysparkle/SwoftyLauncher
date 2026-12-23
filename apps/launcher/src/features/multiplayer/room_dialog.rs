@@ -174,7 +174,7 @@ impl Shell {
         };
         let addons = if coop {
             tr(
-                "The room can use addons that aren't on the Addon Browser. The ones in your Library turn on for it by themselves, and if any are missing you'll see which to get from your partner.",
+                "The career's addons come from the Addon Browser. Any you don't have are installed automatically.",
             )
         } else {
             tr(

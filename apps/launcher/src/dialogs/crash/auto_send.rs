@@ -368,6 +368,7 @@ mod tests {
                 end,
                 exit_code: Some(exit_code),
                 crash_code: None,
+                fault: None,
                 reason: String::new(),
             }),
         }
@@ -532,6 +533,12 @@ mod tests {
         assert_eq!(CrashFacts::read(&closed, true).plan(true, true, true), Plan::Ask);
         let quit = ended(&dir, Ending::Quit, 0);
         assert_eq!(CrashFacts::read(&quit, true).plan(true, true, true), Plan::Ask);
+        let closed_fault = ended(&dir, Ending::ClosedFault, ACCESS_VIOLATION);
+        assert!(!GameEnd::of(&closed_fault).crashed);
+        assert_eq!(
+            CrashFacts::read(&closed_fault, true).plan(true, true, true),
+            Plan::Ask
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

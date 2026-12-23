@@ -123,10 +123,17 @@ impl Pipeline<'_, '_> {
                     addon: Some(origin.addon.clone()),
                 })
                 .collect();
+            let plan_addons: std::collections::BTreeMap<&str, String> = run
+                .order
+                .iter()
+                .filter_map(|id| Some((id.as_str(), run.addons.get(id)?.version.to_string())))
+                .collect();
             let listing = serde_json::json!({
                 "profile": profile,
                 "buildhash": built.buildhash,
+                "addons": plan_addons,
                 "tracks": plan_tracks,
+                "recorded": fitted.recorded,
                 "replace": built.plan.data,
                 "add": built.plan.added,
                 "loader": built.plan.loader,

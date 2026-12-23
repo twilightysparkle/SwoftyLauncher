@@ -1,0 +1,103 @@
+{
+ "schema": 1,
+ "name": "site_Ai_MergeLine_WalkStart",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x14064c3be",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "ai",
+  "evidence": "decomp:own disasm 0x14064c070-0x14064c74e;xref:0x14064c3b8,0x14064c5d8",
+  "notes": "mov rax,[rdx+0x108] (7 bytes, no branch lands inside), after the null test of the first corner at 0x14064c3b8 and before the head of the corner walk at 0x14064c3f8 in the merge-to-racing-line behaviour test. Reached by fallthrough only, once per call that walks; the only branch to the head is the back edge at 0x14064c5d8. Core resets its per-thread step count here."
+ },
+ "signature": {
+  "id": "ai.merge_line_walk_start",
+  "section": ".xtls",
+  "pattern": "48 8B 82 08 01 00 00 49 69 CE 70 0A 00 00",
+  "match": "0x14064c3be",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14064c3be",
+  "kind": "mid",
+  "expect": "48 8B 82 08 01 00 00",
+  "names": [
+   "site_Ai_MergeLine_WalkStart"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/ai/ai_merge_line_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-blind-4edd",
+   "kind": "global",
+   "item": "site_Ai_MergeLine_WalkStart",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm KB 0x14064c070-0x14064c74e and Steam 26566308 0x14064c0b0-0x14064c78e (identical code), 7-byte mov rax,[rdx+0x108] at 0x14064c3be/0x14064c3fe, fallthrough only, back edge goes to the loop head 0x14064c3f8/0x14064c438, no branch into the window, pattern unique on both",
+   "notes": "V120009 -"
+  },
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-blind-4edd",
+   "kind": "global",
+   "item": "site_Ai_MergeLine_WalkStart",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm EA 0x14064cac0-0x14064d19e, 7-byte mov rax,[rdx+0x108] at 0x14064ce0e (Steam 0x14064c3fe), after the first-corner null test, before the loop head, no branch of the function lands inside the window, signature matches once in the dump",
+   "notes": "V120012 EA App 1.0.145 confirmation from dump F1_25.1794315435.105156.mem (PE timestamp 1794315435). No binding.py proof is stored for EA: it refuses the dump, whose hash is no build in re/db/builds. sigcheck.py not run on EA. How blind: the task named the EA function and three site addresses, and the reviewer had reviewed the Steam/KB rows before. The function was found from Steam 26566308 0x14064c0b0 by a whole-function match (only RIP displacements and rel32 targets wildcarded) before the PR's EA entries were read. sigcheck.py not run."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14064c3be",
+    "target": "0x14064c3be"
+   },
+   "sigcheck": "passed",
+   "digest": "c2cac91fc275299e5aadcb640df189abb957efc7acddf414fa89a20de68af511"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14064c3fe",
+    "target": "0x14064c3fe"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "524201283f0e07c96683467fb04fab6089c195917e5e533ad663841b24547356"
+  }
+ ]
+}

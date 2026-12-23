@@ -400,7 +400,10 @@ impl Shell {
 
     /// Whether Play's state needs the player, so the strip under the bar says it.
     fn status_needs_you(&self, state: &PlayState) -> bool {
-        if self.launching.game_edited.is_some() || self.launching.notice.is_some() {
+        if self.launching.game_edited.is_some()
+            || self.launching.notice.is_some()
+            || self.frozen_words(state).is_some()
+        {
             return true;
         }
         let gate = self.update_gate(state);
@@ -415,6 +418,7 @@ impl Shell {
                 });
                 let rebuild = !self.library.profile.is_vanilla() && !self.library.rebuild.is_empty();
                 unsupported
+                    || self.low_memory_line().is_some()
                     || rebuild
                     || self.saves_refused().is_some()
                     || self.saves.banner.as_ref().and_then(|b| b.lost()).is_some()
@@ -430,6 +434,7 @@ impl Shell {
             let gate = self.update_gate(&self.play_state());
             let attention = side.notice.is_some()
                 || side.state() == SideState::NoCore
+                || (side.state() == SideState::Ready && self.low_memory_line().is_some())
                 || !matches!(gate, Gate::Play | Gate::Installing | Gate::Restarting);
             if !attention {
                 return None;

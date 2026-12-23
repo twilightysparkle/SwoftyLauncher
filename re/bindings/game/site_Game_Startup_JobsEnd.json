@@ -1,0 +1,112 @@
+{
+ "schema": 1,
+ "name": "site_Game_Startup_JobsEnd",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1443c0b04",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own disasm 0x1443c0560-0x1443c0b1a;xref:0x1443e0aec",
+  "notes": "mov eax,[rsp+0x3c] in the epilogue of Game_Startup_InitSequence: every startup step has returned (a failed step ends in Ne_FatalAbort before it)."
+ },
+ "signature": {
+  "id": "game.startup_jobs_end",
+  "section": ".xtls",
+  "pattern": "48 8D 4C 24 23 E8 ?? ?? ?? ?? 8B 44 24 3C C5 F8 28 B4 24 C0 00 00 00",
+  "match": "0x1443c0afa",
+  "anchor": "0xa",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1443c0b04",
+  "kind": "mid",
+  "names": [
+   "site_Game_Startup_JobsEnd"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/engine/slow_load_guard.cpp"
+  ],
+  "expect": "8B 44 24 3C"
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "slowload-v1",
+   "kind": "global",
+   "item": "site_Game_Startup_JobsEnd",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1443c0af0-0x1443c0b1a;xref:0x1443c0947,0x1443c0b04",
+   "notes": "gh:slowload-v1 own disasm; epilogue, the only early jump lands before it; no branch inside the hook bytes; Steam and EA match"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1443c0afa",
+    "target": "0x1443c0b04"
+   },
+   "sigcheck": "passed",
+   "digest": "51129322a7c9f2bfb3c39dc5aa69845f7b184bb819f7ee9defcaf403a7eef0fe"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1443c30ca",
+    "target": "0x1443c30d4"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "587e25692acd5edaf40302e88874ade5e33c66f00c0ec7dfb7a5afe8fd29f2b7"
+  },
+  {
+   "by": "slowload-v1",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1443c0afa",
+    "target": "0x1443c0b04"
+   },
+   "sigcheck": "passed",
+   "digest": "51129322a7c9f2bfb3c39dc5aa69845f7b184bb819f7ee9defcaf403a7eef0fe"
+  }
+ ]
+}

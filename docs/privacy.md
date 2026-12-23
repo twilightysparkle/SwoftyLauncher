@@ -5,7 +5,7 @@ description: What Swofty Launcher and its websites collect and how it is used.
 
 # Privacy Policy
 
-Last updated: 8 December 2026
+Last updated: 23 December 2026
 
 This policy explains what Swofty Launcher and its websites collect and how it is used. The launcher is provided by Swofty.
 
@@ -14,11 +14,13 @@ This policy explains what Swofty Launcher and its websites collect and how it is
 Release builds of the launcher send anonymised usage reports while the launcher is open and while the game is running through it. A report contains:
 
 - a random install identifier created on your computer, which is not linked to your name or game account;
-- the launcher version, your operating system, the game it is for (F1 25 or Overcooked 2) and which store your copy of the game is from (Steam, the EA app or the Epic Games Launcher);
+- the launcher version, your operating system, the game it is for (F1 25, F1 Manager 2024 or Overcooked 2) and which store your copy of the game is from (Steam, the EA app or the Epic Games Launcher);
 - which addons a game session plays with, and their versions; for an addon not installed from the Addon Browser, also the name and author written in its own files;
-- when a game session starts and ends, and the exit code when it ends.
+- when a game session starts and ends, how it ended and the exit code; when the game failed while it was closing, also the program file and offset where it failed.
 
-We use this to count active installs, see which versions are in use, see which addons are played and measure crash rates.
+When you play in a multiplayer room, the launcher also tells our server how the connection to the relay ended: over which port it worked, that nothing answered, or that it was refused. It does so only while usage reports are on. The result arrives over your signed-in room connection. The server adds it to a daily count for each game right away and stores nothing else about it: not your account, install identifier, IP address or room. Until you leave the room, it remembers only whether a failed and a working connection of yours were counted, so that neither is counted twice. It also counts how often a connection worked after a failed one. The daily counts are deleted after 400 days.
+
+We use this to count active installs, see which versions are in use, see which addons are played, measure crash rates and see how often the relay can't be reached.
 
 ## 2. Information you choose to send
 

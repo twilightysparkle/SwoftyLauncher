@@ -10,6 +10,7 @@ use swofty_core::catalog::withdrawn;
 use swofty_core::catalog::{self, Addon, Trouble, Update};
 use swofty_core::online::multiplayer::client::{self, RoomListing};
 use swofty_core::online::multiplayer::types::CareerKind;
+use swofty_core::online::server::pool::spread;
 use swofty_core::updates::release::current_version;
 use swofty_i18n::{tr, trf, trn};
 
@@ -124,7 +125,14 @@ impl Browser {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
-                let ticked = this.update(cx, |host, cx| Self::refresh_if_stale(host, cx));
+                let ticked = this.update(cx, |host, cx| {
+                    let limit = if host.split().1.away {
+                        ELSEWHERE_STALE
+                    } else {
+                        STALE
+                    };
+                    Self::refresh_if_stale(host, spread(limit), cx);
+                });
                 if ticked.is_err() {
                     break;
                 }
@@ -132,11 +140,11 @@ impl Browser {
         })
     }
 
-    /// Fetches the catalog, and syncs the stars after it, when the last fetch is [`STALE`] and nothing holds the
-    /// data folder.
-    pub(super) fn refresh_if_stale<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
+    /// Fetches the catalog, and syncs the stars after it, when the last fetch is older than `limit` and nothing
+    /// holds the data folder.
+    pub(super) fn refresh_if_stale<H: Host<Self>>(host: &mut H, limit: Duration, cx: &mut Context<H>) {
         let (b, needs) = host.split();
-        if !needs.locked && b.stale() {
+        if !needs.locked && b.stale_after(limit) {
             Self::fetch_catalog(host, cx);
             cx.notify();
         }

@@ -17,6 +17,19 @@ Seen g_seen[MAX_RECORDS];
 std::atomic<size_t> g_records{0};
 std::atomic<uint32_t> g_guard[GUARD_SLOTS];
 
+struct Written {
+    std::atomic<uint64_t> at{0};
+    std::atomic<uint64_t> size{0};
+    std::atomic<const char *> part{nullptr};
+};
+
+constexpr size_t WRITTEN_PROBES = 16;
+
+Written g_written[WRITTEN_SLOTS];
+std::atomic<uint64_t> g_written_ranges{0};
+std::atomic<uint64_t> g_written_replaced{0};
+thread_local const char *t_part = "the core";
+
 class Text {
 public:
     Text(char *out, size_t cap) : out_(out), cap_(cap) {}
@@ -88,6 +101,53 @@ void place(Text &t, const Place &p)
     t.hex(p.address - p.base);
 }
 
+void overlaps(Text &t, const Fault &f)
+{
+    uint64_t shown[WRITTEN_LINES] = {};
+    size_t count = 0;
+    for (size_t r = 0; r <= 16 && count < WRITTEN_LINES; r++) {
+        bool target = r == 16;
+        if (target ? f.access < 0 || f.target < 0x10000 : !f.peek_len[r])
+            continue;
+        uint64_t object = target ? f.target : f.regs[r];
+        for (size_t i = 0; i < WRITTEN_SLOTS && count < WRITTEN_LINES; i++) {
+            uint64_t at = g_written[i].at.load(std::memory_order_acquire);
+            uint64_t size = g_written[i].size.load(std::memory_order_relaxed);
+            if (!at || at >= object + WRITTEN_AFTER || at + size + WRITTEN_BEFORE <= object)
+                continue;
+            bool seen = false;
+            for (size_t j = 0; j < count; j++)
+                seen = seen || shown[j] == at;
+            if (seen)
+                continue;
+            if (!count)
+                t.str("swofty writes near the objects of this fault:\n");
+            shown[count++] = at;
+            t.str("  [");
+            t.str(target ? "address" : REGISTER_NAMES[r]);
+            t.str("] ");
+            t.hex(object);
+            t.str(": ");
+            t.dec(size);
+            t.str(" bytes at ");
+            t.hex(at);
+            t.str(at >= object ? " (+" : " (-");
+            t.hex(at >= object ? at - object : object - at);
+            t.str(") by ");
+            const char *part = g_written[i].part.load(std::memory_order_relaxed);
+            t.str(part ? part : "?");
+            t.ch('\n');
+        }
+    }
+    if (!count)
+        t.str("swofty writes near the objects of this fault: none\n");
+    t.str("swofty write ranges recorded: ");
+    t.dec(g_written_ranges.load(std::memory_order_relaxed));
+    t.str(", replaced for room: ");
+    t.dec(g_written_replaced.load(std::memory_order_relaxed));
+    t.str(" (writes the game's own functions made for swofty are not among them)\n");
+}
+
 const char *code_name(uint32_t code)
 {
     switch (code) {
@@ -154,6 +214,58 @@ void reset()
         g.store(0);
     std::memset(g_seen, 0, sizeof g_seen);
     context().guarded_faults.store(0);
+    for (auto &w : g_written) {
+        w.at.store(0);
+        w.size.store(0);
+        w.part.store(nullptr);
+    }
+    g_written_ranges.store(0);
+    g_written_replaced.store(0);
+}
+
+void wrote(uint64_t at, size_t n, const char *part)
+{
+    if (!at || !n)
+        return;
+    size_t first = static_cast<size_t>(((at >> 2) * 0x9e3779b97f4a7c15ull) >> 40) % WRITTEN_SLOTS;
+    Written *slot = nullptr;
+    for (size_t i = 0; i < WRITTEN_PROBES && !slot; i++) {
+        Written &w = g_written[(first + i) % WRITTEN_SLOTS];
+        uint64_t held = 0;
+        if (w.at.compare_exchange_strong(held, at, std::memory_order_acq_rel)) {
+            g_written_ranges.fetch_add(1, std::memory_order_relaxed);
+            slot = &w;
+        } else if (held == at) {
+            slot = &w;
+        }
+    }
+    if (!slot) {
+        slot = &g_written[first];
+        slot->at.store(at, std::memory_order_release);
+        slot->size.store(0, std::memory_order_relaxed);
+        g_written_ranges.fetch_add(1, std::memory_order_relaxed);
+        g_written_replaced.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (n > slot->size.load(std::memory_order_relaxed))
+        slot->size.store(n, std::memory_order_relaxed);
+    slot->part.store(part, std::memory_order_relaxed);
+}
+
+Writing::Writing(const char *part) : before_(t_part) { t_part = part; }
+
+Writing::~Writing() { t_part = before_; }
+
+const char *writing_part() { return t_part; }
+
+size_t format_damaged(uint64_t rva, uint64_t value, char *out, size_t cap)
+{
+    Text t(out, cap);
+    t.str("track.guard: damaged pointer ");
+    t.hex(value);
+    t.str(" at +");
+    t.hex(rva);
+    t.str(", not a missing entry; left to the game\n\n");
+    return t.finish();
 }
 
 size_t format(const Fault &f, const Context &c, size_t seq, uint64_t now_ms, char *out, size_t cap)
@@ -225,6 +337,7 @@ size_t format(const Fault &f, const Context &c, size_t seq, uint64_t now_ms, cha
     }
     if (any)
         t.ch('\n');
+    overlaps(t, f);
     t.str("\nstack return addresses (module+offset, a scan of the stack, innermost first):\n");
     for (size_t i = 0; i < f.frame_count && i < MAX_FRAMES; i++) {
         t.str("  ");

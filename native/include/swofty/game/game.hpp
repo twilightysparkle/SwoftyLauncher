@@ -1683,6 +1683,8 @@ inline constexpr site<"site_Game_SaveSlot_Selected"> site_Game_SaveSlot_Selected
 inline constexpr site<"site_Game_SeasonDocument_EmptyTrackRow"> site_Game_SeasonDocument_EmptyTrackRow{}; // L2 experimental
 inline constexpr site<"site_Game_SeasonDocument_MissingTrack"> site_Game_SeasonDocument_MissingTrack{}; // L2 experimental
 inline constexpr site<"site_Game_SessionEnoughPlayersCount"> site_Game_SessionEnoughPlayersCount{}; // L2 experimental
+inline constexpr site<"site_Game_Startup_JobsBegin"> site_Game_Startup_JobsBegin{}; // L2 experimental
+inline constexpr site<"site_Game_Startup_JobsEnd"> site_Game_Startup_JobsEnd{}; // L2 experimental
 inline constexpr site<"site_Game_SwapTyres_TeamRecord"> site_Game_SwapTyres_TeamRecord{}; // L2 experimental
 inline constexpr site<"site_Game_TeamSelect_NumberResult"> site_Game_TeamSelect_NumberResult{}; // L2 experimental
 inline constexpr call<"site_Game_TeamSelect_TeamLogoFormat"> site_Game_TeamSelect_TeamLogoFormat{}; // L2 experimental

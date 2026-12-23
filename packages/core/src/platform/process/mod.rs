@@ -15,10 +15,10 @@ mod times;
 
 pub use elevation::{ExitProbe, elevation, own_elevation};
 use image::origin;
-pub(crate) use list::named;
 #[cfg(windows)]
 pub(crate) use list::named_paths;
 pub use list::{descends_from, parent_name};
+pub(crate) use list::{matching, named};
 use paths::exe_folder;
 pub use paths::{host_path, same_folder, same_path};
 #[cfg(any(target_os = "linux", windows))]

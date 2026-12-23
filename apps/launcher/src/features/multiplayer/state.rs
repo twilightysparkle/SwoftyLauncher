@@ -10,6 +10,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use swofty_core::diagnostics::send_logs::RoomRun;
 use swofty_core::install::Game;
+use swofty_core::online::modules::newer::Newer;
 use swofty_core::online::multiplayer::client::{self as diag, Local, Session};
 use swofty_core::online::multiplayer::matching::{self, CAREER_PROFILE, Own, ROOM_PROFILE};
 use swofty_core::online::multiplayer::types::{
@@ -24,8 +25,8 @@ use super::career_edits::CareerEditor;
 use super::career_set::{NewCareer, SetChange};
 use super::fix::RoomFix;
 use super::model::{
-    Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, is_coop_room, kept_form,
-    leaves_on_exit, room_fit, room_focus, room_tiles,
+    Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, frozen_members, is_coop_room,
+    kept_form, leaves_on_exit, room_fit, room_focus, room_tiles,
 };
 use super::preview::{self, RoomPreview};
 use super::room_game::RoomGame;
@@ -36,6 +37,8 @@ use crate::shell::{Page, Shell};
 pub(super) const TICK: Duration = Duration::from_millis(500);
 pub(super) const GAME_EVERY: Duration = Duration::from_secs(2);
 pub(super) const ROOMS_EVERY: Duration = Duration::from_secs(5);
+/// The same while this player is in a room, where the list only stands beside it.
+const ROOMS_BESIDE_EVERY: Duration = Duration::from_secs(15);
 /// How long the room waits after its game exited for the game's session to write how it ended.
 pub(super) const EXIT_WAIT: Duration = Duration::from_secs(5);
 
@@ -173,6 +176,8 @@ pub(crate) struct Multiplayer {
     /// Set when leaving a room closed the game: the outro interstitial shows until the player dismisses it.
     pub(super) outro: Option<Instant>,
     pub(crate) game: RoomGame,
+    /// Whether the server offers newer room software than the loaded one, asked while another player has it.
+    pub(super) newer_module: Newer,
     pub(super) fix: RoomFix,
     /// The profile the session plays: the room profile it started with or the match built, or the career's.
     pub(super) played: Played,
@@ -287,6 +292,7 @@ impl Multiplayer {
             copied: None,
             outro: None,
             game: RoomGame::default(),
+            newer_module: Newer::default(),
             fix: RoomFix::default(),
             played: Played::default(),
             host_print: None,
@@ -661,8 +667,9 @@ impl Lobby {
         !self.game_polling && due(self.game_at, GAME_EVERY, now)
     }
 
-    pub(super) fn rooms_due(&self, now: Instant) -> bool {
-        !self.rooms_polling && !self.rooms_previewed && due(self.rooms_at, ROOMS_EVERY, now)
+    pub(super) fn rooms_due(&self, now: Instant, in_room: bool) -> bool {
+        let every = if in_room { ROOMS_BESIDE_EVERY } else { ROOMS_EVERY };
+        !self.rooms_polling && !self.rooms_previewed && due(self.rooms_at, every, now)
     }
 
     pub(super) fn print_due(&self) -> bool {
@@ -724,6 +731,21 @@ pub(super) fn unasked(urls: Vec<String>, asked: &HashSet<String>) -> Vec<String>
 }
 
 impl Multiplayer {
+    /// This player is in a room that goes on when their game closes.
+    pub(crate) fn stays_open(&self) -> bool {
+        self.session.is_some()
+            && self
+                .state
+                .as_ref()
+                .is_some_and(|s| !s.phase.is_over() && !leaves_on_exit(Some(s)))
+    }
+
+    /// The other players of this room whose games have frozen, in words.
+    pub(crate) fn frozen_members(&self) -> Option<String> {
+        self.session.as_ref()?;
+        frozen_members(self.state.as_ref()?)
+    }
+
     /// Drops a held room launch once its prompt closed without Play. True when one was dropped.
     pub(crate) fn drop_held(&mut self) -> bool {
         self.game.drop_held(self.session.as_ref())
@@ -772,6 +794,7 @@ impl Multiplayer {
         if self.session.is_none() {
             return false;
         }
+        self.game.follow_start(self.session.as_ref(), running);
         let exited = self.game.exited(running, busy);
         let over = self.state.as_ref().is_some_and(|s| s.phase.is_over());
         if over || self.leaving || !exited || !leaves_on_exit(self.state.as_ref()) {

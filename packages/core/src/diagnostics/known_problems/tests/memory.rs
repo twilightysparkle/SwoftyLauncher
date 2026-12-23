@@ -208,6 +208,7 @@ fn windows_running_out_of_memory_is_not_the_graphics_card() {
     );
     let d = diagnose(&e).unwrap();
     assert_eq!(d.id, "windows_out_of_memory");
+    assert!(d.windows_ran_out());
     assert!(d.what.contains("not the graphics card's"), "{}", d.what);
     assert!(d.steps[0].contains("page file"), "{}", d.steps[0]);
     assert!(d.steps[2].contains("1 Classic Seasons year on"), "{}", d.steps[2]);

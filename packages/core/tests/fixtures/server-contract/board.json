@@ -20,7 +20,7 @@
     "body": null,
     "headers": {
       "accept": "*/*",
-      "accept-encoding": "identity",
+      "accept-encoding": "gzip",
       "authorization": "Bearer <token>",
       "user-agent": "swofty-launcher"
     },

@@ -5,7 +5,7 @@ use swofty_core::online::multiplayer::types::{Phase, Problem, SessionState, Step
 use swofty_i18n::{tr, trf};
 
 use super::career::{career_doing, career_wait_lines, is_career, partner_wait};
-use super::model::{StepCard, StepRow, repeats};
+use super::model::{OwnFix, StepCard, StepRow, older_line, repeats};
 
 /// What the launcher itself knows about the room's game, beside the session's state.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -27,6 +27,8 @@ pub(crate) struct Here {
     pub(crate) entered: bool,
     /// The room software is the copy saved on this PC, because the server didn't answer: it may be an older one.
     pub(crate) saved_copy: bool,
+    /// What gets this player newer room software, when another player has it.
+    pub(crate) own_fix: OwnFix,
 }
 
 impl Here {
@@ -285,6 +287,15 @@ fn focus(
     };
     if live && here.saved_copy {
         push_new(&mut lines, Some(saved_copy_line().to_owned()), &[]);
+    }
+    if live {
+        // Nothing takes the room or a running F1 25 up again after a restart.
+        let older = state.members.iter().filter(|m| m.outdated && m.connected);
+        push_new(
+            &mut lines,
+            older_line(older.map(|m| (m.name.as_str(), m.me)), here.own_fix, true),
+            &[],
+        );
     }
     let hint = row
         .hint

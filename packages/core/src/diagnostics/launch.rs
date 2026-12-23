@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::diagnostics::close_fault::CloseWatch;
 use crate::diagnostics::quarantine::ATTACHED;
 use crate::platform::app_control::Block;
 use crate::{Result, io_err, read_json, write_json};
@@ -222,7 +223,7 @@ fn removed_text(program: &Path, data: &Path, restored: bool, windows: bool) -> S
 }
 
 /// What the session's loader.log shows about the game's start and end.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LoaderSeen {
     pub attached: bool,
     /// The game process's id as Windows sees it (a Wine id under Proton).
@@ -239,19 +240,24 @@ pub struct LoaderSeen {
     pub low_disk: bool,
     /// The latest game process's exit ended a close it was asked for.
     pub close_asked: bool,
+    /// Where the latest game process faulted while it closed, when it was asked to close first.
+    pub close_fault: Option<String>,
 }
 
 impl LoaderSeen {
     pub fn scan(text: &str) -> Self {
         let mut seen = Self::default();
+        let mut close = CloseWatch::default();
         for line in text.lines() {
             if line.contains(ATTACHED) {
                 seen.attached = true;
                 seen.close_asked = false;
+                close = CloseWatch::default();
                 seen.pid = line
                     .split_once(PID)
                     .and_then(|(_, rest)| rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
             }
+            close.line(line);
             seen.window |= WINDOW.iter().any(|w| line.contains(w));
             seen.second_copy |= line.contains(SECOND_COPY);
             seen.low_disk |= line.contains(LOW_DISK);
@@ -267,6 +273,7 @@ impl LoaderSeen {
                 seen.stub_exit = code.trim().parse().ok().or(seen.stub_exit);
             }
         }
+        seen.close_fault = close.fault();
         seen
     }
 }
@@ -280,7 +287,7 @@ pub fn classify(
     loader: Option<&LoaderSeen>,
     others: impl FnOnce() -> Vec<u32>,
 ) -> Option<Cause> {
-    let loader = loader.copied().unwrap_or_default();
+    let loader = loader.cloned().unwrap_or_default();
     if loader.window || loader.fatal_zero_exit {
         return None;
     }
@@ -330,6 +337,7 @@ mod tests {
                 stub_exit: None,
                 low_disk: false,
                 close_asked: false,
+                close_fault: None,
             }
         );
         let window = format!(

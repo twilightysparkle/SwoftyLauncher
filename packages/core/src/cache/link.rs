@@ -226,6 +226,7 @@ pub fn sync(
         match index
             .get_mut(*k)
             .filter(|i| keeps(i, copy, src, now, || sha.map(str::to_owned)))
+            .filter(|_| !data_file(k) || sha.is_none_or(|want| holds(&at, want)))
         {
             Some(i) => {
                 i.from = src.to_path_buf();
@@ -282,23 +283,34 @@ pub fn sync(
     Ok(out)
 }
 
-/// Copies `src` to `at`, and copies it once more when the copy is not the source's size or, for an archive whose
-/// SHA-256 `sha` names, not its bytes; a copy that is still not the source fails. The game takes an archive
+fn data_file(path: impl AsRef<Path>) -> bool {
+    path.as_ref()
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("json"))
+}
+
+fn holds(path: &Path, sha: &str) -> bool {
+    crate::game_folder::baseline::sha256_file(path).is_ok_and(|got| got == sha)
+}
+
+/// Copies `src` to `at`, and copies it once more when the copy is not the source's size or, for an archive or a
+/// JSON file whose SHA-256 `sha` names, not its bytes; a copy that is still not the source fails. The game takes an archive
 /// that differs from the one built for it into a decompression loop it never leaves.
 fn copy_checked(src: &Path, at: &Path, sha: Option<&str>) -> std::io::Result<()> {
     let intact = || {
         let size =
             std::fs::metadata(src).ok().map(|m| m.len()) == std::fs::metadata(at).ok().map(|m| m.len());
         let bytes = match sha {
-            Some(want) if at.extension().is_some_and(|x| x == "erp") => {
-                crate::game_folder::baseline::sha256_file(at).is_ok_and(|got| got == want)
-            }
+            Some(want) if at.extension().is_some_and(|x| x == "erp") || data_file(at) => holds(at, want),
             _ => true,
         };
         size && bytes
     };
     for _ in 0..2 {
         crate::install::copy_replacing(src, at)?;
+        if data_file(at) {
+            crate::sync_file(at).map_err(std::io::Error::other)?;
+        }
         if intact() {
             return Ok(());
         }
@@ -714,5 +726,28 @@ mod tests {
         assert_eq!(apart(v("1"), v("2")), Some(true));
         assert_eq!(apart(v("1"), v("1")), Some(false));
         assert_eq!(apart(v("1"), None), None);
+    }
+
+    #[test]
+    fn a_cached_data_file_that_lost_its_bytes_is_copied_again() {
+        let dir = tmp("data-lost");
+        let src = dir.join("content.json");
+        std::fs::write(&src, b"{\"a\":1}").unwrap();
+        let sha = crate::game_folder::baseline::sha256_file(&src).unwrap();
+        let game = dir.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        let wanted: [Wanted<'_>; 1] = [("registry/content.json", &src, Some(&sha))];
+        let run = || sync(&game, &wanted, |_| None, &mut |_, _| {}).unwrap();
+        let at = run().files["registry/content.json"].clone();
+        let was = std::fs::metadata(&at).unwrap().modified().unwrap();
+        std::fs::write(&at, [0u8; 7]).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&at)
+            .unwrap()
+            .set_modified(was)
+            .unwrap();
+        assert_eq!(run().copied, 1);
+        assert_eq!(std::fs::read(&at).unwrap(), b"{\"a\":1}");
     }
 }

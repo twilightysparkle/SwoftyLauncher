@@ -53,6 +53,10 @@ pub struct Cover {
     pub percent: u8,
 }
 
+/// The step a game names while its cover is lifted and the player has its menus (`LIFTED_STEP` in the core's
+/// room_cover_logic.hpp).
+pub const LIFTED_STEP: &str = "Waiting for you in F1 25";
+
 /// What the game last reported about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameStatus {
@@ -71,6 +75,13 @@ pub struct GameStatus {
     pub room_failed: Option<String>,
     #[serde(default)]
     pub content: Option<String>,
+}
+
+impl GameStatus {
+    /// The launch cover hides the game's own menus now.
+    pub fn covered(&self) -> bool {
+        self.cover.as_ref().is_some_and(|c| c.step != LIFTED_STEP)
+    }
 }
 
 /// The content name of the F1 2026 cars in [`RoomContent::host`].
@@ -909,7 +920,13 @@ pub struct MemberState {
     pub fingerprint: PrintMatch,
     pub relay: RelayStatus,
     pub stage: Option<MemberStage>,
+    /// The member's game has frozen, as their launcher says; never set by a module that doesn't say it.
+    #[serde(default)]
+    pub frozen: bool,
     pub traffic: Option<MemberStats>,
+    /// Another member's session module is newer; a module from before the notice doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outdated: bool,
 }
 
 /// The module asks the launcher to start the game for the session.

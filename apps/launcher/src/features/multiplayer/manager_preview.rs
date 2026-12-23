@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui_kit::*;
 use serde_json::{Value, json};
 use swofty_core::games::f1_manager_24::multiplayer::{
-    Career, Link, Listed, LivePage, Look, MissingAddon, Room,
+    Career, Keep, Link, Listed, LivePage, Look, MissingAddon, Room, SaveChoice,
 };
 use swofty_core::social::Friend;
 
@@ -26,6 +26,10 @@ pub(super) const NAMES: &[&str] = &[
     "trade",
     "trade-card",
     "closed",
+    "choose",
+    "choose-pc",
+    "choose-room",
+    "save-missing",
     "create",
     "join",
     "join-teams",
@@ -35,6 +39,7 @@ pub(super) const NAMES: &[&str] = &[
 
 const ME: &str = "u-me";
 const NOW_DAY: i64 = 45_802;
+const CHOICE: &str = "c4";
 
 /// The preview asked for, in a debug build.
 pub(super) fn named(debug: bool, value: Option<&str>) -> Option<&'static str> {
@@ -137,6 +142,30 @@ fn show(shell: &mut Shell, name: &str) {
         "closed" => {
             m.view.room = room(false);
             m.view.link = Some(Link::Closed("the host closed the room".into()));
+            m.view.online = online();
+        }
+        "choose" | "choose-pc" | "choose-room" => {
+            m.view.room = room(true).map(|r| Room {
+                choice: choice(),
+                loads: None,
+                ..r
+            });
+            m.view.link = Some(Link::Live);
+            m.view.online = online();
+            let keep = match name {
+                "choose-pc" => Some(Keep::ThisPc),
+                "choose-room" => Some(Keep::Room),
+                _ => None,
+            };
+            m.dialog = keep.map(|k| Dialog::Choose(k, CHOICE.into()));
+        }
+        "save-missing" => {
+            m.view.room = room(true).map(|r| Room {
+                save_missing: true,
+                loads: None,
+                ..r
+            });
+            m.view.link = Some(Link::Live);
             m.view.online = online();
         }
         "create" => {
@@ -289,6 +318,17 @@ fn room(host: bool) -> Option<Room> {
     .ok()
 }
 
+/// The room's save with a race more, and this PC's save further on without it.
+fn choice() -> Option<SaveChoice> {
+    serde_json::from_value(json!({
+        "save": CHOICE,
+        "room": {"day": NOW_DAY, "race": {"day": NOW_DAY, "track": 6}},
+        "pc": {"day": NOW_DAY + 2, "race": {"day": NOW_DAY - 7, "track": 24}},
+        "line": "The room's save and this PC's save are different.",
+    }))
+    .ok()
+}
+
 /// The live document the room page reads, as the host's game (`host`) or a player's game sends it.
 fn live_page(host: bool) -> Option<LivePage> {
     let now = crate::services::game::now_secs() as u64;
@@ -425,6 +465,7 @@ mod tests {
         }));
         assert!(room(false).is_some_and(|r| !r.host && r.edits.len() == 2));
         assert_eq!(careers().len(), 3);
+        assert!(choice().is_some_and(|c| c.save == CHOICE && c.room.race.is_some() && c.pc.day > c.room.day));
         assert!(look().is_some_and(|l| l.choices.len() == 10));
     }
 }

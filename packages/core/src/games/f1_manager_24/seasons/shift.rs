@@ -2,14 +2,15 @@
 //! the season's ops on it; what those ops changed is applied onto the career by key and by column, and the rows the
 //! game made at New Career are moved to the season (see `notes/seasons-shift.md`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
-use super::{custom_team, dates, juniors};
+use super::start::temp;
+use super::{allocation, custom_team, dates, engineers, figures, history, juniors, staff_ids};
 use crate::games::f1_manager_24::build::careers::TABLE as MARKER;
 use crate::games::f1_manager_24::career::db::{Db, quote};
-use crate::{Error, Result};
+use crate::{Error, Result, io_err};
 
 pub const USER_VERSION: i64 = 336;
 
@@ -212,9 +213,9 @@ pub fn delta_table(conn: &Connection, table: &str) -> Result<usize> {
             .collect::<Vec<_>>()
             .join(" AND ")
     };
-    let numeric = |a: &str, c: &str| format!("typeof({a}.{c}) IN ('integer', 'real')");
-    let links: Vec<_> = foreign_columns(conn, table)?
-        .into_iter()
+    let foreign = foreign_columns(conn, table)?;
+    let links: Vec<_> = foreign
+        .iter()
         .filter(|l| GUARDED_FOREIGN_COLUMNS.contains(&(table, l.0.as_str())))
         .collect();
     let mut touched = 1;
@@ -240,12 +241,8 @@ pub fn delta_table(conn: &Connection, table: &str) -> Result<usize> {
         }
         let c = quote(c);
         conn.execute_batch(&format!(
-            "UPDATE main.{q} AS m SET {c} = CASE WHEN m.{c} IS vv.{c} THEN ss.{c} \
-             WHEN {} AND {} AND {} THEN m.{c} + (ss.{c} - vv.{c}) ELSE m.{c} END \
+            "UPDATE main.{q} AS m SET {c} = CASE WHEN m.{c} IS vv.{c} THEN ss.{c} ELSE m.{c} END \
              FROM v.{q} AS vv, s.{q} AS ss WHERE {} AND {} AND ss.{c} IS NOT vv.{c}",
-            numeric("m", &c),
-            numeric("ss", &c),
-            numeric("vv", &c),
             on("m", "ss"),
             on("vv", "ss"),
         ))
@@ -308,22 +305,29 @@ pub fn rewrite(db: &Db, season: &Path, volta: &Path, created: &str) -> Result<Do
     let custom = custom_team::is_custom(conn)?;
     let season_file = match custom {
         true => custom_team::neutral_season(season, volta)?,
-        false => season.to_path_buf(),
+        false => scratch("season", season)?,
     };
+    let volta_file = scratch("volta", volta)?;
     let attached = conn
         .execute("ATTACH DATABASE ?1 AS s", [text(&season_file)?])
         .map_err(sql)
         .and_then(|_| {
-            conn.execute("ATTACH DATABASE ?1 AS v", [text(volta)?])
+            conn.execute("ATTACH DATABASE ?1 AS v", [text(&volta_file)?])
                 .map_err(sql)
         });
     let done = attached.and_then(|_| run(conn, base, created, custom));
     conn.execute_batch("DETACH DATABASE s").ok();
     conn.execute_batch("DETACH DATABASE v").ok();
-    if custom {
-        std::fs::remove_file(&season_file).ok();
-    }
+    std::fs::remove_file(&season_file).ok();
+    std::fs::remove_file(&volta_file).ok();
     done
+}
+
+/// A copy the rewrite may change.
+fn scratch(tag: &str, of: &Path) -> Result<PathBuf> {
+    let to = temp(tag);
+    std::fs::copy(of, &to).map_err(io_err(of))?;
+    Ok(to)
 }
 
 fn run(conn: &Connection, base: i64, created: &str, custom: bool) -> Result<Done> {
@@ -362,6 +366,11 @@ fn run(conn: &Connection, base: i64, created: &str, custom: bool) -> Result<Done
             .prepare("SELECT SeasonID, RaceFormula, count(*) FROM Races_DriverStandings WHERE DriverID NOT IN (SELECT StaffID FROM Staff_DriverData) GROUP BY 1, 2")
             .and_then(|mut s| s.query_map([], |r| Ok(format!("{}/{}:{}", r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))?.collect())
             .unwrap_or_default();
+        let engines: Vec<String> = conn
+            .prepare("SELECT SeasonID, TeamID, EngineManufacturer FROM Parts_TeamHistory WHERE EngineManufacturer NOT IN (SELECT Value FROM Parts_Enum_EngineManufacturers) ORDER BY 1, 2")
+            .and_then(|mut s| s.query_map([], |r| Ok(format!("Parts_TeamHistory season {} team {} supplier {}", r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))?.collect())
+            .unwrap_or_default();
+        let by = [by, engines].concat();
         return Err(Error::Other(format!(
             "the rewrite leaves {after} foreign key violations ({before} before): {kinds} [{}]",
             by.join(" ")
@@ -395,25 +404,33 @@ fn run(conn: &Connection, base: i64, created: &str, custom: bool) -> Result<Done
 
 /// A historical lineup replaces the drivers in the fresh save. Follow the current contract for each
 /// race seat, keeping relationship history for returning pairs. Only called in the new career transaction.
-pub(super) fn race_engineers(conn: &Connection) -> Result<()> {
+pub(super) fn race_engineers(conn: &Connection) -> Result<Option<String>> {
     if !exists(conn, "main", "Staff_RaceEngineerDriverAssignments")? {
-        return Ok(());
+        return Ok(None);
     }
-    conn.execute_batch(
+    let created = match custom_team::is_custom(conn)? {
+        true => " OR c.TeamID = 32",
+        false => "",
+    };
+    conn.execute_batch(&format!(
         "CREATE TEMP TABLE _season_pairs AS
          WITH seats AS (
            SELECT c.TeamID, c.PosInTeam,
                   min(CASE WHEN g.StaffType = 0 THEN c.StaffID END) AS driver,
                   min(CASE WHEN g.StaffType = 2 THEN c.StaffID END) AS engineer
            FROM main.Staff_Contracts c JOIN main.Staff_GameData g USING (StaffID)
-           WHERE c.ContractType = 0 AND c.TeamID BETWEEN 1 AND 10 AND c.PosInTeam IN (1, 2)
+           WHERE c.ContractType = 0 AND (c.TeamID BETWEEN 1 AND 10{created}) AND c.PosInTeam IN (1, 2)
            GROUP BY c.TeamID, c.PosInTeam
            HAVING sum(g.StaffType = 0) = 1 AND sum(g.StaffType = 2) = 1
          )
-         SELECT driver, engineer FROM seats
+         SELECT TeamID, driver, engineer FROM seats
          WHERE driver IN (SELECT driver FROM seats GROUP BY driver HAVING count(*) = 1)
-           AND engineer IN (SELECT engineer FROM seats GROUP BY engineer HAVING count(*) = 1);
-         UPDATE main.Staff_RaceEngineerDriverAssignments SET IsCurrentAssignment = 0
+           AND engineer IN (SELECT engineer FROM seats GROUP BY engineer HAVING count(*) = 1);"
+    ))
+    .map_err(sql)?;
+    let told = engineers::paired(conn, "_season_pairs")?;
+    conn.execute_batch(
+        "UPDATE main.Staff_RaceEngineerDriverAssignments SET IsCurrentAssignment = 0
          WHERE IsCurrentAssignment = 1 AND (DriverID IN (SELECT driver FROM _season_pairs)
             OR RaceEngineerID IN (SELECT engineer FROM _season_pairs))
            AND (DriverID, RaceEngineerID) NOT IN (SELECT driver, engineer FROM _season_pairs);
@@ -427,7 +444,8 @@ pub(super) fn race_engineers(conn: &Connection) -> Result<()> {
                            WHERE a.DriverID = driver AND a.RaceEngineerID = engineer);
          DROP TABLE temp._season_pairs;",
     )
-    .map_err(sql)
+    .map_err(sql)?;
+    Ok(told)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -445,11 +463,11 @@ fn body(
     if custom {
         custom_team::remember(conn)?;
     }
+    let moved = staff_ids::make_room(conn)?;
     chassis(conn)?;
     for t in tables(conn, "main")? {
         delta_table(conn, &t)?;
     }
-    race_engineers(conn)?;
     expertise(conn)?;
     races(conn, base, year, w1)?;
     standings(conn, base, year, custom)?;
@@ -464,8 +482,9 @@ fn body(
             }
             notes
         }
-        false => Vec::new(),
+        false => custom_team::suppliers(conn)?,
     };
+    let paired = race_engineers(conn)?;
     conn.execute_batch(&format!(
         "DELETE FROM {CALENDAR_DAYS} WHERE Day > 40000 AND strftime('%m-%d', date('1899-12-30', '+' || Day || ' days')) = '02-29' \
          AND NOT ((CAST(strftime('%Y', date('1899-12-30', '+' || Day || ' days')) AS INTEGER) - {yd}) % 4 = 0 \
@@ -512,7 +531,9 @@ fn body(
     testing_deadlines(conn, year, w1)?;
     drop_orphans(conn, "Seasons", "SeasonID")?;
     let mut repairs = kept;
+    repairs.extend(paired);
     repairs.extend(validate(conn, year)?);
+    repairs.push(history::line(conn, year)?);
     conn.execute_batch(&format!(
         "CREATE TABLE {MARKER} (Key TEXT PRIMARY KEY NOT NULL, Value TEXT);\
          INSERT INTO {MARKER} (Key, Value) SELECT Key, Value FROM s.{MARKER} WHERE Key <> 'created';"
@@ -526,15 +547,27 @@ fn body(
     if custom {
         custom_team::mark(conn)?;
     }
+    repairs.extend(staff_ids::remember(conn, &moved)?);
     release_tutorial(conn, true)?;
     custom_objects(conn)?;
     release_triggers(conn, &held)?;
     age_at_birth(conn)?;
+    let mut left = Vec::new();
+    powertrains_told(conn, &mut left, &mut repairs)?;
+    repairs.extend(left.into_iter().map(|why| format!("{POWERTRAINS}: {why}")));
     let fitted = fit_supplier_units(conn)?;
     if fitted > 0 {
         repairs.push(format!(
             "fitted {fitted} power unit stat(s) of the teams' own engine, ERS and gearbox designs to their season's supplier"
         ));
+    }
+    figures::fit(conn)?;
+    figures::mark(conn)?;
+    let removed = allocation::trim(conn)?;
+    repairs.extend(allocation::told(conn, removed)?);
+    allocation::mark(conn)?;
+    if custom {
+        engineers::mark(conn)?;
     }
     Ok(repairs)
 }
@@ -1065,15 +1098,19 @@ pub(super) fn custom_objects(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn chassis(conn: &Connection) -> Result<()> {
+pub(super) fn chassis(conn: &Connection) -> Result<()> {
     conn.execute_batch(
-        "UPDATE main.Parts_Designs_StatValues AS m SET Value = m.Value + x.dx, UnitValue = m.UnitValue + x.dx / 10, \
-         ExpertiseEffect = m.ExpertiseEffect + x.dx / 1000 \
-         FROM (SELECT d.DesignID AS did, ss.PartStat AS ps, ss.Expertise - vv.Expertise AS dx \
+        "UPDATE main.Parts_Designs_StatValues AS m SET Value = x.target, \
+         UnitValue = CASE x.ps WHEN 7 THEN 3 + x.target * 0.002 WHEN 8 THEN 5 + x.target * 0.002 WHEN 9 THEN 7 + x.target * 0.001 ELSE x.target * 0.1 END, \
+         ExpertiseEffect = m.ExpertiseEffect + (x.target - m.Value) / 1000 \
+         FROM (SELECT d.DesignID AS did, ss.PartStat AS ps, ss.Expertise AS target \
                FROM main.Parts_Designs d \
                JOIN s.Parts_TeamExpertise ss ON ss.TeamID = d.TeamID AND ss.PartType = d.PartType \
-               JOIN v.Parts_TeamExpertise vv ON vv.TeamID = ss.TeamID AND vv.PartType = ss.PartType AND vv.PartStat = ss.PartStat \
-               WHERE d.DesignID > (SELECT COALESCE(MAX(DesignID), 0) FROM v.Parts_Designs) AND ss.Expertise <> vv.Expertise) AS x \
+               WHERE d.DesignID > (SELECT COALESCE(MAX(DesignID), 0) FROM v.Parts_Designs) \
+               AND d.PartType BETWEEN 3 AND 8 \
+               AND d.TeamID IN (SELECT a.TeamID FROM s.Parts_TeamExpertise a \
+                   JOIN v.Parts_TeamExpertise b ON b.TeamID = a.TeamID AND b.PartType = a.PartType AND b.PartStat = a.PartStat \
+                   WHERE a.Expertise <> b.Expertise)) AS x \
          WHERE m.DesignID = x.did AND m.PartStat = x.ps",
     )
     .map_err(sql)
@@ -1189,7 +1226,7 @@ pub(super) fn races(conn: &Connection, base: i64, year: i64, w1: i64) -> Result<
     .map_err(sql)
 }
 
-fn standings(conn: &Connection, base: i64, year: i64, custom: bool) -> Result<()> {
+pub(super) fn standings(conn: &Connection, base: i64, year: i64, custom: bool) -> Result<()> {
     let first = year.min(base);
     let (driver_grid, team_grid) = match custom {
         true => (
@@ -1202,7 +1239,12 @@ fn standings(conn: &Connection, base: i64, year: i64, custom: bool) -> Result<()
         "CREATE TEMP TABLE _ds AS SELECT * FROM main.Races_DriverStandings WHERE SeasonID = {base} AND RaceFormula <> 1;\
          CREATE TEMP TABLE _hs AS SELECT * FROM main.Races_DriverStandings WHERE SeasonID >= {first} AND SeasonID < {year} AND RaceFormula <> 1 AND Position > 0;\
          DELETE FROM main.Races_DriverStandings WHERE SeasonID >= {first};\
-         INSERT INTO main.Races_DriverStandings (SeasonID, DriverID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
+         DELETE FROM main.Races_TeamStandings WHERE SeasonID >= {first} AND RaceFormula = 1;"
+    ))
+    .map_err(sql)?;
+    history::fill(conn, "s", first, year)?;
+    conn.execute_batch(&format!(
+        "INSERT INTO main.Races_DriverStandings (SeasonID, DriverID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
          SELECT {year}, c.StaffID, 0, ROW_NUMBER() OVER (ORDER BY p.Position IS NULL, p.Position, c.TeamID, c.PosInTeam), 0, 0, 1 \
          FROM (SELECT k.StaffID, MIN(k.TeamID) AS TeamID, MIN(k.PosInTeam) AS PosInTeam FROM main.Staff_Contracts k \
                JOIN main.Staff_GameData g ON g.StaffID = k.StaffID AND g.StaffType = 0 \
@@ -1214,7 +1256,7 @@ fn standings(conn: &Connection, base: i64, year: i64, custom: bool) -> Result<()
          SELECT SeasonID, DriverID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula FROM _hs;\
          DROP TABLE _ds; DROP TABLE _hs;\
          CREATE TEMP TABLE _ts AS SELECT * FROM main.Races_TeamStandings WHERE SeasonID = {base} AND RaceFormula <> 1;\
-         DELETE FROM main.Races_TeamStandings WHERE SeasonID >= {first};\
+         DELETE FROM main.Races_TeamStandings WHERE SeasonID >= {first} AND (SeasonID >= {year} OR RaceFormula <> 1);\
          INSERT INTO main.Races_TeamStandings (SeasonID, TeamID, Points, Position, LastPointsChange, LastPositionChange, RaceFormula) \
          SELECT {year}, t.TeamID, 0, ROW_NUMBER() OVER (ORDER BY p.Position IS NULL, p.Position, t.TeamID), 0, 0, 1 \
          FROM main.Teams t LEFT JOIN main.Races_TeamStandings p ON p.SeasonID = {year} - 1 AND p.RaceFormula = 1 AND p.TeamID = t.TeamID \
@@ -1388,6 +1430,10 @@ pub const CADILLAC_GAPS: &str = "cadillac_gaps";
 pub const FEEDER_DUPLICATES: &str = "feeder_duplicates";
 pub const FEEDER_SEASON: &str = "feeder_season";
 pub const SEAT_STANDINGS: &str = "seat_standings";
+pub const FIGURES: &str = "part_figures";
+pub const ENGINEERS: &str = "race_engineers";
+pub const ALLOCATION: &str = "part_allocation";
+pub const STAT_ROLES: &str = "stat_roles";
 
 pub fn repair_save_done(
     conn: &Connection,
@@ -1406,6 +1452,7 @@ pub fn repair_save_facts(
     let mut changed = 0;
     facts.extend(tutorial_fact(conn));
     facts.extend(custom_team::doubled_seats(conn));
+    facts.extend(staff_ids::moved_fact(conn)?);
     let watched = feeder_season_triggers(conn)?;
     for (name, n) in [
         (FEEDER, repair_feeder(conn)?),
@@ -1413,6 +1460,22 @@ pub fn repair_save_facts(
             let mut seen = Vec::new();
             let n = guarded(conn, ENGAGEMENT, skipped, |c| {
                 repair_engagement_noted(c, &mut seen)
+            })?;
+            facts.extend(seen);
+            n
+        }),
+        (super::second_season::NAME, {
+            let mut seen = Vec::new();
+            let n = guarded(conn, super::second_season::NAME, skipped, |c| {
+                super::second_season::repair(c, &mut seen)
+            })?;
+            facts.extend(seen);
+            n
+        }),
+        (super::second_season::LATER, {
+            let mut seen = Vec::new();
+            let n = guarded(conn, super::second_season::LATER, skipped, |c| {
+                super::second_season::repair_later(c, &mut seen)
             })?;
             facts.extend(seen);
             n
@@ -1442,12 +1505,53 @@ pub fn repair_save_facts(
             SEAT_STANDINGS,
             guarded(conn, SEAT_STANDINGS, skipped, repair_seat_standings)?,
         ),
+        (STAT_ROLES, {
+            let mut seen = Vec::new();
+            let mut left = Vec::new();
+            let n = guarded(conn, STAT_ROLES, skipped, |c| {
+                staff_ids::repair_roles(c, &mut seen, &mut left)
+            })?;
+            facts.extend(seen);
+            skipped.extend(left.into_iter().map(|why| format!("{STAT_ROLES}: {why}")));
+            n
+        }),
         (POWERTRAINS, {
             let mut left = Vec::new();
+            let mut told = Vec::new();
             let n = guarded(conn, POWERTRAINS, skipped, |c| {
-                repair_powertrains_noted(c, &mut left)
+                powertrains_told(c, &mut left, &mut told)
             })?;
+            if n > 0 {
+                facts.extend(told);
+            }
             skipped.extend(left.into_iter().map(|why| format!("{POWERTRAINS}: {why}")));
+            n
+        }),
+        (super::bonuses::NAME, {
+            let mut seen = Vec::new();
+            let n = guarded(conn, super::bonuses::NAME, skipped, |c| {
+                super::bonuses::repair(c, &mut seen)
+            })?;
+            facts.extend(seen);
+            n
+        }),
+        (FIGURES, guarded(conn, FIGURES, skipped, figures::repair)?),
+        (ENGINEERS, {
+            let mut told = Vec::new();
+            let n = guarded(conn, ENGINEERS, skipped, |c| engineers::repair_told(c, &mut told))?;
+            if n > 0 {
+                facts.extend(told);
+            }
+            n
+        }),
+        (ALLOCATION, {
+            let mut told = Vec::new();
+            let n = guarded(conn, ALLOCATION, skipped, |c| {
+                allocation::repair_told(c, &mut told)
+            })?;
+            if n > 0 {
+                facts.extend(told);
+            }
             n
         }),
     ] {
@@ -1491,16 +1595,39 @@ fn guarded(
 
 const ALPINE: i64 = 5;
 const ASTON_MARTIN: i64 = 10;
-const CUSTOMER_UNITS: i64 = 82;
 const WORKS_UNITS: i64 = 10;
 
 pub const POWERTRAIN_CAREER: &str = "swofty.f1m-seasons-2026/2026";
+
+fn customer_units(conn: &Connection) -> Result<Option<i64>> {
+    let found: Vec<i64> = conn
+        .prepare(&format!(
+            "SELECT a.DesignID FROM main.Parts_Designs a \
+             JOIN main.Parts_Designs b ON b.DesignID = a.DesignID + 1 AND b.TeamID = a.TeamID AND b.PartType = 1 \
+             JOIN main.Parts_Designs c ON c.DesignID = a.DesignID + 2 AND c.TeamID = a.TeamID AND c.PartType = 2 \
+             WHERE a.TeamID = {ASTON_MARTIN} AND a.PartType = 0 AND a.DesignID <> {WORKS_UNITS}"
+        ))
+        .and_then(|mut q| q.query_map([], |r| r.get(0))?.collect())
+        .map_err(sql)?;
+    Ok(match found[..] {
+        [first] => Some(first),
+        _ => None,
+    })
+}
 
 pub fn repair_powertrains(conn: &Connection) -> Result<usize> {
     repair_powertrains_noted(conn, &mut Vec::new())
 }
 
 pub fn repair_powertrains_noted(conn: &Connection, left: &mut Vec<String>) -> Result<usize> {
+    powertrains_told(conn, left, &mut Vec::new())
+}
+
+pub(super) fn powertrains_told(
+    conn: &Connection,
+    left: &mut Vec<String>,
+    told: &mut Vec<String>,
+) -> Result<usize> {
     for t in ["Parts_Designs", "Parts_CarLoadout", "Parts_Items", MARKER] {
         if !exists(conn, "main", t)? {
             return Ok(0);
@@ -1531,20 +1658,24 @@ pub fn repair_powertrains_noted(conn: &Connection, left: &mut Vec<String>) -> Re
             "SELECT count(*) FROM main.Parts_CarLoadout WHERE TeamID = {ALPINE} AND PartType IN (0, 1, 2) AND DesignID IS NULL"
         ),
     )?;
-    if blank == 0 || owned(CUSTOMER_UNITS)? != 3 || owned(WORKS_UNITS)? != 3 {
+    if blank == 0 || owned(WORKS_UNITS)? != 3 {
         return Ok(0);
     }
+    let Some(customer) = customer_units(conn)? else {
+        return Ok(0);
+    };
     let mut changed = conn
         .execute(
             &format!(
-                "UPDATE main.Parts_Designs SET TeamID = {ALPINE} WHERE DesignID IN ({CUSTOMER_UNITS}, {CUSTOMER_UNITS} + 1, {CUSTOMER_UNITS} + 2) \
+                "UPDATE main.Parts_Designs SET TeamID = {ALPINE} WHERE DesignID IN ({customer}, {customer} + 1, {customer} + 2) \
                  AND TeamID = {ASTON_MARTIN}"
             ),
             [],
         )
         .map_err(sql)?;
     let mut unfitted = Vec::new();
-    for (team, first) in [(ALPINE, CUSTOMER_UNITS), (ASTON_MARTIN, WORKS_UNITS)] {
+    let mut fitted = Vec::new();
+    for (team, first) in [(ALPINE, customer), (ASTON_MARTIN, WORKS_UNITS)] {
         let pick = format!(
             "CASE WHEN (SELECT c.DesignID FROM main.Parts_Items c WHERE c.ItemID = Parts_CarLoadout.ItemID) = {first} + Parts_CarLoadout.PartType \
              THEN Parts_CarLoadout.ItemID ELSE (SELECT MIN(i.ItemID) FROM main.Parts_Items i WHERE i.DesignID = {first} + Parts_CarLoadout.PartType \
@@ -1562,7 +1693,7 @@ pub fn repair_powertrains_noted(conn: &Connection, left: &mut Vec<String>) -> Re
                 .into_iter()
                 .map(|(car, part)| format!("team {team} car {car} part {part}")),
         );
-        changed += conn
+        let slots = conn
             .execute(
                 &format!(
                     "UPDATE main.Parts_CarLoadout SET DesignID = {first} + PartType, ItemID = {pick} \
@@ -1571,6 +1702,15 @@ pub fn repair_powertrains_noted(conn: &Connection, left: &mut Vec<String>) -> Re
                 [],
             )
             .map_err(sql)?;
+        fitted.push((slots, first));
+        changed += slots;
+    }
+    if let [(alpine, theirs), (aston, works)] = fitted[..] {
+        told.push(format!(
+            "{POWERTRAINS}: fitted {alpine} of Alpine's units (designs {theirs} to {}) and {aston} of Aston Martin's (designs {works} to {})",
+            theirs + 2,
+            works + 2
+        ));
     }
     if !unfitted.is_empty() {
         left.push(format!(
@@ -1643,7 +1783,7 @@ pub fn repair_cadillac(conn: &Connection) -> Result<usize> {
          AND EXISTS (SELECT 1 FROM main.Teams WHERE TeamID = 32) \
          AND NOT EXISTS (SELECT 1 FROM main.Player WHERE TeamID = 32)",
     )?;
-    if wrong == 0 {
+    if wrong == 0 || custom_team::is_custom(conn)? {
         return Ok(0);
     }
     conn.execute_batch(CADILLAC_REPAIR).map_err(sql)?;

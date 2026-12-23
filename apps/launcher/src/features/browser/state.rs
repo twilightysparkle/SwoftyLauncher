@@ -119,7 +119,7 @@ impl Browser {
         let finder = super::finder::new_search(window, cx);
         let focus = cx.observe_window_activation(window, |shell: &mut Shell, window, cx| {
             if window.is_window_active() {
-                Browser::refresh_if_stale(shell, cx);
+                Browser::refresh_if_stale(shell, STALE, cx);
             }
         });
         let source = feed_of(root, game);
@@ -254,7 +254,11 @@ impl Browser {
     }
 
     pub(crate) fn stale(&self) -> bool {
-        !self.feed.fetching && self.feed.checked.is_none_or(|t| t.elapsed() >= STALE)
+        self.stale_after(STALE)
+    }
+
+    pub(super) fn stale_after(&self, limit: std::time::Duration) -> bool {
+        !self.feed.fetching && self.feed.checked.is_none_or(|t| t.elapsed() >= limit)
     }
 
     /// The count line under Discover's title: how many addons the registry lists, or how many of them the filters
@@ -483,6 +487,8 @@ pub(crate) struct BrowserNeeds<'a> {
     pub(crate) playing_in_place: Option<&'static str>,
     /// The sign-in of an account that plays career rooms.
     pub(crate) room_token: Option<&'a str>,
+    /// The player isn't looking at the launcher ([`Shell::away`]).
+    pub(crate) away: bool,
 }
 
 pub(crate) enum BrowserChange {
@@ -503,6 +509,7 @@ impl Host<Browser> for Shell {
     fn split(&mut self) -> (&mut Browser, BrowserNeeds<'_>) {
         let locked = self.data_move_locked();
         let playing_in_place = self.playing_in_place();
+        let away = self.away();
         let library = match self.games.side() {
             Some(side) => &side.library,
             None => &self.library,
@@ -521,6 +528,7 @@ impl Host<Browser> for Shell {
                     .as_ref()
                     .filter(|s| s.coop)
                     .map(|s| s.token.as_str()),
+                away,
             },
         )
     }

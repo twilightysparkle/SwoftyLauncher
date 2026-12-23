@@ -12,7 +12,7 @@ use swofty_core::online::multiplayer::types::SessionState;
 use swofty_i18n::{tr, trf};
 
 use super::career::is_career;
-use super::model::{StepCard, room_status};
+use super::model::{OwnFix, StepCard, room_status};
 use super::tracker::{Act, Banner, Focus, Here, Mark, Node, Note, Tracker};
 use crate::shell::Shell;
 use crate::ui::side_scroll;
@@ -40,6 +40,7 @@ impl Shell {
             taken: m.game.ask_seq,
             entered: m.game.entered,
             saved_copy: m.game.saved_copy() || client::saved_copy(),
+            own_fix: OwnFix::of(self.updates.knows_newer_launcher(), m.newer_module),
         }
     }
 

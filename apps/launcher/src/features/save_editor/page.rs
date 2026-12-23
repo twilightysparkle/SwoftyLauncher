@@ -164,11 +164,11 @@ fn hit_count(row: Stateful<Div>, n: usize, p: Palette) -> Stateful<Div> {
 }
 
 /// The manager, team, date and round a save's load screen shows.
-pub(crate) fn describe(l: &Listed) -> (String, String, String) {
+pub(crate) fn describe(l: &Listed, season_team: Option<&String>) -> (String, String, String) {
     match &l.meta {
         Some(m) => (
             format!("{} {}", m.first_name, m.last_name).trim().to_owned(),
-            names::spaced(&names::pretty(&m.team)),
+            season_team.map_or_else(|| names::spaced(&names::pretty(&m.team)), Clone::clone),
             trf!(
                 "{date} · Race {round} of {races}",
                 date = names::shown(m.day),
@@ -307,7 +307,7 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (manager, team, when) = describe(l);
+        let (manager, team, when) = describe(l, self.save_editor.season_teams.get(&l.path));
         let opening = self.save_editor.opening.as_ref() == Some(&l.path);
         let busy = self.save_editor.opening.is_some();
         let progress = l
@@ -450,7 +450,11 @@ impl Shell {
                     "{save} · {manager} · {team} · {date}",
                     save = open.name,
                     manager = manager.trim(),
-                    team = names::spaced(&names::pretty(&m.team)),
+                    team = open
+                        .career
+                        .as_ref()
+                        .and_then(|c| c.season_team())
+                        .unwrap_or_else(|| names::spaced(&names::pretty(&m.team))),
                     date = names::shown(m.day)
                 )
             }

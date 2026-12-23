@@ -11,14 +11,14 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | | |
 |---|---|
 | Records | 742,857 |
-| Records with a known name | 602,934 |
-| Table families | 2,066 |
-| Families with a full path | 1,029 |
-| Table instances | 11,220 |
-| Rows | 60,796 |
-| Schema keys (`Table_N.field` form) | 17,270 |
+| Records with a known name | 603,892 |
+| Table families | 2,026 |
+| Families with a full path | 1,545 |
+| Table instances | 11,213 |
+| Rows | 60,935 |
+| Schema keys (`Table_N.field` form) | 16,907 |
 | Names the exe reads | 8,286 |
-| Exe names with no match in the DB | 3,839 |
+| Exe names with no match in the DB | 3,805 |
 | Full key hashes held as exe immediates | 1,098 |
 
 ## Tables with a full path
@@ -313,6 +313,9 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `driver_market.driver_market.DataGroup_N.driver_retirements.DriverRetirementSchedule_N.DriverRetirement_N.date_time_N` | Driver market (transfers) *(inferred)* | 2 × 96 | 2 | 8 |  | 8 | Retirement, Announcement, Retirement |
 | `driver_market.driver_market.DataGroup_N.drivers_available_from_team_setup.DriverAvailableFromTeamSetupGroup_N` | Driver market (transfers) *(inferred)* | 3 × 2 | 3 | 1 |  | 1 | group\_0, group\_1, group\_2 |
 | `driver_market.driver_market.DataGroup_N.drivers_available_from_team_setup.DriverAvailableFromTeamSetupGroup_N.DriverAvailableFromTeamSetup_N` | Driver market (transfers) *(inferred)* | 5-6 × 6 | 5-6 | 2 |  | 2 | Aron, Maini, OSullivan |
+| `driver_market.driver_market.DataGroup_N.performance_index_expectations.NCSPerformanceIndexExpectations_N` | Driver market (transfers) *(inferred)* | 12 × 2 | 12 | 7 | driver | 7 | alexander\_albon, lewis\_hamilton, pierre\_gasly |
+| `driver_market.driver_market.DataGroup_N.previous_best_finishing_position_expectations.NCSPreviousBestFinishingPositionExpectations_N` | Driver market (transfers) *(inferred)* | 12 × 2 | 12 | 7 | driver | 7 | max\_verstappen, carlos\_sainz-jr, george\_russell |
+| `driver_market.driver_market.DataGroup_N.previous_constructors_championship_position_expectations.NCSPreviousConstructorsChampionshipPositionExpectations_N` | Driver market (transfers) *(inferred)* | 4 × 2 | 4 | 7 | driver | 7 | charles\_leclerc, george\_russell, nico\_hulkenberg |
 | `driver_market.driver_market.DataGroup_N.team_driver_rating_range_requirements.TeamDriverRatingRangeRequirement_N` | Driver market (transfers) *(inferred)* | 12 × 2 | 12 | 3 | team | 3 | mclaren, ferrari, redbull |
 | `driver_market.driver_perk_salary_bonus.PerkSalaryBonus_N` | Driver market (transfers) *(inferred)* | 1 | 1 | 2 |  | 2 | PerkSalaryBonus |
 | `driver_statistics.driver_statistics.DriverStatisticsHolder_N` | Driver statistics and ratings *(inferred)* | 117 | 117 | 2 | driver | 2 | default\_player, max\_verstappen, sergio\_perez |
@@ -321,6 +324,11 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `driver_statistics.driver_statistics.driver_characteristic_overrides.DriverCharacteristicOverride_N` | Driver statistics and ratings *(inferred)* | 6 | 6 | 4 |  | 4 | racecraft\_aggression, racecraft\_reaction\_speed, awareness\_control |
 | `driver_statistics.driver_statistics.driver_statistics_info.StatisticInfo_N` | Driver statistics and ratings *(inferred)* | 5 | 5 | 11 |  | 11 | experience, racecraft, awareness |
 | `driver_statistics.driver_statistics.dynamic_driver_statistics_info.DynamicStatisticInfo_N` | Driver statistics and ratings *(inferred)* | 1 | 1 | 26 |  | 26 | focus |
+| `driver_statistics.live_driver_statistics.DriverStatisticsHolder_N` | Driver statistics and ratings *(inferred)* | 117 | 117 | 2 | driver | 2 | default\_player, max\_verstappen, sergio\_perez |
+| `driver_statistics.live_driver_statistics.DriverStatisticsHolder_N.StatisticsDataSet_N` | Driver statistics and ratings *(inferred)* | 1-2 × 117 | 1-2 | 5 |  | 5 | default, default, 2026 |
+| `driver_statistics.live_driver_statistics.DriverStatisticsHolder_N.StatisticsDataSet_N.Statistic_N` | Driver statistics and ratings *(inferred)* | 5 × 163 | 5 | 3 |  | 3 | experience, racecraft, awareness |
+| `driver_statistics.live_driver_statistics.driver_characteristic_overrides.DriverCharacteristicOverride_N` | Driver statistics and ratings *(inferred)* | 6 | 6 | 4 |  | 4 | racecraft\_aggression, racecraft\_reaction\_speed, awareness\_control |
+| `driver_statistics.live_driver_statistics.driver_statistics_info.StatisticInfo_N` | Driver statistics and ratings *(inferred)* | 5 | 5 | 11 |  | 11 | experience, racecraft, awareness |
 | `driver_statistics.player_driver_statistics.driver_rating_milestones.DriverRatingMilestone_N` | Driver statistics and ratings *(inferred)* | 3 | 3 | 3 |  | 3 | milestone\_1, milestone\_2, milestone\_3 |
 | `driver_statistics.player_driver_statistics.rating_providers.PlayerDriverStatisticsRatingProvider_N` | Driver statistics and ratings *(inferred)* | 5 | 5 | 3 |  | 3 | experience, racecraft, awareness |
 | `driver_statistics.story_mode_driver_statistics.DriverStatisticsHolder_N` | Driver statistics and ratings *(inferred)* | 48 | 48 | 2 | driver | 2 | max\_verstappen, sergio\_perez, charles\_leclerc |
@@ -418,6 +426,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `f1_world.safety_rating.misconduct_message_penalty_points.MisconductMessagePenaltyPoints_N` | F1 World mode data *(inferred)* | 56 | 56 | 2 |  | 2 | Corner\_Cutting\_Gained\_Time\_Only, Corner\_Cutting\_Ran\_Wide\_Gained\_…, Corner\_Cutting\_Failed\_To\_Return… |
 | `f1_world.safety_rating.points_caps.EventLengthPointsCaps_N` | F1 World mode data *(inferred)* | 7 | 7 | 3 |  | 3 | 1\_lap, 3\_laps, 5\_laps |
 | `f1_world.safety_rating.transfer_data.SafetyRatingTransfer_N` | F1 World mode data *(inferred)* | 2 | 2 | 4 |  | 4 | A, B |
+| `f1_world.upgrade_cards.discounts.DiscountInfo_N` | F1 World mode data *(inferred)* | 4 | 4 | 3 |  | 3 | Upgrade\_CarPart, Upgrade\_TeamMember, Dismantle\_CarPart |
 | `f1_world.upgrade_cards.loadout.CardSlot_N` | F1 World mode data *(inferred)* | 8 | 8 | 4 |  | 4 | WingSlot, EngineSlot, GearBoxSlot |
 | `f1_world.upgrade_cards.loadout.CardSlot_N.CommonCard_N` | F1 World mode data *(inferred)* | 1 × 8 | 1 | 4 |  | 4 | CommonCard, CommonCard, CommonCard |
 | `f1_world.upgrade_cards.rarities.Rarity_N` | F1 World mode data *(inferred)* | 7 | 7 | 4 |  | 4 | Common, Uncommon, Rare |
@@ -436,6 +445,9 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `facilities.facilities.Facilities_N.Facility_N.running_costs.RunningCost_N` | My Team facilities *(inferred)* | 4 × 7 | 4 | 3 |  | 3 | level\_0, level\_1, level\_2 |
 | `facilities.facilities.Facilities_N.Facility_N.visuals.Visual_N` | My Team facilities *(inferred)* | 8 × 7 | 8 | 5 |  | 5 | level\_0\_active, level\_1\_active, level\_2\_active |
 | `facilities.facilities.Facilities_N.outcomes.ResourcePointsGeneration_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | Resource\_Points\_Generation\_Base…, Resource\_Points\_Generation\_Incr…, Resource\_Points\_Generation\_Incr… |
+| `facilities.facilities.Facilities_N.outcomes.UnlockDualDevelopmentMechanic_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | UnlockDualDevelopmentMechanic\_A…, UnlockDualDevelopmentMechanic\_C…, UnlockDualDevelopmentMechanic\_D… |
+| `facilities.facilities.Facilities_N.outcomes.UnlockRushMechanic_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | Unlock\_Rush\_Mechanic\_Aerodynami…, Unlock\_Rush\_Mechanic\_Chassis, Unlock\_Rush\_Mechanic\_Durability |
+| `facilities.facilities.Facilities_N.outcomes.UnlockSecretUpgrades_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | Unlock\_Secret\_Upgrades\_Aerodyna…, Unlock\_Secret\_Upgrades\_Chassis, Unlock\_Secret\_Upgrades\_Durabili… |
 | `facilities.facilities.Facilities_N.team_developments.TeamDevelopment_N` | My Team facilities *(inferred)* | 10 | 10 | 5 | team | 5 | mercades, ferrari, williams |
 | `facilities.facilities.Facilities_N.team_developments.TeamDevelopment_N.date_N` | My Team facilities *(inferred)* | 1 | 1 | 4 |  | 4 | date |
 | `facilities.facilities.camera_cycle_settings.CameraCycleSettings_N` | My Team facilities *(inferred)* | 1 | 1 | 6 |  | 6 | default |
@@ -488,6 +500,8 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `game_modes.ModeChampionship_N` | Game modes *(inferred)* | 29 | 29 | 43 |  | 37 | online\_custom, event\_mode, career\_invitationals |
 | `game_modes.ModeChampionship_N.ComProPitMarker_N` | Game modes *(inferred)* | 1 × 2 | 1 | 5 |  | 2 | ComProPitMarker, ComProPitMarker |
 | `game_modes.ModeChampionship_N.ComReplayLapTimes_N` | Game modes *(inferred)* | 1 × 18 | 1 | 5 |  | 2 | ComReplayLapTimes, ComReplayLapTimes, ComReplayLapTimes |
+| `game_modes.ModeChampionship_N.ComStoryModeCallTranscript_N` | Game modes *(inferred)* | 1 | 1 | 5 |  | 2 | ComStoryModeCallTranscript |
+| `game_modes.ModeChampionship_N.ComStoryModeCallTranscript_N.StoryModeCharacterSubtitles_N` | Game modes *(inferred)* | 13 | 13 | 3 |  | 3 | subtitles\_call\_rnd, subtitles\_call\_jackson, subtitles\_call\_doyle |
 | `game_modes.ModeChampionship_N.ComTeamIcons_N` | Game modes *(inferred)* | 1 × 9 | 1 | 7 |  | 4 | ComTeamIcons, ComTeamIcons, ComTeamIcons |
 | `game_modes.ModeChampionship_N.CustomTeam_N` | Game modes *(inferred)* | 1 × 5 | 1 | 1 |  | 1 | CustomTeam, CustomTeam, CustomTeam |
 | `game_modes.ModeChampionship_N.CustomTeam_N.CustomTeamSetup_N` | Game modes *(inferred)* | 1-2 × 5 | 1-2 | 8 |  | 8 | f1, f1, f1\_26 |
@@ -556,16 +570,60 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `game_value_conditions.conditions.condition_logical_operation_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 145 | 145 | 7 |  | 6 | FIRST\_PRACTICE\_SESSION, FIRST\_PRACTICE\_SESSION\_OF\_CAREER, WIN |
 | `game_value_conditions.decisions.contributions.decision_contribution_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 46 | 46 | 4 |  | 4 | FIRST\_PRACTICE\_SESSION\_OF\_CAREER, WIN\_AFTER\_NO\_WIN, CRASHED\_WITH\_OTHERS |
 | `game_value_conditions.decisions.decision_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 16 | 16 | 6 |  | 6 | go\_to\_press\_interview\_team\_hq\_m…, go\_to\_press\_interivew\_team\_hq\_d…, go\_to\_press\_interview\_track\_dri… |
+| `game_value_conditions.game_values.game_value_accolade_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 12 | 12 | 2 |  | 2 | game\_value\_accolade\_completed\_r…, game\_value\_accolade\_completed\_p…, game\_value\_accolade\_completed\_r… |
+| `game_value_conditions.game_values.game_value_bonus_objective_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 12 | 12 | 3 |  | 3 | game\_value\_bonus\_objective\_stat…, ch3\_default\_passed, ch7\_default\_passed |
+| `game_value_conditions.game_values.game_value_career_type_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_career\_type\_myTeam, game\_value\_career\_type\_driver, game\_value\_career\_type\_ncs\_driv… |
+| `game_value_conditions.game_values.game_value_days_since_driver_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 29 | 29 | 5 |  | 5 | game\_value\_days\_since\_driver\_st…, game\_value\_days\_since\_driver\_st…, game\_value\_days\_since\_driver\_st… |
+| `game_value_conditions.game_values.game_value_days_since_last_press_interview_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 1 | game\_value\_days\_since\_last\_pres…, game\_value\_days\_since\_last\_pres… |
+| `game_value_conditions.game_values.game_value_days_since_upgrade_unlocked_by_facility_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_days\_since\_upgrade\_u…, game\_value\_days\_since\_upgrade\_u…, game\_value\_days\_since\_upgrade\_u… |
 | `game_value_conditions.game_values.game_value_department_event_outcome_chosen_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 164 | 164 | 3 |  | 3 | dept\_event\_01\_2nddrivernotatten…, dept\_event\_02\_2ndDriverOverwork…, dept\_event\_03\_MediaCrisis\_outco… |
+| `game_value_conditions.game_values.game_value_department_morale_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_department\_morale\_ae…, game\_value\_department\_morale\_ch…, game\_value\_department\_morale\_du… |
+| `game_value_conditions.game_values.game_value_driver_at_home_grand_prix_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_driver\_at\_home\_grand…, game\_value\_driver\_at\_home\_grand… |
+| `game_value_conditions.game_values.game_value_driver_market_ai_approaches_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 3 |  | 3 | game\_value\_driver\_market\_ai\_app…, game\_value\_driver\_market\_ai\_app… |
+| `game_value_conditions.game_values.game_value_driver_market_meeting_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 4 |  | 4 | game\_value\_driver\_market\_meetin…, game\_value\_driver\_market\_meetin…, game\_value\_driver\_market\_meetin… |
+| `game_value_conditions.game_values.game_value_driver_on_team_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_driver\_on\_team\_ever, game\_value\_driver\_on\_team\_last\_… |
+| `game_value_conditions.game_values.game_value_driver_standings_championship_secured_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_driver\_standings\_cha…, game\_value\_driver\_standings\_cha… |
+| `game_value_conditions.game_values.game_value_driver_standings_position_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | driver\_standings\_position, game\_value\_driver\_standings\_pos… |
+| `game_value_conditions.game_values.game_value_expected_finish_position_type_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_expected\_finish\_posi…, game\_value\_expected\_finish\_posi… |
+| `game_value_conditions.game_values.game_value_facilities_days_since_upgrade_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 3 |  | 3 | game\_value\_facilities\_days\_sinc…, game\_value\_facilities\_days\_sinc…, game\_value\_facilities\_days\_sinc… |
+| `game_value_conditions.game_values.game_value_facilities_number_of_upgrades_over_race_weekends_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 8 | 8 | 3 |  | 3 | game\_value\_facilities\_number\_of…, facilities\_number\_upgrades\_over…, facilities\_aero\_purchased\_recen… |
+| `game_value_conditions.game_values.game_value_facility_development_level_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_facility\_development…, game\_value\_facility\_development…, game\_value\_facility\_development… |
+| `game_value_conditions.game_values.game_value_facility_workforce_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 6 | 6 | 3 |  | 3 | game\_value\_facility\_workforce\_c…, game\_value\_facility\_workforce\_e…, game\_value\_facility\_workforce\_p… |
 | `game_value_conditions.game_values.game_value_is_fastest_in_sector_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | game\_value\_is\_fastest\_in\_sector…, game\_value\_is\_fastest\_in\_sector…, game\_value\_is\_fastest\_in\_sector… |
+| `game_value_conditions.game_values.game_value_max_simultaneous_upgrades_in_department_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_max\_simultaneous\_upg…, game\_value\_max\_simultaneous\_upg…, game\_value\_max\_simultaneous\_upg… |
+| `game_value_conditions.game_values.game_value_morale_change_since_weekend_began_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_morale\_change\_since\_…, game\_value\_morale\_change\_since\_…, game\_value\_morale\_change\_since\_… |
+| `game_value_conditions.game_values.game_value_my_team_facility_phase_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | game\_value\_my\_team\_facility\_pha…, game\_value\_my\_team\_facility\_pha…, game\_value\_my\_team\_facility\_pha… |
 | `game_value_conditions.game_values.game_value_overtakes_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 4 |  | 4 | game\_value\_overtakes, game\_value\_unique\_overtakes, game\_value\_unique\_overtakes\_tea… |
+| `game_value_conditions.game_values.game_value_player_rating_performance_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_player\_rating\_perfor…, game\_value\_player\_rating\_perfor…, game\_value\_player\_rating\_perfor… |
 | `game_value_conditions.game_values.game_value_position_delta_to_expected_position_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 3 |  | 3 | game\_value\_position\_delta\_to\_ex…, game\_value\_position\_delta\_to\_ex…, game\_value\_position\_delta\_to\_ex… |
 | `game_value_conditions.game_values.game_value_press_interview_answer_given_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 161 | 161 | 3 |  | 3 | MTP\_ABOVEEXP\_01\_A1\_answer\_given, howgen\_01\_good, howgen\_02\_good |
 | `game_value_conditions.game_values.game_value_press_interview_question_answered_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 8 | 8 | 3 |  | 3 | MTP\_SEASONPREDICT\_01\_question\_a…, Prediction\_answer\_01, Prediction\_answer\_02 |
+| `game_value_conditions.game_values.game_value_regulation_change_rumour_just_started_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_regulation\_change\_ru…, game\_value\_regulation\_change\_ru…, game\_value\_regulation\_change\_ru… |
 | `game_value_conditions.game_values.game_value_session_result_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 6 | 6 | 3 |  | 3 | game\_value\_session\_result\_statu…, game\_value\_session\_result\_dnf, game\_value\_session\_result\_statu… |
+| `game_value_conditions.game_values.game_value_specialist_achieved_new_highest_relationship_level_in_weekend_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 1 | game\_value\_specialist\_achieved\_…, game\_value\_specialist\_achieved\_…, game\_value\_specialist\_achieved\_… |
 | `game_value_conditions.game_values.game_value_specialist_objectives_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 7 | 7 | 3 |  | 1 | game\_value\_specialist\_objective…, game\_value\_specialist\_objective…, game\_value\_specialist\_objective… |
+| `game_value_conditions.game_values.game_value_specialist_unlocked_level_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 1 | game\_value\_specialist\_unlocked\_…, game\_value\_specialist\_unlocked\_… |
+| `game_value_conditions.game_values.game_value_sponsor_for_num_race_weekends_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 3 |  | 2 | game\_value\_secondary\_sponsor\_fo…, game\_value\_title\_sponsor\_for\_10…, game\_value\_sponsor\_for\_num\_race… |
+| `game_value_conditions.game_values.game_value_sponsor_goal_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 3 |  | 1 | game\_value\_sponsor\_goal\_complet…, game\_value\_sponsor\_goal\_complet…, game\_value\_sponsor\_goal\_complet… |
+| `game_value_conditions.game_values.game_value_team_accolade_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 2 |  | 2 | game\_value\_team\_accolade\_comple…, game\_value\_team\_accolade\_comple…, game\_value\_team\_accolade\_comple… |
+| `game_value_conditions.game_values.game_value_team_breached_cost_cap_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 1 | game\_value\_team\_breached\_cost\_c…, game\_value\_team\_breached\_cost\_c… |
+| `game_value_conditions.game_values.game_value_title_sponsor_core_value_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 1 | game\_value\_title\_sponsor\_core\_v…, game\_value\_title\_sponsor\_core\_v…, game\_value\_title\_sponsor\_core\_v… |
+| `game_value_conditions.game_values.game_value_upgrades_in_progress_in_department_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_upgrades\_in\_developm…, game\_value\_upgrades\_in\_progress…, game\_value\_upgrades\_in\_progress… |
+| `game_value_conditions.game_values.game_value_vehicle_position_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 4 |  | 3 | vehicle\_position, game\_value\_vehicle\_position\_pre…, game\_value\_vehicle\_position\_tea… |
+| `game_value_conditions.game_values.game_value_xp_decay_rate_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 4 |  | 4 | game\_value\_xp\_decay\_rate\_awaren…, game\_value\_xp\_decay\_rate\_experi…, game\_value\_xp\_decay\_rate\_focus |
 | `game_value_conditions.operators.operator_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 6 | 6 | 1 |  | 1 | Equal, Not Equal, Less |
 | `game_value_conditions.positivity.positivity_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 1 |  | 1 | Negative, Neutral, Positive |
+| `invitational_events.ClassicInvitationals.Championships.InvitationalEventChampionship_N` | Rows of invitational event championship under championships *(inferred)* | 12 | 12 | 10 |  | 10 | 01\_checkpoint\_netherlands, 02\_pursuit\_russia, 03\_time\_attack\_japan |
+| `invitational_events.ClassicInvitationals.Championships.InvitationalEventChampionship_N.GameSetupModeOverride_N` | Rows of game setup mode override under invitational event championship *(inferred)* | 1 × 12 | 1 | 2 |  | 2 | GameSetupModeOverride, GameSetupModeOverride, GameSetupModeOverride |
+| `invitational_events.ClassicInvitationals.Rounds.Round_N` | Rows of round under rounds *(inferred)* | 36 | 36 | 26 | track | 25 | 01\_checkpoint\_netherlands\_Easy, 01\_checkpoint\_netherlands\_Medium, 01\_checkpoint\_netherlands\_Hard |
+| `invitational_events.ClassicInvitationals.Rounds.Round_N.CheckpointGenerator_N` | Rows of checkpoint generator under round *(inferred)* | 1 × 9 | 1 | 14 |  | 14 | CheckpointGenerator, CheckpointGenerator, CheckpointGenerator |
+| `invitational_events.ClassicInvitationals.Rounds.Round_N.Round_Settings_N` | Rows of round settings under round *(inferred)* | 1 × 36 | 1 | 3 |  | 3 | Round\_Settings, Round\_Settings, Round\_Settings |
+| `invitational_events.DeluxeInvitationals.Championships.InvitationalEventChampionship_N` | Rows of invitational event championship under championships *(inferred)* | 8 | 8 | 10 |  | 10 | 01\_checkpoint\_monaco\_prost\_vs\_s…, 02\_overtake\_italy\_prost\_vs\_senna, 03\_pursuit\_brazil\_prost\_vs\_senna |
+| `invitational_events.DeluxeInvitationals.Championships.InvitationalEventChampionship_N.GameSetupModeOverride_N` | Rows of game setup mode override under invitational event championship *(inferred)* | 1 × 8 | 1 | 2 |  | 2 | GameSetupModeOverride, GameSetupModeOverride, GameSetupModeOverride |
+| `invitational_events.DeluxeInvitationals.Rounds.Round_N` | Rows of round under rounds *(inferred)* | 24 | 24 | 26 | track | 25 | 01\_checkpoint\_monaco\_Easy, 01\_checkpoint\_monaco\_Medium, 01\_checkpoint\_monaco\_Hard |
+| `invitational_events.DeluxeInvitationals.Rounds.Round_N.CheckpointGenerator_N` | Rows of checkpoint generator under round *(inferred)* | 1 × 6 | 1 | 14 |  | 14 | CheckpointGenerator, CheckpointGenerator, CheckpointGenerator |
+| `invitational_events.DeluxeInvitationals.Rounds.Round_N.RivalDuelSettings_N` | Rows of rival duel settings under round *(inferred)* | 1 | 1 | 6 |  | 6 | RivalDuelSettings |
+| `invitational_events.DeluxeInvitationals.Rounds.Round_N.Round_Settings_N` | Rows of round settings under round *(inferred)* | 1 × 24 | 1 | 3 |  | 3 | Round\_Settings, Round\_Settings, Round\_Settings |
 | `invitational_events.InvitationalGroup_N` | Rows of invitational group under invitational events *(inferred)* | 1 | 1 | 3 |  | 3 | CareerInvitationals |
 | `invitational_events.Invitationals.Championships.InvitationalEventChampionship_N` | Rows of invitational event championship under championships *(inferred)* | 40 | 40 | 10 |  | 10 | 42\_average\_speed\_jeddah, 47\_drift\_jeddah, 44\_average\_speed\_melbourne |
 | `invitational_events.Invitationals.Championships.InvitationalEventChampionship_N.GameSetupModeOverride_N` | Rows of game setup mode override under invitational event championship *(inferred)* | 1 × 40 | 1 | 2 |  | 2 | GameSetupModeOverride, GameSetupModeOverride, GameSetupModeOverride |
@@ -1047,6 +1105,464 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `unlockable_content.unlockable_items.unlockable_item_list_N.folder_N.unlockable_trousers_N` | Unlockable content *(inferred)* | 1-108 × 3 | 1-108 | 6 |  | 6 | lowerbody\_jeans\_01\_variants\_jea…, lowerbody\_joggers\_01\_assc\_bearb…, lowerbody\_joggers\_01\_assc\_bearb… |
 | `unlockable_content.unlockable_items.unlockable_item_list_N.folder_N.unlockable_vehicle_N` | Unlockable content *(inferred)* | 29 | 29 | 7 | vehicle | 7 | mercedes\_2026, gm\_cadillac\_2026, redbull\_2026 |
 | `unlockable_content.unlockable_items.unlockable_item_list_N.folder_N.unlockable_victory_vo_N` | Unlockable content *(inferred)* | 5-24 × 3 | 5-24 | 6 |  | 6 | Victory92, Victory93, Victory94 |
+| `upgrades.2022.engine_suppliers.delivery_schedules.engine_supplier_delivery_schedule_N` | Rows of engine supplier delivery schedule under delivery schedules *(inferred)* | 12 | 12 | 1 |  | 1 | schedule\_0, schedule\_1, schedule\_2 |
+| `upgrades.2022.engine_suppliers.delivery_schedules.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 10 × 12 | 10 | 8 |  | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
+| `upgrades.2022.engine_suppliers.trees.engine_supplier_upgrades_N` | Rows of engine supplier upgrades under trees *(inferred)* | 4 | 4 | 5 | team | 5 | ferrari, honda, mercedes |
+| `upgrades.2022.engine_suppliers.trees.engine_supplier_upgrades_N.durability.engine_supplier_department_data_N` | Rows of engine supplier department data under durability *(inferred)* | 1 × 4 | 1 | 5 |  | 5 | engine\_supplier\_department\_data, engine\_supplier\_department\_data, engine\_supplier\_department\_data |
+| `upgrades.2022.engine_suppliers.trees.engine_supplier_upgrades_N.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 6-8 × 4 | 6-8 | 15 |  | 15 | durability\_0, durability\_1, durability\_2 |
+| `upgrades.2022.engine_suppliers.trees.engine_supplier_upgrades_N.engine.engine_supplier_department_data_N` | Rows of engine supplier department data under engine *(inferred)* | 1 × 4 | 1 | 5 |  | 5 | engine\_supplier\_department\_data, engine\_supplier\_department\_data, engine\_supplier\_department\_data |
+| `upgrades.2022.engine_suppliers.trees.engine_supplier_upgrades_N.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 6-8 × 4 | 6-8 | 15 |  | 15 | engine\_0, engine\_1, engine\_2 |
+| `upgrades.2022.regulation_changes_schedules.regulation_changes_schedule_N` | Rows of regulation changes schedule under regulation changes schedules *(inferred)* | 21 | 21 | 1 |  | 1 | schedule\_0, schedule\_1, schedule\_2 |
+| `upgrades.2022.regulation_changes_schedules.regulation_changes_schedule_N.regulation_change_season_N` | Rows of regulation change season under regulation changes schedule *(inferred)* | 4-6 × 21 | 4-6 | 8 |  | 8 | season\_0, season\_2, season\_3 |
+| `upgrades.2022.regulation_changes_schedules.regulation_changes_schedule_N.regulation_change_season_N.regulation_change_season_N` | Rows of regulation change season *(inferred)* | 1 | 1 | 8 |  | 8 | season\_2 |
+| `upgrades.2022.rnd_challenges.rnd_challenge_info_N` | Rows of rnd challenge info under rnd challenges *(inferred)* | 10 | 10 | 8 |  | 8 | none, high\_inflation, chip\_shortage |
+| `upgrades.2022.trees.ferrari.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.ferrari.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.ferrari.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.ferrari.department_tweakables_modes_N` | Rows of department tweakables modes under ferrari *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.ferrari.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.ferrari.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.ferrari.teams_linked_to_N` | Rows of teams linked to under ferrari *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.ferrari.tweakables_N` | Rows of tweakables under ferrari *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.ferrari.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.force_india.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.force_india.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.force_india.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.force_india.department_tweakables_modes_N` | Rows of department tweakables modes under force india *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.force_india.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.force_india.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.force_india.teams_linked_to_N` | Rows of teams linked to under force india *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.force_india.tweakables_N` | Rows of tweakables under force india *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.force_india.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.haas.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.haas.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.haas.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.haas.department_tweakables_modes_N` | Rows of department tweakables modes under haas *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.haas.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.haas.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.haas.teams_linked_to_N` | Rows of teams linked to under haas *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.haas.tweakables_N` | Rows of tweakables under haas *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.haas.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.mclaren.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.mclaren.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.mclaren.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.mclaren.department_tweakables_modes_N` | Rows of department tweakables modes under mclaren *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.mclaren.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.mclaren.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.mclaren.teams_linked_to_N` | Rows of teams linked to under mclaren *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.mclaren.tweakables_N` | Rows of tweakables under mclaren *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.mclaren.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.mercedes.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.mercedes.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.mercedes.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.mercedes.department_tweakables_modes_N` | Rows of department tweakables modes under mercedes *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.mercedes.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.mercedes.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.mercedes.teams_linked_to_N` | Rows of teams linked to under mercedes *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.mercedes.tweakables_N` | Rows of tweakables under mercedes *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.mercedes.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.redbull.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.redbull.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.redbull.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.redbull.department_tweakables_modes_N` | Rows of department tweakables modes under redbull *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.redbull.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.redbull.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.redbull.teams_linked_to_N` | Rows of teams linked to under redbull *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.redbull.tweakables_N` | Rows of tweakables under redbull *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.redbull.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.renault.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.renault.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.renault.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.renault.department_tweakables_modes_N` | Rows of department tweakables modes under renault *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.renault.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.renault.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.renault.teams_linked_to_N` | Rows of teams linked to under renault *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.renault.tweakables_N` | Rows of tweakables under renault *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.renault.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.sauber.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.sauber.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.sauber.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.sauber.department_tweakables_modes_N` | Rows of department tweakables modes under sauber *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.sauber.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.sauber.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.sauber.teams_linked_to_N` | Rows of teams linked to under sauber *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.sauber.tweakables_N` | Rows of tweakables under sauber *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.sauber.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.tororosso.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.tororosso.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.tororosso.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.tororosso.department_tweakables_modes_N` | Rows of department tweakables modes under tororosso *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.tororosso.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.tororosso.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.tororosso.teams_linked_to_N` | Rows of teams linked to under tororosso *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.tororosso.tweakables_N` | Rows of tweakables under tororosso *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.tororosso.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.user_defined.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.user_defined.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.user_defined.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 4 | 4 | 6 |  | 6 | default\_to\_front\_downforce\_mino…, default\_to\_rear\_downforce\_minor…, default\_to\_chassis\_weight\_reduc… |
+| `upgrades.2022.trees.user_defined.department_tweakables_modes_N` | Rows of department tweakables modes under user defined *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.user_defined.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.user_defined.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_1, engine\_power\_minor\_2, engine\_power\_minor\_3 |
+| `upgrades.2022.trees.user_defined.teams_linked_to_N` | Rows of teams linked to under user defined *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.user_defined.tweakables_N` | Rows of tweakables under user defined *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.user_defined.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2022.trees.williams.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2022.trees.williams.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2022.trees.williams.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2022.trees.williams.department_tweakables_modes_N` | Rows of department tweakables modes under williams *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2022.trees.williams.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2022.trees.williams.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2022.trees.williams.teams_linked_to_N` | Rows of teams linked to under williams *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2022.trees.williams.tweakables_N` | Rows of tweakables under williams *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2022.trees.williams.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.engine_suppliers.delivery_schedules.engine_supplier_delivery_schedule_N` | Rows of engine supplier delivery schedule under delivery schedules *(inferred)* | 12 | 12 | 1 |  | 1 | schedule\_0, schedule\_1, schedule\_2 |
+| `upgrades.2026.engine_suppliers.delivery_schedules.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 10 × 12 | 10 | 8 |  | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
+| `upgrades.2026.engine_suppliers.trees.engine_supplier_upgrades_N` | Rows of engine supplier upgrades under trees *(inferred)* | 5 | 5 | 5 |  | 5 | ferrari, honda, mercedes |
+| `upgrades.2026.engine_suppliers.trees.engine_supplier_upgrades_N.durability.engine_supplier_department_data_N` | Rows of engine supplier department data under durability *(inferred)* | 1 × 5 | 1 | 5 |  | 5 | engine\_supplier\_department\_data, engine\_supplier\_department\_data, engine\_supplier\_department\_data |
+| `upgrades.2026.engine_suppliers.trees.engine_supplier_upgrades_N.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 6-8 × 5 | 6-8 | 15 |  | 15 | durability\_0, durability\_1, durability\_2 |
+| `upgrades.2026.engine_suppliers.trees.engine_supplier_upgrades_N.engine.engine_supplier_department_data_N` | Rows of engine supplier department data under engine *(inferred)* | 1 × 5 | 1 | 5 |  | 5 | engine\_supplier\_department\_data, engine\_supplier\_department\_data, engine\_supplier\_department\_data |
+| `upgrades.2026.engine_suppliers.trees.engine_supplier_upgrades_N.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 6-8 × 5 | 6-8 | 15 |  | 15 | engine\_0, engine\_1, engine\_2 |
+| `upgrades.2026.regulation_changes_schedules.regulation_changes_schedule_N` | Rows of regulation changes schedule under regulation changes schedules *(inferred)* | 21 | 21 | 1 |  | 1 | schedule\_0, schedule\_1, schedule\_2 |
+| `upgrades.2026.regulation_changes_schedules.regulation_changes_schedule_N.regulation_change_season_N` | Rows of regulation change season under regulation changes schedule *(inferred)* | 4-6 × 21 | 4-6 | 8 |  | 8 | season\_0, season\_2, season\_3 |
+| `upgrades.2026.regulation_changes_schedules.regulation_changes_schedule_N.regulation_change_season_N.regulation_change_season_N` | Rows of regulation change season *(inferred)* | 1 | 1 | 8 |  | 8 | season\_2 |
+| `upgrades.2026.rnd_challenges.rnd_challenge_info_N` | Rows of rnd challenge info under rnd challenges *(inferred)* | 10 | 10 | 8 |  | 8 | none, high\_inflation, chip\_shortage |
+| `upgrades.2026.trees.ferrari.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.ferrari.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.ferrari.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.ferrari.department_tweakables_modes_N` | Rows of department tweakables modes under ferrari *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.ferrari.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.ferrari.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.ferrari.teams_linked_to_N` | Rows of teams linked to under ferrari *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.ferrari.tweakables_N` | Rows of tweakables under ferrari *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.ferrari.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.force_india.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.force_india.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.force_india.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.force_india.department_tweakables_modes_N` | Rows of department tweakables modes under force india *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.force_india.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.force_india.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.force_india.teams_linked_to_N` | Rows of teams linked to under force india *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.force_india.tweakables_N` | Rows of tweakables under force india *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.force_india.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.gm_cadillac.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.gm_cadillac.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.gm_cadillac.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.gm_cadillac.department_tweakables_modes_N` | Rows of department tweakables modes under gm cadillac *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.gm_cadillac.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.gm_cadillac.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.gm_cadillac.teams_linked_to_N` | Rows of teams linked to under gm cadillac *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.gm_cadillac.tweakables_N` | Rows of tweakables under gm cadillac *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.gm_cadillac.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.haas.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.haas.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.haas.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.haas.department_tweakables_modes_N` | Rows of department tweakables modes under haas *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.haas.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.haas.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.haas.teams_linked_to_N` | Rows of teams linked to under haas *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.haas.tweakables_N` | Rows of tweakables under haas *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.haas.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.mclaren.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.mclaren.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.mclaren.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.mclaren.department_tweakables_modes_N` | Rows of department tweakables modes under mclaren *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.mclaren.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.mclaren.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.mclaren.teams_linked_to_N` | Rows of teams linked to under mclaren *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.mclaren.tweakables_N` | Rows of tweakables under mclaren *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.mclaren.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.mercedes.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.mercedes.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.mercedes.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.mercedes.department_tweakables_modes_N` | Rows of department tweakables modes under mercedes *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.mercedes.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.mercedes.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.mercedes.teams_linked_to_N` | Rows of teams linked to under mercedes *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.mercedes.tweakables_N` | Rows of tweakables under mercedes *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.mercedes.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.redbull.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.redbull.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.redbull.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.redbull.department_tweakables_modes_N` | Rows of department tweakables modes under redbull *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.redbull.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.redbull.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.redbull.teams_linked_to_N` | Rows of teams linked to under redbull *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.redbull.tweakables_N` | Rows of tweakables under redbull *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.redbull.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.renault.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.renault.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.renault.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.renault.department_tweakables_modes_N` | Rows of department tweakables modes under renault *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.renault.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.renault.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.renault.teams_linked_to_N` | Rows of teams linked to under renault *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.renault.tweakables_N` | Rows of tweakables under renault *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.renault.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.sauber.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.sauber.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.sauber.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.sauber.department_tweakables_modes_N` | Rows of department tweakables modes under sauber *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.sauber.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.sauber.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.sauber.teams_linked_to_N` | Rows of teams linked to under sauber *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.sauber.tweakables_N` | Rows of tweakables under sauber *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.sauber.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.tororosso.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.tororosso.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.tororosso.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.tororosso.department_tweakables_modes_N` | Rows of department tweakables modes under tororosso *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.tororosso.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.tororosso.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.tororosso.teams_linked_to_N` | Rows of teams linked to under tororosso *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.tororosso.tweakables_N` | Rows of tweakables under tororosso *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.tororosso.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.user_defined.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.user_defined.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.user_defined.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 4 | 4 | 6 |  | 6 | default\_to\_front\_downforce\_mino…, default\_to\_rear\_downforce\_minor…, default\_to\_chassis\_weight\_reduc… |
+| `upgrades.2026.trees.user_defined.department_tweakables_modes_N` | Rows of department tweakables modes under user defined *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.user_defined.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.user_defined.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.user_defined.teams_linked_to_N` | Rows of teams linked to under user defined *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.user_defined.tweakables_N` | Rows of tweakables under user defined *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.user_defined.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.2026.trees.williams.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.2026.trees.williams.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.2026.trees.williams.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.2026.trees.williams.department_tweakables_modes_N` | Rows of department tweakables modes under williams *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.2026.trees.williams.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.2026.trees.williams.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.2026.trees.williams.teams_linked_to_N` | Rows of teams linked to under williams *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.2026.trees.williams.tweakables_N` | Rows of tweakables under williams *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.2026.trees.williams.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.attribute_modifiers.UpgradeDepartmentEntry_N` | Rows of upgrade department entry under attribute modifiers *(inferred)* | 4 | 4 | 21 |  | 21 | ModifierAerodynamics, ModifierChassis, ModifierDurability |
+| `upgrades.myteam_2025.engine_suppliers.delivery_schedules.engine_supplier_delivery_schedule_N` | Rows of engine supplier delivery schedule under delivery schedules *(inferred)* | 12 | 12 | 1 |  | 1 | schedule\_0, schedule\_1, schedule\_2 |
+| `upgrades.myteam_2025.engine_suppliers.delivery_schedules.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 10 × 12 | 10 | 8 |  | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
+| `upgrades.myteam_2025.engine_suppliers.trees.engine_supplier_upgrades_N` | Rows of engine supplier upgrades under trees *(inferred)* | 4 | 4 | 5 | team | 5 | ferrari, honda, mercedes |
+| `upgrades.myteam_2025.engine_suppliers.trees.engine_supplier_upgrades_N.durability.engine_supplier_department_data_N` | Rows of engine supplier department data under durability *(inferred)* | 1 × 4 | 1 | 5 |  | 5 | engine\_supplier\_department\_data, engine\_supplier\_department\_data, engine\_supplier\_department\_data |
+| `upgrades.myteam_2025.engine_suppliers.trees.engine_supplier_upgrades_N.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 6-8 × 4 | 6-8 | 15 |  | 15 | durability\_0, durability\_1, durability\_2 |
+| `upgrades.myteam_2025.engine_suppliers.trees.engine_supplier_upgrades_N.engine.engine_supplier_department_data_N` | Rows of engine supplier department data under engine *(inferred)* | 1 × 4 | 1 | 5 |  | 5 | engine\_supplier\_department\_data, engine\_supplier\_department\_data, engine\_supplier\_department\_data |
+| `upgrades.myteam_2025.engine_suppliers.trees.engine_supplier_upgrades_N.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 6-8 × 4 | 6-8 | 15 |  | 15 | engine\_0, engine\_1, engine\_2 |
+| `upgrades.myteam_2025.regulation_changes_schedules.regulation_changes_schedule_N` | Rows of regulation changes schedule under regulation changes schedules *(inferred)* | 3 | 3 | 1 |  | 1 | schedule\_0, schedule\_1, schedule\_2 |
+| `upgrades.myteam_2025.regulation_changes_schedules.regulation_changes_schedule_N.regulation_change_season_N` | Rows of regulation change season under regulation changes schedule *(inferred)* | 10 × 3 | 10 | 8 |  | 8 | season\_0, season\_2, season\_3 |
+| `upgrades.myteam_2025.rnd_challenges.rnd_challenge_info_N` | Rows of rnd challenge info under rnd challenges *(inferred)* | 10 | 10 | 8 |  | 8 | none, high\_inflation, chip\_shortage |
+| `upgrades.myteam_2025.trees.ferrari.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.ferrari.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.ferrari.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.ferrari.department_tweakables_modes_N` | Rows of department tweakables modes under ferrari *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.ferrari.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.ferrari.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.ferrari.teams_linked_to_N` | Rows of teams linked to under ferrari *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.ferrari.tweakables_N` | Rows of tweakables under ferrari *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.ferrari.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.force_india.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.force_india.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.force_india.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.force_india.department_tweakables_modes_N` | Rows of department tweakables modes under force india *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.force_india.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.force_india.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.force_india.teams_linked_to_N` | Rows of teams linked to under force india *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.force_india.tweakables_N` | Rows of tweakables under force india *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.force_india.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.haas.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.haas.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.haas.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.haas.department_tweakables_modes_N` | Rows of department tweakables modes under haas *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.haas.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.haas.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.haas.teams_linked_to_N` | Rows of teams linked to under haas *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.haas.tweakables_N` | Rows of tweakables under haas *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.haas.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.mclaren.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.mclaren.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.mclaren.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.mclaren.department_tweakables_modes_N` | Rows of department tweakables modes under mclaren *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.mclaren.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.mclaren.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.mclaren.teams_linked_to_N` | Rows of teams linked to under mclaren *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.mclaren.tweakables_N` | Rows of tweakables under mclaren *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.mclaren.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.mercedes.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.mercedes.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.mercedes.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.mercedes.department_tweakables_modes_N` | Rows of department tweakables modes under mercedes *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.mercedes.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.mercedes.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.mercedes.teams_linked_to_N` | Rows of teams linked to under mercedes *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.mercedes.tweakables_N` | Rows of tweakables under mercedes *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.mercedes.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.redbull.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.redbull.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.redbull.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.redbull.department_tweakables_modes_N` | Rows of department tweakables modes under redbull *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.redbull.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.redbull.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.redbull.teams_linked_to_N` | Rows of teams linked to under redbull *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.redbull.tweakables_N` | Rows of tweakables under redbull *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.redbull.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.renault.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.renault.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.renault.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.renault.department_tweakables_modes_N` | Rows of department tweakables modes under renault *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.renault.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.renault.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.renault.teams_linked_to_N` | Rows of teams linked to under renault *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.renault.tweakables_N` | Rows of tweakables under renault *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.renault.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.sauber.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.sauber.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.sauber.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.sauber.department_tweakables_modes_N` | Rows of department tweakables modes under sauber *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.sauber.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.sauber.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.sauber.teams_linked_to_N` | Rows of teams linked to under sauber *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.sauber.tweakables_N` | Rows of tweakables under sauber *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.sauber.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.tororosso.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.tororosso.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.tororosso.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.tororosso.department_tweakables_modes_N` | Rows of department tweakables modes under tororosso *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.tororosso.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.tororosso.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.tororosso.teams_linked_to_N` | Rows of teams linked to under tororosso *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.tororosso.tweakables_N` | Rows of tweakables under tororosso *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.tororosso.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.user_defined.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.user_defined.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.user_defined.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 4 | 4 | 6 |  | 6 | default\_to\_front\_downforce\_mino…, default\_to\_rear\_downforce\_minor…, default\_to\_chassis\_weight\_reduc… |
+| `upgrades.myteam_2025.trees.user_defined.department_tweakables_modes_N` | Rows of department tweakables modes under user defined *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.user_defined.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.user_defined.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_1, engine\_power\_minor\_2, engine\_power\_minor\_3 |
+| `upgrades.myteam_2025.trees.user_defined.teams_linked_to_N` | Rows of teams linked to under user defined *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.user_defined.tweakables_N` | Rows of tweakables under user defined *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.user_defined.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_2025.trees.williams.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 24 | 24 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_2025.trees.williams.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_2025.trees.williams.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_2025.trees.williams.department_tweakables_modes_N` | Rows of department tweakables modes under williams *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_2025.trees.williams.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 21 | 21 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_2025.trees.williams.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 16 | 16 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_2025.trees.williams.teams_linked_to_N` | Rows of teams linked to under williams *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_2025.trees.williams.tweakables_N` | Rows of tweakables under williams *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_2025.trees.williams.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.attribute_modifiers.UpgradeDepartmentEntry_N` | Rows of upgrade department entry under attribute modifiers *(inferred)* | 4 | 4 | 21 |  | 21 | ModifierAerodynamics, ModifierChassis, ModifierDurability |
+| `upgrades.myteam_om_xm.engine_suppliers.delivery_schedules.engine_supplier_delivery_schedule_N` | Rows of engine supplier delivery schedule under delivery schedules *(inferred)* | 12 | 12 | 1 |  | 1 | schedule\_0, schedule\_1, schedule\_2 |
+| `upgrades.myteam_om_xm.engine_suppliers.delivery_schedules.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 10 × 12 | 10 | 8 |  | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
+| `upgrades.myteam_om_xm.engine_suppliers.trees.engine_supplier_upgrades_N` | Rows of engine supplier upgrades under trees *(inferred)* | 5 | 5 | 5 |  | 5 | ferrari, honda, mercedes |
+| `upgrades.myteam_om_xm.engine_suppliers.trees.engine_supplier_upgrades_N.durability.engine_supplier_department_data_N` | Rows of engine supplier department data under durability *(inferred)* | 1 × 5 | 1 | 5 |  | 5 | engine\_supplier\_department\_data, engine\_supplier\_department\_data, engine\_supplier\_department\_data |
+| `upgrades.myteam_om_xm.engine_suppliers.trees.engine_supplier_upgrades_N.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 6-8 × 5 | 6-8 | 15 |  | 15 | durability\_0, durability\_1, durability\_2 |
+| `upgrades.myteam_om_xm.engine_suppliers.trees.engine_supplier_upgrades_N.engine.engine_supplier_department_data_N` | Rows of engine supplier department data under engine *(inferred)* | 1 × 5 | 1 | 5 |  | 5 | engine\_supplier\_department\_data, engine\_supplier\_department\_data, engine\_supplier\_department\_data |
+| `upgrades.myteam_om_xm.engine_suppliers.trees.engine_supplier_upgrades_N.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 6-8 × 5 | 6-8 | 15 |  | 15 | engine\_0, engine\_1, engine\_2 |
+| `upgrades.myteam_om_xm.regulation_changes_schedules.regulation_changes_schedule_N` | Rows of regulation changes schedule under regulation changes schedules *(inferred)* | 3 | 3 | 1 |  | 1 | schedule\_0, schedule\_1, schedule\_2 |
+| `upgrades.myteam_om_xm.regulation_changes_schedules.regulation_changes_schedule_N.regulation_change_season_N` | Rows of regulation change season under regulation changes schedule *(inferred)* | 10 × 3 | 10 | 8 |  | 8 | season\_0, season\_2, season\_3 |
+| `upgrades.myteam_om_xm.rnd_challenges.rnd_challenge_info_N` | Rows of rnd challenge info under rnd challenges *(inferred)* | 10 | 10 | 8 |  | 8 | none, high\_inflation, chip\_shortage |
+| `upgrades.myteam_om_xm.trees.ferrari.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.ferrari.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.ferrari.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.ferrari.department_tweakables_modes_N` | Rows of department tweakables modes under ferrari *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.ferrari.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.ferrari.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.ferrari.teams_linked_to_N` | Rows of teams linked to under ferrari *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.ferrari.tweakables_N` | Rows of tweakables under ferrari *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.ferrari.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.force_india.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.force_india.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.force_india.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.force_india.department_tweakables_modes_N` | Rows of department tweakables modes under force india *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.force_india.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.force_india.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.force_india.teams_linked_to_N` | Rows of teams linked to under force india *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.force_india.tweakables_N` | Rows of tweakables under force india *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.force_india.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.department_tweakables_modes_N` | Rows of department tweakables modes under gm cadillac *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.teams_linked_to_N` | Rows of teams linked to under gm cadillac *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.tweakables_N` | Rows of tweakables under gm cadillac *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.gm_cadillac.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.haas.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.haas.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.haas.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.haas.department_tweakables_modes_N` | Rows of department tweakables modes under haas *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.haas.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.haas.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.haas.teams_linked_to_N` | Rows of teams linked to under haas *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.haas.tweakables_N` | Rows of tweakables under haas *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.haas.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.mclaren.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.mclaren.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.mclaren.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.mclaren.department_tweakables_modes_N` | Rows of department tweakables modes under mclaren *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.mclaren.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.mclaren.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.mclaren.teams_linked_to_N` | Rows of teams linked to under mclaren *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.mclaren.tweakables_N` | Rows of tweakables under mclaren *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.mclaren.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.mercedes.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.mercedes.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.mercedes.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.mercedes.department_tweakables_modes_N` | Rows of department tweakables modes under mercedes *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.mercedes.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.mercedes.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.mercedes.teams_linked_to_N` | Rows of teams linked to under mercedes *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.mercedes.tweakables_N` | Rows of tweakables under mercedes *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.mercedes.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.redbull.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.redbull.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.redbull.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.redbull.department_tweakables_modes_N` | Rows of department tweakables modes under redbull *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.redbull.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.redbull.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.redbull.teams_linked_to_N` | Rows of teams linked to under redbull *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.redbull.tweakables_N` | Rows of tweakables under redbull *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.redbull.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.renault.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.renault.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.renault.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.renault.department_tweakables_modes_N` | Rows of department tweakables modes under renault *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.renault.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.renault.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.renault.teams_linked_to_N` | Rows of teams linked to under renault *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.renault.tweakables_N` | Rows of tweakables under renault *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.renault.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.sauber.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.sauber.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.sauber.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.sauber.department_tweakables_modes_N` | Rows of department tweakables modes under sauber *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.sauber.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.sauber.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.sauber.teams_linked_to_N` | Rows of teams linked to under sauber *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.sauber.tweakables_N` | Rows of tweakables under sauber *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.sauber.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.tororosso.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.tororosso.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.tororosso.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.tororosso.department_tweakables_modes_N` | Rows of department tweakables modes under tororosso *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.tororosso.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.tororosso.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.tororosso.teams_linked_to_N` | Rows of teams linked to under tororosso *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.tororosso.tweakables_N` | Rows of tweakables under tororosso *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.tororosso.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.user_defined.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.user_defined.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.user_defined.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 4 | 4 | 6 |  | 6 | default\_to\_front\_downforce\_mino…, default\_to\_rear\_downforce\_minor…, default\_to\_chassis\_weight\_reduc… |
+| `upgrades.myteam_om_xm.trees.user_defined.department_tweakables_modes_N` | Rows of department tweakables modes under user defined *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.user_defined.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.user_defined.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.user_defined.teams_linked_to_N` | Rows of teams linked to under user defined *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.user_defined.tweakables_N` | Rows of tweakables under user defined *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.user_defined.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
+| `upgrades.myteam_om_xm.trees.williams.aerodynamics.upgrade_N` | Rows of upgrade under aerodynamics *(inferred)* | 25 | 25 | 15 |  | 15 | drag\_minor\_1, drag\_minor\_2, drag\_minor\_3 |
+| `upgrades.myteam_om_xm.trees.williams.chassis.upgrade_N` | Rows of upgrade under chassis *(inferred)* | 23 | 23 | 15 |  | 15 | chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m…, chassis\_weight\_redistribution\_m… |
+| `upgrades.myteam_om_xm.trees.williams.connection_waypoint_paths.upgrade_tree_waypoint_path_N` | Rows of upgrade tree waypoint path under connection waypoint paths *(inferred)* | 3 | 3 | 6 |  | 6 | default\_to\_rear\_downforce\_minor…, default\_to\_front\_downforce\_mino…, engine\_power\_major\_2\_to\_interna… |
+| `upgrades.myteam_om_xm.trees.williams.department_tweakables_modes_N` | Rows of department tweakables modes under williams *(inferred)* | 1 | 1 | 1 |  | 1 | \_department\_tweakables\_modes |
+| `upgrades.myteam_om_xm.trees.williams.durability.upgrade_N` | Rows of upgrade under durability *(inferred)* | 18 | 18 | 15 |  | 15 | gearbox\_durability\_1, gearbox\_durability\_2, gearbox\_durability\_3 |
+| `upgrades.myteam_om_xm.trees.williams.engine.upgrade_N` | Rows of upgrade under engine *(inferred)* | 17 | 17 | 15 |  | 15 | engine\_power\_minor\_2, engine\_power\_minor\_3, engine\_power\_minor\_4 |
+| `upgrades.myteam_om_xm.trees.williams.teams_linked_to_N` | Rows of teams linked to under williams *(inferred)* | 1 | 1 | 2 |  | 2 | teams\_linked\_to |
+| `upgrades.myteam_om_xm.trees.williams.tweakables_N` | Rows of tweakables under williams *(inferred)* | 1 | 1 | 14 |  | 14 | tweakables |
+| `upgrades.myteam_om_xm.trees.williams.upgrade_type_metadata.upgrade_type_metadata_N` | Rows of upgrade type metadata *(inferred)* | 19 | 19 | 10 |  | 10 | drs, engine\_power, chassis\_weight\_reduction |
 | `videos.Video_N` | Video resources *(inferred)* | 57 | 57 | 3 |  | 3 | cm\_f1\_sting, fz\_hype, zenith |
 | `videos.resources.VideoResource_N` | Video resources *(inferred)* | 48 | 48 | 6 |  | 6 | track\_select, showroom, car\_reveal |
 | `videos.resources.VideoResource_N.feature_list_N` | Video resources *(inferred)* | 1 × 4 | 1 | 14 |  | 6 | feature\_list, feature\_list, feature\_list |
@@ -1059,37 +1575,42 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 
 ## Tables with an unresolved container
 
-1037 families sit under a container whose path is not known. They are listed in `tools/gamedb/catalog/tables.tsv` as `{hash}` placeholders (see [Unresolved paths](/reference/gamedb/format#unresolved-paths)). The largest:
+481 families sit under a container whose path is not known. They are listed in `tools/gamedb/catalog/tables.tsv` as `{hash}` placeholders (see [Unresolved paths](/reference/gamedb/format#unresolved-paths)). The largest:
 
 | Table | Meaning | Rows | Fields | Labels |
 |---|---|---|---|---|
-| `{78c616c2de9963a2}.DriverStatisticsHolder_N.StatisticsDataSet_N.Statistic_N` | Rows of statistic under statistics data set *(inferred)* | 815 | 3 | experience, racecraft, awareness |
+| `{8b4085ceee4b369d}N` | *unknown* | 265 | 7 | Completed\_Parts\_Found, Failed\_Parts\_Found, Completed\_Parts\_Not\_Found |
+| `{e938c8a7d8a1e402}N` | *unknown* | 248 | 8 | OutcomeModifierMyTeamReward\_Mor…, OutcomeModifierMyTeamReward\_Mor…, OutcomeModifierMyTeamReward\_Mor… |
 | `{88afb05a820ce0b8}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 176 | 17 | leclerc, verstappen, lawson |
-| `{78c616c2de9963a2}.DriverStatisticsHolder_N.StatisticsDataSet_N` | Rows of statistics data set under driver statistics holder *(inferred)* | 163 | 5 | default, f2\_2026, default |
 | `{0210685115b9c066}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 154 | 17 | verstappen, russell, perez |
-| `{231c4d23c711bc51}.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 120 | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
-| `{723b4efbe8742ef4}.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 120 | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
-| `{7a6d27860f3039b1}.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 120 | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
-| `{da64a74e8c3131b5}.engine_supplier_delivery_schedule_N.date_time_N` | Rows of date time under engine supplier delivery schedule *(inferred)* | 120 | 8 | date\_time\_0, date\_time\_1, date\_time\_2 |
-| `{78c616c2de9963a2}.DriverStatisticsHolder_N` | Rows of driver statistics holder *(inferred)* | 117 | 2 | default\_player, max\_verstappen, sergio\_perez |
-| `{13c5d2048aa484f5}.regulation_changes_schedule_N.regulation_change_season_N` | Rows of regulation change season under regulation changes schedule *(inferred)* | 112 | 8 | season\_0, season\_2, season\_4 |
-| `{9ae6dfffe0087d19}.regulation_changes_schedule_N.regulation_change_season_N` | Rows of regulation change season under regulation changes schedule *(inferred)* | 112 | 8 | season\_0, season\_1, season\_2 |
-| `{8b4085ceee4b369d}N` | *unknown* | 101 | 7 | Completed\_Parts\_Found, Failed\_Parts\_Found, Completed\_Parts\_Not\_Found |
-| `{e938c8a7d8a1e402}N` | *unknown* | 100 | 8 | OutcomeModifierMyTeamReward\_Mor…, OutcomeModifierMyTeamReward\_Mor…, OutcomeModifierMyTeamReward\_Mor… |
+| `{efb72a3272876e0d}N.Email_N` | Rows of email under &#123;efb72a3272876e0d&#125;n *(inferred)* | 111 | 9 | Ch4\_hub1\_1, Ch4\_hub1\_2, Ch4\_hub1\_3 |
+| `{f1825d1677ac11cf}N` | *unknown* | 90 | 7 | morale\_change\_since\_weekend\_beg…, morale\_change\_since\_weekend\_beg…, morale\_change\_since\_weekend\_beg… |
+| `{3dc02d8f4d14ac66}N` | *unknown* | 70 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{475949dac56cd69d}N` | *unknown* | 70 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{f10782d42ec72e48}N` | *unknown* | 70 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{3ee8e2d378a2847b}N` | *unknown* | 68 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{80b61a4a5e528b44}N` | *unknown* | 68 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{eb3a8199f06440e6}N` | *unknown* | 68 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{109009810650371a}N` | *unknown* | 66 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{6a9a3262ff5a55c9}N` | *unknown* | 66 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{f2baad17b09bb891}N` | *unknown* | 66 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{9e81d6ded216c2c8}N` | *unknown* | 59 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{ae5a7e97d81aec6f}N` | *unknown* | 59 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{f4d39de568bc6b1d}N` | *unknown* | 59 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{7c574611847c8ff7}.SocialMediaCharacter_N` | Rows of social media character *(inferred)* | 58 | 3 | Aarav Amin, Jimmy Broadbent, Maxime Bijmans |
 | `{a3f6f54d9b5010ea}N` | *unknown* | 56 | 9 | Ch1\_hub2\_1\_Aiden, Ch1\_hub2\_2\_Aiden, Ch1\_hub2\_3\_Aiden |
 | `{11b0f4df4f408742}N` | *unknown* | 51 | 7 | constructor\_championship\_sixth\_…, constructor\_championship\_fourth, constructor\_championship\_top\_th… |
+| `{916e8ec8d552effb}N` | *unknown* | 49 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{a21fd9075798f7c9}N` | *unknown* | 49 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{d33bc63fbb02f6c4}N` | *unknown* | 49 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
-| `{dbaaefb89c204ff5}N.Email_N` | Rows of email under &#123;dbaaefb89c204ff5&#125;n *(inferred)* | 49 | 9 | Ch9\_hub2\_1, Ch9\_hub2\_2, Ch9\_hub2\_3 |
 | `{0fedd6500a1bdab7}N` | *unknown* | 48 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{37f1096ea28a4e6e}N` | *unknown* | 48 | 13 | Challenge\_Career\_Race\_Won, Challenge\_Career\_Qualified\_First, Challenge\_Career\_Qualified\_Seco… |
 | `{69fb3ebd831b0b80}N.track_section_N` | Rows of track section under &#123;69fb3ebd831b0b80&#125;n *(inferred)* | 48 | 6 | bahrain\_section\_0, bahrain\_section\_1, bahrain\_section\_2 |
 | `{78ed7e56747d8f27}N` | *unknown* | 48 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
-| `{efb72a3272876e0d}N.Email_N` | Rows of email under &#123;efb72a3272876e0d&#125;n *(inferred)* | 48 | 9 | Ch4\_hub1\_1, Ch4\_hub1\_2, Ch4\_hub1\_3 |
+| `{f55c8c32564dad90}N` | *unknown* | 48 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{4e2b228f006b72dd}N` | *unknown* | 47 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{71e21fce1bc0a2ac}N` | *unknown* | 47 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
+| `{b75fbada8a6e1bc3}N` | *unknown* | 47 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{bfe9aec1c8f7cfc1}.email_contact_info_N` | Rows of email contact info *(inferred)* | 47 | 5 | emma\_email\_info, carl\_email\_info, jeff\_email\_info |
 | `{6eb8cf9c18763a0e}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 44 | 3 | leclerc, sainz, verstappen |
 | `{71eddefdbd03c9a0}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 44 | 3 | verstappen, norris, piastri |
@@ -1098,8 +1619,3 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `{104aec4e4fff94fd}N` | *unknown* | 40 | 9 | Ch11\_hub3\_1, Ch11\_hub3\_2, Ch11\_hub3\_3 |
 | `{030b0e74acaeb8a9}N` | *unknown* | 38 | 1 | weekend\_index, resource\_points, weeks\_on\_current\_contract |
 | `{c3d724be4e0175d2}N` | *unknown* | 38 | 9 | Ch7\_hub1\_1\_Aiden, Ch7\_hub1\_2\_Aiden, Ch7\_hub1\_3\_Aiden |
-| `{e4b11959ae5da4a7}N` | *unknown* | 38 | 9 | Ch15\_hub2\_1\_Aiden, Ch15\_hub2\_2\_Aiden, Ch15\_hub2\_3\_Aiden |
-| `{53e4112cdc615b80}N` | *unknown* | 37 | 5 | PerformanceSmallIncrease\_Fastes…, ReputationSmallIncrease\_RacingE…, ReputationMediumIncrease\_Racing… |
-| `{89b5ea7ce36f95a5}.Round_N` | Rows of round *(inferred)* | 36 | 26 | 01\_checkpoint\_netherlands\_Easy, 01\_checkpoint\_netherlands\_Medium, 01\_checkpoint\_netherlands\_Hard |
-| `{89b5ea7ce36f95a5}.Round_N.Round_Settings_N` | Rows of round settings under round *(inferred)* | 36 | 3 | Round\_Settings, Round\_Settings, Round\_Settings |
-| `{4c7304eccdaa5ed9}N` | *unknown* | 35 | 1 | weather\_qualifying\_dry, weather\_race\_dry, clean\_race |

@@ -35,6 +35,28 @@ pub(crate) fn named(name: &str) -> Vec<GameProcess> {
         .collect()
 }
 
+/// The pids of the running processes whose name (`comm`) and command line `is` accepts.
+#[cfg(target_os = "linux")]
+pub(crate) fn matching(is: impl Fn(&str, &[u8]) -> bool) -> Vec<u32> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let pid = e.file_name().to_str()?.parse().ok()?;
+            let comm = std::fs::read_to_string(e.path().join("comm")).ok()?;
+            let cmdline = std::fs::read(e.path().join("cmdline")).unwrap_or_default();
+            (is(comm.trim_end(), &cmdline) && !is_dead(&e.path())).then_some(pid)
+        })
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn matching(_: impl Fn(&str, &[u8]) -> bool) -> Vec<u32> {
+    Vec::new()
+}
+
 /// Whether a process's first argument names the exe `name`, as a Unix or Windows path in any case. Wine
 /// keeps the Windows path there, and a program that renames its main thread, like the EA app's
 /// `CrBrowserMain`, or a name longer than 15 bytes, never shows in `comm`.

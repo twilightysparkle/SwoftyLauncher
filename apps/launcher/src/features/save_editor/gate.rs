@@ -201,12 +201,13 @@ impl Shell {
         }
         self.save_editor.opening = Some(path.clone());
         let started = Instant::now();
+        let root = self.store.root.clone();
         cx.spawn(async move |this, cx| {
             let read = cx
                 .background_executor()
                 .spawn({
                     let path = path.clone();
-                    async move { Career::open(&path).map_err(|e| e.to_string()) }
+                    async move { Career::open_dressed(&path, &root).map_err(|e| e.to_string()) }
                 })
                 .await;
             this.update(cx, |this, cx| {

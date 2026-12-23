@@ -146,7 +146,7 @@ $s	no
 1_season	yes
 2019	no
 2025	no
-2026	no
+2026	yes
 2026_qa/external/ego\source\base\types/containers/ne_hash_map	no
 20_laps	yes
 25	no
@@ -2037,12 +2037,12 @@ can_use_hero_shots	yes
 can_use_option_if_in_danger	yes
 cancel_VO	no
 cancel_in_pit_lane	no
-cancelling_adaptation	no
-cancelling_adaptation.refund_percentage	no
-cancelling_development	no
-cancelling_development.refund_percentage	no
-cancelling_research	no
-cancelling_research.refund_percentage	no
+cancelling_adaptation	yes
+cancelling_adaptation.refund_percentage	yes
+cancelling_development	yes
+cancelling_development.refund_percentage	yes
+cancelling_research	yes
+cancelling_research.refund_percentage	yes
 canned_event_availability	yes
 canned_event_filename	yes
 canned_events	yes
@@ -2387,7 +2387,7 @@ confirmation_anim	no
 confirmation_dialogue	yes
 confirmation_label	no
 confirmed	no
-connection_waypoint_paths	no
+connection_waypoint_paths	yes
 consecutive_deployment_cooldown	no
 consecutive_deployments_threshold_multiplier	yes
 consider	no
@@ -2657,7 +2657,7 @@ day_offset	yes
 day_reminder_seen	no
 day_workforce_last_changed	no
 daylight_saving	yes
-days	no
+days	yes
 days_to_complete	yes
 dc_advanced_talks	no
 dc_ai	no
@@ -2748,7 +2748,7 @@ delay_timer	yes
 delete_checkpoint_on_session_restart	no
 delete_save_warning_msg	no
 delivery_scheduldepartment_data	no
-delivery_schedules	no
+delivery_schedules	yes
 delta_pace_high_speed_point	yes
 delta_pace_low_speed_point	yes
 delta_pace_time_adjustment	yes
@@ -2762,7 +2762,7 @@ department_event_groups	yes
 department_event_overrides	yes
 department_events	yes
 department_groups	yes
-department_tweakables_modes	no
+department_tweakables_modes	yes
 department_tweakper_driver_uniquper_driver_mode	no
 deployFactor	yes
 deployment_poideployment_point	no
@@ -2790,10 +2790,10 @@ dev_contract_ui_data	no
 development_boost_departments	yes
 development_cost_percentage	no
 development_cost_scale	yes
-development_delay	no
-development_delay.days	no
-development_delay.thresholds	no
-development_delay.worst_case_cash_penalty	no
+development_delay	yes
+development_delay.days	yes
+development_delay.thresholds	yes
+development_delay.worst_case_cash_penalty	yes
 development_fail_rate	yes
 development_failure_chance_percentage	no
 development_failure_time_percentage	no
@@ -2814,8 +2814,8 @@ difficulty.collision_impact_modifiers	no
 difficulty.mediumTractionControl	yes
 difficulty_at_max_distance	yes
 difficulty_at_min_distance	yes
-difficulty_mass_adjustment_scalar	no
-difficulty_mass_adjustment_scalar_enabled	no
+difficulty_mass_adjustment_scalar	yes
+difficulty_mass_adjustment_scalar_enabled	yes
 difficulty_modifiers	yes
 difficulty_mult	yes
 difficulty_multiplier	yes
@@ -3278,7 +3278,7 @@ engine_supplier_delivery_schedule	yes
 engine_supplier_department_data	yes
 engine_supplier_teams_linked_to	no
 engine_supplier_upgrades	yes
-engine_suppliers	no
+engine_suppliers	yes
 engine_top_speed	no
 engineering_percentage	yes
 engines	yes
@@ -5443,8 +5443,8 @@ percent_50	yes
 percent_adjustment	yes
 percent_chance	yes
 percent_chance_of_AI_picking_highest_value_answer_to_team	yes
-percentage_chance_of_picking_durability_upgrade	no
-percentage_chance_of_picking_vehicle_upgrade	no
+percentage_chance_of_picking_durability_upgrade	yes
+percentage_chance_of_picking_vehicle_upgrade	yes
 percentage_for_victory	yes
 percentage_laps_completed_less_than_or_equal_to	yes
 percentage_modifier_to_next_cap	no
@@ -5964,11 +5964,11 @@ recognition.upgrades	no
 recognition.upgrsecret_upgrades	no
 recognition_threshold	no
 recommended_rating	yes
-recommended_upgrade	no
-recommended_upgrade.max_percentage_of_upgrades_that_can_be_adapted	no
-recommended_upgrade.min_percentage_of_upgrades_that_can_be_adapted	no
-recommended_upgrade.percentage_chance_of_picking_durability_upgrade	no
-recommended_upgrade.percentage_chance_of_picking_vehicle_upgrade	no
+recommended_upgrade	yes
+recommended_upgrade.max_percentage_of_upgrades_that_can_be_adapted	yes
+recommended_upgrade.min_percentage_of_upgrades_that_can_be_adapted	yes
+recommended_upgrade.percentage_chance_of_picking_durability_upgrade	yes
+recommended_upgrade.percentage_chance_of_picking_vehicle_upgrade	yes
 recovered_speed	yes
 recovery	yes
 recovery_mode	yes
@@ -5996,7 +5996,7 @@ reduced_rate_modifier	yes
 reference	no
 referenced	no
 refs	no
-refund_percentage	no
+refund_percentage	yes
 register_save_container	yes
 regular	no
 regular_overtake_continue_time_adjustment	no
@@ -6011,7 +6011,7 @@ regulation_changes	yes
 regulation_changes.max_percentage_of_upgrades_that_can_be_adapted	yes
 regulation_changes.min_percentage_of_upgrades_that_can_be_adapted	yes
 regulation_changes_schedule	yes
-regulation_changes_schedules	no
+regulation_changes_schedules	yes
 regulation_changregulation_changregulation_changregulation_chang	no
 relationship	yes
 relationship.levelMax	yes
@@ -6243,7 +6243,7 @@ rnd_challenge	yes
 rnd_challenge_inUpgradeDepartmen	no
 rnd_challenge_info	yes
 rnd_challenge_inrnd_challenge_inrnd_challenge_in	no
-rnd_challenges	no
+rnd_challenges	yes
 rnd_heads	yes
 rolling_finish_proportion_round_lap	yes
 rolling_start_lap	yes
@@ -7175,7 +7175,7 @@ target_game_setup_mode	yes
 target_icon	no
 target_lap	no
 target_laps	no
-target_mass_adjustment_at_max_upgrade	no
+target_mass_adjustment_at_max_upgrade	yes
 target_number_of_sectors	no
 target_number_of_sessions_without_flashbacks	no
 target_number_of_sets	no
@@ -7323,7 +7323,7 @@ theming	yes
 third_tier	yes
 thousands	no
 threshold	yes
-thresholds	no
+thresholds	yes
 throttle_error_practice	no
 throttle_error_qualifying_race	no
 throttle_fallibility_scalar	yes
@@ -7547,7 +7547,7 @@ training_points	yes
 transfer_data	yes
 transmission	yes
 tree	yes
-trees	no
+trees	yes
 trial	yes
 trial_restriction	yes
 trigger	yes
@@ -7605,7 +7605,7 @@ tutorial_triggers	yes
 tutorial_type	yes
 tutorials	yes
 tutorials/	no
-tweakables	no
+tweakables	yes
 twice	no
 twoLapsLeft	yes
 ty_car_camera_selection	no
@@ -7922,7 +7922,7 @@ use_standard_player_badge	yes
 use_story_mode_data	no
 use_vr_default	yes
 userDefined	yes
-user_defined	no
+user_defined	yes
 username	yes
 uses	no
 usesAlternateSafetyRating	yes
@@ -8227,7 +8227,7 @@ worldAssetGroup	yes
 worldEri	yes
 worldObjectName	yes
 worldOffset	yes
-worst_case_cash_penalty	no
+worst_case_cash_penalty	yes
 writable	no
 x	yes
 x_mode_d	no

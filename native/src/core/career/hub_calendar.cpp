@@ -480,6 +480,8 @@ void hub_calendar_team_hq()
     more_weekends(w);
 }
 
+std::string hub_calendar_now() { return calendar(snapshot()); }
+
 void hub_calendar_load_loop()
 {
     hc::Weekend w;

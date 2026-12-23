@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use semver::{Version, VersionReq};
 
+use super::apply::{Games, held_by};
 use super::catalog::*;
 use super::plan::*;
 use super::probe::*;
@@ -766,4 +767,32 @@ fn a_switch_that_did_not_take_is_noticed() {
     let text = did_not_take(Some("v1.12.55-design.1"), &v("1.12.55")).unwrap();
     assert!(text.contains("1.12.55-design.1"), "{text}");
     assert!(did_not_take(Some("v1.12.55-design.1"), &v("1.12.55-design.1")).is_none());
+}
+
+#[test]
+fn a_launcher_update_waits_for_an_open_f1_manager() {
+    let held = |part, windows, f1_25: bool, f1_manager_24: bool, overcooked_2: bool| {
+        let games = Games {
+            f1_25: &|| f1_25,
+            f1_manager_24: &|| f1_manager_24,
+            overcooked_2: &|| overcooked_2,
+        };
+        held_by(part, windows, &games)
+    };
+    for windows in [true, false] {
+        assert_eq!(
+            held(Part::Launcher, windows, false, true, false),
+            Some("close F1 Manager 2024 before updating")
+        );
+        assert_eq!(held(Part::Addon, windows, false, true, true), None);
+        assert_eq!(held(Part::Launcher, windows, false, false, false), None);
+        assert_eq!(
+            held(Part::Addon, windows, true, false, false),
+            Some("close F1 25 before updating")
+        );
+        assert_eq!(
+            held(Part::Launcher, windows, false, false, true).is_some(),
+            windows
+        );
+    }
 }

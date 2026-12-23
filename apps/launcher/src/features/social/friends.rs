@@ -477,6 +477,7 @@ impl Shell {
             .map(|(i, f)| {
                 let u = &f.user;
                 let sent = self.social.invites.invited(&u.id, &to, at);
+                let failed = self.social.invites.failed(&u.id, &to).map(str::to_owned);
                 let (friend, open) = (u.id.clone(), u.id.clone());
                 h_flex()
                     .id(SharedString::from(format!("play-together-{}", u.id)))
@@ -490,6 +491,14 @@ impl Shell {
                     .on_click(cx.listener(move |this, _, window, cx| this.social_select(&open, window, cx)))
                     .child(self.social_face_dot(u, 32., p.surface, p))
                     .child(name_lines(&display_name(u), &format::status_line(u, now), p))
+                    .children(failed.map(|why| {
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(font_px(12.))
+                            .text_color(p.warning)
+                            .child(why)
+                    }))
                     .when(invites, |row| {
                         row.child(
                             Button::new(SharedString::from(format!("play-invite-{}", u.id)))

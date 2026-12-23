@@ -169,6 +169,16 @@ impl Reader {
         }
     }
 
+    fn dressed(mut self, teams: &BTreeMap<String, String>) -> Self {
+        for (key, name) in teams {
+            let key = key.trim_start_matches('[').trim_end_matches(']');
+            self.texts
+                .entry(key.to_owned())
+                .or_insert_with(|| strings::Texts::from([("en".to_owned(), name.clone())]));
+        }
+        self
+    }
+
     fn text(&self, raw: &str) -> String {
         let own = raw
             .strip_prefix('[')
@@ -489,7 +499,7 @@ fn subject_of(b: &Binned) -> Cell {
 impl Career {
     /// Every mail, newest first; `root` is the data folder, for the editor's own texts.
     pub fn inbox(&self, root: &Path) -> Result<Vec<Mail>> {
-        let reader = Reader::new(root, &career_of(self));
+        let reader = Reader::new(root, &career_of(self)).dressed(&self.dress.names);
         Ok(mails(&self.db, &reader, "", &[])?
             .into_iter()
             .map(|(m, _)| m)
@@ -498,7 +508,7 @@ impl Career {
 
     /// The mail `id`, whole.
     pub fn letter(&self, id: i64, root: &Path) -> Result<Letter> {
-        let reader = Reader::new(root, &career_of(self));
+        let reader = Reader::new(root, &career_of(self)).dressed(&self.dress.names);
         let (mail, role) = mails(&self.db, &reader, "WHERE m.MailID = ?1", &[&id])?
             .into_iter()
             .next()
@@ -653,7 +663,7 @@ impl Career {
     /// Deletes the mail `ids` into the bin of the data folder `root`, from where [`Career::restore`] puts them back.
     /// Mail the game waits on is refused, and nothing is deleted then.
     pub fn delete_mail(&mut self, ids: &[i64], root: &Path) -> Result<Vec<Change>> {
-        let reader = Reader::new(root, &career_of(self));
+        let reader = Reader::new(root, &career_of(self)).dressed(&self.dress.names);
         let mut doomed = Vec::new();
         for id in ids {
             let (mail, _) = mails(&self.db, &reader, "WHERE m.MailID = ?1", &[id])?

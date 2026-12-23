@@ -533,13 +533,32 @@ AsAddon::~AsAddon()
     tl_as_set = had_;
 }
 
+static std::string hex_head(const std::string &text)
+{
+    static const char *digits = "0123456789abcdef";
+    std::string out;
+    for (std::size_t i = 0; i < text.size() && i < 8; ++i) {
+        const auto byte = static_cast<unsigned char>(text[i]);
+        if (i)
+            out += ' ';
+        out += digits[byte >> 4];
+        out += digits[byte & 15];
+    }
+    return out.empty() ? "nothing" : out;
+}
+
 int load_data_file(const std::string &addon, const std::string &path, const std::string &text)
 {
     swofty::json::Error e;
     Value doc = swofty::json::parse(text, &e);
     if (!e.message.empty() || !doc.is_object()) {
+        std::string why = "wrong type";
+        if (!e.message.empty())
+            why = e.message + " at line " + std::to_string(e.line) + " column " + std::to_string(e.column) + ", byte " +
+                  std::to_string(e.offset);
         store().note_refusal(addon, "", "", "invalid",
-                             path + ": not a JSON object (" + (e.message.empty() ? "wrong type" : e.message) + ")");
+                             path + ": not a JSON object (" + why + "; " + std::to_string(text.size()) + " bytes, starting " +
+                                 hex_head(text) + ")");
         return SWOFTY_ASSET_INVALID;
     }
     Store &st = store();

@@ -138,6 +138,29 @@ pub fn run(
     ran
 }
 
+/// The games of this computer an update can wait for, each asked whether it runs.
+pub(super) struct Games<'a> {
+    pub(super) f1_25: &'a dyn Fn() -> bool,
+    pub(super) f1_manager_24: &'a dyn Fn() -> bool,
+    pub(super) overcooked_2: &'a dyn Fn() -> bool,
+}
+
+/// Why `part` can't be installed while one of `games` runs. A launcher that starts goes on with an F1 Manager 2024 an
+/// earlier one left open only while its Swofty Core is the one in that game, and an update can bring another.
+pub(super) fn held_by(part: Part, windows: bool, games: &Games) -> Option<&'static str> {
+    if (games.f1_25)() {
+        return Some("close F1 25 before updating");
+    }
+    if part != Part::Launcher {
+        return None;
+    }
+    if (games.f1_manager_24)() {
+        return Some("close F1 Manager 2024 before updating");
+    }
+    (windows && (games.overcooked_2)())
+        .then_some("close Overcooked 2 before updating; Windows keeps the Swofty Core it runs open")
+}
+
 pub fn install(
     store: &Store,
     copy: Option<&Install>,
@@ -146,13 +169,13 @@ pub fn install(
     launcher: &Version,
     progress: &dyn Progress,
 ) -> Result<Version> {
-    if crate::platform::process::game_running() {
-        return Err(Error::Other("close F1 25 before updating".into()));
-    }
-    if cfg!(windows) && part == Part::Launcher && !crate::games::overcooked_2::running_pids().is_empty() {
-        return Err(Error::Other(
-            "close Overcooked 2 before updating; Windows keeps the Swofty Core it runs open".into(),
-        ));
+    let games = Games {
+        f1_25: &crate::platform::process::game_running,
+        f1_manager_24: &crate::games::f1_manager_24::saves::game_running,
+        overcooked_2: &|| !crate::games::overcooked_2::running_pids().is_empty(),
+    };
+    if let Some(why) = held_by(part, cfg!(windows), &games) {
+        return Err(Error::Other(why.into()));
     }
     match part {
         Part::Addon => managed::install_release(store, release, launcher, progress),

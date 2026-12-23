@@ -210,8 +210,58 @@ static void team_hq_exit_is_found_once()
     expect(tl::team_hq_exit_back(code.data(), code.size()) == 0, "two matches are not trusted");
 }
 
+static std::vector<std::string> watched(tl::ExitWatch &watch, const std::vector<const char *> &states)
+{
+    std::vector<std::string> out;
+    for (const char *state : states)
+        if (watch.entering(state))
+            out.push_back(state);
+    return out;
+}
+
+static void a_season_change_without_the_guard_logs_nothing()
+{
+    tl::ExitWatch watch;
+    expect(watched(watch, {"StateTeamHQUpdate", "StateTeamHQToSession", "#ee00d615", "#1ee88f53", "#05f014a4", "#0909c0c4",
+                           "#573a66a7", "StateTeamHQ", "StateTeamHQUpdate", "StateTeamHQTimeAdvance", "StateLoadSession"})
+               .empty(),
+           "10515 and 10546: the guard never fired, so no next state is logged");
+    expect(tl::exit_origin(watch.fired_ms, 5000) ==
+               "SessionExit set by the game, the missing weekend guard has not fired this run",
+           "no guard exit");
+}
+
+static void the_states_after_the_guard_end_at_the_load()
+{
+    tl::ExitWatch watch;
+    watch.fired(1000);
+    expect(watched(watch, {"#d7a3c16e", "StateLoadSession", "StateSession"}) ==
+               std::vector<std::string>{"#d7a3c16e", "StateLoadSession"},
+           "10622: the states up to the load that followed the guard");
+    expect(tl::exit_origin(watch.fired_ms, 2330) == "SessionExit set to eTEAM_HQ by the missing weekend guard 1330 ms ago",
+           "the guard's exit and its age");
+    watch.fired(3000);
+    expect(watched(watch, {"StateTeamHQ", "StateLoadSession"}) == std::vector<std::string>{"StateTeamHQ"},
+           "a return to Team HQ ends the watch");
+    watch.fired(4000);
+    std::vector<const char *> many(20, "#00000001");
+    expect(watched(watch, many).size() == tl::EXIT_WATCH_STATES, "the watch is bounded");
+}
+
+static void session_exits_and_career_modes()
+{
+    expect(std::string(tl::session_exit_name(5)) == "eTEAM_HQ", "the exit the guard takes");
+    expect(std::string(tl::session_exit_name(9)) == "unknown", "past the table");
+    expect(tl::career_mode("driver_career_sw_progressive") && tl::career_mode("my_team"), "career modes");
+    expect(!tl::career_mode("grand_prix") && !tl::career_mode("time_trial") && !tl::career_mode("unknown"),
+           "other modes are not judged");
+}
+
 int main()
 {
+    a_season_change_without_the_guard_logs_nothing();
+    the_states_after_the_guard_end_at_the_load();
+    session_exits_and_career_modes();
     team_hq_exit_is_found_once();
     mismatch_case();
     completion_case();

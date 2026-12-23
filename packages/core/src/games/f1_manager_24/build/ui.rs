@@ -188,10 +188,10 @@ impl Tree {
     /// `swofty/addons/<id>/<rel>`: the file the addon's `ui/` folder put there, else the file beside its
     /// `swofty.json`, copied in. `None` when neither exists.
     pub fn addon_file(&mut self, addon: &OnAddon, rel: &str) -> Option<String> {
-        let rel = rel.replace('\\', "/");
-        let rel = rel.trim_start_matches('/').trim_start_matches("./");
+        let rel = crate::games::store::pack_path(rel)?;
+        let rel = rel.trim_start_matches("./");
         let path = format!("{CORE}/addons/{}/{rel}", addon.id);
-        if !self.files.contains_key(&path) && crate::games::store::inside(rel) {
+        if !self.files.contains_key(&path) {
             let from = rel.split('/').fold(addon.dir.clone(), |p, part| p.join(part));
             if let Ok(bytes) = std::fs::read(from) {
                 self.put(&path, bytes);

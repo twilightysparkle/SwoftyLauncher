@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use super::Diagnosis;
-use super::crash_record::{Fatal, crash_lines, module_at, raw_crash_lines, record_at, stamp};
+use super::crash_record::{Fatal, crash_lines, module_at, raw_crash_lines, record_at, stamp, thread};
 use super::evidence::Evidence;
 use super::graphics::{DRIVERS, FRAME_GEN, FRAME_GEN_OFF, driver_steps, move_out, tools};
+use super::memory::{commit_percent, graphics_memory_over};
 use super::stall::boot_stall;
 use super::wording::{SEND_LOGS, name};
 
@@ -136,7 +137,147 @@ pub(super) fn driver_error_before(
     })
 }
 
+fn graphics_mods_note(mods: &[(&'static str, Vec<String>)]) -> String {
+    format!(
+        " Your game folder has {} installed, which hooks F1 25's graphics.",
+        tools(mods)
+    )
+}
+
+/// AMD's frame generation DLL, which FSR frame generation presents F1 25's frames through.
+const FSR_FRAME_GEN: &str = "amd_fidelityfx_dx12";
+
+/// The Windows modules a thread can be waiting in for the code that called them.
+const WAITS: &[&str] = &[
+    "ntdll.dll",
+    "kernelbase.dll",
+    "kernel32.dll",
+    "d3d12.dll",
+    "d3d12core.dll",
+];
+
+/// Whether the crash report shows the thread that presents the game's frames, which the watchdog waits for,
+/// inside AMD's frame generation. That thread is the one that created the frame generation swapchain.
+pub(super) fn stuck_in_fsr_frame_gen(e: &Evidence) -> bool {
+    let presenter = e
+        .loader
+        .lines()
+        .rev()
+        .find(|l| {
+            l.contains("[d3d12] swapchain ")
+                && l.contains(" created through ")
+                && l.contains(&format!("frame generation: {FSR_FRAME_GEN}"))
+        })
+        .and_then(thread);
+    let (Some(presenter), Some(report)) = (presenter, e.report.as_deref()) else {
+        return false;
+    };
+    let head = format!("  thread {presenter}, ");
+    report
+        .lines()
+        .skip_while(|l| *l != "== Threads")
+        .skip_while(|l| !l.starts_with(&head))
+        .skip(1)
+        .take_while(|l| l.trim_start().starts_with('#'))
+        .filter_map(module_at)
+        .find(|m| !WAITS.contains(&m.as_str()))
+        .is_some_and(|m| m.starts_with(FSR_FRAME_GEN))
+}
+
+/// The number and PCI vendor of each graphics card in the log's `[system]` lines, without Windows' software adapter.
+fn graphics_cards(loader: &str) -> Vec<(&str, &str)> {
+    loader
+        .lines()
+        .filter(|l| !l.contains("software adapter"))
+        .filter_map(|l| {
+            let (index, rest) = l.split_once("[system] gpu ")?.1.split_once(": ")?;
+            let vendor = rest.split_once("(vendor ")?.1.split(' ').next()?;
+            Some((index, vendor))
+        })
+        .collect()
+}
+
+/// Whether F1 25 renders on an AMD graphics card. The newest `[perf]` minute line about a card names the one the
+/// game's swapchain is on; without one, every card in the PC has to be AMD.
+fn renders_on_amd(e: &Evidence) -> bool {
+    let cards = graphics_cards(&e.loader);
+    let used = e.loader.lines().rev().find_map(|l| {
+        let (_, rest) = l.split_once("[perf] last ")?;
+        Some(rest.split_once(" s: gpu ")?.1.split_once(": ")?.0)
+    });
+    let mut vendors = cards
+        .iter()
+        .filter(|(index, _)| used.is_none_or(|u| u == *index))
+        .map(|(_, vendor)| *vendor)
+        .peekable();
+    vendors.peek().is_some() && vendors.all(|v| v == "0x1002")
+}
+
+fn driver_error_note(module: &str, vendor: &str, frame_gen: Option<&str>) -> String {
+    let during = frame_gen.map(|w| format!(" during {w}")).unwrap_or_default();
+    format!(" Just before, F1 25 hit an error in {module}, part of the {vendor} graphics driver{during}.")
+}
+
+/// The freeze in AMD's frame generation ([`stuck_in_fsr_frame_gen`]).
+fn frame_gen_hang(e: &Evidence, f: &Fatal) -> Diagnosis {
+    let off = e
+        .loader
+        .lines()
+        .rev()
+        .find(|l| l.contains("[overlay] the game's hardware settings"))
+        .is_some_and(|l| l.contains("have frame generation off"));
+    let mut what =
+        "F1 25 stopped responding for 30 seconds while it waited in AMD's frame generation code, so its \
+                    own watchdog closed it."
+            .to_owned();
+    let mut steps = Vec::new();
+    if off {
+        what.push_str(" Frame Generation is off in your graphics settings, but F1 25 still used that code.");
+        steps.push("Restart F1 25 and play again.".to_owned());
+    } else {
+        steps.push("Turn Frame Generation off in F1 25's graphics settings, then restart F1 25.".to_owned());
+        if renders_on_amd(e) {
+            what.push_str(
+                " On AMD graphics cards F1 25 can use that code even with Frame Generation off, so turning it off \
+                 may not stop the freeze.",
+            );
+        }
+    }
+    let over = graphics_memory_over(e);
+    if over {
+        what.push_str(" F1 25 was also using more graphics memory than Windows gave it.");
+        steps.push("Set Texture Quality one step lower in F1 25's graphics settings.".to_owned());
+    }
+    if let Some(percent) = commit_percent(e).filter(|p| *p >= 90) {
+        what.push_str(&format!(" Windows had {percent}% of its memory limit in use."));
+        steps.push("Close other programs while you play.".to_owned());
+    }
+    if let Some((module, vendor, frame_gen)) = driver_error_before(e, f) {
+        what.push_str(&driver_error_note(&module, vendor, frame_gen));
+        steps.extend(driver_steps().into_iter().filter(|s| {
+            !s.starts_with("Turn off frame generation") && !(over && s.contains("lower Texture Quality"))
+        }));
+    }
+    if off {
+        steps.push(SEND_LOGS.to_owned());
+    }
+    Diagnosis {
+        id: "hang_frame_generation",
+        title: "F1 25 froze in frame generation and closed itself".to_owned(),
+        what,
+        steps,
+    }
+}
+
 pub(super) fn hang(e: &Evidence, f: &Fatal, mods: &[(&'static str, Vec<String>)]) -> Diagnosis {
+    if stuck_in_fsr_frame_gen(e) {
+        let mut d = frame_gen_hang(e, f);
+        if !mods.is_empty() {
+            d.what.push_str(&graphics_mods_note(mods));
+            d.steps.push(move_out(mods));
+        }
+        return d;
+    }
     let mut what =
         "F1 25 stopped responding for 30 seconds, so its own watchdog closed it. It froze rather than \
                     crashed."
@@ -158,10 +299,7 @@ pub(super) fn hang(e: &Evidence, f: &Fatal, mods: &[(&'static str, Vec<String>)]
         ));
         steps.push(format!("Turn off {addon} in your profile, then play again."));
     } else if let Some((module, vendor, frame_gen)) = driver_error_before(e, f) {
-        let during = frame_gen.map(|w| format!(" during {w}")).unwrap_or_default();
-        what.push_str(&format!(
-            " Just before, F1 25 hit an error in {module}, part of the {vendor} graphics driver{during}."
-        ));
+        what.push_str(&driver_error_note(&module, vendor, frame_gen));
         if frame_gen.is_some() {
             steps.push(FRAME_GEN_OFF.to_owned());
         }
@@ -172,10 +310,7 @@ pub(super) fn hang(e: &Evidence, f: &Fatal, mods: &[(&'static str, Vec<String>)]
         );
     }
     if !mods.is_empty() {
-        what.push_str(&format!(
-            " Your game folder has {} installed, which hooks F1 25's graphics.",
-            tools(mods)
-        ));
+        what.push_str(&graphics_mods_note(mods));
         steps.insert(0, move_out(mods));
     }
     if steps.is_empty() {

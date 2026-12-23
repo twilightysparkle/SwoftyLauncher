@@ -149,6 +149,10 @@ for (const entry of Frame.MODULES.filter((m) => m.on !== false)) {
             drawn.forEach((c) => { if (c.componentWillUnmount) c.componentWillUnmount(); });
             frame.sync(false);
             await settle();
+            // A module that outlives the room only goes with the whole page.
+            assert.equal(frame.states()[entry.id], entry.when === "stays" ? "in" : "out", file);
+            frame.stop();
+            await settle();
             assert.equal(live.handles.size, before, `${file}: left ${[...live.handles].map((h) => h.kind)}`);
             assert.deepEqual([...live.listeners], [], file);
             store.stop();

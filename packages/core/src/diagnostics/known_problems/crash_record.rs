@@ -212,7 +212,7 @@ pub(super) fn wine(e: &Evidence, loaded: &[String]) -> bool {
 }
 
 /// When a loader line was written, in seconds, from its `2026-10-27 15:00:08.518` start.
-pub(super) fn stamp(line: &str) -> Option<f64> {
+pub(crate) fn stamp(line: &str) -> Option<f64> {
     let mut date = line.get(..10)?.split('-').map(|n| n.parse::<u32>().ok());
     let (y, m, d) = (date.next()??, date.next()??, date.next()??);
     let mut time = line.get(11..23)?.split([':', '.']).map(|n| n.parse::<u32>().ok());

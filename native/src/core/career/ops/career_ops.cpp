@@ -917,6 +917,17 @@ void setup()
 
 namespace runtime {
 
+std::string standings_place()
+{
+    StandingsStore &st = standings_store();
+    std::lock_guard<std::mutex> g(st.lock);
+    const SwoftyStandingsSeason &s = st.snap.season;
+    if (st.logged_season < 0)
+        return "standings not read";
+    return "season " + std::to_string(s.season_index) + " (year " + std::to_string(s.year) + ") round " +
+           std::to_string(s.round) + " of " + std::to_string(s.rounds);
+}
+
 int career_apply_data_ratings(const std::string &data_group, int year) { return apply_data_ratings(data_group, year); }
 
 }

@@ -10563,6 +10563,15 @@
   "site_Ai_Ers_NoCornerMatch": {
    "match": "0x649cff"
   },
+  "site_Ai_MergeLine_WalkDone": {
+   "match": "0x64c618"
+  },
+  "site_Ai_MergeLine_WalkStart": {
+   "match": "0x64c3fe"
+  },
+  "site_Ai_MergeLine_WalkStep": {
+   "match": "0x64c60d"
+  },
   "site_Ai_ScFollowFlagCmp": {
    "match": "0x642feb"
   },
@@ -11247,6 +11256,12 @@
   "site_Game_SeasonDocument_MissingTrack": {
    "match": "0x30a5216"
   },
+  "site_Game_Startup_JobsBegin": {
+   "match": "0x43c2b30"
+  },
+  "site_Game_Startup_JobsEnd": {
+   "match": "0x43c30ca"
+  },
   "site_Game_TeamSelect_NumberResult": {
    "match": "0x187b4d2"
   },
@@ -11306,6 +11321,9 @@
   },
   "site_Gdb_ReserveTarget": {
    "match": "0x45a3275"
+  },
+  "site_Ne_FatalAbort_Entry": {
+   "match": "0x391a830"
   },
   "site_Ne_Format_String_Entry": {
    "match": "0x41656c0"
@@ -11402,6 +11420,12 @@
   },
   "site_Ne_HwXmlWriteCall": {
    "match": "0x402164e"
+  },
+  "site_Ne_JobSignal_LateFinish": {
+   "match": "0x3ac2cc8"
+  },
+  "site_Ne_JobSignal_SecondWait": {
+   "match": "0x3ac2cc5"
   },
   "site_Ne_MemoryMapHeapSize": {
    "match": "0x39716c8"

@@ -1,6 +1,7 @@
 #pragma once
 #include "core/frontend/view_state.hpp"
 #include "core/render/postfx/frame_logic.hpp"
+#include "core/render/postfx/skip_log_logic.hpp"
 #include "core/render/postfx/view_logic.hpp"
 
 #include <windows.h>
@@ -35,6 +36,7 @@ public:
 
     Stats stats;
     Trace trace;
+    FrameShapes shapes;
 
     bool tracing() const { return trace_left != 0; }
     void trace_next(unsigned frames) { trace_left = frames; }
@@ -48,6 +50,7 @@ private:
     unsigned stat_lines = 0, onoff_lines = 0;
     ULONGLONG stat_at = 0, stat_from = 0;
     OnOff onoff;
+    SkipBlocks skips;
     unsigned trace_left = 0, trace_present = 0;
 };
 

@@ -5,6 +5,7 @@ pub mod api;
 pub mod design;
 pub mod http;
 pub mod integrity;
+pub mod pool;
 pub mod sign_in;
 pub mod support;
 pub mod usage;

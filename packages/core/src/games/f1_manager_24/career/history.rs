@@ -447,6 +447,14 @@ fn driver_name(db: &Db, id: i64) -> String {
 }
 
 fn team_name(db: &Db, id: i64) -> String {
+    let season = db.conn.query_row(
+        "SELECT n.Name FROM Teams t JOIN temp.team_names n ON n.Key = t.TeamNameLocKey WHERE t.TeamID = ?1",
+        [id],
+        |r| r.get(0),
+    );
+    if let Ok(name) = season {
+        return name;
+    }
     db.conn
         .query_row("SELECT TeamName FROM Teams WHERE TeamID = ?1", [id], |r| {
             r.get_ref(0).map(|v| names::pretty(&Cell::of(v).text()))

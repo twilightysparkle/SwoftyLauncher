@@ -190,13 +190,55 @@ fn the_row_delta_takes_the_season_keeps_what_the_game_moved_and_leaves_career_on
     assert_eq!(
         rows,
         vec![
-            (1, 1, 11, 180.0, "a2".to_owned()),
+            (1, 1, 11, 130.0, "a2".to_owned()),
             (2, 1, 20, 200.0, "bx".to_owned()),
             (4, 1, 40, 400.0, "d".to_owned()),
             (5, 1, 50, 500.0, "e".to_owned()),
             (9, 9, 90, 900.0, "own".to_owned()),
         ]
     );
+}
+
+#[test]
+fn an_engine_supplier_is_taken_whole_and_never_shifted_like_a_number() {
+    let d = Dir::new("delta-supplier");
+    let make = |name: &str, rows: &str| {
+        let p = d.0.join(name);
+        let c = Connection::open(&p).unwrap();
+        c.execute_batch(&format!(
+            "CREATE TABLE Parts_Enum_EngineManufacturers (Value INTEGER PRIMARY KEY);\
+             INSERT INTO Parts_Enum_EngineManufacturers VALUES (1), (2), (3), (4);\
+             CREATE TABLE Parts_TeamHistory (SeasonID INTEGER, TeamID INTEGER, EngineManufacturer INTEGER NOT NULL \
+             REFERENCES Parts_Enum_EngineManufacturers (Value), PRIMARY KEY (SeasonID, TeamID)); {rows}"
+        ))
+        .unwrap();
+        p
+    };
+    let v = make(
+        "v.db",
+        "INSERT INTO Parts_TeamHistory VALUES (2024, 1, 2), (2024, 2, 2), (2024, 32, 2);",
+    );
+    let s = make(
+        "s.db",
+        "INSERT INTO Parts_TeamHistory VALUES (2024, 1, 1), (2024, 2, 1), (2024, 32, 1);",
+    );
+    let m = make(
+        "m.db",
+        "INSERT INTO Parts_TeamHistory VALUES (2024, 1, 2), (2024, 2, 4), (2024, 32, 1);",
+    );
+    let c = Connection::open(&m).unwrap();
+    c.execute("ATTACH DATABASE ?1 AS s", [s.to_str().unwrap()])
+        .unwrap();
+    c.execute("ATTACH DATABASE ?1 AS v", [v.to_str().unwrap()])
+        .unwrap();
+    delta_table(&c, "Parts_TeamHistory").unwrap();
+    let used = |team: i64| {
+        q(
+            &c,
+            &format!("SELECT EngineManufacturer FROM main.Parts_TeamHistory WHERE TeamID = {team}"),
+        )
+    };
+    assert_eq!((used(1), used(2), used(32)), (1, 4, 1));
 }
 
 struct Season {
@@ -3011,6 +3053,34 @@ fn a_career_with_the_power_units_swapped_wrong_gets_alpine_and_aston_their_units
 }
 
 #[test]
+fn a_create_a_team_career_numbers_astons_customer_units_later_and_alpine_still_gets_them() {
+    let c = powertrain_db(true);
+    c.execute_batch(
+        "PRAGMA foreign_keys = OFF;
+         UPDATE Parts_Designs SET DesignID = DesignID + 9 WHERE DesignID >= 82;
+         UPDATE Parts_Items SET DesignID = DesignID + 9 WHERE DesignID >= 82;
+         UPDATE Parts_CarLoadout SET DesignID = DesignID + 9 WHERE DesignID >= 82;
+         PRAGMA foreign_keys = ON;
+         INSERT INTO Teams VALUES (9);
+         INSERT INTO Parts_Designs VALUES (82, 0, 9), (83, 1, 9), (84, 2, 9);",
+    )
+    .unwrap();
+    assert_eq!(super::shift::repair_powertrains(&c).unwrap(), 15);
+    for (team, _, part, design) in loadouts(&c) {
+        let expect = if team == 5 { 91 + part } else { 10 + part };
+        assert_eq!(design, Some(expect));
+    }
+    assert_eq!(
+        q(
+            &c,
+            "SELECT count(*) FROM Parts_Designs WHERE DesignID < 91 AND TeamID = 9"
+        ),
+        3
+    );
+    assert_eq!(super::shift::repair_powertrains(&c).unwrap(), 0);
+}
+
+#[test]
 fn a_healthy_career_keeps_its_power_units() {
     let c = powertrain_db(false);
     let before = loadouts(&c);
@@ -3534,8 +3604,8 @@ fn cadillac_gaps_db() -> Connection {
          INSERT INTO Races_DriverStandings VALUES (2026, 1, 0, 1, 0, 0, 1);
          CREATE TABLE Parts_Designs (DesignID INTEGER PRIMARY KEY, TeamID INTEGER, PartType INTEGER);
          INSERT INTO Parts_Designs VALUES (500, 7, 3), (501, 7, 4), (502, 2, 3), (90003, 32, 3), (90004, 32, 4), (90000, 32, 0);
-         CREATE TABLE Parts_Designs_StatValues (DesignID INTEGER, PartStat INTEGER, PRIMARY KEY (DesignID, PartStat));
-         INSERT INTO Parts_Designs_StatValues VALUES (90003, 3), (90003, 5), (90004, 3);
+         CREATE TABLE Parts_Designs_StatValues (DesignID INTEGER, PartStat INTEGER, Value REAL DEFAULT 0, UnitValue REAL DEFAULT 0, PRIMARY KEY (DesignID, PartStat));
+         INSERT INTO Parts_Designs_StatValues (DesignID, PartStat) VALUES (90003, 3), (90003, 5), (90004, 3);
          CREATE TABLE Parts_Designs_BuildingEffects (DesignID INTEGER, PartStat INTEGER, BuildingType INTEGER, Value REAL, PRIMARY KEY (DesignID, PartStat, BuildingType));
          CREATE TABLE Parts_Designs_StaffEffects (DesignID INTEGER, PartStat INTEGER, StaffType INTEGER, Value REAL, PRIMARY KEY (DesignID, PartStat, StaffType));
          INSERT INTO Parts_Designs_BuildingEffects VALUES (500, 3, 2, 0.5), (500, 5, 2, 0.25), (501, 3, 9, 1.0), (502, 3, 2, 7.0);
@@ -5009,4 +5079,17 @@ fn a_held_trigger_the_season_defines_again_keeps_the_seasons_text() {
         ),
         1
     );
+}
+
+#[test]
+fn the_cadillac_repair_never_touches_a_created_team_beside_the_team_the_player_manages() {
+    let c = cadillac_db([(13, 32), (99, 32)], 7);
+    c.execute_batch(
+        "INSERT INTO Staff_DriverData VALUES (99);\
+         ALTER TABLE Player ADD COLUMN CustomTeamEnabled INTEGER;\
+         UPDATE Player SET CustomTeamEnabled = 1;",
+    )
+    .unwrap();
+    assert_eq!(super::shift::repair_cadillac(&c).unwrap(), 0);
+    assert_eq!(cadillac_seats(&c), vec![(13, 1), (99, 2)]);
 }

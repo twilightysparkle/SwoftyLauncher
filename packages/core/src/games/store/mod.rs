@@ -168,6 +168,12 @@ pub fn inside(rel: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
+/// [`inside`] for a path to one of an addon's files, with `/` or `\` between folders and no drive or stream name.
+pub fn pack_path(rel: &str) -> Option<String> {
+    let rel = rel.replace('\\', "/");
+    (!rel.contains(':') && inside(&rel)).then_some(rel)
+}
+
 /// An id the addon's folder can be named after.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()

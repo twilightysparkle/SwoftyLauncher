@@ -1,4 +1,5 @@
 #include "race_rules.hpp"
+#include "crash.hpp"
 
 #include <cstring>
 #include <functional>
@@ -60,6 +61,7 @@ void RaceRules::note(Saved s)
 
 void RaceRules::write_float(const Owner &o, std::string_view prop, float value)
 {
+    crash::Writing writing("race rules");
     auto pr = r_.find_property(o.cls, prop);
     if (!pr || pr->size != sizeof(float))
         return;
@@ -88,6 +90,7 @@ void RaceRules::write_float(const Owner &o, std::string_view prop, float value)
 
 void RaceRules::write_array_empty(const Owner &o, std::string_view prop)
 {
+    crash::Writing writing("race rules");
     auto pr = r_.find_property(o.cls, prop);
     if (!pr)
         return;
@@ -204,6 +207,7 @@ Status RaceRules::set(std::string_view json, std::string *result)
 
 void RaceRules::put_back(std::vector<std::string> *failed)
 {
+    crash::Writing writing("race rules");
     for (auto &[at, s] : saved_) {
         uint64_t now = 0;
         if (!alive(s.owner) || !p_.read(at, &now, s.size)) {

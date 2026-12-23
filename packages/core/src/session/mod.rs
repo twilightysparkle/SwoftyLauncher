@@ -1,3 +1,4 @@
+pub mod frozen;
 pub mod record;
 
 #[cfg(test)]

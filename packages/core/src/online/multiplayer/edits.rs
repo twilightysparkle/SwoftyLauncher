@@ -268,6 +268,28 @@ fn valid_weekend(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
+/// The weekends still to come whose track id isn't their track's in the career's build of `tracks`: a modded track's
+/// weekend that holds another id than the track has, or an id no track has. `complete` says whether `tracks` has every
+/// track the game does; without it an unknown id is left alone, since it can be right.
+pub fn wrong_tracks(calendar: &Calendar, tracks: &[ProfileTrack], complete: bool) -> Vec<String> {
+    let names: Vec<String> = calendar.rounds.iter().map(|r| r.weekend.clone()).collect();
+    let picks = track_picks(tracks, &names);
+    calendar
+        .rounds
+        .iter()
+        .filter(|r| r.editable && !r.current && !r.completed)
+        .filter(|r| {
+            r.track_stat_id.is_some_and(|id| {
+                picks
+                    .iter()
+                    .any(|p| p.modded && p.weekend == r.weekend && u32::from(p.track_stat_id) != id)
+                    || complete && tracks.iter().all(|t| t.stat_id != id)
+            })
+        })
+        .map(|r| r.weekend.clone())
+        .collect()
+}
+
 /// The tracks the profile's build can race, under the weekend names this season's style uses (`rw_x_26` in a
 /// season whose names end `_26`), modded last. A track without a stat id the game takes is left out.
 pub fn track_picks(tracks: &[ProfileTrack], season: &[String]) -> Vec<TrackPick> {
@@ -910,6 +932,40 @@ mod tests {
                 ("rw_suzuka_26", 13, false),
                 ("rw_okayama_26", 43, true)
             ]
+        );
+        let round = |weekend: &str, id: u32, editable: bool| Round {
+            round: 1,
+            weekend: weekend.into(),
+            track: String::new(),
+            track_stat_id: Some(id),
+            completed: false,
+            current: false,
+            editable,
+        };
+        let calendar = |rounds| Calendar {
+            ready: true,
+            reason: None,
+            current_round: None,
+            rounds,
+        };
+        let right = calendar(vec![
+            round("rw_okayama_26", 43, true),
+            round("rw_suzuka_26", 13, true),
+        ]);
+        assert!(wrong_tracks(&right, &tracks, true).is_empty());
+        let wrong = calendar(vec![
+            round("rw_okayama_26", 13, true),
+            round("rw_sepang_26", 60, true),
+            round("rw_gone_26", 61, false),
+        ]);
+        assert_eq!(
+            wrong_tracks(&wrong, &tracks, true),
+            ["rw_okayama_26", "rw_sepang_26"]
+        );
+        assert_eq!(
+            wrong_tracks(&wrong, &tracks, false),
+            ["rw_okayama_26"],
+            "sepang can be a track only the game adds"
         );
         let old = track_picks(&tracks, &["rw_monza".to_owned()]);
         assert_eq!(old[1].weekend, "rw_suzuka");

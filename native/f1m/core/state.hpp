@@ -32,8 +32,10 @@ inline constexpr uintptr_t EVENT_MANAGER_DAYS_LEFT = 0x2a0;
 inline constexpr uintptr_t DB_OWNER_THREAD = 0x110, DB_CACHE = 0x1c8, CACHE_PLAYER = 0x4a8, PLAYER_TEAM = 0x20;
 // game.weekend.stages, game.weekend.stage_getter.
 inline constexpr uintptr_t WEEKEND_STAGES = 0x368, STAGES_ARRAY = 0x8, STAGES_CURRENT = 0x1c, STAGE_VALUE = 0x8;
-// game.sim.session_state: ESessionState.
+// game.sim.session_state: ESessionState. A new level starts at none; an ended or simulated session leaves over until the
+// next one begins.
 inline constexpr uintptr_t SIM_SESSION_STATE = 0xa045c0;
+inline constexpr int64_t SESSION_NONE = 0, SESSION_OVER = 5;
 // How far up a class chain is_a looks.
 inline constexpr int MAX_SUPERS = 32;
 } // namespace state

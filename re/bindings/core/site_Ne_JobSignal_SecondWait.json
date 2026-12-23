@@ -1,0 +1,112 @@
+{
+ "schema": 1,
+ "name": "site_Ne_JobSignal_SecondWait",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x143ac06f5",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "core",
+  "evidence": "decomp:own disasm 0x143ac0440-0x143ac0712;xref:0x143ac0100",
+  "notes": "mov rcx,r12 in Ne_JobSignal_WaitWithTimeout, on the timeout path only, after the 15 s limit and its warning and before the second wait without a limit."
+ },
+ "signature": {
+  "id": "core.job_signal_second_wait",
+  "section": ".xtls",
+  "pattern": "4C 89 E1 BA FF FF FF FF E8 ?? ?? ?? ?? BB 3C 00 00 00",
+  "match": "0x143ac06f5",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x143ac06f5",
+  "kind": "mid",
+  "names": [
+   "site_Ne_JobSignal_SecondWait"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/engine/slow_load_guard.cpp"
+  ],
+  "expect": "4C 89 E1"
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "slowload-v1",
+   "kind": "global",
+   "item": "site_Ne_JobSignal_SecondWait",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x143ac0440-0x143ac0712;xref:0x143ac061b,0x143ac0628,0x143ac06f5",
+   "notes": "gh:slowload-v1 own disasm; timeout path only, before the unlimited wait; branches only reach 0x143ac06eb, none inside the hook bytes"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143ac06f5",
+    "target": "0x143ac06f5"
+   },
+   "sigcheck": "passed",
+   "digest": "a31b361d4a4c8f2acf521fe4e84657b034c7ef074cd976e81c5788af8ce18919"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143ac2cc5",
+    "target": "0x143ac2cc5"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "d9479fb0e935d75c8891761c0bba3e9fdae2b16a4f5c89873e1af971f0f62ec8"
+  },
+  {
+   "by": "slowload-v1",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143ac06f5",
+    "target": "0x143ac06f5"
+   },
+   "sigcheck": "passed",
+   "digest": "a31b361d4a4c8f2acf521fe4e84657b034c7ef074cd976e81c5788af8ce18919"
+  }
+ ]
+}

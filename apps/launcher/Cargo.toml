@@ -41,6 +41,7 @@ serde_json.workspace = true
 winresource = "0.1"
 
 [dev-dependencies]
+swofty-formats.workspace = true
 tokio = { version = "1", features = ["test-util"] }
 
 [lints]

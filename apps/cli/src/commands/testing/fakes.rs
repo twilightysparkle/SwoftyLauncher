@@ -97,6 +97,7 @@ impl Running for FakeRun {
             end,
             exit_code: Some(code),
             crash_code: None,
+            fault: None,
             reason: reason.into(),
         }
         .write(&self.session)

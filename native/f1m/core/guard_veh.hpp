@@ -39,6 +39,7 @@ struct State {
     void (*learned)(uintptr_t) = nullptr;
     void (*answered)() = nullptr;
     void (*looped)(uintptr_t, const uint8_t *, const SwoftyF1mGuardRegs *, uint64_t) = nullptr;
+    void (*damaged)(uintptr_t, uint64_t) = nullptr;
     SwoftyF1mLearnLoop loops[LEARN_SITES] = {};
     std::atomic<uintptr_t> learned_at[LEARN_SITES] = {};
     std::atomic<size_t> learned_count{0};
@@ -163,6 +164,11 @@ inline LONG learn_fault(EXCEPTION_POINTERS *info, State &s, uintptr_t at, const 
     SwoftyF1mGuardRegs regs;
     std::memcpy(&regs, &info->ContextRecord->Rax, sizeof regs);
     uint64_t fault = info->ExceptionRecord->ExceptionInformation[1];
+    if (swofty_f1m_learn_damaged(&regs, code, 16, fault)) {
+        if (s.damaged)
+            s.damaged(at, fault);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     int base = swofty_f1m_learn_match(&regs, code, 16, fault);
     if (base < 0)
         return EXCEPTION_CONTINUE_SEARCH;
@@ -260,12 +266,16 @@ inline LONG CALLBACK fault(EXCEPTION_POINTERS *info)
 // An instruction whose answer makes the game fault again with the registers it just had, hundreds of times in a row (a
 // chain walk through a map no stand-in ends), is left to the game from then on, so it ends there with the real access
 // violation; `looped` is told each time with the instruction's bytes, the registers and the address it read.
+// A read through a damaged pointer (swofty_f1m_learn_damaged) is never answered; `damaged` is told with the value, and
+// must neither allocate nor take a lock.
 inline void learn(uintptr_t image, size_t size, void (*learned)(uintptr_t),
-                  void (*looped)(uintptr_t, const uint8_t *, const SwoftyF1mGuardRegs *, uint64_t) = nullptr)
+                  void (*looped)(uintptr_t, const uint8_t *, const SwoftyF1mGuardRegs *, uint64_t) = nullptr,
+                  void (*damaged)(uintptr_t, uint64_t) = nullptr)
 {
     State &s = state();
     s.learned = learned;
     s.looped = looped;
+    s.damaged = damaged;
     s.image_size = size;
     s.image = image;
 }

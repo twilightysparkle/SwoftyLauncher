@@ -16,13 +16,16 @@ pub const STOP_FILE: &str = "stop_requested";
 /// How a session's game ended. `Crash` needs evidence: a crash exit code,
 /// or an unhandled exception the mod loader saw. F1 25's own crash handler
 /// ends the game with -1, a code it also leaves when it fails while
-/// closing, so -1 alone is `Unknown`.
+/// closing, so -1 alone is `Unknown`. `ClosedFault` has that evidence too, but
+/// the game was asked to close first and faulted on its way out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ending {
     Quit,
     Crash,
     Stopped,
+    #[serde(rename = "closed_fault")]
+    ClosedFault,
     Unknown,
 }
 
@@ -32,6 +35,7 @@ impl Ending {
             Self::Quit => "quit",
             Self::Crash => "crash",
             Self::Stopped => "stopped",
+            Self::ClosedFault => "closed_fault",
             Self::Unknown => "unknown",
         }
     }
@@ -55,6 +59,9 @@ pub struct SessionEnd {
     pub exit_code: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crash_code: Option<u32>,
+    /// The module and offset a `ClosedFault` end faulted at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault: Option<String>,
     pub reason: String,
 }
 

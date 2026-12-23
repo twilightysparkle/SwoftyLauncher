@@ -2,6 +2,7 @@
 #include "core/diagnostics/crash/capture.hpp"
 #include "core/diagnostics/crash/exit_logic.hpp"
 #include "core/diagnostics/crash/stall_report.hpp"
+#include "core/diagnostics/frozen_notice.hpp"
 #include "core/diagnostics/session_freeze.hpp"
 #include "core/diagnostics/session_freeze_logic.hpp"
 #include "core/frontend/view_state.hpp"
@@ -35,6 +36,8 @@
 // It also reports a session that froze (session_freeze_logic.hpp): no frame, or a physics update that has not come back,
 // for 6 s while StateSession runs. SWOFTY_SESSION_FREEZE=0 turns that off, SWOFTY_SESSION_FREEZE_MS sets the 6 s, and
 // the test-only SWOFTY_TEST_SESSION_FREEZE=<seconds> holds the frame tick that long, once, 20 s into a session.
+//
+// Between its reports it also decides when the player is told that the game has frozen (frozen_notice.cpp).
 //
 // SWOFTY_LOAD_STALL=0 turns it all off; SWOFTY_LOAD_STALL_MS sets the loading-screen threshold (tests). The test-only
 // SWOFTY_TEST_LOAD_STALL=<seconds> holds the first game thread that moves a flow to Exiting on a loading screen other
@@ -130,6 +133,19 @@ bool session_frozen(char *why, size_t why_cap, char *state, size_t state_cap, in
     return true;
 }
 
+void tell_frozen(bool reported)
+{
+    if (reported)
+        runtime::frozen_notice::busy();
+    sf::Look l = look_at_session();
+    bool race;
+    {
+        std::lock_guard<std::mutex> g(lock);
+        race = freeze.running() && !watch.in_loading_screen();
+    }
+    runtime::frozen_notice::poll(l, race);
+}
+
 DWORD WINAPI loop(void *)
 {
     static char state[8192];
@@ -179,8 +195,10 @@ DWORD WINAPI loop(void *)
             runtime::stall_report(1, 1, why, state);
         }
         int index = 0;
-        if (freeze_on && session_frozen(why, sizeof why, state, sizeof state, index))
+        bool froze = freeze_on && session_frozen(why, sizeof why, state, sizeof state, index);
+        if (froze)
             runtime::stall_report(index, sf::kMaxReports, why, state);
+        tell_frozen(d.report || front || froze);
     }
 }
 
@@ -278,6 +296,7 @@ void load_stall_setup()
     DWORD at_n = GetEnvironmentVariableA("SWOFTY_TEST_LOAD_STALL_AT", test_hold_at, sizeof test_hold_at);
     if (!at_n || at_n >= sizeof test_hold_at)
         test_hold_at[0] = 0;
+    runtime::frozen_notice::setup();
     wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (env_number("SWOFTY_TEST_LOAD_STALL_REPORT", 0))
         test_report_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);

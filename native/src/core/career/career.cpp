@@ -280,6 +280,7 @@ void on_flow(SwoftyContext *c)
     runtime::watchdog_flow(hash, to, name.c_str());
     runtime::crash_flow(hash, to);
     runtime::hub_calendar_flow(hash, to);
+    runtime::weekend_exit_flow(to, name.c_str());
     runtime::load_stall_flow(hash, to, name.c_str());
     runtime::session_job_probe_flow(to, name.c_str());
     runtime::session_loader_flow(to, name.c_str());

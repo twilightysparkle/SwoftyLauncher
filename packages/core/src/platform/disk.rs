@@ -18,7 +18,19 @@ pub fn volume(path: &Path) -> Option<Volume> {
 
 /// The bytes this process may still write on the volume `path` is on.
 pub fn free_space(path: &Path) -> Option<u64> {
-    sys::free_space(existing(path)?)
+    Some(space(path)?.free)
+}
+
+/// The bytes a volume has in all and those this process may still write on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Space {
+    pub size: u64,
+    pub free: u64,
+}
+
+/// The space on the volume `path` is on.
+pub fn space(path: &Path) -> Option<Space> {
+    sys::space(existing(path)?)
 }
 
 /// Whether `e` says the volume, or this account's quota on it, is full.
@@ -62,7 +74,7 @@ mod sys {
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
 
-    use super::Volume;
+    use super::{Space, Volume};
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -85,20 +97,20 @@ mod sys {
         path.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
     }
 
-    pub fn free_space(path: &Path) -> Option<u64> {
+    pub fn space(path: &Path) -> Option<Space> {
         let path = wide(path);
-        let mut available = 0u64;
+        let mut space = Space { size: 0, free: 0 };
         // SAFETY: the path is NUL-terminated and outlives the call; the
-        // outputs left null are optional.
+        // output left null is optional.
         let ok = unsafe {
             GetDiskFreeSpaceExW(
                 path.as_ptr(),
-                &mut available,
-                std::ptr::null_mut(),
+                &mut space.free,
+                &mut space.size,
                 std::ptr::null_mut(),
             )
         } != 0;
-        ok.then_some(available)
+        ok.then_some(space)
     }
 
     pub fn volume(path: &Path) -> Option<Volume> {
@@ -123,18 +135,21 @@ mod sys {
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
 
-    use super::Volume;
+    use super::{Space, Volume};
 
     pub fn short(_: &Path) -> Option<std::path::PathBuf> {
         None
     }
 
-    pub fn free_space(path: &Path) -> Option<u64> {
+    pub fn space(path: &Path) -> Option<Space> {
         let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
         // SAFETY: statvfs fills the zeroed struct, and the path is
         // NUL-terminated and outlives the call.
         let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-        (unsafe { libc::statvfs(path.as_ptr(), &mut s) } == 0).then(|| s.f_bavail.saturating_mul(s.f_frsize))
+        (unsafe { libc::statvfs(path.as_ptr(), &mut s) } == 0).then(|| Space {
+            size: s.f_blocks.saturating_mul(s.f_frsize),
+            free: s.f_bavail.saturating_mul(s.f_frsize),
+        })
     }
 
     pub fn volume(path: &Path) -> Option<Volume> {
@@ -154,13 +169,13 @@ mod sys {
 mod sys {
     use std::path::Path;
 
-    use super::Volume;
+    use super::{Space, Volume};
 
     pub fn short(_: &Path) -> Option<std::path::PathBuf> {
         None
     }
 
-    pub fn free_space(_: &Path) -> Option<u64> {
+    pub fn space(_: &Path) -> Option<Space> {
         None
     }
 
@@ -208,7 +223,8 @@ mod tests {
         let dir = std::env::temp_dir();
         let v = volume(&dir).unwrap();
         assert_eq!(volume(&dir.join("not/made/yet")), Some(v.clone()));
-        assert!(free_space(&dir.join("not/made/yet")).is_some());
+        let there = space(&dir.join("not/made/yet")).unwrap();
+        assert!(there.size > 0 && there.free <= there.size);
         let both = volumes([(dir.as_path(), 5), (dir.join("x").as_path(), 7)]);
         assert_eq!(both.len(), 1);
         assert_eq!((&both[0].1, both[0].2), (&v, 12));

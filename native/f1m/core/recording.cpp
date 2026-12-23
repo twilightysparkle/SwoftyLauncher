@@ -23,6 +23,9 @@ constexpr int32_t MIN_LAP = -100, MAX_LAP = 1000, MAX_SEGMENTS = 4096;
 // WeekendTyreType, over the place in RECORD_PLACE; the game finds no row for a higher one and reads through null.
 constexpr int TYRE_TYPE_SHIFT = 5, TYRE_TYPES = 5;
 constexpr uint8_t RUN_STATES = 0xc, PIT_STATES = 0x10;
+// How far past the clock the host's seconds are written, in seconds of the race and of the player's own time: the game
+// asks for the next half a second before it needs it, and its clock moves on by a whole frame at a time.
+constexpr float AHEAD = 0.5f, AHEAD_REAL = 0.25f;
 constexpr float MAX_RATE = 16, MAX_BEST_LAP = 3600, MAX_HOST_RATE = 64;
 constexpr unsigned KEY_STEP = 3;
 constexpr unsigned RPM_BITS = 0x3fff, SPEED_SHIFT = 4, SPEED_BITS = 0x1ff;
@@ -760,14 +763,38 @@ bool Puppet::step(Platform &p, uintptr_t sim, std::optional<int64_t> stage)
     return false;
 }
 
-void Puppet::write_buffered(Platform &p, uintptr_t sim)
+float Puppet::rate(Platform &p, uintptr_t sim) const
 {
     float rate = 1;
     if (!rate_at_ || !p.get(sim + rate_at_, &rate) || !std::isfinite(rate))
         rate = 1;
-    auto behind = static_cast<unsigned>(float(MAX_BEHIND) * std::clamp(rate, 1.0f, MAX_RATE));
-    if (buffer_.size() > (attached_ ? behind : MAX_BEHIND))
+    return std::clamp(rate, 1.0f, MAX_RATE);
+}
+
+bool Puppet::ahead(Platform &p, uintptr_t sim) const
+{
+    float clock = 0;
+    return p.get(sim + CLOCK, &clock) && float(written_) >= clock + AHEAD + AHEAD_REAL * rate(p, sim);
+}
+
+void Puppet::top_up(Platform &p, uintptr_t sim)
+{
+    if (attached_ && attached_ == sim && !replaced(p, sim) && !quiet() && finish_ == Finish::none && !next_ && !buffer_.empty() &&
+        !ahead(p, sim) && idle(p, sim))
+        write_buffered(p, sim);
+}
+
+void Puppet::write_buffered(Platform &p, uintptr_t sim)
+{
+    auto behind = static_cast<unsigned>(float(MAX_BEHIND) * rate(p, sim));
+    // With all of them in at once the next ones would pile up for as long as these play, so a guest that fell behind once
+    // would get its race in lumps from then on, and the standing and the lap times, which are those of the last one
+    // written, would run ahead of the cars. The first ones and a jump go in whole.
+    bool paced = attached_ != 0;
+    if (buffer_.size() > (attached_ ? behind : MAX_BEHIND)) {
         buffer_.erase(buffer_.begin(), std::prev(buffer_.end(), 2));
+        paced = false;
+    }
     while (!buffer_.empty()) {
         auto b = std::move(buffer_.begin()->second);
         buffer_.erase(buffer_.begin());
@@ -775,6 +802,8 @@ void Puppet::write_buffered(Platform &p, uintptr_t sim)
         if (!why.empty() && why != last_reason_)
             problem_ = "second " + std::to_string(b.second.number) + " of the host's race was not written: " + why;
         last_reason_ = std::move(why);
+        if (paced && last_reason_.empty() && ahead(p, sim))
+            break;
     }
 }
 

@@ -10,7 +10,7 @@
     "body": null,
     "headers": {
       "accept": "*/*",
-      "accept-encoding": "identity",
+      "accept-encoding": "gzip",
       "user-agent": "swofty-launcher"
     },
     "method": "GET",

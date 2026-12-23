@@ -10,6 +10,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use swofty_core::catalog::{self, Addon};
 use swofty_core::install::Game;
+use swofty_core::manifest::AddonManifest;
 use swofty_core::online::multiplayer::client as diag;
 use swofty_core::online::multiplayer::matching::{self, Own};
 use swofty_core::online::multiplayer::types::{
@@ -17,6 +18,7 @@ use swofty_core::online::multiplayer::types::{
     SetUpdate, SetVerdict, companion_addon, load_rank, progressive_season, season_addon, season_addons,
     season_of,
 };
+use swofty_core::profile::resolver;
 use swofty_core::store::Store;
 use swofty_i18n::{tr, trf, trn};
 
@@ -146,6 +148,9 @@ pub(crate) struct Offered {
     pub(crate) needed: BTreeMap<String, SetCandidate>,
     /// The other addons that work in Co-op, which a career can take on top of its own, by name.
     pub(crate) extras: Vec<SetCandidate>,
+    /// The manifests of the `needed` addons installed here as the career takes them, for the conflicts they declare.
+    /// The Addon Browser's listing doesn't have an addon's conflicts.
+    pub(crate) manifests: Vec<AddonManifest>,
 }
 
 const SEASON_NAME: &str = "SWOFTY";
@@ -286,11 +291,38 @@ impl NewCareer {
         ))
     }
 
+    /// Why the picked addons can't be in one career: two of them conflict, as the game's build would find it
+    /// ([`resolver::declared_conflict`]). A conflict only an addon that isn't installed yet declares isn't known here.
+    pub(crate) fn conflict(&self) -> Option<String> {
+        let offered = self.offer()?;
+        let ids = self.set_ids();
+        let set = ids
+            .iter()
+            .filter_map(|id| offered.needed.get(id))
+            .map(|c| (c.id.as_str(), c.name.as_str()));
+        let found = offered
+            .manifests
+            .iter()
+            .filter(|m| ids.contains(&m.id))
+            .find_map(|m| resolver::declared_conflict(m, set.clone()))?;
+        let swofty_core::Error::AddonConflict { addon, other } = found else {
+            return None;
+        };
+        Some(trf!(
+            "{addon} conflicts with {other}. A career can't use both.",
+            addon = addon,
+            other = other
+        ))
+    }
+
     /// The candidates the career's set is made from ([`Self::set_ids`]), as the Addon Browser offers them. `None`
-    /// while the popup reads, or when the kind or its seasons can't be picked.
+    /// while the popup reads, when the kind or its seasons can't be picked, or when two of the addons conflict.
     pub(crate) fn candidates(&self) -> Option<Vec<SetCandidate>> {
         let offered = self.offer()?;
-        if kind_blocked(self.kind, offered).is_some() || self.season_blocked().is_some() {
+        if kind_blocked(self.kind, offered).is_some()
+            || self.season_blocked().is_some()
+            || self.conflict().is_some()
+        {
             return None;
         }
         matching::career_candidates(&self.set_ids(), |id| offered.needed.get(id).cloned()).ok()
@@ -448,10 +480,8 @@ pub(crate) fn read_offer(store: &Store, dir: &Path, token: &str) -> Result<Offer
         .chain([&COOP_EDITOR_ADDON])
         .filter_map(|id| offer(id).map(|c| (id.to_string(), c)))
         .collect();
-    let installed = store
-        .addons()
-        .ok()
-        .and_then(|all| all.get(PROGRESSIVE_ADDON).cloned());
+    let mut all = store.addons().unwrap_or_default();
+    let installed = all.get(PROGRESSIVE_ADDON).cloned();
     let years = installed
         .iter()
         .flat_map(|m| &m.options)
@@ -486,11 +516,22 @@ pub(crate) fn read_offer(store: &Store, dir: &Path, token: &str) -> Result<Offer
     for c in &extras {
         needed.insert(c.id.clone(), c.clone());
     }
+    let taken = |c: &SetCandidate| {
+        let from = own.have.get(&c.id).and_then(|h| h.from.as_deref());
+        from.zip(c.registry.as_deref())
+            .is_some_and(|(from, listed)| from.trim().eq_ignore_ascii_case(listed))
+    };
+    let manifests = needed
+        .values()
+        .filter(|c| taken(c))
+        .filter_map(|c| all.remove(&c.id))
+        .collect();
     Ok(Offered {
         owns: Owns::read(&store.root, dir),
         seasons,
         needed,
         extras,
+        manifests,
     })
 }
 

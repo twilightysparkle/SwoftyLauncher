@@ -232,8 +232,10 @@ fn left_by_lost_record(before: Option<&Applied>, name: &str, path: &Path) -> boo
     launchers_native(name, path) || (!before.is_some_and(|b| b.knows(name)) && is_launchers(name, path))
 }
 
-/// The paks with the launcher's own names in `mods` that the record `before` doesn't name and `wanted` doesn't
-/// either, as they are on disk: ones a lost record left behind, which still load in every start of the game.
+/// The paks with the launcher's own names in `mods` that neither `wanted` nor the files `before` has placed now name,
+/// as they are on disk: ones a lost record left behind, and copies the launcher took out before that are back (an
+/// apply and another program putting files back at the same time). They still load in every start of the game, and
+/// part of a season's paks crashes it. One the record names with other bytes was changed since, and is the player's.
 fn strays(mods: &Path, wanted: &[Wanted], before: &Applied) -> Result<Vec<File>> {
     let mut names: Vec<String> = std::fs::read_dir(mods)
         .into_iter()
@@ -242,12 +244,14 @@ fn strays(mods: &Path, wanted: &[Wanted], before: &Applied) -> Result<Vec<File>>
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| is_launchers_pak(n))
-        .filter(|n| !wanted.iter().any(|w| &w.name == n) && !before.knows(n))
+        .filter(|n| !wanted.iter().any(|w| &w.name == n) && before.sha(n).is_none())
         .collect();
     names.sort();
     let mut out = Vec::new();
     for name in names {
-        if let Some(sha256) = sha256_opt(&mods.join(&name))? {
+        if let Some(sha256) = sha256_opt(&mods.join(&name))?
+            && (!before.knows(&name) || before.holds(&name, &sha256))
+        {
             out.push(File { name, sha256 });
         }
     }
@@ -342,7 +346,7 @@ pub fn settle(store: &Store) -> Vec<String> {
 
 /// Brings the folder `mods` that the copy in `game_dir` loads to `wanted`, made from `inputs`: writes the files
 /// that are new or changed, takes out the ones the launcher placed that aren't wanted any more (and the paks with
-/// its names a lost record left, [`strays`]), and leaves alone the ones that already hold the wanted bytes. Files the
+/// its names it has no use for, [`strays`]), and leaves alone the ones that already hold the wanted bytes. Files the
 /// launcher placed for another copy or in another folder come out of it first. Refuses, before changing anything, to
 /// replace a file in `mods` the launcher didn't place, unless a lost record left it ([`left_by_lost_record`]). Gives
 /// a line for each change.
@@ -463,20 +467,42 @@ pub fn apply(
     if take.iter().any(|f| native::is_native(&f.name)) {
         native::revoke_grant(game_dir)?;
     }
-    for f in &take {
-        let path = target(game_dir, mods, &f.name);
-        std::fs::remove_file(&path).map_err(io_err(&path))?;
-        prune(game_dir, &f.name);
-        lines.push(format!("took {} out", path.display()));
-    }
+    lines.extend(remove(game_dir, mods, &take, &|path| std::fs::remove_file(path))?);
     after.write(store)?;
     std::fs::remove_file(applying_path(store)).ok();
     hashes.save();
     Ok(lines)
 }
 
+/// Deletes the files `take` of the copy in `game_dir`, whose paks are in `mods`, with `delete`, the last placed first,
+/// and stops at the first that can't be deleted: an addon's later paks need its earlier ones, so the files left
+/// behind still have what they need. The error names every one of them. Gives a line for each deleted.
+pub(super) fn remove(
+    game_dir: &Path,
+    mods: &Path,
+    take: &[File],
+    delete: &dyn Fn(&Path) -> std::io::Result<()>,
+) -> Result<Vec<String>> {
+    let mut lines = Vec::new();
+    for (at, f) in take.iter().enumerate().rev() {
+        let path = target(game_dir, mods, &f.name);
+        if let Err(e) = delete(&path) {
+            let left: Vec<&str> = take[..=at].iter().map(|f| f.name.as_str()).collect();
+            return Err(Error::Other(format!(
+                "could not take {} out ({e}); close the program that uses it and press Play again. Still in the \
+                 game's folders: {}",
+                path.display(),
+                left.join(", ")
+            )));
+        }
+        prune(game_dir, &f.name);
+        lines.push(format!("took {} out", path.display()));
+    }
+    Ok(lines)
+}
+
 /// Takes every file of `applied` that still holds what the launcher put there out of its folder, and the paks with
-/// the launcher's names a lost record left there ([`strays`]), then the folder itself once it is empty. Gives the
+/// the launcher's names it has no use for ([`strays`]), then the folder itself once it is empty. Gives the
 /// lines, and the files it left because they changed since.
 fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)> {
     let mods = applied.files_dir();
@@ -496,15 +522,12 @@ fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)
     }
     let mut lines = Vec::new();
     let mut kept = Vec::new();
+    let mut take = Vec::new();
     for f in &applied.files {
         let path = applied.target(&f.name);
         std::fs::remove_file(part_of(&path)).ok();
         match sha256_opt(&path)? {
-            Some(d) if applied.holds(&f.name, &d) || launchers_native(&f.name, &path) => {
-                std::fs::remove_file(&path).map_err(io_err(&path))?;
-                prune(&applied.game_dir, &f.name);
-                lines.push(format!("took {} out", path.display()));
-            }
+            Some(d) if applied.holds(&f.name, &d) || launchers_native(&f.name, &path) => take.push(f.clone()),
             Some(_) => {
                 lines.push(format!(
                     "left {}: it changed since the launcher placed it",
@@ -515,11 +538,10 @@ fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)
             None => {}
         }
     }
-    for f in &strays {
-        let path = mods.join(&f.name);
-        std::fs::remove_file(&path).map_err(io_err(&path))?;
-        lines.push(format!("took {} out", path.display()));
-    }
+    take.extend(strays);
+    lines.extend(remove(&applied.game_dir, &mods, &take, &|path| {
+        std::fs::remove_file(path)
+    })?);
     if std::fs::remove_dir(&mods).is_ok() {
         lines.push(format!("removed the empty {}", mods.display()));
     }

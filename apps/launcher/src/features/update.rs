@@ -194,6 +194,10 @@ impl Updates {
         ))
     }
 
+    pub(crate) fn knows_newer_launcher(&self) -> bool {
+        self.available_launcher(&update::current_build()).is_some()
+    }
+
     pub(crate) fn blocked_notice(&self) -> Option<(Version, String, &str)> {
         let reason = self.copy.as_ref().err()?;
         let version = self.available_launcher(&update::current_build())?;

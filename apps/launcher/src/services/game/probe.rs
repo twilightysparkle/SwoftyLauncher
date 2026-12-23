@@ -21,6 +21,8 @@ use super::vault_watch::watch_vault;
 pub struct Probe {
     pub install: Option<Copies>,
     pub processes: Vec<GameProcess>,
+    /// The running game has drawn no frame for so long that the player is told it has frozen.
+    pub(crate) frozen: bool,
     /// F1 Manager 2024 is running; only looked for when `manager` was asked.
     pub manager_running: bool,
     pub session: Option<SessionRecord>,
@@ -60,6 +62,7 @@ pub fn probe(
     Probe {
         install: rediscover.then(|| discover_all(store)),
         processes,
+        frozen: false,
         manager_running,
         session: store.latest_session().map(|d| SessionRecord::read(&d)),
         requests,
@@ -81,6 +84,15 @@ pub fn probe(
             .ok()
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty()),
+    }
+}
+
+impl Probe {
+    /// Looks whether the game that runs from `dir`, Play's copy, has frozen.
+    pub(crate) fn look_for_freeze(mut self, dir: Option<&Path>) -> Self {
+        self.frozen =
+            !self.processes.is_empty() && dir.is_some_and(swofty_core::session::frozen::game_frozen);
+        self
     }
 }
 

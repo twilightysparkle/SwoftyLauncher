@@ -345,6 +345,9 @@ private:
     // references, walked once per object, are kept in `cache`).
     bool nested_live(const Target &t, std::map<uintptr_t, std::set<std::pair<uintptr_t, uint32_t>>> *cache) const;
     void note(const std::string &line) const;
+    static constexpr size_t WRITE_LINES = 40, WRITE_ADDRESSES = 16;
+    void note_writes(const std::vector<uintptr_t> &at, uint32_t size, const std::string &where);
+    size_t write_lines_ = 0;
     bool call(uintptr_t object, uintptr_t function, std::vector<uint8_t> &params);
     bool fname(const std::string &text, uint64_t *out);
     uintptr_t load(const std::string &path, std::string *why, bool ours = true);

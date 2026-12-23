@@ -16,6 +16,7 @@
 
 #include "core/frontend/game_message_log_logic.hpp"
 #include "core/diagnostics/perf.hpp"
+#include "core/hud/room_cover.hpp"
 #include "core/hud/text_entry.hpp"
 #include "core/frontend/popup/message_system.hpp"
 #include "core/frontend/ui_vm.hpp"
@@ -160,6 +161,8 @@ Handle *MessageSystem::constructed(void *s, Handle *out, FixedId *id, Callback *
         return out;
     }
     Handle *r = h_construct.call<Handle *>(s, out, id, cb, a5, a6);
+    if (!opening)
+        hud::room_cover::message(name);
     if (name && !opening && runtime::hud_message_watched(name))
         watch(r);
     if (frontend::game_message_log::stock(name, opening))

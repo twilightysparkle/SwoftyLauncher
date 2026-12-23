@@ -1,0 +1,103 @@
+{
+ "schema": 1,
+ "name": "site_Ai_MergeLine_WalkDone",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x14064c5de",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "ai",
+  "evidence": "decomp:own disasm 0x14064c070-0x14064c74e;xref:0x14064c4fa,0x14064c58b,0x14064c59a,0x14064c5c5",
+  "notes": "mov rdx,[rbx]; jmp: the function's own exit for a walk with no next corner (no table, a zero count, no key past the distance, or a null node). Needs rbx, rdi, rsi and xmm6-xmm15 as they are anywhere in the walk; xmm8 holds the distance to the corner last looked at."
+ },
+ "signature": {
+  "id": "ai.merge_line_walk_done",
+  "section": ".xtls",
+  "pattern": "0F 85 ?? ?? ?? ?? 48 8B 13 EB 08 C5 7A 10 05",
+  "match": "0x14064c5d8",
+  "anchor": "0x6",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14064c5de",
+  "kind": "mid",
+  "expect": "48 8B 13 EB 08",
+  "names": [
+   "site_Ai_MergeLine_WalkDone"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/ai/ai_merge_line_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-blind-4edd",
+   "kind": "global",
+   "item": "site_Ai_MergeLine_WalkDone",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm, mov rdx,[rbx], jmp at 0x14064c5de/0x14064c61e, reached from KB 0x14064c4fa,0x14064c58b,0x14064c59a,0x14064c5c5, needs rbx,rdi,rsi,xmm6-xmm15, stack unchanged in the loop, pattern unique on both",
+   "notes": "V120011 also the exit when a wanted corner is found (je at KB 0x14064c4fa), not only the no-next-corner exit"
+  },
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-blind-4edd",
+   "kind": "global",
+   "item": "site_Ai_MergeLine_WalkDone",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm EA, mov rdx,[rbx], jmp at 0x14064d02e (Steam 0x14064c61e), the walk's common exit (corner found and no next corner), stack unchanged in the loop, signature matches once in the dump",
+   "notes": "V120014 EA App 1.0.145 confirmation from dump F1_25.1794315435.105156.mem (PE timestamp 1794315435). No binding.py proof is stored for EA: it refuses the dump, whose hash is no build in re/db/builds. sigcheck.py not run on EA. How blind: the task named the EA function and three site addresses, and the reviewer had reviewed the Steam/KB rows before. The function was found from Steam 26566308 0x14064c0b0 by a whole-function match (only RIP displacements and rel32 targets wildcarded) before the PR's EA entries were read. sigcheck.py not run."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14064c5d8",
+    "target": "0x14064c5de"
+   },
+   "sigcheck": "passed",
+   "digest": "ac8a355d41ce912d67d2ea2db855c8243fe4cec29206b630832cc5558df25520"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14064c618",
+    "target": "0x14064c61e"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "9162903612446e246c9ea6c321c9527740c0078364cd54fad0679f92bfcd62cb"
+  }
+ ]
+}

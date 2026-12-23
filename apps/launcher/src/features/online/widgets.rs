@@ -453,6 +453,7 @@ impl Shell {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !classic {
                         this.rooms.refresh_careers();
+                        this.account.checks.at_once();
                     }
                     Online::reload(this, cx);
                 }))

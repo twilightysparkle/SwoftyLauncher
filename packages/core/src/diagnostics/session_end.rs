@@ -15,13 +15,22 @@ impl SessionEnd {
         stopped: Option<&str>,
         loader: Option<&LoaderSeen>,
     ) -> Self {
-        let loader = loader.copied().unwrap_or_default();
+        let loader = loader.cloned().unwrap_or_default();
         let code = loader.stub_exit.map(|c| c as i32).or(code);
         let end = |end, crash_code, reason: String| Self {
             end,
             exit_code: code,
             crash_code,
+            fault: None,
             reason,
+        };
+        let closed_fault = |crash_code, at: &str, how: String| Self {
+            fault: Some(at.to_owned()),
+            ..end(
+                Ending::ClosedFault,
+                Some(crash_code),
+                format!("F1 25 was closed and faulted on the way out at {at}; {how}"),
+            )
         };
         let named = |x: u32| {
             crate::diagnostics::crash::fatal_name(x)
@@ -38,6 +47,9 @@ impl SessionEnd {
         let Some(c) = code else {
             return match (stopped, loader.unhandled) {
                 (Some(who), _) => end(Ending::Stopped, None, format!("{who}; {unread}")),
+                (None, Some(x)) if let Some(at) = &loader.close_fault => {
+                    closed_fault(x, at, unread.to_owned())
+                }
                 (None, Some(x)) => end(
                     Ending::Crash,
                     Some(x),
@@ -87,6 +99,12 @@ impl SessionEnd {
                      launcher saves for the profile; loader.log's [saves] lines say why"
                 ),
             );
+        }
+        let crash = loader
+            .unhandled
+            .or_else(|| crash_code(c as u32).then_some(c as u32));
+        if let (Some(at), Some(x), false) = (&loader.close_fault, crash, loader.low_disk) {
+            return closed_fault(x, at, format!("it exited with code {c}"));
         }
         if let Some(x) = loader.unhandled {
             return end(
@@ -257,6 +275,79 @@ mod tests {
         assert_eq!(end.end, Ending::Unknown);
     }
 
+    const ASKED: &str = "2026-12-22 22:26:52.263 [ 3076] [crash] the game's window got WM_CLOSE; an exit within 60 s is \
+                         that close, with no crash report\n";
+    const FAULT: &str = "2026-12-22 22:27:06.808 [12692] [crash] #1 first-chance (the game may still handle it) \
+                         ACCESS_VIOLATION (0xc0000005) on thread 12692, 268 s after load, at sl.common.dll+0x30729\n";
+    const TOP_LEVEL: &str = "2026-12-22 22:27:06.809 [12692] [crash] unhandled ACCESS_VIOLATION (0xc0000005) at \
+                             sl.common.dll+0x30729 reached the top-level filter; passing it to the game's filter\n";
+    const DIED: &str = "22:27:19.572 [stub] [offline] game exited with code 3221225477\n";
+
+    fn resolve(log: &str) -> SessionEnd {
+        SessionEnd::resolve(Some(-1), "", None, Some(&seen(log)))
+    }
+
+    #[test]
+    fn a_fault_after_the_close_was_asked_for_is_not_a_crash() {
+        let end = resolve(&format!("{ATTACHED}{ASKED}{FAULT}{DIED}"));
+        assert_eq!(
+            end,
+            SessionEnd {
+                end: Ending::ClosedFault,
+                exit_code: Some(-1073741819),
+                crash_code: Some(0xc000_0005),
+                fault: Some("sl.common.dll+0x30729".into()),
+                reason: "F1 25 was closed and faulted on the way out at sl.common.dll+0x30729; it exited with code \
+                         -1073741819"
+                    .into(),
+            }
+        );
+        let caught = format!("{ATTACHED}{ASKED}{FAULT}{TOP_LEVEL}");
+        assert_eq!(resolve(&caught).end, Ending::ClosedFault);
+        let unread = SessionEnd::resolve(None, "the EA app started F1 25", None, Some(&seen(&caught)));
+        assert_eq!(
+            (unread.end, unread.exit_code, unread.fault.as_deref()),
+            (Ending::ClosedFault, None, Some("sl.common.dll+0x30729"))
+        );
+        let clean = format!("{ATTACHED}{ASKED}{FAULT}[stub] [offline] game exited with code 0\n");
+        assert_eq!(resolve(&clean).end, Ending::Quit);
+    }
+
+    #[test]
+    fn a_fault_before_the_close_stays_a_crash() {
+        let before = FAULT.replace("22:27:06.808", "22:26:50.000");
+        for log in [
+            format!("{ATTACHED}{before}{ASKED}{DIED}"),
+            format!("{ATTACHED}{before}{ASKED}{FAULT}{DIED}"),
+            format!("{ATTACHED}{FAULT}{DIED}"),
+        ] {
+            let end = resolve(&log);
+            assert_eq!((end.end, end.fault), (Ending::Crash, None), "{log}");
+        }
+    }
+
+    #[test]
+    fn a_frozen_game_the_player_closed_stays_a_crash() {
+        let stall = "2026-12-22 22:26:40.100 [21244] [stall] load-stall report 1 of at most 3: the running session has \
+                     had no frame for 6.0 s; 90 thread(s) read in 12 ms; written to swofty/stall-1.txt\n";
+        let end = resolve(&format!("{ATTACHED}{stall}{ASKED}{FAULT}{DIED}"));
+        assert_eq!((end.end, end.fault), (Ending::Crash, None));
+        let ended_by_windows = DIED.replace("3221225477", "3489660927");
+        let end = resolve(&format!("{ATTACHED}{ASKED}{ended_by_windows}"));
+        assert_eq!((end.end, end.crash_code), (Ending::Crash, Some(0xcfff_ffff)));
+    }
+
+    #[test]
+    fn a_fault_in_an_earlier_process_or_long_after_the_close_stays_a_crash() {
+        let late = FAULT.replace("22:27:06.808", "22:28:06.808");
+        assert_eq!(
+            resolve(&format!("{ATTACHED}{ASKED}{late}{DIED}")).end,
+            Ending::Crash
+        );
+        let restarted = format!("{ATTACHED}{ASKED}{ATTACHED}{FAULT}{DIED}");
+        assert_eq!(resolve(&restarted).end, Ending::Crash);
+    }
+
     #[test]
     fn a_confirmed_fatal_exit_with_code_zero_is_a_crash() {
         let first_chance = "[crash] #1 first-chance ACCESS_VIOLATION (0xc0000005) on thread 6276\n";
@@ -307,6 +398,7 @@ mod tests {
                 end: Ending::Unknown,
                 exit_code: None,
                 crash_code: None,
+                fault: None,
                 reason: "the EA app started F1 25".into(),
             }
         );
@@ -377,6 +469,7 @@ mod tests {
             (Ending::Unknown, Some(-1), false),
             (Ending::Unknown, None, false),
             (Ending::Quit, Some(0), false),
+            (Ending::ClosedFault, Some(-1073741819), false),
         ] {
             end.end = ending;
             end.exit_code = code;

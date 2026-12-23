@@ -2010,6 +2010,12 @@
   "site_Game_SaveData_UnclaimedChild": {
    "match": "0x36400eb"
   },
+  "site_Game_Startup_JobsBegin": {
+   "match": "0x43b4a80"
+  },
+  "site_Game_Startup_JobsEnd": {
+   "match": "0x43b501a"
+  },
   "site_Game_TeamSelect_NumberResult": {
    "match": "0x1874242"
   },
@@ -2036,6 +2042,9 @@
   },
   "site_Gdb_DeptCountStore": {
    "match": "0x4598b6f"
+  },
+  "site_Ne_FatalAbort_Entry": {
+   "match": "0x3905330"
   },
   "site_Ne_Format_String_Entry": {
    "match": "0x41572e0"
@@ -2132,6 +2141,12 @@
   },
   "site_Ne_HwXmlWriteCall": {
    "match": "0x4019d6e"
+  },
+  "site_Ne_JobSignal_LateFinish": {
+   "match": "0x3aad718"
+  },
+  "site_Ne_JobSignal_SecondWait": {
+   "match": "0x3aad715"
   },
   "site_Ne_ReplayAfterRecord": {
    "match": "0x45c799f"

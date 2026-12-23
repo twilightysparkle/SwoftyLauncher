@@ -78,6 +78,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         [/does not have that tyre set/, "Car doesn't have that set"],
         [/another compound/, "Set is another compound"],
         [/do not change during a race/, "Fixed during a race"],
+        [/enough fuel left/, "Not enough fuel for a run"],
         [/set-up during a session/, "Set-up only before a session"],
         [/still being fitted/, "Last set-up still being fitted"],
         [/not captured yet|not there yet|unavailable/, "Host isn't ready yet"],
@@ -247,7 +248,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 if (!was || !same(was.is, is))
                     values[key] = { is: is, before: was ? was.is : undefined, at: now };
             },
-            press: function (data, now) {
+            // `early`: given before the session, so what this session allows does not decide it.
+            press: function (data, now, early) {
                 var spec = data && specOf(data.command);
                 if (!spec || typeof data.car !== "number")
                     return null;
@@ -267,7 +269,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 orders = orders.filter(function (o) { return o !== old; }).concat([order]);
                 if (clock === null)
                     advance(now);
-                if (order.group === "setup" && !order.quiet && opts.fixed && opts.fixed())
+                if (!early && order.group === "setup" && !order.quiet && opts.fixed && opts.fixed())
                     refuse(order, NO_SET_UP, now);
                 else if (gone)
                     put(order, "lost", now);
@@ -275,6 +277,17 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                     put(order, "waiting", now);
                 tell([order]);
                 return order;
+            },
+            // An order from before the session: the car's value here says nothing of it, only the room's answer does.
+            adopt: function (a, now) {
+                var o = this.press({ car: a.car, command: a.command, args: { value: true }, at: a.pressed_at }, now, true);
+                if (!o)
+                    return;
+                o.kind = "none";
+                o.want = null;
+                o.pressedAt = a.pressed_at;
+                if (a.state === "refused" && refuse(o, a.reason, now))
+                    tell([o]);
             },
             // Today's only answer: a notice with the order's name and the reason, but not the car.
             notice: function (notice, now) {
@@ -399,9 +412,38 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         return out;
     }
 
-    function guestIn(live) {
+    function guestOf(live) {
         var me = live ? (live.members || []).filter(function (m) { return m.id === live.me; })[0] : null;
-        return !!(live && live.race && live.race.session && !live.not_live && me && !me.host && !me.spectator);
+        return !!(live && live.race && !live.not_live && me && !me.host && !me.spectator);
+    }
+
+    function guestIn(live) {
+        return guestOf(live) && !!live.race.session;
+    }
+
+    // Between two sessions, where a guest sets its cars up for the next one.
+    function guestBefore(live) {
+        return guestOf(live) && !live.race.session;
+    }
+
+    // What the room says of a car's orders for the coming session, those after `from`: what went wrong first, then what
+    // the host still has to give its game, then what the game has; the newest of each.
+    function beforeStart(list, from, car, away) {
+        var groups = {};
+        (Array.isArray(list) ? list : []).forEach(function (a) {
+            var spec = a && a.car === car && a.id > from && a.state !== "replaced" ? specOf(a.command) : null;
+            if (spec)
+                groups[spec.group] = { id: a.id, title: spec.title, kind: "none", why: a.state === "refused" ? plainReason(a.reason) : null,
+                    state: a.state === "refused" ? "refused" : a.state === "ok" ? "taken" : away ? "lost" : "sent" };
+        });
+        var rank = function (o) { return failed(o) ? 3 : open(o) ? 2 : 1; };
+        return Object.keys(groups).map(function (g) { return groups[g]; }).sort(function (a, b) {
+            return rank(b) - rank(a) || b.id - a.id;
+        })[0] || null;
+    }
+
+    function newest(list, but) {
+        return (Array.isArray(list) ? list : []).reduce(function (id, a) { return a && a.state !== but && a.id > id ? a.id : id; }, 0);
     }
 
     function mapRows(vnode, attr, fn) {
@@ -449,6 +491,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         var data = std.game.data;
         var removed = false;
         var on = null;
+        var early = null;
+        var from = 0;
+        var stage = null;
         var labels = null;
         var release = Kit.use(std);
         std.game.require("common/core/Localisation").then(function (m) { labels = m; }, function () { return null; });
@@ -677,6 +722,10 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                     me.tracker.press(d, Date.now());
             }));
             me.tracker.hostGone(!!(live() || {}).host_left, Date.now());
+            (ordersIn(store.get()) || []).forEach(function (a) {
+                if (a.id > from && (a.state === "sent" || (a.state === "refused" && Date.now() - a.at < SHOWN_MS.refused)))
+                    me.tracker.adopt(a, Date.now());
+            });
         }
 
         function stop() {
@@ -699,6 +748,68 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 stop();
         }
 
+        function ordersIn(s) {
+            return (s && s.live && s.live.race && s.live.race.orders) || null;
+        }
+
+        // The slot whose driver a row of the set-up screens shows: the same row stands for other drivers too.
+        function slotOfRow(props) {
+            var slot = Number(props.carNumber);
+            var driver = slot === 1 || slot === 2 ? data.get(["RaceSim", "PlayerCar" + slot], "driverIndex", null) : null;
+            return driver !== null && props.staffID === data.get(["DriverData", String(driver)], "staffID", null) ? slot : null;
+        }
+
+        function earlyLine(props) {
+            var slot = early ? slotOfRow(props) : null;
+            var order = slot ? beforeStart(ordersIn(store.get()), from, indexOf(slot), !!(live() || {}).host_left) : null;
+            return order ? lineOf(order, { host: hostName() }) : null;
+        }
+
+        function redrawEarly() {
+            if (early)
+                early.rows.redraw();
+        }
+
+        // Beside "Car 1" and "Car 2" on the game's own set-up screens, until the session runs.
+        function prepare(guest) {
+            if (!guest && early) {
+                early.native.remove();
+                if (early.stage && early.stage.remove)
+                    early.stage.remove();
+                early = null;
+            } else if (guest && !early) {
+                var native = Native.create(std);
+                early = { native: native, rows: null, stage: null };
+                early.rows = native.wrap("project/components/DriverRow", "DriverRowSkin", {
+                    when: function (props) { return !!earlyLine(props); },
+                    render: function (vnode, it) {
+                        var line = earlyLine(it.props);
+                        var why = line.reason ? Kit.model.gameText(line.reason) : "";
+                        return Native.inside(vnode, "DriverRow_carLabel", function (label) {
+                            return Object.assign({}, label, {
+                                attributes: Object.assign({}, label.attributes, { className: label.attributes.className + " f1m-orders-car" }),
+                                children: [h("div", { className: "f1m-orders-name" }, label.children),
+                                    h("div", { className: "f1m-orders-status early " + line.tone },
+                                        h("div", { className: "f1m-orders-title" }, line.title + ":"),
+                                        h("div", { className: "f1m-orders-word" }, line.word),
+                                        why ? h("div", { className: "f1m-orders-why" }, why) : null)]
+                            });
+                        });
+                    }
+                });
+                // The orders of a stage this game has left are over.
+                early.stage = data.watch(["Weekend"], "currentStage", function (now) {
+                    if (typeof now !== "number")
+                        return;
+                    if (stage !== null && now !== stage) {
+                        from = newest(ordersIn(store.get()));
+                        redrawEarly();
+                    }
+                    stage = now;
+                });
+            }
+        }
+
         var known = {};
         function noticesIn(s) {
             return (s && s.notices) || [];
@@ -706,7 +817,12 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         noticesIn(store.get()).forEach(function (n) { known[n.id] = true; });
 
         var unwatch = [
-            store.watch(function (s) { return guestIn((s && s.room && s.live) || null); }, follow),
+            store.watch(function (s) { return guestIn((s && s.room && s.live) || null); }, function (guest) {
+                follow(guest);
+                if (!guest)
+                    from = newest(ordersIn(store.get()));
+            }),
+            store.watch(function (s) { return guestBefore((s && s.room && s.live) || null); }, prepare),
             store.watch(noticesIn, function (list) {
                 (list || []).forEach(function (n) {
                     if (known[n.id])
@@ -716,16 +832,24 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                         on.tracker.notice(n, Date.now());
                 });
             }),
-            store.watch(function (s) { return (s && s.live && s.live.race && s.live.race.orders) || null; }, function (list) {
+            store.watch(ordersIn, function (list) {
+                // A room joined again counts its orders from one.
+                if (newest(list) < from)
+                    from = 0;
                 if (on)
                     on.tracker.answers(list, Date.now());
+                redrawEarly();
             }),
             store.watch(function (s) { return !!(s && s.live && s.live.host_left); }, function (gone) {
                 if (on)
                     on.tracker.hostGone(gone, Date.now());
+                redrawEarly();
             })
         ];
+        // Those still on their way are for the session to come; of the others this page can't tell.
+        from = newest(ordersIn(store.get()), "sent");
         follow(guestIn(live()));
+        prepare(guestBefore(live()));
 
         return function () {
             if (removed)
@@ -733,6 +857,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             removed = true;
             unwatch.forEach(function (fn) { fn(); });
             stop();
+            prepare(false);
             release();
         };
     }
@@ -741,7 +866,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         id: "orders",
         model: {
             ORDERS: ORDERS, createTracker: createTracker, plainReason: plainReason, refusalOf: refusalOf, lineOf: lineOf,
-            chosen: chosen, guestIn: guestIn, mapRows: mapRows, drawing: drawing, carIn: carIn
+            chosen: chosen, guestIn: guestIn, guestBefore: guestBefore, beforeStart: beforeStart, mapRows: mapRows, drawing: drawing, carIn: carIn
         },
         mount: mount
     };

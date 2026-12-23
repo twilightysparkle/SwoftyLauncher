@@ -70,11 +70,11 @@ test("2025 mounted and a 2022 career warns, naming both", () => {
     assert.ok(text.includes("press Play again"), text);
 });
 
-test("a new career says the game restarts instead of asking to press Play again", () => {
+test("a new career asks to save it, close the game and press Play once it is created", () => {
     const c = loadMounted("s/2025", ["2025", "2026"]);
     const text = c.lookMismatch(c.find("s/2022"), { creating: true });
-    assert.ok(text.includes("2022 season cars") && text.includes("close and start again"), text);
-    assert.ok(!text.includes("press Play again"), text);
+    assert.ok(text.includes("2022 season cars") && text.includes("close the game and press Play in the launcher again"), text);
+    assert.ok(!text.includes("start again") && !text.includes("were loaded"), text);
 });
 
 test("2025 mounted and a stock career warns", () => {

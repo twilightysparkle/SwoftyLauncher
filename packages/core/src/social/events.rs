@@ -9,6 +9,7 @@ use super::Event;
 use super::Events;
 use super::client::Client;
 use crate::online::server::api::ApiError;
+use crate::online::server::pool::spread;
 
 const BACKOFF_FIRST: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
@@ -117,7 +118,11 @@ impl Poll {
             .name("social-events".into())
             .spawn(move || {
                 let asleep = stopped.clone();
-                run(|cursor| client.events(cursor), move |d| sleep(d, &asleep), sink);
+                run(
+                    |cursor| client.events(cursor),
+                    move |d| sleep(spread(d), &asleep),
+                    sink,
+                );
             });
         if let Err(e) = spawned {
             eprintln!("swofty-launcher: couldn't start the social events thread: {e}");

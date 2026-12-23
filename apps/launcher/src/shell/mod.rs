@@ -6,6 +6,7 @@ use std::time::{Instant, SystemTime};
 use swofty_core::store::Store;
 
 pub(crate) mod account;
+pub(crate) mod account_checks;
 mod career_risk;
 mod console_window;
 mod discord_presence;
@@ -62,6 +63,7 @@ pub struct Shell {
     pub(crate) updates: crate::features::update::Updates,
     pub(crate) blocks: crate::blocks::Blocks,
     painted: Instant,
+    low_memory: Option<swofty_core::diagnostics::start_memory::Shortage>,
     pub(crate) dock: crate::shell::download_dock::Dock,
     pub(crate) addons: crate::features::addons::AddonsPage,
     pub(crate) saves: crate::features::career_saves::SavesPage,

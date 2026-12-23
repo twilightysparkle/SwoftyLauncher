@@ -7,9 +7,13 @@
 //! EA app, the Epic Games Launcher or unknown), which addons a session plays
 //! with and their versions (for one not from the Addon Browser also the name
 //! and author its manifest gives), and how each session ended: quit, crash,
-//! stopped by the player, or unknown, with the exit code when the session
+//! stopped by the player, closed with a fault on the way out (and the module
+//! and offset of that fault), or unknown, with the exit code when the session
 //! could read it. A report carries a random id
-//! made for this install and nothing that identifies the player. Nothing is
+//! made for this install and nothing that identifies the player. The room
+//! modules ask whether reports are on right before they tell the room server
+//! how a connection to the relay ended, which it counts by day and game
+//! without the install, the player or the room. Nothing is
 //! sent until the offline play terms, which say so, are accepted; builds from
 //! source have no address to send to.
 
@@ -168,6 +172,8 @@ pub struct Event {
     pub end: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crash_code: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fault: Option<String>,
     /// The addons a session plays with, on its start only.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub addons: Vec<UsedAddon>,
@@ -211,7 +217,7 @@ impl UsedAddon {
 
 /// `text` on one line: control characters taken out, each run of whitespace as one space, trimmed, and at most
 /// [`MAX_LABEL_CHARS`] characters.
-fn label(text: &str) -> String {
+pub(crate) fn label(text: &str) -> String {
     let kept: String = text
         .chars()
         .filter(|c| c.is_whitespace() || !c.is_control())
@@ -238,6 +244,7 @@ impl Event {
             seconds: None,
             end: None,
             crash_code: None,
+            fault: None,
             addons: Vec::new(),
         }
     }
@@ -259,6 +266,7 @@ impl Event {
             seconds: Some(seconds),
             end: Some(end.end.as_str()),
             crash_code: end.crash_code,
+            fault: end.fault.clone(),
             ..Self::new("session_end", game, install, platform)
         }
     }
@@ -543,6 +551,7 @@ mod tests {
             end: Ending::Crash,
             exit_code: Some(-1),
             crash_code: Some(0xc000_0005),
+            fault: None,
             reason: "the mod loader saw an unhandled exception".into(),
         };
         let event = Event::session_end(
@@ -661,6 +670,7 @@ mod tests {
             end: Ending::Unknown,
             exit_code: None,
             crash_code: None,
+            fault: None,
             reason: "the EA app started F1 25".into(),
         };
         let json = serde_json::to_value(Event::session_end(
@@ -693,6 +703,35 @@ mod tests {
         ))
         .unwrap();
         assert_eq!((&json["exit_code"], &json["end"]), (&1.into(), &"stopped".into()));
+    }
+
+    #[test]
+    fn a_fault_on_the_way_out_goes_under_its_own_name_with_its_place() {
+        let closed = SessionEnd {
+            end: Ending::ClosedFault,
+            exit_code: Some(0xc000_0005u32 as i32),
+            crash_code: Some(0xc000_0005),
+            fault: Some("ntdll.dll+0x1d868".into()),
+            reason: "F1 25 was closed and faulted on the way out".into(),
+        };
+        let json = serde_json::to_value(Event::session_end(
+            GameId::F1_25,
+            &"a".repeat(32),
+            "steam",
+            "0123456789abcdef",
+            7,
+            &closed,
+        ))
+        .unwrap();
+        assert_eq!(
+            (&json["end"], &json["fault"], &json["crash_code"]),
+            (
+                &"closed_fault".into(),
+                &"ntdll.dll+0x1d868".into(),
+                &0xc000_0005u32.into()
+            )
+        );
+        assert_eq!(serde_json::to_value(closed.end).unwrap(), json["end"]);
     }
 
     #[test]

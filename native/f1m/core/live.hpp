@@ -446,11 +446,11 @@ private:
         int64_t asked_ms = 0;
     };
     // A load over a career or a weekend waits until the game's screen has settled: one that comes while the game still
-    // makes a screen leaves it broken. Settled is the same world with the hub, the race or, before a session, the
-    // weekend's set-up screen on its page, and no save or load, all for quiet_ms_. A page that names no screen leaves the
-    // world and the saves. Game thread, but for page_says_, page_up_ and page_prepares_. A wait ends without its load
-    // when the world changes, or when the page or the connection that asked is gone: it must never run over another
-    // career.
+    // makes a screen leaves it broken. Settled is the same world with the hub, the race or, between two sessions, the
+    // weekend's overview or set-up screen on its page, the same stage and session state, and no save or load, all for
+    // quiet_ms_. A page that names no screen leaves the world, the stage and the saves. Game thread, but for page_says_,
+    // page_up_ and page_between_. A wait ends without its load when the world changes, or when the page or the connection
+    // that asked is gone: it must never run over another career.
     struct WaitingLoad {
         std::function<void()> run;
         Done refuse;
@@ -467,11 +467,12 @@ private:
     int64_t quiet_ms_ = QUIET_MS, settle_limit_ms_ = SETTLE_LIMIT_MS, give_up_ms_ = GIVE_UP_MS;
     int64_t notice_ms_ = NOTICE_MS, job_ms_ = JOB_LIMIT_MS;
     std::atomic<uint32_t> page_says_{0};
-    std::atomic<bool> page_up_{false}, page_prepares_{false};
+    std::atomic<bool> page_up_{false}, page_between_{false};
     std::atomic<uint64_t> page_conn_{0};
     uint32_t page_heard_ = 0;
     uintptr_t world_ = 0, page_world_ = 0;
     int64_t steady_since_ms_ = 0, world_look_ms_ = 0;
+    std::optional<int64_t> stage_seen_, session_seen_;
     // The world whose career was replaced in place.
     uintptr_t changed_world_ = 0;
     void see_world(const GameState &g);

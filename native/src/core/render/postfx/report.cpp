@@ -12,6 +12,8 @@ void FrameReport::note_idle(bool killed, bool shaders_off, bool hud_reads, unsig
         stats.idle[why]++;
     }
     OnOff::Change c = onoff.frame(trace.runs > 0, frame_count, why);
+    if (c == OnOff::STOPPED && skips.take(why))
+        skip_block(frame_count, why, shapes, [](const char *line) { swofty::log("%s", line); });
     if (c == OnOff::SAME)
         return;
     if (onoff_lines >= ONOFF_LINES) {
@@ -87,6 +89,7 @@ void FrameReport::stat_line(ULONGLONG now, bool game_frames, bool have_passes, u
     stat_at = now + stat_window_ms(stat_lines);
     stats = Stats{};
     onoff_lines = 0;
+    skips.next_window();
 }
 
 }

@@ -168,8 +168,9 @@ private:
 // but for set_on and on.
 class Puppet {
 public:
-    // Seconds the guest may trail the newest one before its clock jumps (at the normal rate), and the most kept.
-    static constexpr unsigned MAX_BEHIND = 4, MAX_BUFFERED = 64;
+    // Seconds the guest may trail the newest one before its clock jumps (at the normal rate), and the most kept: more than
+    // it may trail at the highest rate, or it would lose the oldest and never jump.
+    static constexpr unsigned MAX_BEHIND = 4, MAX_BUFFERED = 96;
     // In a race the guest's own start runs until a host car is this far into a lap.
     static constexpr float START_METRES = 300;
     // How long the game has to begin a session's end after finish.
@@ -202,6 +203,9 @@ public:
     bool step(Platform &p, uintptr_t sim, std::optional<int64_t> stage);
     // After the game's Tick of `sim`.
     void ticked(Platform &p, uintptr_t sim);
+    // Then, once the session was looked at: writes what the clock may need before the game next asks for a step. A frame
+    // that takes the clock past the last second is lost to it.
+    void top_up(Platform &p, uintptr_t sim);
     // The game is in its menu or career: the session that was shown is gone.
     void left();
     // One car of the host's result: its place from 1, though the game's own count from 0; best_lap 0 is no time.
@@ -241,6 +245,9 @@ private:
         float clock = 0;
     };
     bool ready(std::optional<int64_t> stage);
+    float rate(Platform &p, uintptr_t sim) const;
+    // Whether enough is written past the clock.
+    bool ahead(Platform &p, uintptr_t sim) const;
     void write_buffered(Platform &p, uintptr_t sim);
     // Why the second is not in; empty once it is.
     std::string write(Platform &p, uintptr_t sim, const Buffered &b, unsigned behind);

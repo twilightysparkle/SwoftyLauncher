@@ -371,7 +371,7 @@ fn refresh_at(base: &str, data_dir: &Path, session: &Session) -> Option<Session>
 
 fn check_at(base: &str, data_dir: &Path, session: &Session) -> Refreshed {
     let url = format!("{base}/v1/auth/launcher/me");
-    let response = ureq::get(&url)
+    let response = super::pool::get(&url)
         .header("Authorization", &format!("Bearer {}", session.token))
         .header("User-Agent", "swofty-launcher")
         .config()

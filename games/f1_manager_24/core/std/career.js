@@ -14,7 +14,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     let bridge = null;
     let looks = [];
     let rules = [];
-    let rulesOn = false;
+    let rulesMayBeOn = true;
+    let typeUnknown = false;
     let mountedLook = null;
     let lookSets = [];
     let nativeApi = null;
@@ -97,6 +98,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     function set(id, pending, changed) {
         const type = find(id) || STOCK;
         const next = { type, pending: !!pending && !type.stock };
+        typeUnknown = false;
         if (next.pending || type.stock)
             loadedMarker = null;
         if (!changed && next.type === current.type && next.pending === current.pending)
@@ -188,8 +190,9 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                 log.core.warn("career: the launcher gave no answer for " + path + " after " + LOOKUP_TRIES + " tries, so the career is taken as stock");
             const id = answer && typeof answer.career === "string" ? answer.career : "stock";
             const had = String(loadedMarker && loadedMarker.has);
-            loadedMarker = answer && find(id) && !find(id).stock ? { year: Number(answer.year) || 0, progressive: progressiveOf(answer), has: Array.isArray(answer.has) ? answer.has : [] } : null;
+            loadedMarker = answer && find(id) && !find(id).stock ? { year: Number(answer.year) || 0, progressive: progressiveOf(answer), has: Array.isArray(answer.has) ? answer.has : [], moved: Array.isArray(answer.moved) ? answer.moved : [] } : null;
             set(find(id) ? id : "stock", false, had !== String(loadedMarker && loadedMarker.has));
+            typeUnknown = !answer;
         });
     }
 
@@ -292,10 +295,10 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             ers: !mine.some((r) => r.data.ers === false),
         };
         return rulesCall("set", args).then((reply) => {
-            rulesOn = reply.status === "ok";
-            if (!rulesOn)
+            rulesMayBeOn = true;
+            if (reply.status !== "ok")
                 log.core.info("race.rules.set: " + reply.status + (reply.reason ? " (" + reply.reason + ")" : "") + ", stock race rules");
-            return rulesOn;
+            return reply.status === "ok";
         }).catch((e) => {
             log.core.info("race.rules.set failed: " + (e && e.message));
             return false;
@@ -303,11 +306,11 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     }
 
     function restoreRules() {
-        if (!rules.length || !nativeApi || !rulesOn)
+        if (!rules.length || !nativeApi || !rulesMayBeOn || typeUnknown)
             return Promise.resolve(false);
         return rulesCall("restore", null).then((reply) => {
             if (reply.status === "ok")
-                rulesOn = false;
+                rulesMayBeOn = false;
             else
                 log.core.warn("race.rules.restore: " + reply.status + (reply.reason ? " (" + reply.reason + ")" : ""));
             return reply.status === "ok";
@@ -419,7 +422,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         if (scopedSets(type.id) === mounted)
             return null;
         if (opts && opts.creating)
-            return "This career uses the " + type.name + " cars. The game will close and start again with them once the career is created. Confirm to continue.";
+            return "This career uses the " + type.name + " cars. Once it's created, save it, close the game and press Play in the launcher again.";
         const was = mounted ? find(mountedLook) : STOCK;
         return "This career uses the " + type.name + " cars, but the " + (was ? was.name : mountedLook) + " cars were loaded when you pressed Play. Save, close the game and press Play again to load them.";
     }
@@ -1269,6 +1272,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     exports.STUCK_TITLE = STUCK_TITLE;
     exports.STUCK_MESSAGE = STUCK_MESSAGE;
     exports.lookup = lookup;
+    exports.movedStaff = () => (loadedMarker ? loadedMarker.moved : null);
     exports.progressive = () => (loadedMarker && loadedMarker.progressive ? Object.assign({ year: loadedMarker.year }, loadedMarker.progressive) : null);
     exports.cached = cached;
     exports.forget = forget;

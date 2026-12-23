@@ -10,7 +10,8 @@ use swofty_i18n::{tr, trf};
 
 use super::format::{self, Line};
 use super::friends::{banned_line, display_name};
-use super::invite::{InviteTo, Start, game_invite_sent, has_rooms, invite_for};
+use super::invite::{InviteTo, Start, Went, game_invite_sent, has_rooms, invite_for};
+use super::room_chat::manager_lobby;
 use super::session::{now_ms, now_secs};
 use super::state::{Conversation, Load};
 use crate::shell::games::SideState;
@@ -134,10 +135,10 @@ impl Shell {
     fn dock_lobby(&self) -> Option<Lobby> {
         let game = self.games.active;
         let code = self.room_code_in(game)?;
-        let members = self.chat_member_list();
         Some(match game {
             GameId::F1Manager24 => {
                 let room = self.manager.view.room.as_ref()?;
+                let members = manager_lobby(room, &self.manager.view.online);
                 Lobby {
                     code,
                     name: room.name.clone(),
@@ -149,6 +150,7 @@ impl Shell {
             }
             _ => {
                 let info = self.rooms.shown_room()?;
+                let members = self.chat_member_list();
                 Lobby {
                     code,
                     name: info.name.clone(),
@@ -857,6 +859,10 @@ impl Shell {
                 .is_some_and(|to| self.social.invites.invited(&id, to, std::time::Instant::now()));
             (to, sent)
         });
+        let failed = invite
+            .as_ref()
+            .and_then(|(to, _)| self.social.invites.failed(&id, to.as_ref()?))
+            .map(str::to_owned);
         let open = id.clone();
         let button = match (joinable, invite) {
             (Some((code, shared)), _) => Some(
@@ -882,7 +888,7 @@ impl Shell {
                     )
                     .small()
                     .disabled(sent)
-                    .map(|b| match tip.filter(|_| sent) {
+                    .map(|b| match failed.clone().or(tip.filter(|_| sent)) {
                         Some(t) => b.tooltip(t),
                         None => b,
                     })
@@ -899,14 +905,22 @@ impl Shell {
                 Btn::new(SharedString::from(format!("dock-invite-{id}")), tr("Invite"), p)
                     .small()
                     .tooltip(tr("Open a room to invite friends"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        cx.stop_propagation();
-                        let page = if offers_coop(this.games.active, this.social.dock.coop) {
-                            Page::Coop
-                        } else {
-                            Page::Multiplayer
-                        };
-                        this.open_page(page, cx);
+                    .on_click(cx.listener({
+                        let friend = id.clone();
+                        move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.note_invite(
+                                &friend,
+                                None,
+                                &Went::Not("no room is open, so its page opened"),
+                            );
+                            let page = if offers_coop(this.games.active, this.social.dock.coop) {
+                                Page::Coop
+                            } else {
+                                Page::Multiplayer
+                            };
+                            this.open_page(page, cx);
+                        }
                     })),
             ),
             _ => None,
@@ -929,7 +943,10 @@ impl Shell {
                 if selected { p.surface } else { p.chrome },
                 p,
             )))
-            .child(name_lines(&display_name(&f.user), &line, in_game, p).when(dim, |d| d.opacity(0.85)))
+            .child(match &failed {
+                Some(why) => name_lines_in(&display_name(&f.user), why, p.warning),
+                None => name_lines(&display_name(&f.user), &line, in_game, p).when(dim, |d| d.opacity(0.85)),
+            })
             .when(unread > 0, |d| {
                 d.child(div().child(count_badge(unread, p)).enter(
                     SharedString::from(format!("dock-unread-{id}-{unread}")),
@@ -1432,6 +1449,10 @@ fn ban_line(ban: &Ban) -> String {
 }
 
 fn name_lines(name: &str, line: &str, green: bool, p: Palette) -> Div {
+    name_lines_in(name, line, if green { p.success } else { p.text_muted })
+}
+
+fn name_lines_in(name: &str, line: &str, colour: Hsla) -> Div {
     v_flex()
         .flex_1()
         .min_w_0()
@@ -1445,7 +1466,7 @@ fn name_lines(name: &str, line: &str, green: bool, p: Palette) -> Div {
         .child(
             div()
                 .text_size(font_px(13.))
-                .text_color(if green { p.success } else { p.text_muted })
+                .text_color(colour)
                 .truncate()
                 .child(line.to_owned()),
         )

@@ -167,6 +167,14 @@ pub(crate) fn manager_members(room: &Room, online: &BTreeMap<String, bool>) -> V
         .collect()
 }
 
+/// The people who are in an F1 Manager 2024 room now. The room also lists the career's other players, who may not have
+/// joined it; `online` has only who the room server lists.
+pub(crate) fn manager_lobby(room: &Room, online: &BTreeMap<String, bool>) -> Vec<ChatMember> {
+    let mut members = manager_members(room, online);
+    members.retain(|m| m.me || online.contains_key(&m.id));
+    members
+}
+
 /// The code of the room the chat is in: the room of the game on screen, F1 Manager 2024's or else F1 25's.
 pub(crate) fn room_code_of(active: GameId, f1_25: Option<String>, manager: Option<String>) -> Option<String> {
     match active {
@@ -917,6 +925,18 @@ mod tests {
             ]
         );
         assert_eq!(got[0].name, "A");
+
+        let lobby = |online: &BTreeMap<String, bool>| -> Vec<String> {
+            manager_lobby(&room, online).into_iter().map(|m| m.id).collect()
+        };
+        assert_eq!(
+            lobby(&online),
+            ["a", "b"],
+            "c is in the career and not in the room"
+        );
+        assert_eq!(lobby(&BTreeMap::new()), ["b"]);
+        let picking = BTreeMap::from([("b".to_owned(), true), ("c".to_owned(), false)]);
+        assert_eq!(lobby(&picking), ["b", "c"], "c is choosing a team");
     }
     use core::prelude::v1::test;
     use swofty_core::online::server::sign_in::Ends;

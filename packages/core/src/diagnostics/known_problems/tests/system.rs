@@ -209,3 +209,32 @@ fn storage_attach_requires_the_early_abort_stack() {
         assert_ne!(diagnose(&ev(&other, &[])).map(|d| d.id), Some("storage_startup"));
     }
 }
+
+#[test]
+fn slow_load_needs_the_timeout_and_the_module_abort_stack() {
+    let log = format!(
+        "2026-12-22 23:23:41.761 [3604] [game] WARN (warn): The signal timed out, this is unexpected\n{INIT_ABORT}"
+    )
+    .replace("39182a4", "391a834")
+    .replace(
+        "43c07f1 .xtls Game_Startup_InitSequence+0x291",
+        "43c2e23 .tls$ fn base+0x43c2b30+0x2f3",
+    )
+    .replace("43e0af1", "43e30c1");
+    let found = diagnose(&ev(&log, &[])).unwrap();
+    assert_eq!(found.id, "slow_load");
+    assert_eq!(found.what, "F1 25 took too long to load and closed itself.");
+    let connect = log.replace("43c2e23", "43c2ea2");
+    assert_eq!(diagnose(&ev(&connect, &[])).unwrap().id, "slow_load");
+    let gave_up = format!(
+        "2026-12-22 23:29:41.000 [3604] [boot] slow load guard: the startup job waited on at F1_25.exe+0x3ae35ef had not finished after 360000 ms\n{INIT_ABORT}"
+    );
+    assert_eq!(diagnose(&ev(&gave_up, &[])).unwrap().id, "slow_load");
+    for other in [
+        log.replace("43c2e23", "43c2e24"),
+        log.replace("signal timed out", "signal arrived"),
+        log.replace("before the game's window", "after the game's window"),
+    ] {
+        assert_ne!(diagnose(&ev(&other, &[])).map(|d| d.id), Some("slow_load"));
+    }
+}

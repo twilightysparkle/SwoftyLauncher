@@ -2,9 +2,12 @@
 // Built and run by native/test/run_tests.sh room_cover.
 
 #include "core/hud/room_cover_logic.hpp"
+#include "core/testing/pad_gate_logic.hpp"
 #include "core/services/session_message.hpp"
 
 #include <cstdio>
+#include <string>
+#include <utility>
 
 namespace rc = hud::room_cover;
 
@@ -16,6 +19,54 @@ static void expect(bool ok, const char *what)
     if (!ok)
         failed++;
 }
+
+// A room's start at the title as room_cover.cpp and title_skip.cpp run it: one frame draws and one title update presses.
+struct Start {
+    rc::Cover cover;
+    rc::Watch watch;
+    rc::Touch touch;
+    rc::Hand hand;
+    runtime::pad::Gate gate;
+    runtime::pad::Presser presser;
+    rc::Signal signal = rc::Signal::waiting;
+    bool device = false;
+
+    Start()
+    {
+        cover.arm();
+        cover.frame(0, signal);
+        watch.begin(0);
+        watch.screen("splash", 0);
+    }
+
+    void message(const char *id)
+    {
+        if (rc::device_message(id)) {
+            gate.block(true);
+            device = true;
+        }
+    }
+
+    void frame(uint64_t now, const rc::Held &held = {})
+    {
+        rc::Lift why = device ? rc::Lift::device : watch.stalled(now) ? rc::Lift::stalled : rc::Lift::none;
+        if (cover.up() && why != rc::Lift::none && cover.lift(now)) {
+            hand.lifted(why);
+            gate.block(hand.taken());
+        } else if (cover.lifted() && (device || touch.pressed(held, true)) && hand.take(device ? why : rc::Lift::stalled)) {
+            gate.block(true);
+        }
+        cover.frame(now, signal);
+        presser.tick(now + 1, gate, 0x1000);
+    }
+
+    uint32_t held()
+    {
+        uint32_t word = 0, packet = 0;
+        gate.read(word, packet);
+        return word;
+    }
+};
 
 int main()
 {
@@ -204,6 +255,199 @@ int main()
         expect(c.frame(4100, rc::plugin_signal(-1, 0), &ev) == 0 && ev == rc::Event::came_off && c.why() == rc::Why::failed,
                "a direct start that failed takes it off at once, with the menu open behind it");
         expect(!c.drawing(), "and it stays off");
+    }
+    {
+        rc::Watch w;
+        w.screen("persistent", 0);
+        expect(!w.stalled(1000000), "a start whose cover never came up is not watched");
+        w.begin(1000);
+        w.screen("legal", 60000);
+        expect(!w.stalled(60000 + rc::STALL_MS), "loading before the title takes as long as it takes");
+        w.screen("splash", 70000);
+        expect(!w.stalled(70000 + rc::STALL_MS - 1) && w.stalled(70000 + rc::STALL_MS),
+               "the title with nothing after it stalls after 25 s");
+        w.step(80000);
+        expect(!w.stalled(80000 + rc::STALL_MS - 1) && w.stalled(80000 + rc::STALL_MS), "a step restarts the clock");
+        w.screen("splash_transition", 90000);
+        expect(!w.stalled(90000 + rc::STALL_MS - 1) && w.idle(90000 + 5000) == 5000, "and so does a screen");
+        w.screen("fe_home", 100000);
+        expect(w.menus() && !w.stalled(100000 + rc::STALL_MS) && !w.stalled(1000 + rc::CAP_MS),
+               "past the main menu nothing stalls it");
+    }
+    {
+        rc::Watch w;
+        w.begin(1000);
+        expect(!w.stalled(1000 + rc::CAP_MS - 1) && w.stalled(1000 + rc::CAP_MS),
+               "a start that never reaches the title is shown at the cover's limit");
+    }
+    {
+        // The times of a start on a slow PC (22 December's test run): no step of it may show the game.
+        rc::Watch w;
+        w.begin(0);
+        const std::pair<const char *, uint64_t> seen[] = {{"persistent", 200},
+                                                          {"legal", 57000},
+                                                          {"splash", 61700},
+                                                          {"render_badge", 64100},
+                                                          {"splash_transition", 75200},
+                                                          {"playercard", 84500},
+                                                          {"frontend_transition", 84500},
+                                                          {"standard_wipe", 93200},
+                                                          {"fe_home", 93400}};
+        bool quiet = true;
+        for (auto &[name, at] : seen) {
+            quiet = quiet && !w.stalled(at);
+            w.screen(name, at);
+        }
+        expect(quiet && w.menus(), "a start that works never stalls");
+    }
+    {
+        rc::Cover c;
+        expect(!c.lift(0), "nothing to lift before the cover is armed");
+        c.arm();
+        c.frame(1000, rc::Signal::waiting, &ev);
+        expect(c.lift(2000) && c.lifted() && c.drawing() && !c.up(),
+               "a lifted cover shows the game and still waits for the room");
+        expect(!c.lift(2100), "it is lifted once");
+        float mid = c.frame(2000 + rc::FADE_MS / 2, rc::Signal::waiting, &ev);
+        expect(mid > 0.4f && mid < 0.6f && ev == rc::Event::none, "its picture fades");
+        expect(c.frame(2000 + rc::FADE_MS, rc::Signal::waiting, &ev) == 0 && c.drawing(), "and is gone while the wait goes on");
+        expect(c.frame(1000 + rc::CAP_MS, rc::Signal::waiting, &ev) == 0 && ev == rc::Event::none && c.lifted(),
+               "a player still in the menus at the old limit keeps the room's start");
+        expect(c.frame(400000, rc::Signal::shown, &ev) == 0 && ev == rc::Event::came_off && c.why() == rc::Why::shown &&
+                   !c.drawing(),
+               "the player is through, the room is ready and the start ends as it always does");
+    }
+    {
+        rc::Cover c;
+        c.arm();
+        c.frame(0, rc::Signal::waiting, &ev);
+        c.lift(100);
+        c.frame(500, rc::Signal::failed, &ev);
+        expect(ev == rc::Event::came_off && c.why() == rc::Why::failed, "a room that fails under a lifted cover ends it");
+    }
+    {
+        rc::Cover c;
+        c.arm();
+        c.frame(0, rc::Signal::waiting, &ev);
+        c.lift(100);
+        expect(c.frame(100 + rc::LIFTED_CAP_MS - 1, rc::Signal::waiting, &ev) == 0 && ev == rc::Event::none,
+               "the player has ten minutes");
+        c.frame(100 + rc::LIFTED_CAP_MS, rc::Signal::waiting, &ev);
+        expect(ev == rc::Event::came_off && c.why() == rc::Why::timeout, "then the wait ends");
+    }
+    {
+        // A title that takes its press only after a while: the game is shown after 25 s, the presses go on, and the start
+        // ends as it always does.
+        for (uint64_t passes : {30000, 60000, 160000}) {
+            Start s;
+            uint64_t shown_at = 0;
+            for (uint64_t t = 0; t < passes; t += 50) {
+                s.frame(t);
+                if (!shown_at && s.cover.lifted())
+                    shown_at = t;
+            }
+            int before = s.presser.count();
+            expect(shown_at == rc::STALL_MS && !s.hand.taken(), "a slow title is shown after 25 s and still starts by itself");
+            expect(before >= int(passes / 2000) - 1, "and is pressed every two seconds all the while");
+            s.watch.screen("render_badge", passes);
+            s.watch.screen("fe_home", passes + 15000);
+            s.signal = rc::Signal::shown;
+            s.frame(passes + 40000);
+            expect(!s.cover.drawing() && s.cover.why() == rc::Why::shown, "it passes without the player");
+        }
+    }
+    {
+        Start s;
+        for (uint64_t t = 0; t < 26050; t += 50)
+            s.frame(t);
+        expect(s.held() == 0x1000 && s.cover.lifted(), "a press is under way when the player presses something");
+        rc::Held key;
+        key.keys[0] = 1ull << 0x20;
+        s.frame(26050, key);
+        expect(s.hand.taken() && s.held() == 0, "the player takes over, and a is let go at once");
+        int presses = s.presser.count();
+        for (uint64_t t = 26100; t < 60000; t += 50)
+            s.frame(t);
+        expect(s.presser.count() == presses && s.held() == 0, "nothing is pressed after that");
+        s.gate.block(false);
+        s.frame(60000);
+        expect(s.held() == 0x1000, "unblocked it presses again");
+    }
+    {
+        Start s;
+        for (uint64_t t = 0; t < 2050; t += 50)
+            s.frame(t);
+        expect(s.held() == 0x1000 && s.cover.up(), "a device question comes up during a press");
+        s.message("device_not_supported_msg");
+        expect(s.held() == 0, "a is let go before the next frame");
+        expect(!s.gate.set(0x1000, 0, 0) && s.held() == 0, "and a press that was already on its way does not get in");
+        s.frame(2050);
+        expect(s.cover.lifted() && s.hand.taken() && s.hand.why() == rc::Lift::device && s.held() == 0, "the game is shown");
+    }
+    {
+        Start s;
+        for (uint64_t t = 0; t < 26050; t += 50)
+            s.frame(t);
+        s.message("device_unplugged");
+        s.frame(26050);
+        expect(s.hand.taken() && s.hand.why() == rc::Lift::device && s.held() == 0, "a question after the lift hands over too");
+    }
+    {
+        rc::Touch t;
+        rc::Held none, key, wheel;
+        key.keys[1] = 1;
+        expect(!t.pressed(key, true) && !t.pressed(key, true), "a key held since before does not count");
+        expect(!t.pressed(none, true) && t.pressed(key, true), "a new press does");
+        expect(!t.pressed(none, false) && !t.pressed(key, false) && !t.pressed(key, true),
+               "the click that brings the game to the front does not");
+        wheel.joy_dev[0] = 1;
+        wheel.joys[0] = 4;
+        expect(!t.pressed(none, true) && !t.pressed(wheel, true), "nor does a switch a wheel holds when it is first read");
+        wheel.joys[0] = 5;
+        expect(t.pressed(wheel, true) && !t.pressed(wheel, true), "a wheel's button does, once");
+        wheel.joy_dev[0] = 2;
+        wheel.joys[0] = 7;
+        expect(!t.pressed(wheel, true), "nor does what another wheel holds that takes its slot");
+        rc::Held pad;
+        pad.pad_read[0] = true;
+        pad.pads[0] = 0x20000;
+        expect(!t.pressed(pad, true), "nor does what a pad holds when it connects");
+        pad.pads[0] = 0x21000;
+        expect(t.pressed(pad, true), "a pad's button does");
+        expect(rc::takeover_key(0x20) && rc::takeover_key(1) && !rc::takeover_key(0x09) && !rc::takeover_key(0x12) &&
+                   !rc::takeover_key(0x5b) && !rc::takeover_key(0xc3),
+               "alt, tab and the windows key do not take over");
+    }
+    {
+        rc::Hand h;
+        h.lifted(rc::Lift::stalled);
+        expect(!h.take(rc::Lift::none) && h.take(rc::Lift::asked) && !h.take(rc::Lift::stalled),
+               "f8 or the button takes over once");
+        expect(!h.take(rc::Lift::device) && h.why() == rc::Lift::device, "a device question after that only changes the line");
+    }
+    {
+        rc::KeyEdge k;
+        expect(!k.pressed(true) && !k.pressed(false), "a key held since before the cover shows nothing");
+        expect(k.pressed(true) && !k.pressed(true) && !k.pressed(false) && k.pressed(true), "each new press counts once");
+    }
+    expect(rc::device_message("device_not_supported_msg") && rc::device_message("device_unplugged"),
+           "the game's device messages are known");
+    expect(!rc::device_message("network_joining_session") && !rc::device_message(""), "and no other message is one");
+    {
+        std::string pressing = rc::lift_line(rc::Lift::stalled, false, false),
+                    stalled = rc::lift_line(rc::Lift::stalled, false, true),
+                    device = rc::lift_line(rc::Lift::device, false, true);
+        expect(pressing == "Still starting by itself. Press any button to take over.", "while it presses, the line says so");
+        expect(stalled != pressing && stalled != device && device.find("device") != std::string::npos,
+               "then the line says what the game waits for");
+        expect(std::string(rc::lift_line(rc::Lift::asked, true, true)).find("main menu") == std::string::npos,
+               "past the main menu it no longer sends the player there");
+    }
+    {
+        rc::Progress p;
+        expect(p.step("Getting there", 0.4f, 100) && !p.step("Getting there", 0.4f, 200) && p.step("Other words", 0.4f, 300) &&
+                   !p.step("Back", 0.2f, 400),
+               "a step says whether anything moved");
     }
     std::printf(failed ? "room cover test: FAILED\n" : "room cover test: ALL PASSED\n");
     return failed ? 1 : 0;

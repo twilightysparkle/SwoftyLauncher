@@ -102,6 +102,38 @@ static void text_is_cut_not_overrun()
     expect(format(sample(), context(), 1, 0, tiny, sizeof tiny) == 0 && tiny[0] == 0, "a one-byte buffer holds only the end");
 }
 
+static void writes()
+{
+    reset();
+    Fault f = sample();
+    f.regs[7] = 0x8d551460;
+    f.peek_len[7] = 8;
+    char out[TEXT_CAP];
+    std::string t(out, format(f, context(), 1, 0, out, sizeof out));
+    expect(has(t, "swofty writes near the objects of this fault: none\n"), "nothing written, nothing near");
+    {
+        Writing part("car looks");
+        wrote(0x8d551638, 8, writing_part());
+        wrote(0x8d551638, 8, writing_part());
+    }
+    wrote(0x8d551450, 4, writing_part());
+    wrote(0x8d552000, 8, "far");
+    t.assign(out, format(f, context(), 1, 0, out, sizeof out));
+    expect(has(t, "[rdi] 0x8d551460: 8 bytes at 0x8d551638 (+0x1d8) by car looks\n"), "a write inside the object is named");
+    expect(has(t, "[rdi] 0x8d551460: 4 bytes at 0x8d551450 (-0x10) by the core\n"), "and one just before it");
+    expect(!has(t, " by far"), "a far write is not");
+    expect(has(t, "swofty write ranges recorded: 3, replaced for room: 0"), "a range written twice is one");
+    for (uint64_t i = 0; i < 3 * WRITTEN_SLOTS; i++)
+        wrote(0x10000000 + i * 8, 8, "many");
+    t.assign(out, format(f, context(), 1, 0, out, sizeof out));
+    expect(!has(t, "replaced for room: 0 "), "a full table says what it dropped");
+    char line[160];
+    std::string d(line, format_damaged(0x268002a, 0x66, line, sizeof line));
+    expect(d == "track.guard: damaged pointer 0x66 at +0x268002a, not a missing entry; left to the game\n\n",
+           "the damaged pointer's line");
+    reset();
+}
+
 static void admission()
 {
     reset();
@@ -212,6 +244,7 @@ int main()
     text_has_the_fault();
     text_for_odd_faults();
     text_is_cut_not_overrun();
+    writes();
     admission();
     guards();
     call_sites();

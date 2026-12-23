@@ -13,6 +13,10 @@
 [log ai/ai_corner_marker_guard.cpp]
 [ai] corner marker: car %d has %s on this track's AI line (incomplete corner lines); it gets no side marker inside that corner
 
+[log ai/ai_merge_line_guard.cpp]
+[ai] merge line: ended a search for the next corner at %s on track %s after %u steps; the line has %u corner list entries, their +0x28 values: %s; the search wanted %u
+[ai] merge line guard off: its code has not been read on this build
+
 [log ai/ai_curves_guard.cpp]
 [ai] team curves: the player's vehicle is not in the entrants system's vehicle table (a saved Grand Prix from before its addon moved the vehicle ids); the AI builds with the first team's curves
 [ai] team curves guard: not hooked: %s%s
@@ -339,6 +343,11 @@
 [ui] walk guard off: the walk's exit is not readable
 [ui] walk guard off: %s is not preceded by the walk's exit
 
+[log engine/slow_load_guard.cpp]
+[boot] slow load guard: the startup job waited on at F1_25.exe+0x%llx had not finished after %llu ms; ending the game with its own abort
+[boot] slow load guard: the startup job waited on at F1_25.exe+0x%llx finished after %llu ms, past the game's 15 s limit; the load goes on instead of closing
+[boot] slow load guard off: swofty_core loaded after the game's startup sequence had begun (no early stage), so a slow startup job can still close this start
+
 [log engine/watchdog_grace.cpp]
 [core] boot watchdog grace declined: the game's shutdown flag is set (rdi low byte 0x%02x), the frame tick was silent %u ms
 [core] boot watchdog grace declined: the frame tick was silent %u ms, past the %u ms cap
@@ -605,6 +614,7 @@
 %s
 %s
 %s
+[career] missing weekend guard: SessionExit %s (%u), %s (%u) before setWhereToNext, going to eTEAM_HQ; called from game+0x%llx
 [career] missing weekend guard: the season has no current race weekend; back to Team HQ instead of faulting
 [career] missing weekend guard off: the weekend state read or its Team HQ branch is not found on this build
 [saves] career calendar track list guard off (SWOFTY_TRACK_LIST_GUARD=%s); the custom_track_list count lines stay
@@ -614,6 +624,8 @@
 [saves] career calendar track list guard %s
 [saves] custom_track_list count lines %s
 [saves] career season completion log %s
+[career] missing weekend guard: next flow state %s
+[career] session load with no current weekend (%s): %s; %s; %s
 
 [log tracks/track_select.cpp]
 [tracks] track data lookup guard: %s%s

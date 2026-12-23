@@ -2,6 +2,7 @@
 //! the host's controls, the entry points for deals and Race Control, and the room's log. The games play the room; the
 //! page shows where it is and who it waits for.
 
+use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui_kit::assets::IconName;
@@ -9,7 +10,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::games::f1_manager_24::career::names;
-use swofty_core::games::f1_manager_24::multiplayer::{self as mp, LivePage, PageMember, Room, Seat};
+use swofty_core::games::f1_manager_24::multiplayer::{self as mp, LivePage, Member, PageMember, Room, Seat};
 use swofty_i18n::{tr, trf};
 
 use super::manager::{SEATS, Work, ago};
@@ -30,25 +31,48 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
+/// What a seat shows: the live session's state, or where the player is when no session has one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Shown {
+    Live(Seat),
+    /// The player looked the room up and hasn't confirmed a team, so their launcher has no connection to it yet.
+    Choosing,
+    InRoom,
+}
+
 /// The seat state's word and colour on the page.
-fn seat_word(seat: Seat, p: Palette) -> (&'static str, Hsla) {
-    match seat {
-        Seat::Spectating => (tr("Spectating"), p.text_muted),
-        Seat::Away => (tr("Away"), p.text_placeholder),
-        Seat::Blocked => (tr("Can't play the room live"), p.warning),
-        Seat::Syncing => (tr("Syncing into the session"), p.warning),
-        Seat::Ready => (tr("Ready"), p.success),
-        Seat::Working => (tr("Working on the day"), p.accent),
-        Seat::InGame => (tr("In game"), p.text_muted),
+fn seat_word(shown: Shown, p: Palette) -> (&'static str, Hsla) {
+    match shown {
+        Shown::Choosing => (tr("Choosing a team"), p.accent),
+        Shown::InRoom => (tr("In the room"), p.text_muted),
+        Shown::Live(seat) => match seat {
+            Seat::Spectating => (tr("Spectating"), p.text_muted),
+            Seat::Away => (tr("Away"), p.text_placeholder),
+            Seat::Blocked => (tr("Can't play the room live"), p.warning),
+            Seat::Syncing => (tr("Syncing into the session"), p.warning),
+            Seat::Ready => (tr("Ready"), p.success),
+            Seat::Working => (tr("Working on the day"), p.accent),
+            Seat::InGame => (tr("In game"), p.text_muted),
+        },
     }
 }
 
-/// The page's copy of a player's state, from the live document; a player the page doesn't list is away.
-fn seat_of(page: Option<&LivePage>, user: &str) -> (Seat, Option<PageMember>) {
-    match page.and_then(|g| g.member(user).cloned().map(|m| (g.seat(&m), m))) {
-        Some((seat, member)) => (seat, Some(member)),
-        None => (Seat::Away, None),
-    }
+/// The state of `seat` and the live document's copy of the player. `online` lists who is in the room and whether their
+/// launcher is connected to it; it says where a player is while no game runs the room's session.
+pub(super) fn seat_of(
+    page: Option<&LivePage>,
+    online: &BTreeMap<String, bool>,
+    seat: &Member,
+) -> (Shown, Option<PageMember>) {
+    let member = page.and_then(|g| g.member(&seat.user).cloned().map(|m| (g.seat(&m), m)));
+    let here = online.get(&seat.user).copied();
+    let shown = match (&member, here) {
+        (Some((state, _)), _) if *state != Seat::Away => Shown::Live(*state),
+        (_, Some(false)) if seat.team.is_none() => Shown::Choosing,
+        (None, Some(true)) => Shown::InRoom,
+        _ => Shown::Live(Seat::Away),
+    };
+    (shown, member.map(|(_, m)| m))
 }
 
 /// What Play opens for the room, so nobody has to find the room's save in the game's list; None while the module
@@ -366,7 +390,7 @@ impl Shell {
     ) -> AnyElement {
         let m = &self.manager;
         let taken = room.members.iter().map(|seat| {
-            let (state, member) = seat_of(page, &seat.user);
+            let (state, member) = seat_of(page, &m.view.online, seat);
             let who = crate::features::social::people::Person {
                 id: seat.user.clone(),
                 name: seat.name.clone(),
@@ -394,9 +418,9 @@ impl Shell {
                 .logo(seat.team.and_then(|t| m.shown.logos.get(&t).cloned()))
                 .who(person)
                 .status(word, colour)
-                .muted(matches!(state, Seat::Away | Seat::Spectating));
+                .muted(matches!(state, Shown::Live(Seat::Away | Seat::Spectating)));
             let card = match member.as_ref().and_then(|x| x.ping_ms) {
-                Some(ms) if state != Seat::Away => card.tag(trf!("{ms} ms", ms = ms)),
+                Some(ms) if state != Shown::Live(Seat::Away) => card.tag(trf!("{ms} ms", ms = ms)),
                 _ => card,
             };
             let card = match member
@@ -495,7 +519,7 @@ impl Shell {
             .and_then(|g| g.day.as_ref())
             .filter(|d| d.can_advance_without);
         let rows = room.members.iter().filter(|s| !s.host).map(|seat| {
-            let (state, _) = seat_of(page, &seat.user);
+            let (state, _) = seat_of(page, &m.view.online, seat);
             let (word, colour) = seat_word(state, p);
             let waits = waiting.is_some_and(|d| d.waiting_for.contains(&seat.user));
             let skip = waits.then(|| {

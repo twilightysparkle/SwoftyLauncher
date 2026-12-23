@@ -41,6 +41,7 @@ const std::vector<std::string> OFFERED = {
     "standings_guard",
     "ai_corner_guard",
     "ai_corner_marker_guard",
+    "ai_merge_line_guard",
     "replay_grid_guard",
     "fe_tile_guard",
     "myteam_vehicle_guard",
@@ -100,6 +101,7 @@ const std::vector<std::string> OFFERED = {
     "pit_hold",
     "season_track",
     "camera_target_key",
+    "slow_load",
 };
 
 const std::vector<std::string> SETTLED = {
@@ -124,6 +126,7 @@ const std::vector<std::string> SETTLED = {
     "myteam_vehicle_keep",
     "ai_corner_guard",
     "ai_corner_marker_guard",
+    "ai_merge_line_guard",
     "replay_grid_guard",
     "watchdog_grace",
     "tyre_slots",
@@ -184,6 +187,7 @@ const std::vector<std::string> SETTLED = {
     "pit_hold",
     "season_track",
     "camera_target_key",
+    "slow_load",
 };
 
 // The order 1.9.63 armed the hook guards in, each from its own SWOFTY_ON_LOAD entry, as the armed lines of a 1.9.63

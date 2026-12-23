@@ -437,6 +437,9 @@ inline constexpr fn<"Ai_Write_AdaptiveAiSessionRecord", Ai_Write_AdaptiveAiSessi
 using Ai_ZoneMap_Find_t = void *(void *zone, uint64_t vehicle_key, uint8_t flags);
 inline constexpr fn<"Ai_ZoneMap_Find", Ai_ZoneMap_Find_t> Ai_ZoneMap_Find{}; // L2 experimental
 inline constexpr site<"site_Ai_BuildSystem_RecordPushed"> site_Ai_BuildSystem_RecordPushed{}; // L2 experimental
+inline constexpr site<"site_Ai_MergeLine_WalkDone"> site_Ai_MergeLine_WalkDone{}; // L2 experimental
+inline constexpr site<"site_Ai_MergeLine_WalkStart"> site_Ai_MergeLine_WalkStart{}; // L2 experimental
+inline constexpr site<"site_Ai_MergeLine_WalkStep"> site_Ai_MergeLine_WalkStep{}; // L2 experimental
 inline constexpr site<"site_Ai_ScFollowFlagCmp"> site_Ai_ScFollowFlagCmp{}; // L2 experimental
 inline constexpr site<"site_Ai_TableGripInput"> site_Ai_TableGripInput{}; // L2 experimental
 inline constexpr site<"site_Ai_UpdateCars_CornerLineLoad"> site_Ai_UpdateCars_CornerLineLoad{}; // L2 experimental

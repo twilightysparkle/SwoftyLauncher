@@ -462,6 +462,9 @@ void learn_image()
         [](uintptr_t at) { f1m::live().on_track_learn(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))); },
         [](uintptr_t at, const uint8_t *code, const SwoftyF1mGuardRegs *regs, uint64_t fault) {
             f1m::live().on_track_loop(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), code, *regs, fault);
+        },
+        [](uintptr_t at, uint64_t value) {
+            f1m::crash::damaged_pointer(at - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), value);
         });
 }
 
@@ -473,7 +476,10 @@ public:
     }
     bool write(uintptr_t at, const void *in, size_t n) override
     {
-        return at && guarded_copy(reinterpret_cast<void *>(at), in, n);
+        if (!at || !guarded_copy(reinterpret_cast<void *>(at), in, n))
+            return false;
+        f1m::crash::wrote(at, n, f1m::crash::writing_part());
+        return true;
     }
     bool call(uintptr_t fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t *ret) override
     {

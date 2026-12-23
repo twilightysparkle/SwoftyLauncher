@@ -414,7 +414,7 @@ impl Side {
                 Some(why)
             }) {
                 crate::app::app_log::note(&format!("games: {why}"));
-                self.notice = Some(why);
+                self.notice = Some(translated_not_loaded(why));
             } else if let Some(why) =
                 swofty_core::games::f1_manager_24::native::core_not_started(&run.started.session, ran)
             {
@@ -456,6 +456,15 @@ impl Side {
             session: run.started.session,
         });
         Some(status)
+    }
+}
+
+fn translated_not_loaded(why: String) -> String {
+    use swofty_core::games::f1_manager_24::native;
+    match why.as_str() {
+        native::WINE_HEROIC => tr("SWOFTY native layer did not load: Wine loaded its own version.dll instead of the one in the game's Win64 folder. Add-on tracks, and careers that use them, won't work in this session. Quit Heroic completely, from its tray icon too, then press Play again.").to_owned(),
+        native::WINE_STEAM => tr("SWOFTY native layer did not load: Wine loaded its own version.dll instead of the one in the game's Win64 folder. Add-on tracks, and careers that use them, won't work in this session. Set the game's Steam launch options to WINEDLLOVERRIDES=\"version=n,b\" %command%, then press Play again.").to_owned(),
+        _ => why,
     }
 }
 

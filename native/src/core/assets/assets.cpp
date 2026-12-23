@@ -206,7 +206,7 @@ bool live_file_size(const std::string &rel, uint64_t *size)
 }
 
 const char SNAPSHOT_ROOT[] = "2025_asset_groups/";
-constexpr DWORD SNAPSHOT_WAIT_MS = 30000;
+constexpr DWORD SNAPSHOT_WAIT_MS = 3000;
 struct SnapshotState {
     runtime::fs_snapshot::Snapshot snapshot;
     runtime::fs_snapshot::Sizes sizes;

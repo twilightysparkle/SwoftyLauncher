@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::db::{Affinity, Cell, Column, Db, quote, sql};
 use super::names;
+use crate::games::f1_manager_24::seasons::figures;
 use crate::{Error, Result};
 
 /// One cell to change.
@@ -363,12 +364,12 @@ fn trim(n: f64) -> String {
     }
 }
 
-/// Edits that keep a changed cell's partners in step: a car part's stat `Value` moves with its `UnitValue`, along
-/// the line the save's other designs of that stat lie on; a session's rain flag follows its weather; and a team that
-/// changes engine supplier this season gets that supplier's engine, ERS and gearbox on its car.
-fn follow(db: &Db, edit: &Edit, before: &Cell) -> Result<Vec<Edit>> {
+/// Edits that keep a changed cell's partners in step: a car part's stat `Value` and `UnitValue` move together
+/// along the game's own line for that stat; a session's rain flag follows its weather; and a team that changes
+/// engine supplier this season gets that supplier's engine, ERS and gearbox on its car.
+fn follow(db: &Db, edit: &Edit) -> Result<Vec<Edit>> {
     match (edit.table.as_str(), edit.column.as_str()) {
-        ("Parts_Designs_StatValues", "UnitValue") => follow_rating(db, edit, before),
+        ("Parts_Designs_StatValues", "UnitValue" | "Value") => follow_rating(db, edit),
         ("Races", column) if column.starts_with("WeatherState") => Ok(follow_weather(edit)),
         ("Parts_TeamHistory", "EngineManufacturer") => follow_engine(db, edit),
         _ => Ok(Vec::new()),
@@ -447,31 +448,33 @@ fn follow_engine(db: &Db, edit: &Edit) -> Result<Vec<Edit>> {
     Ok(out)
 }
 
-fn follow_rating(db: &Db, edit: &Edit, before: &Cell) -> Result<Vec<Edit>> {
-    let (Some(new), Some(old)) = (edit.value.real(), before.real()) else {
+fn follow_rating(db: &Db, edit: &Edit) -> Result<Vec<Edit>> {
+    let Some(new) = edit.value.real() else {
         return Ok(Vec::new());
     };
-    let points: Vec<(f64, f64)> = db
-        .conn
-        .prepare(
-            "SELECT v.UnitValue, v.Value FROM Parts_Designs_StatValues v JOIN Parts_Designs d ON d.DesignID = v.DesignID \
-             JOIN Parts_Designs_StatValues me ON me.rowid = ?1 JOIN Parts_Designs md ON md.DesignID = me.DesignID \
-             WHERE v.PartStat = me.PartStat AND min(d.PartType, 3) = min(md.PartType, 3) AND v.rowid <> me.rowid",
-        )
-        .and_then(|mut s| s.query_map([edit.rowid], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
-        .map_err(sql)?;
-    let Some(slope) = line(&points) else {
+    let found = db.conn.query_row(
+        "SELECT d.PartType, v.PartStat FROM Parts_Designs_StatValues v \
+         JOIN Parts_Designs d ON d.DesignID = v.DesignID WHERE v.rowid = ?1",
+        [edit.rowid],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    );
+    let (part, stat) = match found {
+        Ok(v) => v,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(Vec::new()),
+        Err(e) => return Err(sql(e)),
+    };
+    let Some((base, slope)) = figures::relation(part, stat) else {
         return Ok(Vec::new());
     };
-    let value = db.cell(&edit.table, edit.rowid, "Value")?;
-    let Some(value) = value.real() else {
-        return Ok(Vec::new());
+    let (column, value) = match edit.column.as_str() {
+        "UnitValue" => ("Value", (new - base) / slope),
+        _ => ("UnitValue", base + slope * new),
     };
     Ok(vec![Edit {
         table: edit.table.clone(),
         rowid: edit.rowid,
-        column: "Value".into(),
-        value: Cell::Real(value + slope * (new - old)),
+        column: column.into(),
+        value: Cell::Real(value),
     }])
 }
 
@@ -482,25 +485,6 @@ fn same(cell: &Cell, value: &Cell) -> bool {
             (cell, value),
             (Cell::Int(_) | Cell::Real(_), Cell::Int(_) | Cell::Real(_)) if cell.real() == value.real()
         )
-}
-
-/// The slope of the line `points` lie on, when they lie on one.
-fn line(points: &[(f64, f64)]) -> Option<f64> {
-    let n = points.len() as f64;
-    if points.len() < 2 {
-        return None;
-    }
-    let (mx, my) = points
-        .iter()
-        .fold((0.0, 0.0), |(x, y), p| (x + p.0 / n, y + p.1 / n));
-    let sxx: f64 = points.iter().map(|p| (p.0 - mx).powi(2)).sum();
-    let syy: f64 = points.iter().map(|p| (p.1 - my).powi(2)).sum();
-    let sxy: f64 = points.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
-    if sxx <= f64::EPSILON || syy <= f64::EPSILON {
-        return None;
-    }
-    let r2 = sxy * sxy / (sxx * syy);
-    (r2 > 0.999).then_some(sxy / sxx)
 }
 
 fn broken_rules(db: &Db) -> Result<Vec<String>> {
@@ -552,7 +536,7 @@ impl Writer<'_> {
             return Ok(());
         }
         let before = self.update(&edit)?;
-        let follows = follow(self.db, &edit, &before)?;
+        let follows = follow(self.db, &edit)?;
         self.changes.push(Change::set(edit, before, self.label.clone()));
         for f in follows {
             if same(&self.db.cell(&f.table, f.rowid, &f.column)?, &f.value) {

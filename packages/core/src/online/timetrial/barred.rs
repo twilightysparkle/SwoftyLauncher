@@ -127,9 +127,8 @@ pub fn save(data: &Path, addons: &[Barred], now: u64) -> crate::Result<()> {
 /// The list from the boards server at `server`, without a sign-in.
 pub fn fetch(server: &str) -> Result<Vec<Barred>, ApiError> {
     let server = server.trim().trim_end_matches('/');
-    let sent = ureq::get(&format!("{server}{ROUTE}"))
+    let sent = crate::online::server::pool::get(&format!("{server}{ROUTE}"))
         .header("User-Agent", "swofty-launcher")
-        .header("Accept-Encoding", "identity")
         .config()
         .timeout_global(Some(TIMEOUT))
         .max_redirects(0)

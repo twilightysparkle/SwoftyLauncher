@@ -14,7 +14,7 @@ function addon() {
     return factory();
 }
 
-const { isEscape, createToasts, dayLabel, playerState, chatEscapeGuard, notLiveLine, dayChoice, dayChoiceBlock, lineText, screensOff, aloneText, Client } = addon();
+const { isEscape, createToasts, dayLabel, playerState, chatEscapeGuard, notLiveLine, dayChoice, dayChoiceBlock, lineText, screensOff, aloneText, orderRows, Client } = addon();
 
 test("only the Escape key counts as Escape in the chat field", () => {
     assert.equal(isEscape({ keyCode: 27 }), true);
@@ -185,4 +185,49 @@ test("a guest can always answer the game's radio question, which pauses their ga
 
 test("the race page has no orders of its own: those would change the guest's own game and never reach the host's", () => {
     assert.doesNotMatch(source, /"race\.control"/);
+});
+
+test("the page says what became of a guest's orders, before the session and in it", () => {
+    const at = Date.now();
+    const order = (id, car, command, state, reason = "") => ({ id, car, command, state, reason, at, pressed_at: at });
+    const orders = [
+        order(1, 18, "car_setup", "ok"),
+        order(2, 18, "car_setup", "replaced"),
+        order(3, 18, "car_setup", "sent"),
+        order(4, 19, "pit_release", "refused", "car 19: There isn't enough fuel left for another run."),
+        order(5, 19, "pace", "ok"),
+        order(6, 18, "constructor", "ok"),
+        order(7, -1, "pace", "ok"),
+    ];
+    const texts = (live) => Array.from(orderRows(live), (r) => r.text);
+    assert.deepEqual(texts({ race: { orders } }), [
+        "Car 2, Pace: the host's game has it.",
+        "Car 2, Send out: refused: There isn't enough fuel left for another run.",
+        "Car 1, Set-up: sent, no answer from the host's game yet.",
+    ]);
+    assert.deepEqual(Array.from(orderRows({ race: { orders } }), (r) => r.refused), [false, true, false]);
+    assert.deepEqual(texts({ host_left: true, race: { orders: [orders[2]] } }), ["Car 1, Set-up: waiting for the host to come back."]);
+    for (const live of [null, {}, { race: null }, { race: {} }])
+        assert.deepEqual(texts(live), []);
+    assert.equal(orderRows({ race: { orders: Array.from({ length: 20 }, (_, i) => order(i, i, "pace", "ok")) } }).length, 6);
+});
+
+test("a cancelled order has its own words and takes the row of what it cancels", () => {
+    const at = Date.now();
+    const texts = (...orders) => Array.from(orderRows({ race: { orders: orders.map(([command, state, reason = ""], i) => ({ id: i + 1, car: 18, command, state, reason, at })) } }), (r) => r.text);
+    assert.deepEqual(texts(["pit_request", "ok"], ["pit_cancel", "ok"]), ["Car 1, Pit stop cancelled: the host's game has it."]);
+    assert.deepEqual(texts(["pit_request", "ok"], ["pit_cancel", "sent"]), ["Car 1, Cancelling the pit stop: sent, no answer from the host's game yet."]);
+    assert.deepEqual(texts(["pit_cancel", "refused", "car 18: It is in the pit lane."]), ["Car 1, Cancelling the pit stop: refused: It is in the pit lane."]);
+    assert.deepEqual(texts(["pit_cancel", "ok"], ["pit_request", "ok"]), ["Car 1, Pit stop: the host's game has it."]);
+    assert.deepEqual(texts(["car_setup", "ok"], ["setup_cancel", "ok"]), ["Car 1, Set-up cancelled: the host's game has it."]);
+});
+
+test("an order without an answer says so after 15 seconds, and the host's return ends the wait", () => {
+    const text = (ago, state = "sent", live = {}) => orderRows({ ...live, race: { orders: [{ id: 1, car: 18, command: "pit_request", state, reason: "", at: Date.now() - ago * 1000 }] } })[0].text;
+    const late = "Car 1, Pit stop: no answer, please check and send it again if needed.";
+    assert.equal(text(10), "Car 1, Pit stop: sent, no answer from the host's game yet.");
+    assert.equal(text(16), late);
+    assert.equal(text(600), late);
+    assert.equal(text(600, "sent", { host_left: true }), "Car 1, Pit stop: waiting for the host to come back.");
+    assert.equal(text(600, "ok"), "Car 1, Pit stop: the host's game has it.");
 });

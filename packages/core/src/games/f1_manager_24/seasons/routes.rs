@@ -131,8 +131,11 @@ pub fn settle_with(career: &Career) -> Vec<String> {
     std::fs::remove_file(&file).ok();
     vec![match result {
         Ok((picked, started)) => format!(
-            "the game closed before {} was applied to {}: the launcher applied the {} season to it",
-            plan.career, picked.slot, started.year
+            "the game closed before {} was applied to {}: the launcher applied the {} season to it ({})",
+            plan.career,
+            picked.slot,
+            started.year,
+            started.repairs.join("; ")
         ),
         Err(Refused::Stale(p)) => format!(
             "warning: the {} start did not finish: the game closed before it was applied to {}, which is older than that start, so it was left as a normal F1 Manager 2024 career",
@@ -355,13 +358,22 @@ impl Career {
             let of = start::career_of(&s).map_err(|e| e.to_string())?;
             let has =
                 crate::games::f1_manager_24::saves::career_type::custom_tables(&s.db).unwrap_or_default();
-            Ok((of, s.meta(), super::advance::marker_of(&s), has))
+            Ok((
+                of,
+                s.meta(),
+                super::advance::marker_of(&s),
+                has,
+                super::staff_ids::moved_in(&s.db),
+            ))
         });
         match of {
-            Ok((Of { career, year }, meta, progressive, has)) => {
+            Ok((Of { career, year }, meta, progressive, has, moved)) => {
                 let mut out = json!({ "career": career, "year": year });
                 if !has.is_empty() {
                     out["has"] = json!(has);
+                }
+                if !moved.is_empty() {
+                    out["moved"] = json!(moved);
                 }
                 if let Some(p) = progressive {
                     out["progressive"] = p;

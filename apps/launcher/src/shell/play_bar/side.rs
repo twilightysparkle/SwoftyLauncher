@@ -214,15 +214,19 @@ impl Shell {
                 )))
                 .into_any_element(),
             SideState::Ready => {
-                let text = match (&side.ended, side.core_version()) {
-                    (Some(e), _) if !e.failed.is_empty() => trf!(
+                let failed = side.ended.as_ref().filter(|e| !e.failed.is_empty()).map(|e| {
+                    trf!(
                         "{addons} · {count} failed to load last time",
                         addons = addons,
                         count = e.failed.len()
-                    ),
-                    (_, Some(v)) => trf!("{addons} · Swofty Core {version}", addons = addons, version = v),
-                    (_, None) => addons,
-                };
+                    )
+                });
+                let memory = self.low_memory_line();
+                let colour = if memory.is_some() { p.warning } else { p.success };
+                let (text, under) = super::low_memory::beside(memory, failed, || match side.core_version() {
+                    Some(v) => trf!("{addons} · Swofty Core {version}", addons = addons, version = v),
+                    None => addons.clone(),
+                });
                 let log = side
                     .ended
                     .as_ref()
@@ -231,10 +235,16 @@ impl Shell {
                             .join(swofty_core::games::overcooked_2::session::LOG_FILE)
                     })
                     .filter(|l| l.is_file());
-                let row = row
-                    .text_color(p.text_muted)
-                    .child(dot(p.success))
-                    .child(div().min_w_0().truncate().child(text));
+                let row = row.text_color(p.text_muted).child(dot(colour)).child(
+                    v_flex()
+                        .min_w_0()
+                        .gap(px(2.))
+                        .child(div().min_w_0().truncate().child(text))
+                        .children(
+                            under
+                                .map(|under| div().min_w_0().text_size(font_px(12.)).truncate().child(under)),
+                        ),
+                );
                 match log {
                     Some(log) => row
                         .child(

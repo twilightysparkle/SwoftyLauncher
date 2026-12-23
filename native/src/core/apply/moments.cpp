@@ -781,6 +781,8 @@ namespace {
 std::mutex reports_mu;
 ReportQueue report_queue;
 std::once_flag report_writer_once;
+std::mutex loaded_track_mu;
+std::string loaded_track;
 
 void report_writer_main()
 {
@@ -809,12 +811,18 @@ void session_load(const char *source)
     bool flow = from == "StateLoadSession";
     std::string ran;
     SessionFacts f = game::at_session_load(&ran);
+    {
+        std::lock_guard<std::mutex> held(loaded_track_mu);
+        loaded_track = f.track;
+    }
     if (!ran.empty()) {
         swofty::log("[apply] session start (%s): %s; the session is left unknown", from.c_str(), ran.c_str());
         if (flow && career::plain_saves::note_already_ran())
             runtime::hub_calendar_load_loop();
     } else if (flow)
         career::plain_saves::note_moved_on();
+    if (flow)
+        runtime::session_load_without_weekend(f.mode);
     if (facts::ModeKind k = facts::mode_kind(true, true, f.mode); k != facts::ModeKind::unknown)
         note_mode(k, "the session load");
     if (!scheduler().session_enter(f, flow))
@@ -837,6 +845,12 @@ facts::ModeKind mode_kind() { return facts::ModeKind(mode_now.load(std::memory_o
 void mode_watch()
 {
     std::call_once(mode_watch_once, [] { std::thread(mode_watch_main).detach(); });
+}
+
+std::string loaded_session_track()
+{
+    std::lock_guard<std::mutex> held(loaded_track_mu);
+    return loaded_track;
 }
 
 std::pair<std::string, std::string> session_mode_track()

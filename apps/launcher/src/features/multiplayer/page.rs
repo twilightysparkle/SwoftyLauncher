@@ -142,6 +142,10 @@ impl Shell {
         }
     }
 
+    pub(super) fn coop_denied(&self) -> bool {
+        !self.nav_coop() && self.room_home() != Some(Page::Coop)
+    }
+
     /// The Co-op page: the room page while it shows a co-op room, else the two ways into one and the player's
     /// careers, with the same rail as the Multiplayer page.
     pub(crate) fn coop_page(
@@ -150,7 +154,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if !self.nav_coop() && self.room_home() != Some(Page::Coop) {
+        if self.coop_denied() {
             return self.multiplayer_access_page(p, cx);
         }
         self.online_prepare(window, cx);

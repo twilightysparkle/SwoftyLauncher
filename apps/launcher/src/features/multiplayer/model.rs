@@ -1,3 +1,4 @@
+use swofty_core::online::modules::newer::Newer;
 use swofty_core::online::multiplayer::client::Local;
 use swofty_core::online::multiplayer::matching::{self, Blocker, Need, Own, Plan, Unlisted};
 use swofty_core::online::multiplayer::types::FixStep;
@@ -350,7 +351,7 @@ pub(crate) fn room_status(state: &SessionState) -> Status {
     }
     let problem = match state.steps.iter().find(|s| s.state == StepState::Failed) {
         Some(step) if online_check_failed(step) => Some(failure(step, state.problem.as_ref())),
-        _ => state.problem.clone(),
+        _ => state.problem.clone().map(in_language),
     };
     let (tone, hint) = match (&problem, progress.step) {
         (Some(_), _) => (Tone::Blocked, None),
@@ -363,6 +364,11 @@ pub(crate) fn room_status(state: &SessionState) -> Status {
         problem,
         hint,
     }
+}
+
+/// Whether the room offers to show the game: it starts under its cover, which hides whatever the game asks.
+pub(crate) fn shows_game_button(state: &SessionState) -> bool {
+    state.game.as_ref().is_some_and(GameStatus::covered)
 }
 
 /// What the player does next once everyone is in F1 25's lobby.
@@ -477,6 +483,7 @@ impl StepRow {
             }),
             _ => None,
         }
+        .map(in_language)
         .map(|mut p| {
             p.detail = p.detail.take().filter(|d| !repeats(d, &p.text));
             p
@@ -513,6 +520,55 @@ impl StepRow {
                     .is_some_and(|p| p.code == super::fix::ADDONS_MISSING),
         }
     }
+}
+
+/// The minutes a room server's answer to too many opened rooms names (`too_many_rooms` in its turn.py).
+pub(super) fn room_limit_minutes(text: &str) -> Option<usize> {
+    let rest = text.strip_prefix("You opened or joined too many rooms in a short time. Try again in ")?;
+    let (minutes, unit) = rest.split_once(' ')?;
+    matches!(unit.trim_end_matches('.'), "minute" | "minutes").then_some(())?;
+    minutes.parse().ok()
+}
+
+/// The room module's sentences for a relay that didn't answer (`relay_text` in its network.rs), in the player's
+/// language.
+pub(super) fn relay_silent(text: &str) -> Option<&'static str> {
+    Some(match text {
+        "A program on this PC is blocking the connection, for example a VPN, antivirus or firewall. Turn it off and try again." => {
+            tr(
+                "A program on this PC is blocking the connection, for example a VPN, antivirus or firewall. Turn it off and try again.",
+            )
+        }
+        "A program on this PC may be blocking the connection, for example a VPN, antivirus or firewall. Turn it off and try again." => {
+            tr(
+                "A program on this PC may be blocking the connection, for example a VPN, antivirus or firewall. Turn it off and try again.",
+            )
+        }
+        "The relay server didn't answer. A VPN, antivirus, firewall or your network may be blocking it. Turn those off or use another network, then try again." => {
+            tr(
+                "The relay server didn't answer. A VPN, antivirus, firewall or your network may be blocking it. Turn those off or use another network, then try again.",
+            )
+        }
+        "The relay isn't available right now. Try again in a few minutes." => {
+            tr("The relay isn't available right now. Try again in a few minutes.")
+        }
+        _ => return None,
+    })
+}
+
+/// `problem` with the sentences the launcher knows of the room server and the room module in the player's language.
+/// Every other one stays as the module says it.
+fn in_language(mut problem: Problem) -> Problem {
+    if let Some(minutes) = room_limit_minutes(&problem.text) {
+        problem.text = trn(
+            minutes,
+            "You opened or joined too many rooms in a short time. Try again in {count} minute.",
+            "You opened or joined too many rooms in a short time. Try again in {count} minutes.",
+        );
+    } else if let Some(text) = relay_silent(&problem.text) {
+        problem.text = text.into();
+    }
+    problem
 }
 
 /// Whether `detail` says the same as `text`, ignoring case and a closing full stop.
@@ -693,11 +749,92 @@ pub(crate) fn member_word(m: &MemberState) -> (&'static str, Tone) {
     if !m.connected {
         return ("Disconnected", Tone::Blocked);
     }
+    if m.frozen {
+        return ("Game seems to have frozen", Tone::Blocked);
+    }
     match m.stage {
         Some(MemberStage::InLobby) => (MemberStage::InLobby.word(), Tone::Good),
         Some(stage) => (stage.word(), Tone::Working),
         None => ("Joining\u{2026}", Tone::Working),
     }
+}
+
+/// Which other players' games have frozen, so the room doesn't wait for them in silence.
+pub(crate) fn frozen_members(state: &SessionState) -> Option<String> {
+    let lines: Vec<String> = state
+        .members
+        .iter()
+        .filter(|m| !m.me && m.connected && m.frozen)
+        .map(|m| trf!("{name}'s game seems to have frozen", name = m.name))
+        .collect();
+    (!lines.is_empty() && !state.phase.is_over()).then(|| lines.join(" · "))
+}
+
+/// What gets this player a newer version of the room's software.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum OwnFix {
+    Restart,
+    UpdateLauncher,
+    /// Nothing does, or the server hasn't clearly said so.
+    #[default]
+    Nothing,
+}
+
+impl OwnFix {
+    /// A newer launcher comes first: the server offers this one only the modules it can load.
+    pub(crate) fn of(newer_launcher: bool, newer_module: Newer) -> Self {
+        match newer_module {
+            _ if newer_launcher => Self::UpdateLauncher,
+            Newer::Yes => Self::Restart,
+            Newer::No | Newer::Unasked | Newer::Unknown => Self::Nothing,
+        }
+    }
+}
+
+/// Says which players, `(name, me)`, run an older version of the room's software than someone else in it. `ends_room`:
+/// a launcher that restarts loses its place in the session, so the advice is for afterwards.
+pub(crate) fn older_line<'a>(
+    older: impl IntoIterator<Item = (&'a str, bool)>,
+    own: OwnFix,
+    ends_room: bool,
+) -> Option<String> {
+    let older: Vec<(&str, bool)> = older.into_iter().collect();
+    if older.iter().any(|(_, me)| *me) {
+        let line = match own {
+            OwnFix::Restart if ends_room => Some(tr(
+                "Your room software is older than another player's. Restart the launcher after this session to update it.",
+            )),
+            OwnFix::UpdateLauncher if ends_room => Some(tr(
+                "Your room software is older than another player's. Update the launcher after this session.",
+            )),
+            OwnFix::Restart => Some(tr(
+                "Your room software is older than another player's. Restart the launcher to update it.",
+            )),
+            OwnFix::UpdateLauncher => Some(tr(
+                "Your room software is older than another player's. Update the launcher.",
+            )),
+            OwnFix::Nothing => None,
+        };
+        if let Some(line) = line {
+            return Some(line.to_owned());
+        }
+    }
+    let names: Vec<&str> = older
+        .iter()
+        .filter(|(_, me)| !me)
+        .map(|(name, _)| *name)
+        .collect();
+    let names = names.join(", ");
+    (!names.is_empty()).then(|| match ends_room {
+        true => trf!(
+            "Older room software: {names}. Restarting or updating their launcher after this session may help.",
+            names = names
+        ),
+        false => trf!(
+            "Older room software: {names}. Restarting or updating their launcher may help.",
+            names = names
+        ),
+    })
 }
 
 /// The smoothed round trip to a connected member other than this player, through the relay, in whole

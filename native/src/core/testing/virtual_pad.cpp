@@ -10,6 +10,9 @@
 
 namespace {
 
+constexpr uint8_t TRIGGER_DOWN = 60;
+constexpr uint32_t REAL_READ = 1u << 31;
+
 struct XPad {
     uint16_t buttons;
     uint8_t lt, rt;
@@ -33,23 +36,29 @@ std::atomic<uint32_t> owners_seen{0};
 std::atomic<uint64_t> reads_set{0}, reads_idle{0}, reads_real{0};
 std::atomic<void *> caps_export{nullptr};
 std::atomic<bool> hooked{false};
-std::atomic<uint32_t> pad_word{0};
-std::atomic<bool> pad_held{false};
-std::atomic<DWORD> pad_packet{1};
+runtime::pad::Gate pad_gate;
+std::atomic<uint32_t> real_held[4] = {};
 safetyhook::InlineHook h_xget, h_xcaps;
 std::string pad_why = "not set up";
 
 DWORD WINAPI x_get_state(DWORD user, XState *s)
 {
     DWORD r = h_xget.call<DWORD>(user, s);
+    if (user < 4 && s)
+        real_held[user].store(r != ERROR_SUCCESS
+                                  ? 0
+                                  : REAL_READ | uint32_t(s->pad.buttons) | (s->pad.lt > TRIGGER_DOWN ? 1u << 16 : 0) |
+                                        (s->pad.rt > TRIGGER_DOWN ? 1u << 17 : 0),
+                              std::memory_order_relaxed);
     if (user != 0 || !s || claims.load() <= 0)
         return r;
-    bool held = pad_held.load();
+    uint32_t w = 0, packet = 0;
+    pad_gate.read(w, packet);
+    bool held = w != 0;
     (held ? reads_set : r != ERROR_SUCCESS ? reads_idle : reads_real).fetch_add(1, std::memory_order_relaxed);
     if (held || r != ERROR_SUCCESS) {
-        uint32_t w = pad_word.load();
         std::memset(s, 0, sizeof *s);
-        s->packet = pad_packet.load();
+        s->packet = packet;
         s->pad.buttons = uint16_t(w);
         s->pad.lt = uint8_t(w >> 16);
         s->pad.rt = uint8_t(w >> 24);
@@ -113,11 +122,15 @@ void claim(Owner who, bool on)
     claims.fetch_add(on ? 1 : -1);
 }
 
-void set(uint16_t buttons, uint8_t lt, uint8_t rt)
+void set(uint16_t buttons, uint8_t lt, uint8_t rt) { pad_gate.set(buttons, lt, rt); }
+
+Gate &gate() { return pad_gate; }
+
+bool real_buttons(int slot, uint32_t &held)
 {
-    pad_word = uint32_t(buttons) | uint32_t(lt) << 16 | uint32_t(rt) << 24;
-    pad_held = buttons || lt || rt;
-    pad_packet.fetch_add(1);
+    uint32_t v = real_held[slot].load(std::memory_order_relaxed);
+    held = v & ~REAL_READ;
+    return (v & REAL_READ) != 0;
 }
 
 void release() { set(0); }

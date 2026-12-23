@@ -1,4 +1,5 @@
 #include "career.hpp"
+#include "crash.hpp"
 
 #include <algorithm>
 #include <array>
@@ -45,6 +46,7 @@ void free_image(Platform &p, const CareerSites &s, ByteArray *image)
 // which frees it with FMemory::Free when the manager goes away.
 bool game_image(Platform &p, const CareerSites &s, const void *bytes, size_t size, ByteArray **out)
 {
+    crash::Writing writing("career");
     uintptr_t data = 0, image = 0, ret = 0;
     if (!p.call(s.malloc, size, 0, 0, &data) || !data)
         return false;
@@ -123,6 +125,7 @@ Status open_career(Platform &p, uintptr_t handler, uintptr_t *dbm)
 // `text`, its closing zero included, as an FString in the game's memory, so the game may free it.
 bool game_string(Platform &p, uintptr_t malloc_at, uintptr_t free_at, const std::u16string &text, ByteArray *out)
 {
+    crash::Writing writing("career");
     *out = {};
     if (text.empty())
         return true;
@@ -206,6 +209,7 @@ Status load_image(Platform &p, const CareerSites &s, uintptr_t dbm, ByteArray *i
 // The career from before an import, or when even that does not load the game's own failure step.
 void put_back(Platform &p, const CareerSites &s, uintptr_t handler, uintptr_t dbm, ByteArray *before, Status *st, bool *lost)
 {
+    crash::Writing writing("career");
     if (load_image(p, s, dbm, before).ok()) {
         if (!st->ok())
             st->reason += "; the career is as it was";
@@ -264,6 +268,7 @@ void read_carried(Platform &p, uintptr_t handler, ExportStage *s)
 Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size,
                      const std::string &career_id, bool *lost)
 {
+    crash::Writing writing("career");
     uintptr_t dbm = 0;
     if (Status st = check_image(bytes, size); !st.ok())
         return st;
@@ -298,6 +303,7 @@ Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const
 Status career_to_save(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size, std::string *file,
                       const std::string &career_id, bool *lost)
 {
+    crash::Writing writing("career");
     uintptr_t dbm = 0, save = 0, name = 0, ret = 0;
     if (Status st = check_image(bytes, size); !st.ok())
         return st;
@@ -507,6 +513,7 @@ void AutosaveHold::same_career(Platform &p, uintptr_t handler)
 
 void AutosaveHold::settle(Platform &p, uint8_t on)
 {
+    crash::Writing writing("career");
     if (held()) {
         if (on && p.put<uint8_t>(handler_ + career::HANDLER_AUTOSAVE, 0))
             was_on_ = true;
@@ -521,6 +528,7 @@ void AutosaveHold::settle(Platform &p, uint8_t on)
 
 bool AutosaveHold::confirm(Platform &p, uintptr_t handler)
 {
+    crash::Writing writing("career");
     uintptr_t save = 0;
     uint8_t on = 0;
     if (!check_ || received_.on || live_.on || !read_autosave(p, handler, &save, &on) || !save)

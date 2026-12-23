@@ -7,7 +7,9 @@ use super::ACTIVITY_KEPT;
 use super::detail::shown_versions;
 use super::featured::{Strip, strip};
 use super::host;
-use super::jobs::{RetryAction, installed_version, requested_version_available, retry_action, riders};
+use super::jobs::{
+    RetryAction, installed_version, requested_version_available, retry_action, riders, version_to_install,
+};
 use super::model::{Activity, Batch, Job, Op, Progress, Verb};
 use super::state::Feed;
 use super::updates::{
@@ -569,6 +571,24 @@ fn the_installed_version_comes_from_the_library() {
         Some(semver::Version::new(1, 4, 2))
     );
     assert_eq!(installed_version(&library, "t.other"), None);
+}
+
+#[test]
+fn a_reinstall_for_a_room_keeps_the_installed_version() {
+    let addon: Addon = serde_json::from_value(serde_json::json!({
+        "id": "t.season",
+        "name": "Season",
+        "versions": versions(&["1.1.0", "1.0.0"]),
+    }))
+    .unwrap();
+    let launcher = swofty_core::updates::release::current_version();
+    let pick = |keep: Option<&str>| {
+        let keep = keep.map(|v| semver::Version::parse(v).unwrap());
+        version_to_install(&addon, keep.as_ref(), &launcher).map(|v| v.version.to_string())
+    };
+    assert_eq!(pick(None).as_deref(), Some("1.1.0"));
+    assert_eq!(pick(Some("1.0.0")).as_deref(), Some("1.0.0"));
+    assert_eq!(pick(Some("0.9.0")), None);
 }
 
 #[test]

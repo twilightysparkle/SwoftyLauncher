@@ -57,6 +57,7 @@ use career::{
     retirement_driver_crash, sent_to_team_hq, sent_to_team_hq_crash, sequencer_record_crash, third_car_line,
     third_car_line_crash, weekends_track_crash, weekends_track_record_bad_index,
 };
+pub(crate) use crash_record::stamp as log_time;
 use crash_record::{Fatal, fatal, loaded_modules, wine};
 pub use dll_blocked::dll_blocked;
 pub use evidence::Evidence;
@@ -119,6 +120,12 @@ impl Diagnosis {
             .map(String::as_str)
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// Whether the game itself reported that Windows had no memory left. A graphics allocation that failed while
+    /// memory was nearly full has a title of its own and doesn't count.
+    pub fn windows_ran_out(&self) -> bool {
+        self.title == memory::WINDOWS_MEMORY
     }
 }
 
@@ -234,6 +241,7 @@ const RULES: &[Rule] = &[
     |c| (c.evidence.code == Some(APP_CONTROL)).then(app_control),
     |c| dll_blocked(c.evidence),
     |c| quit_fault(c.evidence).then(|| stuck_weekend(c.evidence).unwrap_or_else(quit_fault_diagnosis)),
+    startup::slow_load,
     hooks::crash_in_hook,
     startup::storage_startup,
     startup::packed_game_data,

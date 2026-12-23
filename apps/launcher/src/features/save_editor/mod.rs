@@ -14,7 +14,7 @@ mod swap;
 
 pub(crate) use autosave::{PATIENCE, POLL};
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -300,6 +300,8 @@ pub(crate) const BULK_PROVEN: bool = true;
 pub(crate) struct SaveEditor {
     pub(crate) folder: Option<PathBuf>,
     pub(crate) listed: Vec<Listed>,
+    /// The season pack's name for a listed save's team, by the save's path.
+    pub(crate) season_teams: BTreeMap<PathBuf, String>,
     pub(crate) listing: bool,
     pub(crate) checked: bool,
     pub(crate) opening: Option<PathBuf>,
@@ -339,6 +341,7 @@ impl SaveEditor {
         Self {
             folder: None,
             listed: Vec::new(),
+            season_teams: BTreeMap::new(),
             listing: false,
             checked: false,
             opening: None,

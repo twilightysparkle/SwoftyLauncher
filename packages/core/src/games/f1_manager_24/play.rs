@@ -360,6 +360,10 @@ pub trait Host {
     fn heroic_open(&mut self) -> bool {
         false
     }
+    /// Whether a Heroic that runs was already running at `time` ([`heroic::open_since_before`]).
+    fn heroic_open_since_before(&mut self, _time: SystemTime) -> bool {
+        self.heroic_open()
+    }
     /// Whether this computer is in a room, whose other players wait for this game.
     fn room_waits(&mut self) -> bool {
         false
@@ -434,6 +438,10 @@ impl Host for Here {
 
     fn heroic_open(&mut self) -> bool {
         heroic::open()
+    }
+
+    fn heroic_open_since_before(&mut self, time: SystemTime) -> bool {
+        heroic::open_since_before(time)
     }
 
     fn room_waits(&mut self) -> bool {
@@ -611,8 +619,7 @@ fn apply_parts(
     }
     if store.vanilla_active() {
         let before = Applied::read(store);
-        let placed = before.as_ref().is_some_and(|b| !b.files.is_empty());
-        if placed && busy() {
+        if before.is_some() && busy() {
             return Ok(None);
         }
         let lines = match before {
@@ -849,7 +856,7 @@ pub fn start_with(
     if let Route::Heroic(app) = route
         && armed(root, game_dir)
     {
-        heroic_override(app, host, note)?;
+        heroic_override(root, app, host, note)?;
     }
     let store = Store::new(root);
     let now = crate::catalog::now_secs();
@@ -1036,22 +1043,35 @@ fn stand_in_never_started(
 
 /// Has Heroic start the game with Wine loading the native loader, `version.dll`, from the game folder, as the Steam
 /// launch option does for a Steam copy ([`heroic::set_override`]), and says what it did. Heroic keeps the settings
-/// it read for a game until it closes, so a change made while it is open stops the start until Heroic is closed. A
-/// change that fails is a warning: the game starts without the native layer.
-fn heroic_override(app: &HeroicApp, host: &mut dyn Host, note: Note<'_>) -> Result<()> {
+/// it read for a game until it closes, so a change made while it is open stops the start until Heroic is closed, at
+/// this Play and at the next ones while that Heroic runs and has not written the file again. A change that fails is
+/// a warning: the game starts without the native layer.
+fn heroic_override(root: &Path, app: &HeroicApp, host: &mut dyn Host, note: Note<'_>) -> Result<()> {
     let path = app.config_path().unwrap_or_default();
     let key = heroic::ENV_KEY;
     match heroic::set_override(app) {
-        Ok(None) => note(ClientNote::Log(format!(
-            "native: Heroic's settings for F1 Manager 2024 already have {key} with version=n,b ({})",
-            path.display()
-        ))),
+        Ok(None) => {
+            note(ClientNote::Log(format!(
+                "native: Heroic's settings for F1 Manager 2024 already have {key} with version=n,b ({})",
+                path.display()
+            )));
+            if heroic::unread_since(root, app).is_some_and(|at| host.heroic_open_since_before(at)) {
+                return Err(Error::Other(format!(
+                    "{HEROIC_OPEN} (Play changed its settings for F1 Manager 2024 while it was running)"
+                )));
+            }
+        }
         Ok(Some(value)) => {
             note(ClientNote::Log(format!(
                 "native: set {key}={value} in Heroic's settings for F1 Manager 2024 ({}), so Wine loads \
                  version.dll from the game folder",
                 path.display()
             )));
+            if let Err(e) = heroic::note_written(root, app) {
+                note(ClientNote::Log(format!(
+                    "could not note the change to Heroic's settings: {e}"
+                )));
+            }
             if host.heroic_open() {
                 return Err(Error::Other(format!(
                     "{HEROIC_OPEN} (Play set {key}={value} in its settings for F1 Manager 2024 so the native \

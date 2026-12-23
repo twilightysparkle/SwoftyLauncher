@@ -53,6 +53,9 @@ pub enum Error {
     Map(String),
     #[error("{0}")]
     Resolve(String),
+    /// Two addons that are on add the same track, or one adds it twice.
+    #[error("{0}")]
+    TrackTwice(String),
     /// Two addons on in a profile where one declares a conflict with the other, by their names.
     #[error("{addon} conflicts with {other}. Turn one of them off on the Addons page")]
     AddonConflict { addon: String, other: String },

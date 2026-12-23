@@ -15,10 +15,35 @@ namespace f1m::crash {
 
 inline constexpr size_t MAX_FRAMES = 24;
 inline constexpr size_t MODULE_NAME = 32;
-inline constexpr size_t TEXT_CAP = 6144;
+inline constexpr size_t TEXT_CAP = 8192;
 inline constexpr size_t MAX_RECORDS = 4;
 inline constexpr size_t GUARD_SLOTS = 16;
 inline constexpr size_t PEEK_BYTES = 32;
+inline constexpr size_t WRITTEN_SLOTS = 8192;
+inline constexpr size_t WRITTEN_LINES = 8;
+inline constexpr uint64_t WRITTEN_BEFORE = 0x40;
+inline constexpr uint64_t WRITTEN_AFTER = 0x200;
+
+// The ranges of the game's memory the core has written, so a record can say whether a damaged object is one of them.
+// `part` must be a string that lives as long as the process. A fixed table: recording and looking take no lock and
+// allocate nothing; when a range's slots are taken it replaces an older one, which the record counts.
+void wrote(uint64_t at, size_t n, const char *part);
+
+// Names the calling thread's writes for as long as it lives.
+class Writing {
+public:
+    explicit Writing(const char *part);
+    ~Writing();
+    Writing(const Writing &) = delete;
+    Writing &operator=(const Writing &) = delete;
+
+private:
+    const char *before_;
+};
+const char *writing_part();
+
+// The line for a read track.guard leaves to the game because the pointer itself is damaged.
+size_t format_damaged(uint64_t rva, uint64_t value, char *out, size_t cap);
 
 // Windows only (crash_win.cpp): a file the exception handler writes a byte to when it admits a hard fault.
 void arm_fault_flag(const wchar_t *path);
@@ -104,6 +129,9 @@ bool install(const wchar_t *file, const wchar_t *previous);
 
 // The return addresses on the stack from `rsp` up, into `out`'s frames. Lock-free, so safe at process exit.
 void stack_from(uint64_t rsp, Fault *out);
+
+// Adds format_damaged's line to the file, once per instruction. Safe inside an exception handler.
+void damaged_pointer(uint64_t rva, uint64_t value);
 #endif
 
 inline void note_tick() { context().ticks.fetch_add(1, std::memory_order_relaxed); }

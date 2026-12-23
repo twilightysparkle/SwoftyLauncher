@@ -78,7 +78,7 @@ impl Shell {
         });
         let look = side.stale_look.as_ref().map(|career| {
             Callout::info(trf!(
-                "Restart {game} to load the {career} look. The game only loads looks when it starts.",
+                "Save, close {game} and press Play again to load the {career} look. The game only loads looks when it starts.",
                 game = name,
                 career = career
             ))

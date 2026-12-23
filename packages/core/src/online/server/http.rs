@@ -61,9 +61,7 @@ pub fn call(
         content_type: Option<&str>,
         timeout: std::time::Duration,
     ) -> ureq::RequestBuilder<B> {
-        let mut request = request
-            .header("User-Agent", crate::catalog::agent_name())
-            .header("Accept-Encoding", "identity");
+        let mut request = request.header("User-Agent", crate::catalog::agent_name());
         if let Some(token) = token {
             request = request.header("Authorization", &format!("Bearer {token}"));
         }
@@ -81,7 +79,7 @@ pub fn call(
     let content_type = body.map(|(t, _)| t);
     let bytes = body.map_or(&[][..], |(_, b)| b);
     let sent = match method {
-        "GET" => dress(ureq::get(url), token, None, timeout).call(),
+        "GET" => dress(super::pool::get(url), token, None, timeout).call(),
         "DELETE" => dress(ureq::delete(url), token, None, timeout).call(),
         "PUT" => dress(ureq::put(url), token, content_type, timeout).send(bytes),
         _ => dress(ureq::post(url), token, content_type, timeout).send(bytes),
@@ -155,6 +153,54 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn packed(bytes: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        enc.write_all(bytes).unwrap();
+        enc.finish().unwrap()
+    }
+
+    /// Answers one request with `body`, packed with gzip, and gives back the request's head.
+    fn serve_packed(body: Vec<u8>) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let (mut c, _) = listener.accept().unwrap();
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && c.read(&mut byte).is_ok_and(|n| n == 1) {
+                head.push(byte[0]);
+            }
+            write!(
+                c,
+                "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            )
+            .ok();
+            c.write_all(&body).ok();
+            String::from_utf8_lossy(&head).to_lowercase()
+        });
+        (url, served)
+    }
+
+    #[test]
+    fn a_packed_answer_is_unpacked_and_the_limit_counts_what_it_unpacks_to() {
+        let timeout = std::time::Duration::from_secs(10);
+        let list = br#"{"addons":["one","two"]}"#;
+        let (url, served) = serve_packed(packed(list));
+        let answer = call("GET", &url, None, None, timeout, list.len() as u64).unwrap();
+        assert_eq!(answer.body, list);
+        assert!(served.join().unwrap().contains("accept-encoding: gzip"));
+
+        let bomb = packed(&vec![0u8; 20_000_000]);
+        assert!(bomb.len() < 100_000);
+        let (url, served) = serve_packed(bomb);
+        let e = call("GET", &url, None, None, timeout, 100_000).unwrap_err();
+        assert!(e.contains("reading the answer"), "{e}");
+        served.join().unwrap();
+    }
 
     #[test]
     fn names_the_host_of_an_authority() {

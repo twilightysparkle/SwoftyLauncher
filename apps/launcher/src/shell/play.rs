@@ -293,7 +293,11 @@ pub(crate) enum Prompt {
     FirstLaunch,
     Rtss(Vec<String>),
     Notice(Notification),
-    Damaged(Damaged),
+    Damaged {
+        addon: Damaged,
+        /// The Play was a room's, which needs the installed version.
+        room: bool,
+    },
 }
 
 pub(crate) struct PlayNeeds<'a> {
@@ -367,8 +371,8 @@ impl PromptHost<Launching> for Shell {
             Prompt::FirstLaunch => self.first_launch_notice(window, cx),
             Prompt::Rtss(addons) => self.rtss_warning(addons, window, cx),
             Prompt::Notice(note) => window.notify(note, cx),
-            Prompt::Damaged(d) => {
-                let note = self.damaged_notification(&d, cx);
+            Prompt::Damaged { addon, room } => {
+                let note = self.damaged_notification(&addon, room, cx);
                 window.notify(note, cx);
             }
         }
@@ -527,7 +531,8 @@ impl Launching {
             host.prompt(Prompt::Notice(note_notification(note)), window, cx);
         }
         for d in damaged.into_iter().filter(Damaged::stops_play) {
-            host.prompt(Prompt::Damaged(d), window, cx);
+            let room = room.is_some();
+            host.prompt(Prompt::Damaged { addon: d, room }, window, cx);
         }
         if let Some(played) = played {
             if let Some(prompt) = prompt {
@@ -603,11 +608,9 @@ impl Launching {
 impl Shell {
     /// What Play shows for an addon with damaged files that stop it, with a Reinstall button
     /// when the Addon Browser offers it.
-    fn damaged_notification(&self, d: &Damaged, cx: &mut Context<Self>) -> Notification {
-        let offered = self.browser.find(&d.id).is_some_and(|a| {
-            a.offered(&swofty_core::updates::release::current_version())
-                .is_some()
-        });
+    fn damaged_notification(&self, d: &Damaged, room: bool, cx: &mut Context<Self>) -> Notification {
+        let keep = room.then(|| d.version.clone());
+        let offered = self.browser.offers(&d.id, keep.as_ref());
         let body = if offered {
             trf!(
                 "{files}. Reinstall it to put its files back.",
@@ -628,7 +631,9 @@ impl Shell {
         let (shell, id) = (cx.entity().downgrade(), d.id.clone());
         note.action(tr("Reinstall"), move |_, cx| {
             shell
-                .update(cx, |s, cx| crate::features::browser::Browser::install(s, &id, cx))
+                .update(cx, |s, cx| {
+                    crate::features::browser::Browser::enqueue_version(s, &id, keep.as_ref(), cx)
+                })
                 .ok();
         })
     }

@@ -161,3 +161,176 @@ fn the_hang_watchdog_on_the_loading_screen_names_the_addon_known_to_stall_it() {
     e.perf = Some(perf(SPLASH, 408));
     assert!(!diagnose(&e).unwrap().what.contains("BP Ultimate Livery"));
 }
+
+const FSR_SWAPCHAIN: &str = "\
+2026-10-27 14:42:35.713 [ 7060] [d3d12] swapchain 00000001089A0490 created through CreateSwapChainForHwnd on queue 0000000137195D10 (type 0, 1920x1080, format 28, 3 buffer(s)); created by sl.interposer.dll <- amd_fidelityfx_dx12.dll <- F1_25.exe <- KERNEL32.DLL <- ntdll.dll; frame generation: amd_fidelityfx_dx12.dll
+2026-10-27 14:42:36.092 [ 7060] [overlay] the game's hardware settings (hardware_settings_config.xml) have frame generation on (frame_gen mode 3, multi_frame_gen 0)
+";
+const NVIDIA_CARD: &str = "2026-10-27 14:42:25.630 [27080] [system] gpu 0: NVIDIA GeForce GTX 1660 SUPER (vendor 0x10de device 0x21c4), driver 32.0.16.2147, dedicated VRAM 5966 MiB\n";
+const AMD_CARD: &str = "2026-10-27 14:42:25.630 [27080] [system] gpu 0: AMD Radeon RX 9060 XT (vendor 0x1002 device 0x7590), driver 32.0.32031.5009, dedicated VRAM 8093 MiB\n";
+const SHORT: &str = "2026-10-27 14:59:47.605 [27080] [perf] last 61 s: memory: RAM 13869/16226 MiB used, commit 33931/35724 MiB used; game working set 935 MiB, private 13096 MiB; VRAM gpu 0 4890/4782 MiB local used/budget, 862/7451 MiB shared\n";
+const PLENTY: &str = "2026-10-27 14:59:47.605 [27080] [perf] last 61 s: memory: RAM 13869/32226 MiB used, commit 23931/65724 MiB used; game working set 5935 MiB, private 13096 MiB; VRAM gpu 0 4890/9782 MiB local used/budget, 862/7451 MiB shared\n";
+
+const FSR_WAIT: &str = "\
+      #0 ntdll.dll+0x8b2af .text fn +0x8b230+0x7f
+      #1 amd_fidelityfx_dx12.dll+0x2398e .text fn +0x23880+0x10e
+      #2 amd_fidelityfx_dx12.dll+0x1eb6b .text fn +0x1e7a0+0x3cb
+      #3 F1_25.exe+0x39f725c .tls$ fn base+0x39f6720+0xb3c
+";
+const JOB_WAIT: &str = "\
+      #0 ntdll.dll+0x162a84 .text ZwWaitForSingleObject+0x14
+      #1 KERNELBASE.dll+0x3c5af .text WaitForSingleObjectEx+0xaf
+      #2 F1_25.exe+0x391f001 .tls$ fn base+0x391ef80+0x81
+";
+
+fn threads(main: &str, other: &str) -> String {
+    format!(
+        "== Threads\n  thread 7060, priority 8\n{main}  thread 3376, priority 8 (the reporting thread, see the stack above)\n  \
+         thread 9000, priority 8\n{other}  3 thread(s)\n\n== loader.log (last 200 lines)\n"
+    )
+}
+
+fn frozen(card: &str, memory: &str, main: &str, other: &str) -> Evidence {
+    let mut e = ev(
+        &format!("{card}{FSR_SWAPCHAIN}{memory}{WATCHDOG}"),
+        &["F1_25.exe"],
+    );
+    e.report = Some(threads(main, other));
+    e
+}
+
+#[test]
+fn the_hang_watchdog_names_a_freeze_in_fsr_frame_generation() {
+    let d = diagnose(&frozen(NVIDIA_CARD, SHORT, FSR_WAIT, JOB_WAIT)).unwrap();
+    assert_eq!(d.id, "hang_frame_generation");
+    assert_eq!(d.title, "F1 25 froze in frame generation and closed itself");
+    assert!(!d.what.contains("AMD graphics cards"), "{}", d.what);
+    assert_eq!(
+        d.steps,
+        [
+            "Turn Frame Generation off in F1 25's graphics settings, then restart F1 25.",
+            "Set Texture Quality one step lower in F1 25's graphics settings.",
+            "Close other programs while you play.",
+        ]
+    );
+
+    let d = diagnose(&frozen(NVIDIA_CARD, PLENTY, FSR_WAIT, JOB_WAIT)).unwrap();
+    assert_eq!(d.steps.len(), 1, "{:?}", d.steps);
+    assert!(!d.what.contains("memory"), "{}", d.what);
+    let d = diagnose(&frozen(NVIDIA_CARD, "", FSR_WAIT, JOB_WAIT)).unwrap();
+    assert_eq!(d.steps.len(), 1, "{:?}", d.steps);
+}
+
+#[test]
+fn a_freeze_in_fsr_frame_generation_promises_nothing_on_an_amd_card() {
+    let mut e = frozen(AMD_CARD, PLENTY, FSR_WAIT, JOB_WAIT);
+    let d = diagnose(&e).unwrap();
+    assert!(d.what.contains("may not stop the freeze"), "{}", d.what);
+    assert!(
+        d.steps[0].starts_with("Turn Frame Generation off"),
+        "{:?}",
+        d.steps
+    );
+
+    e.loader = e.loader.replace(
+        "have frame generation on (frame_gen mode 3",
+        "have frame generation off (frame_gen mode 0",
+    );
+    let d = diagnose(&e).unwrap();
+    assert_eq!(d.id, "hang_frame_generation");
+    assert!(!d.text().contains("Turn Frame Generation off"), "{}", d.text());
+    assert!(d.steps.iter().any(|s| s.contains("Send Logs")), "{:?}", d.steps);
+}
+
+#[test]
+fn a_freeze_elsewhere_does_not_blame_frame_generation() {
+    let generic = |e: &Evidence| {
+        let d = diagnose(e).unwrap();
+        assert_eq!(d.id, "hang_watchdog");
+        assert!(
+            !d.text().to_lowercase().contains("frame generation"),
+            "{}",
+            d.text()
+        );
+    };
+    generic(&frozen(NVIDIA_CARD, SHORT, JOB_WAIT, FSR_WAIT));
+    generic(&frozen(NVIDIA_CARD, SHORT, "", FSR_WAIT));
+    let mut e = frozen(NVIDIA_CARD, SHORT, FSR_WAIT, JOB_WAIT);
+    e.report = None;
+    generic(&e);
+}
+
+#[test]
+fn another_crash_during_fsr_frame_generation_is_not_a_freeze_in_it() {
+    let mut e = frozen(NVIDIA_CARD, SHORT, FSR_WAIT, JOB_WAIT);
+    e.loader = format!("{NVIDIA_CARD}{FSR_SWAPCHAIN}{SHORT}{}", crash_in("F1_25.exe"));
+    assert!(diagnose(&e).is_none_or(|d| d.id != "hang_frame_generation" && d.id != "hang_watchdog"));
+}
+
+#[test]
+fn a_freeze_in_fsr_frame_generation_keeps_the_driver_steps_after_a_driver_error() {
+    let driver_error = "\
+2026-10-27 14:59:36.800 [9000] [crash] #1 first-chance (the game may still handle it) ACCESS_VIOLATION (0xc0000005) on thread 9000, 1050 s after load, at nvwgf2umx.dll+0x93d4c2
+2026-10-27 14:59:36.800 [9000] [crash]   stack:
+2026-10-27 14:59:36.800 [9000] [crash]   #0  nvwgf2umx.dll+0x93d4c2
+";
+    let steps = |memory: &str| {
+        let mut e = frozen(NVIDIA_CARD, memory, FSR_WAIT, JOB_WAIT);
+        e.loader = format!(
+            "{NVIDIA_CARD}{FSR_SWAPCHAIN}{driver_error}{memory}{}",
+            WATCHDOG.replace("#1 first-chance", "#2 first-chance")
+        );
+        let d = diagnose(&e).unwrap();
+        assert_eq!(d.id, "hang_frame_generation");
+        assert!(
+            d.what
+                .contains("nvwgf2umx.dll, part of the NVIDIA graphics driver"),
+            "{}",
+            d.what
+        );
+        assert!(
+            d.steps[0].starts_with("Turn Frame Generation off"),
+            "{:?}",
+            d.steps
+        );
+        assert!(!d.steps.iter().any(|s| s == FRAME_GEN_OFF), "{:?}", d.steps);
+        assert!(
+            d.steps
+                .iter()
+                .any(|s| s.starts_with("Update your graphics driver")),
+            "{:?}",
+            d.steps
+        );
+        d.steps
+    };
+    for memory in [SHORT, PLENTY] {
+        let steps = steps(memory);
+        assert_eq!(
+            steps.iter().filter(|s| s.contains("Texture Quality")).count(),
+            1,
+            "{steps:?}"
+        );
+    }
+    let d = diagnose(&frozen(NVIDIA_CARD, SHORT, FSR_WAIT, JOB_WAIT)).unwrap();
+    assert!(!d.text().contains("graphics driver"), "{}", d.text());
+}
+
+#[test]
+fn the_amd_note_follows_the_card_the_game_renders_on() {
+    let both = format!("{NVIDIA_CARD}{}", AMD_CARD.replace("gpu 0:", "gpu 1:"));
+    let on = |gpu: u32| {
+        format!(
+            "2026-10-27 14:59:47.605 [27080] [perf] last 61 s: gpu {gpu}: core 810-1845 MHz (max 2100), memory 7201 MHz\n{PLENTY}"
+        )
+    };
+    let noted = |cards: &str, memory: &str| {
+        diagnose(&frozen(cards, memory, FSR_WAIT, JOB_WAIT))
+            .unwrap()
+            .what
+            .contains("On AMD graphics cards")
+    };
+    assert!(!noted(&both, &on(0)));
+    assert!(noted(&both, &on(1)));
+    assert!(!noted(&both, PLENTY));
+    assert!(noted(AMD_CARD, PLENTY));
+}

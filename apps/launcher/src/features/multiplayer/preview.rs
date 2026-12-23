@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 
 use serde_json::{Value, json};
+use swofty_core::manifest::AddonManifest;
 use swofty_core::online::multiplayer::client::state_of;
 use swofty_core::online::multiplayer::types::{
     COOP_EDITOR_ADDON, Career, CareerKind, F1_2026_ADDON, MY_TEAM_EXISTING_ADDON, PROGRESSIVE_ADDON,
@@ -16,7 +17,7 @@ use super::career_edits::CareerEditor;
 use super::career_set::{
     Checked, NewCareer, Offered, Owns, Rnd, Seasons, SetChange, companion_label, season_label,
 };
-use super::model::Mark;
+use super::model::{Mark, OwnFix};
 use super::state::RoomDialog;
 use super::tracker::Here;
 
@@ -44,6 +45,7 @@ pub(super) const DIALOGS: &[&str] = &[
     "kinds",
     "kinds-unknown",
     "kinds-not-owned",
+    "kinds-conflict",
     "progressive",
     "progressive-whole",
     "progressive-missing",
@@ -100,6 +102,19 @@ fn entry(id: &str, name: &str, version: &str, why: Option<&str>, needs: &[&str])
     }
 }
 
+/// An installed addon that declares a conflict with the addon `other`.
+fn conflicting(id: &str, name: &str, other: &str) -> AddonManifest {
+    let text = json!({
+        "schema_version": 1,
+        "id": id,
+        "name": name,
+        "version": "1.0.0",
+        "author": "swofty",
+        "conflicts": [{ "id": other }],
+    });
+    AddonManifest::parse(&text.to_string()).expect("a valid manifest")
+}
+
 /// The New career popup's reads: each kind's own addons, the Co-op Career Editor, the season addons from 2009 on
 /// (SWOFTY 2008 isn't offered) and two extras.
 fn offered(owns: Owns) -> Offered {
@@ -141,6 +156,7 @@ fn offered(owns: Owns) -> Offered {
         seasons: Seasons::of(Some(&semver::Version::new(0, 12, 0)), Vec::new()),
         needed,
         extras,
+        manifests: vec![conflicting("x.pitwall", "Pit Wall", "swofty.coop-instant-drive")],
     }
 }
 
@@ -208,6 +224,7 @@ pub(super) fn career_dialog(
         "kinds"
         | "kinds-unknown"
         | "kinds-not-owned"
+        | "kinds-conflict"
         | "progressive"
         | "progressive-whole"
         | "progressive-missing" => {
@@ -217,6 +234,11 @@ pub(super) fn career_dialog(
                 _ => Owns::Yes,
             };
             new.offered = Some(Ok(offered(owns)));
+            if name.trim() == "kinds-conflict" {
+                new.extras = ["swofty.coop-instant-drive", "x.pitwall"]
+                    .map(str::to_owned)
+                    .into();
+            }
             if name.trim().starts_with("progressive") {
                 new.kind = CareerKind::Progressive;
                 new.single = name.trim() == "progressive";
@@ -366,6 +388,7 @@ fn here_of(v: &Value) -> Here {
             .unwrap_or(0),
         entered: flag("entered"),
         saved_copy: flag("saved_copy"),
+        own_fix: OwnFix::default(),
     }
 }
 

@@ -187,10 +187,11 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                     true => Default::default(),
                     false => timings.time("deps", || swofty_core::stdlib::deps::read_all(&store, &installed)),
                 };
-                timings.time("track limit", || {
-                    let (note, line) = track_limit_note(&store, &game, build_id, &p, &all);
+                let twice = timings.time("track limit", || {
+                    let (note, line, twice) = track_limit_note(&store, &game, build_id, &p, &all);
                     notes.extend(note);
                     lines.extend(line);
+                    twice
                 });
                 if !p.is_vanilla() {
                     let last = timings.time("hud", || swofty_core::profile::conflicts::last(&store, &p.name));
@@ -199,7 +200,8 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                         notes.push(note);
                     }
                 }
-                registry(&store, &game, &p, &installed, &all, &mut notes, &mut timings)
+                let checked = registry(&store, &game, &p, &installed, &all, &mut notes, &mut timings);
+                track_stop(checked, twice)
             }
         }
         _ => Verdict::Go,
@@ -321,15 +323,23 @@ pub(crate) fn damaged_stop(damaged: &[Damaged]) -> Option<String> {
     }
 }
 
+/// A track two addons add stops Play, as the build would fail on it.
+fn track_stop(checked: Verdict, twice: Option<String>) -> Verdict {
+    match (checked, twice) {
+        (Verdict::Go, Some(stop)) => Verdict::Stop(stop),
+        (checked, _) => checked,
+    }
+}
+
 fn track_limit_note(
     store: &Store,
     game: &std::path::Path,
     build_id: Option<u64>,
     profile: &swofty_core::profile::Profile,
     std16: &std::collections::BTreeMap<String, swofty_core::stdlib::deps::Std>,
-) -> (Option<Note>, Option<String>) {
+) -> (Option<Note>, Option<String>, Option<String>) {
     if profile.is_vanilla() {
-        return (None, None);
+        return (None, None, None);
     }
     let started = Instant::now();
     let identity =
@@ -342,7 +352,7 @@ fn track_limit_note(
                     "[play] track limit: the game's version could not be read ({e}), so no check ran ({} ms)",
                     started.elapsed().as_millis()
                 );
-                return (None, Some(line));
+                return (None, Some(line), None);
             }
         };
     let identified = started.elapsed();
@@ -365,7 +375,8 @@ fn track_limit_note(
                 identified.as_millis(),
                 checking.as_millis()
             );
-            return (None, Some(line));
+            let twice = matches!(e, swofty_core::Error::TrackTwice(_)).then(|| e.to_string());
+            return (None, Some(line), twice);
         }
     };
     let recorded = Instant::now();
@@ -376,7 +387,7 @@ fn track_limit_note(
         record: recorded.elapsed(),
     };
     let line = limit_line(&check, &parts);
-    (check.limit.as_ref().map(limit_note), Some(line))
+    (check.limit.as_ref().map(limit_note), Some(line), None)
 }
 
 pub(crate) struct LimitTimes {
@@ -970,6 +981,7 @@ mod tests {
         Damaged {
             id: id.into(),
             name: format!("Liveries {id}"),
+            version: semver::Version::new(1, 0, 0),
             damage: vec![Damage {
                 path: "assets/lang.json".into(),
                 problem: Problem::Empty,

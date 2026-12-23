@@ -1,3 +1,4 @@
+#include "core/apply/moments.hpp"
 #include "core/guards/guard.hpp"
 #include "core/guards/mid_hook.hpp"
 #include "core/runtime/runtime.hpp"
@@ -203,8 +204,24 @@ const runtime::Sig S_CURRENT_WEEKEND_STATE{"site_Career_Championship_WhereToNext
                                            12,
                                            0};
 
+constexpr uintptr_t WHERE_TO_NEXT_RETURN = 0x68;
+
 safetyhook::MidHook h_weekend_state;
 uintptr_t team_hq_exit = 0;
+std::mutex watch_lock;
+tl::ExitWatch watch;
+
+void log_exit(const safetyhook::Context &c)
+{
+    uint8_t exit = 0xff;
+    uintptr_t caller = 0, game = uintptr_t(GetModuleHandleW(nullptr));
+    swofty::mem::read(c.rsi, exit);
+    swofty::mem::read(c.rsp + WHERE_TO_NEXT_RETURN, caller);
+    swofty::log("[career] missing weekend guard: SessionExit %s (%u), %s (%u) before setWhereToNext, going to eTEAM_HQ; "
+                "called from game+0x%llx",
+                tl::session_exit_name(exit), unsigned(exit), tl::session_exit_name(uint8_t(c.r15)), unsigned(uint8_t(c.r15)),
+                static_cast<unsigned long long>(caller > game ? caller - game : 0));
+}
 
 void weekend_state(safetyhook::Context &c)
 {
@@ -212,6 +229,11 @@ void weekend_state(safetyhook::Context &c)
         return;
     swofty::log("[career] missing weekend guard: the season has no current race weekend; back to Team HQ instead of "
                 "faulting");
+    log_exit(c);
+    {
+        std::lock_guard<std::mutex> hold(watch_lock);
+        watch.fired(GetTickCount64());
+    }
     c.rip = team_hq_exit;
 }
 
@@ -303,5 +325,35 @@ private:
 };
 
 TrackListGuard guard;
+
+}
+
+namespace runtime {
+
+void weekend_exit_flow(uint32_t to, const char *name)
+{
+    if (to != SWOFTY_FLOW_ENTERING)
+        return;
+    {
+        std::lock_guard<std::mutex> hold(watch_lock);
+        if (!watch.entering(name))
+            return;
+    }
+    swofty::log("[career] missing weekend guard: next flow state %s", name);
+}
+
+void session_load_without_weekend(const std::string &mode)
+{
+    swofty_core::apply::moments::CareerWeekend weekend;
+    if (!tl::career_mode(mode) || swofty_core::apply::moments::career_weekend(weekend))
+        return;
+    uint64_t fired = 0;
+    {
+        std::lock_guard<std::mutex> hold(watch_lock);
+        fired = watch.fired_ms;
+    }
+    swofty::log("[career] session load with no current weekend (%s): %s; %s; %s", mode.c_str(), standings_place().c_str(),
+                hub_calendar_now().c_str(), tl::exit_origin(fired, GetTickCount64()).c_str());
+}
 
 }

@@ -293,6 +293,14 @@ impl Shell {
                         .on_click(move |_, _, cx| cx.open_url(&url)),
                 )
             })
+            .when(!over && !m.leaving && shows_game_button(state), |d| {
+                d.child(
+                    Btn::new("mp-show-game", tr("Show F1 25"), p)
+                        .icon(IconName::Eye)
+                        .tooltip(tr("See F1 25's own menus while it starts"))
+                        .on_click(cx.listener(|this, _, _, cx| this.room_show_game(cx))),
+                )
+            })
             .child(
                 Btn::new(
                     "mp-leave",

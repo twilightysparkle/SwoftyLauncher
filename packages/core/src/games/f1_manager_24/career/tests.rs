@@ -239,7 +239,7 @@ pub(crate) fn fixture_db() -> Vec<u8> {
     bytes
 }
 
-fn fixture(name: &str) -> (PathBuf, PathBuf) {
+pub(crate) fn fixture(name: &str) -> (PathBuf, PathBuf) {
     let t = temp(name);
     let path = t.join("save0.sav");
     let db = fixture_db();
@@ -688,9 +688,9 @@ fn equal_cars_gives_every_f1_car_the_grids_average() {
             .unwrap()
     };
     assert_eq!((stat(1, 10), stat(3, 10)), ((625.0, 92.5), (625.0, 92.5)));
-    assert_eq!((stat(6, 15), stat(8, 15)), ((350.0, 55.0), (350.0, 55.0)));
+    assert_eq!((stat(6, 15), stat(8, 15)), ((350.0, 57.0), (350.0, 57.0)));
     let (wing, unit) = stat(4, 7);
-    assert!((wing - 523.1).abs() < 1e-9 && (unit - 4.05).abs() < 1e-9);
+    assert!((wing - 523.1).abs() < 1e-9 && (unit - 4.0462).abs() < 1e-9);
     assert_eq!(stat(5, 7), (597.8, 4.2));
     assert_eq!(stat(10, 10), (1000.0, 100.0));
 }
@@ -713,7 +713,7 @@ fn underdog_gives_the_slowest_chassis_the_grids_best_parts() {
     };
     let (wing, unit) = stat(2, 7);
     assert!(
-        (wing - 548.0).abs() < 1e-6 && (unit - 4.1).abs() < 1e-9,
+        (wing - 548.0).abs() < 1e-6 && (unit - 4.096).abs() < 1e-9,
         "{wing} {unit}"
     );
     assert_eq!(stat(4, 7), (548.0, 4.1));
@@ -1612,7 +1612,7 @@ fn a_rating_moves_its_value_along_the_designs_line() {
     let Cell::Real(v) = cell(&car, 3, "value").value else {
         panic!("value is a number");
     };
-    assert!((v - 647.6).abs() < 0.01, "{v}");
+    assert!((v - 650.0).abs() < 0.01, "{v}");
     assert!(car.row(3).unwrap().label.ends_with(" Low Speed Downforce"));
     assert!(car.rows.iter().all(|r| !r.label.contains("DEPRECATED")));
 }

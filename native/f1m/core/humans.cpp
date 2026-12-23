@@ -1,4 +1,5 @@
 #include "humans.hpp"
+#include "crash.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -68,6 +69,7 @@ bool score_keys(Platform &p, uintptr_t action, std::vector<int64_t> *keys)
 
 Pruned prune_teams(Platform &p, uintptr_t manager, const std::set<int64_t> &humans)
 {
+    crash::Writing writing("career teams");
     Pruned out;
     uintptr_t data = 0;
     int32_t num = 0, max = 0;
@@ -106,6 +108,7 @@ Pruned prune_teams(Platform &p, uintptr_t manager, const std::set<int64_t> &huma
 
 Handback handback(Platform &p, const Rows &rows, uintptr_t manager, int64_t team, uint8_t type, int32_t day)
 {
+    crash::Writing writing("career teams");
     Handback h;
     if (!rows.set_actions || !rows.process || !rows.malloc || !rows.free) {
         h.refused = "the game's action rows are not resolved";

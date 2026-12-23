@@ -1,8 +1,10 @@
+#include "core/render/postfx/skip_log_logic.hpp"
 #include "core/render/postfx_logic.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -1004,6 +1006,61 @@ int main()
         CHECK(q.picture_submitted(80, true, true) == END_DEFER);
         q.moved(true);
         CHECK(q.target_left(80, true, false) && !q.waits(80) && !q.presented(80));
+    }
+    {
+        // The lines that explain a skipped frame: one block a window for each reason, and no more than
+        // SKIP_SESSION_BLOCKS of each however long the session runs.
+        SkipBlocks skips;
+        unsigned first = 0, all = 0;
+        for (int window = 0; window < 100; window++) {
+            for (int frame = 0; frame < 100; frame++)
+                for (Idle why : {IDLE_UI_TOGETHER, IDLE_NO_PICTURE, IDLE_UNPLACED, IDLE_KEY, IDLE_BUSY, IDLE_NONE})
+                    all += skips.take(why);
+            if (!window)
+                first = all;
+            skips.next_window();
+        }
+        CHECK(first == 3 && all == 3 * SKIP_SESSION_BLOCKS);
+    }
+    {
+        FrameShapes shapes;
+        shapes.now().submitted = 5;
+        ListShape hud;
+        hud.at = 4;
+        hud.back = 0x9cb0;
+        hud.bits = SHAPE_BACK | SHAPE_LEFT | SHAPE_BETWEEN_BEFORE;
+        shapes.now().keep(hud);
+        shapes.close();
+        shapes.now().submitted = 3;
+        ListShape picture;
+        picture.at = 2;
+        picture.back = 0x9cb0;
+        picture.back_state = 0x4;
+        picture.hudless_state = 0x8;
+        picture.depth_state = 0x20;
+        picture.bits = SHAPE_PICTURE | SHAPE_UI | SHAPE_BACK | SHAPE_HUDLESS | SHAPE_DEPTH | SHAPE_DREW;
+        shapes.now().keep(picture);
+        std::vector<std::string> lines;
+        skip_block(8346, IDLE_UI_TOGETHER, shapes, [&](const char *line) { lines.push_back(line); });
+        CHECK((lines == std::vector<std::string>{
+                            "[postfx] skipped frame 8346: the picture and the HUD are in one list without a HUD-less step",
+                            "[postfx]  that frame: 3 list(s) submitted, 1 shown, 0 left out",
+                            "[postfx]   list 2: back 9cb0 0x4, hud-less 0x8, depth 0x20, picture, ui, starts the back buffer",
+                            "[postfx]  the frame before: 5 list(s) submitted, 1 shown, 0 left out",
+                            "[postfx]   list 4: back 9cb0 0x0, hud-less -, depth -, takes the back buffer to a read, passes "
+                            "before it"}));
+        // lists that only move depth leave room for the ones that matter, and the record never grows
+        shapes.close();
+        ListShape depth;
+        depth.bits = SHAPE_DEPTH;
+        for (int i = 0; i < 40; i++)
+            shapes.now().keep(depth);
+        CHECK(shapes.now().kept == SKIP_DEPTH_LISTS && shapes.now().left_out == 40 - SKIP_DEPTH_LISTS);
+        for (int i = 0; i < 40; i++)
+            shapes.now().keep(picture);
+        CHECK(shapes.now().kept == SKIP_LISTS);
+        shapes.close();
+        CHECK(!shapes.now().kept && !shapes.now().left_out && !shapes.now().submitted && shapes.before().kept == SKIP_LISTS);
     }
 
     if (failed)

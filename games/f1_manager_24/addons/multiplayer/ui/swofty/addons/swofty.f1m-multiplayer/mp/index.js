@@ -3,6 +3,8 @@ define([], function () {
 
     var ROOM = "room";
     var ALWAYS = "always";
+    // Comes with the room and stays when the room goes.
+    var STAYS = "stays";
     var SHARED = [{ id: "kit" }, { id: "motion", css: true }];
     var MODULES = [
         { id: "menu" },
@@ -23,7 +25,10 @@ define([], function () {
         { id: "orders", on: false },
         { id: "tell", css: false },
         { id: "keepteam", css: false },
+        // The game still has the room's career after the room.
+        { id: "ownsaves", css: false, when: STAYS },
         { id: "here", css: false },
+        { id: "pause", css: false },
     ];
     // The parts of the old interface, and the screens that together replace each. One of them missing keeps the old part.
     var PLACES = {
@@ -433,7 +438,7 @@ define([], function () {
         }
 
         function wanted(m) {
-            return !stopped && m.state !== "failed" && switchedOn(m) && (m.when === ALWAYS || inRoom);
+            return !stopped && m.state !== "failed" && switchedOn(m) && (m.when === ALWAYS || inRoom || (m.when === STAYS && m.state !== "out"));
         }
 
         function unmount(m, state) {

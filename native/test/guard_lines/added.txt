@@ -218,3 +218,15 @@ armed [session] penalty car guard armed: a penalty for a car the session has not
 off [career] setup steps guard off (SWOFTY_CAREER_STEPS_GUARD=%s)
 failed [career] setup steps guard: the hook failed: %s
 armed [career] setup steps guard armed: a career setup with more steps than its screen has rows leaves the rest out instead of faulting
+
+[ai_merge_line_guard]
+off [ai] merge line guard off (SWOFTY_AI_MERGE_LINE_GUARD=%s)
+unresolved [ai] merge line guard off: needs site_Ai_MergeLine_WalkStart, site_Ai_MergeLine_WalkStep and site_Ai_MergeLine_WalkDone, which this build does not resolve
+armed [ai] merge line guard armed: a search for the next corner stops after one pass of the line's corner list or one line length
+not_installed [ai] merge line guard did not install (see the [core] lines)
+
+[slow_load]
+off [boot] slow load guard off (SWOFTY_SLOW_LOAD_GUARD=%s)
+unresolved [boot] slow load guard off: needs site_Game_Startup_JobsBegin, site_Game_Startup_JobsEnd, site_Ne_JobSignal_SecondWait, site_Ne_JobSignal_LateFinish and site_Ne_FatalAbort_Entry, which this build does not resolve
+armed [boot] slow load guard armed: a startup job that finishes after the game's 15 s limit, within 6 minutes in all, no longer closes the game (createUpdateModulesJob, createRenderModulesJob, createSingleThreadedUpdateModulesJob, StartupModuleJob, PostConnectModuleJob and every other job wait of the startup sequence)
+not_installed [boot] slow load guard did not install (see the [core] lines)

@@ -14,6 +14,7 @@ pub(crate) trait RoomSession {
     /// The session still asks for a launch: it has an ask out and is not over.
     fn still_asks(&self) -> bool;
     fn launched(&self);
+    fn game_started(&self);
     fn launch_failed(&self, why: &str);
 }
 
@@ -29,6 +30,10 @@ impl RoomSession for Session {
 
     fn launched(&self) {
         Session::launched(self);
+    }
+
+    fn game_started(&self) {
+        Session::game_started(self);
     }
 
     fn launch_failed(&self, why: &str) {
@@ -59,6 +64,8 @@ pub(crate) struct RoomGame {
     /// The launch taken up waits on its Play checks or a prompt: the session is not told yet whether it
     /// started.
     pub(super) pending: bool,
+    /// The session was told of the launch and not yet that its game runs.
+    pub(super) start_due: bool,
     /// A prompt Play opened holds the room launch: its Play goes on with it through `Shell::play`.
     pub(super) held: Option<RoomLaunch>,
     /// When the room's game was first seen gone, while the room waits for the session to write how it ended.
@@ -116,6 +123,7 @@ impl RoomGame {
         root: &Path,
     ) -> Option<RoomLaunch> {
         self.closing = None;
+        self.start_due = false;
         self.plugin = None;
         RoomPlugin::clear(root);
         let row_ids = match &ask.row_ids {
@@ -167,6 +175,7 @@ impl RoomGame {
 
     pub(crate) fn launch_result(&mut self, session: Option<&impl RoomSession>, started: bool) {
         self.pending = false;
+        self.start_due = started;
         let Some(session) = session else {
             return;
         };
@@ -209,6 +218,7 @@ impl RoomGame {
         match why {
             None => self.seen = true,
             Some(why) => {
+                self.start_due = false;
                 if let Some(session) = session {
                     session.launch_failed(&why);
                 }
@@ -228,6 +238,17 @@ impl RoomGame {
     /// Whether the game the room started may have an older plugin than the server's.
     pub(crate) fn saved_copy(&self) -> bool {
         self.plugin.as_ref().is_some_and(RoomPlugin::may_be_old)
+    }
+
+    /// Tells the session once that the game it launched runs: the build before it can take longer than the
+    /// session gives the game to answer.
+    pub(crate) fn follow_start(&mut self, session: Option<&impl RoomSession>, running: bool) {
+        if running
+            && std::mem::take(&mut self.start_due)
+            && let Some(session) = session
+        {
+            session.game_started();
+        }
     }
 
     /// Follows the game. True once the game the room started has exited and nothing is starting it again.
@@ -362,6 +383,10 @@ mod tests {
 
         fn launched(&self) {
             self.said.borrow_mut().push("launched".into());
+        }
+
+        fn game_started(&self) {
+            self.said.borrow_mut().push("running".into());
         }
 
         fn launch_failed(&self, why: &str) {
@@ -594,6 +619,45 @@ mod tests {
         game.launching = true;
         game.launch_result(None::<&Told>, false);
         assert!(game.launching);
+    }
+
+    #[test]
+    fn the_session_hears_once_per_launch_that_its_game_runs() {
+        let session = Told::default();
+        let mut game = RoomGame::default();
+        game.follow_start(Some(&session), true);
+        assert!(session.said().is_empty(), "a game the room didn't launch");
+        for _ in 0..2 {
+            game.launch_result(Some(&session), true);
+            game.follow_start(Some(&session), false);
+            assert_eq!(session.said(), ["launched"], "the build is still running");
+            game.follow_start(Some(&session), true);
+            game.follow_start(Some(&session), true);
+            game.follow_start(Some(&session), false);
+            game.follow_start(Some(&session), true);
+            assert_eq!(session.said(), ["launched", "running"]);
+            session.said.borrow_mut().clear();
+        }
+    }
+
+    #[test]
+    fn a_failed_launch_says_nothing_of_a_game_that_runs_later() {
+        let session = Told::default();
+        let mut game = RoomGame::default();
+        game.launch_result(Some(&session), false);
+        game.follow_start(Some(&session), true);
+        game.launching = true;
+        game.launch_result(Some(&session), true);
+        game.launch_ended(Some(&session), Some("the build failed".into()));
+        game.follow_start(Some(&session), true);
+        assert_eq!(
+            session.said(),
+            [
+                "failed: see the notice, finish what it asks, then try again",
+                "launched",
+                "failed: the build failed"
+            ]
+        );
     }
 
     #[test]

@@ -547,7 +547,7 @@ fn catalog_request(
     timeout: Duration,
     token: Option<&str>,
 ) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
-    let mut request = ureq::get(url).header("User-Agent", agent_name());
+    let mut request = crate::online::server::pool::get(url).header("User-Agent", agent_name());
     if let Some(token) = token.filter(|_| crate::online::server::http::bearer_allowed(url)) {
         request = request.header("Authorization", &format!("Bearer {token}"));
     }
@@ -626,7 +626,7 @@ fn catalog_timeout(size: u64) -> Duration {
 }
 
 fn read_catalog(url: &str, waits: Waits) -> std::result::Result<String, Trouble> {
-    let request = ureq::get(url)
+    let request = crate::online::server::pool::get(url)
         .header("User-Agent", agent_name())
         .config()
         .timeout_resolve(Some(waits.connect))

@@ -1,0 +1,103 @@
+{
+ "schema": 1,
+ "name": "site_Ai_MergeLine_WalkStep",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x14064c5d1",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "ai",
+  "evidence": "decomp:own disasm 0x14064c070-0x14064c74e;xref:0x14064c5c7,0x14064c5d8",
+  "notes": "mov r13,[rax+rdx*8]; test r13,r13 (7 bytes, no branch lands inside), before the jne that is the back edge of the corner walk. r15 = the line spline (closed flag byte +0x88), r8d = corner list count plus the closed flag, rax+8*i = node pointers for i in 1..r8d, rdx = the found index, r13 = the corner being left, xmm0 = its wrapped distance, xmm7 = the line length, ebp = the node +0x28 value wanted (0 or 2). Nodes compare +0x28 with ebp at the walk head; the search at 0x14064c5b0-0x14064c5c3 takes the first key past xmm0, so on a closed line a list with no wanted value never ends."
+ },
+ "signature": {
+  "id": "ai.merge_line_walk_step",
+  "section": ".xtls",
+  "pattern": "48 8D 04 88 4C 8B 2C D0 4D 85 ED 0F 85",
+  "match": "0x14064c5cd",
+  "anchor": "0x4",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14064c5d1",
+  "kind": "mid",
+  "expect": "4C 8B 2C D0 4D 85 ED",
+  "names": [
+   "site_Ai_MergeLine_WalkStep"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/ai/ai_merge_line_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-blind-4edd",
+   "kind": "global",
+   "item": "site_Ai_MergeLine_WalkStep",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm, 7-byte mov r13,[rax+rdx*8], test r13,r13 at 0x14064c5d1/0x14064c611 before the back-edge jne, r8d=[[r15+0x4c0]]+byte[r15+0x88], rax=pointer array base, xmm0=current corner wrapped distance, xmm7=line length, ebp=0 or 2, no branch into the window, pattern unique on both",
+   "notes": "V120010 -"
+  },
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-blind-4edd",
+   "kind": "global",
+   "item": "site_Ai_MergeLine_WalkStep",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm EA, mov r13,[rax+rdx*8], test r13,r13 (7 bytes) at 0x14064d021 (Steam 0x14064c611) before the back-edge jne, r8d, rax, rdx, r15, ebp, xmm0, xmm7 as on Steam, no branch of the function lands inside the window, signature matches once in the dump",
+   "notes": "V120013 EA App 1.0.145 confirmation from dump F1_25.1794315435.105156.mem (PE timestamp 1794315435). No binding.py proof is stored for EA: it refuses the dump, whose hash is no build in re/db/builds. sigcheck.py not run on EA. How blind: the task named the EA function and three site addresses, and the reviewer had reviewed the Steam/KB rows before. The function was found from Steam 26566308 0x14064c0b0 by a whole-function match (only RIP displacements and rel32 targets wildcarded) before the PR's EA entries were read. sigcheck.py not run."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14064c5cd",
+    "target": "0x14064c5d1"
+   },
+   "sigcheck": "passed",
+   "digest": "b3059f0ff26123ea5bfa18fd25394c8da63c2f14bd92d050a3411c4a2c044f3f"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14064c60d",
+    "target": "0x14064c611"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "a2e54ec61674eae24557e066e16be97908a9067cec04982c2f2e6e4c77234bce"
+  }
+ ]
+}

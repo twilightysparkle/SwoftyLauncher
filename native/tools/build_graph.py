@@ -155,7 +155,7 @@ def main():
     missing = (CORE_EXCLUDE | set(SEH_SOURCES) | set(EXACT_FLOAT_SOURCES)) - set(core_sources)
     if missing:
         sys.exit(f'build_graph.py: listed sources that no longer exist: {sorted(missing)}')
-    g.build([f'{a.builddir}/swofty_core.dll'], 'link_cxx', link_order(objects), warn)
+    g.build([f'{a.builddir}/swofty_core.dll'], 'link_cxx', link_order(objects), warn + ['-lgdi32'])
     reports = [f'{o}.init' for o in link_order(objects) if o in core]
     check = ['--out', f'{a.builddir}/static-init.txt', '--obj-root', f'{a.builddir}/obj', '--order-out',
              f'{a.builddir}/init-order.txt', '--link-order', 'tools/core_link_order.txt']

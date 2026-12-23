@@ -9,6 +9,7 @@ use swofty_i18n::{tr, trf};
 
 use crate::features::time_trial::Load;
 use crate::shell::Shell;
+use crate::shell::account_checks::Payment;
 use crate::shell::host::{Host, Hosted};
 use crate::shell::notices::Notification;
 
@@ -83,6 +84,8 @@ pub(crate) enum StoreChange {
     Images(Vec<String>),
     /// An email account paid for this tier, which waits for a Discord sign-in.
     Waiting(String),
+    /// The player opened a payment page or claimed a payment, so their role may come soon.
+    Payment(Payment),
 }
 
 impl Hosted for StorePage {
@@ -232,8 +235,9 @@ impl StorePage {
                 .spawn(async move { api.support_checkout(kind, cents) })
                 .await;
             this.update(cx, |host, cx| {
-                if let Some(url) = host.split().0.take_link(url) {
+                if let Some((url, payment)) = host.split().0.take_link(url) {
                     cx.open_url(&url);
+                    host.changed(StoreChange::Payment(payment), cx);
                 }
                 cx.notify();
             })
@@ -256,8 +260,9 @@ impl StorePage {
                 .spawn(async move { api.support_portal(switch_to) })
                 .await;
             this.update(cx, |host, cx| {
-                if let Some(url) = host.split().0.take_link(url) {
+                if let Some((url, payment)) = host.split().0.take_link(url) {
                     cx.open_url(&url);
+                    host.changed(StoreChange::Payment(payment), cx);
                 }
                 cx.notify();
             })
@@ -288,7 +293,8 @@ impl StorePage {
                 .spawn(async move { api.support_claim(email.trim(), payment.trim()) })
                 .await;
             this.update(cx, |host, cx| {
-                if host.split().0.take_claim(got) {
+                if let Some(payment) = host.split().0.take_claim(got) {
+                    host.changed(StoreChange::Payment(payment), cx);
                     Self::reload(host, cx);
                 }
                 cx.notify();
@@ -389,24 +395,24 @@ impl StorePage {
     }
 
     /// Takes the Stripe link to open, or says why there is none.
-    fn take_link(&mut self, url: Result<String, ApiError>) -> Option<String> {
+    fn take_link(&mut self, url: Result<String, ApiError>) -> Option<(String, Payment)> {
         self.busy = false;
         let url = url.map_err(|e| self.notice = Some((false, e.message))).ok();
         self.stale |= url.is_some();
-        url
+        url.map(|url| (url, Payment::PageOpened))
     }
 
-    /// Takes a claim's result. True when the page has to load again to show it.
-    fn take_claim(&mut self, got: Result<Claimed, ApiError>) -> bool {
+    /// Takes a claim's result. Gives the payment when the page has to load again to show it.
+    fn take_claim(&mut self, got: Result<Claimed, ApiError>) -> Option<Payment> {
         self.busy = false;
         match got {
             Ok(claimed) => {
                 self.claimed = Some(claimed);
-                true
+                Some(Payment::Claimed)
             }
             Err(e) => {
                 self.notice = Some((false, e.message));
-                false
+                None
             }
         }
     }
@@ -437,6 +443,7 @@ impl Host<StorePage> for Shell {
             StoreChange::Images(images) => {
                 crate::features::multiplayer::Multiplayer::load_faces(self, images, cx)
             }
+            StoreChange::Payment(payment) => self.account.checks.after(payment, std::time::Instant::now()),
             StoreChange::Waiting(tier) => {
                 let shell = cx.entity().downgrade();
                 let note = Notification::warning(trf!(
@@ -473,10 +480,12 @@ fn load<T>(got: Result<T, ApiError>) -> Load<T> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
     use swofty_core::online::server::api::ApiError;
-    use swofty_core::online::server::support::{Kind, Preview, Supporter};
+    use swofty_core::online::server::support::{Claimed, Kind, Preview, Supporter};
 
     use super::{Load, StorePage, checkout_cents};
+    use crate::shell::account_checks::{Checks, Payment};
 
     fn error(message: &str) -> ApiError {
         ApiError {
@@ -516,6 +525,28 @@ mod tests {
             "link": null,
         }))
         .unwrap()
+    }
+
+    /// The seconds in the next `end` at which the account is checked after `payment`.
+    fn checks_after(payment: Payment, end: u64) -> Vec<u64> {
+        let (mut checks, now) = (Checks::default(), Instant::now());
+        assert!(!checks.due(now, false, false));
+        checks.after(payment, now);
+        (0..end)
+            .filter(|s| checks.due(now + Duration::from_secs(*s), false, false))
+            .collect()
+    }
+
+    #[test]
+    fn a_payment_page_or_a_claim_has_the_account_checked_quickly_and_a_failed_one_does_not() {
+        let mut page = StorePage::default();
+        let (_, payment) = page.take_link(Ok("https://pay".to_owned())).unwrap();
+        assert_eq!(checks_after(payment, 35), [10, 20, 30]);
+        let claimed: Claimed = serde_json::from_value(serde_json::json!({ "tier": "plus" })).unwrap();
+        let payment = page.take_claim(Ok(claimed)).unwrap();
+        assert_eq!(checks_after(payment, 35), [0, 10, 20, 30]);
+        assert_eq!(page.take_link(Err(error("stripe down"))), None);
+        assert_eq!(page.take_claim(Err(error("no such payment"))), None);
     }
 
     #[test]
@@ -648,7 +679,7 @@ mod tests {
         assert!(!page.busy && !page.stale);
         assert_eq!(
             page.take_link(Ok("https://pay".to_owned())),
-            Some("https://pay".to_owned())
+            Some(("https://pay".to_owned(), Payment::PageOpened))
         );
     }
 

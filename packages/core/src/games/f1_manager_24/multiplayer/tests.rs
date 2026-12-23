@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use super::host::{ADDON_ID, FILES, answer, install, set_bridge};
 use super::{
-    AddonAt, Career, Here, LastDays, Link, Listed, ListedCareer, Live, Look, MissingAddon, OpenSeat, Refusal,
-    Room, RoomAddons, RoomCareer, START_GRACE, SUMMARY_MAX, Standing, edit_summary, get_room_addons,
-    missing_room_addons, play_own, play_room_set,
+    AddonAt, Career, Here, Keep, LastDays, Link, Listed, ListedCareer, Live, Look, MissingAddon, OpenSeat,
+    REPLACED, Refusal, Room, RoomAddons, RoomCareer, START_GRACE, SUMMARY_MAX, SaveAt, Standing, choose_args,
+    edit_summary, get_room_addons, missing_room_addons, play_own, play_room_set,
 };
 use crate::games::f1_manager_24::addons::{OPTIONS_FILE, Store};
 use crate::games::f1_manager_24::career::Db;
@@ -203,7 +203,12 @@ fn the_page_reads_the_modules_room_look_and_live_state() {
         Some(Link::Down("the room's live connection dropped".into()))
     );
     let none: Live = serde_json::from_value(json!({ "link": null, "online": {}, "busy": false })).unwrap();
-    assert_eq!(none.link, None);
+    assert_eq!((none.link, none.link_code), (None, None));
+    let elsewhere: Live = serde_json::from_value(json!({
+        "link": { "state": "closed", "why": "opened on another computer" }, "link_code": "replaced", "online": {},
+    }))
+    .unwrap();
+    assert_eq!(elsewhere.link_code.as_deref(), Some(REPLACED));
 }
 
 #[test]
@@ -266,6 +271,37 @@ fn a_room_says_what_play_opens_and_not_again_as_a_warning() {
         serde_json::from_value(json!({ "code": "F1-ABC123", "members": [], "warnings": [line] })).unwrap();
     assert_eq!(older.loads, None);
     assert_eq!(older.told().collect::<Vec<_>>(), [line]);
+}
+
+#[test]
+fn a_host_is_asked_which_save_goes_on_and_not_again_as_a_warning() {
+    let line = "The room's save and this PC's save are different.";
+    let room: Room = serde_json::from_value(json!({
+        "code": "F1-ABC123", "host": true, "members": [], "warnings": [line, "the tutorial is on"],
+        "save_missing": true,
+        "choice": { "save": "aa11", "line": line,
+                    "room": { "day": 45748, "race": { "day": 45746, "track": 2 } },
+                    "pc": { "day": null, "race": null } },
+    }))
+    .unwrap();
+    let choice = room.choice.as_ref().unwrap();
+    assert_eq!((choice.save.as_str(), choice.room.day), ("aa11", Some(45_748)));
+    assert_eq!(choice.room.race.as_ref().unwrap().track, Some(2));
+    assert_eq!(choice.pc, SaveAt::default(), "a save that can't be read");
+    assert_eq!(room.told().collect::<Vec<_>>(), ["the tutorial is on"]);
+    assert!(room.save_missing);
+
+    let none: Room = serde_json::from_value(
+        json!({ "code": "F1-ABC123", "members": [], "choice": null, "warnings": [line] }),
+    )
+    .unwrap();
+    assert_eq!((none.choice.as_ref(), none.save_missing), (None, false));
+    assert_eq!(none.told().collect::<Vec<_>>(), [line]);
+
+    for (keep, word) in [(Keep::ThisPc, "this_pc"), (Keep::Room, "room")] {
+        let args = choose_args("t", &Here::default(), keep, &choice.save);
+        assert_eq!((&args["keep"], &args["save"]), (&json!(word), &json!("aa11")));
+    }
 }
 
 #[test]
@@ -963,6 +999,7 @@ fn a_kept_career_reads_its_players_and_room_with_and_without_when_it_changed() {
     }))
     .unwrap();
     assert!(live.owned && live.room.is_none() && live.updated_at == 0);
+    assert_eq!(live.save.unwrap().sha256, "ab");
     assert!(live.members.len() == 1 && live.members[0].owner && live.members[0].name == "Host");
     let later: Career = serde_json::from_value(json!({
         "career_id": "1", "room": "F1-ABC123", "updated_at": 1_766_000_000,
@@ -970,6 +1007,7 @@ fn a_kept_career_reads_its_players_and_room_with_and_without_when_it_changed() {
     .unwrap();
     assert_eq!(later.room.as_deref(), Some("F1-ABC123"));
     assert_eq!(later.updated_at, 1_766_000_000);
+    assert_eq!(later.save, None);
 }
 
 #[test]
@@ -987,4 +1025,20 @@ fn leaving_reads_the_days_that_stay_on_this_computer_and_an_older_modules_answer
     );
     assert_eq!(of(Value::Null), None);
     assert_eq!(LastDays::of(Value::Null), None);
+}
+
+#[test]
+fn the_hosts_kept_save_is_named_by_its_day_and_checksum() {
+    let root = temp("mp-kept-save");
+    assert_eq!(super::kept_save(&root), None);
+    let path = root.join(super::KEPT_SAVE);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let bytes = career_file([b"main database", b"older one", b"oldest"]);
+    std::fs::write(&path, &bytes).unwrap();
+    let kept = super::kept_save(&root).unwrap();
+    assert_eq!(kept.day, 45737);
+    assert_eq!(kept.sha256, crate::game_folder::baseline::sha256_bytes(&bytes));
+    std::fs::write(&path, &bytes[..40]).unwrap();
+    assert_eq!(super::kept_save(&root), None);
+    std::fs::remove_dir_all(&root).ok();
 }

@@ -354,6 +354,24 @@ ListPlacement::BackUse *ListPlacement::waiting_back()
     return at;
 }
 
+// Keeps what one list of the frame did, for the lines that explain a frame without the passes.
+void ListPlacement::note_list(const Mark &m, unsigned at, D3D12_COMMAND_LIST_TYPE type, bool split, bool before)
+{
+    auto bit = [](bool on, ShapeBit b) { return on ? uint16_t(b) : uint16_t(0); };
+    ListShape l;
+    l.at = uint16_t(at);
+    l.back = uint16_t(uintptr_t(m.target));
+    l.back_state = uint32_t(m.state);
+    l.hudless_state = uint32_t(m.hudless_state);
+    l.depth_state = uint32_t(m.depth_state);
+    l.bits = bit(m.tonemap, SHAPE_PICTURE) | bit(m.ui, SHAPE_UI) | bit(m.slot >= 0, SHAPE_PASSES) | bit(m.target, SHAPE_BACK) |
+             bit(m.hudless, SHAPE_HUDLESS) | bit(m.depth, SHAPE_DEPTH) | bit(m.drew, SHAPE_DREW) | bit(m.left_rt, SHAPE_LEFT) |
+             bit(m.closes, SHAPE_CLOSED) | bit(m.scene_back, SHAPE_BOUND) |
+             bit(type != D3D12_COMMAND_LIST_TYPE_DIRECT, SHAPE_COMPUTE) | bit(split && before, SHAPE_BETWEEN_BEFORE) |
+             bit(split && !before, SHAPE_BETWEEN_AFTER);
+    pipeline.report.shapes.now().keep(l);
+}
+
 // Submits the game's lists, the core's own list after a picture list that ended before the HUD or after the list
 // that closed a HUD-less step the picture's list left open, and a fence signal after any list the passes were
 // recorded into, so their slot is known done. A list that draws into the game's next back buffer closes the
@@ -380,8 +398,10 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
             auto *gl = reinterpret_cast<ID3D12GraphicsCommandList *>(lists[i]);
             auto it = marks.find(gl);
             Mark *mark = absorb(gl, it == marks.end() ? nullptr : &it->second);
-            if (!mark)
+            if (!mark) {
+                pipeline.report.shapes.now().submitted++;
                 continue;
+            }
             Mark &m = *mark;
             if (m.drew) {
                 const void *was = pipeline.frame_clock.drawn;
@@ -389,6 +409,7 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
                 if (pipeline.frame_clock.submit(m.drew, now, pipeline.started))
                     pipeline.game_frame(was, now);
             }
+            const unsigned at = pipeline.report.shapes.now().submitted++;
             if (m.slot >= 0 && signals < FRAMES)
                 signal[signals++] = m.slot;
             pipeline.report.trace.picture |= m.tonemap;
@@ -477,6 +498,8 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
                             : before   ? " [BETWEEN before this list]"
                                        : " [BETWEEN after this list]");
             }
+            if (m.tonemap || m.target || m.hudless || m.depth || m.slot >= 0)
+                note_list(m, at, gl->GetType(), split == i, before);
             unmark(gl);
         }
     }

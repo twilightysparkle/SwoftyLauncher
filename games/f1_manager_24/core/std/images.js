@@ -13,6 +13,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
     };
     let stockFlag = null;
     let gate = () => true;
+    let movedStaff = () => null;
     let none = null;
 
     function texture(url) {
@@ -171,6 +172,28 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
         proto.render = wrapped;
     }
 
+    // A season start can give one of the season's people another staff id, `[the season's id, the career's id]`. The
+    // season's own records (`seasonal`) still name the old one, which someone else in that career holds.
+    function setMovedStaff(fn) {
+        movedStaff = typeof fn === "function" ? fn : () => null;
+    }
+
+    function staffImage(id, part) {
+        const key = (n) => "staff." + n + "." + part;
+        let entry = images.get(key(id));
+        for (const [old, now] of movedStaff() || []) {
+            if (now === Number(id)) {
+                const theirs = images.get(key(old));
+                if (theirs && theirs.seasonal)
+                    return theirs;
+            }
+            else if (old === Number(id) && entry && entry.seasonal) {
+                entry = undefined;
+            }
+        }
+        return entry;
+    }
+
     function installStaff(CharacterImage) {
         const proto = CharacterImage && CharacterImage.CharacterImage && CharacterImage.CharacterImage.prototype;
         const original = proto && proto.render;
@@ -179,8 +202,8 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
         const wrapped = function (props, state, context) {
             if (images.size && props && props.staffId !== undefined && props.staffId !== null && props.staffId !== -1) {
                 try {
-                    const face = images.get("staff." + props.staffId + ".face");
-                    const body = images.get("staff." + props.staffId + ".body");
+                    const face = staffImage(props.staffId, "face");
+                    const body = staffImage(props.staffId, "body");
                     if (face || body) {
                         state = Object.assign({}, state);
                         if (face)
@@ -200,7 +223,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
 
     const GAME_PATH = /^[A-Za-z0-9_]+(\/[A-Za-z0-9_-]+)+$/;
 
-    function set(key, url, owner, game) {
+    function set(key, url, owner, game, seasonal) {
         if (typeof key !== "string" || !key || typeof url !== "string" || !url) {
             log.core.warn("image record " + key + " from " + owner + " has no file");
             return null;
@@ -212,7 +235,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
         const previous = images.get(key);
         if (previous && previous.owner !== owner)
             log.core.warn("image " + key + ": " + owner + " replaces " + previous.owner);
-        const entry = { owner, url, game: !!game };
+        const entry = { owner, url, game: !!game, seasonal: !!seasonal };
         images.set(key, entry);
         return { remove() { if (images.get(key) === entry) images.delete(key); } };
     }
@@ -243,6 +266,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
     exports.installTeams = installTeams;
     exports.installInboxTeamLogos = installInboxTeamLogos;
     exports.installStaff = installStaff;
+    exports.setMovedStaff = setMovedStaff;
     exports.set = set;
     exports.flagFrom = flagFrom;
     exports.photosFrom = photosFrom;

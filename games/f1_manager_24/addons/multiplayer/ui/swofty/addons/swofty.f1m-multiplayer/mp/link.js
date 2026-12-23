@@ -24,6 +24,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
     var LOGGED = 20;
     var NAME_FITS = 11;
     var READ_MS = 6000;
+    var LATER_MS = 180000;
     var BAND_MS = 600;
     // What the band of the race weekend (module waiting) explains itself: no line about these while it does.
     var BAND_SAYS = ["host_left", "own_weekend", "no_live", "paused", "join", "behind", "day_taken"];
@@ -33,7 +34,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
     var RULES = {
         closed: { rank: 1, show: 400, hide: 3000, screen: 400 },
         launcher: { rank: 2, show: 6000, hide: 1500, screen: 15000, back: "launcher" },
-        lost: { rank: 3, show: 2500, hide: 1500, screen: 60000, back: "room" },
+        lost: { rank: 3, show: 2500, hide: 1500, screen: 30000, back: "room" },
         launch: { rank: 4, show: 500, hide: 1500, screen: 500 },
         addons: { rank: 5, show: 1500, hide: 1500, screen: 1500 },
         blocked: { rank: 6, show: 3000, hide: 2000, screen: 3000 },
@@ -247,9 +248,11 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         "lost": function (p) {
             return {
                 tone: "waiting", head: "Reconnecting", line: "Nothing is lost",
-                way: "Check your internet",
+                way: "Check internet, it keeps trying",
+                // No word here may have a host close a running session, or promise that a restart brings the room back.
+                later: "Restart launcher, not the game",
                 title: "No connection to the room",
-                body: "Your save is safe and your game keeps trying by itself. Check your internet connection, or restart the launcher."
+                body: "Your game keeps trying by itself, so check your internet connection. If it stays like this, restart the launcher and leave the game open."
             };
         },
         "launch:create": {
@@ -505,6 +508,8 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             // Work on the current day stays when the host comes back; after Ready, or in a session, it doesn't.
             works: away && !(me && me.ready) && !(live.race && live.race.session),
             session: !!(live && live.race && live.race.session),
+            // The line at the top of the race (main.js) says who paused it, or that nothing comes any more.
+            stands: !!(live && live.race && (live.race.paused || live.race.frames_stale)),
             ping: host && !own && typeof host.ping_ms === "number" && host.connected !== false ? host.ping_ms : null,
             launch: s.launch && s.launch.state === "failed" ? { step: String(s.launch.step || ""), why: String(s.launch.why || "") } : null,
             addons: s.addons ? { missing: list(s.addons.missing), other: list(s.addons.other) } : null,
@@ -601,7 +606,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         var feed = side.feed;
         if (feed && !f.own && feed.left)
             add("room_gone");
-        else if (feed && !f.own && f.session && feed.quiet)
+        else if (feed && !f.own && f.session && feed.quiet && !f.stands)
             add("quiet");
         else if (feed && !f.own && feed.state === "failed")
             add(cause(feed.why) === "live_off" ? "no_live" : "behind", cause(feed.why) === "live_off" ? "live_off" : "ended", feed.why);
@@ -769,12 +774,14 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         var swap = Math.max(screen || 0, RULES[id].show + READ_MS);
         if (text.way && active[id] && now - since < swap)
             at(since + swap - now);
+        if (text.later && active[id] && now - since < LATER_MS)
+            at(since + LATER_MS - now);
         var open = may && !acked && (mem.open === key || (active[id] && ready && now - since >= screen));
         mem.open = open ? key : null;
         return {
             line: silent ? null : line,
             dialog: open ? { key: key, id: pr.id, tone: text.tone, title: text.title, body: text.body, without: pr.id === "paused" && pr.p.own ? pr.p.member : null, name: pr.p.name } : null,
-            long: !silent && text.way && now - since >= swap ? text.way : null,
+            long: !silent && text.way && now - since >= swap ? (text.later && now - since >= LATER_MS ? text.later : text.way) : null,
             raw: pr.known ? "" : pr.raw,
             due: due
         };

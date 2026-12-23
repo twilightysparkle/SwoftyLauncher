@@ -1,7 +1,10 @@
 -- People are matched by StaffID unless the save holds someone else under it (the game numbers the staff it
 -- generates from where the first season ended). temp._renum says which ids of s move to which id.
+-- A career just started (a row in temp._new_career) only makes room: nobody is matched to a twin elsewhere, and of
+-- the season's people only those the Volta lacks move, from any id held under another name.
 -- A name is compared without the form it is written in (plain text, or a key with or without _sw). The same name is the
 -- same person only with the same birth date, or the same nationality where a date is missing.
+CREATE TEMP TABLE IF NOT EXISTS _new_career (x INTEGER);
 DROP TABLE IF EXISTS temp._renum;
 DROP TABLE IF EXISTS temp._renum_v;
 DROP TABLE IF EXISTS temp._other;
@@ -27,7 +30,7 @@ CREATE TEMP TABLE _renum (old INTEGER PRIMARY KEY, new INTEGER UNIQUE);
 CREATE TEMP TABLE _other AS
   SELECT p.StaffID,
     (SELECT min(t.StaffID) FROM temp._names_m t
-      WHERE t.name = p.name AND NOT t.made
+      WHERE t.name = p.name AND NOT t.made AND NOT EXISTS (SELECT 1 FROM temp._new_career)
       AND CASE WHEN p.undated OR t.undated THEN t.CountryID IS p.CountryID ELSE t.DOB_ISO = p.DOB_ISO END) AS twin,
     m.StaffID IS NOT NULL AS taken
   FROM temp._names_s p
@@ -35,8 +38,9 @@ CREATE TEMP TABLE _other AS
   LEFT JOIN temp._names_v o ON o.StaffID = p.StaffID
   WHERE m.StaffID IS NULL OR NOT (
     (m.name = p.name AND NOT (m.made AND NOT p.made))
-    OR (m.DOB_ISO IS p.DOB_ISO AND NOT p.undated)
-    OR o.name IS m.name);
+    OR (m.DOB_ISO IS p.DOB_ISO AND NOT p.undated AND NOT EXISTS (SELECT 1 FROM temp._new_career))
+    OR o.name IS m.name)
+    AND (o.StaffID IS NULL OR NOT EXISTS (SELECT 1 FROM temp._new_career));
 INSERT OR IGNORE INTO _renum SELECT StaffID, twin FROM temp._other
   WHERE twin <> StaffID AND twin NOT IN (SELECT StaffID FROM s.Staff_BasicData WHERE StaffID NOT IN (SELECT StaffID FROM temp._other));
 INSERT INTO _renum

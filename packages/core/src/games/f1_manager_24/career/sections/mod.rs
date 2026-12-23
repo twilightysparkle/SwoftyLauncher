@@ -51,10 +51,11 @@ const DOMAINS: &[Domain] = &[
 const TODAY: &str = "(SELECT Day FROM Player_State LIMIT 1)";
 /// A team's name as the game shows it, for a query with the team as `t`: a custom team's own name, or the key of
 /// the name the game shows for its other teams, which a label reads as that name.
-pub(super) const TEAM_NAME: &str =
-    "(CASE WHEN t.IsCustomTeam = 1 AND t.TeamName <> 'CustomTeam' THEN t.TeamName ELSE t.TeamNameLocKey END)";
+pub(super) const TEAM_NAME: &str = "(CASE WHEN t.IsCustomTeam = 1 AND t.TeamName <> 'CustomTeam' THEN t.TeamName ELSE \
+     COALESCE((SELECT n.Name FROM temp.team_names n WHERE n.Key = t.TeamNameLocKey), t.TeamNameLocKey) END)";
 const TEAMS: Choices = Choices::of(
-    "SELECT TeamID, CASE WHEN IsCustomTeam = 1 AND TeamName <> 'CustomTeam' THEN TeamName ELSE TeamNameLocKey END \
+    "SELECT TeamID, CASE WHEN IsCustomTeam = 1 AND TeamName <> 'CustomTeam' THEN TeamName ELSE \
+     COALESCE((SELECT n.Name FROM temp.team_names n WHERE n.Key = TeamNameLocKey), TeamNameLocKey) END \
      FROM Teams ORDER BY Formula, TeamID",
     Label::Plain,
 );

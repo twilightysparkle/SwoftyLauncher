@@ -20,8 +20,10 @@ use super::types::{
 use crate::catalog::{self, Addon};
 use crate::install::Game;
 use crate::online::modules::library::{Hooks, Library};
+use crate::online::modules::newer::Watch;
 use crate::online::modules::{self, Unavailable};
 use crate::online::server::api::Api;
+use crate::online::server::usage;
 use crate::profile::Profile;
 use crate::store::Store;
 
@@ -79,6 +81,8 @@ static CHANGED: Condvar = Condvar::new();
 static REFRESHES: Mutex<Option<HashMap<u64, Refresh>>> = Mutex::new(None);
 static NEXT_REF: AtomicU64 = AtomicU64::new(1);
 static SAVED_COPY: AtomicBool = AtomicBool::new(false);
+/// Whether the server offers a newer module than the loaded one.
+pub static NEWER: Watch = Watch::new(MODULE, MODULE_ABI);
 static KNOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -110,8 +114,9 @@ pub fn unavailable() -> Option<String> {
     }
 }
 
-fn answer(request: &Value) -> Result<Value, String> {
+fn answer(request: &Value, data: &Path) -> Result<Value, String> {
     match request.get("op").and_then(Value::as_str) {
+        Some("usage") => Ok(json!(usage::enabled(data))),
         Some("local.refresh") => {
             let id = request.get("ref").and_then(Value::as_u64).unwrap_or(0);
             let refresh = lock(&REFRESHES).as_ref().and_then(|r| r.get(&id).cloned());
@@ -195,12 +200,15 @@ fn open(data: &Path, token: Option<&str>) -> Result<(Library, String, Option<Str
         "data": data,
         "server": api.server(),
         "launcher": crate::updates::release::current_version().to_string(),
+        "module": module.version,
     });
+    let root = data.to_path_buf();
     let hooks = Hooks {
-        call: Box::new(answer),
+        call: Box::new(move |request| answer(request, &root)),
         notify: Box::new(|_| {}),
     };
     let library = Library::open(&module, MODULE_ABI, &config, hooks).map_err(Unavailable::from)?;
+    NEWER.loaded(&module);
     Ok((library, module.version, module.fallback))
 }
 
@@ -414,6 +422,14 @@ pub fn game_status(game_dir: &Path, ask: bool) -> Option<GameStatus> {
 /// Drops the game's last report, before a game is started.
 pub fn forget_status(game_dir: &Path) {
     call("game.forget_status", json!({ "game_dir": game_dir })).ok();
+}
+
+/// The file the running game's core looks for under its launch cover, in the game folder.
+pub const SHOW_GAME_FILE: &str = "swofty/show_game";
+
+/// Asks the running game to lift its launch cover, so the player sees its own menus.
+pub fn show_game(game_dir: &Path) -> std::io::Result<()> {
+    std::fs::write(game_dir.join(SHOW_GAME_FILE), "")
 }
 
 /// The environment a game started for sessions gets; empty while the module isn't loaded.
@@ -782,8 +798,16 @@ impl Session {
         self.send("session.update_local", json!({ "local": local })).ok();
     }
 
+    /// Play was pressed for the room and the game is being built; [`Session::game_started`] follows once it
+    /// runs. A module that doesn't know `building` counts the build as the game's start, as before.
     pub fn launched(&self) {
-        self.send("session.launched", json!({})).ok();
+        self.send("session.launched", json!({ "building": true })).ok();
+    }
+
+    /// The game launched for the room runs. A module without the op answers that it has none, which changes
+    /// nothing.
+    pub fn game_started(&self) {
+        self.send("session.game_started", json!({})).ok();
     }
 
     pub fn launch_failed(&self, why: &str) {

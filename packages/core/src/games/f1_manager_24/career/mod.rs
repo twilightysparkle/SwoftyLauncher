@@ -6,7 +6,11 @@ pub mod art;
 pub mod calendar;
 pub mod compare;
 pub mod db;
+pub mod dress;
+#[cfg(test)]
+mod dress_tests;
 pub mod edit;
+mod face;
 mod game_names;
 pub mod grid;
 pub mod history;
@@ -76,11 +80,29 @@ pub struct Career {
     revision: u64,
     undo: VecDeque<Step>,
     track_names: Vec<(i64, String)>,
+    dress: dress::Dress,
 }
 
 impl Career {
     pub fn open(path: &Path) -> Result<Career> {
         Career::of(path, saves::read(path)?)
+    }
+
+    /// [`Career::open`] with the team names and logos of the season pack the save's career type is from, read from
+    /// the addons on in the data folder `root`.
+    pub fn open_dressed(path: &Path, root: &Path) -> Result<Career> {
+        let mut career = Career::open(path)?;
+        let kind =
+            saves::career_type::of(root, path).map_or_else(|| saves::career_type::STOCK.to_owned(), |t| t.id);
+        let tables = saves::career_type::custom_tables(&career.save.db)?;
+        career.dress = dress::Dress::of(root, &kind, &tables);
+        career.db.name_teams(&career.dress.names)?;
+        Ok(career)
+    }
+
+    /// The season pack's name for the team the load screen shows, if it has one.
+    pub fn season_team(&self) -> Option<String> {
+        self.dress.names.get(&self.meta()?.team).cloned()
     }
 
     pub fn of(path: &Path, save: Save) -> Result<Career> {
@@ -97,6 +119,7 @@ impl Career {
             revision: 0,
             undo: VecDeque::new(),
             track_names: Vec::new(),
+            dress: dress::Dress::default(),
         })
     }
 
@@ -112,6 +135,7 @@ impl Career {
 
     fn named(&self, db: Db) -> Result<Db> {
         db.name_tracks(&self.track_names)?;
+        db.name_teams(&self.dress.names)?;
         Ok(db)
     }
 
@@ -160,7 +184,12 @@ impl Career {
 
     /// What the career shows pictures of: every person's face, every team's logo and every country's flag.
     pub fn art_wanted(&self) -> Result<art::Wanted> {
-        art::wanted(&self.db)
+        let mut wanted = art::wanted(&self.db)?;
+        wanted.season_logos = self.dress.logos.clone();
+        if let Ok(custom) = self.db.custom_teams() {
+            wanted.season_logos.retain(|team, _| !custom.contains(team));
+        }
+        Ok(wanted)
     }
 
     /// Runs `change` as one write, with the work the game does after it (see [`sections`]), and keeps the changes

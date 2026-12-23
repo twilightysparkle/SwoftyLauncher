@@ -1,5 +1,6 @@
 //! The career's SQLite database, opened from a working copy on disk: its tables, columns and rows.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -174,7 +175,8 @@ impl Db {
             .execute_batch(
                 "PRAGMA temp_store = MEMORY; \
                  CREATE TEMP TABLE track_names (TrackID INTEGER PRIMARY KEY, Name TEXT NOT NULL); \
-                 CREATE TEMP TABLE added_rounds (RaceID INTEGER PRIMARY KEY)",
+                 CREATE TEMP TABLE added_rounds (RaceID INTEGER PRIMARY KEY); \
+                 CREATE TEMP TABLE team_names (Key TEXT PRIMARY KEY, Name TEXT NOT NULL)",
             )
             .map_err(sql)?;
         Ok(db)
@@ -195,6 +197,31 @@ impl Db {
                 .map_err(sql)?;
         }
         Ok(())
+    }
+
+    /// Shows the teams with these name keys under these names, for every list that names a team: `temp.team_names`,
+    /// which never goes into the save.
+    pub fn name_teams(&self, names: &BTreeMap<String, String>) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM temp.team_names", [])
+            .map_err(sql)?;
+        for (key, name) in names {
+            self.conn
+                .execute(
+                    "INSERT INTO temp.team_names (Key, Name) VALUES (?1, ?2)",
+                    rusqlite::params![key, name],
+                )
+                .map_err(sql)?;
+        }
+        Ok(())
+    }
+
+    /// The teams the player created.
+    pub fn custom_teams(&self) -> Result<Vec<i64>> {
+        self.conn
+            .prepare("SELECT TeamID FROM Teams WHERE IsCustomTeam = 1")
+            .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+            .map_err(sql)
     }
 
     /// The database's bytes as they are now.

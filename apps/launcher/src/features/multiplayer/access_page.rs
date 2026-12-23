@@ -3,14 +3,27 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use swofty_core::game::GameId;
 use swofty_i18n::tr;
 
+use super::manager::Access;
 use crate::shell::{Page, Shell};
 use crate::ui::discord::INVITE;
 use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 
 impl Shell {
+    /// Whether the page the player is on is the one that says they have no access.
+    pub(crate) fn access_page_open(&self) -> bool {
+        match self.navigation.page {
+            Page::Coop => self.coop_denied(),
+            Page::Multiplayer if self.games.active == GameId::F1Manager24 => {
+                self.manager_access() == Access::Denied
+            }
+            _ => false,
+        }
+    }
+
     /// Shown when the server hasn't granted access to this game's multiplayer rooms.
     pub(super) fn multiplayer_access_page(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let stacked = self.layout.content_width < f32::from(px(760.));

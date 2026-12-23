@@ -181,6 +181,19 @@ static inline size_t swofty_f1m_learn_decode(const uint8_t *code, size_t n, int 
     return swofty_f1m_learn_decode_any(code, n, base, &index, &scale, disp, 0);
 }
 
+/* Whether the instruction is a 64-bit read or compare through a register with no index and no displacement, and the small
+   address in that register is not 4-byte aligned: a damaged pointer (0x66, 0x86, 0x106), not a field of a missing entry.
+   No stand-in makes such a value good. */
+static inline int swofty_f1m_learn_damaged(const SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault)
+{
+    int base = 0, index = -1, scale = 1;
+    int32_t disp = 0;
+    if (fault >= SWOFTY_F1M_LEARN_FAULT_MAX || n < 1 || (code[0] & 0xf8) != 0x48 ||
+        !swofty_f1m_learn_decode_any(code, n, &base, &index, &scale, &disp, 1))
+        return 0;
+    return index < 0 && disp == 0 && regs->reg[base] == fault && (fault & 3) != 0;
+}
+
 /* Whether the read of `fault` at `code` is a game struct read through a null or near-null pointer: the base is small
    (`< SWOFTY_F1M_LEARN_BASE_MAX`) and base + index * scale + disp is the address that faulted. Returns the base
    register, or -1. */
@@ -188,7 +201,8 @@ static inline int swofty_f1m_learn_match(const SwoftyF1mGuardRegs *regs, const u
 {
     int base = 0, index = -1, scale = 1;
     int32_t disp = 0;
-    if (fault >= SWOFTY_F1M_LEARN_FAULT_MAX || !swofty_f1m_learn_decode_any(code, n, &base, &index, &scale, &disp, 1))
+    if (fault >= SWOFTY_F1M_LEARN_FAULT_MAX || swofty_f1m_learn_damaged(regs, code, n, fault) ||
+        !swofty_f1m_learn_decode_any(code, n, &base, &index, &scale, &disp, 1))
         return -1;
     uint64_t reach = regs->reg[base];
     if (reach >= SWOFTY_F1M_LEARN_BASE_MAX)

@@ -53,7 +53,7 @@ impl HttpBoards {
     fn get_once<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, OnlineError> {
         let url = format!("{}{path}", self.server);
         let token = self.token.lock().ok().and_then(|t| t.clone());
-        let mut request = ureq::get(&url)
+        let mut request = swofty_core::online::server::pool::get(&url)
             .header("User-Agent", "swofty-launcher")
             .header("Accept", "application/json");
         if let Some(token) = token {

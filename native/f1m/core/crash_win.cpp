@@ -47,6 +47,7 @@ std::atomic<int> g_flagged{0};
 thread_local bool t_flagged = false;
 f1m::crash::Fault g_fault;
 char g_text[f1m::crash::TEXT_CAP];
+std::atomic<uint64_t> g_damaged[f1m::crash::MAX_RECORDS];
 
 bool watched(DWORD code)
 {
@@ -233,6 +234,24 @@ void stack_from(uint64_t rsp, Fault *out)
     __try {
         scan_stack(rsp, out);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
+void damaged_pointer(uint64_t rva, uint64_t value)
+{
+    if (g_file == INVALID_HANDLE_VALUE)
+        return;
+    for (auto &seen : g_damaged) {
+        uint64_t held = 0;
+        if (seen.compare_exchange_strong(held, rva)) {
+            char line[160];
+            size_t n = format_damaged(rva, value, line, sizeof line);
+            DWORD wrote = 0;
+            WriteFile(g_file, line, static_cast<DWORD>(n), &wrote, nullptr);
+            return;
+        }
+        if (held == rva)
+            return;
     }
 }
 

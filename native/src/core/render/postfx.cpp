@@ -182,6 +182,7 @@ void Pipeline::end_frame(ULONGLONG now)
     frametime = frame_at ? float(double(now - frame_at) / 1000.0) : 0.0f;
     frame_at = now;
     note_idle();
+    report.shapes.close();
     frame_count++;
     report.stats.presented++;
     report.stats.without += report.trace.runs == 0;

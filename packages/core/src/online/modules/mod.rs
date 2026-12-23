@@ -9,6 +9,7 @@
 
 pub mod fetch;
 pub mod library;
+pub mod newer;
 pub(crate) mod transfer;
 
 use std::collections::BTreeMap;

@@ -8,6 +8,7 @@
 //! `defaultSettings` in Heroic's `config.json`. Heroic reads a game's settings once and keeps them until it closes.
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
@@ -267,10 +268,91 @@ pub fn set_override(app: &HeroicApp) -> crate::Result<Option<String>> {
     Ok(Some(value))
 }
 
+/// Whether a process is Heroic: its own program (the deb, rpm, AppImage, Flatpak and AUR `-bin` packages), or the
+/// system's Electron running Heroic's app, as the packages built from source start it (Arch's and CachyOS's
+/// `electron43 /usr/lib/heroic-games-launcher/app.asar`, the AUR's `/usr/lib/heroic/app.asar`, nixpkgs'
+/// `share/heroic/resources/app.asar`). A game Heroic started, its Legendary and another program given a path with
+/// `heroic` in it are not.
+fn is_heroic(comm: &str, cmdline: &[u8]) -> bool {
+    let mut args = cmdline
+        .split(|&b| b == 0)
+        .filter(|a| !a.is_empty())
+        .map(String::from_utf8_lossy);
+    let program = args.next().unwrap_or_default();
+    let program = program.rsplit(['/', '\\']).next().unwrap_or_default();
+    if comm == PROCESS || program.eq_ignore_ascii_case(PROCESS) {
+        return true;
+    }
+    let electron = program
+        .strip_prefix("electron")
+        .is_some_and(|version| version.bytes().all(|b| b.is_ascii_digit()));
+    electron
+        && args
+            .find(|a| !a.starts_with('-'))
+            .is_some_and(|a| is_heroic_app(&a))
+}
+
+fn is_heroic_app(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    let mut up = path.rsplit('/');
+    if up.next() != Some("app.asar") {
+        return false;
+    }
+    let folder = match up.next() {
+        Some("resources") => up.next(),
+        folder => folder,
+    };
+    matches!(folder, Some("heroic" | "heroic-games-launcher"))
+}
+
+fn processes() -> Vec<u32> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    crate::platform::process::matching(is_heroic)
+}
+
 /// Whether Heroic runs on this computer, in its Flatpak or not. Heroic keeps the settings it read for a game until
 /// it closes, so a change to the file reaches the game at Heroic's next start.
 pub fn open() -> bool {
-    cfg!(target_os = "linux") && !crate::platform::process::running_named(PROCESS).is_empty()
+    !processes().is_empty()
+}
+
+/// Whether a Heroic that runs was already running at `time`, so it may hold settings it read before then.
+pub fn open_since_before(time: SystemTime) -> bool {
+    processes()
+        .into_iter()
+        .any(|pid| crate::platform::process::started_at(pid).is_none_or(|started| started < time))
+}
+
+/// The settings file [`set_override`] last wrote, and when.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Written {
+    config: PathBuf,
+    modified: SystemTime,
+}
+
+const WRITTEN_FILE: &str = "heroic-override.json";
+
+fn modified(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Keeps under `root` that the launcher has just written `app`'s settings file.
+pub fn note_written(root: &Path, app: &HeroicApp) -> crate::Result<()> {
+    let Some((config, modified)) = app.config_path().and_then(|p| modified(&p).map(|m| (p, m))) else {
+        return Ok(());
+    };
+    crate::write_json(&root.join(WRITTEN_FILE), &Written { config, modified })
+}
+
+/// When the launcher wrote `app`'s settings file, if nothing has written it since. Heroic writes a game's file when
+/// it first reads it and at every change in it, so a file still as the launcher left it has not been read by a Heroic
+/// that was not running yet, and may not have been read again by one that was.
+pub fn unread_since(root: &Path, app: &HeroicApp) -> Option<SystemTime> {
+    let written: Written = crate::read_json(&root.join(WRITTEN_FILE)).ok()?;
+    let config = app.config_path()?;
+    (written.config == config && modified(&config) == Some(written.modified)).then_some(written.modified)
 }
 
 #[cfg(test)]
@@ -537,6 +619,104 @@ mod tests {
         let after: Value = serde_json::from_slice(&std::fs::read(&real).unwrap()).unwrap();
         assert_eq!(after["03c9"]["launcherArgs"], "-x");
         assert_eq!(after["03c9"]["enviromentOptions"][0]["value"], "version=n,b");
+        std::fs::remove_dir_all(&t).ok();
+    }
+
+    fn line(args: &[&str]) -> Vec<u8> {
+        args.iter()
+            .flat_map(|a| a.bytes().chain(std::iter::once(0)))
+            .collect()
+    }
+
+    #[test]
+    fn heroic_is_known_by_its_program_or_by_the_app_electron_runs() {
+        for (comm, args) in [
+            ("heroic", &["/opt/Heroic/heroic"][..]),
+            ("heroic", &["/app/bin/heroic/heroic", "--ozone-platform=x11"]),
+            ("heroic", &["/tmp/.mount_HeroicAb/heroic"]),
+            (
+                "electron",
+                &[
+                    "/usr/lib/electron43/electron",
+                    "/usr/lib/heroic-games-launcher/app.asar",
+                ],
+            ),
+            (
+                "electron",
+                &[
+                    "/usr/lib/electron43/electron",
+                    "--enable-features=X",
+                    "/usr/lib/heroic/app.asar",
+                ],
+            ),
+            (
+                "electron",
+                &[
+                    "/nix/store/x-electron-43/libexec/electron/electron",
+                    "/nix/store/y-heroic/share/heroic/resources/app.asar",
+                ],
+            ),
+            (
+                "electron43",
+                &["electron43", "/usr/lib/heroic/app.asar", "heroic://launch"],
+            ),
+        ] {
+            assert!(is_heroic(comm, &line(args)), "{args:?}");
+        }
+        for (comm, args) in [
+            (
+                "wine64-preloader",
+                &[
+                    "/home/p/.config/heroic/tools/proton/GE/files/bin/wine64",
+                    "C:\\g\\F1Manager24.exe",
+                ][..],
+            ),
+            (
+                "F1Manager24.exe",
+                &["Z:\\home\\p\\Games\\Heroic\\F1Manager24.exe"],
+            ),
+            (
+                "legendary",
+                &[
+                    "/usr/lib/heroic-games-launcher/app.asar.unpacked/build/bin/x64/linux/legendary",
+                    "launch",
+                ],
+            ),
+            ("bash", &["bash", "/usr/bin/heroic-helper.sh"]),
+            ("nvim", &["nvim", "/home/p/src/heroic/app.asar"]),
+            (
+                "electron",
+                &[
+                    "/usr/lib/electron43/electron",
+                    "/usr/lib/code/out/cli.js",
+                    "/home/p/heroic/app.asar",
+                ],
+            ),
+            (
+                "electron",
+                &["/usr/lib/electron43/electron", "/usr/lib/other/app.asar"],
+            ),
+            ("electron", &["/usr/lib/electron43/electron"]),
+        ] {
+            assert!(!is_heroic(comm, &line(args)), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_file_as_the_launcher_left_it_is_unread_until_something_writes_it() {
+        let t = tmp("written");
+        let app = heroic_app(&t);
+        assert!(unread_since(&t, &app).is_none());
+        set_override(&app).unwrap();
+        note_written(&t, &app).unwrap();
+        let at = unread_since(&t, &app).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(app.config_path().unwrap())
+            .unwrap()
+            .set_modified(at + std::time::Duration::from_secs(5))
+            .unwrap();
+        assert!(unread_since(&t, &app).is_none());
         std::fs::remove_dir_all(&t).ok();
     }
 }

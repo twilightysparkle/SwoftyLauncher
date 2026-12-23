@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <string>
 
+#include "core/testing/pad_gate_logic.hpp"
+
 // The virtual pad: XInputGetState and XInputGetCapabilities in xinput1_4.dll (the game imports them by
 // ordinal 2 and 4) report a connected pad in slot 0 while someone has claimed it (the test agent, the title
 // skip, a plugin through the session host). Buttons that are set replace a real pad's state while they are held;
@@ -21,6 +23,11 @@ const std::string &why();
 void claim(Owner who, bool on);
 void set(uint16_t buttons, uint8_t lt = 0, uint8_t rt = 0);
 void release();
+// Blocking it lets go of the pad and keeps every press out until it is unblocked.
+Gate &gate();
+// The buttons the real XInput pad in a slot held when it was last read, triggers as bits 16 and 17. False when that read
+// found no pad.
+bool real_buttons(int slot, uint32_t &held);
 Stats stats();
 // XInputGetCapabilities as the game would see it without the virtual pad: the original export, past the hook.
 // ERROR_DEVICE_NOT_CONNECTED (1167) when xinput1_4.dll or the export is missing.

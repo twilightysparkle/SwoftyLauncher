@@ -2,6 +2,7 @@
 
 use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -15,10 +16,45 @@ use crate::shell::{PlayState, Shell};
 use crate::ui::theme::Palette;
 use swofty_core::install::Source;
 
+/// `room` is that the player is in a room that stays open when their game closes.
+fn frozen_line(room: bool) -> &'static str {
+    if room {
+        tr(
+            "F1 25 seems to have frozen. If nothing happens for another minute, you can close it. The room stays open.",
+        )
+    } else {
+        tr("F1 25 seems to have frozen. If nothing happens for another minute, you can close it.")
+    }
+}
+
 impl Shell {
+    /// This player's frozen game, else those of the others in their room.
+    pub(super) fn frozen_words(&self, state: &PlayState) -> Option<String> {
+        if self.game.frozen && matches!(state, PlayState::Running) {
+            return Some(frozen_line(self.rooms.stays_open()).to_owned());
+        }
+        self.rooms.frozen_members()
+    }
+
     pub(super) fn status(&self, state: &PlayState, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let dot = |c: Hsla| div().size(px(7.)).rounded_full().bg(c).flex_shrink_0();
         let row = status_row();
+        if let Some(text) = self.frozen_words(state) {
+            let text = SharedString::from(text);
+            let tip = text.clone();
+            return row.child(dot(p.warning)).child(
+                div()
+                    .id("frozen")
+                    .min_w_0()
+                    .truncate()
+                    .child(text)
+                    .tooltip(move |window, cx| {
+                        let tip = tip.clone();
+                        Tooltip::element(move |_, _| div().max_w(px(480.)).child(tip.clone()))
+                            .build(window, cx)
+                    }),
+            );
+        }
         if self.launching.game_edited.is_some() {
             return row
                 .text_color(p.warning)
@@ -165,8 +201,10 @@ impl Shell {
                         cx.notify();
                     }))
                 });
-                let summary = view
-                    .map(|v| v.headline())
+                let summary = self
+                    .low_memory_line()
+                    .filter(|_| self.last_start_ran_out())
+                    .or_else(|| view.map(|v| v.headline()))
                     .or_else(|| ending.and_then(|e| e.as_ref().ok()).cloned())
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| tr("reading the log…").into());
@@ -234,6 +272,14 @@ impl Shell {
                                         .child(n.detail),
                                 ),
                         );
+                }
+                let saves_need_you = !rebuild
+                    && (self.saves_refused().is_some()
+                        || self.saves.visible_banner().and_then(|b| b.lost()).is_some());
+                if let Some(text) = self.low_memory_line().filter(|_| !saves_need_you) {
+                    return row
+                        .child(dot(p.warning))
+                        .child(div().min_w_0().truncate().child(text));
                 }
                 if rebuild {
                     let changes = trn(

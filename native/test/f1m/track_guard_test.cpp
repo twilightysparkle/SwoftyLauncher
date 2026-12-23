@@ -140,14 +140,21 @@ static void learn()
     const uint8_t mid_race_load[] = {0x48, 0x8b, 0x39};
     for (int i = 0; i < SWOFTY_F1M_GUARD_REGS; i++)
         r.reg[i] = 0x7ff600000000 + static_cast<uint64_t>(i) * 0x1000;
-    r.reg[1] = 0x106;
-    expect(swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, 0x106, STANDIN) && r.reg[1] == STANDIN + 0x106,
-           "mov rdi,[rcx] through a mid-race array element base of 0x106 (the Steam 1.11.0 +268002a crash) is answered");
+    for (uint64_t damaged : {0x2eull, 0x66ull, 0x86ull, 0x106ull, 0x9f1ull}) {
+        r.reg[1] = damaged;
+        expect(swofty_f1m_learn_damaged(&r, mid_race_load, sizeof mid_race_load, damaged) &&
+                   !swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, damaged, STANDIN) && r.reg[1] == damaged,
+               "mov rdi,[rcx] (the Steam 1.11.0 +268002a crash) through a misaligned small pointer is not answered");
+    }
+    r.reg[1] = 0x108;
+    expect(!swofty_f1m_learn_damaged(&r, mid_race_load, sizeof mid_race_load, 0x108) &&
+               swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, 0x108, STANDIN) && r.reg[1] == STANDIN + 0x108,
+           "an aligned small base still is");
     r.reg[1] = SWOFTY_F1M_LEARN_BASE_MAX;
     expect(!swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, SWOFTY_F1M_LEARN_BASE_MAX, STANDIN),
            "a base at the first page's end is refused");
-    r.reg[1] = 0x106;
-    expect(!swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, 0x108, STANDIN),
+    r.reg[1] = 0x108;
+    expect(!swofty_f1m_learn_repair(&r, mid_race_load, sizeof mid_race_load, 0x110, STANDIN),
            "a fault that is not the base is refused");
     int index = -1, scale = 0;
     const uint8_t cinematics[] = {0x44, 0x38, 0x64, 0x01, 0x32, 0x74, 0x0e};
@@ -266,7 +273,7 @@ static void loop()
     SwoftyF1mGuardRegs r;
     for (int i = 0; i < SWOFTY_F1M_GUARD_REGS; i++)
         r.reg[i] = 0x7ff600000000 + static_cast<uint64_t>(i) * 0x1000;
-    r.reg[8] = 0x66;
+    r.reg[8] = 0x68;
     SwoftyF1mLearnLoop l = {};
     int abandoned_at = 0;
     bool answered = true;
@@ -277,8 +284,8 @@ static void loop()
             break;
         }
         answered =
-            answered && swofty_f1m_learn_repair(&r, chain_cmp, sizeof chain_cmp, 0x66, reinterpret_cast<uint64_t>(standin));
-        r.reg[8] = 0x66;
+            answered && swofty_f1m_learn_repair(&r, chain_cmp, sizeof chain_cmp, 0x68, reinterpret_cast<uint64_t>(standin));
+        r.reg[8] = 0x68;
     }
     expect(answered, "cmp [r8],r11 through the chain's small element address is answered until the loop is certain");
     expect(abandoned_at == SWOFTY_F1M_LOOP_LIMIT,

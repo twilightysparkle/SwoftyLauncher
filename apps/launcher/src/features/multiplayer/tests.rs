@@ -7,8 +7,9 @@ use swofty_core::online::multiplayer::types::{
 };
 
 use super::model::{
-    GameState, OwnPrint, Start, Tile, Tone, content_check, content_word, exit_leaves, exit_notice, joined,
-    member_word, refusal, refusal_text, restart_ok_text, room_meta_players, room_tiles, round_trip_ms,
+    GameState, OwnPrint, Start, Tile, Tone, content_check, content_word, exit_leaves, exit_notice,
+    frozen_members, joined, member_word, refusal, refusal_text, restart_ok_text, room_meta_players,
+    room_tiles, round_trip_ms,
 };
 use super::model::{
     ROOM_NAME_MAX, RoomFocus, StepCard, StepRow, closed_subtitle, default_room_name, fit_room_name,
@@ -123,7 +124,9 @@ fn member(connected: bool, stage: Option<MemberStage>) -> MemberState {
         fingerprint: PrintMatch::Matches,
         relay: RelayStatus::Ready,
         stage,
+        frozen: false,
         traffic: None,
+        outdated: false,
     }
 }
 
@@ -252,6 +255,43 @@ fn lists_each_player_by_what_their_game_is_doing() {
 }
 
 #[test]
+fn a_frozen_game_is_named_to_the_others_until_it_draws_again() {
+    let mut s = session(Phase::InLobby, false);
+    s.members = vec![member(true, Some(MemberStage::InLobby)); 2];
+    s.members[0].me = true;
+    assert_eq!(frozen_members(&s), None);
+    s.members[0].frozen = true;
+    assert_eq!(
+        frozen_members(&s),
+        None,
+        "this player's own game has its own line"
+    );
+    s.members[1].frozen = true;
+    assert_eq!(
+        frozen_members(&s).as_deref(),
+        Some("Max's game seems to have frozen")
+    );
+    assert_eq!(member_word(&s.members[1]).0, "Game seems to have frozen");
+    s.members[1].connected = false;
+    assert_eq!(frozen_members(&s), None);
+    assert_eq!(member_word(&s.members[1]).0, "Disconnected");
+    s.members[1].connected = true;
+    s.members[1].frozen = false;
+    assert_eq!(frozen_members(&s), None);
+    assert_eq!(member_word(&s.members[1]).0, "In the lobby");
+}
+
+#[test]
+fn a_module_that_says_nothing_of_a_freeze_reads_as_none() {
+    let mut json = serde_json::to_value(member(true, Some(MemberStage::InLobby))).unwrap();
+    json.as_object_mut().unwrap().remove("frozen");
+    let read: MemberState = serde_json::from_value(json.clone()).unwrap();
+    assert!(!read.frozen);
+    json["frozen"] = true.into();
+    assert!(serde_json::from_value::<MemberState>(json).unwrap().frozen);
+}
+
+#[test]
 fn only_a_game_in_the_lobby_counts_as_joined() {
     let mut s = session(Phase::InLobby, false);
     s.members = vec![
@@ -372,9 +412,9 @@ fn a_shown_page_polls_the_game_rooms_and_addons_at_once() {
         print: Some(own("abc", &[])),
         ..Lobby::default()
     };
-    assert!(!lobby.game_due(now) && !lobby.rooms_due(now) && !lobby.print_due());
+    assert!(!lobby.game_due(now) && !lobby.rooms_due(now, false) && !lobby.print_due());
     lobby.refresh();
-    assert!(lobby.game_due(now) && lobby.rooms_due(now) && lobby.print_due());
+    assert!(lobby.game_due(now) && lobby.rooms_due(now, false) && lobby.print_due());
 }
 
 #[test]
@@ -386,7 +426,7 @@ fn a_poll_already_running_is_not_due_again() {
         print_busy: true,
         ..Lobby::default()
     };
-    assert!(!lobby.game_due(now) && !lobby.rooms_due(now) && !lobby.print_due());
+    assert!(!lobby.game_due(now) && !lobby.rooms_due(now, false) && !lobby.print_due());
 }
 
 #[test]
@@ -397,7 +437,19 @@ fn a_previewed_room_list_is_never_polled_over() {
         ..Lobby::default()
     };
     lobby.refresh();
-    assert!(!lobby.rooms_due(now));
+    assert!(!lobby.rooms_due(now, false));
+}
+
+#[test]
+fn the_room_list_is_read_less_often_beside_a_joined_room() {
+    let now = Instant::now();
+    let lobby = Lobby {
+        rooms_at: Some(now),
+        ..Lobby::default()
+    };
+    let after = |s: u64| now + Duration::from_secs(s);
+    assert!(lobby.rooms_due(after(5), false) && !lobby.rooms_due(after(14), true));
+    assert!(lobby.rooms_due(after(15), true));
 }
 
 #[test]
@@ -688,6 +740,48 @@ fn a_failed_step_carries_its_problem_and_dims_the_steps_after_it() {
         !bare.retry && !bare.text.is_empty(),
         "a failure without a problem still offers Leave"
     );
+}
+
+#[test]
+fn the_room_servers_answer_to_too_many_rooms_gives_its_minutes() {
+    use super::model::room_limit_minutes;
+    let said =
+        |when: &str| format!("You opened or joined too many rooms in a short time. Try again in {when}");
+    assert_eq!(room_limit_minutes(&said("1 minute.")), Some(1));
+    assert_eq!(room_limit_minutes(&said("39 minutes.")), Some(39));
+    for other in [
+        said("a while."),
+        said("5 days."),
+        said(""),
+        "Too many relay credentials requested; try again later.".into(),
+        "Today's relay allowance is used up.".into(),
+    ] {
+        assert_eq!(room_limit_minutes(&other), None, "{other}");
+    }
+
+    let text = said("12 minutes.");
+    let steps = vec![failed_step(
+        "network",
+        serde_json::json!({"code": "turn_refused", "text": text, "retry": true}),
+    )];
+    let card = StepCard::of(&stepped(Phase::Connecting("x".into()), true, steps), false).unwrap();
+    let problem = row(&card, "network").problem.as_ref().unwrap();
+    assert_eq!(problem.text, text);
+    assert!(problem.retry);
+}
+
+#[test]
+fn the_room_modules_sentences_for_a_silent_relay_are_known() {
+    use super::model::relay_silent;
+    for text in [
+        "A program on this PC is blocking the connection, for example a VPN, antivirus or firewall. Turn it off and try again.",
+        "A program on this PC may be blocking the connection, for example a VPN, antivirus or firewall. Turn it off and try again.",
+        "The relay server didn't answer. A VPN, antivirus, firewall or your network may be blocking it. Turn those off or use another network, then try again.",
+        "The relay isn't available right now. Try again in a few minutes.",
+    ] {
+        assert_eq!(relay_silent(text), Some(text));
+    }
+    assert_eq!(relay_silent("Couldn't reach the relay."), None);
 }
 
 #[test]
@@ -2507,6 +2601,20 @@ mod career {
     }
 
     #[test]
+    fn a_room_offers_to_show_the_game_only_while_its_cover_hides_it() {
+        use super::super::model::shows_game_button;
+        let mut state = at_lobby(true, None, None);
+        assert!(!shows_game_button(&state), "no game yet");
+        state.game = Some(game("other", false, true));
+        assert!(shows_game_button(&state), "the game starts under its cover");
+        let cover = state.game.as_mut().and_then(|g| g.cover.as_mut()).unwrap();
+        cover.step = swofty_core::online::multiplayer::types::LIFTED_STEP.into();
+        assert!(!shows_game_button(&state), "the player already sees the game");
+        state.game = Some(game("main_menu", false, false));
+        assert!(!shows_game_button(&state), "the start is over");
+    }
+
+    #[test]
     fn a_career_rooms_wait_gets_the_lines_that_go_with_it() {
         let menu = || Some(game("main_menu", false, false));
         let lines = |state: &SessionState, wait: &str, back: bool| {
@@ -2768,6 +2876,7 @@ mod career_sets {
             seasons: Seasons::of(Some(&semver::Version::new(0, 12, 0)), Vec::new()),
             needed,
             extras: vec![extra],
+            manifests: Vec::new(),
         }
     }
 
@@ -2947,6 +3056,22 @@ mod career_sets {
         assert!(!form.single(), "a single season needs 0.12.0");
         assert_eq!(form.rnd(), None, "and so does the R&D mode");
         assert_eq!(form.offer().unwrap().seasons.years, [2009, 2010]);
+    }
+
+    #[test]
+    fn two_picked_addons_that_conflict_are_named_and_stop_the_career() {
+        let (_, mut form, _) = career_dialog(true, Some("kinds-conflict".into()));
+        assert_eq!(
+            form.conflict().as_deref(),
+            Some("Pit Wall conflicts with Coop Instant Drive In. A career can't use both.")
+        );
+        assert_eq!(form.candidates(), None, "Next waits until one is left out");
+        form.extras.remove("swofty.coop-instant-drive");
+        assert_eq!(form.conflict(), None);
+        assert!(form.candidates().is_some());
+        form.extras = ["swofty.coop-instant-drive".to_owned()].into();
+        assert_eq!(form.conflict(), None, "Pit Wall isn't in the career");
+        assert!(form.candidates().is_some());
     }
 
     #[test]

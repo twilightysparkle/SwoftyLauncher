@@ -295,6 +295,7 @@ impl Shell {
             .offer()
             .filter(|o| !o.extras.is_empty())
             .map(|o| self.extra_fields(&o.extras, p, cx));
+        let conflict = form.conflict().map(Callout::error);
         let failed = match &form.checked {
             Some(Err(why)) => {
                 Some(Callout::error(why.clone()).title(tr("The room server didn't take this career")))
@@ -307,6 +308,7 @@ impl Shell {
             .children(seasons)
             .children(season_blocked)
             .children(extras)
+            .children(conflict)
             .children(failed)
             .child(self.career_foot(None, next, cx))
     }

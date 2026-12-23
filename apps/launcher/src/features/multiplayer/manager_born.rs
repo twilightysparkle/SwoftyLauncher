@@ -17,6 +17,7 @@ use swofty_core::games::f1_manager_24::multiplayer::launch::{
     LaunchIntent, LaunchOutcome, Manager, NewCareerSettings,
 };
 use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Here, Listed, Room};
+use swofty_core::games::f1_manager_24::seasons::start;
 use swofty_i18n::{tr, trf};
 
 use super::manager::{Dialog, Work, sentence};
@@ -27,7 +28,7 @@ use crate::shell::games::{Begin, begin};
 use crate::shell::notices::{Notification, post};
 use crate::ui::scale::{Hit, fixed, font_px, px};
 use crate::ui::theme::Palette;
-use crate::ui::{Callout, Field, SeatCard, Segmented, badge, rail_card, rail_note};
+use crate::ui::{Callout, Field, SeatCard, Segmented, badge, rail_card, rail_note, side_scroll_on};
 
 use super::manager_shown::team_colour;
 
@@ -80,6 +81,9 @@ pub(crate) const STOCK_TEAMS: [(i64, &str); 10] = [
 
 /// The game's difficulty options, by value.
 pub(crate) const LEVELS: [&str; 5] = ["Very easy", "Easy", "Medium", "Hard", "Very hard"];
+
+/// The width the five difficulty options need beside each other; two such rows stack when the dialog is narrower.
+const LEVELS_WIDTH: f32 = 410.;
 
 /// The New Career a room starts from, as the dialog has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,6 +174,7 @@ pub(crate) fn rooms_of<'a>(rooms: &'a [Listed], user: &str, current: Option<&str
 impl Shell {
     pub(crate) fn manager_open_create(&mut self, cx: &mut Context<Self>) {
         self.manager.error = None;
+        self.manager.kinds_scroll = ScrollHandle::new();
         self.manager.dialog = Some(Dialog::Create(Create::default()));
         cx.notify();
     }
@@ -318,16 +323,21 @@ impl Shell {
                         LaunchOutcome::Created { slot } => {
                             let saves = super::manager::saves_folder()?;
                             let here = Here::read(&ask.root, &saves, ask.copy.as_deref());
-                            let made = client
-                                .create_new(
-                                    &ask.token,
-                                    &ask.user,
-                                    &here,
-                                    &slot_file(&saves, &slot),
-                                    name.as_deref(),
-                                    listed,
-                                )
-                                .map_err(|e| sentence(&e));
+                            let slot = slot_file(&saves, &slot);
+                            let made = start::repair_before_share(&ask.root, &slot)
+                                .map_err(|e| sentence(&e.to_string()))
+                                .and_then(|_| {
+                                    client
+                                        .create_new(
+                                            &ask.token,
+                                            &ask.user,
+                                            &here,
+                                            &slot,
+                                            name.as_deref(),
+                                            listed,
+                                        )
+                                        .map_err(|e| sentence(&e))
+                                });
                             client.clear_launch_intent().ok();
                             made.map(|r| Some(Ok(r)))
                         }
@@ -560,30 +570,42 @@ impl Shell {
             );
         let busy = working.is_some();
         let column = |field: Field| div().flex_1().min_w_0().child(field);
+        let wide = |field: Field| {
+            div()
+                .flex_grow(1.)
+                .flex_basis(px(LEVELS_WIDTH))
+                .min_w_0()
+                .child(field)
+        };
+        let sideways =
+            |id: &'static str, row: Segmented| h_flex().id(id).w_full().overflow_x_scroll().child(row);
+        let kinds = side_scroll_on(
+            "f1m-mp-kind-more",
+            sideways("f1m-mp-kind-row", kinds),
+            &self.manager.kinds_scroll,
+            p.surface,
+            p,
+            cx,
+        );
+        // The wheel over the row turns the row, not the dialog behind it too.
+        let row = self.manager.kinds_scroll.clone();
+        let kinds = div().w_full().child(kinds).on_scroll(move |_, _, cx| {
+            if row.max_offset().x > px(0.) {
+                cx.stop_propagation();
+            }
+        });
         let body = v_flex()
             .id("f1m-mp-create-body")
             .flex_1()
             .min_h_0()
             .gap(px(12.))
             .overflow_y_scroll()
-            .child(
-                h_flex()
-                    .gap(px(12.))
-                    .items_start()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .child(Field::new(tr("Career type"), h_flex().child(kinds))),
-                    )
-                    .child(column(Field::new(
-                        tr("First-time guidance"),
-                        h_flex().child(guidance),
-                    ))),
-            )
-            .child(Field::new(
+            .child(Field::new(tr("Career type"), kinds))
+            // The cards clip what doesn't fit, so in a low window they would shrink instead of the dialog scrolling.
+            .child(div().flex_shrink_0().child(Field::new(
                 tr("Team"),
                 div().w_full().grid().grid_cols(5).gap(px(8.)).children(teams),
-            ))
+            )))
             .child(Field::new(
                 tr("Manager"),
                 h_flex()
@@ -601,15 +623,16 @@ impl Shell {
             ))
             .child(
                 h_flex()
+                    .flex_wrap()
                     .gap(px(12.))
                     .items_start()
-                    .child(column(Field::new(
+                    .child(wide(Field::new(
                         tr("Race simulation AI difficulty"),
-                        h_flex().child(race_ai),
+                        sideways("f1m-mp-race-ai-row", race_ai).restrict_scroll_to_axis(),
                     )))
-                    .child(column(Field::new(
+                    .child(wide(Field::new(
                         tr("Car development difficulty"),
-                        h_flex().child(car_dev),
+                        sideways("f1m-mp-car-dev-row", car_dev).restrict_scroll_to_axis(),
                     ))),
             )
             .child(
@@ -617,16 +640,20 @@ impl Shell {
                     .gap(px(12.))
                     .items_start()
                     .child(column(Field::new(
-                        tr("Room name"),
-                        Input::new(&self.manager.room_name).disabled(busy),
+                        tr("First-time guidance"),
+                        h_flex().child(guidance),
                     )))
                     .child(column(Field::new(tr("Who can join"), who))),
             )
+            .child(Field::new(
+                tr("Room name"),
+                Input::new(&self.manager.room_name).disabled(busy),
+            ))
             .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(tr(
                 "The room plays with the addons you have on now. Players get them before they play.",
             )))
             .children(self.manager.error.clone().map(Callout::error));
-        dialog_card(820., p)
+        dialog_card(880., p)
             .gap(px(12.))
             .p(px(18.))
             .max_h((height - fixed(crate::shell::BAR_HEIGHT) - px(48.)).max(px(320.)))

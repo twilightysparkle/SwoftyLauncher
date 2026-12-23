@@ -455,6 +455,7 @@ fn graphics_allocation_with_low_system_headroom_prioritises_the_page_file() {
     );
     let d = diagnose(&ev(&log, &[])).unwrap();
     assert_eq!(d.id, "windows_out_of_memory");
+    assert!(!d.windows_ran_out());
     assert!(d.what.contains("96%"));
     assert!(d.steps[0].contains("page file"));
     let ample = log.replace("30280", "12000");

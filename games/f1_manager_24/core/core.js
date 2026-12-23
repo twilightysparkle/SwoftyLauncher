@@ -894,9 +894,12 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         images.setGate((id) => tracks.allowed(id));
         tracks.installTrackUtil(modules.TrackUtil);
         const stockTeamIcon = images.installTeams(modules.TeamLogoConfig);
+        images.setMovedStaff(() => career.movedStaff());
         images.installStaff(modules.CharacterImage);
-        for (const rec of r.image)
-            own(rec.addon + "#records", bind(rec, () => rec.data.game ? images.set(rec.key, rec.data.game, rec.addon, true) : images.set(rec.key, fileUrl(rec.addon, rec.data.file), rec.addon)));
+        for (const rec of r.image) {
+            const seasonal = career.usesCareer(rec.data.when);
+            own(rec.addon + "#records", bind(rec, () => rec.data.game ? images.set(rec.key, rec.data.game, rec.addon, true, seasonal) : images.set(rec.key, fileUrl(rec.addon, rec.data.file), rec.addon, false, seasonal)));
+        }
         if (stockTeamIcon && status.view === "TeamManagement" && r.image.some((rec) => /^team\.\d+\.logo$/.test(rec.key))) {
             requireModule("project/components/Texture", ADDON_TIMEOUT_MS)
                 .then((Texture) => images.installInboxTeamLogos(Texture, stockTeamIcon))

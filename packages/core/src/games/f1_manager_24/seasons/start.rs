@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
-use super::{advance, dates, juniors, shift};
+use super::{advance, dates, history, juniors, shift};
 use crate::games::f1_manager_24::build::careers::TABLE as MARKER;
 use crate::games::f1_manager_24::career::db::Db;
 use crate::games::f1_manager_24::career::describe;
@@ -265,7 +265,7 @@ pub fn already(path: &Path, career_ids: &[&str]) -> Option<Started> {
     })
 }
 
-fn temp(tag: &str) -> PathBuf {
+pub(super) fn temp(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
         "swofty-f1m-{tag}-{}-{}.db",
         std::process::id(),
@@ -530,13 +530,24 @@ fn repair_feeder_noted(
     let (mut save, held) = saves::read_held(path)?;
     let mut changed = false;
     let mut ran: Vec<&'static str> = Vec::new();
+    let packs = advance::built_packs(root);
     let mut fixed = |bytes: &mut Vec<u8>, facts: &mut Vec<String>| -> Result<()> {
         if bytes.is_empty() {
             return Ok(());
         }
         let db = Db::open(bytes)?;
         let sound = quick_check(&db)?;
-        if shift::repair_save_facts(&db.conn, skipped, &mut ran, facts)? > 0 {
+        let mut mended = shift::repair_save_facts(&db.conn, skipped, &mut ran, facts)?;
+        match history::repair(&db.conn, &packs) {
+            Ok(0) => {}
+            Ok(n) => {
+                ran.push(history::PREVIOUS_STANDINGS);
+                mended += n;
+                facts.extend(history::summary(&db.conn)?);
+            }
+            Err(e) => skipped.push(format!("{}: {e}", history::PREVIOUS_STANDINGS)),
+        }
+        if mended > 0 {
             if sound == "ok" && quick_check(&db)? != "ok" {
                 return Err(Error::Other(
                     "the repaired database fails its integrity check".into(),
@@ -568,6 +579,46 @@ fn repair_feeder_noted(
         }
     }
     Ok(true)
+}
+
+pub fn repair_before_share(root: &Path, path: &Path) -> Result<bool> {
+    repair_before_share_while(root, path, &saves::game_running)
+}
+
+pub(super) fn repair_before_share_while(
+    root: &Path,
+    path: &Path,
+    running: &dyn Fn() -> bool,
+) -> Result<bool> {
+    let (mut save, held) = saves::read_held(path)?;
+    let mut changed = false;
+    let mut told = Vec::new();
+    for bytes in std::iter::once(&mut save.db).chain(&mut save.older) {
+        if bytes.is_empty() {
+            continue;
+        }
+        let db = Db::open(bytes)?;
+        let repaired = super::figures::repair(&db.conn)?
+            + super::engineers::repair_told(&db.conn, &mut told)?
+            + super::allocation::repair_told(&db.conn, &mut told)?;
+        if repaired > 0 {
+            *bytes = db.bytes()?;
+            changed = true;
+        }
+    }
+    if changed {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let backup = path.with_file_name(format!("{name}.swofty-pre-figures"));
+        saves::write_repair(root, path, &save, &held, &backup, running)?;
+        told.dedup();
+        for line in told {
+            eprintln!("swofty-core: {name}: {line}");
+        }
+    }
+    Ok(changed)
 }
 
 /// What [`repair_listed`] calls [`repair_juniors`].
@@ -694,11 +745,20 @@ pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: 
         JUNIORS => {
             "replaced a rule from the season's Formula 2 and 3 line-ups that the game can't read, so the career opens again instead of closing the game. Each save before is kept next to it as .swofty-pre-trigger"
         }
+        history::PREVIOUS_STANDINGS => {
+            "put the real championship results of the season before your career back, in place of a table with no points and the wrong champion"
+        }
         shift::FEEDER => {
             "gave last season's Formula 2 and 3 standings their positions, so the scouting email on 21 April and 13 September no longer hangs the game"
         }
         shift::ENGAGEMENT => {
             "moved the sponsor engagement start off the first of the month and gave you its engagement lock, so the Continue button on 1 April no longer hangs the game"
+        }
+        super::second_season::NAME => {
+            "gave the 2021 season of a 2020 career its own calendar, 17 races from March, in place of the short one from 2020 that started in July"
+        }
+        super::second_season::LATER => {
+            "set a 2020 career to get 17 races from March in the seasons after 2020, in place of the short 2020 calendar"
         }
         shift::REALIGN => "lined the pre-season testing and sponsor selection up with the calendar",
         shift::CADILLAC => {
@@ -712,6 +772,21 @@ pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: 
         }
         shift::FEEDER_DUPLICATES => {
             "gave the Formula 2 and 3 seats that the season rollover filled with one driver again and again their own drivers, so the game no longer crashes when the next day or the first Formula 3 weekend starts. If the game rolls into 2027 during a session, close it and press Play again to repair the save"
+        }
+        shift::FIGURES => {
+            "recalculated the parts' engine power and downforce figures from their scores, which the season start had left wrong for some teams, so the order of the cars on track can change: some teams may now be faster or slower than before"
+        }
+        shift::ENGINEERS => {
+            "paired each driver with the race engineer of their seat again, which the start of a Create a Team career had broken, so your race engineer seats no longer show as vacant"
+        }
+        super::bonuses::NAME => {
+            "removed old sponsor bonuses the game had left running after their deals ended, which piled up into far too much staff experience and very slow Sundays"
+        }
+        shift::ALLOCATION => {
+            "removed the unused spare power unit parts above the season's limit, so fitting your cars no longer warns of a grid penalty"
+        }
+        shift::STAT_ROLES => {
+            "removed the stats of another job that a driver had been given, which could crash the game after a race"
         }
         shift::SEAT_STANDINGS => {
             "gave the drivers who had a race seat but no championship standings row one, so the game no longer crashes when a race starts"

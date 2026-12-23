@@ -95,6 +95,23 @@ test("the weekend's set-up screen is told once its view is drawn, and not under 
     assert.strictEqual(screens.nativeId(null, null), "other");
 });
 
+test("the weekend's overview is told once its view is drawn and the transition to it is over, a page of targets as what it is", () => {
+    const shown = new Set([".RaceWeekend_root", ".RaceWeekend_transition"]);
+    const document = { querySelector: (s) => (shown.has(s) ? { classList: { contains: () => false } } : null) };
+    const screens = define("lib/screens.js", { "./trigger": { watch: () => ({}) } }, { document });
+    const told = (weekend) => screens.nativeId(screens.detect(), weekend);
+    assert.strictEqual(told("SessionOverview"), "other");
+    shown.add(".SessionOverview_root");
+    assert.strictEqual(told("SessionOverview"), "other");
+    shown.delete(".RaceWeekend_transition");
+    assert.strictEqual(told("SessionOverview"), "overview");
+    for (const other of ["SimulatingSessions", "PostQualifyingSummary", "RaceIntroCinematics", "PostSessionConditionsRace", "PreSession", null])
+        assert.strictEqual(told(other), "other");
+    shown.clear();
+    shown.add(".TeamManagement_root");
+    assert.strictEqual(told(null), "hub");
+});
+
 test("a guest whose career waits reads what to do until the wait is over or the connection is gone", () => {
     const shown = [];
     const document = {

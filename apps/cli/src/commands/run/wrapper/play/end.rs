@@ -112,7 +112,7 @@ pub(crate) fn why_no_code(status: ExitStatus) -> String {
 /// failed, which the session says and records instead of passing it off as
 /// a normal quit.
 fn note_failed_launch(store: &Store, loader: Option<launch::LoaderSeen>, code: i32, ran: Duration) {
-    let ours = loader.and_then(|l| l.pid).filter(|_| cfg!(windows));
+    let ours = loader.as_ref().and_then(|l| l.pid).filter(|_| cfg!(windows));
     let Some(cause) = launch::classify(code, ran, loader.as_ref(), || other_copies(ours)) else {
         return;
     };

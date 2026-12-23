@@ -129,6 +129,16 @@ const STOCK_TRACK_NAMES: [&str; 32] = [
     "ERaceTrack_MAX",
     "MAX",
 ];
+
+/// The name of the stock track `id`, which is its `TrackID` in a career and its `ERaceTrack` in the game, as a player
+/// reads it. None for a track an addon brings.
+pub fn track_name(id: i64) -> Option<String> {
+    let known = u8::try_from(id).ok().filter(|id| TRACK_SLOT_BASES.contains(id))?;
+    Some(super::career::names::spaced(
+        STOCK_TRACK_NAMES[usize::from(known)],
+    ))
+}
+
 /// The capabilities some methods of which need the session grant.
 pub const SESSION_SCOPED: [&str; 5] = [
     "career.live",
@@ -508,14 +518,33 @@ fn carriers_line(
 /// shows the loader was kept out: only Windows' own `version.dll` in `modules.log`, or no `loader.log` from a game that
 /// has its `Saved` folder. A compatibility flag is named only when its shim was loaded and kept the loader out.
 pub fn not_loaded(game_dir: &Path, session: &Path, ran: i64) -> Option<String> {
+    let wine = cfg!(target_os = "linux").then(|| {
+        let files = crate::games::heroic::installed_files();
+        match crate::games::heroic::app_in(&files, super::play::EXE, game_dir) {
+            Some(_) => WINE_HEROIC,
+            None => WINE_STEAM,
+        }
+    });
     not_loaded_with(
         game_dir,
         session,
         ran,
         &crate::platform::run_as_admin::layers_named(super::modules::GAME_EXE),
         carried_layers(),
+        wine,
     )
 }
+
+/// What a Linux player is told when Wine loaded its own `version.dll` and Heroic starts the copy. The launcher app
+/// shows it translated, so it is matched there as it stands.
+pub const WINE_HEROIC: &str = "SWOFTY native layer did not load: Wine loaded its own version.dll instead of the one in \
+    the game's Win64 folder. Add-on tracks, and careers that use them, won't work in this session. Quit Heroic \
+    completely, from its tray icon too, then press Play again.";
+
+/// [`WINE_HEROIC`] for a copy Steam starts.
+pub const WINE_STEAM: &str = "SWOFTY native layer did not load: Wine loaded its own version.dll instead of the one in \
+    the game's Win64 folder. Add-on tracks, and careers that use them, won't work in this session. Set the game's Steam \
+    launch options to WINEDLLOVERRIDES=\"version=n,b\" %command%, then press Play again.";
 
 /// What the player is told about suspect compatibility flags on the game's exe. None without any.
 fn layers_notice(found: &[crate::platform::run_as_admin::AdminLayer]) -> Option<String> {
@@ -549,6 +578,7 @@ fn not_loaded_with(
     ran: i64,
     layers: &[crate::platform::run_as_admin::AdminLayer],
     carried: Option<String>,
+    wine: Option<&str>,
 ) -> Option<String> {
     if session.join(NATIVE_LOG).is_file() {
         return None;
@@ -569,6 +599,13 @@ fn not_loaded_with(
     let never_started = loader && !loader_ran && saved.is_some_and(|d| d.is_dir());
     if ran < NOT_LOADED_AFTER && !system_proxy && !never_started {
         return None;
+    }
+    if let Some(wine) = wine
+        && staged
+        && core
+        && !loader_ran
+    {
+        return Some(wine.to_owned());
     }
     let control = smart_app_control_line()
         .map(|l| format!(" {l}"))
@@ -1516,6 +1553,27 @@ mod not_loaded_tests {
 
     use super::*;
 
+    fn not_loaded(game_dir: &Path, session: &Path, ran: i64) -> Option<String> {
+        not_loaded_with(game_dir, session, ran, &[], None, None)
+    }
+
+    #[test]
+    fn on_linux_a_loader_that_never_ran_is_wine_using_its_own_version_dll() {
+        let dir = game("wine");
+        let session = dir.join("session");
+        std::fs::write(win64_dir(&dir).join(LOADER), b"x").unwrap();
+        std::fs::write(native_dir(&dir).join(CORE), b"x").unwrap();
+        for wine in [WINE_HEROIC, WINE_STEAM] {
+            let text = not_loaded_with(&dir, &session, 300, &[], None, Some(wine)).unwrap();
+            assert_eq!(text, wine);
+        }
+        assert!(not_loaded_with(&dir, &session, 5, &[], None, Some(WINE_STEAM)).is_none());
+        std::fs::remove_file(native_dir(&dir).join(CORE)).unwrap();
+        let text = not_loaded_with(&dir, &session, 300, &[], None, Some(WINE_HEROIC)).unwrap();
+        assert!(text.contains("is missing from the game folder"), "{text}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     fn game(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("swofty-f1m-not-loaded-{tag}-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
@@ -1585,11 +1643,11 @@ mod not_loaded_tests {
             layers: layers.into(),
         };
         let exe = [on("F1Manager24.exe", "~ RUNASADMIN WIN8RTM HIGHDPIAWARE")];
-        let plain = not_loaded_with(&dir, &session, 300, &exe, None).unwrap();
+        let plain = not_loaded_with(&dir, &session, 300, &exe, None, None).unwrap();
         assert!(!plain.contains("WIN8RTM"), "{plain}");
         let system = "version.dll: C:\\Windows\\System32\\version.dll (the system's)\n";
         std::fs::write(session.join(super::super::modules::FILE), system).unwrap();
-        let unshimmed = not_loaded_with(&dir, &session, 5, &exe, None).unwrap();
+        let unshimmed = not_loaded_with(&dir, &session, 5, &exe, None, None).unwrap();
         assert!(!unshimmed.contains("WIN8RTM"), "{unshimmed}");
         std::fs::write(
             session.join(super::super::modules::FILE),
@@ -1597,7 +1655,7 @@ mod not_loaded_tests {
         )
         .unwrap();
         let carried = carriers_line(&[on("steam.exe", "~ WINXPSP3")], Some("HIGHDPIAWARE"));
-        let named = not_loaded_with(&dir, &session, 5, &exe, carried).unwrap();
+        let named = not_loaded_with(&dir, &session, 5, &exe, carried, None).unwrap();
         assert!(named.contains("set on F1Manager24.exe (WIN8RTM)"), "{named}");
         assert!(named.contains("steam.exe (WINXPSP3, for all users)"), "{named}");
         assert!(
@@ -1606,7 +1664,7 @@ mod not_loaded_tests {
         );
         let harmless = [on("F1Manager24.exe", "~ HIGHDPIAWARE")];
         let carried = carriers_line(&[on("steam.exe", "~ HIGHDPIAWARE")], None);
-        let unexplained = not_loaded_with(&dir, &session, 5, &harmless, carried).unwrap();
+        let unexplained = not_loaded_with(&dir, &session, 5, &harmless, carried, None).unwrap();
         assert!(
             unexplained.contains("loaded its own version.dll") && !unexplained.contains("HIGHDPIAWARE"),
             "{unexplained}"
@@ -1622,6 +1680,16 @@ mod not_loaded_tests {
         assert!(text.starts_with("SWOFTY native layer did not load"));
         assert!(text.contains("quarantine"));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_stock_track_has_a_name_to_read_and_no_other_id_has() {
+        assert_eq!(track_name(1).as_deref(), Some("Albert Park"));
+        assert_eq!(track_name(19).as_deref(), Some("Circuit of the Americas"));
+        assert_eq!(track_name(26).as_deref(), Some("Qatar"));
+        for id in [-1, 0, 27, 29, 300] {
+            assert_eq!(track_name(id), None, "{id}");
+        }
     }
 
     #[test]

@@ -155,7 +155,7 @@ unsigned Drivers::keep(Platform &p, uintptr_t sim, const std::map<int64_t, Contr
     return changed;
 }
 
-bool Echo::end_release(Platform &p, uintptr_t sim, unsigned car)
+bool Echo::end_release(Platform &p, uintptr_t sim, unsigned car, bool refused)
 {
     const uintptr_t at = block(sim, car);
     const auto key = std::make_pair(car, RELEASED);
@@ -167,7 +167,7 @@ bool Echo::end_release(Platform &p, uintptr_t sim, unsigned car)
         return false;
     }
     // As the game's own step ends it (rva 0x229824b), which a guest's game does not run.
-    if (run >= IN_PITS && (run != IN_GARAGE || ++asked_[key] < RELEASE_PATIENCE))
+    if (run >= IN_PITS && (run != IN_GARAGE || (!refused && ++asked_[key] < RELEASE_PATIENCE)))
         return false;
     asked_.erase(key);
     return p.put(at + RELEASE, uint8_t(0)) && p.put(at + RELEASED, uint8_t(0));
@@ -188,7 +188,8 @@ unsigned Echo::show(Platform &p, uintptr_t sim, std::string_view frame_json)
         const auto &commands = c["driver_commands"];
         if (car >= car_count(p, sim) || !own_car(p, sim, car) || !commands.is_object())
             continue;
-        wrote += end_release(p, sim, car);
+        const auto &refused = c["release_refused"];
+        wrote += end_release(p, sim, car, refused.is_bool() && refused.as_bool());
         for (const auto &b : sim::DRIVER_BYTES) {
             const auto &host = commands[b.name];
             uint8_t changed = 0, mine = 0;

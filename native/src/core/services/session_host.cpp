@@ -104,9 +104,9 @@ runtime::direct_start::Setup poll_setup(std::string &why)
     int r = fn(setup.user.load(), text, sizeof text);
     if (r == 1)
         return runtime::direct_start::Setup::done;
+    why = text;
     if (r == 0)
         return runtime::direct_start::Setup::pending;
-    why = text;
     return runtime::direct_start::Setup::failed;
 }
 

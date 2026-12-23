@@ -48,12 +48,20 @@ define(["require", "exports", "./trigger"], function (require, exports, trigger)
             detectors.unshift(detector);
     }
 
-    // What the native side hears of the screen `id`. The weekend's set-up screen has no name among the detectors: it is up
-    // once the game's navigation is at it (`weekend`) and its view is drawn, with no options menu over it.
+    // The weekend's screens between two sessions, by their names in the game's navigation.
+    const BETWEEN = {
+        PreSession: { id: "preparation", root: ".PreSessionView_root" },
+        SessionOverview: { id: "overview", root: ".SessionOverview_root" },
+    };
+
+    // What the native side hears of the screen `id`. The weekend's overview and set-up screen have no name among the
+    // detectors: one is up once the game's navigation is at it (`weekend`) and its view is drawn, with no options menu and
+    // no transition over it.
     function nativeId(id, weekend) {
         const named = id || "other";
-        return named === "other" && weekend === "PreSession" && present(".RaceWeekend_root") && present(".PreSessionView_root")
-            ? "preparation" : named;
+        const between = named === "other" && weekend ? BETWEEN[weekend] : null;
+        return between && present(".RaceWeekend_root") && present(between.root) && !present(".RaceWeekend_transition")
+            ? between.id : named;
     }
 
     // say() tells the screen `read` gives now; check() only when that isn't what was told last, since a view is drawn

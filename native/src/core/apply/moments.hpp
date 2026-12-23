@@ -36,6 +36,8 @@ void session_load(const char *source);
 // the weekend on to the session that starts only after that session's start.
 void session_running();
 std::pair<std::string, std::string> session_mode_track();
+// The track of the last session load, or empty. Reads no game memory, so any thread may ask.
+std::string loaded_session_track();
 // The current championship weekend of the loaded game mode, read live: round and rounds 1-based, the weekend's
 // progress state (0 not started, 1 in progress, 2 complete), the current session's index, the session count and how
 // many sessions are complete, the current session's name and the track (the tracks table only once it was read in

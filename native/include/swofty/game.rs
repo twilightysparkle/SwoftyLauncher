@@ -24469,6 +24469,21 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Ai_MergeLine_WalkDone: Binding = Binding {
+        id: "site_Ai_MergeLine_WalkDone",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Ai_MergeLine_WalkStart: Binding = Binding {
+        id: "site_Ai_MergeLine_WalkStart",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Ai_MergeLine_WalkStep: Binding = Binding {
+        id: "site_Ai_MergeLine_WalkStep",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Ai_ScFollowFlagCmp: Binding = Binding {
         id: "site_Ai_ScFollowFlagCmp",
         kind: "site",
@@ -25914,6 +25929,16 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_Startup_JobsBegin: Binding = Binding {
+        id: "site_Game_Startup_JobsBegin",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_Startup_JobsEnd: Binding = Binding {
+        id: "site_Game_Startup_JobsEnd",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_SwapTyres_TeamRecord: Binding = Binding {
         id: "site_Game_SwapTyres_TeamRecord",
         kind: "site",
@@ -26061,6 +26086,11 @@ pub mod bindings {
     };
     pub const site_Gdb_ReserveTarget: Binding = Binding {
         id: "site_Gdb_ReserveTarget",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Ne_FatalAbort_Entry: Binding = Binding {
+        id: "site_Ne_FatalAbort_Entry",
         kind: "site",
         status: Status::Experimental,
     };
@@ -26222,6 +26252,16 @@ pub mod bindings {
     pub const site_Ne_HwXmlWriteCall: Binding = Binding {
         id: "site_Ne_HwXmlWriteCall",
         kind: "call",
+        status: Status::Experimental,
+    };
+    pub const site_Ne_JobSignal_LateFinish: Binding = Binding {
+        id: "site_Ne_JobSignal_LateFinish",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Ne_JobSignal_SecondWait: Binding = Binding {
+        id: "site_Ne_JobSignal_SecondWait",
+        kind: "site",
         status: Status::Experimental,
     };
     pub const site_Ne_MemoryMapHeapSize: Binding = Binding {

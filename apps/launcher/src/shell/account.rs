@@ -2,14 +2,18 @@ use crate::shell::notices::Notification;
 use gpui_kit::*;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use swofty_core::online::server::api::{Api, ApiError};
 use swofty_core::online::server::sign_in::{self, Ban, Refreshed, Session, SignInError};
 use swofty_core::online::server::support::{Moved, tier_name};
 use swofty_i18n::{tr, trf};
 
 use super::Shell;
+use super::account_checks::Checks;
 use super::host::{Host, Hosted};
+
+/// How often it is looked at whether a check of the account is due.
+const CHECK_TICK: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 pub(crate) struct Account {
@@ -20,6 +24,7 @@ pub(crate) struct Account {
     pub(crate) avatar: Option<Arc<Image>>,
     pub(crate) avatar_link: Option<String>,
     pub(crate) picture_busy: bool,
+    pub(crate) checks: Checks,
 }
 
 impl Account {
@@ -147,6 +152,10 @@ impl Account {
 pub(crate) struct AccountNeeds<'a> {
     pub(crate) data: &'a Path,
     pub(crate) game_busy: bool,
+    /// The player isn't looking at the launcher ([`Shell::away`]).
+    pub(crate) away: bool,
+    /// They look at the page that says they have no access ([`Shell::access_page_open`]).
+    pub(crate) waiting: bool,
 }
 
 /// What the shell follows when the account changes.
@@ -316,14 +325,16 @@ impl Account {
         cx.notify();
     }
 
-    /// Checks the session with the server every `every`, for as long as the host lives.
-    pub(crate) fn keep_checked<H: Host<Self>>(every: Duration, cx: &mut Context<H>) -> Task<()> {
+    /// Checks the session with the server as often as [`Checks`] says, for as long as the host lives.
+    pub(crate) fn keep_checked<H: Host<Self>>(cx: &mut Context<H>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(every).await;
+                cx.background_executor().timer(CHECK_TICK).await;
                 let current = match this.update(cx, |host, _| {
                     let (account, needs) = host.split();
-                    account.session.clone().map(|s| (needs.data.to_path_buf(), s))
+                    let due = account.checks.due(Instant::now(), needs.away, needs.waiting);
+                    let session = account.session.clone().filter(|_| due);
+                    session.map(|s| (needs.data.to_path_buf(), s))
                 }) {
                     Ok(c) => c,
                     Err(_) => break,
@@ -441,14 +452,24 @@ impl Account {
     }
 }
 
+impl Shell {
+    /// Whether another window has the focus or a game runs: what the launcher asks its server by itself can wait then.
+    pub(crate) fn away(&self) -> bool {
+        !self.social.focused || self.game_busy()
+    }
+}
+
 impl Host<Account> for Shell {
     fn split(&mut self) -> (&mut Account, AccountNeeds<'_>) {
-        let game_busy = self.game_busy();
+        let (game_busy, away) = (self.game_busy(), self.away());
+        let waiting = !away && self.access_page_open();
         (
             &mut self.account,
             AccountNeeds {
                 data: &self.store.root,
                 game_busy,
+                away,
+                waiting,
             },
         )
     }

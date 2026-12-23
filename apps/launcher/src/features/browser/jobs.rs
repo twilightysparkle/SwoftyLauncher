@@ -39,6 +39,22 @@ pub(super) fn link_path(url: &str) -> &str {
 
 /// Whether the catalog still lists `requested` as it was asked for. A signed link that was signed again since
 /// counts as the same.
+/// The version of `addon` an install asks for: `keep` while it is listed, else the newest `launcher` can
+/// install.
+pub(super) fn version_to_install<'a>(
+    addon: &'a Addon,
+    keep: Option<&semver::Version>,
+    launcher: &semver::Version,
+) -> Option<&'a catalog::Version> {
+    match keep {
+        Some(keep) => addon
+            .listed()
+            .into_iter()
+            .find(|v| v.version == *keep && v.accepts(launcher)),
+        None => addon.offered(launcher),
+    }
+}
+
 pub(super) fn requested_version_available(addon: Option<&Addon>, requested: &catalog::Version) -> bool {
     addon.is_some_and(|addon| {
         addon.listed().iter().any(|version| {
@@ -96,6 +112,22 @@ impl Browser {
 
     /// True when a job was queued or an existing pending job will handle it.
     pub(crate) fn enqueue<H: Host<Self>>(host: &mut H, id: &str, cx: &mut Context<H>) -> bool {
+        Self::enqueue_version(host, id, None, cx)
+    }
+
+    /// Whether [`Self::enqueue_version`] has a version of `id` to install.
+    pub(crate) fn offers(&self, id: &str, keep: Option<&semver::Version>) -> bool {
+        self.find(id)
+            .is_some_and(|a| version_to_install(a, keep, &current_version()).is_some())
+    }
+
+    /// [`Self::enqueue`] for the version `keep`, as a room needs the one it was built with.
+    pub(crate) fn enqueue_version<H: Host<Self>>(
+        host: &mut H,
+        id: &str,
+        keep: Option<&semver::Version>,
+        cx: &mut Context<H>,
+    ) -> bool {
         let (b, needs) = host.split();
         if needs.locked {
             return false;
@@ -103,7 +135,7 @@ impl Browser {
         let Some(addon) = b.find(id).cloned() else {
             return false;
         };
-        let Some(version) = addon.offered(&current_version()).cloned() else {
+        let Some(version) = version_to_install(&addon, keep, &current_version()).cloned() else {
             return false;
         };
         if needs.building.is_some_and(|busy| busy.holds(id)) {

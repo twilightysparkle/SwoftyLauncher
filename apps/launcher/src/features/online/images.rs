@@ -243,7 +243,7 @@ pub(crate) fn fetch(dir: &Path, url: &str, token: Option<&str>) -> Done {
     if !url.starts_with("https://") && !cfg!(debug_assertions) {
         return Done::Failed;
     }
-    let mut request = ureq::get(url).header("User-Agent", "swofty-launcher");
+    let mut request = swofty_core::online::server::pool::get(url).header("User-Agent", "swofty-launcher");
     if let Some(token) = token {
         request = request.header("Authorization", &["Bearer ", token].concat());
     }

@@ -172,10 +172,8 @@ pub fn resolve(profile: &Profile, installed: &BTreeMap<String, AddonManifest>) -
                 )));
             }
         }
-        for c in m.conflicts.iter().filter(|c| c.touches.is_none()) {
-            if let Some(other) = addons.values().find(|o| o.id != m.id && glob_match(&c.id, &o.id)) {
-                return Err(conflict(m, other));
-            }
+        if let Some(e) = declared_conflict(m, addons.values().map(|o| (o.id.as_str(), o.name.as_str()))) {
+            return Err(e);
         }
         if m.conflicts.iter().any(|c| c.touches.is_some()) {
             warnings.push(format!("{}: touch conflicts are checked at build time", m.id));
@@ -311,17 +309,28 @@ pub fn launcher_refusal(m: &AddonManifest, launcher: &semver::Version) -> Option
     ))
 }
 
-/// The conflict between two addons that are on, by their names; two addons with the same name also show
-/// their ids.
-fn conflict(addon: &AddonManifest, other: &AddonManifest) -> Error {
-    let label = |m: &AddonManifest| match addon.name == other.name {
-        true => format!("{} ({})", m.name, m.id),
-        false => m.name.clone(),
+/// The first conflict `addon` declares with one of the addons `on` with it, each an id and a name. The error has
+/// both names; two addons with the same name also show their ids.
+pub fn declared_conflict<'a>(
+    addon: &AddonManifest,
+    on: impl Iterator<Item = (&'a str, &'a str)> + Clone,
+) -> Option<Error> {
+    let (id, name) = addon
+        .conflicts
+        .iter()
+        .filter(|c| c.touches.is_none())
+        .find_map(|c| {
+            on.clone()
+                .find(|(id, _)| *id != addon.id && glob_match(&c.id, id))
+        })?;
+    let label = |id: &str, own: &str| match addon.name == name {
+        true => format!("{own} ({id})"),
+        false => own.to_owned(),
     };
-    Error::AddonConflict {
-        addon: label(addon),
-        other: label(other),
-    }
+    Some(Error::AddonConflict {
+        addon: label(&addon.id, &addon.name),
+        other: label(id, name),
+    })
 }
 
 fn check_launcher<'a>(
@@ -553,6 +562,18 @@ mod tests {
             named("b.y", "Y", ""),
         ]);
         assert!(resolve(&profile(&["a.x", "b.y"]), &touching).is_ok());
+        assert!(declared_conflict(&touching["a.x"], [("b.y", "Y")].into_iter()).is_none());
+
+        let heavier = &installed["william09leo.heavier-damage-realism"];
+        let on = [
+            (heavier.id.as_str(), heavier.name.as_str()),
+            ("formula-nascar.new", "Formula NASCAR"),
+        ];
+        assert!(
+            matches!(declared_conflict(heavier, on.into_iter()), Some(Error::AddonConflict { other, .. })
+                if other == "Formula NASCAR"),
+            "an addon that isn't installed counts by its id"
+        );
     }
 
     #[test]

@@ -1,4 +1,5 @@
 #include "looks.hpp"
+#include "crash.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -590,6 +591,7 @@ bool Looks::redirect(const Write &w, size_t index, uintptr_t loaded, uintptr_t i
 size_t Looks::follow_redirect(size_t w, uintptr_t obj, int32_t index, std::map<uintptr_t, size_t> &known,
                               std::vector<Target> *added, size_t *rewrote)
 {
+    crash::Writing writing("car looks");
     const Shape &s = shapes_[w];
     if (!s.stock_paths.count(path_name(r_, obj)))
         return 0;
@@ -599,6 +601,7 @@ size_t Looks::follow_redirect(size_t w, uintptr_t obj, int32_t index, std::map<u
         return 0;
     constexpr uint32_t size = looks::SOFT_PTR_PATH + looks::NAMES_SIZE;
     size_t n = 0;
+    std::vector<uintptr_t> at;
     for (const auto &e : *values) {
         auto it = s.entries.find(e.key);
         if (it == s.entries.end())
@@ -613,8 +616,10 @@ size_t Looks::follow_redirect(size_t w, uintptr_t obj, int32_t index, std::map<u
         if (k != known.end()) {
             Target &t = targets_[k->second];
             if (t.object == obj && t.serial == r_.item_serial(index)) {
-                if (!have && p_.write(e.value, look, size))
+                if (!have && p_.write(e.value, look, size)) {
                     (*rewrote)++;
+                    at.push_back(e.value);
+                }
                 continue;
             }
             t.address = 0;
@@ -636,9 +641,12 @@ size_t Looks::follow_redirect(size_t w, uintptr_t obj, int32_t index, std::map<u
         uint8_t back[looks::TARGET_MAX] = {};
         if (!p_.write(e.value, look, size) || !p_.read(e.value, back, size) || std::memcmp(back, look, size) != 0)
             continue;
+        at.push_back(e.value);
         added->push_back(t);
         n++;
     }
+    if (!at.empty())
+        note_writes(at, size, r_.class_name(obj) + " " + r_.object_name(obj));
     return n;
 }
 
@@ -714,6 +722,7 @@ bool Looks::soft_targets(size_t w, const Shape &s, uintptr_t obj, int32_t index,
 size_t Looks::follow_soft(size_t w, uintptr_t obj, int32_t index, std::map<uintptr_t, size_t> &known, std::vector<Target> *added,
                           size_t *rewrote)
 {
+    crash::Writing writing("car looks");
     Shape &s = shapes_[w];
     if (path_name(r_, obj) != writes_[w].object)
         return 0;
@@ -768,6 +777,20 @@ void Looks::note(const std::string &line) const
 {
     if (log_)
         log_("career.looks pending: " + line);
+}
+
+void Looks::note_writes(const std::vector<uintptr_t> &at, uint32_t size, const std::string &where)
+{
+    for (size_t i = 0; i < at.size() && write_lines_ <= WRITE_LINES; i += WRITE_ADDRESSES) {
+        if (write_lines_++ == WRITE_LINES) {
+            note("more car look writes follow; their addresses are not logged again this session");
+            return;
+        }
+        std::string list;
+        for (size_t j = i; j < at.size() && j < i + WRITE_ADDRESSES; j++)
+            list += " 0x" + hex(at[j]);
+        note("wrote " + std::to_string(size) + " bytes at" + list + " (" + where + ")");
+    }
 }
 
 Status Looks::apply(std::string_view json, std::string *result)
@@ -890,6 +913,7 @@ void Looks::tick(int64_t now_ms)
 Status Looks::apply_now(const swofty::json::Value &in, std::vector<Write> writes, bool gate_cars, bool follow,
                         std::string *result)
 {
+    crash::Writing writing("car looks");
     conv_ = r_.find_function("KismetStringLibrary", "Conv_StringToName");
     conv_cdo_ = r_.find_object("KismetStringLibrary", "Default__KismetStringLibrary");
     load_ = r_.find_function("KismetSystemLibrary", "LoadAsset_Blocking");
@@ -1251,6 +1275,13 @@ Status Looks::apply_now(const swofty::json::Value &in, std::vector<Write> writes
         }
         return Status::failed("a write did not read back; the " + std::to_string(done) + " before it and it are put back" + kept);
     }
+    for (size_t i = 0, end = 0; i < targets.size(); i = end) {
+        std::vector<uintptr_t> at;
+        for (end = i; end < targets.size() && targets[end].object == targets[i].object && targets[end].size == targets[i].size;
+             end++)
+            at.push_back(targets[end].address);
+        note_writes(at, targets[i].size, targets[i].cls + " " + r_.object_name(targets[i].object));
+    }
     applied_ = true;
     state_ = "applied";
     reason_.clear();
@@ -1444,6 +1475,7 @@ void Looks::repair_now(int64_t now_ms)
 
 void Looks::follow_pass(int64_t now_ms, bool full)
 {
+    crash::Writing writing("car looks");
     if (in_follow_)
         return;
     struct Busy {
@@ -1893,6 +1925,7 @@ uintptr_t Looks::setup_object(size_t w, std::string *why)
 
 void Looks::car_setup_pre(uintptr_t actor)
 {
+    crash::Writing writing("car looks");
     drop_stock();
     if (!applied_ || !relay_on_)
         return;
@@ -1914,6 +1947,7 @@ void Looks::car_setup_pre(uintptr_t actor)
 
 void Looks::car_setup(uintptr_t actor)
 {
+    crash::Writing writing("car looks");
     if (!applied_)
         return;
     uintptr_t cls = r_.class_of(actor);
@@ -2132,6 +2166,7 @@ size_t Looks::reload_stock(std::map<uintptr_t, size_t> &known, std::vector<Targe
 
 void Looks::drop_stock()
 {
+    crash::Writing writing("car looks");
     if (!env_drop_stock_ || !applied_)
         return;
     size_t put = 0;
@@ -2691,6 +2726,7 @@ void Looks::log_slots(int64_t now_ms)
 
 void Looks::put_back_setup(std::string *drift)
 {
+    crash::Writing writing("car looks");
     size_t kept = 0;
     for (const auto &x : setup_writes_) {
         uintptr_t now = 0;
@@ -2735,6 +2771,7 @@ bool Looks::stock_bytes(const Target &t, uint8_t *out, std::map<std::string, uin
 
 size_t Looks::sweep(bool fix)
 {
+    crash::Writing writing("car looks");
     size_t strays = 0;
     std::set<uintptr_t> known;
     for (const auto &t : targets_)
@@ -2776,6 +2813,7 @@ size_t Looks::sweep(bool fix)
 
 void Looks::put_back(std::string *drift, std::vector<std::string> *failed)
 {
+    crash::Writing writing("car looks");
     relay_on_ = setup_on_ = false;
     put_back_setup(drift);
     strays_ = sweep(true);

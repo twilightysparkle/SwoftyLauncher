@@ -85,6 +85,10 @@ impl Shell {
                 .invited(&user.id, &to, std::time::Instant::now());
             (to, sent)
         });
+        let failed = invite
+            .as_ref()
+            .and_then(|(to, _)| self.social.invites.failed(&user.id, to))
+            .map(str::to_owned);
         let id = user.id.clone();
         let menu_open = self.social.ui.menu;
         h_flex()
@@ -136,6 +140,14 @@ impl Shell {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.social_join_room(code.clone(), shared, window, cx);
                     }))
+            }))
+            .children(failed.map(|why| {
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(font_px(12.))
+                    .text_color(p.warning)
+                    .child(why)
             }))
             .children(invite.map(|(to, sent)| {
                 let friend = id.clone();

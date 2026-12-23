@@ -86,6 +86,7 @@ private:
     std::string name_of(ID3D12Resource *r);
     void log_diag(ID3D12GraphicsCommandList *list, const Mark &m);
     void log_named(ID3D12Object *o, LPCWSTR name);
+    void note_list(const Mark &m, unsigned at, D3D12_COMMAND_LIST_TYPE type, bool split, bool before);
     Mark &mark_of(ID3D12GraphicsCommandList *list);
     void unmark(ID3D12GraphicsCommandList *list);
     Mark *absorb(ID3D12GraphicsCommandList *list, Mark *m);

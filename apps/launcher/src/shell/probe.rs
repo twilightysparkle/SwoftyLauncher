@@ -5,6 +5,7 @@ use crate::shell::notices::{Notification, Notify};
 use gpui_kit::*;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use swofty_core::diagnostics::start_memory::Shortage;
 use swofty_core::game::GameId;
 use swofty_core::game_folder::busy::Busy;
 use swofty_core::game_folder::recovery::{self, Blocked};
@@ -23,6 +24,8 @@ pub(crate) struct GameWatch {
     pub(crate) detected: bool,
     pub(crate) rediscover: bool,
     pub(crate) processes: Vec<GameProcess>,
+    /// The running game has frozen, which the status strip says until it draws again or closes.
+    pub(crate) frozen: bool,
     pub(crate) owners: Vec<Owner>,
     pub(crate) session: Option<SessionRecord>,
     pub(crate) build: Option<Busy>,
@@ -38,6 +41,7 @@ impl GameWatch {
             detected: false,
             rediscover: true,
             processes: Vec::new(),
+            frozen: false,
             owners: Vec::new(),
             session: None,
             build: None,
@@ -98,6 +102,35 @@ impl Shell {
         self.note_slow("probe", self.page_name(), started);
     }
 
+    pub(super) fn take_low_memory(&mut self, now: Option<Shortage>, cx: &mut Context<Self>) {
+        if self.low_memory == now {
+            return;
+        }
+        let left = swofty_core::diagnostics::live_memory::now().unwrap_or_default();
+        crate::app::app_log::note(&format!("memory before Play: short {now:?}; {left}"));
+        self.low_memory = now;
+        cx.notify();
+    }
+
+    /// The memory line for the game Play starts.
+    pub(super) fn low_memory_line(&self) -> Option<String> {
+        let short = self
+            .low_memory
+            .as_ref()
+            .filter(|short| short.game == self.games.active);
+        super::play_bar::low_memory::line(self.last_start_ran_out(), short)
+    }
+
+    /// Whether F1 25 is the game Play starts and its last start ran out of memory.
+    pub(super) fn last_start_ran_out(&self) -> bool {
+        self.games.active == GameId::F1_25
+            && self
+                .crashes
+                .view
+                .as_ref()
+                .is_some_and(|view| super::play_bar::low_memory::ran_out(view, self.game.session.as_ref()))
+    }
+
     pub(super) fn page_name(&self) -> &'static str {
         match self.navigation.page {
             Page::Section(_) => "panel",
@@ -121,6 +154,7 @@ impl Shell {
             self.requests,
             self.game.processes.clone(),
             self.game.session.clone(),
+            self.game.frozen,
         );
         let was_live = self.launching.launch.is_some();
         self.requests = probe.requests;
@@ -158,6 +192,7 @@ impl Shell {
         }
         self.game
             .take_processes(probe.busy.take(), std::mem::take(&mut probe.processes));
+        self.game.frozen = probe.frozen;
         self.sync_shaders(false, cx);
         self.game.attribute();
         self.finish_launch(&probe);
@@ -172,6 +207,7 @@ impl Shell {
                     self.requests,
                     self.game.processes.clone(),
                     self.game.session.clone(),
+                    self.game.frozen,
                 )
             || self.painted.elapsed() >= REPAINT
         {
