@@ -425,6 +425,86 @@ fn the_room_profile_turns_on_exactly_the_hosts_addons_in_the_hosts_order_with_it
 }
 
 #[test]
+fn a_matched_profile_keeps_the_players_own_cosmetic_option_values() {
+    let slider = |id: &str, cosmetic: bool| {
+        let mut o = json!({ "id": id, "type": "slider", "min": 1, "max": 10, "step": 1, "default": 5, "binds": "native" });
+        if cosmetic {
+            o["multiplayer"] = json!("cosmetic");
+        }
+        o
+    };
+    let with = |id: &str, cosmetic: bool, options: serde_json::Value| {
+        let mut doc = serde_json::to_value(manifest(id, "1.0.0", &[], cosmetic)).unwrap();
+        doc["options"] = options;
+        serde_json::from_value::<AddonManifest>(doc).unwrap()
+    };
+    let mut kerbs = slider("kerbs", true);
+    kerbs["binds"] = json!("db");
+    let values = |list: &[(&str, i32)]| -> BTreeMap<String, serde_json::Value> {
+        list.iter().map(|(id, v)| ((*id).to_owned(), json!(v))).collect()
+    };
+    let all = installed(&[
+        manifest(CORE_ID, "1.0.0", &[], false),
+        with(
+            "x.season",
+            false,
+            json!([
+                slider("laps", false),
+                slider("wear", false),
+                slider("hud", true),
+                slider("lights", true),
+                kerbs
+            ]),
+        ),
+        with("x.mouse", true, json!([slider("sensitivity", false)])),
+        with("x.look", true, json!([slider("size", false)])),
+        with("x.off", true, json!([slider("size", false)])),
+    ]);
+    let mut own = Profile::new("mine");
+    own.options = BTreeMap::from([
+        (
+            "x.season".to_owned(),
+            values(&[("laps", 9), ("wear", 9), ("hud", 2), ("lights", 9), ("kerbs", 9)]),
+        ),
+        ("x.mouse".to_owned(), values(&[("sensitivity", 8)])),
+        ("x.look".to_owned(), values(&[("size", 4)])),
+        ("x.off".to_owned(), values(&[("size", 3)])),
+    ]);
+    let given = BTreeMap::from([
+        ("x.season".to_owned(), values(&[("laps", 7), ("lights", 1)])),
+        ("x.look".to_owned(), values(&[("size", 6)])),
+    ]);
+    let wanted = vec![
+        host("x.season", "Season", "1.0.0", None, Some(1)),
+        host("x.look", "Look", "1.0.0", None, Some(2)),
+    ];
+    let set = CareerProfile {
+        rev: 1,
+        addons: wanted.clone(),
+        options: given.clone(),
+    };
+    let mine = ["x.mouse".to_owned(), "x.look".to_owned()];
+    for mut p in [
+        room_profile(&wanted, &given, &mine, &all, None),
+        career_profile(&set, &[], &mine, &all, None),
+    ] {
+        keep_own_options(&mut p, &own, &all);
+        assert_eq!(
+            p.options["x.season"],
+            values(&[("laps", 7), ("hud", 2), ("lights", 1)]),
+            "given values stay, a gameplay or database option without one keeps its default, another cosmetic one is the player's"
+        );
+        assert_eq!(p.options["x.mouse"], values(&[("sensitivity", 8)]));
+        assert_eq!(
+            p.options["x.look"],
+            values(&[("size", 4)]),
+            "cosmetic, in the host's list too"
+        );
+        assert!(!p.options.contains_key("x.off"), "an addon that isn't on");
+    }
+}
+
+#[test]
 fn the_room_profile_is_hidden_and_a_player_cannot_name_one_like_it() {
     assert!(is_room_profile(ROOM_PROFILE));
     assert!(!is_room_profile("room"));
@@ -804,4 +884,159 @@ fn a_kinds_addon_is_a_candidate_from_the_installed_copy_or_the_newest_listed_one
         merged.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
         ["x.k", "x.room"]
     );
+}
+
+/// A store with the profile `mine`, and the Addon Browser's listing of what [`add`] installs from it.
+struct Rig {
+    store: Store,
+    listing: Vec<Addon>,
+}
+
+impl Rig {
+    fn new(name: &str) -> Rig {
+        let root = std::env::temp_dir().join(format!("swofty-room-cosmetic-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let store = Store::new(root.join("data"));
+        store.create_profile("mine", None).unwrap();
+        Rig {
+            store,
+            listing: Vec::new(),
+        }
+    }
+
+    /// Installs `id`, from the Addon Browser when `listed`, and turns it on in `mine`.
+    fn add(&mut self, id: &str, cosmetic: bool, from_browser: bool) {
+        let src = self.store.root.join("../src").join(id);
+        std::fs::create_dir_all(&src).unwrap();
+        let mut doc = json!({
+            "schema_version": 1,
+            "id": id,
+            "name": format!("{id} name"),
+            "version": "1.0.0",
+            "author": "a",
+            "compat": { "game": "f1_25" },
+        });
+        if cosmetic {
+            doc["multiplayer"] = json!("cosmetic");
+        }
+        std::fs::write(src.join("swofty.json"), doc.to_string()).unwrap();
+        std::fs::write(src.join("look.dds"), "stock").unwrap();
+        self.store.install_addon(&src).unwrap();
+        if from_browser {
+            let v = version("1.0.0", &sha('a'), 1);
+            catalog::record_install(&self.store, id, &v).unwrap();
+            self.listing.push(listed(id, id, vec![v]));
+        }
+        self.store
+            .update_profile("mine", |p| p.set_enabled(id, true))
+            .unwrap();
+    }
+
+    fn file(&self, id: &str, rel: &str) -> std::path::PathBuf {
+        self.store.addons_dir().join(id).join(rel)
+    }
+
+    fn room(&self, addons: &[HostAddon]) -> (Profile, Vec<LeftOff>) {
+        write_room_profile(&self.store, addons, &BTreeMap::new(), "mine", || {
+            Some(self.listing.clone())
+        })
+        .unwrap()
+    }
+
+    fn career(&self) -> (Profile, Vec<LeftOff>) {
+        let set = CareerProfile {
+            rev: 1,
+            addons: Vec::new(),
+            options: BTreeMap::new(),
+        };
+        write_career_profile(&self.store, &set, &[], "mine", || Some(self.listing.clone())).unwrap()
+    }
+}
+
+fn on(p: &Profile) -> Vec<&str> {
+    p.enabled().filter(|id| id.starts_with("x.")).collect()
+}
+
+fn why(left_off: &[LeftOff]) -> Vec<(&str, Barred)> {
+    let mut out: Vec<(&str, Barred)> = left_off.iter().map(|l| (l.id.as_str(), l.why)).collect();
+    out.sort_by_key(|(id, _)| *id);
+    out
+}
+
+#[test]
+fn a_rooms_game_takes_only_the_addon_browsers_cosmetic_addons_as_installed() {
+    let mut rig = Rig::new("kept");
+    rig.add("x.listed", true, true);
+    rig.add("x.file", true, false);
+    rig.add("x.copy", true, true);
+    catalog::record_install(&rig.store, "x.copy", &version("1.0.0", &sha('b'), 1)).unwrap();
+    rig.add("x.edited", true, true);
+    std::fs::write(rig.file("x.edited", "look.dds"), "other").unwrap();
+    rig.add("x.extra", true, true);
+    std::fs::write(rig.file("x.extra", "more.dds"), "x").unwrap();
+    rig.add("x.old", true, true);
+    std::fs::remove_file(rig.file("x.old", crate::addons::files::INDEX_FILE)).unwrap();
+    rig.add("x.gameplay", false, false);
+
+    let (p, left_off) = rig.room(&[host("x.gameplay", "Gameplay", "1.0.0", None, Some(0))]);
+    assert_eq!(on(&p), ["x.gameplay", "x.listed"]);
+    assert_eq!(
+        why(&left_off),
+        [
+            ("x.copy", Barred::NotListed),
+            ("x.edited", Barred::Changed),
+            ("x.extra", Barred::Changed),
+            ("x.file", Barred::NotListed),
+            ("x.old", Barred::NoList),
+        ]
+    );
+
+    let check = room_check(&rig.store, "mine", || Some(rig.listing.clone())).unwrap();
+    assert!(check.unlisted.contains(&"x.gameplay name".to_owned()));
+    assert!(check.barred.iter().all(|l| l.id != "x.gameplay"));
+    assert_eq!(check.barred.len(), 5);
+    assert!(check.listing);
+}
+
+#[test]
+fn without_a_listing_a_cosmetic_addon_is_left_off_as_unchecked() {
+    let mut rig = Rig::new("offline");
+    rig.add("x.listed", true, true);
+    let (p, left_off) = write_room_profile(&rig.store, &[], &BTreeMap::new(), "mine", || None).unwrap();
+    assert!(on(&p).is_empty());
+    assert_eq!(why(&left_off), [("x.listed", Barred::Unreachable)]);
+    let check = room_check(&rig.store, "mine", || None).unwrap();
+    assert!(!check.listing);
+}
+
+#[test]
+fn a_resumed_career_checks_the_players_cosmetic_addons_again() {
+    let mut rig = Rig::new("resume");
+    rig.add("x.hud", true, true);
+    let (first, left_off) = rig.career();
+    assert_eq!(on(&first), ["x.hud"]);
+    assert!(left_off.is_empty());
+
+    std::fs::write(rig.file("x.hud", "look.dds"), "other").unwrap();
+    rig.add("x.new", true, false);
+    let (resumed, left_off) = rig.career();
+    assert!(on(&resumed).is_empty());
+    assert_eq!(
+        why(&left_off),
+        [("x.hud", Barred::Changed), ("x.new", Barred::NotListed)]
+    );
+}
+
+#[test]
+fn a_game_started_again_turns_off_what_changed_since_the_profile_was_written() {
+    let mut rig = Rig::new("again");
+    rig.add("x.hud", true, true);
+    rig.add("x.other", true, true);
+    rig.career();
+    let listing = rig.listing.clone();
+    let again = || turn_off_barred(&rig.store, CAREER_PROFILE, || Some(listing.clone())).unwrap();
+    assert!(again().is_empty());
+    std::fs::write(rig.file("x.hud", "look.dds"), "other").unwrap();
+    assert_eq!(why(&again()), [("x.hud", Barred::Changed)]);
+    assert_eq!(on(&rig.store.profile(CAREER_PROFILE).unwrap()), ["x.other"]);
 }

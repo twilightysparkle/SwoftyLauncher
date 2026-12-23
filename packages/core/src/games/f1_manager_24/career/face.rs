@@ -1,10 +1,14 @@
-//! The face a new person gets. The game shows a made-up person's picture by four columns of `Staff_BasicData`: the
-//! gender, the group (`FaceType`), the number in the group (`FaceIndex`) and the age (`AgeType`).
+//! The faces of made-up people: the one a new person gets, and the ones a player picks from. The game shows a
+//! made-up person's picture by four columns of `Staff_BasicData`: the gender, the group (`FaceType`), the place in
+//! the group's list (`FaceIndex`) and the age (`AgeType`). A real person's photo goes by their `StaffID`.
 
 use rusqlite::OptionalExtension;
 
+use super::art::Face;
 use super::db::{Cell, Db, sql};
-use crate::Result;
+use super::edit::{Edit, Writer};
+use super::transfer;
+use crate::{Error, Result};
 
 /// The columns that decide on a made-up person's picture.
 const COLUMNS: &[&str] = &[
@@ -22,14 +26,80 @@ const GROUPS: std::ops::RangeInclusive<i64> = 0..=4;
 /// The age the game's own made-up people have the older pictures from.
 const OLDER_FROM: f64 = 30.0;
 
-/// How many faces a group has in both ages. The older women of group 0 lack the eighth, so only those before it are
-/// the same picture everywhere.
-fn faces(female: bool, group: i64) -> i64 {
+/// Whether a person has the older pictures, 1 or 0: as the career says, else by their age.
+const OLDER: &str = "COALESCE(AgeType, ((SELECT Day FROM Player_State) - DOB) / 365.25 >= ?2, 1) <> 0";
+
+/// The people the game has a photo of, from the first `StaffID` to the last of each run.
+const PHOTOS: &[(i64, i64)] = &[
+    (1, 8),
+    (10, 15),
+    (17, 18),
+    (20, 20),
+    (22, 23),
+    (26, 26),
+    (28, 28),
+    (30, 30),
+    (32, 34),
+    (37, 44),
+    (47, 51),
+    (53, 64),
+    (74, 74),
+    (76, 78),
+    (80, 83),
+    (87, 88),
+    (91, 91),
+    (94, 96),
+    (99, 99),
+    (102, 102),
+    (104, 110),
+    (112, 112),
+    (114, 117),
+    (119, 121),
+    (123, 123),
+    (125, 125),
+    (127, 128),
+    (130, 133),
+    (135, 135),
+    (140, 153),
+    (155, 155),
+    (157, 163),
+    (165, 170),
+    (172, 175),
+    (177, 181),
+    (183, 187),
+    (189, 191),
+    (193, 195),
+    (242, 253),
+    (255, 255),
+    (263, 265),
+    (267, 270),
+    (272, 347),
+    (361, 371),
+    (373, 406),
+    (408, 415),
+    (417, 420),
+    (422, 422),
+    (425, 432),
+    (434, 439),
+    (771, 771),
+];
+
+/// How many pictures the game lists for a group at one age.
+fn listed(female: bool, group: i64, older: bool) -> i64 {
     match (female, group) {
-        (true, 0) => 7,
+        (true, 0) if older => 9,
         (true, _) => 10,
         (false, 0) => 35,
         (false, _) => 25,
+    }
+}
+
+/// How many faces of a group are at the same place in the lists of both ages: the older women of group 0 lack the
+/// eighth.
+fn faces(female: bool, group: i64) -> i64 {
+    match (female, group) {
+        (true, 0) => 7,
+        _ => listed(female, group, true),
     }
 }
 
@@ -43,9 +113,9 @@ pub(super) fn fresh(db: &Db, source: i64) -> Result<Vec<(&'static str, Cell)>> {
     let (female, group, older, country): (bool, Option<i64>, bool, i64) = db
         .conn
         .query_row(
-            "SELECT Gender = 1, FaceType, \
-             COALESCE(AgeType, ((SELECT Day FROM Player_State) - DOB) / 365.25 >= ?2, 1) <> 0, CountryID \
-             FROM Staff_BasicData WHERE StaffID = ?1",
+            &format!(
+                "SELECT Gender = 1, FaceType, {OLDER}, CountryID FROM Staff_BasicData WHERE StaffID = ?1"
+            ),
             rusqlite::params![source, OLDER_FROM],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
@@ -100,6 +170,139 @@ fn least_worn(db: &Db, female: bool, group: i64) -> Result<i64> {
             |r| r.get(0),
         )
         .map_err(sql)
+}
+
+/// The faces a person can have, at their age, and the one they have now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Faces {
+    pub female: bool,
+    older: bool,
+    /// The group and place of the face they have.
+    now: Option<(i64, i64)>,
+}
+
+impl Faces {
+    fn list(&self, female: bool) -> impl Iterator<Item = (i64, i64)> + use<> {
+        let older = self.older;
+        GROUPS.flat_map(move |group| (0..listed(female, group, older)).map(move |index| (group, index)))
+    }
+
+    fn face(&self, female: bool, (look, index): (i64, i64)) -> Face {
+        Face::Generated {
+            female,
+            look,
+            older: self.older,
+            index,
+        }
+    }
+
+    /// How many faces there are for the person's gender.
+    pub fn count(&self) -> usize {
+        self.list(self.female).count()
+    }
+
+    /// Which of them the person has, from 0.
+    pub fn at(&self) -> Option<usize> {
+        self.list(self.female).position(|f| Some(f) == self.now)
+    }
+
+    /// The face after the one they have, or before it; round from the last to the first.
+    pub fn step(&self, forward: bool) -> Face {
+        let count = self.count();
+        let to = match (self.at(), forward) {
+            (Some(at), true) => (at + 1) % count,
+            (Some(at), false) => (at + count - 1) % count,
+            (None, true) => 0,
+            (None, false) => count - 1,
+        };
+        let face = self.list(self.female).nth(to).unwrap_or((*GROUPS.start(), 0));
+        self.face(self.female, face)
+    }
+
+    /// The face they get as a man or a woman: at the same place of the same group, or of a shorter list as far on
+    /// as it goes round.
+    pub fn as_gender(&self, female: bool) -> Face {
+        let (group, index) = self.now.unwrap_or((*GROUPS.start(), 0));
+        self.face(female, (group, index % listed(female, group, self.older)))
+    }
+}
+
+/// The faces `staff` can have, or nothing for a real person, who has a photo or the place for one in the game. A
+/// copy of a real person is not one: the game has no photo for it.
+pub(super) fn of(db: &Db, staff: i64) -> Result<Option<Faces>> {
+    if !COLUMNS.iter().all(|c| db.has_column("Staff_BasicData", c)) {
+        return Ok(None);
+    }
+    let born = match db.has_column("Staff_BasicData", "DOB_ISO") {
+        true => "(o.DOB_ISO = b.DOB_ISO AND b.DOB_ISO <> '1970-01-01') OR",
+        false => "",
+    };
+    let (made, copy, female, group, index, older): (bool, bool, bool, Option<i64>, Option<i64>, bool) = db
+        .conn
+        .query_row(
+            &format!(
+                "SELECT IsGeneratedStaff = 1, EXISTS (SELECT 1 FROM Staff_BasicData o WHERE o.StaffID < b.StaffID \
+                 AND ({born} (o.FirstName = b.FirstName AND o.LastName = b.LastName))), \
+                 Gender = 1, FaceType, FaceIndex, {OLDER} FROM Staff_BasicData b WHERE StaffID = ?1"
+            ),
+            rusqlite::params![staff, OLDER_FROM],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
+        )
+        .map_err(sql)?;
+    let photo = PHOTOS.iter().any(|(from, to)| (*from..=*to).contains(&staff));
+    if !made && (photo || !copy) {
+        return Ok(None);
+    }
+    let now = group
+        .zip(index)
+        .filter(|(g, i)| made && GROUPS.contains(g) && (0..listed(female, *g, older)).contains(i));
+    Ok(Some(Faces { female, older, now }))
+}
+
+/// Gives `staff` the made-up face `face`, and its gender.
+pub(super) fn set(w: &mut Writer, staff: i64, face: &Face) -> Result<()> {
+    let name = transfer::name(w.db(), staff);
+    let Some(faces) = of(w.db(), staff)? else {
+        return Err(Error::Other(format!(
+            "{name} is a real person and keeps their picture"
+        )));
+    };
+    let &Face::Generated {
+        female, look, index, ..
+    } = face
+    else {
+        return Err(Error::Other("that is not one of the game's made-up faces".into()));
+    };
+    if !GROUPS.contains(&look) || !(0..listed(female, look, faces.older)).contains(&index) {
+        return Err(Error::Other(format!(
+            "the game has no face {index} in group {look}"
+        )));
+    }
+    w.label(format!("{name}: Face"));
+    for (column, value) in [
+        ("Gender", i64::from(female)),
+        ("IsGeneratedStaff", 1),
+        ("FaceType", look),
+        ("FaceIndex", index),
+        ("AgeType", i64::from(faces.older)),
+    ] {
+        w.set(&Edit {
+            table: "Staff_BasicData".into(),
+            rowid: staff,
+            column: column.into(),
+            value: Cell::Int(value),
+        })?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -262,6 +465,101 @@ mod tests {
         career.save(&root).unwrap().expect("the edits are written");
         let again = Career::open(&path).unwrap();
         assert_eq!(look(&again, id), face);
+    }
+
+    #[test]
+    fn next_and_previous_go_round_every_face_once() {
+        let (_, _, mut career) = career("face-step");
+        let start = career.faces(5).unwrap().unwrap();
+        assert_eq!((start.count(), start.at()), (135, Some(35 + 25 + 3)));
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..135 {
+            let next = career.faces(5).unwrap().unwrap().step(true);
+            career.set_face(5, &next).unwrap();
+            assert!(seen.insert(look(&career, 5)));
+        }
+        assert_eq!(career.faces(5).unwrap().unwrap(), start);
+        career.set_face(5, &start.step(true)).unwrap();
+        let back = career.faces(5).unwrap().unwrap().step(false);
+        career.set_face(5, &back).unwrap();
+        assert_eq!(career.faces(5).unwrap().unwrap(), start);
+    }
+
+    #[test]
+    fn a_change_of_gender_keeps_to_the_pictures_there_are() {
+        let (_, _, mut career) = career("face-gender");
+        for (group, index, older, count) in [(0, 34, 1, 49), (0, 34, 0, 50), (3, 24, 1, 49)] {
+            career
+                .db()
+                .conn
+                .execute(
+                    "UPDATE Staff_BasicData SET Gender = 0, FaceType = ?1, FaceIndex = ?2, AgeType = ?3 WHERE StaffID = 5",
+                    [group, index, older],
+                )
+                .unwrap();
+            let woman = career.faces(5).unwrap().unwrap().as_gender(true);
+            career.set_face(5, &woman).unwrap();
+            let faces = career.faces(5).unwrap().unwrap();
+            assert!(faces.female && faces.at().is_some(), "{woman:?}");
+            assert_eq!(faces.count(), count);
+            assert_eq!(look(&career, 5)[2], Some(group));
+        }
+    }
+
+    #[test]
+    fn only_made_up_people_and_copies_change_their_face() {
+        let (_, _, mut career) = career("face-who");
+        assert!(career.faces(1).unwrap().is_none());
+        let err = career.set_face(1, &career.faces(5).unwrap().unwrap().step(true));
+        assert!(err.unwrap_err().to_string().contains("real person"));
+        career
+            .db()
+            .conn
+            .execute_batch(
+                "ALTER TABLE Staff_BasicData ADD COLUMN DOB_ISO TEXT DEFAULT '1970-01-01';
+                 UPDATE Staff_BasicData SET DOB_ISO = '1985-01-07' WHERE StaffID = 1;
+                 INSERT INTO Staff_BasicData (StaffID, FirstName, LastName, CountryID, DOB, DOB_ISO)
+                   SELECT 900, 'Renamed', 'Copy', CountryID, DOB, DOB_ISO FROM Staff_BasicData WHERE StaffID = 1;
+                 INSERT INTO Staff_BasicData (StaffID, FirstName, LastName, CountryID, DOB)
+                   VALUES (901, 'Real', 'Newcomer', 1, 36000);",
+            )
+            .unwrap();
+        let copy = career.faces(900).unwrap().unwrap();
+        assert_eq!(copy.at(), None);
+        career.set_face(900, &copy.step(true)).unwrap();
+        assert_eq!(look(&career, 900), [Some(0), Some(1), Some(0), Some(0), Some(1)]);
+        assert!(career.faces(901).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_chosen_face_is_one_undo_and_changes_nothing_else() {
+        let (root, path, mut career) = career("face-undo");
+        let before = look(&career, 5);
+        let rows = |c: &Career| -> Vec<(i64, String, i64, i64)> {
+            c.db()
+                .conn
+                .prepare("SELECT StaffID, FirstName, CountryID, DOB FROM Staff_BasicData ORDER BY StaffID")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap()
+                .collect::<std::result::Result<_, _>>()
+                .unwrap()
+        };
+        let kept = rows(&career);
+        let woman = career.faces(5).unwrap().unwrap().as_gender(true);
+        let made = career.set_face(5, &woman).unwrap();
+        assert!(
+            made.iter()
+                .all(|c| c.edit.table == "Staff_BasicData" && c.edit.rowid == 5)
+        );
+        assert_ne!(look(&career, 5), before);
+        assert_eq!(rows(&career), kept);
+        career.undo().unwrap();
+        assert_eq!(look(&career, 5), before);
+        career.set_face(5, &woman).unwrap();
+        let backup = career.save(&root).unwrap().expect("a backup is made first");
+        assert!(backup.is_file());
+        assert!(Career::open(&path).unwrap().faces(5).unwrap().unwrap().female);
     }
 
     #[test]

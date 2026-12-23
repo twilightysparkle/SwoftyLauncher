@@ -9,6 +9,7 @@ pub mod block;
 mod grant;
 mod host;
 pub mod launch;
+mod own_saves;
 mod page;
 pub mod report;
 mod session;
@@ -26,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use host::ADDON_ID;
-pub use page::{Day, Gate, LivePage, Notice, PageMember, Race, Seat};
+pub use page::{Day, Fault, Gate, LivePage, Notice, PageMember, Race, Seat, refused_players};
 pub use session::{START_GRACE, play_own, play_room_set};
 
 use crate::online::modules::library::{Hooks, Library};
@@ -51,6 +52,7 @@ const RETRY_LATER: Duration = Duration::from_secs(15 * 60);
 pub struct Client {
     library: Library,
     window: grant::Window,
+    data: PathBuf,
 }
 
 enum State {
@@ -327,6 +329,11 @@ pub struct Member {
     pub team: Option<i64>,
     pub team_name: Option<String>,
     pub standing: Standing,
+    /// Not in the room, or only watching: the AI runs their team, which stays theirs.
+    pub away: bool,
+    /// The player's launcher lost the room, which waits for it until then, in Unix seconds. An older module or room
+    /// server doesn't say.
+    pub lost_until: Option<u64>,
 }
 
 /// The room this launcher is in, as the page shows it.
@@ -385,6 +392,12 @@ pub struct Room {
     /// The host's save of the room is gone from the saves folder, and the module can put one back
     /// ([`Client::career_put_back`]). An older module doesn't say so.
     pub save_missing: bool,
+    /// The host lets a plain next day go into each game that can take it without a load
+    /// ([`Client::days_in_place`]). None from a module that doesn't have the choice.
+    pub days_in_place: Option<bool>,
+    /// Players keep their teams while they are away, and the host can free one ([`Client::free_team`]). An older module
+    /// doesn't say so.
+    pub keeps_teams: bool,
 }
 
 /// Two saves of the room's career of which neither carries on from the other.
@@ -721,6 +734,8 @@ pub struct Look {
     pub shared: bool,
     /// The ten teams a player can pick from.
     pub choices: Vec<Choice>,
+    /// The team this player had in the career, which is still theirs.
+    pub mine: Option<i64>,
     /// Why this computer can't play the career.
     pub problems: Vec<String>,
     /// The module can tell this room's addons before joining (`room.addons` with the code).
@@ -908,7 +923,19 @@ pub struct Live {
     /// The account ids of the players whose module is older than another player's.
     pub outdated: Vec<String>,
     /// The live room's state for this player, while a live session runs.
+    #[serde(deserialize_with = "live_page")]
     pub live: Option<LivePage>,
+}
+
+/// The live page. One this launcher can't read is none, and the log says why: the room's connection beside it stands.
+fn live_page<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<LivePage>, D::Error> {
+    let page = Value::deserialize(d)?;
+    Ok(serde_json::from_value(page).unwrap_or_else(|e| {
+        lock(&LINES).add(format!(
+            "the room's live page is not what the launcher reads: {e}"
+        ));
+        None
+    }))
 }
 
 /// Which launcher flow a room from a link opens.
@@ -956,7 +983,11 @@ impl Client {
             }),
             notify: Box::new(|_| {}),
         };
-        Library::open(module, MODULE_ABI, &config, hooks).map(|library| Client { library, window })
+        Library::open(module, MODULE_ABI, &config, hooks).map(|library| Client {
+            library,
+            window,
+            data: data.to_path_buf(),
+        })
     }
 
     fn call(&self, op: &str, args: Value) -> Result<Value, String> {
@@ -1033,8 +1064,16 @@ impl Client {
     }
 
     /// Joins the room `code` and reads its career's teams for the team pick.
-    pub fn look(&self, token: &str, here: &Here, code: &str) -> Result<Look, String> {
-        self.read("look", json!({ "token": token, "here": here, "code": code }))
+    pub fn look(&self, token: &str, user: &str, here: &Here, code: &str) -> Result<Look, String> {
+        self.read(
+            "look",
+            json!({ "token": token, "user": user, "here": here, "code": code }),
+        )
+    }
+
+    /// Frees the team of the player `user`, who is away, for anyone to take. They stay in the career.
+    pub fn free_team(&self, user: &str) -> Result<Room, String> {
+        self.read("team.free", json!({ "user": user }))
     }
 
     /// The game of the room `code` from a link that doesn't say it.
@@ -1246,9 +1285,26 @@ impl Client {
             .map(drop)
     }
 
+    /// The players of the host's room whose launcher hasn't said yet what their game can do; none from a module that
+    /// can't tell. [`Client::session_start`] doesn't need them all: a module that can tell starts without.
+    pub fn live_silent(&self) -> Vec<String> {
+        #[derive(Deserialize)]
+        struct Answer {
+            players: Vec<String>,
+        }
+        self.read::<Answer>("live.silent", Value::Null)
+            .map(|a| a.players)
+            .unwrap_or_default()
+    }
+
     /// The host's advance without `member`: the days, or the session start, go on without them.
     pub fn live_without(&self, member: &str) -> Result<(), String> {
         self.call("live.without", json!({ "member": member })).map(drop)
+    }
+
+    /// The host's choice whether days go into each game without a load, from the next day on. It stays with the room.
+    pub fn days_in_place(&self, on: bool) -> Result<Room, String> {
+        self.read("room.days_in_place", json!({ "on": on }))
     }
 
     /// Gets the room ready before the launcher starts the game for it in the copy `game_dir`: the room's save synced
@@ -1258,6 +1314,11 @@ impl Client {
     pub fn session_start(&self, game_dir: &Path) -> Result<Vec<String>, String> {
         self.window
             .open(grant::Opened::of(self.room().as_ref(), game_dir));
+        if let Some(room) = self.room().filter(|r| !r.host)
+            && let Some(dir) = super::saves::folder_for(Some(game_dir))
+        {
+            own_saves::copy_in_background(self.data.clone(), dir, room.slot, |line| lock(&LINES).add(line));
+        }
         match self.read::<Lines>("session.start", Value::Null) {
             Ok(a) => Ok(a.lines),
             Err(e) if self.room().is_some() => Err(e),
@@ -1288,13 +1349,26 @@ impl Client {
         let mut lines = self
             .read::<Lines>("session.exited", Value::Null)
             .map_or_else(|e| vec![e], |a| a.lines);
+        own_saves::told(&self.data);
         lines.extend(self.window.end());
         lines
     }
 
     /// Settles a room session that ended while no launcher watched, once the game is closed.
     pub fn settle(&self, here: &Here) -> Vec<String> {
-        self.read::<Lines>("settle", json!({ "here": here }))
-            .map_or_else(|e| vec![e], |a| a.lines)
+        own_saves::putting_back(&self.data, || {
+            self.read::<Lines>("settle", json!({ "here": here }))
+                .map_or_else(|e| vec![e], |a| a.lines)
+        })
+    }
+
+    /// Whether the room's career replaced a save of this player's own in the slot of `room`: one that was there and was
+    /// not what the room had written. The old file is in the save backups. Until the room's game is closed again.
+    pub fn replaced_own_save(&self, room: &Room) -> bool {
+        !room.host
+            && room
+                .slot
+                .as_ref()
+                .is_some_and(|slot| own_saves::replaced(&self.data, slot))
     }
 }

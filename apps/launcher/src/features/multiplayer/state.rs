@@ -12,7 +12,7 @@ use swofty_core::diagnostics::send_logs::RoomRun;
 use swofty_core::install::Game;
 use swofty_core::online::modules::newer::Newer;
 use swofty_core::online::multiplayer::client::{self as diag, Local, Session};
-use swofty_core::online::multiplayer::matching::{self, CAREER_PROFILE, Own, ROOM_PROFILE};
+use swofty_core::online::multiplayer::matching::{self, CAREER_PROFILE, Own, ROOM_PROFILE, RoomCheck};
 use swofty_core::online::multiplayer::types::{
     GameStatus, HostAddon, HostPrint, MemberState, RoomMode, RoomSettings, RoomSummary, SessionState,
 };
@@ -26,7 +26,7 @@ use super::career_set::{NewCareer, SetChange};
 use super::fix::RoomFix;
 use super::model::{
     Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, frozen_members, is_coop_room,
-    kept_form, leaves_on_exit, room_fit, room_focus, room_tiles,
+    kept_form, leaves_on_exit, return_failed, room_fit, room_focus, room_tiles,
 };
 use super::preview::{self, RoomPreview};
 use super::room_game::RoomGame;
@@ -81,7 +81,10 @@ pub(super) fn room_local(
     dir: &Path,
     addons: &[HostAddon],
 ) -> Result<Local, String> {
-    matching::write_room_profile(store, addons, &Default::default(), profile).map_err(|e| e.to_string())?;
+    matching::write_room_profile(store, addons, &Default::default(), profile, || {
+        matching::listing_now(&store.root)
+    })
+    .map_err(|e| e.to_string())?;
     read_local(store, ROOM_PROFILE, dir)
 }
 
@@ -169,6 +172,8 @@ pub(crate) struct Multiplayer {
     pub(super) session_account: Option<String>,
     pub(super) state: Option<SessionState>,
     pub(super) leaving: bool,
+    /// Since when a host whose launcher started again is on the way back into their room.
+    pub(super) returning: Option<Instant>,
     pub(super) away: bool,
     pub(super) notice: Option<String>,
     pub(super) error: Option<String>,
@@ -201,9 +206,8 @@ pub(crate) struct Multiplayer {
     pub(super) steps_scroll: ScrollHandle,
     pub(super) addons_scroll: ScrollHandle,
     pub(super) dialog_scroll: ScrollHandle,
-    /// The addons on in this profile that aren't the Addon Browser's, which a public room can't have; None
-    /// while the create popup still reads them.
-    pub(super) unlisted: Option<Vec<String>>,
+    /// What the create popup found of the profile's addons; `None` while it checks.
+    pub(super) check: Option<RoomCheck>,
     /// The room list is a debug build's preview: joining or opening a room previews its steps instead.
     pub(super) demo: bool,
     /// The marks the previewed room list gives its addons ([`preview::marks`]).
@@ -286,6 +290,7 @@ impl Multiplayer {
             session_account: None,
             state,
             leaving: false,
+            returning: None,
             away: false,
             notice: None,
             error: None,
@@ -309,7 +314,7 @@ impl Multiplayer {
             steps_scroll: ScrollHandle::new(),
             addons_scroll: ScrollHandle::new(),
             dialog_scroll: ScrollHandle::new(),
-            unlisted: None,
+            check: None,
             demo,
             demo_marks,
             new_career: NewCareer::default(),
@@ -330,15 +335,16 @@ impl Multiplayer {
         self.outro.is_some()
     }
 
-    /// What a launcher restarted as administrator opens to keep this player in their room: a joiner joins the
-    /// room again; a host's room closes as they leave, so they get the room list to open it again.
+    /// What a launcher that starts again opens to keep this player in their room: a joiner joins it again, its host
+    /// goes on hosting it.
     pub(crate) fn kept_across_restart(&self) -> Option<String> {
         self.session.as_ref()?;
         let state = self.state.as_ref()?;
         let list = if self.from_coop { "coop" } else { "multiplayer" };
         match state.room.as_ref() {
-            Some(room) if !state.host => Some(format!("join:{}", room.code)),
-            _ => Some(list.to_owned()),
+            Some(room) if state.host => Some(format!("host:{}", room.code)),
+            Some(room) => Some(format!("join:{}", room.code)),
+            None => Some(list.to_owned()),
         }
     }
 
@@ -529,14 +535,14 @@ impl Multiplayer {
     pub(super) fn demo_start(&mut self, start: &Start) {
         let listed = match start {
             Start::Join(code) => self.lobby.rooms.iter().find(|r| r.code == *code).cloned(),
-            Start::Create(_) => None,
+            Start::Create(_) | Start::Return(_) => None,
         };
         let fixture = match (start, &listed) {
             (Start::Create(settings), _) if settings.mode == RoomMode::Career => match settings.career_id {
                 Some(_) => "career-continue",
                 None => "career-host",
             },
-            (Start::Create(_), _) => "lobby-host",
+            (Start::Create(_) | Start::Return(_), _) => "lobby-host",
             (Start::Join(_), Some(_)) => "addons-installing",
             (Start::Join(code), None) if self.from_coop || self.careers.in_room(code) => "career-partner",
             (Start::Join(_), None) => "addons-missing",
@@ -550,7 +556,7 @@ impl Multiplayer {
                     room.code = r.code.clone();
                     room.name = r.name.clone();
                 }
-                (Start::Join(code), None) => room.code = code.clone(),
+                (Start::Join(code), None) | (Start::Return(code), _) => room.code = code.clone(),
                 (Start::Create(settings), _) => {
                     room.name = settings.name.clone().unwrap_or_default();
                     room.public = settings.public;
@@ -612,8 +618,31 @@ impl Multiplayer {
         self.preview = Some(preview);
     }
 
+    /// Puts a host who can't get back into their room on the room list, with a sentence. Says whether it did.
+    pub(super) fn end_return(&mut self, now: Instant) -> bool {
+        let (Some(since), Some(session)) = (self.returning, &self.session) else {
+            return false;
+        };
+        let state = session.state();
+        if return_failed(&state, now.duration_since(since)) {
+            self.room_is_gone();
+            return true;
+        }
+        if state.room.is_some() || state.phase.is_over() {
+            self.returning = None;
+        }
+        false
+    }
+
+    pub(super) fn room_is_gone(&mut self) {
+        diag::line("launcher: the room this player hosted is no longer open");
+        self.finish_leaving();
+        self.notice = Some(tr("Your room is no longer open, so you're back at the room list.").to_owned());
+    }
+
     pub(super) fn finish_leaving(&mut self) {
         self.session = None;
+        self.returning = None;
         self.game = RoomGame::default();
         self.fix = RoomFix::default();
         self.played = Played::default();

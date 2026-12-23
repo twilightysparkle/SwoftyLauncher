@@ -99,6 +99,7 @@ public:
     void viewport_camera(safetyhook::Context &ctx);
     void load_trackside_cameras(std::string_view track);
     void pause(safetyhook::Context &ctx);
+    bool in_session() { return groups_active() & (G_SESSION | view_flow::G_DRIVING); }
 
 private:
     uint32_t groups_active();
@@ -464,6 +465,8 @@ State current() { return view_state.current(); }
 uint32_t pause_reasons() { return view_state.pause_reasons(); }
 
 bool flow_seen() { return view_state.seen_flow(); }
+
+bool in_session() { return view_state.in_session(); }
 
 void flow(uint32_t hash, uint32_t to, uintptr_t node) { view_state.flow(hash, to, node); }
 

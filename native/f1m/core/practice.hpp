@@ -4,6 +4,8 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "platform.hpp"
 
@@ -48,5 +50,37 @@ void finish(Platform &p, const Held &held);
 
 // The id of the driver in `car`; -1 when it doesn't read.
 int64_t driver(Platform &p, uintptr_t manager, uintptr_t car);
+
+// race.control line_up and the order car_driver: who sits in each car, as the player's own pick on the first practice's
+// set-up screen does it (CarDriverLoadoutUpdated, rva 0x2233e90), for any team.
+// A driver past the table's first rows, which the game keeps in a second block.
+inline constexpr uint8_t FIRST_ROWS = 0x84;
+inline constexpr uintptr_t STATE_MORE_DRIVERS = 0x5d530, STATE_MORE_COUNT = 0x5d538;
+// The command handlers' career database.
+inline constexpr uintptr_t HANDLER_DB = 0x30;
+
+// Car index and driver id.
+using Seat = std::pair<unsigned, int64_t>;
+// {"cars": [[car, driver id], ...]}: no car and no driver twice; nothing and `why` when it is something else.
+std::optional<std::vector<Seat>> parse_line_up(std::string_view json, std::string *why);
+// {"driver": id}.
+std::optional<int64_t> parse_driver(std::string_view json, std::string *why);
+
+// The id of the driver in the sim's car at that index; -1 when it doesn't read.
+int64_t seated(Platform &p, uintptr_t sim, unsigned car);
+// Whether the session's driver table has the driver.
+bool known(Platform &p, uintptr_t sim, int64_t driver);
+// The sim index of the car in seat 1 or 2 of the team this game's player runs.
+std::optional<unsigned> own_seat(Platform &p, uintptr_t sim, int64_t seat);
+// Whether the first practice is set up and has not started: the game lets no one change seats after that.
+bool open(Platform &p, uintptr_t sim);
+// The two functions of the game the pick calls: into the career, and into the sim.
+struct Calls {
+    uintptr_t assign = 0, seat = 0;
+};
+// Puts the drivers into their cars, in the career and in the sim, and leaves the cars that have theirs. Why not, when
+// one is not in its car after it.
+std::optional<std::string> put(Platform &p, uintptr_t sim, uintptr_t handlers, const Calls &calls,
+                               const std::vector<Seat> &seats);
 
 } // namespace f1m::practice

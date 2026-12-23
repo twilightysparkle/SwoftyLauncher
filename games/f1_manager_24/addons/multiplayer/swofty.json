@@ -3,7 +3,7 @@
   "name": "Multiplayer",
   "version": "0.2.2",
   "author": "Swofty",
-  "description": "The room you are in, its players and who the room waits for, in the SWOFTY menu and at the top of the screen. The launcher installs it while you are in an F1 Manager 2024 room and turns it off when you leave.",
+  "description": "Plays the room you are in on the game's own screens: who it waits for, what happens in it and what it asks you. The launcher installs it while you are in an F1 Manager 2024 room and turns it off when you leave.",
   "license": "MIT",
   "kind": ["ui"],
   "compat": { "game": "f1_manager_24", "std": "^1.1" },

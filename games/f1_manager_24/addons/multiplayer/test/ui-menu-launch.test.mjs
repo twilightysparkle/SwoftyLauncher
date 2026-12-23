@@ -16,7 +16,7 @@ async function world({ launch = { action: "none" }, loadGame } = {}) {
     const listeners = {};
     const posts = [];
     const loads = [];
-    const state = { screen: "mainmenu" };
+    const state = { screen: "mainmenu", view: "Frontend" };
     class XMLHttpRequest {
         open(method, url) { this.what = method + " " + url.replace("http://bridge", ""); }
         send(body) {
@@ -45,19 +45,19 @@ async function world({ launch = { action: "none" }, loadGame } = {}) {
         css: () => handle, every: () => handle,
         events: { on: (n, f) => { (listeners[n] = listeners[n] || []).push(f); return handle; } },
         log: { info() {}, warn() {}, error(l) { throw new Error(l); } },
-        screen: { view: "Frontend", get current() { return state.screen; }, is: (id) => id === state.screen },
+        screen: { get view() { return state.view; }, get current() { return state.screen; }, is: (id) => id === state.screen },
         native: { available: false, state: "", plugin: () => ({ on: (n, f) => { on[n] = f; }, call: () => Promise.resolve(null) }) },
         ui: { mount: () => handle },
         career: { newCareer: () => Promise.reject(new Error("never here")), loadGame: (slot) => {
             loads.push(slot);
             if (loadGame)
                 return loadGame(slot);
-            state.screen = "hub";
+            Object.assign(state, { screen: "hub", view: "TeamManagement" });
             listeners.screen.slice().forEach((f) => f({ id: "hub", view: "TeamManagement" }));
             return Promise.resolve();
         } },
     };
-    read("main")(read("deals")(), read("racecontrol")(), (_ids, ok) => ok(Store), Frame).load(std);
+    read("main")(read("racecontrol")(), (_ids, ok) => ok(Store), Frame).load(std);
     on.state(DOC);
     const menu = read("mp/menu")({}, {}, {}).model;
     await settle();

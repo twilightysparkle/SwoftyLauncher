@@ -28,7 +28,7 @@ use crate::shell::games::{Begin, begin};
 use crate::shell::notices::{Notification, post};
 use crate::ui::scale::{Hit, fixed, font_px, px};
 use crate::ui::theme::Palette;
-use crate::ui::{Callout, Field, SeatCard, Segmented, badge, rail_card, rail_note, side_scroll_on};
+use crate::ui::{Callout, Field, SeatCard, Segmented, badge, rail_card, side_scroll_on};
 
 use super::manager_shown::team_colour;
 
@@ -176,6 +176,7 @@ impl Shell {
         self.manager.error = None;
         self.manager.kinds_scroll = ScrollHandle::new();
         self.manager.dialog = Some(Dialog::Create(Create::default()));
+        self.ask_room_software();
         cx.notify();
     }
 
@@ -343,11 +344,15 @@ impl Shell {
                         }
                         LaunchOutcome::Failed { step, why } => {
                             client.clear_launch_intent().ok();
-                            Ok(Some(Err(trf!(
-                                "The game couldn't make the career ({step}): {why}",
-                                step = step,
-                                why = sentence(&why)
-                            ))))
+                            note(&format!(
+                                "play: F1 Manager 2024: multiplayer: the career wasn't made at {step}: {why}"
+                            ));
+                            let said = if step == "season" {
+                                tr("The career was made, but it didn't open with its season. Close the game, then create the room again.")
+                            } else {
+                                tr("The game couldn't make the career. Close it, then create the room again.")
+                            };
+                            Ok(Some(Err(said.to_owned())))
                         }
                         _ => Ok(None),
                     }
@@ -411,18 +416,17 @@ impl Shell {
         }
     }
 
-    /// The rooms this account is in: the one this launcher is in, and the others it was seated in, each with Open.
-    pub(crate) fn manager_rooms_card(&self, p: Palette, cx: &mut Context<Self>) -> Div {
-        let card = rail_card(tr("YOUR ROOMS"), p);
+    /// The rooms this account is in: the one this launcher is in, and the others it was seated in.
+    pub(super) fn manager_own_rooms(&self) -> Vec<&Listed> {
         let user = self.manager_ask().map(|a| a.user).unwrap_or_default();
         let current = self.manager.view.room.as_ref().map(|r| r.code.clone());
-        let mine = rooms_of(&self.manager.rooms, &user, current.as_deref());
-        if mine.is_empty() {
-            return card.child(rail_note(
-                tr("Rooms you create or join show up here. Create one to start a new multiplayer career."),
-                p,
-            ));
-        }
+        rooms_of(&self.manager.rooms, &user, current.as_deref())
+    }
+
+    /// [`Shell::manager_own_rooms`], each with Open.
+    pub(crate) fn manager_rooms_card(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        let card = rail_card(tr("YOUR ROOMS"), p);
+        let mine = self.manager_own_rooms();
         let blocked = self.manager.working.is_some();
         card.children(mine.into_iter().take(4).enumerate().map(|(i, r)| {
             let code = r.code.clone();
@@ -652,6 +656,7 @@ impl Shell {
             .child(div().text_size(font_px(12.)).text_color(p.text_muted).child(tr(
                 "The room plays with the addons you have on now. Players get them before they play.",
             )))
+            .children(self.manager.view.older_line().map(Callout::info))
             .children(self.manager.error.clone().map(Callout::error));
         dialog_card(880., p)
             .gap(px(12.))

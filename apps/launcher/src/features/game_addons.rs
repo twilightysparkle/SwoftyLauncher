@@ -441,7 +441,7 @@ impl Shell {
                         .into_any_element()
                 }
                 OptionType::Choice | OptionType::Slider => self.side_option_choice(owner, o, cx),
-                OptionType::Text => div()
+                OptionType::Text | OptionType::Keybind | OptionType::Action => div()
                     .max_w(px(260.))
                     .text_size(font_px(12.))
                     .text_color(p.text_muted)

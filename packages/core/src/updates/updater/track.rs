@@ -80,6 +80,9 @@ impl Track {
         self.fetch_at = now + RELEASE_RECHECK.as_secs();
         match fetched {
             Ok(r) if part.ready(&r) && r.version().is_some_and(|v| self.version().is_none_or(|t| v >= t)) => {
+                // The matching release suppresses duplicate fetches. A different tag
+                // should be checked immediately, even during back-to-back publishes.
+                self.fetch_at = 0;
                 self.tag = Some(r.tag_name.clone());
                 self.release = Some(r);
             }

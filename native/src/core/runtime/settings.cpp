@@ -15,6 +15,8 @@
 #include "core/runtime/runtime.hpp"
 #include "core/career/hub_tab.hpp"
 #include "core/frontend/ui_vm.hpp"
+#include "core/frontend/keybind_capture.hpp"
+#include "core/frontend/setting_graph.hpp"
 #include "swofty_api.h"
 
 namespace {
@@ -252,7 +254,14 @@ void settings_attach(SwoftyApi *a, const std::wstring &dir)
         for (auto &c : jm["enable_commands"].a)
             m.enable_commands.push_back(c.str());
         for (auto &jo : jm["options"].a) {
+            if (jo["type"].str() == "action")
+                continue; // A UI event has no setting, watcher or requests.json entry.
             Option o{jo["id"].str(), 0, {}, (size_t)jo["current"].num(-1), false, {}, {}};
+            if (jo["type"].str() == "keybind") {
+                o.type = SWOFTY_SETTING_CHOICE;
+                if (jm["enabled"].type != json::Value::Bool || jm["enabled"].b)
+                    frontend::keybind::wanted.store(true);
+            }
             for (uint32_t t = 1; t < 4; t++)
                 if (jo["type"].str() == type_names[t])
                     o.type = t;
@@ -264,6 +273,10 @@ void settings_attach(SwoftyApi *a, const std::wstring &dir)
                 m.options.push_back(std::move(o)), count++;
         }
         bool on = jm["enabled"].type == json::Value::Bool ? jm["enabled"].b : true;
+        if (on && !m.dlls.empty())
+            for (const auto &jo : jm["options"].a)
+                if (jo["graph"].type == json::Value::Obj)
+                    frontend::graphs::wanted.store(true);
         m.active = on;
         for (auto &r : jm["mfd"]["rows"].a)
             for (size_t j = 0; on && j < m.options.size(); j++)
@@ -345,9 +358,34 @@ const SwoftyAddons addons_table = {
     addons_api_on,
 };
 
+int graph_request(SwoftySettingGraphRequest *out)
+{
+    auto &preview = frontend::graphs::preview();
+    if (!loaded || !preview.showing())
+        return 0;
+    const Owner *w = caller(__builtin_return_address(0));
+    return w->addon >= 0 && preview.request(addons[w->addon].id, out, GetTickCount64());
+}
+
+int graph_publish(uint64_t ticket, uint32_t span, const float *samples, uint32_t count)
+{
+    auto &preview = frontend::graphs::preview();
+    if (!loaded || !preview.showing())
+        return 0;
+    const Owner *w = caller(__builtin_return_address(0));
+    return w->addon >= 0 && preview.publish(addons[w->addon].id, ticket, span, samples, count, GetTickCount64());
+}
+
+const SwoftySettingGraphs graphs_table{sizeof(SwoftySettingGraphs), SWOFTY_SETTING_GRAPHS_VERSION, graph_request, graph_publish};
+
 }
 
 extern "C" __declspec(dllexport) const SwoftyAddons *SwoftyCoreAddons(void) { return &addons_table; }
+
+extern "C" __declspec(dllexport) const SwoftySettingGraphs *SwoftyCoreSettingGraphs(uint32_t version)
+{
+    return version == SWOFTY_SETTING_GRAPHS_VERSION ? &graphs_table : nullptr;
+}
 
 int settings_get(const char *id, uint32_t type, SwoftySettingValue *out)
 {
@@ -422,6 +460,8 @@ bool settings_state(const std::string &addon, const std::string &option, size_t 
     ReleaseSRWLockShared(&lock);
     return found;
 }
+
+uint64_t settings_epoch() { return epoch.load(std::memory_order_acquire); }
 
 bool settings_command(uint32_t hash)
 {

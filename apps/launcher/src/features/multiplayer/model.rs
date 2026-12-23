@@ -1,6 +1,10 @@
+use std::time::Duration;
+
 use swofty_core::online::modules::newer::Newer;
 use swofty_core::online::multiplayer::client::Local;
-use swofty_core::online::multiplayer::matching::{self, Blocker, Need, Own, Plan, Unlisted};
+use swofty_core::online::multiplayer::matching::{
+    self, Barred, Blocker, LeftOff, Need, Own, Plan, RoomCheck, Unlisted,
+};
 use swofty_core::online::multiplayer::types::FixStep;
 use swofty_core::online::multiplayer::types::{
     GameStatus, MemberStage, MemberState, Phase, Problem, Progress, RoomAddon, RoomContent, RoomInfo,
@@ -182,6 +186,62 @@ pub(crate) fn replace_lines(plan: &Plan) -> Vec<String> {
             ))
         })
         .collect()
+}
+
+/// One line per cosmetic addon a room can't use: its name and why.
+pub(crate) fn barred_lines(left_off: &[LeftOff]) -> Vec<String> {
+    left_off
+        .iter()
+        .map(|l| {
+            let why = match l.why {
+                Barred::NotListed => tr("not in the Addon Browser"),
+                Barred::Changed => tr("files changed since it was installed"),
+                Barred::NoList => tr("install it again from the Addon Browser"),
+                Barred::Unreachable => tr("the Addon Browser can't be reached"),
+            };
+            trf!("{name}: {why}", name = l.name, why = why)
+        })
+        .collect()
+}
+
+pub(crate) fn left_off_title(count: usize) -> String {
+    trn(
+        count,
+        "{count} cosmetic addon of yours is off in this room",
+        "{count} cosmetic addons of yours are off in this room",
+    )
+}
+
+/// What the create popup says of the profile's addons. Only [`CreateCheck::Ready`] lets the room be created.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CreateCheck<'a> {
+    Checking,
+    Ready,
+    /// A public room, with addons the Addon Browser doesn't list.
+    Unlisted(&'a [String]),
+    /// Cosmetic addons no room can use.
+    Barred(&'a [LeftOff]),
+    /// These can't be checked, as the Addon Browser's listing can't be read.
+    Unreachable(Vec<String>),
+}
+
+pub(crate) fn create_check(public: bool, check: Option<&RoomCheck>) -> CreateCheck<'_> {
+    let Some(check) = check else {
+        return CreateCheck::Checking;
+    };
+    let unlisted = public && !check.unlisted.is_empty();
+    if !unlisted && check.barred.is_empty() {
+        CreateCheck::Ready
+    } else if !check.listing {
+        CreateCheck::Unreachable(match unlisted {
+            true => check.unlisted.clone(),
+            false => check.barred.iter().map(|l| l.name.clone()).collect(),
+        })
+    } else if unlisted {
+        CreateCheck::Unlisted(&check.unlisted)
+    } else {
+        CreateCheck::Barred(&check.barred)
+    }
 }
 
 /// One of the host's addons as a room's addon strip shows it.
@@ -664,11 +724,43 @@ pub(crate) fn exit_leaves(seen: bool, running: bool, busy: bool) -> bool {
     seen && !running && !busy
 }
 
+/// How long a host whose launcher started again waits to be back in their room.
+pub(super) const RETURN_WAIT: Duration = Duration::from_secs(60);
+
+/// Whether a host whose launcher started again gives up on their room: the server closed it meanwhile, or it
+/// didn't answer in time. Any other refusal stays on the room's page with its reason.
+pub(super) fn return_failed(state: &SessionState, waited: Duration) -> bool {
+    if state.room.is_some() {
+        return false;
+    }
+    let gone = state
+        .steps
+        .iter()
+        .filter_map(|s| s.problem.as_ref())
+        .any(|p| p.code == "room_not_found");
+    gone || (waited > RETURN_WAIT && !state.phase.is_over())
+}
+
+/// `start`, as a host's return when it joins a listed room that the account `me` hosts: its launcher crashed, and the
+/// room waits.
+pub(super) fn own_room(start: Start, me: Option<&str>, rooms: &[RoomSummary]) -> Start {
+    match start {
+        Start::Join(code)
+            if rooms
+                .iter()
+                .any(|r| r.code.eq_ignore_ascii_case(&code) && Some(r.host.id.as_str()) == me) =>
+        {
+            Start::Return(code)
+        }
+        start => start,
+    }
+}
+
 /// The restart dialog's button: what pressing it does.
 pub(super) fn restart_ok_text(start: &Start) -> &'static str {
     match start {
         Start::Create(_) => "Create room and join",
-        Start::Join(_) => "Join room",
+        Start::Join(_) | Start::Return(_) => "Join room",
     }
 }
 
@@ -775,6 +867,8 @@ pub(crate) fn frozen_members(state: &SessionState) -> Option<String> {
 pub(crate) enum OwnFix {
     Restart,
     UpdateLauncher,
+    /// A restart does if the download that failed at this start works then.
+    RestartMayHelp,
     /// Nothing does, or the server hasn't clearly said so.
     #[default]
     Nothing,
@@ -786,13 +880,24 @@ impl OwnFix {
         match newer_module {
             _ if newer_launcher => Self::UpdateLauncher,
             Newer::Yes => Self::Restart,
+            Newer::Missed => Self::RestartMayHelp,
             Newer::No | Newer::Unasked | Newer::Unknown => Self::Nothing,
         }
     }
 }
 
-/// Says which players, `(name, me)`, run an older version of the room's software than someone else in it. `ends_room`:
-/// a launcher that restarts loses its place in the session, so the advice is for afterwards.
+/// Says that the server has newer room software than this launcher loaded, when a restart gets it. `later`: a game or a
+/// room would be lost by a restart now.
+pub(crate) fn newer_line(own: OwnFix, later: bool) -> Option<&'static str> {
+    (own == OwnFix::Restart).then(|| match later {
+        true => tr("Newer room software is out. Restart the launcher after this session to get it."),
+        false => tr("Newer room software is out. Restart the launcher to get it."),
+    })
+}
+
+/// Says which players, `(name, me)`, run an older version of the room's software than someone else in it, or, when nobody
+/// does, that the server has a newer one ([`newer_line`]). `ends_room`: a launcher that restarts loses its place in the
+/// session, so the advice is for afterwards.
 pub(crate) fn older_line<'a>(
     older: impl IntoIterator<Item = (&'a str, bool)>,
     own: OwnFix,
@@ -813,6 +918,12 @@ pub(crate) fn older_line<'a>(
             OwnFix::UpdateLauncher => Some(tr(
                 "Your room software is older than another player's. Update the launcher.",
             )),
+            OwnFix::RestartMayHelp if ends_room => Some(tr(
+                "Your room software is older than another player's. Restarting the launcher after this session may help.",
+            )),
+            OwnFix::RestartMayHelp => Some(tr(
+                "Your room software is older than another player's. Restarting the launcher may help.",
+            )),
             OwnFix::Nothing => None,
         };
         if let Some(line) = line {
@@ -824,8 +935,11 @@ pub(crate) fn older_line<'a>(
         .filter(|(_, me)| !me)
         .map(|(name, _)| *name)
         .collect();
+    if names.is_empty() {
+        return newer_line(own, ends_room).map(str::to_owned);
+    }
     let names = names.join(", ");
-    (!names.is_empty()).then(|| match ends_room {
+    Some(match ends_room {
         true => trf!(
             "Older room software: {names}. Restarting or updating their launcher after this session may help.",
             names = names
@@ -986,13 +1100,15 @@ pub(crate) fn back_word(home: Page) -> &'static str {
 pub(super) enum Start {
     Create(RoomSettings),
     Join(String),
+    /// The player hosts the room with this code already, and the launcher started again.
+    Return(String),
 }
 
-/// What a start is waiting on, as the page's busy state names it: "create", or the code it joins.
+/// What a start is waiting on, as the page's busy state names it: "create", or the code of the room it goes to.
 pub(super) fn starting(start: &Start) -> String {
     match start {
         Start::Create(_) => "create".into(),
-        Start::Join(code) => code.clone(),
+        Start::Join(code) | Start::Return(code) => code.clone(),
     }
 }
 

@@ -700,6 +700,46 @@ fn played_lines_say_where_and_how_long_ago() {
 }
 
 #[test]
+fn the_server_is_told_of_a_read_conversation_once_its_messages_are_there() {
+    let mut d = mock_data();
+    d.conversations.clear();
+    assert!(d.friend(mock::JORDI).unwrap().unread > 0);
+    assert_eq!(d.read(mock::JORDI), None, "its messages are still loading");
+    assert_eq!(d.friend(mock::JORDI).unwrap().unread, 0);
+    d.conversation(mock::JORDI).took(
+        DmPage {
+            messages: vec![message("m_1", mock::JORDI, 1), message("m_2", "me", 2)],
+            more: false,
+            read_up_to: None,
+        },
+        false,
+    );
+    assert_eq!(d.read(mock::JORDI).as_deref(), Some("m_1"));
+    assert_eq!(d.read(mock::JORDI), None, "told once");
+    let user = d.friend(mock::JORDI).unwrap().user.clone();
+    d.apply(
+        Event::Dm {
+            message: message("m_3", mock::JORDI, 3),
+            user,
+        },
+        Some(mock::JORDI),
+    );
+    assert_eq!(
+        d.read(mock::JORDI).as_deref(),
+        Some("m_3"),
+        "a message that arrives while the conversation is open"
+    );
+    d.read_failed(mock::JORDI, "m_1");
+    assert_eq!(
+        d.read(mock::JORDI),
+        None,
+        "an older request says nothing about the newest"
+    );
+    d.read_failed(mock::JORDI, "m_3");
+    assert_eq!(d.read(mock::JORDI).as_deref(), Some("m_3"), "told again");
+}
+
+#[test]
 fn a_staff_removal_swaps_the_held_message_without_counting_as_new() {
     let mut d = mock_data();
     let jordi = d.friend(mock::JORDI).unwrap().user.clone();
@@ -819,10 +859,9 @@ fn an_invite_that_waited_for_the_addon_browser_never_starts_the_game() {
 
 #[test]
 fn the_lobby_box_plays_the_game_of_its_room() {
-    use super::dock::{lobby_start, offers_coop};
+    use super::dock::lobby_start;
     use super::invite::Start;
     use crate::shell::games::SideState;
-    use swofty_core::game::GameId;
     for f1_25_busy in [false, true] {
         assert_eq!(
             lobby_start(true, Some(SideState::Ready), f1_25_busy),
@@ -848,6 +887,15 @@ fn the_lobby_box_plays_the_game_of_its_room() {
         assert_eq!(lobby_start(false, manager, false), Some(Start::F1_25));
         assert_eq!(lobby_start(false, manager, true), None);
     }
-    assert!(offers_coop(GameId::F1_25, true) && !offers_coop(GameId::F1_25, false));
-    assert!(!offers_coop(GameId::F1Manager24, true));
+}
+
+#[test]
+fn the_lobby_box_shows_all_ten_players_of_an_f1_manager_room() {
+    use super::dock::lobby_faces;
+    for members in 1..=10 {
+        assert_eq!(lobby_faces(true, members), members);
+    }
+    assert_eq!(lobby_faces(false, 2), 2, "a co-op career");
+    assert_eq!(lobby_faces(false, 4), 4);
+    assert_eq!(lobby_faces(false, 12), 3, "the rest are counted");
 }

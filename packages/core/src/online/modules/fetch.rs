@@ -431,7 +431,7 @@ pub(crate) fn cdn_link(url: &str) -> bool {
 }
 
 /// A dotted version as numbers, so `1.10` sorts after `1.9`.
-fn order(version: &str) -> Vec<u64> {
+pub(super) fn order(version: &str) -> Vec<u64> {
     version.split('.').map(|part| part.parse().unwrap_or(0)).collect()
 }
 

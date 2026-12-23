@@ -1148,6 +1148,136 @@
    "match_count": 1
   },
   {
+   "id": "race.setup.pit_lane",
+   "section": ".udata",
+   "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 45 32 F6 48 89 54 24 70 48 8B F1 44 88 74 24 32 48 8B 89 B8 E8 02 00 45 32 FF 45 33 ED 48 8B 81 B0 01 00 00 44 0F B6 A0 0C D6 05 00 44 88 64 24 30 44 38 6A 01 0F 84 ?? ?? ?? ?? 44 0F B6 32 48 8D 55 08 45 0F B6 C6 44 88 74 24 32 41 0F B6 DE 41 D0 E8 80 E3 01 FE C3",
+   "match": "0x1422fd7d0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422fd7d0",
+   "kind": "func_start",
+   "names": [
+    "RaceWeekend_CheckPitLaneStarts"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-epic",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.control",
+   "match_count": 1
+  },
+  {
+   "id": "race.setup.ready",
+   "section": ".udata",
+   "pattern": "F3 41 0F 10 87 2C AF 99 00 8D 43 FF F3 41 0F 58 87 1C AF 99 00 0F B6 D0 4D 8D A7 48 AD 99 00 49 8B CF F3 0F 58 44 24 60 48 8D 82 69 81 00 00 48 69 C0 30 01 00 00 F3 0F 11 86 08 09 00 00 49 8B 9F B0 01 00 00 49 03 C7 48 89 44 24 38 48 69 C2 30 01 00 00",
+   "match": "0x1422881cf",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422881cf",
+   "kind": "mid",
+   "names": [
+    "RaceSimManager_FitCarSetup"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-epic",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.control",
+   "match_count": 1
+  },
+  {
+   "id": "race.setup.times",
+   "section": ".xtext",
+   "pattern": "F3 41 0F 59 43 24 F3 0F 11 42 0C 0F B6 47 05 42 38 84 13 D5 CA 95 00 74 06 41 8B 43 28 89 02 F3 0F 10 47 08 0F 57 D2",
+   "match": "0x1538b52d9",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1538b52d9",
+   "kind": "mid",
+   "names": [
+    "RaceSimManager_FittingTimes"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-epic",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.control",
+   "match_count": 1
+  },
+  {
+   "id": "race.practice.assign",
+   "section": ".udata",
+   "pattern": "48 89 5C 24 08 44 89 4C 24 20 48 89 54 24 10 55 56 57 41 56 41 57 48 8D 6C 24 C9 48 81 EC C0 00 00 00 48 8B FA 4C 8B F1 48 8D 15 ?? ?? ?? ?? 41 8B F1 48 8D 4D F7 49 8B D8",
+   "match": "0x141f5b5f0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x141f5b5f0",
+   "kind": "func_start",
+   "names": [
+    "Career_AssignDriverToSeat"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-join",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.control",
+   "match_count": 1
+  },
+  {
+   "id": "race.practice.seat",
+   "section": ".udata",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8B F1 49 8B D8 48 8B F9 84 D2 75 04 B0 FF EB",
+   "match": "0x14229b290",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14229b290",
+   "kind": "func_start",
+   "names": [
+    "RaceSimManager_SetSeatDriver"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-join",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.control",
+   "match_count": 1
+  },
+  {
    "id": "race.time_scale_pop",
    "section": ".udata",
    "pattern": "E9 ?? ?? ?? ?? 0F 80 55 04 AB FE 0F 85",
@@ -3350,6 +3480,87 @@
    "expect": "41 0F B6 BD 10 01 00 00"
   },
   {
+   "id": "track.guard.shot_last",
+   "section": ".udata",
+   "pattern": "41 3B F7 7C 28 45 38 64 1E BB 75 09 B2 0D E8",
+   "match": "0x1421edcc9",
+   "anchor": "0x5",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1421edcce",
+   "kind": "mid",
+   "names": [
+    "site_Cinematics_LastShotCheck"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-24",
+     "by": "f1m-empty-shot",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "track.guard",
+   "match_count": 1,
+   "expect": "45 38 64 1E BB"
+  },
+  {
+   "id": "track.guard.shot_last_again",
+   "section": ".udata",
+   "pattern": "48 8B CF E8 ?? ?? ?? ?? 45 38 64 1E BB 75 1E",
+   "match": "0x1421edce5",
+   "anchor": "0x8",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1421edced",
+   "kind": "mid",
+   "names": [
+    "site_Cinematics_LastShotCheckAgain"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-24",
+     "by": "f1m-empty-shot",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "track.guard",
+   "match_count": 1,
+   "expect": "45 38 64 1E BB"
+  },
+  {
+   "id": "track.guard.shot_tail",
+   "section": ".udata",
+   "pattern": "F2 0F 10 74 01 B8 8B 5C 01 C0 0F B7 74 01 C4",
+   "match": "0x1421eefc1",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1421eefc1",
+   "kind": "mid",
+   "names": [
+    "site_Cinematics_LastShotTeardown"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-24",
+     "by": "f1m-empty-shot",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "track.guard",
+   "match_count": 1,
+   "expect": "F2 0F 10 74 01 B8"
+  },
+  {
    "id": "heap.guard.pop_rax",
    "section": ".udata",
    "pattern": "FF 4A 08 48 8B 08 48 89 0A 48 8B 5C 24 30 48 8B 74 24 38",
@@ -3912,6 +4123,35 @@
    "thunk_body": "0x14cf3e850"
   },
   {
+   "id": "career.table_notice",
+   "section": ".udata",
+   "pattern": "48 8D 05 ?? ?? ?? ?? 48 89 6C 24 50 48 89 44 24 30 48 89 74 24 58 48 89 5C 24 20 E8",
+   "match": "0x141ef818d",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "riprel",
+    "insn": 0,
+    "len": 7
+   },
+   "target": "0x141edcf00",
+   "kind": "func_start",
+   "names": [
+    "DatabaseManager_TableNotice"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "career.import_in_place",
+   "match_count": 1,
+   "thunk_body": "0x15117a210"
+  },
+  {
    "id": "career.save_refresh",
    "section": ".udata",
    "pattern": "E9 ?? ?? ?? ?? 0F 8D 95 CF 89 00 70 E9",
@@ -4370,6 +4610,222 @@
    "expect": "F3 0F 10 97"
   },
   {
+   "id": "race.puppet.knowledge",
+   "section": ".udata",
+   "pattern": "40 53 48 83 EC 20 83 B9 C0 0B 00 00 00 48 8B D9 F3 0F 10 81 E0 00 00 00 F3 0F 58 81 D0 00 00 00 48 8B 81 18 21 00 00 F3 0F 58 81 F0 00 00 00 F3 0F 58 81 00 01 00 00 F3 0F 58 81 10 01 00 00 F3 0F 58 81 20 01 00 00 F3 0F 59 40 3C F3 0F 59 05 ?? ?? ?? ?? F3 0F 11 81 B0 00 00 00 F3 0F 10 40 38 F3 0F 59 81 30 01 00 00 F3 0F 11 81 AC 00 00 00",
+   "match": "0x142266990",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142266990",
+   "kind": "func_start",
+   "names": [
+    "RaceCarSetup_UpdateConfidence"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-writes",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.knowledge",
+   "match_count": 1,
+   "expect": "40 53 48 83"
+  },
+  {
+   "id": "race.puppet.knowledge_parts",
+   "section": ".udata",
+   "pattern": "48 63 C2 48 03 C0 44 0F B6 C2 41 8B C8 48 03 C9 F3 41 0F 10 84 C1 D0 00 00 00 F3 0F 58 D0 F3 0F 58 C1 F3 0F 5D C4 F3 41 0F 11 84 C1 D0 00 00 00 F3 0F 58 D8 49 8B 84 C1 C8 00 00 00 49 39 84 CA D0 00 00 00 75 0E 49 8D 40 0D 48 03 C0 F3 41 0F 11 44 C2 08 FF C2 83 FA 06 72 A5 F3 0F 59 1D ?? ?? ?? ?? F3 0F 59 15 ?? ?? ?? ?? F3 0F 58 DB F3 0F 58 D2 F3 0F 58 1D ?? ?? ?? ?? F3 0F 58 15 ?? ?? ?? ?? F3 0F 2D C3 F3 0F 2D CA 83 E0 FE 83 E1 FE 3B C1 7E 10 41 C6 81 48 0D 00 00 01",
+   "match": "0x14225b3d0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14225b3d0",
+   "kind": "mid",
+   "names": [
+    "site_RaceCarSetup_CountPartsKnowledge"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-writes",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.knowledge",
+   "match_count": 1,
+   "expect": "48 63 C2 48"
+  },
+  {
+   "id": "race.puppet.knowledge_driver",
+   "section": ".udata",
+   "pattern": "80 FA 16 0F B6 CA 0F 28 F2 0F 93 C0 89 8B 58 1D 00 00 88 43 55 72 1E 83 C1 EA B8 CD CC CC CC F7 E1 C1 EA 03 0F B6 C2 C0 E0 02 02 D0 02 D2 2A CA 80 C1 02 EB 06 80 E2 01 0F B6 CA 0F B6 D1 48 8B 8B 10 21 00 00 E8 ?? ?? ?? ?? F2 0F 10 93 A0 1C 00 00 F3 0F 11 83 30 01 00 00",
+   "match": "0x1422515be",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422515be",
+   "kind": "mid",
+   "names": [
+    "site_RaceCarSetup_SetDriver_Knowledge"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-writes",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.knowledge",
+   "match_count": 1,
+   "expect": "80 FA 16 0F"
+  },
+  {
+   "id": "race.puppet.knowledge_kept",
+   "section": ".udata",
+   "pattern": "0F B6 C2 F3 0F 11 94 81 50 42 00 00 C3",
+   "match": "0x1422d2970",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422d2970",
+   "kind": "func_start",
+   "names": [
+    "RaceTeamSetup_SetTrackKnowledge"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-writes",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.knowledge",
+   "match_count": 1,
+   "expect": "0F B6 C2 F3"
+  },
+  {
+   "id": "race.puppet.knowledge_confidence",
+   "section": ".udata",
+   "pattern": "F3 41 0F 10 8F 9C 00 00 00 48 8D 8E B0 00 00 00 F3 41 0F 59 C8 48 8B D7 F3 0F 58 C9 F3 0F 58 CF F3 44 0F 2D C1 41 D1 F8",
+   "match": "0x1422663c5",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422663c5",
+   "kind": "mid",
+   "names": [
+    "site_RaceCarSetup_FillScreen_Confidence"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-writes",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.knowledge",
+   "match_count": 1,
+   "expect": "F3 41 0F 10"
+  },
+  {
+   "id": "race.puppet.events",
+   "section": ".udata",
+   "pattern": "4C 8B DC 55 57 41 56 49 8D 6B A1 48 81 EC C0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 17 49 89 5B 18 48 8B F9 49 89 73 E0 48 8B F2 E8 ?? ?? ?? ?? 0F 10 06 41 B8 FF FF FF FF 48 8D 55 C7 48 8B CF 0F 29 45 C7 E8 ?? ?? ?? ??",
+   "match": "0x1422b7d30",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422b7d30",
+   "kind": "func_start",
+   "names": [
+    "RaceSimNotificationsManager_ProcessRaceSimEvent"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-writes",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.events",
+   "match_count": 1,
+   "expect": "4C 8B DC 55"
+  },
+  {
+   "id": "race.puppet.events_level",
+   "section": ".udata",
+   "pattern": "0F B6 CA E8 ?? ?? ?? ?? 0F B6 C0 0F B6 84 18 C8 09 00 00 48 83 C4 20 5B C3",
+   "match": "0x142259dee",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142259dee",
+   "kind": "mid",
+   "names": [
+    "site_RaceSimCar_DamageLevel_Body"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-writes",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.events",
+   "match_count": 1,
+   "expect": "0F B6 CA E8"
+  },
+  {
+   "id": "race.puppet.replay_play",
+   "section": ".xtext",
+   "pattern": "40 53 41 56 41 57 48 83 EC 40 4C 63 FA 48 89 CB 44 89 FA 45 0F B6 F0 E8 ?? ?? ?? ?? 84 C0 75 45 38 83 DD 01 00 00 0F 85",
+   "match": "0x153ab1640",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x153ab1640",
+   "kind": "func_start",
+   "names": [
+    "RaceSimReplayManager_Play"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-writes",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.replays",
+   "match_count": 1,
+   "expect": "40 53 41 56"
+  },
+  {
    "id": "race.puppet.finish",
    "section": ".udata",
    "pattern": "80 BF 4F 0B 00 00 03 75 ?? 4A 8B 04 3F 80 B8 C0 45 A0 00 05 75 ?? 80 BF 08 01 00 00 02 75 ?? 48 8B CE E8 ?? ?? ?? ?? 0F B6 D0 45 33 C9 45 33 C0 48 8B CF E8 ?? ?? ?? ?? C6 87 4D 0B 00 00 02",
@@ -4502,6 +4958,386 @@
    "used_by": [],
    "capability": "race.puppet",
    "match_count": 1
+  },
+  {
+   "id": "race.puppet.laps",
+   "section": ".udata",
+   "pattern": "48 8B C4 48 89 58 20 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 38 FE FF FF 48 81 EC 90 02 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 20 01 00 00 0F B6 32 4C 8B EA 4C 8B E1 48 89 4D 88 0F 57 C0 45 0F B6 F0",
+   "match": "0x1422ddce0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422ddce0",
+   "kind": "func_start",
+   "names": [
+    "RaceWeekendScreens_AddLapPoint"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "48 8B C4 48"
+  },
+  {
+   "id": "race.puppet.laps_values",
+   "section": ".udata",
+   "pattern": "44 88 6D 50 66 0F 6E C0 41 0F B6 84 24 52 01 00 00 0F 5B C0 66 0F 6E C8 41 0F B6 84 24 51 01 00 00 F3 0F 11 45 54 0F 5B C9 66 0F 6E C0 41 0F B6 84 24 0E 01 00 00 0F 5B C0 F3 0F 11 4D 5C F3 41 0F 10 4C 24 50 F3 0F 11 45 58 66 0F 6E C0 0F 5B C0 F3 0F 11 4D 60 F3 0F 11 45 64 E8 ?? ?? ?? ?? 44 0F B6 C3 F3 0F 11 45 68 48 8D 55 50 49 8B CF",
+   "match": "0x1422fbf67",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422fbf67",
+   "kind": "mid",
+   "names": [
+    "site_RaceWeekendScreens_LapFinished_Point"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "44 88 6D 50"
+  },
+  {
+   "id": "race.puppet.laps_screens",
+   "section": ".udata",
+   "pattern": "44 0F B6 85 2C 05 00 00 0F B6 D1 44 0F B6 0E 48 8D 04 89 48 8B 8F 38 D4 A0 00 48 03 C0 0F B6 9C C7 73 07 00 00 88 5C 24 20",
+   "match": "0x14228601b",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14228601b",
+   "kind": "mid",
+   "names": [
+    "site_RaceSim_CarLeftBox_Screens"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "44 0F B6 85"
+  },
+  {
+   "id": "race.puppet.laps_sim",
+   "section": ".udata",
+   "pattern": "0F B6 B2 F9 0E 00 00 48 8B DA 48 8B 91 D0 00 00 00 48 8B F9 0F 29 74 24 50 48 81 C2 48 D4 A0 00 48 8B CB 0F 29 7C 24 40",
+   "match": "0x1422de85f",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422de85f",
+   "kind": "mid",
+   "names": [
+    "site_RaceWeekendScreens_FirstLapPoint"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "0F B6 B2 F9"
+  },
+  {
+   "id": "race.puppet.laps_rows",
+   "section": ".udata",
+   "pattern": "49 8D BF 08 09 00 00 41 8B C5 48 C1 E0 04 48 03 F8 48 89 45 90 4C 63 67 08 41 8D 44 24 01 89 47 08 3B 47 0C 76 0B 41 8B D4 48 8B CF E8 ?? ?? ?? ?? 33 C0 0F 57 C0 4D 6B E4 3C 4C 03 27",
+   "match": "0x1422fac3a",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422fac3a",
+   "kind": "mid",
+   "names": [
+    "site_RaceWeekendScreens_LapFinished_NewRow"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "49 8D BF 08"
+  },
+  {
+   "id": "race.puppet.laps_row",
+   "section": ".udata",
+   "pattern": "48 6B D8 3C 44 88 B5 F0 00 00 00 49 03 DF 0F B6 43 D9 66 0F 6E C0 0F B6 43 D3 0F 5B C0 66 0F 6E C8 0F B6 43 D5 F3 0F 11 85 F4 00 00 00 0F 5B C9 66 0F 6E C0 0F B6 43 DB 0F 5B C0 F3 0F 11 8D FC 00 00 00 F3 0F 10 4B CC",
+   "match": "0x1422eae13",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422eae13",
+   "kind": "mid",
+   "names": [
+    "site_RaceWeekendScreens_LoadSession_LastRow"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "48 6B D8 3C"
+  },
+  {
+   "id": "race.puppet.laps_fuel",
+   "section": ".udata",
+   "pattern": "40 53 48 83 EC 20 48 8B C2 48 8B D9 0F B6 91 05 08 00 00 41 B0 04 48 8B C8 E8 ?? ?? ?? ?? 48 8B 83 38 10 00 00 48 8B 90 78 07 00 00 F3 0F 10 52 40 F3 0F 5C 15 ?? ?? ?? ?? F3 0F 59 D0 F3 0F 58 15 ?? ?? ?? ?? F3 0F 59 93 4C 07 00 00 0F 28 C2 48 83 C4 20 5B C3",
+   "match": "0x142259510",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142259510",
+   "kind": "func_start",
+   "names": [
+    "RaceSimCar_LapFuelFactor"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "40 53 48 83"
+  },
+  {
+   "id": "race.puppet.laps_fuel_tables",
+   "section": ".udata",
+   "pattern": "45 0F B6 D0 0F 57 C9 44 0F B6 CA 49 6B D1 1E 4B 8D 04 89 49 03 D2 4D 8D 1C 82 41 0F BE 84 0B 54 48 00 00 44 8B 44 91 5C 44 03 C0 41 0F BE 84 0B FC 3D 00 00 44 03 C0 66 41 0F 6E C0 0F 5B C0 F3 0F 59 05 ?? ?? ?? ?? 0F 2F C1 73 04 0F 57 C0 C3",
+   "match": "0x14227ceb0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14227ceb0",
+   "kind": "func_start",
+   "names": [
+    "RaceSimCommands_FuelSetting"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "45 0F B6 D0"
+  },
+  {
+   "id": "race.puppet.stint",
+   "section": ".udata",
+   "pattern": "0F B6 84 24 00 01 00 00 45 0F B6 CF 44 8B 84 24 F0 00 00 00 0F B6 D3 48 8B 8F B0 01 00 00 88 44 24 20 E8 ?? ?? ?? ??",
+   "match": "0x1422fce68",
+   "anchor": "0x22",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 34
+   },
+   "target": "0x1422397a0",
+   "kind": "func_start",
+   "names": [
+    "RacePlans_NextStint"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "thunk_body": "0x1537abe90"
+  },
+  {
+   "id": "race.puppet.stint_plan",
+   "section": ".udata",
+   "pattern": "48 8B 4C 24 38 4D 6B C7 1C 48 8B 00 45 0F B6 4C 00 01 44 8B 84 24 F0 00 00 00 E8 ?? ?? ?? ??",
+   "match": "0x1422fce35",
+   "anchor": "0x1a",
+   "resolve": {
+    "kind": "rel32",
+    "insn": 26
+   },
+   "target": "0x142219a00",
+   "kind": "func_start",
+   "names": [
+    "RacePlans_FollowPlan"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "thunk_body": "0x153715d50"
+  },
+  {
+   "id": "race.puppet.stint_count",
+   "section": ".udata",
+   "pattern": "41 88 14 04 48 8D 15 ?? ?? ?? ?? 48 8B 47 08 FE 40 01",
+   "match": "0x14222d77f",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14222d77f",
+   "kind": "mid",
+   "names": [
+    "site_RacePlans_NextStint_Count"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "41 88 14 04"
+  },
+  {
+   "id": "race.puppet.stint_max",
+   "section": ".udata",
+   "pattern": "48 8B 47 08 83 78 10 0F",
+   "match": "0x14222d61b",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x14222d61b",
+   "kind": "mid",
+   "names": [
+    "site_RacePlans_NextStint_Max"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "48 8B 47 08"
+  },
+  {
+   "id": "race.puppet.stint_slot",
+   "section": ".udata",
+   "pattern": "38 11 74 0E 38 91 50 02 00 00 74 06 B8 01 00 00 00 C3 0F B6 C2 83 E0 01 48 69 C0 50 02 00 00 8B 84 08 44 02 00 00 C3",
+   "match": "0x142229150",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142229150",
+   "kind": "func_start",
+   "names": [
+    "RacePlans_SelectedPlan"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "38 11 74 0E"
+  },
+  {
+   "id": "race.puppet.stops",
+   "section": ".udata",
+   "pattern": "0F B6 86 10 07 00 00 48 8D 54 24 40 FE 86 F9 08 00 00 88 44 24 4C 0F B6 86 F9 0E 00 00 C6 86 FD 08 00 00 01 49 8B 4E 20 48 89 44 24 40 C7 44 24 48 00 00 00 11 C6 44 24 4D FF",
+   "match": "0x142308de4",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x142308de4",
+   "kind": "mid",
+   "names": [
+    "site_RaceSimCar_LeavesBox_Stops"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-23",
+     "by": "f1m-import",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.puppet.laps",
+   "match_count": 1,
+   "expect": "0F B6 86 10"
   }
  ]
 }

@@ -320,8 +320,11 @@ fn build_inner(
         .extend(registry::setup_layout_warnings(run, &std16));
     let menu_kept =
         crate::diagnostics::phases::time_part("build.database.menus", || pipeline.track_menus(&inputs))?;
+    run.cancel()?;
+    crate::now_doing("editing the car files");
     let ers_maps =
         crate::diagnostics::phases::time_part("build.database.cars", || pipeline.car_archives(&inputs))?;
+    run.cancel()?;
     let archives = pipeline.apply_archives(&inputs, &ers_maps, &menu_kept)?;
     run.cancel()?;
     crate::now_doing("placing files");

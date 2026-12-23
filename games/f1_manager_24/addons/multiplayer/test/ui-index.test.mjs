@@ -258,7 +258,7 @@ function wholeAddon(module, covers) {
     Object.keys(frame.PLACES).forEach((p) => { frame.PLACES[p] = covers.includes(p) ? ["test"] : []; });
     frame.SHARED.splice(0);
     const files = { "./mp/store": read("mp/store")(), "./mp/test": module };
-    const main = read("main")(read("deals")(), read("racecontrol")(), (ids, ok) => ok(files[ids[0]]), frame);
+    const main = read("main")(read("racecontrol")(), (ids, ok) => ok(files[ids[0]]), frame);
     const on = {};
     const mounts = [];
     const logs = [];
@@ -310,7 +310,7 @@ test("no sheet of the addon animates forever", () => {
 
 test("every module of the table has its files, and every file in mp/ is known", () => {
     const files = fs.readdirSync(path.join(root, "mp"));
-    const shared = ["index", "kit", "motion", "native", "store", "teams"];
+    const shared = ["clock", "index", "kit", "motion", "native", "note", "place", "store", "teams"];
     for (const m of Frame.MODULES) {
         assert.ok(files.includes(m.id + ".js"), m.id);
         if (m.css !== false) assert.ok(files.includes(m.id + ".css"), m.id + ".css");

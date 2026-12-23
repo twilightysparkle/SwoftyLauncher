@@ -12290,6 +12290,9 @@
   "site_Sess_MarshalLights_WalkDone": {
    "match": "0x2c6d523"
   },
+  "site_Sess_Parse_Entrant_VehicleRef": {
+   "match": "0x244e1ce"
+  },
   "site_Sess_PitEvalListNext": {
    "match": "0x36848f9"
   },

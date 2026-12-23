@@ -41,7 +41,7 @@ test("every made-up room opens, is frozen, and has one situation", () => {
         const s = store.get();
         assert.ok(Object.isFrozen(s) && (!s.live || Object.isFrozen(s.live.members[0])), name);
         if (want[name]) assert.equal(M.situation(s), want[name], name);
-        for (const fn of [M.me, M.host, M.isHost, M.isSpectator, M.waitingFor, M.goOnWithout, M.gate, M.day, M.race]) fn(s);
+        for (const fn of [M.me, M.host, M.isHost, M.isSpectator, M.waitingFor, M.gate, M.day, M.race]) fn(s);
         store.advanceLeft(); store.gateLeft(); store.momentOn(); store.stop();
     }
 });
@@ -91,7 +91,7 @@ test("actions go through the client and answer ok or the reason", async () => {
     const seen = [];
     busy.store.watch("busy", (v) => seen.push(v));
     const first = busy.store.act.ready();
-    assert.equal((await busy.store.act.rate({ rate: 2 })).ok, false, "one action at a time, like the page");
+    assert.equal((await busy.store.act.rate({ rate: 2 })).ok, false, "one action at a time");
     assert.equal((await first).ok, true);
     assert.deepEqual(seen, ["ready", null]);
 });
@@ -123,10 +123,28 @@ test("deals and stewards send the topics main.js sends", async () => {
     await d.store.act.answerDeal({ id: 1, answer: "accept" });
     assert.deepEqual(d.sent.pop(), { method: "topic", args: { topic: "deals.accept", body: { id: 1 } } });
     assert.equal((await d.store.act.answerDeal({ id: 1, answer: "maybe" })).ok, false);
+    const count = d.sent.length;
+    for (const id of [2, 3, 404])
+        for (const name of ["accept", "counter"])
+            assert.match((await d.store.act.topic({ topic: "deals." + name, body: { id, terms: {} } })).reason, /isn't available yet/, name + " " + id);
+    for (const kind of ["design", "engine_supply", "new_kind"])
+        assert.equal((await d.store.act.topic({ topic: "deals.offer", body: { ref: 1, with: "u-ash", kind, terms: {} } })).ok, false, "offer " + kind);
+    assert.equal(d.sent.length, count, "no design copy and no engine supply leaves the page");
+    for (const kind of ["loan", "reserve_loan", "swap", "hire"])
+        assert.equal((await d.store.act.topic({ topic: "deals.offer", body: { ref: 1, with: "u-ash", kind, terms: {} } })).ok, true, "offer " + kind);
+    assert.equal((await d.store.act.answerDeal({ id: 2, answer: "decline" })).ok, true, "but it can be declined");
     const s = open("stewards");
     assert.deepEqual(s.store.get().racecontrol.strikes, { 920: 2 });
-    assert.equal((await s.store.act.decide({ id: 5, sender: "Ash", decision: "time_penalty", amount: 5, race: 77, driver: 902 })).ok, true);
-    assert.deepEqual(s.sent.pop().args.body, { report: 5, car: null, decision: "time_penalty", race: 77, driver: 902, seconds: 5 });
+    assert.equal((await s.store.act.decide({ id: 5, sender: "Ash", decision: "lap_deleted", amount: 5, race: 77, driver: 902 })).ok, true);
+    assert.deepEqual(s.sent.pop().args.body, { report: 5, car: null, decision: "lap_deleted", race: 77, driver: 902, lap: 5 });
+    const before = s.sent.length;
+    for (const decision of ["time_penalty", "drive_through", "stop_go", "position_drop", "disqualified", "something_new", undefined]) {
+        const body = { report: 5, car: 3, decision, race: 77, driver: 902, seconds: 5, grid_places: 3 };
+        assert.equal((await s.store.act.topic({ topic: "racecontrol.decision", body })).ok, false, "topic " + decision);
+        assert.equal((await s.store.act.decide({ id: 5, sender: "Ash", decision, amount: 5, race: 77, driver: 902 })).ok, false, "decide " + decision);
+    }
+    assert.equal(s.sent.length, before, "no penalty leaves the page");
+    assert.equal((await s.store.act.topic({ topic: "racecontrol.decision", body: { report: 5, car: 3, decision: "warning" } })).ok, true);
 });
 
 test("the chat is read only while someone has it open, on the client's own tick", async () => {
@@ -166,8 +184,6 @@ test("waits and countdowns", () => {
     start.clock.ms += 10000;
     assert.equal(start.store.gateLeft(), 17);
     assert.deepEqual(M.waitingFor(start.store.get()).map((m) => m.name), ["Quinn", "Sky"]);
-    assert.deepEqual(M.goOnWithout(open("host-can-go-on").store.get()), ["u-sky"]);
-    assert.deepEqual(M.goOnWithout(open("guest-waiting").store.get()), []);
     assert.equal(M.teamName(open("choosing-teams").store.get(), 7), "Haas");
     assert.equal(M.teamName(open("missing-data").store.get(), 7), "Team 7");
     assert.equal(M.teamName(open("missing-data").store.get(), null), null);
@@ -188,4 +204,11 @@ test("a full nine-player document costs well under a millisecond", () => {
     docs.forEach((d) => client.take(d, true));
     const each = Number(process.hrtime.bigint() - t) / 1e6 / docs.length;
     assert.ok(each < 1, each + " ms");
+});
+
+test("the host's answer about the day goes to the room, and nothing else does under that name", async () => {
+    const w = open("host-older-day");
+    assert.equal((await w.store.act.day({ how: "go_back" })).ok, true);
+    assert.equal((await w.store.act.day({ how: "advance" })).ok, false);
+    assert.deepEqual(w.sent, [{ method: "go_back", args: {} }]);
 });

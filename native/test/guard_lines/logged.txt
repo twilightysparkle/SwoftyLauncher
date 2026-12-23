@@ -231,6 +231,10 @@
 [career] teamhq track guard armed: a Team HQ event whose track has no track data shows no track instead of faulting
 [career] teamhq track guard: not hooked: %s%s%s%s%s
 
+[log cars/audio_cue_route_guard.cpp]
+[audio] track limits cue: the player's car is on none of the %llu AI routes (route %lld); the cue follows the track's%s
+[audio] track limits cue guard off: needs %s, which this build does not resolve
+
 [log cars/chassis_registry.cpp]
 [car] chassis registry holds %u bodies; registration #%d is skipped%s
 
@@ -260,6 +264,13 @@
 [tow] check: step %llu, car %u of %u differs (fields 0x%x): game factor %08x time %08x gap %08x leader %u, core %08x %08x %08x %u
 [tow] check: %llu steps compared (%llu cars, %llu pairs pulled, %llu cars towed), %llu cars differ
 [tow] check on (%s): the core's pass runs beside the game's up to %u cars and the two are compared
+
+[log cars/tyre_compounds_guard.cpp]
+[tyres] compounds guard: a car's compound class has none of the track's compounds for %u dry option(s); %s (softer %d, medium %d, harder %d)%s
+[tyres] compounds guard off (SWOFTY_TYRE_COMPOUNDS_GUARD=%s)
+[tyres] compounds guard off: needs %s, which this build does not resolve
+[tyres] compounds guard: %s: the hook failed: %s
+[tyres] compounds guard armed: a car whose compound class lacks the track's compounds keeps its dry tyres, track data %s
 
 [log cars/tyre_curve_guard.cpp]
 [car] a tyre curve lookup got a key that is not a number, so it uses the curve's first point%s
@@ -469,9 +480,19 @@
 %s
 %s
 %s
+%s
+
+[log overlay/pad_focus_guard.cpp]
+[overlay] pad focus hold: %s pad %llu is held from the game while %s has focus
+[overlay] pad focus hold: %s pad %llu is given back to the game (%s)
+[overlay] pad focus hold armed: a DirectInput gamepad's buttons and hats are held for an addon that asks
+[overlay] focus of %s (%llu ms, controllers %s): key presses kept from the game:%s, let through:%s; releases kept:%s, let through:%s; text key messages kept %u, let through %u; pad bits kept:%s, let through:%s
 
 [log session/camera_target_key_guard.cpp]
 [camera] a camera event handler (%c) found a target table entry with no key, as happens right after a session ends; the entry is read as having no entity instead of faulting%s
+
+[log session/entrant_vehicle_guard.cpp]
+[session] entrant vehicle: %s of %s names vehicle '%s', which has no entrants.vehicles row (the addon that adds it is off or gone, or names it wrongly); the entrant is read as one that names no vehicle%s
 
 [log session/empty_stints_guard.cpp]
 [session] race strategy: car %u has no stints, so its strategy updates are skipped and it gets no pit calls
@@ -480,6 +501,8 @@
 
 [log session/estimate_laptime_guard.cpp]
 [session] a virtual session lap estimate has no tyre object for vehicle %u, so it returns the lap time unchanged%s
+[session] a red flag asks for %d laps to unlap a car, so %d are simulated%s
+[session] a virtual session simulates lap index %d, past its lap history, so it uses no recorded lap%s
 
 [log session/grid_portrait_guard.cpp]
 [load] grid portrait %zu of %zu (id 0x%x, task state %u %s, entrant driver id %s) released after %.1f s: %s
@@ -496,6 +519,16 @@
 [options] option %s (id %d): restriction %d has condition kind %u, which the game faults on; skipped. Add-on restriction lift on this option: %s. Replay: %s
 [options] restriction condition guard off: this build does not resolve the condition walk
 [options] restriction condition guard off: the condition walk's exit is not the code expected on this build
+
+[log session/overtake_log_guard.cpp]
+[replay] test: SWOFTY_TEST_OVERTAKE_LOG_FILL filled the overtake log of %zu cars to %llu entries
+[replay] test: a keyframe of %llu overtakes wrote %llu bytes
+%s
+%s
+[replay] overtake log guard off: its addresses are confirmed on the Steam build only
+[replay] overtake log guard off: this build does not resolve its sites
+[replay] overtake log guard off: a hook failed, the ones placed are removed: %s
+[replay] overtake log guard armed: more overtakes than a replay can hold no longer overwrite the game's memory%s
 
 [log session/penalty_car_guard.cpp]
 [session] penalty car: a penalty for car %u, which this session has not made, is left out of the multiple warnings penalty
@@ -540,9 +573,18 @@
 [session] race strategy plan: car %u has no stints in its selected plan %d (%d of the %d selectable plans have stints); %s%s
 [session] race strategy plan guard off: needs %s%s%s%s%s, which this build does not resolve
 [session] race strategy plan guard: %s: the hook failed: %s
+[session] tyre allocation: %s, track %s: %zu allocation(s), %zu without dry sets, preset types 0/1/2/other %s
+[session] tyre allocation: %s, track %s: driver %u id %u preset type %u has no dry sets (sets per group %s), %s
+[session] tyre allocation: driver %u id %u filled again with preset type %u: preset type %u sets %s -> preset type %u sets %s
+[session] tyre allocation: driver %u id %u still has no dry sets; left to the race strategy guards
+[session] tyre allocation check off (SWOFTY_TYRE_SETS_REFILL=%s)
+[session] tyre allocation check: %s: the hook failed: %s
+[session] tyre allocation check: %s: the hook failed: %s
+[session] tyre allocation check armed: weekend start %s, save restore %s, refill %s
 [session] race strategy plan guard off (SWOFTY_RACE_STRATEGY_PLAN_GUARD=%s)
 [session] race strategy plan guard armed: a car whose selected race strategy plan has no stints takes its first plan with stints, or none, instead of faulting
 [session] race strategy plan guard off: a hook failed, the ones placed are removed
+[session] tyre allocation: not filled again, the weekend track guard is not armed on both of the preset choice's aborts
 
 [log session/red_flag_recompute_guard.cpp]
 [session] a red flag strategy recompute has no race session record for a vehicle, so that vehicle is skipped%s

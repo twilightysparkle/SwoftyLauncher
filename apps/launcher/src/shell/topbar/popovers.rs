@@ -87,7 +87,7 @@ impl Shell {
             .overflow_hidden()
             .bg(linear_gradient(
                 120.,
-                linear_color_stop(rgb(0x3a1f63), 0.),
+                linear_color_stop(p.popover.blend(p.accent.opacity(0.16)), 0.),
                 linear_color_stop(p.popover, 1.),
             ))
             .children(self.social.data.me.as_ref().map(|me| {
@@ -98,7 +98,7 @@ impl Shell {
                 )
                 .absolute()
                 .inset_0()
-                .opacity(0.35)
+                .opacity(0.10)
             }))
             .child(
                 self.my_face(&name, 52., p).child(
@@ -119,7 +119,7 @@ impl Shell {
                         div()
                             .truncate()
                             .text_size(font_px(13.))
-                            .text_color(rgb(0xa3a9ba))
+                            .text_color(p.text_muted)
                             .child(match self.social.my_handle() {
                                 Some(h) => format!("@{h} · {status_line}"),
                                 None => status_line,
@@ -161,10 +161,10 @@ impl Shell {
                 .rounded(px(8.))
                 .cursor_pointer()
                 .when(chosen, |d| d.bg(p.selected))
-                .hover(|s| s.bg(rgb(0x363c4b)))
+                .hover(|s| s.bg(p.hover))
                 .child(div().size(px(20.)).flex_shrink_0().rounded_full().map(|d| {
                     if hollow {
-                        d.border_4().border_color(rgb(0x7c8396))
+                        d.border_4().border_color(p.text_muted)
                     } else {
                         d.bg(tone)
                     }
@@ -177,7 +177,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_size(font_px(12.5))
-                                .text_color(rgb(0xa3a9ba))
+                                .text_color(p.text_muted)
                                 .child(line),
                         ),
                 )
@@ -198,11 +198,11 @@ impl Shell {
                 .rounded(px(8.))
                 .cursor_pointer()
                 .font_weight(FontWeight::MEDIUM)
-                .hover(|s| s.bg(rgb(0x363c4b)))
-                .child(Icon::new(icon).size(px(18.)).text_color(rgb(0xa3a9ba)))
+                .hover(|s| s.bg(p.hover))
+                .child(Icon::new(icon).size(px(18.)).text_color(p.text_muted))
                 .child(label)
         };
-        let rule = || div().h(px(1.)).mx(px(4.)).my(px(8.)).bg(rgb(0x3d4354));
+        let rule = || div().h(px(1.)).mx(px(4.)).my(px(8.)).bg(p.border);
         let game_busy = self.game_busy();
         v_flex()
             .id("account-panel")

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
+import { placeIn } from "./place-module.mjs";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -63,7 +64,7 @@ function setup(globals = {}) {
     } };
     let factory;
     vm.runInNewContext(source, { define: (_d, f) => { factory = f; }, Promise, setTimeout, clearTimeout, ...globals });
-    return { mod: factory(kit, Motion, Native), kit, motion };
+    return { mod: factory(kit, Motion, Native, placeIn(globals)), kit, motion };
 }
 
 const { model } = setup().mod;

@@ -1,12 +1,12 @@
 // The host's way on without a player the room waits for: one of the game's buttons between the page title and Continue,
 // and the game's own message box that asks once more. The only place that offers this. Without that box there is no button.
-define(["./kit", "./race"], function (Kit, Race) {
+define(["./kit", "./race", "./place"], function (Kit, Race, Place) {
     "use strict";
 
     var INPUT = "common/core/Input";
     var INPUT_TYPES = "common/core/InputTypes";
     var ICON = "common/components/InputIcon";
-    var BOX = "project/modules/DialogsModule/components/HorizontalDialogBox";
+    var BOX = "project/modules/dialogsModule/components/HorizontalDialogBox";
     var NAME_MAX = 20;
     // The connection line needs its time first. A question nobody answers goes away, also one that can't be seen.
     var SHOW_MS = 4000;
@@ -21,8 +21,24 @@ define(["./kit", "./race"], function (Kit, Race) {
         return name.length > NAME_MAX ? name.slice(0, NAME_MAX - 1).trim() + "…" : name;
     }
 
-    // Who the host can go on without right now: { why, ids, names, away }, or null. A session start comes first, because
-    // the room then takes the answer for that start only, also while it is paused.
+    function has(ids, id) {
+        return list(ids).indexOf(id) >= 0;
+    }
+
+    // What the start waits for these players for, in the room's own words when it names nobody's parts.
+    function startReason(gate, ids, nameOf) {
+        var parts = list(gate.parts);
+        if (!parts.length)
+            return typeof gate.why === "string" ? gate.why.replace(/\.$/, "") : "";
+        return parts.filter(function (p) { return has(ids, p.member); }).map(function (p) {
+            return nameOf(p.member) + (p.why === "destroyed" ? "'s car has a destroyed part" : "'s car is missing a part");
+        }).filter(function (text, i, all) { return all.indexOf(text) === i; }).join(", ");
+    }
+
+    // Who the host can go on without right now: { why, ids, names, away }, or null. Only where the room stands still for
+    // someone else alone: at a session start the host has pressed, or on a day the host is ready to leave. The room keeps
+    // its list for the next day through a whole race weekend, and a session never waits for it. A session start comes
+    // first, because the room then takes the answer for that start only, also while it is paused.
     function waitsFor(state) {
         var live = state && state.live;
         var members = list(live && live.members);
@@ -34,18 +50,22 @@ define(["./kit", "./race"], function (Kit, Race) {
             return null;
         var gate = live.race && live.race.gate;
         var day = live.day;
+        if (gate ? list(gate.parts).some(function (p) { return p.member === live.me; })
+            : live.race || !day || day.advancing || has(day.waiting_for, live.me))
+            return null;
         var why = gate ? "start" : live.paused ? "paused" : "day";
         var ids = gate ? list(gate.can_start_without) : live.paused ? [live.paused.member]
-            : day && day.can_advance_without && !day.advancing ? list(day.waiting_for) : [];
+            : day.can_advance_without ? list(day.waiting_for) : [];
         // A paused player isn't in the room's list for the start, but the start waits for them too: one answer covers both.
         if (gate && ids.length && live.paused && ids.indexOf(live.paused.member) < 0)
             ids = ids.concat([live.paused.member]);
         ids = ids.filter(function (id) { var m = byId(id); return id && id !== live.me && !(m && m.spectator); });
         if (!ids.length)
             return null;
+        var nameOf = function (id) { var m = byId(id); return String((m && m.name) || (why === "paused" && live.paused.name) || "a player"); };
         return {
-            why: why, ids: ids, reason: gate && typeof gate.why === "string" ? gate.why.replace(/\.$/, "") : "",
-            names: ids.map(function (id) { var m = byId(id); return String((m && m.name) || (why === "paused" && live.paused.name) || "a player"); }),
+            why: why, ids: ids, reason: gate ? startReason(gate, ids, nameOf) : "",
+            names: ids.map(nameOf),
             away: ids.every(function (id) { var m = byId(id); return !!m && m.connected === false; })
         };
     }
@@ -56,16 +76,20 @@ define(["./kit", "./race"], function (Kit, Race) {
         var all = one ? w.names[0] : w.names.slice(0, -1).join(", ") + " and " + w.names[w.names.length - 1];
         var label = (w.why === "start" ? "Start without " : "Go on without ") + who;
         var state = w.reason ? w.reason + "." : all + (w.away ? one ? " is away." : " are away." : one ? " isn't ready yet." : " aren't ready yet.");
+        var left = " What they changed since the last day isn't included.";
         return {
             label: label, title: label + "?",
-            text: w.why === "paused" ? all + " stays in the room, but misses everything until their game works again."
-                : state + (w.why === "start" ? " The session starts without them." : " The day moves on without them.")
+            text: w.why === "paused" ? all + " stays in the room, but misses everything until their game works again." + left
+                : state + (w.why === "start" ? " The session starts without them." : " The day moves on without them." + left)
         };
     }
 
     function isPress(e) {
         return !e.button || typeof e.button.isPressed !== "function" || e.button.isPressed();
     }
+
+    var up = null;
+    var open = null;
 
     function mount(std, store, act) {
         var screen = std.screen;
@@ -144,23 +168,31 @@ define(["./kit", "./race"], function (Kit, Race) {
             if (!last)
                 return h("div", null);
             var words = last;
-            return h("div", { className: Kit.cls("f1m-without", props.low && "f1m-without-low") },
+            return h("div", { className: Kit.cls("f1m-without", props.under && "f1m-without-under") },
                 !props.waits ? null : h("div", { key: "do", className: "f1m-without-do" },
                     icon && names ? h(icon, { rootClassName: "f1m-without-key", inputName: names.Thumb_Right_Press }) : null,
                     h(Kit.Button, { label: props.said || words.label, disabled: props.busy || !!props.said, onSelect: ask })),
                 h(Kit.MessageBox, { key: "box", show: props.asking, title: words.title, text: words.text, buttons: [{ label: words.label, onSelect: go }, { label: "Wait", onSelect: wait }] }));
         }
 
-        var ui = std.ui.mount("screen.top", Way, { waits: null, asking: false, busy: false, said: null, low: false }, { live: false });
+        var ui = std.ui.mount("screen.top", Way, { waits: null, asking: false, busy: false, said: null, under: false }, { live: false });
 
+        // Never over the race view: nothing waits for a player there, and the game's own panels fill it. Nor over the chat,
+        // which covers the page the button belongs to.
         function visible() {
-            return shown && box && !!player && !(std.menu && std.menu.isOpen)
+            return shown && std.screen.current !== "weekend" && box && !!player && !(std.menu && std.menu.isOpen) && !Place.opened()
                 && !(Race && Race.isOpen && Race.isOpen());
         }
 
         function draw() {
-            if (!gone)
-                ui.update({ waits: visible() ? player : null, asking: asking && visible(), busy: busy, said: said, low: std.screen.current === "weekend" });
+            if (gone)
+                return;
+            var seen = visible();
+            if (asking && !seen) {
+                clear("ask");
+                asking = false;
+            }
+            ui.update({ waits: seen ? player : null, asking: asking, busy: busy, said: said, under: std.screen.weekend === "SessionOptions" });
         }
 
         // The right stick opens the question. The game's message box then takes every button itself.
@@ -193,6 +225,9 @@ define(["./kit", "./race"], function (Kit, Race) {
             draw();
         }
 
+        up = visible;
+        open = function () { return asking && visible(); };
+        undo.push(function () { if (up === visible) up = open = null; });
         undo.push(store.watch(waitsFor, take, { now: true }));
         if (std.events && std.events.on) {
             var poll = std.events.on("poll", function () { if (player) draw(); });
@@ -226,5 +261,6 @@ define(["./kit", "./race"], function (Kit, Race) {
         };
     }
 
-    return { id: "without", model: { waitsFor: waitsFor, wording: wording }, mount: mount };
+    // Whether the button is on screen, for others that would stand in its place.
+    return { id: "without", isUp: function () { return !!up && up(); }, isAsking: function () { return !!open && open(); }, model: { waitsFor: waitsFor, wording: wording }, mount: mount };
 });

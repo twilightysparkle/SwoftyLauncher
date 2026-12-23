@@ -1,3 +1,4 @@
+#include "core/guards/session/tyre_allocation_sets.hpp"
 #include "core/runtime/loader/core_sets.hpp"
 #include "core/runtime/loader/mixin_gate.hpp"
 #include "core/runtime/runtime.hpp"
@@ -328,6 +329,7 @@ void check(const char *when)
 
 void on_start(void *c)
 {
+    runtime::tyre_sets_before_session_start(c);
     start_orig(c);
     if (!c)
         return;

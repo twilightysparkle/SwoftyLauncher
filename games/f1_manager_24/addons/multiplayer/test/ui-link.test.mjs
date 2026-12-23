@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
+import { placeIn } from "./place-module.mjs";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -21,10 +22,14 @@ const motion = {
     stop: () => { log.push("stop"); },
 };
 
+// What the page has on screen, by class, and who else claims the place at the top.
+const onScreen = new Set();
+const place = placeIn({ document: { querySelector: (what) => ([...onScreen].some((c) => what.split(", ").includes(c)) ? {} : null) } });
+
 const link = (() => {
     let made = null;
     class FakeDate extends Date { static now() { return clock.t; } }
-    vm.runInNewContext(source, { define: (_d, f) => { made = f(kit, motion); }, Promise, Date: FakeDate });
+    vm.runInNewContext(source, { define: (_d, f) => { made = f(kit, motion, place); }, Promise, Date: FakeDate });
     return made;
 })();
 const m = link.model;
@@ -93,6 +98,7 @@ const REASONS = {
     in_pits: ["the car is already in the pits"],
     no_pit_call: ["the car has no pit call to cancel"],
     setup_fitting: ["the car's last set-up is still being fitted"],
+    setup_garage: ["the car is not in its garage"],
     setup_race: ["the fuel and set-up of a car do not change during a race",
         "the car's parc ferme is locked: only the front wing can change (agree_break sends the car to the pit lane start)"],
     tyre_set: ["the car does not have that tyre set", "that tyre set is another compound in the host's game"],
@@ -251,6 +257,34 @@ test("a slow ping does not flicker around its limit", () => {
     assert.equal(w.at(9100, ping(250)).line, null);
 });
 
+test("a career on its way is no weak connection: not by its ping, not by its drops, nor right after it", () => {
+    const slow = (change) => room({ members: [member("a", "Ari", { host: true, ping_ms: 900 }), member("b", "Bea")], ...change });
+    const load = { not_live: "this game is taking the host's career", not_live_kind: "importing" };
+    const id = (r) => r.line && r.line.id;
+    let w = watch();
+    for (let t = 0; t <= 6000; t += 500)
+        assert.notEqual(id(w.at(t, slow(load))), "weak");
+    for (let t = 6500; t <= 25500; t += 500)
+        assert.notEqual(id(w.at(t, slow())), "weak");
+    w.at(26500, slow());
+    assert.equal(id(w.at(28500, slow())), "weak", "a connection that stays slow is still said");
+    w = watch();
+    let t = 0;
+    for (let i = 0; i < 3; i++, t += 8000) {
+        w.at(t, room(load));
+        w.at(t + 1000, down());
+        w.at(t + 2000, room(load));
+    }
+    for (; t <= 60000; t += 500)
+        assert.notEqual(id(w.at(t, room())), "weak");
+});
+
+test("no sheet takes a limit of the game's off with none, which the game's page keeps", () => {
+    const folder = path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
+    for (const file of fs.readdirSync(folder).filter((f) => f.endsWith(".css")))
+        assert.doesNotMatch(fs.readFileSync(path.join(folder, file), "utf8"), /max-(width|height):\s*none/, file);
+});
+
 test("the host gone: line, then the screen, then what happens to the career", () => {
     const w = watch();
     const gone = (n) => room({ host_left: true }, { notices: n || [] });
@@ -378,7 +412,7 @@ test("a long player name is cut, never replaced", () => {
     const w = watch();
     const s = room({ paused: { member: "c", name, capability: "race.read" } });
     w.at(0, s);
-    assert.equal(w.at(4000, s).line.text, "Waiting for Bartholomew-M...");
+    assert.equal(w.at(4000, s).line.text, "Waiting for Bartholomew-Maxim...");
     const o = watch();
     const other = room({ members: [member("a", "Ari", { host: true }), member("b", "Bea"), member("c", name, { live: { missing: ["race.puppet"] } })] });
     o.at(0, other);
@@ -653,6 +687,101 @@ test("on the race screen the line stands under the place of the game's banner", 
     s.listeners.screen({ id: "weekend" });
     assert.equal(s.mounts["screen.top"].props.low, true);
     s.undo();
+});
+
+test("in the race a red flag goes before all but real trouble, and only trouble stands over a page or with the screens hidden", () => {
+    const race = (state) => {
+        const s = stage(state, false);
+        s.std.screen = { view: "RaceWeekend", current: "weekend", is: (id) => id === "weekend" };
+        s.listeners.screen({ id: "weekend" });
+        s.run(5000);
+        s.poll = () => { s.listeners.poll(); s.run(LEAVE); };
+        return s;
+    };
+    const LEAVE = 1000;
+    try {
+        const mild = race(room({ not_live: "the host's game has not started the live session" }));
+        assert.ok(mild.line());
+        assert.equal(place.claimed("note"), true, "so the page's own line waits");
+        place.claim("strip", "must");
+        mild.poll();
+        assert.equal(mild.line(), null);
+        place.claim("strip", "trouble");
+        mild.poll();
+        assert.equal(mild.line(), null, "the page's own trouble goes first too");
+        place.claim("strip", null);
+        mild.poll();
+        assert.ok(mild.line());
+        for (const cls of [".DataViewContent_root", ".StrategyView_root", ".NotificationsContainer_root.hideUI"]) {
+            onScreen.add(cls);
+            mild.poll();
+            assert.equal(mild.line(), null, cls);
+            onScreen.clear();
+            mild.poll();
+            assert.ok(mild.line());
+        }
+        mild.undo();
+        assert.equal(place.claimed("note"), false);
+
+        const hard = race(room({}, { link: { state: "down" } }));
+        assert.equal(hard.line().id, "lost");
+        assert.equal(place.claimed("trouble"), true);
+        place.claim("strip", "must");
+        hard.poll();
+        assert.equal(hard.line().id, "lost");
+        onScreen.add(".NotificationsContainer_root.hideUI");
+        hard.poll();
+        assert.equal(hard.line().id, "lost");
+        onScreen.clear();
+        onScreen.add(".DataViewContent_root");
+        hard.poll();
+        assert.deepEqual([hard.line().id, hard.mounts["screen.top"].props.page, hard.mounts["screen.top"].props.low], ["lost", true, false]);
+        onScreen.add(".Notification_root");
+        hard.poll();
+        assert.equal(hard.line(), null, "a toast of the game has that place");
+        onScreen.delete(".Notification_root");
+        hard.poll();
+        assert.equal(hard.line().id, "lost");
+        hard.undo();
+        assert.equal(place.claimed("trouble"), false);
+
+        place.claim("strip", "must");
+        const hub = stage(room({ not_live: "the host's game has not started the live session" }), false);
+        hub.run(5000);
+        assert.ok(hub.line(), "outside the race weekend nothing of a race counts");
+        hub.undo();
+    } finally {
+        onScreen.clear();
+        place.claim("strip", null);
+    }
+});
+
+test("a weak connection waits for the end of a pause, and a lost one doesn't", () => {
+    const slow = room({ members: [member("a", "Ari", { host: true, ping_ms: 900 }), member("b", "Bea", { ping_ms: 900 })] });
+    const s = stage(slow, false);
+    s.std.screen = { view: "RaceWeekend", current: "weekend", is: (id) => id === "weekend" };
+    const poll = (ms) => { s.run(ms); s.listeners.poll(); s.run(1000); };
+    try {
+        s.listeners.screen({ id: "weekend" });
+        for (let i = 0; i < 10 && !s.line(); i++) { s.set(slow); poll(10000); }
+        assert.equal(s.line().id, "weak");
+        assert.deepEqual([place.claimed("weak"), place.claimed("note")], [true, false], "so the pause may stand");
+        place.claim("strip", "line");
+        poll(0);
+        assert.equal(s.line(), null);
+        poll(120000);
+        assert.equal(s.line(), null);
+        place.claim("strip", null);
+        poll(0);
+        assert.equal(s.line().id, "weak", "still weak when the race goes on");
+        place.claim("strip", "line");
+        s.set({ ...slow, link: { state: "down" } });
+        poll(5000);
+        assert.equal(s.line().id, "lost");
+    } finally {
+        place.claim("strip", null);
+        s.undo();
+    }
 });
 
 test("the line is the kit's banner, and still speaks when the game's banner style is missing", () => {

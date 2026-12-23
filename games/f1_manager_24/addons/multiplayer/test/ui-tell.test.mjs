@@ -3,17 +3,19 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
+import { placeIn } from "./place-module.mjs";
 import { fileURLToPath } from "node:url";
+import { Note } from "./note-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp/tell.js"), "utf8");
 
 // A guest with cars 3 and 4 in the first laps of a race. Both plan a stop on lap 20.
-async function world({ host = false, toast = true, view = "RaceWeekend", kind = "race", state = "active", lap = 1 } = {}) {
+async function world({ host = false, toast = true, view = "RaceWeekend", kind = "race", state = "active", lap = 1, page = [] } = {}) {
     let now = 1000000;
     let module = null;
     class FakeDate extends Date { static now() { return now; } }
-    vm.runInNewContext(source, { define: (_d, f) => { module = f(); }, Date: FakeDate, Promise });
+    vm.runInNewContext(source, { define: (_d, f) => { module = f(placeIn({ document: { querySelector: (what) => what.split(", ").find((one) => page.includes(one)) || null } }), Note); }, Date: FakeDate, Promise });
     const shown = [];
     const polls = new Set();
     const topics = new Set();
@@ -349,6 +351,30 @@ test("other screens share the queue, and one that is no longer true is dropped",
     w.undo();
     assert.equal(w.module.say(args("four")), false);
     assert.deepEqual([w.polls.size, w.topics.size], [0, 0]);
+});
+
+test("our tips wait while the typing row or a panel is open and come right after", async () => {
+    const mp = (name) => fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp", name), "utf8");
+    for (const [open, file] of [[".mp-chat-quick", "chat.js"], [".mp-chat-panel", "chat.js"], [".mp-rc-panel", "race.js"]]) {
+        assert.match(mp(file), new RegExp(`className: (Kit\\.cls\\()?"[^"]*\\b${open.slice(1)}"`));
+        const page = [open];
+        const w = await world({ page });
+        w.run(30000);
+        assert.deepEqual(w.shown, [], open);
+        w.service.show("The game's own", 0, "", undefined, { description: "x" });
+        assert.deepEqual(w.shown.splice(0), ["The game's own | x"]);
+        page.length = 0;
+        w.run(250);
+        assert.deepEqual(w.shown, [START], open);
+        page.push(open);
+        w.lap(20);
+        w.run(20000);
+        assert.deepEqual(w.shown, [START], open);
+        w.values["RaceSim/PlayerCar1/CarInteraction/pitStopState"] = 1;
+        page.length = 0;
+        w.run(250);
+        assert.deepEqual(w.shown.slice(1).map((s) => s.split(" | ")[0]), ["Clark is due to stop"], open);
+    }
 });
 
 test("without the game's toast, or when it fails, nothing happens", async () => {

@@ -289,7 +289,7 @@ fn attempt(
             f.url, f.lister, f.size
         ))));
     }
-    let (tx, rx) = sync_channel::<std::io::Result<Vec<u8>>>(CHANNEL_CAPACITY);
+    let (tx, rx) = sync_channel::<std::io::Result<(Vec<u8>, usize)>>(CHANNEL_CAPACITY);
     let (free_tx, free_rx) = sync_channel::<Vec<u8>>(CHANNEL_CAPACITY);
     for _ in 0..CHANNEL_CAPACITY {
         let _ = free_tx.send(vec![0; CHUNK_SIZE]);
@@ -297,16 +297,11 @@ fn attempt(
     std::thread::spawn(move || {
         let mut body = response.into_body();
         let mut reader = body.with_config().limit(left + 1).reader();
-        loop {
-            let mut buf = free_rx.recv().unwrap_or_else(|_| vec![0; CHUNK_SIZE]);
-            if buf.len() < CHUNK_SIZE {
-                buf.resize(CHUNK_SIZE, 0);
-            }
-            let read = reader.read(&mut buf).map(|n| {
-                buf.truncate(n);
-                buf
-            });
-            let end = !matches!(&read, Ok(b) if !b.is_empty());
+        while let Ok(mut buf) = free_rx.recv() {
+            // A short read needs only a length. Keep the allocation at full size so
+            // recycling a TLS record doesn't zero the unused tail on every read.
+            let read = reader.read(&mut buf).map(|n| (buf, n));
+            let end = !matches!(&read, Ok((_, n)) if *n != 0);
             if tx.send(read).is_err() || end {
                 break;
             }
@@ -318,19 +313,20 @@ fn attempt(
         match rx.recv_timeout(wait) {
             Ok(Err(e)) if broken(&e) => return Err(Attempt::Broke(e.to_string())),
             Ok(Err(e)) => return Err(Attempt::Failed(Error::Other(format!("{}: {e}", f.url)))),
-            Ok(Ok(chunk)) if chunk.is_empty() => break,
-            Ok(Ok(chunk)) => {
+            Ok(Ok((_, 0))) => break,
+            Ok(Ok((buf, n))) => {
+                let chunk = &buf[..n];
                 started = true;
                 window_bytes += chunk.len() as u64;
                 got.len += chunk.len() as u64;
                 if got.len > f.size {
                     return Err(Attempt::Failed(Error::Other((f.too_long)())));
                 }
-                got.hash.update(&chunk);
-                file.write_all(&chunk)
+                got.hash.update(chunk);
+                file.write_all(chunk)
                     .map_err(|e| Attempt::Failed(io_err(to)(e)))?;
                 progress(got.len);
-                let _ = free_tx.try_send(chunk);
+                let _ = free_tx.try_send(buf);
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
@@ -688,6 +684,22 @@ mod tests {
         assert!(message.contains("5 times"), "{message}");
         assert!(message.contains("check your connection or VPN"), "{message}");
         assert_eq!(ranges.lock().unwrap().len(), STALLS as usize);
+    }
+
+    #[test]
+    fn concurrent_downloads_keep_the_exact_final_partial_chunk() {
+        std::thread::scope(|scope| {
+            for i in 0..8 {
+                scope.spawn(move || {
+                    let size = CHUNK_SIZE * 2 + 1 + i * 317;
+                    let (url, _) = serve(size, |_| false);
+                    let (out, bytes) = download(&url, size as u64, &format!("parallel-{i}"));
+                    let expected = expected(size);
+                    assert_eq!(out.unwrap(), (size as u64, digest_of(&expected)));
+                    assert_eq!(bytes, expected);
+                });
+            }
+        });
     }
 
     #[test]

@@ -2,12 +2,72 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
 
 #include "crash.hpp"
 #include "exit_record.hpp"
+
+static void raise_handled(DWORD code)
+{
+    __try {
+        RaiseException(code, 0, 0, nullptr);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
+static DWORD WINAPI raise_elsewhere(void *)
+{
+    raise_handled(0xE0000002);
+    return 0;
+}
+
+// Its own function: clang's __try catches a fault only from inside a call.
+__attribute__((noinline)) static char load(const volatile char *at) { return *at; }
+
+static void read_null_handled()
+{
+    __try {
+        static const volatile char *volatile nothing = nullptr;
+        load(nothing);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
+// The layout MSVC's throw passes to RaiseException, with offsets from the struct's own address as the image base.
+struct Thrown {
+    int32_t info[4];
+    int32_t types[2];
+    int32_t type[3];
+    struct {
+        void *vtable;
+        void *spare;
+        char name[32];
+    } descriptor;
+    struct {
+        void *vtable;
+        const char *what;
+    } object;
+};
+
+static void throw_as_msvc()
+{
+    static Thrown t = {};
+    t.info[3] = offsetof(Thrown, types);
+    t.types[0] = 1;
+    t.types[1] = offsetof(Thrown, type);
+    t.type[1] = offsetof(Thrown, descriptor);
+    std::strcpy(t.descriptor.name, ".?AVexception@std@@");
+    t.object.what = "no such thing in C:\\Users\\Some Body\\file";
+    const ULONG_PTR args[4] = {0x19930520, reinterpret_cast<ULONG_PTR>(&t.object), reinterpret_cast<ULONG_PTR>(&t.info),
+                               reinterpret_cast<ULONG_PTR>(&t)};
+    __try {
+        RaiseException(0xE06D7363, 0, 4, args);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
 
 int wmain(int argc, wchar_t **argv)
 {
@@ -31,6 +91,26 @@ int wmain(int argc, wchar_t **argv)
     f1m::crash::note_state("race_weekend", 5);
     if (!wcscmp(how, L"exit"))
         ExitProcess(5);
+    if (!wcscmp(how, L"raised")) {
+        read_null_handled();
+        raise_handled(0xE0000001);
+        TerminateProcess(GetCurrentProcess(), 1);
+    }
+    if (!wcscmp(how, L"printed")) {
+        OutputDebugStringA("Assertion failed for 76561198012345678 in C:\\Users\\Some Body\\x.cpp (42)");
+        throw_as_msvc();
+        TerminateProcess(GetCurrentProcess(), 1);
+    }
+    if (!wcscmp(how, L"elsewhere")) {
+        HANDLE other = CreateThread(nullptr, 0, raise_elsewhere, nullptr, 0, nullptr);
+        WaitForSingleObject(other, INFINITE);
+        TerminateProcess(GetCurrentProcess(), 1);
+    }
+    if (!wcscmp(how, L"old")) {
+        raise_handled(0xE0000003);
+        Sleep(6000);
+        TerminateProcess(GetCurrentProcess(), 1);
+    }
     if (!wcscmp(how, L"terminate"))
         TerminateProcess(GetCurrentProcess(), 1);
     if (!wcscmp(how, L"abort")) {

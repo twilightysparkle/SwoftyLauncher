@@ -2,6 +2,8 @@
 
 #include "core/hud/overlay/overlay.hpp"
 #include "core/frontend/main_menu.hpp"
+#include "core/frontend/keybind_capture.hpp"
+#include "core/frontend/setting_graph_paint.hpp"
 #include "core/hud/arm_policy.hpp"
 #include "core/hud/osd_editor.hpp"
 #include "core/diagnostics/perf.hpp"
@@ -114,6 +116,7 @@ hud::drawlist::Frame &Overlay::build_frame(const std::vector<hud::drawlist::Pain
         perf::Scope painting(paint_probe);
         input.frame(subs, float(width), float(height), now);
         hud::drawlist::build(subs, frame, float(width), float(height), settings().off);
+        frontend::graphs::paint(frame, now);
         hud::osd::paint(frame, now);
         input.draw_cursor(frame);
         hud::room_cover::paint(frame, now);
@@ -162,7 +165,8 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
     bool cover = hud::room_cover::active();
     bool menu = frontend::main_menu::drawing();
     bool barred = runtime::lap_host::notice_drawing();
-    bool osd = hud::osd::drawing();
+    bool osd =
+        hud::osd::drawing() || frontend::keybind::capture().listening(GetTickCount64()) || frontend::graphs::preview().showing();
     if (menu) {
         if (!std::exchange(menu_frame_told, true))
             swofty::log(
@@ -428,7 +432,9 @@ void Overlay::setup()
     bool menu = frontend::main_menu::wants_overlay();
     bool barred = runtime::lap_host::notice_wanted();
     bool osd = hud::osd::wants_overlay();
-    hud::arm_policy::ArmReasons reasons{on, capture.on, cover, menu || barred || osd};
+    bool keybinds = frontend::keybind::wanted.load();
+    bool graphs = frontend::graphs::wanted.load();
+    hud::arm_policy::ArmReasons reasons{on, capture.on, cover, menu || barred || osd || keybinds || graphs};
     if (!reasons.any()) {
         swofty::log("[overlay] the overlay feature is experimental and off; the HUD present hook is not armed");
         return;
@@ -465,7 +471,7 @@ void Overlay::setup()
     if (!on && capture.on)
         swofty::log("[overlay] the overlay is off; the present hook arms for SWOFTY_FRAME_CAPTURE only");
     implemented = on;
-    core_input = osd;
+    core_input = osd || keybinds;
     arming.store(true);
 }
 

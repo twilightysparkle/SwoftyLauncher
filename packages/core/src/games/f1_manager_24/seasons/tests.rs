@@ -199,6 +199,67 @@ fn the_row_delta_takes_the_season_keeps_what_the_game_moved_and_leaves_career_on
     );
 }
 
+fn merged_balances(tag: &str, volta: &str, season: &str, career: &str) -> Vec<(i64, i64)> {
+    let d = Dir::new(tag);
+    let make = |name: &str, rows: &str| {
+        let p = d.0.join(name);
+        let c = Connection::open(&p).unwrap();
+        c.execute_batch(&format!(
+            "CREATE TABLE Finance_TeamBalance (TeamID INTEGER UNIQUE NOT NULL, Balance INTEGER NOT NULL);\
+             INSERT INTO Finance_TeamBalance VALUES {rows};"
+        ))
+        .unwrap();
+        p
+    };
+    let v = make("v.db", volta);
+    let s = make("s.db", season);
+    let c = Connection::open(make("m.db", career)).unwrap();
+    c.execute("ATTACH DATABASE ?1 AS s", [s.to_str().unwrap()])
+        .unwrap();
+    c.execute("ATTACH DATABASE ?1 AS v", [v.to_str().unwrap()])
+        .unwrap();
+    delta_table(&c, "Finance_TeamBalance").unwrap();
+    c.prepare("SELECT TeamID, Balance FROM Finance_TeamBalance ORDER BY TeamID")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[test]
+fn a_season_balance_keeps_the_sponsor_payment_of_a_new_career() {
+    let rows = merged_balances(
+        "balance-stock",
+        "(1,7125000),(2,6956000),(32,98742069)",
+        "(1,8906250),(2,8695000),(32,30000000)",
+        "(1,46125000),(2,27156000),(32,98742069)",
+    );
+    assert_eq!(rows, [(1, 47906250), (2, 28895000), (32, 30000000)]);
+}
+
+#[test]
+fn a_season_balance_keeps_what_create_a_team_already_spent_and_the_custom_teams_budget() {
+    let rows = merged_balances(
+        "balance-custom",
+        "(1,7125000),(2,6956000),(32,98742069)",
+        "(1,8906250),(2,8695000),(32,98742069)",
+        "(1,29225000),(2,6956000),(32,15000000)",
+    );
+    assert_eq!(rows, [(1, 31006250), (2, 8695000), (32, 15000000)]);
+}
+
+#[test]
+fn a_season_balance_leaves_a_team_one_database_lacks_as_the_career_has_it() {
+    let rows = merged_balances(
+        "balance-missing",
+        "(1,1000),(2,2000),(4,4000)",
+        "(1,1250),(3,3750),(4,5000),(5,6250)",
+        "(1,1500),(2,2500),(3,3500),(5,5500)",
+    );
+    assert_eq!(rows, [(1, 1750), (2, 2500), (3, 3500), (5, 5500)]);
+}
+
 #[test]
 fn an_engine_supplier_is_taken_whole_and_never_shifted_like_a_number() {
     let d = Dir::new("delta-supplier");

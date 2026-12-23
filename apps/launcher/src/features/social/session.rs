@@ -403,9 +403,7 @@ impl Shell {
                         self.social_arrived(arrived, cx);
                     }
                 }
-                if let Some(id) = self.social_open_conversation() {
-                    self.social_mark_read(&id, cx);
-                }
+                self.social_read_open(cx);
                 if refetch_friends {
                     self.social_refetch_friends(cx);
                 }
@@ -436,6 +434,7 @@ impl Shell {
             |shell, result, cx| {
                 if let Ok(friends) = result {
                     shell.social.data.took_friends(friends);
+                    shell.social_read_open(cx);
                     shell.social_load_faces(cx);
                 }
             },
@@ -570,7 +569,7 @@ impl Shell {
                         c.took(page, older);
                         if !older {
                             shell.social.ui.messages.scroll_to_bottom();
-                            shell.social_mark_read(&at, cx);
+                            shell.social_read_open(cx);
                         }
                     }
                     Err(e) => {
@@ -590,8 +589,23 @@ impl Shell {
             return;
         }
         let user = id.to_owned();
-        self.social
-            .call(cx, move |c| c.read_dm(&user, &up_to), |_, _, _| {});
+        let (at, told) = (user.clone(), up_to.clone());
+        self.social.call(
+            cx,
+            move |c| c.read_dm(&user, &up_to),
+            move |shell, result, _| {
+                if result.is_err() {
+                    shell.social.data.read_failed(&at, &told);
+                }
+            },
+        );
+    }
+
+    /// Marks the conversation on screen read, once its messages are there.
+    pub(crate) fn social_read_open(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.social_open_conversation() {
+            self.social_mark_read(&id, cx);
+        }
     }
 
     /// Sends what the composer holds to the open conversation.

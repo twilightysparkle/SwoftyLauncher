@@ -211,13 +211,13 @@ TablesDiffer compare_tables(std::string_view a, std::string_view b)
     auto ra = Reader::open(a), rb = Reader::open(b);
     std::map<std::string, Entry> ta, tb;
     if (!ra || !rb)
-        return {false, std::string(ra ? "the received" : "the running") + " career does not read as a database"};
+        return {false, std::string(ra ? "the received" : "the running") + " career does not read as a database", false, {}};
     if (a == b)
-        return {true, {}};
+        return {true, {}, true, {}};
     if (!schema(*ra, &ta) || !schema(*rb, &tb))
-        return {false, "a career's list of tables does not read"};
+        return {false, "a career's list of tables does not read", false, {}};
     if (ra->encoding() != rb->encoding())
-        return {false, "the text encodings differ"};
+        return {false, "the text encodings differ", false, {}};
     std::vector<std::string> differ;
     std::string x, y;
     for (const auto &[name, entry] : ta) {
@@ -229,7 +229,7 @@ TablesDiffer compare_tables(std::string_view a, std::string_view b)
         if (!entry.root && !other->second.root)
             continue;
         if (!contents(*ra, entry.root, &x) || !contents(*rb, other->second.root, &y))
-            return {false, name + " does not read"};
+            return {false, name + " does not read", false, {}};
         if (x != y)
             differ.push_back(name);
     }
@@ -237,11 +237,16 @@ TablesDiffer compare_tables(std::string_view a, std::string_view b)
         if (!ta.contains(name))
             differ.push_back(name);
     if (differ.empty())
-        return {true, {}};
+        return {true, {}, true, {}};
+    static constexpr std::string_view TABLE = "table ";
+    std::vector<std::string> tables;
+    for (const auto &name : differ)
+        if (name.starts_with(TABLE))
+            tables.push_back(name.substr(TABLE.size()));
     std::string why = std::to_string(differ.size()) + " differ: ";
     for (size_t i = 0; i < differ.size() && i < NAMED; i++)
         why += (i ? ", " : "") + differ[i];
-    return {false, why + (differ.size() > NAMED ? ", ..." : "")};
+    return {false, why + (differ.size() > NAMED ? ", ..." : ""), true, std::move(tables)};
 }
 
 } // namespace f1m

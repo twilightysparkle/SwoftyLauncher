@@ -25,7 +25,7 @@ use std::collections::hash_map::Entry;
 use rusqlite::params_from_iter;
 use serde::Serialize;
 
-pub use car::{CarStat, car_stats};
+pub use car::{CarStat, SCORE_MAX, car_stats, part_rows, stepped};
 pub use teams::{TeamInfo, teams};
 
 use super::db::{Cell, Db, quote, sql};

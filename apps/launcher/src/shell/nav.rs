@@ -77,6 +77,9 @@ impl Shell {
             self.career_save(cx);
         }
         self.navigation.page = page;
+        if page == Page::Friends {
+            self.social_read_open(cx);
+        }
         if page == Page::Settings && was != Page::Settings {
             self.settings_follow_game();
         }

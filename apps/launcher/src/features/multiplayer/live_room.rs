@@ -13,14 +13,15 @@ use swofty_core::games::f1_manager_24::career::names;
 use swofty_core::games::f1_manager_24::multiplayer::{self as mp, LivePage, Member, PageMember, Room, Seat};
 use swofty_i18n::{tr, trf};
 
-use super::manager::{SEATS, Work, ago};
+use super::manager::{SEATS, Work, ago, can_free_team};
 use super::manager_page::hint;
 use super::manager_shown::team_colour;
+use super::manager_start::{Way, fault_text, log_notices, own_fault_text};
 use crate::app::app_log::note;
 use crate::shell::Shell;
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
-use crate::ui::{Callout, SeatCard, fit_columns, rail_card, rail_note, team_mark};
+use crate::ui::{Callout, SeatCard, Toggle, fit_columns, rail_card, rail_note, team_mark};
 
 /// How long the launcher waits to send its live-ready check again after it didn't reach the room.
 const REPORT_RETRY: Duration = Duration::from_secs(15);
@@ -38,6 +39,8 @@ pub(super) enum Shown {
     /// The player looked the room up and hasn't confirmed a team, so their launcher has no connection to it yet.
     Choosing,
     InRoom,
+    /// This player, while another launcher of theirs has the room.
+    Elsewhere,
 }
 
 /// The seat state's word and colour on the page.
@@ -45,16 +48,31 @@ fn seat_word(shown: Shown, p: Palette) -> (&'static str, Hsla) {
     match shown {
         Shown::Choosing => (tr("Choosing a team"), p.accent),
         Shown::InRoom => (tr("In the room"), p.text_muted),
+        Shown::Elsewhere => (tr("Open elsewhere"), p.warning),
         Shown::Live(seat) => match seat {
             Seat::Spectating => (tr("Spectating"), p.text_muted),
             Seat::Away => (tr("Away"), p.text_placeholder),
             Seat::Blocked => (tr("Can't play the room live"), p.warning),
+            Seat::Starting => (tr("Starting the game"), p.text_muted),
+            Seat::Silent => (tr("Not ready yet"), p.text_muted),
             Seat::Syncing => (tr("Syncing into the session"), p.warning),
             Seat::Ready => (tr("Ready"), p.success),
             Seat::Working => (tr("Working on the day"), p.accent),
             Seat::InGame => (tr("In game"), p.text_muted),
         },
     }
+}
+
+/// What is said of a player whose launcher was lost, while the room waits for it until `until`; `now` is in the same
+/// Unix seconds.
+fn lost_line(name: &str, until: Option<u64>, now: u64) -> Option<String> {
+    let left = until?.checked_sub(now).filter(|left| *left > 0)?;
+    let time = format!("{}:{:02}", left / 60, left % 60);
+    Some(trf!(
+        "{name}'s launcher closed unexpectedly. Waiting for them, {time}",
+        name = name,
+        time = time
+    ))
 }
 
 /// The state of `seat` and the live document's copy of the player. `online` lists who is in the room and whether their
@@ -119,24 +137,18 @@ impl Shell {
         };
         let session = page.and_then(|g| g.race.as_ref()).and_then(|r| r.session.clone());
         let next = page.and_then(|g| g.day.as_ref()).and_then(|d| d.next.clone());
-        let link = self
-            .manager
-            .view
-            .link
-            .as_ref()
-            .and_then(super::manager::link_line)
-            .map(|(text, mood)| {
-                let colour = match mood {
-                    super::manager::Mood::Good => p.success,
-                    super::manager::Mood::Waiting => p.warning,
-                    super::manager::Mood::Muted => p.text_muted,
-                };
-                h_flex()
-                    .gap(px(6.))
-                    .items_center()
-                    .child(div().size(px(8.)).rounded_full().bg(colour))
-                    .child(div().text_size(font_px(13.)).text_color(colour).child(text))
-            });
+        let link = self.manager.view.connection().map(|(text, mood)| {
+            let colour = match mood {
+                super::manager::Mood::Good => p.success,
+                super::manager::Mood::Waiting => p.warning,
+                super::manager::Mood::Muted => p.text_muted,
+            };
+            h_flex()
+                .gap(px(6.))
+                .items_center()
+                .child(div().size(px(8.)).rounded_full().bg(colour))
+                .child(div().text_size(font_px(13.)).text_color(colour).child(text))
+        });
         let head = h_flex()
             .gap(px(14.))
             .items_center()
@@ -203,21 +215,21 @@ impl Shell {
                     .bg(room.team.and_then(team_colour).unwrap_or(p.accent)),
             )
             .child(v_flex().p(px(18.)).gap(px(14.)).child(head).children(stop));
+        card = card.children(self.manager_own_line(room, page, p));
         if let Some(g) = page {
-            if let Some(why) = g.not_live.as_ref().or(g.blocked.as_ref()) {
-                let text = match room.host {
-                    true => trf!(
-                        "Your game isn't playing the room live yet ({why}). Close the game and press Play here.",
-                        why = why
-                    ),
-                    false => trf!(
-                        "Waiting for the host's game to play the room live ({why}). Continue in your game waits until it does.",
-                        why = why
-                    ),
+            let paused = g
+                .paused
+                .as_ref()
+                .filter(|x| x.member != g.me || g.own_fault().is_none());
+            if let Some(paused) = paused {
+                let fault = g
+                    .member(&paused.member)
+                    .and_then(PageMember::fault)
+                    .unwrap_or(mp::Fault::Core);
+                let text = match paused.member == g.me {
+                    true => own_fault_text(&fault),
+                    false => fault_text(&paused.name, &fault),
                 };
-                card = card.child(Callout::warning(text).icon(IconName::TriangleAlert));
-            }
-            if let Some(paused) = g.paused.as_ref() {
                 let member = paused.member.clone();
                 let skip = room.host.then(|| {
                     Button::new("f1m-live-paused-advance")
@@ -231,13 +243,9 @@ impl Shell {
                         }))
                 });
                 card = card.child(
-                    Callout::warning(trf!(
-                        "The room is paused: {name}'s game lacks {capability}",
-                        name = paused.name,
-                        capability = paused.capability
-                    ))
-                    .icon(IconName::TriangleAlert)
-                    .actions(h_flex().children(skip)),
+                    Callout::warning(text)
+                        .icon(IconName::TriangleAlert)
+                        .actions(h_flex().children(skip)),
                 );
             }
             if let Some(day) = g.day.as_ref().filter(|d| !d.waiting_for.is_empty()) {
@@ -251,6 +259,10 @@ impl Shell {
                     (true, _) => tr("The day waits for you: press Continue in the game.").to_owned(),
                     (false, true) => trf!(
                         "The day waits for {names}. The host's Continue moves everyone to the next day.",
+                        names = names_line
+                    ),
+                    (false, false) if room.host && day.can_advance_without => trf!(
+                        "The day waits for {names}. If you advance without them, what they changed since the last day isn't included.",
                         names = names_line
                     ),
                     (false, false) => trf!("The day waits for {names}", names = names_line),
@@ -379,6 +391,56 @@ impl Shell {
         )
     }
 
+    /// Frees an away player's team, asking once in place first: a slip would take it from them.
+    fn manager_free_action(&self, seat: &Member, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+        let m = &self.manager;
+        let user = seat.user.clone();
+        let free = Button::new(SharedString::from(format!("f1m-live-free-{user}")))
+            .tap_sm()
+            .label(tr("Free the team"))
+            .loading(m.working == Some(Work::FreeTeam))
+            .disabled(m.working.is_some());
+        if m.freeing.as_deref() != Some(user.as_str()) {
+            return free
+                .outline()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.manager.freeing = Some(user.clone());
+                    cx.notify();
+                }))
+                .into_any_element();
+        }
+        let team = seat.team_name.clone().unwrap_or_default();
+        v_flex()
+            .gap(px(6.))
+            .child(
+                div()
+                    .text_size(font_px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.text)
+                    .child(trf!("Free {team}?", team = team)),
+            )
+            .child(
+                h_flex()
+                    .gap(px(6.))
+                    .flex_wrap()
+                    .child(free.danger().on_click(cx.listener(move |this, _, _, cx| {
+                        this.manager.freeing = None;
+                        this.manager_free_team(user.clone(), cx)
+                    })))
+                    .child(
+                        Button::new(SharedString::from(format!("f1m-live-keep-{}", seat.user)))
+                            .ghost()
+                            .tap_sm()
+                            .label(tr("Keep"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.manager.freeing = None;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .into_any_element()
+    }
+
     /// Every seat with its team, who manages it, and its live state.
     pub(super) fn manager_live_seats(
         &self,
@@ -391,6 +453,18 @@ impl Shell {
         let m = &self.manager;
         let taken = room.members.iter().map(|seat| {
             let (state, member) = seat_of(page, &m.view.online, seat);
+            let own = seat.user == room.user;
+            let state = match m.start.way() {
+                // What this launcher last heard of the room is from before the other one took it.
+                _ if own && m.view.other.is_some() => Shown::Elsewhere,
+                Some(Way::Starting | Way::Slow) if own && state == Shown::InRoom => {
+                    Shown::Live(Seat::Starting)
+                }
+                _ if own && state == Shown::Live(Seat::Blocked) && m.start.unsettled() => {
+                    Shown::Live(Seat::Starting)
+                }
+                _ => state,
+            };
             let who = crate::features::social::people::Person {
                 id: seat.user.clone(),
                 name: seat.name.clone(),
@@ -413,23 +487,27 @@ impl Shell {
                 .clone()
                 .unwrap_or_else(|| tr("No team yet").to_owned());
             let (word, colour) = seat_word(state, p);
+            let lost = lost_line(&seat.name, seat.lost_until, now_ms() / 1000);
+            let away = seat.away && seat.team.is_some() && state != Shown::Elsewhere;
+            let (word, colour): (SharedString, Hsla) = match lost {
+                Some(line) => (line.into(), p.warning),
+                None if away => (tr("Away, the AI runs the team").into(), p.text_muted),
+                None => (word.into(), colour),
+            };
+            let free = can_free_team(room, seat);
             let card = SeatCard::new(SharedString::from(format!("f1m-live-seat-{}", seat.user)), team)
                 .colour(seat.team.and_then(team_colour))
                 .logo(seat.team.and_then(|t| m.shown.logos.get(&t).cloned()))
                 .who(person)
                 .status(word, colour)
-                .muted(matches!(state, Shown::Live(Seat::Away | Seat::Spectating)));
+                .muted(!free && matches!(state, Shown::Live(Seat::Away | Seat::Spectating)));
+            let card = match free {
+                true => card.action(self.manager_free_action(seat, p, cx)),
+                false => card,
+            };
             let card = match member.as_ref().and_then(|x| x.ping_ms) {
                 Some(ms) if state != Shown::Live(Seat::Away) => card.tag(trf!("{ms} ms", ms = ms)),
                 _ => card,
-            };
-            let card = match member
-                .as_ref()
-                .and_then(|x| x.live.as_ref())
-                .and_then(|c| c.missing.first().cloned())
-            {
-                Some(capability) => card.tag(trf!("Needs {capability}", capability = capability)),
-                None => card,
             };
             let card = if seat.host { card.tag(tr("Host")) } else { card };
             let card = if who.me { card.tag(tr("You")) } else { card };
@@ -473,33 +551,6 @@ impl Shell {
             .children(taken.collect::<Vec<_>>())
             .children(open)
             .into_any_element()
-    }
-
-    /// The pre-launch check: each seated player's game passes the live check, or the lines of what it lacks. The
-    /// host's Launch stays off until nothing is refused; the same lines are the session start's refusal.
-    pub(super) fn manager_live_ready(&self, page: Option<&LivePage>, p: Palette) -> Option<AnyElement> {
-        let page = page.filter(|g| g.race.is_none())?;
-        let refusals = page.launch_refusals();
-        let card = rail_card(tr("READY TO LAUNCH"), p);
-        let card = match refusals.is_empty() {
-            true => card.child(hint(
-                tr("Every player's game passes the live check. Launch is on."),
-                p,
-            )),
-            false => card
-                .children(refusals.into_iter().map(|line| {
-                    div()
-                        .text_size(font_px(12.))
-                        .line_height(line_px(17.))
-                        .text_color(p.warning)
-                        .child(line)
-                }))
-                .child(hint(
-                    tr("Launch stays off until every player passes the live check."),
-                    p,
-                )),
-        };
-        Some(card.into_any_element())
     }
 
     /// The host's controls over the players: advance without a player the days or the session wait for.
@@ -549,11 +600,39 @@ impl Shell {
                 .child(div().text_size(font_px(12.)).text_color(colour).child(word))
                 .children(skip)
         });
+        let days = room.days_in_place.map(|on| {
+            v_flex()
+                .py(px(8.))
+                .gap(px(4.))
+                .child(
+                    h_flex()
+                        .gap(px(10.))
+                        .items_center()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(font_px(13.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(tr("Days arrive without loading (new)")),
+                        )
+                        .child(
+                            Toggle::new("f1m-live-days-in-place", on)
+                                .disabled(busy)
+                                .on_change(cx.listener(|this, on: &bool, _, cx| this.manager_days_in_place(*on, cx))),
+                        ),
+                )
+                .child(rail_note(
+                    tr("A new day goes straight into each player's open game. Games that can't do that yet load it as before. What a player changes after getting ready still isn't in the new day."),
+                    p,
+                ))
+        });
         Some(
             rail_card(tr("HOST CONTROLS"), p)
                 .children(rows)
+                .children(days)
                 .child(hint(
-                    tr("A player whose game lacks a capability holds the room. Advance without them to let the days go on; they come back when their game passes."),
+                    tr("The days wait for a player whose game can't play in the room. Advance without them to go on; they're back once their game works."),
                     p,
                 ))
                 .into_any_element(),
@@ -564,9 +643,7 @@ impl Shell {
     /// The room's log from the live document's notices, newest first.
     pub(super) fn manager_live_log(&self, page: Option<&LivePage>, p: Palette) -> Div {
         let now = (now_ms() / 1000) as i64;
-        let notices: Vec<_> = page
-            .map(|g| g.notices.iter().rev().take(8).cloned().collect())
-            .unwrap_or_default();
+        let notices: Vec<_> = page.map(log_notices).unwrap_or_default();
         let card = rail_card(tr("LIVE LOG"), p).gap(px(12.));
         match notices.is_empty() {
             true => card.child(rail_note(tr("Nothing has happened in the room yet."), p)),
@@ -603,6 +680,19 @@ impl Shell {
         );
     }
 
+    /// The host's choice whether days go into each player's game without a load.
+    fn manager_days_in_place(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.manager_run(
+            Work::DaysInPlace,
+            move |_ask, client| client.days_in_place(on),
+            |this, got: Result<Room, String>, _| match got {
+                Ok(room) => this.manager.view.room = Some(room),
+                Err(e) => this.manager.error = Some(e),
+            },
+            cx,
+        );
+    }
+
     /// Sends this computer's live-ready check to the room, in the background.
     pub(super) fn manager_report_live(&mut self, report: mp::report::Report, cx: &mut Context<Self>) {
         let (Ok(ask), Some(client)) = (self.manager_ask(), mp::loaded()) else {
@@ -623,5 +713,20 @@ impl Shell {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lost_line;
+
+    #[test]
+    fn a_lost_launcher_is_waited_for_until_its_time_has_passed() {
+        let line = |until| lost_line("Maya", until, 100);
+        assert!(line(Some(195)).is_some_and(|l| l.contains("Maya") && l.ends_with("1:35")));
+        assert!(line(Some(105)).is_some_and(|l| l.ends_with("0:05")));
+        assert_eq!(line(Some(100)), None);
+        assert_eq!(line(Some(40)), None);
+        assert_eq!(line(None), None);
     }
 }

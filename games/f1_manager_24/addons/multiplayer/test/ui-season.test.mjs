@@ -209,7 +209,7 @@ async function read(world, state, team) {
     const s = stage(world, state);
     await wait(20);
     const { tree } = standings(s, 3, team);
-    const cells = table(tree).columnsData.filter((c) => c.headerLabel === "Gap").map((c) => h(c.cellConstructor, { value: team, modifiers: "" }));
+    const cells = table(tree).columnsData.filter((c) => c.headerLabel === "Interval").map((c) => h(c.cellConstructor, { value: team, modifiers: "" }));
     const shown = await live(h("div", {}, tree, ...cells));
     const reading = shown.all().find((c) => c.state && c.state.season);
     return { ...s, tree, shown, words: shown.words, season: reading.state.season, now: () => reading.state.season };
@@ -243,7 +243,8 @@ test("the season comes from the career: order, gap, a line through the races and
     assert.deepEqual([second.name, second.points, second.gap, second.line], ["Robin", 80, 15, [0, 25, 47, 80]], "the sprint counts");
     assert.deepEqual([second.best, second.dnf, second.poles], [1, 2, 1]);
     assert.match(s.words(), /After race 3 of 5/);
-    assert.match(s.words(), /15 behind Ash/);
+    assert.match(s.words(), /15 behind/);
+    assert.doesNotMatch(s.words(), /behind Ash/, "the row above has the name, and this one's name needs the room");
     assert.match(s.words(), /You \/ Ash \| Points \| 80 \/ 95/);
     assert.match(s.words(), /Races ahead/);
     s.off();
@@ -349,10 +350,9 @@ test("the gap says who is ahead, and level when they are level", () => {
     const { model } = load();
     assert.equal(model.gapText([{ name: "A" }], 0), "");
     assert.equal(model.gapText([{ name: "A" }, { name: "B", gap: 3 }], 0), "3 ahead");
-    assert.equal(model.gapText([{ name: "A" }, { name: "B", gap: 3 }], 1), "3 behind A");
-    assert.equal(model.gapText([{ name: "A" }, { name: "B", gap: 3 }], 1, true), "3 behind");
-    assert.equal(model.gapText([{ name: "A" }, { name: "B", gap: 0 }], 0), "Level with B");
-    assert.equal(model.gapText([{ name: "A" }, { name: "B", gap: 0 }], 1), "Level with A");
+    assert.equal(model.gapText([{ name: "A" }, { name: "B", gap: 3 }], 1), "3 behind");
+    assert.equal(model.gapText([{ name: "A" }, { name: "B", gap: 0 }], 0), "Level");
+    assert.equal(model.gapText([{ name: "A" }, { name: "B", gap: 0 }], 1), "Level");
 });
 
 test("the game's standings get the players' names, and only there", () => {

@@ -108,6 +108,16 @@ typedef struct SwoftyAssets {
 #define SWOFTY_EVENT_TELEMETRY_OVERTAKE "telemetry.overtake"
 #define SWOFTY_EVENT_TELEMETRY_COLLISION "telemetry.collision"
 #define SWOFTY_EVENT_TELEMETRY_RETIREMENT "telemetry.retirement"
+#define SWOFTY_EVENT_ADDON_ACTION "addon.action"
+
+// SWOFTY_EVENT_ADDON_ACTION: ev->data is borrowed until this callback returns.
+// Only listeners in the addon that owns the selected button receive the event.
+typedef struct SwoftyAddonAction {
+    uint32_t size;
+    const char *addon_id;
+    const char *action_id;
+    uint32_t in_session; // 1 for the pause menu, 0 for ADDON SETTINGS
+} SwoftyAddonAction;
 
 typedef struct SwoftyEvent {
     const char *name;
@@ -135,8 +145,9 @@ typedef void (*SwoftyPaintFn)(SwoftyPaint *paint, void *user);
    ui_scale() exist when it returns 3 or more. A text style and an input snapshot are read and written
    up to their size field, so later fields can be added. The v4 entry after focus() exists when it returns 4 or
    more, and the v5 entries after load_image_rgba() and SwoftyTextStyle.font_id when it returns 5 or more. From 6 the
-   core fills SwoftyInput's joy_* fields and gives mouse buttons to every addon while nobody holds focus. */
-#define SWOFTY_OVERLAY_VERSION 6
+   core fills SwoftyInput's joy_* fields and gives mouse buttons to every addon while nobody holds focus. The v7 entry
+   after polygon_concave() exists when it returns 7 or more. */
+#define SWOFTY_OVERLAY_VERSION 7
 
 enum {
     SWOFTY_TEXT_LEFT = 0x00,
@@ -161,6 +172,8 @@ enum {
     SWOFTY_MOUSE_LEFT = 1,
     SWOFTY_MOUSE_RIGHT = 2,
     SWOFTY_MOUSE_MIDDLE = 4,
+    SWOFTY_MOUSE_X1 = 8,
+    SWOFTY_MOUSE_X2 = 16,
 };
 
 /* Gamepad buttons in SwoftyInput.pad_buttons / pad_pressed: the XInput XINPUT_GAMEPAD_* bits. */
@@ -274,6 +287,9 @@ typedef struct SwoftyOverlay {
     int (*load_font)(const char *id, const char *file);
     int (*load_font_memory)(const char *id, const void *bytes, uint32_t size);
     void (*polygon_concave)(SwoftyPaint *paint, const float *xy, uint32_t count, uint32_t rgba);
+    /* v7: with on, the calling addon, which must hold focus, asks for the game to read controllers as untouched until
+       its focus ends. Never while the car can be driven. SWOFTY_ASSET_INVALID when it does not hold focus. */
+    int (*hold_pads)(int on);
 } SwoftyOverlay;
 
 #define SWOFTY_TELEMETRY_VERSION 2
@@ -769,6 +785,25 @@ typedef struct SwoftyAddons {
     uint32_t version;
     int (*on)(const char *id);
 } SwoftyAddons;
+
+/* Optional read-only previews for ADDON SETTINGS and the pause menu. Versioned separately from SwoftyApi.
+   The plugin polls request from its tick with out->size set. 1 means a graph on its own page needs data.
+   Publish copies samples synchronously and returns 1 on acceptance. No memory is shared across frames. */
+#define SWOFTY_SETTING_GRAPHS_VERSION 1
+#define SWOFTY_SETTING_GRAPH_POINTS 65
+typedef struct SwoftySettingGraphRequest {
+    uint32_t size;
+    uint32_t milliseconds; /* 1: span is 0..60000 ms. 0: supply a span of 100 percent. */
+    uint64_t ticket;
+    char id[41];
+} SwoftySettingGraphRequest;
+
+typedef struct SwoftySettingGraphs {
+    uint32_t size;
+    uint32_t version;
+    int (*request)(SwoftySettingGraphRequest *out);
+    int (*publish)(uint64_t ticket, uint32_t span, const float *samples, uint32_t count);
+} SwoftySettingGraphs;
 
 /* The game's own voice lines (swofty/systems/speech.hpp), read through the SwoftyCoreSpeech export, so an addon built
    against this header also loads on an older core (the export is missing there and every call answers
@@ -3184,6 +3219,7 @@ typedef uint32_t (*SwoftyCoreLangVersionFn)(void);
 typedef const SwoftyUi *(*SwoftyCoreUiFn)(void);
 typedef const SwoftyRadio *(*SwoftyCoreRadioFn)(void);
 typedef const SwoftyAddons *(*SwoftyCoreAddonsFn)(void);
+typedef const SwoftySettingGraphs *(*SwoftyCoreSettingGraphsFn)(uint32_t version);
 typedef const SwoftySpeech *(*SwoftyCoreSpeechFn)(void);
 typedef const SwoftyMfd *(*SwoftyCoreMfdFn)(void);
 typedef const SwoftyVoice *(*SwoftyCoreVoiceFn)(void);
@@ -3225,6 +3261,7 @@ SWOFTY_EXPORT uint32_t SwoftyCoreLangVersion(void);
 SWOFTY_EXPORT const SwoftyUi *SwoftyCoreUi(void);
 SWOFTY_EXPORT const SwoftyRadio *SwoftyCoreRadio(void);
 SWOFTY_EXPORT const SwoftyAddons *SwoftyCoreAddons(void);
+SWOFTY_EXPORT const SwoftySettingGraphs *SwoftyCoreSettingGraphs(uint32_t version);
 SWOFTY_EXPORT const SwoftySpeech *SwoftyCoreSpeech(void);
 SWOFTY_EXPORT const SwoftyMfd *SwoftyCoreMfd(void);
 SWOFTY_EXPORT const SwoftyMyTeam *SwoftyCoreMyTeam(void);

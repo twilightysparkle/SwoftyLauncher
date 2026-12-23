@@ -335,8 +335,59 @@ static void loop()
     expect(quiet, "two threads taking turns are not a loop");
 }
 
+static void shot_list()
+{
+    const auto last = bytes({0x45, 0x38, 0x64, 0x1e, 0xbb});
+    const auto tail = bytes({0xf2, 0x0f, 0x10, 0x74, 0x01, 0xb8});
+    const uint64_t at_last = static_cast<uint64_t>(-0x45), at_tail = static_cast<uint64_t>(-0x48);
+
+    SwoftyF1mGuardRegs r = regs_with(14, 0);
+    r.reg[3] = 0;
+    expect(swofty_f1m_shot_repair(&r, last.data(), last.size(), at_last, STANDIN) == 1, "an empty shot list's last shot check");
+    expect(r.reg[14] == STANDIN + 0x45 && r.reg[3] == 0 && r.reg[14] + r.reg[3] - 0x45 == STANDIN,
+           "reads the start of the stand-in");
+
+    r = regs_with(1, 0);
+    r.reg[0] = 0;
+    expect(swofty_f1m_shot_repair(&r, tail.data(), tail.size(), at_tail, STANDIN) == 1, "and its teardown read");
+    expect(r.reg[1] + r.reg[0] - 0x48 == STANDIN && r.reg[1] + r.reg[0] - 0x3c == STANDIN + 0xc,
+           "with the two reads after it inside the stand-in");
+
+    struct Case {
+        int base, index;
+        uint64_t base_value, index_value, fault;
+        const std::vector<uint8_t> *code;
+        const char *what;
+    };
+    const Case no[] = {
+        {14, 3, 0x78, 0x2000000, at_last, &last, "a list with shots is left alone"},
+        {14, 3, 0, 0x2000000, at_last, &last, "a list with an array is left alone"},
+        {14, 3, 0x78, 0, at_last, &last, "a count with no array is left alone"},
+        {14, 3, 0, 0, at_tail, &last, "another address at the last shot check"},
+        {1, 0, 0x2000000, 0x78, at_tail, &tail, "a teardown of a list with shots is left alone"},
+        {1, 0, 0, 0x78, at_tail, &tail, "a teardown with a count and no array is left alone"},
+        {1, 0, 0, 0, at_last, &tail, "another address at the teardown read"},
+    };
+    for (const auto &c : no) {
+        SwoftyF1mGuardRegs before = regs_with(c.base, c.base_value);
+        before.reg[c.index] = c.index_value;
+        SwoftyF1mGuardRegs after = before;
+        expect(swofty_f1m_shot_repair(&after, c.code->data(), c.code->size(), c.fault, STANDIN) == 0 &&
+                   memcmp(&after, &before, sizeof after) == 0,
+               c.what);
+    }
+
+    const auto other = bytes({0x45, 0x38, 0x64, 0x1e, 0xbc});
+    r = regs_with(14, 0);
+    r.reg[3] = 0;
+    expect(swofty_f1m_shot_repair(&r, other.data(), other.size(), at_last, STANDIN) == 0, "other bytes are not the site");
+    expect(swofty_f1m_shot_target(at_last) && swofty_f1m_shot_target(at_tail) && !swofty_f1m_shot_target(0x34),
+           "the two addresses an empty list faults at");
+}
+
 int main()
 {
+    shot_list();
     decode();
     repair();
     learn();

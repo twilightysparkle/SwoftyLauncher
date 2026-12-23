@@ -19,6 +19,7 @@ pub(super) struct Row<'a> {
 
 pub(super) enum RowKind<'a> {
     Info(String),
+    Button(&'a Opt<'a>),
     Slider(&'a Opt<'a>),
     Toggle(&'a Opt<'a>),
 }
@@ -95,14 +96,23 @@ pub(super) fn option_row<'a>(opt: &'a Opt<'a>) -> Row<'a> {
     Row {
         key: format!("row_{}", opt.k),
         section: None,
-        kind: if o.kind == OptionType::Slider {
+        kind: if o.kind.is_button() {
+            RowKind::Button(opt)
+        } else if o.kind == OptionType::Slider {
             RowKind::Slider(opt)
         } else {
             RowKind::Toggle(opt)
         },
         label: fit(label_case(&o.label)),
         title: fit(o.label.to_uppercase()),
-        body: with_note(&o.description, restart),
+        body: with_note(
+            &o.description,
+            if o.kind == OptionType::Keybind {
+                "Select to bind. Esc cancels. Delete clears. For B or Start, pick with left or right and confirm."
+            } else {
+                restart
+            },
+        ),
     }
 }
 

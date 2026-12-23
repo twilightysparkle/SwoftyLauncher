@@ -362,7 +362,13 @@ impl Shell {
                 self.side_conflicts(&m.manifest.id),
                 self.side_settings_count(&m.manifest.id),
             ),
-            None => (self.pairs_of(&m.manifest.id).count(), m.manifest.options.len()),
+            None => (
+                self.pairs_of(&m.manifest.id).count(),
+                self.lib()
+                    .on()
+                    .visible_options(&self.lib().profile, &m.manifest)
+                    .len(),
+            ),
         }
     }
 

@@ -219,6 +219,7 @@ Choose the event with a `SWOFTY_EVENT_*` constant from `swofty_api.h`:
 | `SWOFTY_EVENT_PAUSE` | `pause` |
 | `SWOFTY_EVENT_RESUME` | `resume` |
 | `SWOFTY_EVENT_RESULTS` | `results` |
+| `SWOFTY_EVENT_ADDON_ACTION` | `addon.action` |
 | `SWOFTY_EVENT_FLOW_STATE` | `flow.state` |
 | `SWOFTY_EVENT_CAREER_LOADED` | `career.loaded` |
 | `SWOFTY_EVENT_CAREER_UNLOADED` | `career.unloaded` |
@@ -257,6 +258,23 @@ ev::subscribe(SWOFTY_EVENT_SESSION_UNLOAD, on_session_unload);
 ```
 
 `state`, `session.grid` and `session.formation_lap` are not fired: the flow hook sees front-end states, not the race's own states, and `race.start` is the only formation lap moment the core hooks.
+
+## Addon actions
+
+Subscribe once during plugin setup to handle [action buttons](../addons/manifest#action-buttons) on your own addon's settings page. The core identifies the calling module. An action never goes to another addon, even if it uses the same ID.
+
+```cpp
+void on_action(const SwoftyEvent *event, void *) {
+    auto action = static_cast<const SwoftyAddonAction *>(event->data);
+    if (action && action->size >= sizeof(*action) && std::string_view(action->action_id) == "calibrate")
+        start_measurement(action->in_session != 0);
+}
+
+// During initialisation
+auto result = swofty::events::subscribe(SWOFTY_EVENT_ADDON_ACTION, on_action);
+```
+
+The flow thread delivers up to 16 queued button presses per tick. The queue holds at most 16 presses across all addons. A full queue or a missing subscriber makes the action unavailable. Unsubscribing drops undelivered presses for that registration. The structure and its `addon_id` and `action_id` strings are borrowed for the callback. `in_session` is 1 in the pause menu and 0 in ADDON SETTINGS.
 
 ## Flow and career events
 

@@ -19,7 +19,7 @@
 namespace lines = swofty_core::guards::lines;
 
 struct ExpectedPart {
-    std::string unresolved, armed, not_installed;
+    std::string unresolved, outside, armed, not_installed;
 };
 
 struct Expected {
@@ -30,6 +30,8 @@ struct Expected {
 struct Part {
     std::string name, armed;
     std::vector<std::string> needs;
+    // The site and the function it has to lie in, or empty.
+    std::vector<std::string> within;
 };
 
 struct Spec {
@@ -128,14 +130,15 @@ std::string field(const std::string &block, const char *name, bool &ok)
     return literals(block, at, ok);
 }
 
-std::vector<std::string> needs(const std::string &block, const std::map<std::string, std::string> &consts, bool &ok)
+std::vector<std::string> needs(const std::string &block, const std::map<std::string, std::string> &consts, bool &ok,
+                               const std::string &list = ".needs = {")
 {
     std::vector<std::string> out;
-    size_t at = block.find(".needs = {");
+    size_t at = block.find(list);
     ok = at != std::string::npos;
     if (!ok)
         return out;
-    at += 10;
+    at += list.size();
     size_t end = block.find('}', at);
     while (at < end) {
         at = skip_space(block, at);
@@ -239,6 +242,11 @@ void specs_in(const std::filesystem::path &path, std::map<std::string, Spec> &ou
             part.name = field(text, "name", e);
             part.armed = field(text, "armed", f);
             part.needs = needs(text, consts, g);
+            if (text.find(".within = ") != std::string::npos) {
+                bool h;
+                part.within = needs(text, consts, h, ".within = {{");
+                expect(h && part.within.size() == 2, stem + ": a part's .within names one site and its function");
+            }
             expect(e && f && g, stem + ": part " + std::to_string(s.parts.size()) + " of its spec parses");
             s.parts.push_back(part);
             p = next;
@@ -266,10 +274,11 @@ std::map<std::string, Expected> expected_lines(const std::filesystem::path &path
         std::string kind = line.substr(0, space), text = line.substr(space + 1);
         Expected &e = out[hooks ? stem.substr(5) : stem];
         if (kind == "part_unresolved")
-            e.parts.push_back({text, {}, {}});
+            e.parts.push_back({text, {}, {}, {}});
         if (kind.rfind("part_", 0) == 0) {
             if (!e.parts.empty())
                 (kind == "part_armed"           ? e.parts.back().armed
+                 : kind == "part_outside"       ? e.parts.back().outside
                  : kind == "part_not_installed" ? e.parts.back().not_installed
                                                 : e.parts.back().unresolved) = text;
             continue;
@@ -375,6 +384,8 @@ int main(int argc, char **argv)
             for (auto &n : p.needs)
                 part_need.push_back(n.c_str());
             check(lines::unresolved(p.name, part_need), e.parts[i].unresolved, "part unresolved");
+            check(p.within.size() == 2 ? lines::outside(p.name, p.within[0], p.within[1]) : std::string(), e.parts[i].outside,
+                  "part outside");
             check(lines::armed(p.name, p.armed), e.parts[i].armed, "part armed");
             check(lines::not_installed(p.name), e.parts[i].not_installed, "part not installed");
         }

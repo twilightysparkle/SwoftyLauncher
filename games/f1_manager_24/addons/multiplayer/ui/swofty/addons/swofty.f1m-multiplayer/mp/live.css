@@ -9,8 +9,7 @@
 .mp-live-body { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: center; height: 2rem; padding: 0 1rem; color: var(--whiteColor); background-color: var(--panel); border-radius: 0.3333333333rem; overflow: hidden; }
 .mp-live-row { display: flex; flex-direction: row; align-items: center; min-width: 0; max-width: 100%; white-space: nowrap; }
 .mp-live-title { flex-shrink: 0; font-family: DisplayFont, MpDisplayRu, MpDisplayJp; font-size: 1rem; text-transform: uppercase; }
-.mp-live-rate { flex-shrink: 0; margin-left: 0.7777777778rem; font-family: DisplayFont, MpDisplayRu, MpDisplayJp; font-size: 1rem; }
-.mp-live-by { flex-shrink: 1; min-width: 0; margin-left: 0.3333333333rem; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 0.8888888889rem; color: var(--lightGrayColor); overflow: hidden; text-overflow: ellipsis; }
+
 .mp-live-sees { flex-shrink: 0; margin-left: 0.7777777778rem; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 0.8888888889rem; }
 .mp-live-people { flex-shrink: 1; min-width: 0; margin-left: 0.7777777778rem; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 0.8888888889rem; color: var(--lightGrayColor); overflow: hidden; text-overflow: ellipsis; }
 .mp-live-mark { flex-shrink: 0; width: 0.2222222222rem; height: 1.1111111111rem; margin-right: 0.6666666667rem; }

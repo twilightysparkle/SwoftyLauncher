@@ -54,6 +54,8 @@ pub(super) struct Gather<'a, 'm, 'p> {
 struct AddonOps {
     out: OutputBuilder,
     files: Vec<(FileKind, OpFile)>,
+    /// The one of `files` the fingerprint counts and the build leaves out.
+    counted_only: Option<usize>,
 }
 
 impl Gather<'_, '_, '_> {
@@ -86,15 +88,15 @@ impl Gather<'_, '_, '_> {
         let mut ops = AddonOps {
             out: OutputBuilder::default(),
             files: Vec::new(),
+            counted_only: None,
         };
         self.package(id, &mut ops, gathered);
         if id == CORE_ID {
             self.hash.update(CORE_DB);
             ops.files.push((FileKind::Database, core_db_ops()));
-            let intro = core_intro(run.store, m, run.settings, run.on, self.hash)?;
-            if !intro.ops.is_empty() {
-                ops.files.push((FileKind::Assets, intro));
-            }
+            let (intro, on) = core_intro(run.store, m, run.settings, run.on, self.hash)?;
+            ops.counted_only = (!on).then_some(ops.files.len());
+            ops.files.push((FileKind::Assets, intro));
         }
         let mut declared: Vec<AssetOp> = m.operations.file_ops().collect();
         self.op_files(m, &mut ops, &mut declared, gathered)?;
@@ -109,11 +111,20 @@ impl Gather<'_, '_, '_> {
             }
         }
         let roots = |root: Root| run.source_dir(id, root);
-        let AddonOps { mut out, files } = ops;
-        for (kind, file) in files {
+        let AddonOps {
+            mut out,
+            files,
+            counted_only,
+        } = ops;
+        for (i, (kind, file)) in files.into_iter().enumerate() {
             out.made(&format!("{kind:?}"), &file);
             for op in &file.ops {
                 op.sources().into_iter().for_each(|src| out.reads(id, src));
+            }
+            if counted_only == Some(i) {
+                continue;
+            }
+            for op in &file.ops {
                 gathered.head_puts.op(id, op, &roots);
             }
             self.planner.push_file(&origin, kind, file);

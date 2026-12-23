@@ -15,7 +15,7 @@ use crate::activation::place::{
     missing_worlds, place, room_for, shared_ai, slot_asset_group, slot_file, split_archive, stock_track_file,
     track_file, track_group,
 };
-use crate::activation::season_ai::{Reference, STOCK_TEAMS, SeasonAi};
+use crate::activation::season_ai::{LATER_AI, Original, Reference, STOCK_TEAMS, SeasonAi};
 use crate::activation::ui::{Kept, MapUi, build_ui, plan_lists};
 use crate::addons::builtin::loader_dir;
 use crate::addons::settings::OnAddons;
@@ -452,33 +452,48 @@ fn season_references(planner: &Planner, run: &Run, ai_teams: &[AiTeam]) -> Vec<S
             .or_default()
             .insert((*track).to_owned(), path);
     }
+    let mut originals: BTreeMap<PathBuf, Original> = BTreeMap::new();
     ai_teams
         .iter()
         .filter(|t| t.package != t.from_package)
         .filter_map(|t| {
             let tracks = shipped.get(&(t.package.clone(), t.team.clone()))?;
-            let refs: Vec<Reference> = tracks
-                .iter()
-                .filter_map(|(track, season)| {
-                    let stock: Vec<(String, PathBuf)> = STOCK_TEAMS
-                        .iter()
-                        .map(|f| {
-                            let rel = format!("{root}{track}/ai/{}/{f}/{f}.erp", t.from_package);
-                            ((*f).to_owned(), run.original(&rel))
+            let mut against = |package: &str| -> Vec<Reference> {
+                tracks
+                    .iter()
+                    .filter_map(|(track, season)| {
+                        let stock: Vec<(String, Original)> = STOCK_TEAMS
+                            .iter()
+                            .map(|f| {
+                                let rel = format!("{root}{track}/ai/{package}/{f}/{f}.erp");
+                                ((*f).to_owned(), run.original(&rel))
+                            })
+                            .filter(|(_, p)| p.is_file())
+                            .map(|(team, path)| {
+                                let original = originals
+                                    .entry(path.clone())
+                                    .or_insert_with(|| Original::new(path));
+                                (team, original.clone())
+                            })
+                            .collect();
+                        (!stock.is_empty()).then(|| Reference {
+                            track: track.clone(),
+                            season: season.clone(),
+                            stock,
                         })
-                        .filter(|(_, p)| p.is_file())
-                        .collect();
-                    (!stock.is_empty()).then(|| Reference {
-                        track: track.clone(),
-                        season: season.clone(),
-                        stock,
                     })
-                })
-                .collect();
-            (!refs.is_empty()).then(|| SeasonAi {
+                    .collect()
+            };
+            let refs = against(&t.from_package);
+            let later = match t.from_package == LATER_AI {
+                true => Vec::new(),
+                false => against(LATER_AI),
+            };
+            (!refs.is_empty() || !later.is_empty()).then(|| SeasonAi {
                 package: t.package.clone(),
                 team: t.team.clone(),
                 refs,
+                later,
             })
         })
         .collect()
@@ -614,7 +629,18 @@ impl Pipeline<'_, '_> {
         let core = loader_dir().is_some();
         let season_ai = season_references(planner, &run, ai_teams);
         let mut height_tiles = None;
-        for ((dir, pkg, origin), slot) in tracks.kept.iter().zip(&tracks.slots) {
+        let count = tracks.kept.len();
+        let (checking, data) = (run.checking, store.root.as_path());
+        let cancel = move || match checking {
+            true => Ok(()),
+            false => crate::game_folder::busy::check(data),
+        };
+        for (i, ((dir, pkg, origin), slot)) in tracks.kept.iter().zip(&tracks.slots).enumerate() {
+            crate::now_doing(format!(
+                "building the added track {} ({} of {count})",
+                pkg.track_code,
+                i + 1
+            ));
             height_tiles = height_tiles.max(track_height_tiles(dir, pkg, core, built)?);
             let slot_original = slot.map(|s| run.original(&slot_file(s)));
             let track_worlds = missing_worlds(worlds, &pkg.track_code, |group| {
@@ -644,6 +670,8 @@ impl Pipeline<'_, '_> {
                     })
                     .map(|(_, _, target)| target),
             );
+            cancel()?;
+            let started = std::time::Instant::now();
             let mut placement = place(
                 &PlaceInput {
                     pkg,
@@ -656,10 +684,18 @@ impl Pipeline<'_, '_> {
                     season_ai: &season_ai,
                     split_ai,
                     shared_ai: &shared,
+                    cancel: &cancel,
                 },
                 &store.root.join("cache/maps").join(&pkg.track_code),
                 packer,
             )?;
+            crate::diagnostics::phases::note(format!(
+                "track {}: placed in {} ms with {} AI stand-in(s), {} at season pace",
+                pkg.track_code,
+                started.elapsed().as_millis(),
+                placement.ai_aliases.len(),
+                placement.ai_scaled.len()
+            ));
             caches.push(placement.dir.clone());
             if replaces_stock {
                 let (code, files) = (&pkg.track_code, &placement.ai_files);
@@ -747,7 +783,7 @@ impl Pipeline<'_, '_> {
             {
                 built.warnings.push(format!(
                     "{}: AI data for {team} keeps the 2025 pace: no track the season ships AI data for has the same downforce level \
-                     and a 2025 original to compare with",
+                     and a 2025 or 2026 original to compare with",
                     pkg.track_code
                 ));
             }
@@ -1025,6 +1061,7 @@ impl Pipeline<'_, '_> {
         let ui_maps = inputs.tracks.ui_maps();
         let mut menu_kept = Kept::new();
         if !ui_maps.is_empty() {
+            crate::now_doing("building the added tracks' menus");
             let ui = build_ui(&ui_maps, &resolve, &store.root.join("cache/menus"), &packer)?;
             caches.push(ui.dir.clone());
             menu_kept = ui.kept;

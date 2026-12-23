@@ -274,6 +274,33 @@ SWOFTY_ON_CHANGE(show_panel, bool on)
 
 In C, call `api->setting(id, type, &out)` and `api->watch_setting(id, fn, user)`. [Addon settings](./settings) shows a whole addon's settings, and [Settings](/reference/std/settings) has the full C++ and C reference.
 
+## Publishing live previews
+
+Declare a [graph](./manifest#live-graphs) for a setting and poll the optional `SwoftyCoreSettingGraphs` table from your existing frame callback. The helper loads version 1 at runtime. Addons built with this header can still load on a core without the export if their manifest uses only fields that core supports.
+
+```cpp
+#include <array>
+#include <string_view>
+#include <swofty/setting_graphs.hpp>
+
+void preview(uint32_t rise_ms) {
+    namespace graphs = swofty::setting_graphs;
+    auto req = graphs::request();
+    if (!req || std::string_view(req->id) != "throttle")
+        return;
+    std::array<float, 65> points{};
+    for (size_t i = 0; i < points.size(); ++i) {
+        float x = float(i) / float(points.size() - 1);
+        points[i] = rise_ms ? x * x : 1.f;
+    }
+    graphs::publish(*req, rise_ms, points);
+}
+```
+
+In a real addon use the same function and current settings that drive the controls. Publish 2 to 65 equally spaced, finite fractions in [0, 1], including both endpoints. Pass the duration in milliseconds (0 for instant, maximum 60,000), or 100 for a percentage axis. The core copies the data immediately. It draws one series for the focused row using its HUD renderer. If the renderer is unavailable the setting still works.
+
+The core accepts at most one update every 100 ms. Keep polling while the game is running, including when paused. Samples expire after one second. A request belongs to the addon's module and the active graph. Changing the graph or settings, leaving the page or publishing a response invalidates the ticket. An old or invalid submission returns false and leaves the previous samples alone. The renderer never calls your plugin.
+
 ## D3D12 command lists
 
 An early plugin can include `<swofty/d3d12.hpp>` and register one process-lifetime `ListObserver` with `observe_lists`. Set `size` to `sizeof(ListObserver)` and leave `reserved` zero. An older core returns `unavailable`. Registration after the ready step returns `not_live`. A successful registration reserves the slot. Individual hooks can fail to arm, so verify the callbacks you need before recording work.

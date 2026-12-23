@@ -78,6 +78,8 @@ UNITS = [
     Unit('leverage_event', 'Leverage event guard unit test'),
     Unit('absent_team', 'Absent team guard unit test'),
     Unit('compound_notice', 'Tyre and compound notice guard unit test'),
+    Unit('audio_cue_route', 'Track limits cue guard unit test'),
+    Unit('tyre_compounds', 'Tyre compounds guard unit test'),
     Unit('results_points', 'Session results points guard unit test'),
     Unit('ui_walk', 'UI walk guard unit test'),
     Unit('ai_corner', 'AI brake line guard unit test'),
@@ -163,6 +165,9 @@ UNITS = [
     Unit('game_settings', 'Game setting override table unit test'),
     Unit('db_first_read', 'Database first-read probe unit test'),
     Unit('settings_logic', 'Addon settings model and requests file unit test'),
+    Unit('option_visibility', 'Addon settings visibility, focus and scrolling'),
+    Unit('keybind_capture', 'Addon keybind capture, conflict and clear'),
+    Unit('setting_graph', 'Addon preview isolation, sample limits, refresh and drawing'),
     Unit('mfd_rows', 'Race MFD addon rows unit test'),
     Unit('player_name', 'Player name sanitising unit test'),
     Unit('postfx', 'Post-process pass logic unit test'),
@@ -177,8 +182,12 @@ UNITS = [
     Unit('race_retirement', 'Race retirement driver guard unit test'),
     Unit('red_flag_recompute', 'Red flag recompute guard unit test'),
     Unit('empty_stints', 'Empty stint list guard unit test'),
+    Unit('entrant_vehicle', 'Entrant vehicle guard unit test'),
+    Unit('tyre_allocation_sets', 'Tyre allocation dry set check unit test'),
+    Unit('focus_hold', 'Pad focus hold unit test'),
     Unit('replay_grid', 'Replay recorder grid guard unit test'),
     Unit('replay_angle', 'Replay wheel angle guard unit test'),
+    Unit('overtake_log', 'Overtake log replay limit unit test'),
     Unit('rnd_suppliers', 'R&D supplier budget unit test'),
     Unit('rules', 'Shader rules engine unit test', args=['../../packages/shaders/tests/rules_vectors.json']),
     Unit('save_heap', 'Save temp heap size unit test'),
@@ -298,6 +307,7 @@ UNITS = [
     Unit('entitlements', 'Entitlement check unit test', 'zig'),
     Unit('room_cover', 'Loading cover unit test', 'zig'),
     Unit('session_env', 'Loader session environment file unit test', 'zig'),
+    Unit('title_login', 'Title sign-in unit test', 'zig'),
     Unit('testagent', 'Test agent logic unit test', 'zig'),
     Unit('storage_logic', 'Storage library path unit test', 'zig'),
     Unit('crash_dir', 'Crash report folder unit test', 'zig'),
@@ -403,8 +413,8 @@ SCHEMA = [
 JSON_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK]
 F1M_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK, '-Iinclude',
              '-Isrc/loader', '-If1m/common', '-If1m/core']
-F1M_PORTABLE = [f'f1m/core/{f}.cpp' for f in ('abi', 'arm', 'bridge', 'capabilities', 'car_setup', 'career', 'conflicts', 'core', 'crash', 'database', 'frame_limit', 'gui', 'guard', 'humans', 'live', 'load',
-                                             'looks', 'looks_guard', 'log', 'net', 'orders', 'practice', 'queue', 'race', 'race_rules', 'recording', 'sites', 'state', 'status', 'ue', 'ws')]
+F1M_PORTABLE = [f'f1m/core/{f}.cpp' for f in ('abi', 'arm', 'bridge', 'capabilities', 'car_setup', 'career', 'conflicts', 'core', 'crash', 'database', 'events', 'frame_limit', 'gui', 'guard', 'humans', 'knowledge', 'laps', 'live', 'load',
+                                             'looks', 'looks_guard', 'log', 'net', 'orders', 'practice', 'queue', 'race', 'race_rules', 'recording', 'replay', 'sites', 'state', 'status', 'ue', 'ws')]
 F1M_CORE = Objects(F1M_PORTABLE, F1M_FLAGS)
 F1M = [
     Program('f1m_gate_test', [Objects(['test/f1m/gate_test.cpp'], F1M_FLAGS)]),

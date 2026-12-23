@@ -1,6 +1,10 @@
 .f1m-link { display: flex; flex-direction: column; align-items: center; max-width: 36vw; pointer-events: none; }
-/* The slot starts at 2vh and the banner is 5.6vh high: 9.8vh to 15.4vh, between the game's own banner and the next panel. */
-.f1m-link-low { margin-top: 7.8vh; }
+/* The race view: under the game's banner, its toasts and its replay prompt. The slot starts at 2vh: 6.8rem more is 8rem. */
+.f1m-link-low { margin-top: 6.8rem; }
+/* Over a page of the game: the banner's own place, while that is empty. */
+.f1m-link-page { margin-top: 1.0222rem; }
+/* Between the heading of the game's session options and its buttons. */
+.f1m-link-under { margin-top: 18vh; }
 .f1m-link-own { display: flex; flex-direction: column; max-width: 100%; overflow: hidden; color: var(--whiteColor); background-color: rgba(21, 21, 30, 0.94); border-top: 0.45vh solid rgba(247, 244, 241, 0.3); }
 .f1m-link-words { display: flex; flex-direction: row; align-items: center; height: 4.4vh; padding: 0 1.6vh; }
 .f1m-link-head { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; font-size: 1.9vh; white-space: nowrap; text-transform: uppercase; }

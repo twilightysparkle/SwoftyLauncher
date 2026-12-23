@@ -232,6 +232,40 @@ static inline int swofty_f1m_learn_repair(SwoftyF1mGuardRegs *regs, const uint8_
     return 1;
 }
 
+#define SWOFTY_F1M_SHOT_LAST_DISP (-0x45)
+#define SWOFTY_F1M_SHOT_TAIL_DISP (-0x48)
+
+static inline int swofty_f1m_shot_target(uint64_t fault)
+{
+    return fault == (uint64_t)(int64_t)SWOFTY_F1M_SHOT_LAST_DISP || fault == (uint64_t)(int64_t)SWOFTY_F1M_SHOT_TAIL_DISP;
+}
+
+/* CinematicsManager reads its last shot (0x78 bytes each) without checking the count, so an empty shot list faults
+   just below null: `cmp byte [r14+rbx-0x45], r12b` when the list has played out, then `movsd xmm6, [rcx+rax-0x48]` as
+   the cinematic is torn down. Only those two instructions, and only with both registers zero (no array, no count),
+   read a zeroed stand-in; a list with shots is left alone. */
+static inline int swofty_f1m_shot_repair(SwoftyF1mGuardRegs *regs, const uint8_t *code, size_t n, uint64_t fault,
+                                         uint64_t standin)
+{
+    static const uint8_t last[] = {0x45, 0x38, 0x64, 0x1e, 0xbb};
+    static const uint8_t tail[] = {0xf2, 0x0f, 0x10, 0x74, 0x01, 0xb8};
+    int base, index, disp;
+    if (n >= sizeof last && memcmp(code, last, sizeof last) == 0) {
+        base = 14;
+        index = 3;
+        disp = SWOFTY_F1M_SHOT_LAST_DISP;
+    } else if (n >= sizeof tail && memcmp(code, tail, sizeof tail) == 0) {
+        base = 1;
+        index = 0;
+        disp = SWOFTY_F1M_SHOT_TAIL_DISP;
+    } else
+        return 0;
+    if (regs->reg[base] != 0 || regs->reg[index] != 0 || fault != (uint64_t)(int64_t)disp)
+        return 0;
+    regs->reg[base] = standin + (uint64_t)(-disp);
+    return 1;
+}
+
 #define SWOFTY_F1M_LOOP_LIMIT 256
 #define SWOFTY_F1M_LOOP_WINDOW_MS 500
 #define SWOFTY_F1M_LOOP_NONE 0

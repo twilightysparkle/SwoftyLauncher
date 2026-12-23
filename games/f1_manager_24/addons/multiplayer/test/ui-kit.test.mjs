@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { Note } from "./note-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
@@ -25,7 +26,7 @@ function h(type, attributes, ...children) {
 function kit({ body = {}, modules = {} } = {}) {
     let Kit = null;
     const document = { body: { style: { getPropertyValue: (n) => body[n] || "" } } };
-    vm.runInNewContext(source, { define: (_d, f) => { Kit = f(); }, document, Promise });
+    vm.runInNewContext(source, { define: (_d, f) => { Kit = f(Note); }, document, Promise });
     const log = { css: 0, removed: 0 };
     const std = {
         h,
@@ -208,7 +209,7 @@ const PARTS = {
     "project/components/IconButton": { IconButton: stock("IconButton") },
     "project/components/IconLabel": { IconLabel: stock("IconLabel") },
     "project/components/InfoPanel": { InfoPanel: stock("InfoPanel") },
-    "project/modules/DialogsModule/components/HorizontalDialogBox": { ModalHorizontalDialogBox: stock("Dialog") },
+    "project/modules/dialogsModule/components/HorizontalDialogBox": { ModalHorizontalDialogBox: stock("Dialog") },
 };
 const is = (type) => (n) => n.type === type;
 
@@ -359,4 +360,66 @@ test("the stylesheet keeps to what the game's UI engine can draw, and to the sty
     for (const tone of Kit.TONES)
         for (const kind of ["tone", "fill", "icon"])
             assert.ok(css.includes(".mp-" + kind + "-" + tone + " "), kind + " " + tone);
+});
+
+// As the game's Preact does it: a part that goes leaves its outer element, with the style cleared, to the next part of its
+// kind, and a style is written only when it is another object than the last one. Each opening is a component of its own.
+function outer(draw) {
+    const el = { style: {}, last: undefined };
+    let up = null;
+    return {
+        el,
+        draw() {
+            up = up || { setState() { } };
+            const { style } = draw(up).props;
+            if (style !== el.last)
+                el.style = { ...style };
+            el.last = style;
+        },
+        close() {
+            up = null;
+            el.style = {};
+        },
+    };
+}
+
+test("a part keeps its picture, colour and size however often it is opened again", async () => {
+    const { Kit, std } = kit({ modules: { ...GAME, ...PARTS } });
+    Kit.use(std);
+    await Kit.ready();
+    const own = { marginTop: "1vh" };
+    const parts = [
+        ["Icon", { name: "checkmark" }, { backgroundImage: "url(img/icons/checkmark.svg)" }],
+        ["Rule", { team: 1 }, { backgroundColor: "var(--team1)" }],
+        ["Text", { team: 1, tinted: true }, { color: Kit.teamColour(1).text }],
+        ["Panel", { width: "40vh", title: "A" }, { width: "40vh" }],
+        ["InfoPanel", { width: "40vh", title: "A" }, { width: "40vh" }],
+        ...["Header", "Tile", "Tabs", "Table", "IconButton", "Banner", "Title", "TeamMark", "PlayerName", "Row", "Button"]
+            .map((name) => [name, { style: own, title: "A", label: "A", text: "A", name: "Ari", icon: "check", tabs: [], columns: [], rows: [] }, own]),
+    ];
+    for (const [name, props, style] of parts) {
+        const part = outer((self) => Kit[name].call(self, { ...props }));
+        for (let n = 1; n <= 4; n++) {
+            part.draw();
+            assert.deepEqual({ ...part.el.style }, style, name + " in opening " + n);
+            part.el.style.moved = "by an animation";
+            part.draw();
+            assert.equal(part.el.style.moved, "by an animation", name + " drawn again while it is open");
+            part.close();
+        }
+    }
+});
+
+test("a row that can be pressed keeps its style when it is opened again", async () => {
+    let Pressed = null;
+    const { Kit, std } = kit({ modules: { ...GAME, "common/components/Focusable": { decorate: (type) => { Pressed = type; return stock("PickRow"); } } } });
+    Kit.use(std);
+    await Kit.ready();
+    const { props } = Kit.h(Kit.Row, { title: "A", style: { marginTop: "1vh" }, onSelect() {} });
+    const part = outer((self) => ({ props: Pressed.prototype.render.call(self, props, {}).attributes }));
+    for (let n = 1; n <= 3; n++) {
+        part.draw();
+        assert.equal(part.el.style.marginTop, "1vh", "opening " + n);
+        part.close();
+    }
 });

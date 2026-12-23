@@ -43,3 +43,8 @@ test("everything the set-up screen changes is reported for its car", () => {
     assert.deepEqual(press("CancelActiveSessionSetup", 2), { car: 2, command: "setup_cancel", args: {} });
     assert.deepEqual(press("StopAutomaticMode", 2), { car: 2, command: "auto_stop", args: {} });
 });
+
+test("the driver a player picks is reported with its seat, as the game doesn't say the car", () => {
+    const { press } = native();
+    assert.deepEqual(press("CarDriverLoadoutUpdated", 2, "142"), { car: null, command: "car_driver", args: { seat: 2, driver: 142 } });
+});

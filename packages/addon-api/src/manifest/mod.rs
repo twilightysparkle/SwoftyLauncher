@@ -1,4 +1,5 @@
 mod compat;
+mod graph;
 mod hud;
 mod kind;
 mod launcher;
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Error, Result};
 
 pub use compat::{AddonNeed, Compat, Conflict, Platform, Requirement};
+pub use graph::{GraphAxis, GraphColour, MAX_GRAPH_LABEL, MAX_GRAPHS, SettingGraph};
 pub use hud::{
     Hud, HudMfd, HudMfdPage, HudMfdRow, MFD_ADDON_PAGE_ROWS_MAX, MFD_PAGE_TITLE_MAX, MFD_ROW_ID_MAX,
     MFD_ROW_LABEL_MAX, MFD_ROW_VALUE_MAX, MFD_ROW_VALUES_MAX, MFD_ROWS_MAX, MFD_STOCK_PAGE_ROWS_MAX,
@@ -197,9 +199,16 @@ impl AddonManifest {
         }
     }
 
-    /// Whether an online career may use the addon: one that declares `coop: true`, or a cosmetic one, which each
-    /// player keeps as their own.
+    /// Whether an online career may use the addon: one that declares `coop: true`, a cosmetic one, which each
+    /// player keeps as their own, or a track that brings no code and doesn't declare `coop: false`.
     pub fn coop(&self) -> bool {
-        self.coop == Some(true) || self.multiplayer() == Multiplayer::Cosmetic
+        self.coop
+            .unwrap_or_else(|| self.category == Some(Category::Tracks) && !self.brings_code())
+            || self.multiplayer() == Multiplayer::Cosmetic
+    }
+
+    /// Whether the addon runs code of its own: in the game, or in the launcher.
+    fn brings_code(&self) -> bool {
+        !self.operations.native.is_empty() || self.launcher.as_ref().is_some_and(|l| l.build)
     }
 }

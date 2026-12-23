@@ -107,7 +107,8 @@ fn stands(left: &Left, room: Option<&Room>, closed: bool) -> bool {
 
 impl Shell {
     pub(super) fn manager_room_closed(&self) -> bool {
-        matches!(self.manager.view.link, Some(Link::Closed(_)))
+        let view = &self.manager.view;
+        matches!(view.link, Some(Link::Closed(_))) && view.other.is_none()
     }
 
     /// Takes the line away once a room is open again, and has one for a room that closed.

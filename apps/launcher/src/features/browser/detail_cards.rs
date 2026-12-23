@@ -97,7 +97,7 @@ impl Shell {
                         div()
                             .flex_shrink_0()
                             .text_size(font_px(15.))
-                            .text_color(p.text_placeholder)
+                            .text_color(p.text_muted)
                             .child(format!("· {}", a.id)),
                     ),
             )
@@ -400,7 +400,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(font_px(12.))
-                            .text_color(p.text_placeholder)
+                            .text_color(p.text_muted)
                             .child(summary),
                     ),
             )

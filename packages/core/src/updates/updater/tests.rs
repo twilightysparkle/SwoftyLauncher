@@ -148,6 +148,14 @@ fn asks_the_api_once_per_new_release() {
 }
 
 #[test]
+fn a_second_tag_can_be_verified_on_the_next_probe() {
+    let mut t = Track::default();
+    t.on_fetch(Part::Launcher, Ok(launcher_release("v1.0.9")), 1000);
+    t.on_probe(Probe::Tag("v1.0.10".into()), 1060);
+    assert!(t.fetch_due(Some(&v("1.0.9")), 1060));
+}
+
+#[test]
 fn waits_for_an_incomplete_or_limited_release() {
     let current = v("1.0.8");
     let mut t = Track::default();

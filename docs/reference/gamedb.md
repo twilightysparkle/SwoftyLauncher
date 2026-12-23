@@ -71,19 +71,19 @@ Totals for the shipping database (game build `d873a1c8…`):
 | | |
 |---|---|
 | Records | 742,857 |
-| Records with a known name | 603,892 (81%) |
-| Table families | 2,026 (1,545 with a full path) |
-| Table instances / rows | 11,213 / 60,935 |
-| Schema keys (`Table_N.field` form) | 16,907 |
+| Records with a known name | 603,931 (81%) |
+| Table families | 2,027 (1,584 with a full path) |
+| Table instances / rows | 11,214 / 60,936 |
+| Schema keys (`Table_N.field` form) | 16,946 |
 | Schema keys whose dotted path a reader uses | 1,878 |
 | Names the exe's database readers use | 8,286 |
-| Exe names found in the database | 4,481 |
-| Exe names not found among the named keys | 3,805 |
+| Exe names found in the database | 4,482 |
+| Exe names not found among the named keys | 3,804 |
 | Full key hashes held as 64-bit immediates in the exe | 1,098 (98 named) |
-| Table meanings: proven / inferred / unknown | 49 / 1,644 / 333 |
-| Key meanings: proven / inferred / unknown | 4,196 / 12,711 / 0 |
+| Table meanings: proven / inferred / unknown | 51 / 1,680 / 296 |
+| Key meanings: proven / inferred / unknown | 4,235 / 12,711 / 0 |
 
-The 176,779 unnamed records sit under paths no known name reaches. The 3,935 unmatched exe names include format strings, prefixes, keys of other databases the same API reads (such as `.uidb` overrides) and keys that are absent from the shipping database.
+The 138,926 unnamed records sit under paths no known name reaches. The 3,804 unmatched exe names include format strings, prefixes, keys of other databases the same API reads (such as `.uidb` overrides) and keys that are absent from the shipping database.
 
 A family groups the tables that share a path once row numbers are replaced by `N`: the 68 entrant lists each have an `entrant_N` table, and all 68 form `entrants.entrant_lists.entrant_list_N.entrant_N`.
 

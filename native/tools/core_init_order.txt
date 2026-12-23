@@ -11,6 +11,9 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/cars/audio_cue_route_guard.cpp
+  src/core/guards/cars/tyre_compounds_guard.cpp
+  src/core/guards/overlay/pad_focus_guard.cpp
   src/core/guards/engine/slow_load_guard.cpp
   src/core/guards/session/replay_page_guard.cpp
   src/core/guards/career/absent_team_guard.cpp
@@ -118,6 +121,7 @@ init
   src/core/guards/career/myteam_vehicle_guard.cpp
   src/core/guards/frontend/fe_tile_guard.cpp
   src/core/guards/career/rnd_suppliers_guard.cpp
+  src/core/guards/session/overtake_log_guard.cpp
   src/core/guards/session/replay_grid_guard.cpp
   src/core/guards/engine/placed_record.cpp
   src/core/guards/ai/ai_curves_guard.cpp
@@ -190,6 +194,7 @@ init
   src/core/guards/frontend/setup_vm_guard.cpp
   src/core/guards/session/teammate_pairs_guard.cpp
   src/core/guards/session/quali_tyres_guard.cpp
+  src/core/guards/session/entrant_vehicle_guard.cpp
   src/core/guards/session/empty_stints_guard.cpp
   src/core/guards/session/red_flag_recompute_guard.cpp
   src/core/guards/session/race_retirement_guard.cpp
@@ -312,6 +317,7 @@ exit
   src/core/guards/session/race_retirement_guard.cpp
   src/core/guards/session/red_flag_recompute_guard.cpp
   src/core/guards/session/empty_stints_guard.cpp
+  src/core/guards/session/entrant_vehicle_guard.cpp
   src/core/guards/session/quali_tyres_guard.cpp
   src/core/guards/session/teammate_pairs_guard.cpp
   src/core/guards/frontend/setup_vm_guard.cpp
@@ -384,6 +390,7 @@ exit
   src/core/guards/ai/ai_curves_guard.cpp
   src/core/guards/engine/placed_record.cpp
   src/core/guards/session/replay_grid_guard.cpp
+  src/core/guards/session/overtake_log_guard.cpp
   src/core/guards/career/rnd_suppliers_guard.cpp
   src/core/guards/frontend/fe_tile_guard.cpp
   src/core/guards/career/myteam_vehicle_guard.cpp
@@ -491,7 +498,12 @@ exit
   src/core/guards/career/absent_team_guard.cpp
   src/core/guards/session/replay_page_guard.cpp
   src/core/guards/engine/slow_load_guard.cpp
+  src/core/guards/overlay/pad_focus_guard.cpp
+  src/core/guards/cars/tyre_compounds_guard.cpp
+  src/core/guards/cars/audio_cue_route_guard.cpp
 mixins
+  src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route)
+  src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds)
   src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page)
   src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team)
   src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk)
@@ -539,6 +551,8 @@ mixins
   src/core/frontend/home_tiles.cpp  SWOFTY_WRAP(FeHome_Handle_Command)
   src/core/frontend/home_tiles.cpp  SWOFTY_ON_LOAD
 on-load
+  src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route), arms audio_cue_route
+  src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds), arms tyre_compounds
   src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page), arms replay_page
   src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team), arms absent_team
   src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk), arms ai_speed_walk
@@ -587,6 +601,8 @@ bindings
   src/core/assets/entitlements.cpp
   src/core/frontend/home_tiles.cpp
 explicit
+  audio_cue_route  src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route), arms audio_cue_route
+  tyre_compounds  src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds), arms tyre_compounds
   replay_page  src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page), arms replay_page
   absent_team  src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team), arms absent_team
   ai_speed_walk  src/core/guards/ai/ai_speed_walk_guard.cpp  SWOFTY_HOOK_GUARD(ai_speed_walk), arms ai_speed_walk

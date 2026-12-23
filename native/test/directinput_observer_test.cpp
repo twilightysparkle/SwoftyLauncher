@@ -16,6 +16,11 @@ const Settings &settings()
 bool Settings::killed(const char *) const { return false; }
 }
 
+// The pad focus hold is the guard's (focus_hold_test.cpp); the observer only hands it each read.
+namespace pad_focus {
+void directinput(void *, uint32_t, void *) {}
+}
+
 namespace runtime {
 std::string hook_error(const safetyhook::InlineHook::Error &) { return "inline hook installation failed"; }
 }

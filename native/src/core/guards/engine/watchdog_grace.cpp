@@ -25,7 +25,8 @@
 // the hook continues at site_Ne_WatchdogKillSkip, the branch the game takes while the delay has not run out, when
 // a flow is in Entering, entered Updating within the last 5 minutes (career.cpp reports every flow transition), or a career load
 // started within the last 5 minutes (career.starting, a resume row's PressSlot),
-// and the silence is under 180 s. A stall with no such flow, one past 180 s, or one past 35 s in a session that was
+// and the silence is under 180 s. With no session running, an older flow holds it too while the silence is under 90 s.
+// Any other stall with no such flow, one past 180 s, or one past 35 s in a session that was
 // running (watchdog_grace_logic.hpp) reaches the game's kill unchanged and the reason is logged once. A kill with the shutdown flag set (dil, the object's +0x120) is never held. The flow
 // table is read under its lock for up to 50 ms, then from a lock-free mirror of the newest Entering and Updating times.
 //
@@ -46,6 +47,7 @@ uintptr_t kill_skip = 0;
 std::mutex lock;
 wg::Flows flows;
 std::atomic<uint64_t> mirror_entering{0}, mirror_updating{0}, mirror_load{0}, mirror_running{0}, mirror_screen{0};
+std::atomic<bool> mirror_session{false};
 std::atomic<uint32_t> last_bucket{~0u};
 std::atomic<uint32_t> last_elapsed{0};
 std::atomic<uint32_t> declined{0};
@@ -109,7 +111,7 @@ void kill_path(SwoftyContext *c)
         Sleep(1);
     if (locked) {
         j = flows.judge(elapsed, now);
-        if (const wg::Entering *e = flows.newest(now))
+        if (const wg::Entering *e = j.cap == wg::kMenuCapMs ? flows.named(j) : flows.newest(now))
             where = *e;
         lock.unlock();
     } else {
@@ -121,6 +123,7 @@ void kill_path(SwoftyContext *c)
         l.load = mirror_load.load();
         l.running = mirror_running.load();
         l.screen = mirror_screen.load();
+        l.session = mirror_session.load();
         j = wg::judge(elapsed, now, l);
         std::snprintf(where.name, sizeof where.name, "(snapshot)");
     }
@@ -145,6 +148,7 @@ void publish()
     mirror_updating.store(l.updating);
     mirror_running.store(l.running);
     mirror_screen.store(l.screen);
+    mirror_session.store(l.session);
 }
 
 namespace guards = swofty_core::guards;
@@ -159,7 +163,7 @@ guards::SiteGuard guard{
         .needs = {KILL_PATH, KILL_SKIP},
         .mixins = {{KILL_PATH, SWOFTY_MIXIN_SITE, 100, (void *)&kill_path, nullptr}},
         .armed = "the game's watchdog kill is held for up to 180 s while a flow is in Entering or recently Updating, "
-                 "and up to 35 s once a session is running",
+                 "up to 90 s in a menu or lobby whose flows are older, and up to 35 s once a session is running",
     }};
 
 }

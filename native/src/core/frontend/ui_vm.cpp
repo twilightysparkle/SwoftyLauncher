@@ -218,6 +218,8 @@ void on_command(void *self, NeStr **name, const void *data)
     uint32_t hash = *reinterpret_cast<uint32_t *>(*name);
     const char *text = reinterpret_cast<const char *>(*name) + 9;
     bool handled = vm->on_command({hash, text, data});
+    if (handled && text == addon_page::refresh_command)
+        return;
     swofty::log("[ui] view model %s: command '%s' (0x%08x) %s", vm->screen().c_str(), text, hash,
                 handled ? "handled" : "not handled");
 }

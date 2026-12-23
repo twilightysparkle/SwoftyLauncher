@@ -63,6 +63,8 @@ On Windows, the launcher opens a handle on the F1 25 the EA app started as soon 
 
 When F1 25 hasn't started 5 minutes after the link, the launcher opens the EA app and the status line reads **Press Play on F1 25 in the EA app**. Pressing **Play** there starts the modded session. After 10 more minutes without the game, the launch stops and the game folder rolls back. The `[ea app]` line after the link says whether offline play's file is still in place. When the EA app took it out to repair F1 25, the status line reads **The EA app is repairing F1 25** instead, and F1 25 starts without mods after the repair.
 
+When the EA app logs after the link that Windows didn't let it start offline play's `EAAntiCheat.GameServiceLauncher.exe`, the launcher gives F1 25 or EA AntiCheat 30 seconds to appear. If neither does and the file is still in place, the launch stops at once, the game folder rolls back, and the message says where to look for what blocked the file.
+
 ### Programs set to run as administrator
 
 The EA app runs without administrator rights, and Windows won't start a program set to **Run this program as an administrator** for it (error 740). Before the launcher starts the EA app or changes the game folder, it reads that setting for you and for all users, under `HKEY_CURRENT_USER` and `HKEY_LOCAL_MACHINE` in `Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`. The launch stops there with **A program is set to run as administrator** when one of these is set:

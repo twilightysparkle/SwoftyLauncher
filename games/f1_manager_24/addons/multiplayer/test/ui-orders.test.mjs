@@ -214,8 +214,73 @@ test("the room's own answers, once it sends them, settle an order by its press",
     assert.equal(g.t.view(4).why, "Session hasn't started");
 });
 
+test("the confirm of a set-up is known by its press, whatever the core calls it", () => {
+    // core_test.cpp's order_events sends the same press out as a car_setup.
+    const g = game();
+    const at = 1766450000123;
+    g.t.press({ car: 4, command: "setup_submit", args: {}, at }, 0);
+    g.t.answers([{ car: 4, command: "car_setup", pressed_at: null, state: "ok" }], 100);
+    assert.equal(g.state(), "sent", "an answer without the press is nobody's");
+    g.t.answers([{ car: 4, command: "car_setup", pressed_at: at, state: "ok" }], 200);
+    assert.equal(model.lineOf(g.t.view(4), {}).word, "done");
+});
+
+test("what failed after the car had its set-up stands behind done", () => {
+    const g = game();
+    g.t.press({ car: 4, command: "setup_submit", args: {}, at: 7 }, 0);
+    const note = "the set-up is on the car, but the game's check for a pit lane start failed; the set-up is on the car, but the game did not take its run plan";
+    g.t.answers([{ car: 4, command: "car_setup", pressed_at: 7, state: "ok", note }], 100);
+    const line = model.lineOf(g.t.view(4), {});
+    assert.deepEqual([line.word, line.reason], ["done", "Pit lane start not checked, Run plan not taken"]);
+});
+
+test("the room's answer corrects a refusal that named no car", () => {
+    const g = game();
+    for (const car of [4, 5])
+        g.t.press({ car, command: "setup_submit", args: {}, at: 100 + car }, 0);
+    g.t.notice({ kind: "order_refused", text: "The host's game refused your car_setup order: the car is not in its garage" }, 10);
+    assert.equal(model.lineOf(g.t.view(4), {}).word, "maybe refused");
+    const row = (car, state, reason) => ({ car, command: "car_setup", pressed_at: 100 + car, state, reason });
+    g.t.answers([row(4, "ok"), row(5, "refused", "the car is not in its garage")], 20);
+    assert.equal(model.lineOf(g.t.view(4), {}).word, "done");
+    assert.deepEqual([model.lineOf(g.t.view(5), {}).word, model.lineOf(g.t.view(5), {}).reason], ["refused", "Car must be in its garage"]);
+    g.t.answers([row(5, "ok")], 30);
+    assert.equal(model.lineOf(g.t.view(5), {}).word, "refused", "a sure one stays");
+});
+
+test("a refusal that names its car leaves the other one alone", () => {
+    const g = game();
+    for (const car of [4, 5])
+        g.t.press({ car, command: "setup_submit", args: {}, at: 100 + car }, 0);
+    g.t.notice({ kind: "order_refused", text: "The host's game refused your car_setup order: car 5: the car is not in its garage" }, 10);
+    assert.equal(g.state(4), "sent");
+    assert.equal(model.lineOf(g.t.view(5), {}).word, "refused");
+});
+
+test("parc ferme holds a guest's car from its first run on, through the game's own dialog", () => {
+    const at = (kind, stageName) => ({ kind, stageName });
+    assert.equal(model.locked(at("practice", "P1"), true), false);
+    assert.equal(model.locked(at("qualifying", "Q1"), false), false);
+    assert.equal(model.locked(at("qualifying", "Q1"), true), true);
+    assert.equal(model.locked(at("qualifying", "Q2"), false), true);
+    assert.equal(model.locked(at("sprint-qualifying", "SQ1"), true), true);
+    assert.equal(model.locked(at("race", "Race"), true), false);
+    const rows = node("CarSetupSetupContent", { canEditFullCarSetup: true, onBreakParcFerme() { } });
+    const stock = node("div", {}, node("Portal", {}), node("ButtonDropDown", {}, rows));
+    const drawn = model.lockRows(stock);
+    assert.equal(drawn.children[1].children[0].attributes.canEditFullCarSetup, false);
+    assert.equal(rows.attributes.canEditFullCarSetup, true, "the game's own is not touched");
+    assert.equal(drawn.children[0], stock.children[0]);
+    const other = node("div", {}, node("Portal", {}));
+    assert.equal(model.lockRows(other), other);
+});
+
 test("an unknown reason and orders that stay in the player's own game", () => {
     assert.equal(model.plainReason("0x2233430 faulted"), "Host's game said no");
+    for (const why of ["another player's car can't be set up during a session yet", "this game version can't set up another player's car during a session",
+        "You can't change the set-up during a session yet. Set the car up before the session starts."])
+        assert.equal(model.plainReason(why), "Set-up only before a session");
+    assert.equal(model.plainReason("the car is not in its garage"), "Car must be in its garage");
     const g = game();
     for (const c of ["strategy", "pause", "playback_rate", "radio", "constructor"])
         assert.equal(g.press(c, { value: 1 }), null);
@@ -377,6 +442,7 @@ test("mount follows the room, and leaves nothing behind", async () => {
     };
     const set = (next) => { state = next; watchers.slice().forEach((w) => { const v = w.select(state); if (v !== w.last) { w.last = v; w.fn(v); } }); };
     const car = { tyreWearStrategy: 2, pitStopState: 6, driverLastName: "Verstappen" };
+    const seen = {};
     let order = null;
     let tick = null;
     const std = {
@@ -388,7 +454,7 @@ test("mount follows the room, and leaves nothing behind", async () => {
             require: (id) => Promise.resolve(id.endsWith("Localisation") ? { translate: (x) => x.charAt(0) + x.slice(1) } : {}), peek: () => null,
             data: {
                 get: (at, prop, or) => (prop === "index" ? { PlayerCar1: 4, PlayerCar2: 5 }[at[1]] : prop in car ? car[prop] : or),
-                watch: (at, _p, fn) => { if (at[1] === "PlayerCar1") fn(2); return handle("watch"); },
+                watch: (at, p, fn) => { if (at[1] === "PlayerCar1") { seen[p] = fn; fn(p === "pitStopState" ? 6 : 2); } return handle("watch"); },
             },
         },
     };
@@ -442,6 +508,21 @@ test("mount follows the room, and leaves nothing behind", async () => {
     assert.deepEqual(pressed, ["SendOut"], "the set-up screen stays shut");
     assert.deepEqual(toasts, ["You can't change the set-up during a session yet. Set the car up before the session starts."]);
     assert.equal(bar().children[0].children[0], "VER: Set-up only before a session");
+    const setUp = wraps.PitOptionsCarSetup;
+    const options = { pitHelper: { playerCar: 1 } };
+    std.race.session = { ...std.race.session, kind: "qualifying", stageName: "Q1" };
+    seen.pitStopState(6);
+    assert.equal(setUp.when(options), false, "a car that has not run can still change");
+    seen.pitStopState(3);
+    assert.equal(setUp.when(options), true);
+    assert.equal(setUp.when({ pitHelper: { playerCar: 2 } }), false, "each car by itself");
+    std.race.session = { ...std.race.session, kind: "race", stageName: "Race" };
+    assert.equal(setUp.when(options), false);
+    const closed = state;
+    set({ ...state, live: { ...state.live, race: { ...state.live.race, session_setup: true } } });
+    const buttons = node("div", {}, node("Button", { outcome: "Reconfigure", onSelect() { } }));
+    assert.equal(wraps.DriverCommandPit.render(buttons, { props: { context: ["RaceSim", "PlayerCar1"] } }), buttons, "a host that can set the car up leaves the game's own button");
+    set(closed);
     order({ car: 4, command: "pit_release", args: { value: true }, at: now });
     set({ ...state, notices: [{ id: 10, kind: "order_refused", text: "The host's game refused your pit_release order: the car's own release hold is on (x)" }, ...state.notices] });
     assert.deepEqual(plain(pit.set), { pitStopState: 6 }, "the send out button comes back");

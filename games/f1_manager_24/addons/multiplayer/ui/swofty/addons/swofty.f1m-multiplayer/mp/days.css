@@ -11,3 +11,8 @@
 }
 .ContinueButton_title.f1m-days { font-family: DisplayFont, MpDisplayRu, MpDisplayJp; }
 .ContinueButton_descr.f1m-days { font-family: F1Font, MpF1Ru, MpF1Jp; }
+
+/* No press: grey by the game's own disabled style, without its arrows and without an answer to the mouse. */
+.ContinueButton_rightImageContent.f1m-days-still { display: none; }
+.ContinueButton_background.f1m-days-still.hover { opacity: 1; }
+.ContinueButton_focus.f1m-days-still.hover { background-color: transparent; border-color: transparent; }

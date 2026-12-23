@@ -20,8 +20,8 @@ use swofty_core::store::Store;
 
 use self::setup::{desktop_opener, handoff, handoff_failed};
 use self::stub::{
-    NoGame, VANISH_GRACE, antivirus, check_stub, no_game, refused_after_link, removed_after_link, restage,
-    stub_block, vanished_after_link,
+    NoGame, STARTING, VANISH_GRACE, WAITING_STAGES, antivirus, check_stub, no_game, refused_after_link,
+    removed_after_link, restage, start_refused_after_link, stub_block, vanished_after_link,
 };
 use crate::console::output::say;
 use crate::signals::{StopPhase, ending, session_stop};
@@ -42,6 +42,13 @@ const SERVER_STOP_TIMEOUT: Duration = Duration::from_secs(30);
 const PRESS_PLAY_TIMEOUT: Duration = Duration::from_secs(600);
 
 const HANDOFF_LOG: &str = "ea_handoff.log";
+
+/// Whether the session holding the lock is waiting for F1 25 to start through
+/// the EA app, going by the stage it shows.
+pub(crate) fn waiting_for_game(store: &Store) -> bool {
+    std::fs::read_to_string(store.root.join(steam_client::STAGE_FILE))
+        .is_ok_and(|stage| WAITING_STAGES.contains(&stage.trim()))
+}
 
 /// A game started since `before` that is not another copy's than `game`'s.
 fn new_copy(game: &Path, before: &[u32]) -> Option<u32> {
@@ -128,7 +135,7 @@ pub fn start(store: &Store, game: &Path, args: &[String], session: &Path, before
     let h = handoff(store).ok_or_else(|| anyhow!("{}", ea_app::no_handoff()))?;
     check_stub(store, game)?;
     let stage = StageFile(store.root.join(steam_client::STAGE_FILE));
-    stage.set("Starting F1 25 through the EA app…");
+    stage.set(STARTING);
     say("ea app", &format!("asking the EA app to launch F1 25: {url}"));
     say_elevation();
     let mut tracker = Tracker::new(Instant::now(), &ea_diag::running_watched());
@@ -147,10 +154,12 @@ pub fn start(store: &Store, game: &Path, args: &[String], session: &Path, before
     let mut removed = removed_after_link(store, game);
     let mut elevation = refused_after_link(store, game);
     let mut vanished = vanished_after_link(store, game, VANISH_GRACE);
+    let mut unstarted = start_refused_after_link(store, game);
     let mut stop = || -> Result<()> {
         removed()?;
         vanished()?;
-        elevation()
+        elevation()?;
+        unstarted()
     };
     let installed = update::Installed::read(game);
     let mut handoff = match c.spawn() {

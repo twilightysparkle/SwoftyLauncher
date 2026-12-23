@@ -42,7 +42,7 @@ The sidebar groups the sections:
   - **Pit crew**: each team's pit crew: every rating. The month's starting value moves with it: the game's crew screens count training from there.
   - **Team history**: what each team won before the career started: constructors' and drivers' titles, wins, poles, podiums, fastest laps, points, race starts, first season, first and last win. The game adds what it wins in the career on top: **Titles in this career** and **Wins in this career** are shown.
   - **AI priorities**: the list every AI team works down from the top, one step at a time: hire staff, develop a car part, upgrade or refurbish a building, or wait for the steps above. Each step has its goal: **Part rating goal** and **Development speed**, **Building**, **Building level** and **Refurbish below**, or **Staff role** and **Staff rating goal**. A step that waits holds the list until the steps above it are done.
-  - **Car performance**: each part on each team's car: the figure and score of every stat the game uses. Figure is the stat in the game's own unit and Score its value out of 1000; changing the figure moves the score with it. The bars compare every team's score out of 100.
+  - **Car performance**: each part on each team's car: the figure and score of every stat the game uses. Figure is the stat in the game's own unit and Score its value out of 1000; changing the figure moves the score with it. The bars compare every team's score out of 100. **−** and **+** beside a score move it by 5, or 25 with Shift, between 0 and 1000; the pair beside a part's name moves every stat of that part on that car.
   - **Parts in stock**: each built part: its condition.
 - **SEASON**
   - **Calendar**: the season as a card for each round: its date, track, weekend format and weather. Finished rounds can't be changed. **Table view** shows every field of the races as a table. See [Calendar](#calendar), [Swap tracks](#swap-tracks) and [Add a round](#add-a-round).
@@ -118,6 +118,8 @@ With two drivers in **Compare**, **Swap seats** swaps their race seats: each tak
 **+ New person**, above the cards, adds `New Driver` without a team, with each rating, such as **Cornering**, at the game's default of 50. In the other **PEOPLE** sections it adds `New Chief`, `New Engineer`, `New Aerodynamicist` or `New Director`. Give them a name, a code, a nationality and ratings in the panel.
 
 Each new person gets a face of their own from the game's made-up people, and keeps it when you change their details.
+
+Under **FACE** in the panel, the arrows go through the game's faces for the person's age, and **Gender** switches between men and women. This works for everyone the game or you made up, and for copies of real people. Real people keep their picture. The pictures come from your own copy of the game.
 
 ![New Driver without a team, open in the panel](/screenshots/f1-manager-2024/db-editor-new-person.png)
 <!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->

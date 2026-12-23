@@ -89,7 +89,7 @@ Pausing your game stops the session for everyone.
 
 ### Guests
 
-1. Set up your cars, choose **Manage session** and press the start button. That makes you ready. A set-up sent after the start is refused.
+1. Set up your cars, choose **Manage session** and press the start button. That makes you ready; press it again to take that back. A set-up sent after the start is refused.
 2. Give your cars their orders on the race screen, as in any race. The host's game carries them out, so an order can take a moment or be refused; the screen says why.
 3. Order your pit stops yourself. Your cars don't make their planned stops on their own.
 4. If the host is already in a later session, simulate yours to catch up.
@@ -98,7 +98,7 @@ The host's result is the one that counts. After the weekend every game gets the 
 
 ### When a weekend isn't live
 
-If one player's game can't show live weekends, the weekend isn't live for anyone. The in-game page says so. The host then races it alone, and the guests wait and get the results afterwards. Changes a guest makes in that time are not kept. The days between race weekends work as usual.
+If one player's game can't show live weekends, the weekend isn't live for anyone. The game says so at the top of the screen. The host then races it alone, and the guests wait and get the results afterwards. Changes a guest makes in that time are not kept. The days between race weekends work as usual.
 
 If your game says it needs a restart, close it and press **Play** on the room page to join the next weekend.
 
@@ -110,6 +110,7 @@ If your game says it needs a restart, close it and press **Play** on the room pa
 ## Host controls
 
 - **Go on without** a player lets the day go on when the room waits for them. The button is at the top of the game screen, and the room page has the same one as **Advance without**. It appears once the day has waited 30 seconds for them. Before a session it is **Start without**. Their team runs as AI until they are back.
+- **An older day**: when your game opens an older day than the room's, it asks which one to go on from. Going back costs everyone the days in between; **Return to** the later day stays at the top of the screen until the next day passes.
 - **Edit in DB Editor** opens the career in the [DB Editor](/f1-manager-2024/guide/db-editor). Players' changes wait until you close it there.
 
 ## Drops

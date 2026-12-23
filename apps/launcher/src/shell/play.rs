@@ -433,6 +433,7 @@ impl Launching {
             profile: profile.to_owned(),
             game: install.dir.clone(),
             build_id: install.build_id,
+            room: room.is_some(),
         };
         // This press's ask only: a dialog, a cancel or a stale result must not hand it to the next Play.
         let steam_saves_once = std::mem::take(&mut launching.steam_saves_once);

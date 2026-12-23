@@ -48,6 +48,11 @@ impl Blocker {
     }
 }
 
+pub(crate) const SMART_APP_CONTROL_OFF: &str = "Swofty's programs aren't code-signed, and Smart App Control \
+     can't make an exception for one app. To use Swofty, turn Smart App Control off in Windows Security > App & \
+     browser control > Smart App Control settings. On some versions of Windows, it can only be turned back on by \
+     resetting Windows.";
+
 /// A program Windows refused to start, and the error code it gave.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Block {
@@ -111,12 +116,8 @@ impl Block {
             Some((first, rest)) => format!("{}{rest}", first.to_ascii_uppercase()),
             None => headline,
         };
-        let turn_off = "Swofty's programs aren't code-signed, and Smart App Control can't make an exception \
-                        for one app. To use Swofty, turn Smart App Control off in Windows Security > App & \
-                        browser control > Smart App Control settings. On some versions of Windows, it can \
-                        only be turned back on by resetting Windows.";
         let fix = match self.blocker() {
-            Some(Blocker::SmartAppControl) => turn_off.to_owned(),
+            Some(Blocker::SmartAppControl) => SMART_APP_CONTROL_OFF.to_owned(),
             Some(Blocker::Policy) => format!(
                 "Swofty's programs aren't code-signed, and this policy only lets approved programs run. \
                  Whoever manages this PC can allow the folder {}. Until then, Swofty can't run on it.",
@@ -130,7 +131,7 @@ impl Block {
                 self.folder()
             ),
             _ => format!(
-                "{turn_off} If it is already off, an app control policy set by whoever manages this PC \
+                "{SMART_APP_CONTROL_OFF} If it is already off, an app control policy set by whoever manages this PC \
                  blocked it."
             ),
         };

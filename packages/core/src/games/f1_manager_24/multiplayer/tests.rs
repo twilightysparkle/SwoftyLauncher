@@ -1011,6 +1011,14 @@ fn a_kept_career_reads_its_players_and_room_with_and_without_when_it_changed() {
 }
 
 #[test]
+fn only_a_module_with_the_choice_says_how_days_arrive() {
+    let room = |v: Value| serde_json::from_value::<Room>(v).unwrap().days_in_place;
+    assert_eq!(room(json!({ "code": "F1-AAAAAA" })), None);
+    assert_eq!(room(json!({ "days_in_place": false })), Some(false));
+    assert_eq!(room(json!({ "days_in_place": true })), Some(true));
+}
+
+#[test]
 fn leaving_reads_the_days_that_stay_on_this_computer_and_an_older_modules_answer() {
     let of = |last: Value| LastDays::of(json!({ "last_days": last }));
     let behind =

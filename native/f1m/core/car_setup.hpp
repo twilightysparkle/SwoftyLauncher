@@ -62,12 +62,37 @@ std::optional<Values> read(Platform &p, uintptr_t sim, uintptr_t handlers, unsig
 std::string dump(const Values &v);
 std::optional<Values> parse(std::string_view args, std::string *why);
 
+// A change during a session: the second the car is ready in RaceSimCar, on sim::SECOND and the stage's own clock added up (rva 0x22881cf),
+// and in each team's record what a change takes: seconds a unit of fuel, a tyre set, then each part of Values::parts.
+inline constexpr uintptr_t CAR_READY = 0x908, STAGE_CLOCK = 0x99af2c;
+inline constexpr uintptr_t TEAM_FUEL_TIME = 0x88, TEAM_TYRE_TIME = 0x8c, TEAM_PART_TIMES = 0x90;
+inline constexpr float FUEL_UNIT = 1.0f / 110, SAME = 1e-4f, MAX_FITTING = 3600;
+// From where the car's weekend record starts, with the set-up screen's own values: the time each part takes, the tyre
+// set looked at (-1 for none), and whether the screen reads it all again.
+inline constexpr uintptr_t PART_TIMES = 0xc34, LOOKED_AT_TYRE = 0xc50, CHANGED = 0xd48;
+// What the sim keeps for its player's two cars alone, by the car's seat: the parts it has and the parts it is to get.
+inline constexpr uintptr_t SEATS = 0x99acb0, SEAT_STRIDE = 0x130, SEAT_WANTED_COUNT = 0x128;
+// What the check for a pit lane start goes through, from the weekend object, next to recording::WEEKEND_SIM.
+inline constexpr uintptr_t WEEKEND_RULES = 0x2e8a8, WEEKEND_PARTS = 0x2e8b0;
+
 struct Calls {
     // The game's UpdateCarSetup and SubmitActiveSessionSetup handlers.
     uintptr_t update = 0, submit = 0;
+    // Works out which cars start from the pit lane (rva 0x22fd7d0); 0 where it isn't known.
+    uintptr_t pit_lane = 0;
+    // Whether another player's car can be set up while a session runs (race.control.session_setup).
+    bool session = false;
 };
-// Gives the car the values and reads them back; why not, when they are not there.
+// The seconds the crew needs for the change, as the game counts them (rva 0x138b51f0) but for the car's own team.
+std::optional<float> fitting_time(Platform &p, uintptr_t sim, unsigned car, const Values &v);
+// Gives the car the values and reads them back; why not, when they are not there. `note` says what went wrong after the
+// car had them.
 std::optional<std::string> apply(Platform &p, uintptr_t sim, uintptr_t handlers, const Calls &calls, unsigned car,
-                                 const Values &v);
+                                 const Values &v, std::string *note);
+// What the host's game said to a set-up this game's player confirmed. A game that shows another's race never fits one,
+// so its own would wait for good and its screen go back to the set-up from before (rva 0x2275170, 0x2253460), which the
+// next confirm would then give the host. The car gets what the host's car has; changes made since the confirm stay.
+std::optional<std::string> settle(Platform &p, uintptr_t sim, uintptr_t handlers, const Calls &calls, unsigned car,
+                                  const Values &v, bool taken);
 
 } // namespace f1m::car_setup

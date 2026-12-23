@@ -118,6 +118,13 @@ pub(crate) fn editable(saving: bool, gate: Gate, open: bool) -> bool {
     open && !saving && gate.open()
 }
 
+/// Whether the score buttons take clicks: an open career that can be edited, or one that is away being written, whose
+/// clicks wait for it. A career that is here while `saving` is being put back as it was, and one that is `reading`
+/// is about to be replaced; a click on either would be lost, or written over the file just restored.
+pub(crate) fn steppable(saving: bool, reading: bool, gate: Gate, open: bool, here: bool) -> bool {
+    open && !reading && saving != here && gate.open()
+}
+
 /// What happens to the open career when the game closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OnClose {
@@ -240,6 +247,14 @@ impl Shell {
             }
             Err(e) => {
                 crate::app::app_log::action("read a career again").failed(&e);
+                if let Some(open) = self
+                    .save_editor
+                    .open
+                    .as_mut()
+                    .filter(|o| o.career.as_ref().is_some_and(|c| c.path == path))
+                {
+                    open.auto.failed(e.clone());
+                }
                 post(Notification::error(e), cx);
                 return;
             }
@@ -389,6 +404,25 @@ impl Shell {
 mod tests {
     use super::*;
     use core::prelude::v1::test;
+
+    #[test]
+    fn score_clicks_wait_for_a_write_and_stop_while_a_save_is_put_back() {
+        let free = Gate::default();
+        let running = Gate {
+            game: true,
+            ..Gate::default()
+        };
+        assert!(steppable(false, false, free, true, true));
+        assert!(
+            steppable(true, false, free, true, false),
+            "written: the click waits"
+        );
+        assert!(!steppable(true, false, free, true, true), "being put back");
+        assert!(!steppable(false, true, free, true, true), "being read again");
+        assert!(!steppable(false, false, running, true, true));
+        assert!(!steppable(true, false, running, true, false));
+        assert!(!steppable(false, false, free, false, false));
+    }
 
     #[test]
     fn nothing_changes_while_the_game_runs() {

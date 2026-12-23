@@ -43,6 +43,8 @@ struct TableInputs {
     // What the loader did for a capability it applies itself before the game starts (loader_applied): "ok" or
     // "unavailable: <why>". Such a capability is unavailable without an entry.
     std::map<std::string, std::string> loader;
+    // Capabilities that stay off whatever the build has, each with why.
+    std::map<std::string, std::string> held;
 };
 
 // A capability the loader applies before the game starts rather than the core (track.slots).

@@ -1,0 +1,10 @@
+/* Above the game's own row for hiding its screens, which is there while the race is paused. */
+.f1m-speed { position: absolute; left: 0; right: 0; bottom: 8.6rem; display: flex; flex-direction: column; align-items: center; animation-name: f1m-speed-in; animation-duration: 0.14s; animation-timing-function: ease-out; }
+/* Over a page of the game, which reaches further down, the row for hiding the screens is free. */
+.f1m-speed-page { bottom: 4.8889rem; }
+/* The most wanted one stands lowest, next to the speed. */
+.f1m-speed-offers { display: flex; flex-direction: column-reverse; align-items: center; }
+.f1m-speed-offer { display: flex; flex-direction: row; align-items: center; margin-top: 0.4444444444rem; pointer-events: auto; }
+.f1m-speed-key { flex-shrink: 0; margin-right: 0.4444444444rem; }
+@keyframes f1m-speed-in { 0% { opacity: 0; transform: translateY(0.5555555556rem); } 100% { opacity: 1; transform: translateY(0); } }
+.f1m-speed .ControlPanel_hideUILabel { font-family: F1Font, MpF1Ru, MpF1Jp; white-space: nowrap; }

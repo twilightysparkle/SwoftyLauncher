@@ -477,6 +477,60 @@ fn proxy_start_failed(
     })
 }
 
+pub const APP_LOG: &str = "EADesktop.log";
+const LAUNCH_ERROR: &str = "External Launcher launch error received:";
+const CREATE_FAILED: &str = "errorCode[ErrorCreatingProcess]";
+
+const PROCESS_FAILED: &str = "[PROCESS] Create Process:";
+const OS_ERROR: &str = "OS ErrorCode:";
+
+/// A start of F1 25's launch file that the EA app logged as refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refused {
+    pub at: i64,
+    /// Windows' error code, when the line names one.
+    pub code: Option<i32>,
+}
+
+/// The newest refusal the EA app logged at or after `since`: for a copy it
+/// starts through another store's launcher, under one of `titles`; for one it
+/// starts itself, of `program`.
+pub fn start_refused(log: &str, titles: &[String], program: &Path, since: i64) -> Option<Refused> {
+    let exe = format!("exe=[{}]", program.to_string_lossy())
+        .replace('\\', "/")
+        .to_lowercase();
+    log.lines()
+        .filter_map(|line| {
+            let code = refusal_code(line, titles, &exe)?;
+            let at = crate::catalog::epoch(line.split_once('[')?.1)?;
+            (at >= since).then_some(Refused { at, code })
+        })
+        .max_by_key(|r| r.at)
+}
+
+/// None when `line` is no refusal; else the error code it names.
+fn refusal_code(line: &str, titles: &[String], exe: &str) -> Option<Option<i32>> {
+    if line.contains(LAUNCH_ERROR) {
+        let ours = line.contains(CREATE_FAILED)
+            && titles
+                .iter()
+                .any(|t| line.contains(&format!("masterTitleId[{t}]")));
+        return ours.then_some(None);
+    }
+    if !line.contains(PROCESS_FAILED) || !line.replace('\\', "/").to_lowercase().contains(exe) {
+        return None;
+    }
+    let (_, code) = line.split_once(OS_ERROR)?;
+    Some(i32::from_str_radix(code.trim().trim_start_matches("0x"), 16).ok())
+}
+
+pub fn app_logs() -> Vec<String> {
+    log_dirs()
+        .iter()
+        .filter_map(|d| tail(&d.join(APP_LOG), LOG_TAIL))
+        .collect()
+}
+
 pub fn proxy_logs() -> Vec<String> {
     log_dirs()
         .iter()
@@ -658,6 +712,60 @@ Description:\nFaulting application name: F1Manager24.exe, version: 0.0.0.0\nExce
         assert!(!proxy_file_missing(PROXY_BLOCKED, EXE, 0));
         let undated = PROXY_MISSING.replace("[2026-11-13T10:00:00.698Z]", "");
         assert!(!proxy_file_missing(&undated, EXE, 0));
+    }
+
+    const APP_REFUSED: &str = "\
+  520\t[2026-11-13T10:00:06.612Z]\tPID: 100\tTID:  200\tERROR   \t(eax::components::gameLocalServices::ProcessCoordinator::handleMessage)\tExternal Launcher launch error received: masterTitleId[16425845], errorCode[ErrorCreatingProcess]
+  525\t[2026-11-13T10:00:06.637Z]\tPID: 100\tTID:  300\tERROR   \t(eax::ui::GamesManagerProxy::sendGameLaunchStatus)\tGame launch error: [9] (LaunchFailed)
+";
+
+    const OUR_STUB: &str = r"E:\F1 25\EAAntiCheat.GameServiceLauncher.exe";
+
+    const NATIVE_REFUSED: &str = "\
+  373\t[2026-11-13T10:00:06.611Z]\tPID: 100\tTID:  200\tERROR   \t(eax::services::process::ProcessWin::createProcess)\t[PROCESS] Create Process: No se pudo completar la operaci\u{f3}n. | exe=[E:\\F1 25\\EAAntiCheat.GameServiceLauncher.exe], args=[], dir=[E:\\F1 25] | OS ErrorCode:  0xe1
+  378\t[2026-11-13T10:00:06.619Z]\tPID: 100\tTID:  300\tERROR   \t(eax::ui::GamesManagerProxy::sendGameLaunchStatus)\tGame launch error: [9] (LaunchFailed)
+";
+
+    const NATIVE_STARTED: &str = "\
+  460\t[2026-11-13T10:00:06.006Z]\tPID: 100\tTID:  200\tINFO    \t(eax::services::process::ProcessWin::createProcess)\t[PROCESS] exe=[E:\\F1 25\\EAAntiCheat.GameServiceLauncher.exe], args=[], dir=[E:\\F1 25] | PID: 300 | 
+";
+
+    fn refused(log: &str, titles: &[&str], since: i64) -> Option<Refused> {
+        let titles: Vec<String> = titles.iter().map(|t| (*t).to_owned()).collect();
+        start_refused(log, &titles, Path::new(OUR_STUB), since)
+    }
+
+    #[test]
+    fn finds_the_ea_app_refused_the_start_after_the_link() {
+        let titles = ["16425845", "16425845_oa"];
+        let link = crate::catalog::epoch("2026-11-13T09:59:55Z").unwrap();
+        let at = crate::catalog::epoch("2026-11-13T10:00:06Z").unwrap();
+        assert_eq!(
+            refused(APP_REFUSED, &titles, link),
+            Some(Refused { at, code: None })
+        );
+        assert_eq!(refused(APP_REFUSED, &titles, at + 1), None);
+        assert_eq!(refused(APP_REFUSED, &["1642584"], link), None);
+        assert_eq!(refused(APP_REFUSED, &[], link), None);
+        assert_eq!(refused("", &titles, link), None);
+        let other = APP_REFUSED.replace("ErrorCreatingProcess", "ErrorOther");
+        assert_eq!(refused(&other, &titles, link), None);
+    }
+
+    #[test]
+    fn finds_the_ea_app_failing_to_create_its_own_start_of_the_launch_file() {
+        let link = crate::catalog::epoch("2026-11-13T09:59:55Z").unwrap();
+        let at = crate::catalog::epoch("2026-11-13T10:00:06Z").unwrap();
+        assert_eq!(
+            refused(NATIVE_REFUSED, &[], link),
+            Some(Refused { at, code: Some(225) })
+        );
+        assert_eq!(refused(NATIVE_REFUSED, &[], at + 1), None);
+        assert_eq!(refused(NATIVE_STARTED, &["16425845"], link), None);
+        let other_game = NATIVE_REFUSED.replace(r"E:\F1 25", r"E:\Another Game");
+        assert_eq!(refused(&other_game, &["16425845"], link), None);
+        let other_program = NATIVE_REFUSED.replace("GameServiceLauncher", "GameService");
+        assert_eq!(refused(&other_program, &["16425845"], link), None);
     }
 
     #[test]

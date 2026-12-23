@@ -11475,6 +11475,9 @@
   "site_Sess_MarshalLights_WalkDone": {
    "match": "0x2c797d3"
   },
+  "site_Sess_Parse_Entrant_VehicleRef": {
+   "match": "0x2454e4e"
+  },
   "site_Sess_PitEvalListNext": {
    "match": "0x36946b9"
   },

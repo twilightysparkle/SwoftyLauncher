@@ -3,15 +3,19 @@
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use gpui_kit::*;
 use serde_json::{Value, json};
 use swofty_core::games::f1_manager_24::multiplayer::{
-    Career, Keep, Link, Listed, LivePage, Look, MissingAddon, Room, SaveChoice,
+    Career, Keep, LastDays, Link, Listed, LivePage, Look, MissingAddon, Room, SaveChoice,
 };
 use swofty_core::social::Friend;
 
 use super::manager::{Create, Dialog, Join};
+use super::manager_careers::Kept;
+use super::manager_left::Left;
+use super::manager_start::{Start, Way};
 use crate::shell::Shell;
 
 /// Names one of [`NAMES`]: the page as it shows that room, list or popup.
@@ -20,6 +24,11 @@ pub(super) const ENV: &str = "SWOFTY_F1M_MP_PREVIEW";
 /// The previews a debug build can show by name, as `SWOFTY_F1M_MP_PREVIEW=<name>`.
 pub(super) const NAMES: &[&str] = &[
     "lobby",
+    "lobby-rooms",
+    "lobby-many",
+    "lobby-guest",
+    "lobby-failed",
+    "lobby-refused",
     "lobby-empty",
     "host",
     "player",
@@ -35,6 +44,22 @@ pub(super) const NAMES: &[&str] = &[
     "join-teams",
     "live-host",
     "live-player",
+    "live-away",
+    "live-free",
+    "start-new",
+    "start-host",
+    "start-player",
+    "start-back-host",
+    "start-back-player",
+    "start-slow-host",
+    "start-slow-player",
+    "start-closed-host",
+    "start-closed-player",
+    "start-fault-host",
+    "start-fault-player",
+    "start-others",
+    "start-waits",
+    "start-loads",
 ];
 
 const ME: &str = "u-me";
@@ -81,9 +106,19 @@ pub(super) fn hold(shell: &mut Shell, cx: &mut Context<Shell>) -> bool {
     true
 }
 
+/// The player's own id in the made-up careers.
+pub(super) fn me() -> Option<&'static str> {
+    name().map(|_| ME)
+}
+
+/// Whether the preview is the lobby while the game makes a new room's career.
+pub(super) fn making() -> bool {
+    name() == Some("start-new")
+}
+
 /// The friends the lobby lists in rooms, in a lobby preview.
 pub(super) fn friends() -> Option<Vec<Friend>> {
-    name().filter(|n| n.starts_with("lobby"))?;
+    name().filter(|n| *n == "lobby-rooms")?;
     serde_json::from_value(json!([
         friend("u-jordi", "Jordi", "online", Some(("F1-K7QX2M", "Jordi", 4))),
         friend("u-maya", "Maya", "away", Some(("F1-R2D9TA", "Theo", 7))),
@@ -111,11 +146,33 @@ fn show(shell: &mut Shell, name: &str) {
     let m = &mut shell.manager;
     m.rooms_loaded = true;
     m.rooms = match name {
-        "lobby-empty" => Vec::new(),
+        "lobby" | "lobby-guest" | "lobby-empty" | "lobby-failed" | "lobby-refused" => Vec::new(),
         _ => rooms(),
     };
+    match name {
+        "lobby" | "lobby-rooms" => m.kept = Kept::preview(careers()),
+        "lobby-many" => m.kept = Kept::preview(many_careers()),
+        "lobby-guest" => m.kept = Kept::preview(guest_careers()),
+        "lobby-empty" => m.kept = Kept::preview(Vec::new()),
+        "lobby-failed" => {
+            m.kept = Kept::preview_failed();
+            m.rooms_failed = true;
+        }
+        "lobby-refused" => {
+            m.needs_role = true;
+            m.refused = Some("F1 Manager 2024 multiplayer needs the Multiplayer Access role.".into());
+        }
+        _ => {}
+    }
     if name == "lobby" {
-        m.kept.list = careers();
+        m.left = room(true).and_then(|r| Left::of(&r, Instant::now())).map(|left| {
+            let last = LastDays {
+                day: NOW_DAY,
+                saved: true,
+                ..LastDays::default()
+            };
+            left.after(Some(&last), None)
+        });
     }
     match name {
         "host" | "trade" | "trade-card" => {
@@ -180,11 +237,49 @@ fn show(shell: &mut Shell, name: &str) {
             m.view.online = online();
             m.view.live = live_page(true);
         }
+        "live-away" | "live-free" => {
+            m.freeing = (name == "live-free").then(|| "u-jordi".to_owned());
+            let until = crate::services::game::now_secs() as u64 + 95;
+            m.view.room = room(true).map(|mut r| {
+                r.keeps_teams = true;
+                for member in &mut r.members {
+                    member.away = matches!(member.user.as_str(), "u-jordi" | "u-maya");
+                    member.lost_until = (member.user == "u-maya").then_some(until);
+                }
+                r
+            });
+            m.view.link = Some(Link::Live);
+            m.view.online = [(ME, true), ("u-jordi", false), ("u-maya", false), ("u-kai", true)]
+                .into_iter()
+                .map(|(u, on)| (u.to_owned(), on))
+                .collect();
+            m.view.live = live_page(true).map(|mut page| {
+                for member in &mut page.members {
+                    member.connected &= !matches!(member.id.as_str(), "u-jordi" | "u-maya");
+                }
+                page
+            });
+        }
         "live-player" => {
             m.view.room = room(false);
             m.view.link = Some(Link::Live);
             m.view.online = online();
             m.view.live = live_page(false);
+        }
+        n if n.starts_with("start-") && n != "start-new" => {
+            let host = n.ends_with("host") || n == "start-others";
+            m.view.room = room(host);
+            m.view.link = Some(Link::Live);
+            m.view.online = online();
+            m.view.live = start_page(n, host);
+            let way = match n {
+                "start-host" | "start-player" => Some(Way::Starting),
+                "start-back-host" | "start-back-player" => Some(Way::Returning),
+                "start-slow-host" | "start-slow-player" => Some(Way::Slow),
+                "start-closed-host" | "start-closed-player" => Some(Way::Closed),
+                _ => None,
+            };
+            m.start = way.map(Start::preview).unwrap_or_default();
         }
         "join" => m.dialog = Some(Dialog::Join(Join::default())),
         "join-teams" => {
@@ -244,19 +339,92 @@ fn rooms() -> Vec<Listed> {
     .unwrap_or_default()
 }
 
-/// The player's careers on the server: one to open, one a room plays, and one that waits for its host.
+/// Four careers that all drive for McLaren, told apart by their days, players and when they were played.
 fn careers() -> Vec<Career> {
     let now = crate::services::game::now_secs() as i64;
-    let me = |owner: bool| json!({"user_id": ME, "name": "Alex", "owner": owner});
-    let host = |id: &str, name: &str| json!({"user_id": id, "name": name, "owner": true});
+    let mclaren = |id: &str, day: i64, ago: i64, with: Option<(&str, &str)>| {
+        let mut members = vec![json!({"user_id": ME, "name": "Alex", "owner": true})];
+        members.extend(with.map(|(id, name)| json!({"user_id": id, "name": name, "owner": false})));
+        json!({"career_id": id, "owned": true, "version": 7, "updated_at": now - ago,
+               "meta": {"team": "McLaren", "team_id": 2, "day": day}, "members": members})
+    };
     serde_json::from_value(json!([
-        {"career_id": "1", "owned": true, "version": 7, "updated_at": now - 7_200,
-         "meta": {"team": "McLaren", "team_id": 2, "day": NOW_DAY},
-         "members": [me(true), {"user_id": "u-maya", "name": "Maya", "owner": false}]},
-        {"career_id": "2", "owned": false, "version": 12, "updated_at": now - 600, "room": "F1-K7QX2M",
-         "meta": {"team": "Ferrari", "team_id": 1, "day": NOW_DAY + 60}, "members": [host("u-jordi", "Jordi"), me(false)]},
-        {"career_id": "3", "owned": false, "version": 3,
-         "meta": {"team": "Williams", "team_id": 6, "day": NOW_DAY - 300}, "members": [host("u-theo", "Theo"), me(false)]},
+        mclaren("1", NOW_DAY, 7_200, Some(("u-maya", "Maya"))),
+        mclaren("2", NOW_DAY - 11, 7 * 86_400, None),
+        mclaren("3", NOW_DAY - 11, 7 * 86_400 + 60, Some(("u-jordi", "Jordi"))),
+        mclaren("4", NOW_DAY - 11, 7 * 86_400 + 120, Some(("u-kai", "Kai"))),
+    ]))
+    .unwrap_or_default()
+}
+
+/// Nine careers: ten players, long names, a team the career made, one a room plays and ones that wait.
+fn many_careers() -> Vec<Career> {
+    let now = crate::services::game::now_secs() as i64;
+    let names = [
+        "Alex",
+        "Maya",
+        "Jordi",
+        "Theo",
+        "Kai",
+        "Ana",
+        "Lea",
+        "Sam",
+        "Bartholomew Featherstonehaugh",
+        "Nia",
+    ];
+    let members = |count: usize, owner: usize| -> Vec<Value> {
+        names
+            .iter()
+            .take(count)
+            .enumerate()
+            .map(|(i, name)| {
+                let id = match i {
+                    0 => ME.to_owned(),
+                    _ => format!("u-{i}"),
+                };
+                json!({"user_id": id, "name": name, "owner": i == owner})
+            })
+            .collect()
+    };
+    let teams = [
+        (3, "Red Bull Racing", 10),
+        (1, "Ferrari", 4),
+        (4, "Mercedes", 1),
+        (32, "Scuderia Antipodean Endurance Motorsport Works", 2),
+        (6, "Williams", 7),
+        (10, "Aston Martin", 2),
+        (7, "Haas", 3),
+        (9, "Kick Sauber", 1),
+        (5, "Alpine", 5),
+    ];
+    let careers: Vec<Value> = teams
+        .iter()
+        .enumerate()
+        .map(|(i, (team, name, players))| {
+            let i = i as i64;
+            let guest = i == 4 || i == 5;
+            let room = match i {
+                2 => json!("F1-R2D9TA"),
+                4 => json!("F1-K7QX2M"),
+                _ => Value::Null,
+            };
+            json!({"career_id": (i + 1).to_string(), "owned": !guest, "version": 3, "room": room,
+                   "updated_at": now - 3_600 - i * 86_400,
+                   "meta": {"team": name, "team_id": team, "day": NOW_DAY - i * 40},
+                   "members": members(*players, usize::from(guest))})
+        })
+        .collect();
+    serde_json::from_value(Value::Array(careers)).unwrap_or_default()
+}
+
+/// Only another player's career, which waits for them to open it.
+fn guest_careers() -> Vec<Career> {
+    let now = crate::services::game::now_secs() as i64;
+    serde_json::from_value(json!([
+        {"career_id": "1", "owned": false, "version": 3, "updated_at": now - 3 * 86_400,
+         "meta": {"team": "Williams", "team_id": 6, "day": NOW_DAY - 300},
+         "members": [{"user_id": "u-theo", "name": "Theo", "owner": true},
+                     {"user_id": ME, "name": "Alex", "owner": false}]},
     ]))
     .unwrap_or_default()
 }
@@ -369,6 +537,56 @@ fn live_page(host: bool) -> Option<LivePage> {
     .ok()
 }
 
+/// The live document of the start preview `name`, with the module's own words for each state.
+fn start_page(name: &str, host: bool) -> Option<LivePage> {
+    let why = match name.starts_with("start-fault") {
+        true => "this computer's game is not held yet; career.flow is unavailable: a hook is missing",
+        false => "this computer's game is not held yet; connection timed out",
+    };
+    let words = [
+        "the room can't start live yet (",
+        why,
+        ") and this game's Continue is not held",
+    ]
+    .concat();
+    let mut page = json!({"phase": 2, "me": ME});
+    let own = match name {
+        "start-closed-host" | "start-closed-player" => return None,
+        "start-others" => Value::Null,
+        "start-waits" => {
+            page["not_live"] = json!("the host's game hasn't started the room's live session yet");
+            page["not_live_kind"] = json!("joining");
+            Value::Null
+        }
+        "start-loads" => {
+            page["not_live"] = json!("this game is taking the host's career");
+            page["not_live_kind"] = json!("importing");
+            Value::Null
+        }
+        _ => {
+            page["not_live"] = json!(why);
+            page["not_live_kind"] = json!("starting");
+            page["blocked"] = json!(words);
+            page["blocked_kind"] = json!("starting");
+            json!(words)
+        }
+    };
+    let member = |id: &str, name: &str, team: i64, host: bool, connected: bool| json!({"id": id, "name": name, "team": team, "host": host, "connected": connected, "spectator": false});
+    let mut me = member(ME, "Alex", 2, host, true);
+    if own.is_string() {
+        me["blocked"] = own;
+        me["blocked_kind"] = json!("starting");
+    }
+    let mut jordi = member("u-jordi", "Jordi", 1, !host, true);
+    let mut kai = member("u-kai", "Kai", 10, false, true);
+    if name == "start-others" {
+        jordi["starting"] = json!(true);
+        kai["live"] = json!({"missing": ["race.control"]});
+    }
+    page["members"] = json!([me, jordi, member("u-maya", "Maya", 6, false, false), kai]);
+    serde_json::from_value(page).ok()
+}
+
 fn online() -> std::collections::BTreeMap<String, bool> {
     [(ME, true), ("u-jordi", true), ("u-maya", false), ("u-kai", true)]
         .into_iter()
@@ -384,6 +602,7 @@ fn look() -> Option<Look> {
         "name": "Sunday league career",
         "host": "Jordi",
         "shared": true,
+        "mine": 4,
         "choices": [
             choice(1, "Ferrari", Some("Jordi")),
             choice(2, "McLaren", Some("Theo")),
@@ -464,8 +683,19 @@ mod tests {
                 .is_some_and(|s| s.len() + r.members.len() == 10)
         }));
         assert!(room(false).is_some_and(|r| !r.host && r.edits.len() == 2));
-        assert_eq!(careers().len(), 3);
+        assert_eq!(careers().len(), 4);
+        assert!(many_careers().len() == 9 && many_careers().iter().any(|c| c.members.len() == 10));
+        assert!(guest_careers().iter().all(|c| !c.owned));
         assert!(choice().is_some_and(|c| c.save == CHOICE && c.room.race.is_some() && c.pc.day > c.room.day));
         assert!(look().is_some_and(|l| l.choices.len() == 10));
+        for name in NAMES
+            .iter()
+            .filter(|n| n.starts_with("start-") && !n.contains("closed"))
+        {
+            assert!(
+                start_page(name, true).is_some_and(|p| p.members.len() == 4),
+                "{name}"
+            );
+        }
     }
 }

@@ -1,13 +1,14 @@
 // The race weekend up to the start of each session: who is ready, who is not, what happens next, and a shared start.
 // The game's own Continue button says it. What it has no room for stands in the game's own right column: under the session's
 // details on the overview, as the last panel on the set-up screen. Nothing here moves while a player waits.
-define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
+define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Native, Note) {
     "use strict";
 
     var LONG_MS = 60000;
     var AGAIN_MS = 60000;
     var TOAST_MS = 6000;
     var SILENT_MS = 6000;
+    var SAID_MS = 6000;
     var LIGHTS_MS = 1500;
     var LIGHTS_REDUCED_MS = 900;
     var PARTS_MIN = 3;
@@ -17,8 +18,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
     var CONTINUE = "project/components/ContinueButton";
     var TOASTS = "project/utils/NotificationsService";
     var TOAST_BOX = "project/modules/teamManagement/NotificationsContainer";
-    var SETUP_VIEW = "project/modules/raceWeekend/PresessionView";
-    var OVERVIEW_VIEW = "project/modules/raceWeekend/SessionOverview/SessionOverviewContent";
+    var SETUP_VIEW = "project/modules/raceWeekend/PreSessionView";
+    var OVERVIEW_VIEW = "project/modules/raceWeekend/sessionOverview/SessionOverviewContent";
     var WEEKEND_VIEW = "RaceWeekend";
     // While one of these is on screen, the room link's line stays quiet.
     var EXPLAINS = ["behind", "goingin", "running"];
@@ -188,12 +189,19 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         }).sort(function (a, b) { return weight[a.tone] - weight[b.tone] || a.at - b.at; });
     }
 
+    function partOf(p) {
+        return String(p.part || "part").replace(/_/g, " ") + " on car " + (p.player_car || p.car);
+    }
+
     function partsLine(parts, whose) {
-        var said = parts.slice(0, 2).map(function (p) {
-            return String(p.part || "part").replace(/_/g, " ") + " on car " + (p.player_car || p.car);
-        });
+        var said = parts.slice(0, 2).map(partOf);
         var more = parts.length > 2 ? " and " + (parts.length - 2) + " more" : "";
         return whose + " set-up still needs: " + said.join(", ") + more + ".";
+    }
+
+    // For the toast, which has two short rows.
+    function partsShort(parts) {
+        return "Fit first: " + partOf(parts[0]) + (parts.length > 1 ? " and " + (parts.length - 1) + " more" : "") + ".";
     }
 
     // title is drawn only while the game's button doesn't say it. later: shown only once the wait is long.
@@ -291,15 +299,20 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         return beforeStart(r);
     }
 
-    // The one line under the game's "Manage session" and "Simulate session", or null.
+    // The one line under the game's "Manage session" and "Simulate session", or null. ctx.led: module options is in and has
+    // that page for a guest. Without it the guest presses the button, and one who is behind has to simulate.
     function choice(state, ctx) {
         if (!state || !state.room || screenKind(ctx) !== "choice" || linkOnly(state, ctx))
             return null;
         var r = read(state, ctx);
-        if (!r || !r.others.length || r.me.spectator || r.live.host_left || r.live.paused || r.live.not_live || r.members.some(cannotRace))
+        if (!r || !r.others.length || r.live.host_left || r.live.paused || r.live.not_live || r.members.some(cannotRace))
             return null;
-        return r.isHost ? "Manage it and everyone races with you. Simulate it and it's skipped for everyone."
-            : r.hostName + "'s game runs the session. Manage it to take part.";
+        if (r.isHost)
+            return "Manage it and everyone races with you. Simulate it and it's skipped for everyone.";
+        if (ctx.led || r.me.spectator || r.ahead > 0)
+            return null;
+        return r.ahead === 0 ? cap(stageName(r.hostStage)) + " already runs. Press Manage session, not Simulate, to join it."
+            : "Press Manage session, not Simulate, to race with " + r.hostName + ".";
     }
 
     // Whether an open session start waits for this player. null: the room doesn't say right now.
@@ -312,16 +325,14 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
 
     // What the toast says to a player the room waits for on a page without Continue, or null.
     function reminder(state, ctx) {
-        var choosing = has(CHOICE, ctx.screen);
-        if (ctx.view !== WEEKEND_VIEW || ctx.raceView || !(choosing || has(INSIDE, ctx.screen)) || !state || !state.room || linkOnly(state, ctx) || !myTurn(state, ctx))
+        if (ctx.view !== WEEKEND_VIEW || ctx.raceView || !has(INSIDE, ctx.screen) || !state || !state.room || linkOnly(state, ctx) || !myTurn(state, ctx))
             return null;
         var r = read(state, ctx);
         var v = pick(r);
         if (!v)
             return null;
         var mine = partsOf(r, r.me.id);
-        return { title: "The room is waiting for you", text: mine.length ? partsLine(mine, "Your") : v.kind === "unready" ? "Go back and press I'm ready."
-            : choosing ? "Choose Manage session, then press the start button." : "Finish here, go back and press the start button." };
+        return { title: "The room is waiting for you", text: mine.length ? partsShort(mine) : v.kind === "unready" ? "Go back and press I'm ready." : "Finish here, go back and press the start button." };
     }
 
     // What stands in the game's right column, or null. ctx: view, screen (the game's weekend screen), stage, order, kept (this
@@ -345,7 +356,13 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         return v;
     }
 
-    // The words of the game's own start button, or null to leave them alone.
+    // The room starts by itself without those whose set-up asks for nothing. Only the host's launcher knows when.
+    function startsIn(r, others, left) {
+        return r.isHost && left && !others.some(function (m) { return partsOf(r, m.id).length; }) ? ", starts in " + left + " s" : "";
+    }
+
+    // The words of the game's own start button, or null to leave them alone. `ready`: what a press tells the room, for a
+    // player whose start the room already has.
     function button(state, ctx) {
         var r = read(state, ctx);
         if (!r || (r.kind !== "setup" && r.kind !== "overview") || (r.live.not_live && !r.gate) || r.live.host_left || r.me.spectator || ctx.silent)
@@ -359,11 +376,14 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             return r.gate ? { subLabel: iAmReady(r) ? "Waiting for " + names(others) : r.hostName + " waits for you" }
                 : !r.isHost && r.ahead === 0 ? { subLabel: cap(stageName(r.hostStage)) + " is running, join it now" } : null;
         if (iAmReady(r) && r.gate)
-            return others.length ? { label: "Ready", subLabel: "Waiting for " + names(others) } : null;
+            return others.length ? { label: "Ready", subLabel: "Waiting for " + names(others) + startsIn(r, others, ctx.left), ready: r.isHost ? undefined : false } : null;
         if (!r.isHost && r.ahead !== null && r.ahead > 0)
             return null;
         if (!r.isHost && r.ahead === 0)
-            return r.kept ? { label: "Ready", subLabel: "Joining " + stageName(r.hostStage) } : { subLabel: "Join it now, it already runs" };
+            return r.kept ? { label: "Ready", subLabel: "Joining " + stageName(r.hostStage) } : joinsIn ? { label: "Joining in " + joinsIn, subLabel: cap(stageName(r.hostStage)) + " already runs" }
+                : { subLabel: "Join it now, it already runs" };
+        if (r.kept && r.gate && !partsOf(r, r.me.id).length && !r.isHost)
+            return { label: "I'm ready", subLabel: r.hostName + " waits for you", ready: true };
         if (r.kept)
             return r.isHost ? null : { label: "Ready", subLabel: "Waiting for " + r.hostName };
         if (r.gate)
@@ -427,7 +447,14 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         sayFirst = say || null;
     }
 
-    function explains(on) {
+    var says = { here: false, options: false };
+    // The seconds until module options presses the start for a guest whose host's session already runs, or null.
+    var joinsIn = null;
+    var redrawWords = null;
+
+    function explains(on, who) {
+        says[who || "here"] = on;
+        on = says.here || says.options;
         if (bandFlag.up === on)
             return;
         bandFlag.up = on;
@@ -569,6 +596,10 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         var countdown = null;
         var busy = false;
         var error = null;
+        var pressed = [];
+        var said = null;
+        var saidTimer = null;
+        var secondTimer = null;
         var native = Native.create(std);
         var patch = null;
         var places = {};
@@ -597,7 +628,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         var Lights = buildLights(std);
 
         function context() {
-            return { view: std.screen.view, screen: navScreen || std.screen.weekend, raceView: std.screen.current === "weekend", stage: stage, order: order, kept: !!(std.gate && std.gate.kept), silent: silent };
+            return { view: std.screen.view, screen: navScreen || std.screen.weekend, raceView: std.screen.current === "weekend", stage: stage, order: order, kept: !!(std.gate && std.gate.kept), silent: silent,
+                led: !!(std.shows && std.shows("options")),
+                left: typeof store.gateLeft === "function" ? store.gateLeft() : gateLeft(store.get()) };
         }
 
         function left() {
@@ -623,13 +656,55 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         }
 
         function redrawButton() {
+            clearTimeout(secondTimer);
             var next = weekend ? button(picked, context()) : null;
+            if (next && / in \d+ s$/.test(next.subLabel))
+                secondTimer = setTimeout(redrawButton, 1000);
+            if (next && said)
+                next = Object.assign({}, next, { subLabel: said });
             var text = JSON.stringify(next);
             if (text === JSON.stringify(words))
                 return;
             words = next;
             if (patch)
                 patch.redraw();
+        }
+
+        // The game's button answers a click and a key through its own onSelect, and reads what to do from the screen above it.
+        function takePress(button) {
+            if (!button || typeof button.onSelect !== "function" || pressed.some(function (p) { return p.button === button; }))
+                return;
+            var stock = button.onSelect;
+            var ours = function () {
+                return !gone && words && typeof words.ready === "boolean" ? setReady(words.ready) : stock.apply(button, arguments);
+            };
+            button.onSelect = ours;
+            pressed.push({ button: button, ours: ours });
+        }
+
+        function givePresses() {
+            pressed.splice(0).forEach(function (p) {
+                if (p.button.onSelect === p.ours)
+                    delete p.button.onSelect;
+            });
+        }
+
+        // A press on the game's button while the room has this player's start: it takes the ready back or gives it again.
+        function setReady(ready) {
+            if (busy)
+                return;
+            busy = true;
+            said = null;
+            clearTimeout(saidTimer);
+            var done = function (r) {
+                busy = false;
+                if (gone || (r && r.ok !== false))
+                    return;
+                said = String((r && r.reason) || "The room didn't take it. Press again.");
+                saidTimer = setTimeout(function () { said = null; redrawButton(); }, SAID_MS);
+                redrawButton();
+            };
+            Promise.resolve(act.ready({ ready: ready })).then(done, function () { done(null); });
         }
 
         // The game shows one toast after another and has no way to take one back: ours is skipped the moment it is on screen
@@ -666,7 +741,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             if (!says)
                 return;
             dropToast();
-            var mine = toast = { wanted: true, description: { description: says.text } };
+            var mine = toast = { wanted: true, description: Note.description(std, Note.clip(says.title, says.text)) };
             var args = [says.title, 0, "img/icons/timer.svg", undefined, mine.description, { duration: TOAST_MS }];
             try {
                 if (!sayFirst || !sayFirst(args, function () { return mine.wanted; }))
@@ -824,8 +899,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         if (weekend && std.game && std.game.require)
             patch = native.wrap(CONTINUE, "_ContinueButton", {
                 when: function () { return !!words && !!screenKind(context()); },
-                props: function (props) {
-                    Object.keys(words).forEach(function (k) { props[k] = Kit.model.gameText(words[k]); });
+                props: function (props, self) {
+                    takePress(self);
+                    ["label", "subLabel"].forEach(function (k) { if (words[k]) props[k] = Kit.model.gameText(words[k]); });
                     props.rootClassName = Kit.cls(props.rootClassName, "f1m-wait-continue");
                     return props;
                 }
@@ -874,15 +950,20 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             }, function () { return null; });
         var unwatch = store.watch(pickState, take);
         take(pickState(store.get()));
+        redrawWords = redrawButton;
 
         return function () {
             if (gone)
                 return;
             gone = true;
+            redrawWords = null;
             unwatch();
             clearTimeout(longTimer);
             clearTimeout(silentTimer);
             clearTimeout(clockTimer);
+            clearTimeout(secondTimer);
+            clearTimeout(saidTimer);
+            givePresses();
             if (turn)
                 clearTimeout(turn.timer);
             turn = null;
@@ -910,9 +991,17 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         id: "waiting",
         model: {
             view: view, button: button, choice: choice, reminder: reminder, pickState: pickState, stageOf: stageOf, stageName: stageName, compare: compare, between: between,
-            cannotRace: cannotRace, names: names, startMark: startMark, lightsFor: lightsFor
+            cannotRace: cannotRace, names: names, startMark: startMark, lightsFor: lightsFor, read: read, linkOnly: linkOnly,
+            isSession: function (stage) { return !!STAGES[stage]; }
         },
         band: bandFlag,
+        // Module options says on its page what the room link would.
+        also: function (on) { explains(on, "options"); },
+        joining: function (seconds) {
+            joinsIn = seconds;
+            if (redrawWords)
+                redrawWords();
+        },
         tellWith: tellWith,
         mount: mount
     };

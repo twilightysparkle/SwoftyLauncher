@@ -14,6 +14,7 @@ pub const DIR: &str = "swofty-cache";
 const OVERLAY: &str = "overlay";
 const ORIGINALS: &str = "originals";
 const INDEX: &str = "index.json";
+const PROBE: &str = ".swofty-link-probe";
 /// Room left on the game's drive after the cache is filled.
 pub const MARGIN: u64 = 2 << 30;
 
@@ -321,6 +322,40 @@ fn copy_checked(src: &Path, at: &Path, sha: Option<&str>) -> std::io::Result<()>
     ))
 }
 
+/// Why the drive holding `game` cannot hard link, found by linking a file written there; `None` when it can,
+/// or when no file can be written to try it.
+pub fn unlinkable(game: &Path) -> Option<String> {
+    let (file, link) = (game.join(PROBE), game.join(format!("{PROBE}-link")));
+    std::fs::remove_file(&link).ok();
+    std::fs::write(&file, []).ok()?;
+    let why = std::fs::hard_link(&file, &link).err();
+    std::fs::remove_file(&link).ok();
+    std::fs::remove_file(&file).ok();
+    why.map(|e| e.to_string())
+}
+
+/// Deletes the cached copies, keeping the originals an install moved aside; the bytes they held.
+pub fn discard(game: &Path) -> u64 {
+    let overlay = root(game);
+    let held = crate::data::space::dir_size(&overlay);
+    std::fs::remove_file(index_path(game)).ok();
+    if overlay.is_symlink() {
+        std::fs::remove_file(&overlay)
+            .or_else(|_| std::fs::remove_dir(&overlay))
+            .ok();
+        std::fs::remove_dir(dir(game)).ok();
+        return held;
+    }
+    for path in unwanted(&overlay, |_| false) {
+        crate::clear_readonly(&path);
+        std::fs::remove_file(&path).ok();
+    }
+    prune_empty(&overlay);
+    std::fs::remove_dir(&overlay).ok();
+    std::fs::remove_dir(dir(game)).ok();
+    held.saturating_sub(crate::data::space::dir_size(&overlay))
+}
+
 pub fn size(game: &Path) -> u64 {
     crate::data::space::dir_size(&dir(game))
 }
@@ -379,6 +414,51 @@ mod tests {
             .map(|(rel, src)| (rel, src, None))
             .collect();
         sync(game, &refs, roomy, &mut |_, _| {})
+    }
+
+    #[test]
+    fn discarding_the_copies_keeps_the_originals_and_everything_else_in_the_game_folder() {
+        let game = tmp("discard");
+        let kept = [
+            originals(&game).join("0123abcd"),
+            game.join("swofty/addons/some.addon/addon.json"),
+            game.join("2025_asset_groups/game.bin"),
+        ];
+        for path in &kept {
+            put(path, "keep me");
+        }
+        put(&root(&game).join("2025_asset_groups/game.bin"), "copy");
+        put(&index_path(&game), "{}");
+        assert_eq!(discard(&game), "copy".len() as u64);
+        for path in &kept {
+            assert_eq!(
+                std::fs::read_to_string(path).unwrap(),
+                "keep me",
+                "{}",
+                path.display()
+            );
+        }
+        assert!(!root(&game).exists());
+        assert!(!index_path(&game).exists());
+        std::fs::remove_dir_all(&game).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discarding_a_linked_overlay_removes_the_link_and_leaves_what_it_points_at() {
+        let game = tmp("discard-linked");
+        let elsewhere = tmp("discard-linked-target");
+        put(&elsewhere.join("inside/mine.bin"), "keep me");
+        std::fs::create_dir_all(dir(&game)).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, root(&game)).unwrap();
+        assert_eq!(discard(&game), 0);
+        assert_eq!(
+            std::fs::read_to_string(elsewhere.join("inside/mine.bin")).unwrap(),
+            "keep me"
+        );
+        assert!(std::fs::symlink_metadata(root(&game)).is_err());
+        std::fs::remove_dir_all(&game).ok();
+        std::fs::remove_dir_all(&elsewhere).ok();
     }
 
     #[test]

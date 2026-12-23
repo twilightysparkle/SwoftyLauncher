@@ -28,6 +28,11 @@ off [career] leverage event guard off (SWOFTY_LEVERAGE_EVENT_GUARD=%s)
 failed [career] leverage event guard: the hook failed: %s
 armed [career] leverage event guard armed: a leverage entry whose event is not on the season's calendar list is skipped instead of walking off the list
 
+[hook audio_cue_route]
+off [audio] track limits cue guard off (SWOFTY_AUDIO_CUE_ROUTE_GUARD=%s)
+failed [audio] track limits cue guard: the hook failed: %s
+armed [audio] track limits cue guard armed: a car on none of the track's AI routes gets the cue from the track's own instead of faulting
+
 [hook compound_notice]
 off [hud] tyre notice guard off (SWOFTY_COMPOUND_NOTICE_GUARD=%s)
 failed [hud] tyre notice guard: the hook failed: %s
@@ -198,6 +203,12 @@ unresolved [session] empty stint list guard off: needs Sess_RaceStrategy_UpdateV
 armed [session] empty stint list guard armed: a car without a race strategy stint gets no pit calls instead of faulting
 not_installed [session] empty stint list guard did not install (see the [core] lines)
 
+[entrant_vehicle]
+off [session] entrant vehicle guard off (SWOFTY_ENTRANT_VEHICLE_GUARD=%s)
+unresolved [session] entrant vehicle guard off: needs site_Sess_Parse_Entrant_VehicleRef, which this build does not resolve
+armed [session] entrant vehicle guard armed: an entrant whose vehicle has no entrants.vehicles row is read without a vehicle instead of faulting
+not_installed [session] entrant vehicle guard did not install (see the [core] lines)
+
 [hook option_condition]
 off [options] restriction condition guard off (SWOFTY_OPTION_CONDITION_GUARD=%s)
 failed [options] restriction condition guard: the hook failed: %s
@@ -230,3 +241,12 @@ off [boot] slow load guard off (SWOFTY_SLOW_LOAD_GUARD=%s)
 unresolved [boot] slow load guard off: needs site_Game_Startup_JobsBegin, site_Game_Startup_JobsEnd, site_Ne_JobSignal_SecondWait, site_Ne_JobSignal_LateFinish and site_Ne_FatalAbort_Entry, which this build does not resolve
 armed [boot] slow load guard armed: a startup job that finishes after the game's 15 s limit, within 6 minutes in all, no longer closes the game (createUpdateModulesJob, createRenderModulesJob, createSingleThreadedUpdateModulesJob, StartupModuleJob, PostConnectModuleJob and every other job wait of the startup sequence)
 not_installed [boot] slow load guard did not install (see the [core] lines)
+
+[pad_focus]
+off [overlay] pad focus hold off (SWOFTY_PAD_FOCUS_GUARD=%s)
+unresolved [overlay] pad focus hold off: needs site_FeInput_XInput_PollResult, which this build does not resolve
+armed [overlay] pad focus hold armed: for an addon that asks, the game reads an XInput pad as untouched while it has focus, never while the car can be driven
+not_installed [overlay] pad focus hold did not install (see the [core] lines)
+part_unresolved [overlay] PlayStation pad focus hold off: needs Game_ScePad_ReadData, which this build does not resolve
+part_armed [overlay] PlayStation pad focus hold armed: for an addon that asks, the game reads a PlayStation pad as untouched while it has focus, never while the car can be driven
+part_not_installed [overlay] PlayStation pad focus hold did not install (see the [core] lines)

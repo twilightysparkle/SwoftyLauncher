@@ -133,6 +133,36 @@ test("a guest whose career waits reads what to do until the wait is over or the 
     assert.strictEqual(shown.length, 0);
 });
 
+test("a new day may come in under a page that only shows the career, with no dialog over it", () => {
+    let dialog = false;
+    const document = { querySelector: (s) => (s === ".Layer_background.darken" && dialog ? {} : null) };
+    const screens = define("lib/screens.js", { "./trigger": { watch: () => ({}) } }, { document });
+    for (const page of ["Dashboard", "Calendar", "Inbox", "Finances", "Standings"])
+        assert.strictEqual(screens.free("hub", page), true, page);
+    for (const page of ["ContractNegotiationRenewal", "CarsNewProject", "SponsorshipSelection", "TeamBranding", "WelcomeToNewSeason", null])
+        assert.strictEqual(screens.free("hub", page), false, String(page));
+    assert.strictEqual(screens.free("weekend", "Dashboard"), false);
+    dialog = true;
+    assert.strictEqual(screens.free("hub", "Dashboard"), false);
+});
+
+test("a day that waits for an open page says whose it is", () => {
+    const shown = [];
+    const document = {
+        createElement: () => ({ remove() { shown.splice(shown.indexOf(this), 1); } }),
+        body: { appendChild: (e) => shown.push(e) },
+    };
+    const waiting = define("std/waiting.js", { "../lib/log": quietLog }, { document });
+    let feed = null;
+    waiting.install({ listen: (event, fn) => { feed = fn; }, onConnection() {} });
+    feed({ waiting: true, in_place: true, from: "Swofty" });
+    assert.deepStrictEqual(shown.map((e) => e.textContent), ["New day from Swofty, close this to continue."]);
+    feed({ waiting: false, in_place: true, from: "Swofty" });
+    assert.strictEqual(shown.length, 0);
+    feed({ waiting: true, in_place: true, from: "" });
+    assert.deepStrictEqual(shown.map((e) => e.textContent), ["New day from the host, close this to continue."]);
+});
+
 test("a room's career that did not load is told with what to do, also when the core says it before the page is ready", async () => {
     const drawn = [];
     const document = { createElement: () => ({}), body: { appendChild() {} } };

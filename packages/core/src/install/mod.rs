@@ -209,6 +209,8 @@ pub struct Installer<'a> {
     /// The volume a folder is on; tells Play whether the build output and the
     /// game folder are on different drives.
     pub volume: fn(&Path) -> Option<crate::platform::disk::Volume>,
+    /// Why the game's drive cannot hard link, when it can't; no link cache is kept on such a drive.
+    pub unlinkable: fn(&Path) -> Option<String>,
     /// Copy every file instead of hard-linking build outputs; set by
     /// `SWOFTY_INSTALL_COPY=1`.
     pub copy_only: bool,
@@ -226,6 +228,7 @@ impl<'a> Installer<'a> {
             progress: &unwatched,
             free_space: crate::platform::disk::free_space,
             volume: crate::platform::disk::volume,
+            unlinkable: crate::cache::link::unlinkable,
             copy_only: std::env::var_os("SWOFTY_INSTALL_COPY").is_some_and(|v| v == "1"),
         }
     }

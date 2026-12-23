@@ -219,9 +219,12 @@ fn identity(path: &Path) -> Option<String> {
 
 const EDIT_KEY_VERSION: u32 = 1;
 
-/// The archive cache key of a put file's `stage` edit, from `text`, which names its source and settings.
+/// The archive cache key of a put file's `stage` edit, from the build pipeline and `text`, which names its source and
+/// settings.
 fn edit_key(stage: &str, text: &str) -> String {
-    let digest = <sha2::Sha256 as sha2::Digest>::digest(format!("put {stage} {EDIT_KEY_VERSION}|{text}"));
+    let pipeline = env!("SWOFTY_PIPELINE");
+    let digest =
+        <sha2::Sha256 as sha2::Digest>::digest(format!("put {stage} {EDIT_KEY_VERSION} {pipeline}|{text}"));
     crate::game_folder::baseline::hex(&digest)
 }
 

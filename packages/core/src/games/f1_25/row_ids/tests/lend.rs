@@ -508,3 +508,36 @@ fn a_driver_that_sets_its_own_id_takes_the_hosts() {
     assert_eq!(built.ids["nasr"], 464, "{:?}", built.lines);
     std::fs::remove_dir_all(&data).ok();
 }
+
+#[test]
+fn a_careers_ids_push_the_hosts_own_row_to_one_no_row_of_the_career_has() {
+    let (data, own) = players_store("lend-career");
+    assert_eq!(own.ids["b1"], 13);
+    let (mut store, _) = Store::load(&data, None, "default", None);
+    let career = Overrides {
+        career: true,
+        ..host_ids(&[
+            ("a", "a1", 13),
+            ("a", "a2", 12),
+            ("gone", "g1", 14),
+            ("gone", "g2", 15),
+        ])
+    };
+    assert_eq!(store.lend(&career, &order(&["a", "b"])), Ok(2));
+    let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"]), ("b", &["b1"])], store);
+    assert_eq!(lent.store.lent_missed(), None);
+    assert_eq!((lent.ids["a1"], lent.ids["a2"]), (13, 12));
+    let b1 = lent.ids["b1"];
+    assert!(![12, 13, 14, 15].contains(&b1), "b1 took {b1}");
+
+    let host = Overrides {
+        career: false,
+        ..career.clone()
+    };
+    let both = order(&["a", "b"]);
+    assert_ne!(career.stamp(&both), host.stamp(&both));
+    assert_eq!(host.stamp(&order(&["b"])), None);
+    assert!(career.stamp(&order(&["b"])).is_some());
+    assert!(!serde_json::to_string(&host).unwrap().contains("career"));
+    std::fs::remove_dir_all(&data).ok();
+}

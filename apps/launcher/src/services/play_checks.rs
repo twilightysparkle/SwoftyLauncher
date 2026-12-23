@@ -5,8 +5,11 @@ use std::time::{Duration, Instant};
 use swofty_core::addons::files::Damaged;
 use swofty_core::data::space::Room;
 use swofty_core::games::TextureFault;
+use swofty_core::online::multiplayer::matching::{self, Barred, LeftOff};
 use swofty_core::store::Store;
 use swofty_i18n::{fill, tr, trf, trn};
+
+use crate::features::multiplayer::{barred_lines, left_off_title};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NoteLevel {
@@ -78,6 +81,8 @@ pub(crate) struct Inputs {
     pub profile: String,
     pub game: PathBuf,
     pub build_id: Option<u64>,
+    /// The launch is a room's.
+    pub room: bool,
 }
 
 pub(crate) struct Checked {
@@ -104,6 +109,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         profile,
         game,
         build_id,
+        room,
     } = inputs;
     let mut timings = Timings::default();
     let gate = timings.time("gate", || Gate {
@@ -116,6 +122,12 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
     let mut lines = Vec::new();
     let mut damaged = Vec::new();
     let mut hud_noted = false;
+    let room_stop = match room {
+        true => timings.time("room addons", || {
+            room_addons(&store, &profile, &mut notes, &mut lines)
+        }),
+        false => None,
+    };
     let verdict = match (
         timings.time("profile", || store.profile(&profile)),
         timings.time("addons", || store.addons()),
@@ -133,7 +145,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                     }
                 }
             }
-            let stop = damaged_stop(&damaged).or_else(|| {
+            let stop = room_stop.or_else(|| damaged_stop(&damaged)).or_else(|| {
                 if p.is_vanilla() {
                     return None;
                 }
@@ -204,7 +216,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                 track_stop(checked, twice)
             }
         }
-        _ => Verdict::Go,
+        _ => room_stop.map_or(Verdict::Go, Verdict::Stop),
     };
     let rtss = timings.time("rtss", || {
         let painters = swofty_core::diagnostics::overlay_guard::painters(&store, &profile);
@@ -239,6 +251,51 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         hud_noted,
         rtss,
     }
+}
+
+/// A room takes a cosmetic addon only as the Addon Browser installed it, checked again as its game starts. A
+/// profile the room built turns the others off; the player's own profile stops the launch.
+fn room_addons(
+    store: &Store,
+    profile: &str,
+    notes: &mut Vec<Note>,
+    lines: &mut Vec<String>,
+) -> Option<String> {
+    let listing = || matching::listing_now(&store.root);
+    let built = matching::is_room_profile(profile);
+    let checked = match built {
+        true => matching::turn_off_barred(store, profile, listing),
+        false => matching::barred_on(store, profile, listing),
+    };
+    let left_off = match checked {
+        Ok(left_off) if left_off.is_empty() => return None,
+        Ok(left_off) => left_off,
+        Err(e) => return Some(trf!("Couldn't read your addons: {e}", e = e)),
+    };
+    let said = barred_lines(&left_off).join("; ");
+    let mut line = String::new();
+    let _ = write!(line, "[play] cosmetic addons a room can't use: {said}");
+    lines.push(line);
+    if built {
+        let title = left_off_title(left_off.len());
+        notes.push(Note::warning(&title, said));
+        return None;
+    }
+    Some(room_stop(&left_off))
+}
+
+pub(crate) fn room_stop(left_off: &[LeftOff]) -> String {
+    if left_off.iter().any(|l| l.why == Barred::Unreachable) {
+        let names: Vec<&str> = left_off.iter().map(|l| l.name.as_str()).collect();
+        return trf!(
+            "The Addon Browser can't be reached, so these addons can't be checked: {names}. Try again later, or turn them off.",
+            names = names.join(", ")
+        );
+    }
+    trf!(
+        "Rooms take cosmetic addons only as the Addon Browser installs them. Turn these off or fix them, then retry: {addons}",
+        addons = barred_lines(left_off).join("; ")
+    )
 }
 
 pub(crate) fn rtss_title() -> &'static str {
@@ -1027,6 +1084,7 @@ mod tests {
             profile: "p".into(),
             game: root.join("game"),
             build_id: None,
+            room: false,
         };
         assert!(run(inputs()).damaged.is_empty());
 
@@ -1094,6 +1152,7 @@ mod tests {
                 profile: "p".into(),
                 game: root.join("game"),
                 build_id: None,
+                room: false,
             })
         };
         let checked = on(&["william09leo.heavier-damage-realism", "formula-nascar.handling"]);
@@ -1129,6 +1188,7 @@ mod tests {
             profile: "p".into(),
             game: root.join("game"),
             build_id: None,
+            room: false,
         });
         assert!(
             !matches!(checked.verdict, Verdict::Stop(_)),
@@ -1227,6 +1287,7 @@ mod tests {
             profile: "p".into(),
             game: root.join("game"),
             build_id: None,
+            room: false,
         });
         assert!(
             !checked.notes.iter().any(|n| n.body.contains("car.erp")),
@@ -1266,6 +1327,7 @@ mod tests {
             profile: "p".into(),
             game: root.join("game"),
             build_id: None,
+            room: false,
         });
         assert!(
             !matches!(checked.verdict, Verdict::Stop(_)),
@@ -1309,6 +1371,7 @@ mod tests {
             profile: "p".into(),
             game: root.join("game"),
             build_id: None,
+            room: false,
         });
         assert!(
             !matches!(checked.verdict, Verdict::Stop(_)),
@@ -1359,9 +1422,29 @@ mod tests {
             profile: "p".into(),
             game: root.join("game"),
             build_id: None,
+            room: false,
         });
         assert!(checked.rtss.is_empty() || swofty_core::platform::process::rtss_running());
         assert!(checked.timings.line().contains("rtss "));
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_room_launch_stop_names_the_cosmetic_addons_and_why() {
+        let left = |name: &str, why| LeftOff {
+            id: name.to_lowercase(),
+            name: name.into(),
+            why,
+        };
+        assert_eq!(
+            room_stop(&[left("Seats", Barred::NotListed), left("Helmet", Barred::Changed)]),
+            "Rooms take cosmetic addons only as the Addon Browser installs them. Turn these off or fix them, \
+             then retry: Seats: not in the Addon Browser; Helmet: files changed since it was installed"
+        );
+        assert_eq!(
+            room_stop(&[left("Seats", Barred::Unreachable)]),
+            "The Addon Browser can't be reached, so these addons can't be checked: Seats. Try again later, \
+             or turn them off."
+        );
     }
 }

@@ -1617,6 +1617,87 @@ fn a_rating_moves_its_value_along_the_designs_line() {
     assert!(car.rows.iter().all(|r| !r.label.contains("DEPRECATED")));
 }
 
+fn stat(career: &Career, row: i64) -> (f64, f64) {
+    let car = career.view("car").unwrap();
+    let read = |field| cell(&car, row, field).value.real().unwrap();
+    (read("value"), read("rating"))
+}
+
+fn near((value, rating): (f64, f64), want: (f64, f64)) {
+    assert!(
+        (value - want.0).abs() < 1e-6 && (rating - want.1).abs() < 1e-6,
+        "{value} {rating} is not {want:?}"
+    );
+}
+
+#[test]
+fn a_step_moves_a_score_and_its_figure_up_to_the_limits() {
+    let (_, path) = fixture("step");
+    let mut career = Career::open(&path).unwrap();
+    assert_eq!(career.step_score(3, false, 5.0).unwrap().len(), 2);
+    near(stat(&career, 3), (503.2, 4.0064));
+    career.step_score(3, false, -25.0).unwrap();
+    near(stat(&career, 3), (478.2, 3.9564));
+    career.step_score(3, false, 9000.0).unwrap();
+    near(stat(&career, 3), (1000.0, 5.0));
+    assert!(career.step_score(3, false, 5.0).unwrap().is_empty());
+    career.step_score(3, false, -9000.0).unwrap();
+    near(stat(&career, 3), (0.0, 3.0));
+    let edits = career.edits();
+    assert!(career.step_score(3, false, -5.0).unwrap().is_empty());
+    assert_eq!(career.edits(), edits);
+}
+
+#[test]
+fn a_part_step_moves_every_stat_of_that_car_part_and_clamps_each() {
+    let (_, path) = fixture("step-part");
+    let mut career = Career::open(&path).unwrap();
+    career
+        .set_raw("Parts_Designs_StatValues", 7, "DesignID", "2")
+        .unwrap();
+    let view = career.view("car").unwrap();
+    let at = view.rows.iter().position(|r| r.id == 3).unwrap();
+    let part: Vec<i64> = view.rows[sections::part_rows(&view, at)]
+        .iter()
+        .map(|r| r.id)
+        .collect();
+    assert_eq!(part, [3, 7]);
+    let others: Vec<(i64, f64)> = view
+        .rows
+        .iter()
+        .filter(|r| !part.contains(&r.id))
+        .map(|r| (r.id, stat(&career, r.id).0))
+        .collect();
+    career.set_field("car", 3, "value", "998").unwrap();
+    career.step_score(7, true, 5.0).unwrap();
+    near(stat(&career, 3), (1000.0, 5.0));
+    assert!((stat(&career, 7).0 - 605.0).abs() < 1e-6);
+    for (row, score) in others {
+        assert_eq!(stat(&career, row).0, score, "row {row} is another part");
+    }
+    assert!(career.undoable().unwrap().ends_with(": Score"));
+    career.undo().unwrap();
+    near(stat(&career, 3), (998.0, 4.996));
+    assert!((stat(&career, 7).0 - 600.0).abs() < 1e-6);
+}
+
+#[test]
+fn quick_steps_all_count_and_save_once_with_one_backup() {
+    let (root, path) = fixture("step-quick");
+    let mut career = Career::open(&path).unwrap();
+    for _ in 0..4 {
+        career.step_score(3, false, 5.0).unwrap();
+    }
+    near(stat(&career, 3), (518.2, 4.0364));
+    assert_eq!(career.edits(), 4);
+    let mut session = None;
+    assert!(career.save_in(&root, &mut session).unwrap().is_some());
+    career.step_score(3, false, 5.0).unwrap();
+    assert!(career.save_in(&root, &mut session).unwrap().is_none());
+    let saved = Career::open(&path).unwrap();
+    near(stat(&saved, 3), (523.2, 4.0464));
+}
+
 #[test]
 fn raw_tables_page_search_and_set() {
     let (_, path) = fixture("raw");

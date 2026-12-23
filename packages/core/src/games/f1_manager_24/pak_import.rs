@@ -683,6 +683,17 @@ fn circuits(
         ));
         return Ok(None);
     }
+    let known: Vec<(String, String)> = levels
+        .iter()
+        .map(|l| (track_pack::key_for(&l.folder), track_pack::identity(&l.package)))
+        .collect();
+    let (levels, parts) = track_pack::main_levels(levels);
+    notes.extend(parts.iter().map(|l| {
+        format!(
+            "{} is a further level of the same circuit: its files stay in, and the circuit is one track",
+            l.package
+        )
+    }));
     let addon = format!("{}track-{}", ID_PREFIX, track_pack::key_for(&levels[0].folder));
     let mut drop = std::collections::BTreeSet::new();
     let mut kept = Vec::new();
@@ -750,7 +761,17 @@ fn circuits(
     let mut entries = Vec::new();
     let mut art = Vec::new();
     for level in levels {
-        let id = ids.give(&track_pack::identity(&level.package), &addon)?;
+        // A career keeps the id of the first of the circuit's levels that was given one.
+        let identity = known
+            .iter()
+            .find(|(key, known)| {
+                *key == track_pack::key_for(&level.folder) && ids.ledger.tracks.contains_key(known)
+            })
+            .map_or_else(
+                || track_pack::identity(&level.package),
+                |(_, known)| known.clone(),
+            );
+        let id = ids.give(&identity, &addon)?;
         let name = track_pack::track_name(&level.folder);
         let mut minimaps = BTreeMap::new();
         if let Some((from, files, pak)) = &pictures
@@ -1507,6 +1528,54 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(track_records(&a.dir)[0]["data"]["id"], 126);
+    }
+
+    #[test]
+    fn a_circuit_with_several_levels_gets_one_record() {
+        let d = Dir::new("levels");
+        let src = d.sub("Madring");
+        let base = "F1Manager24/Content/Circuits/Madring";
+        let levels: Vec<String> = ["Lvl_Madring_Day", "Lvl_Madring", "Lvl_Madring_Night"]
+            .iter()
+            .map(|l| format!("{base}/{l}.umap"))
+            .collect();
+        let refs: Vec<&str> = levels.iter().map(String::as_str).collect();
+        make_set(&src, "zzz_Madring_9_P", &refs);
+        let made = adopt(&[src], Some("Madring"), &d.sub("out")).unwrap();
+        assert_eq!(made.len(), 1);
+        let records = track_records(&made[0]);
+        assert_eq!(records.len(), 1, "{records:?}");
+        assert_eq!(records[0]["key"], "madring");
+        assert_eq!(records[0]["data"]["level"], "/Game/Circuits/Madring/Lvl_Madring");
+        let said = notes(&made[0]).join("\n");
+        assert!(said.contains("Lvl_Madring_Night is a further level"), "{said}");
+    }
+
+    #[test]
+    fn a_circuit_once_imported_as_several_tracks_keeps_the_id_its_careers_race() {
+        let d = Dir::new("levels-again");
+        let store = Store::new(&d.sub("data"));
+        std::fs::create_dir_all(&store.dir).unwrap();
+        let mut ledger = track_pack::Ledger::default();
+        ledger.tracks.insert("/game/circuits/madring/lvl_a".into(), 127);
+        ledger
+            .tracks
+            .insert("/game/circuits/madring/lvl_madring".into(), 126);
+        ledger.save(&store.dir).unwrap();
+        let src = d.sub("src/~Madring");
+        let base = "F1Manager24/Content/Circuits/Madring";
+        let levels = [format!("{base}/Lvl_A.umap"), format!("{base}/Lvl_Madring.umap")];
+        make_set(&src, "zzz_Madring_9_P", &[&levels[0], &levels[1]]);
+        let a = store
+            .install(&d.0.join("src"))
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+        let records = track_records(&a.dir);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0]["data"]["id"], 127);
+        assert_eq!(records[0]["data"]["level"], "/Game/Circuits/Madring/Lvl_Madring");
     }
 
     #[test]

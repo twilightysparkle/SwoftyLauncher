@@ -11,14 +11,14 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | | |
 |---|---|
 | Records | 742,857 |
-| Records with a known name | 603,892 |
-| Table families | 2,026 |
-| Families with a full path | 1,545 |
-| Table instances | 11,213 |
-| Rows | 60,935 |
-| Schema keys (`Table_N.field` form) | 16,907 |
+| Records with a known name | 603,931 |
+| Table families | 2,027 |
+| Families with a full path | 1,584 |
+| Table instances | 11,214 |
+| Rows | 60,936 |
+| Schema keys (`Table_N.field` form) | 16,946 |
 | Names the exe reads | 8,286 |
-| Exe names with no match in the DB | 3,805 |
+| Exe names with no match in the DB | 3,804 |
 | Full key hashes held as exe immediates | 1,098 |
 
 ## Tables with a full path
@@ -444,7 +444,10 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `facilities.facilities.Facilities_N.Facility_N.groups.Group_N.areas.Area_N` | My Team facilities *(inferred)* | 3-4 × 25 | 3-4 | 7 |  | 7 | personnel\_development\_fitness\_c…, personnel\_development\_fitness\_c…, personnel\_development\_fitness\_c… |
 | `facilities.facilities.Facilities_N.Facility_N.running_costs.RunningCost_N` | My Team facilities *(inferred)* | 4 × 7 | 4 | 3 |  | 3 | level\_0, level\_1, level\_2 |
 | `facilities.facilities.Facilities_N.Facility_N.visuals.Visual_N` | My Team facilities *(inferred)* | 8 × 7 | 8 | 5 |  | 5 | level\_0\_active, level\_1\_active, level\_2\_active |
+| `facilities.facilities.Facilities_N.outcomes.DriverStatisticAdjustment_N` | My Team facilities *(inferred)* | 15 | 15 | 3 |  | 3 | Driver\_Statistic\_Pace\_Increase\_…, Driver\_Statistic\_Pace\_Increase\_…, Driver\_Statistic\_Pace\_Increase\_… |
+| `facilities.facilities.Facilities_N.outcomes.EnableUpgradeDepartment_N` | My Team facilities *(inferred)* | 4 | 4 | 3 |  | 3 | Disable\_Upgrade\_Department\_Aero…, Disable\_Upgrade\_Department\_Chas…, Disable\_Upgrade\_Department\_Dura… |
 | `facilities.facilities.Facilities_N.outcomes.ResourcePointsGeneration_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | Resource\_Points\_Generation\_Base…, Resource\_Points\_Generation\_Incr…, Resource\_Points\_Generation\_Incr… |
+| `facilities.facilities.Facilities_N.outcomes.SimultaneousDevelopments_N` | My Team facilities *(inferred)* | 12 | 12 | 3 |  | 3 | Max\_Simultaneous\_Upgrades\_Incre…, Max\_Simultaneous\_Upgrades\_Incre…, Max\_Simultaneous\_Upgrades\_Incre… |
 | `facilities.facilities.Facilities_N.outcomes.UnlockDualDevelopmentMechanic_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | UnlockDualDevelopmentMechanic\_A…, UnlockDualDevelopmentMechanic\_C…, UnlockDualDevelopmentMechanic\_D… |
 | `facilities.facilities.Facilities_N.outcomes.UnlockRushMechanic_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | Unlock\_Rush\_Mechanic\_Aerodynami…, Unlock\_Rush\_Mechanic\_Chassis, Unlock\_Rush\_Mechanic\_Durability |
 | `facilities.facilities.Facilities_N.outcomes.UnlockSecretUpgrades_N` | My Team facilities *(inferred)* | 4 | 4 | 2 |  | 2 | Unlock\_Secret\_Upgrades\_Aerodyna…, Unlock\_Secret\_Upgrades\_Chassis, Unlock\_Secret\_Upgrades\_Durabili… |
@@ -566,50 +569,81 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `game_value_conditions.condition_groups.condition_group_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 504 | 504 | 5 |  | 5 | email\_welcome\_to\_team\_mt, email\_p1\_tutorial\_reminder, email\_p1\_weekend\_preview |
 | `game_value_conditions.condition_groups.story.condition_group_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 198 | 198 | 5 |  | 5 | story\_mode\_beat\_butler, story\_mode\_beat\_mayer, story\_mode\_lose\_mayer |
 | `game_value_conditions.conditions.condition_bool_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 571 | 571 | 7 |  | 6 | Weather\_Qualifying\_Is\_Dry, Weather\_Race\_Is\_Dry, MISSED\_OUT |
+| `game_value_conditions.conditions.condition_float_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 90 | 90 | 7 |  | 6 | morale\_change\_since\_weekend\_beg…, morale\_change\_since\_weekend\_beg…, morale\_change\_since\_weekend\_beg… |
 | `game_value_conditions.conditions.condition_int_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 77 | 77 | 7 |  | 6 | vehicle\_position\_ahead\_of\_contr…, season\_team\_2500\_laps, GAINED\_POSITIONS |
 | `game_value_conditions.conditions.condition_logical_operation_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 145 | 145 | 7 |  | 6 | FIRST\_PRACTICE\_SESSION, FIRST\_PRACTICE\_SESSION\_OF\_CAREER, WIN |
+| `game_value_conditions.conditions.condition_uint_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 265 | 265 | 7 |  | 6 | Completed\_Parts\_Found, Failed\_Parts\_Found, Completed\_Parts\_Not\_Found |
+| `game_value_conditions.conditions.condition_uint_N.game_value_int_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 1 | 1 | 1 |  | 1 | game\_value\_int |
 | `game_value_conditions.decisions.contributions.decision_contribution_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 46 | 46 | 4 |  | 4 | FIRST\_PRACTICE\_SESSION\_OF\_CAREER, WIN\_AFTER\_NO\_WIN, CRASHED\_WITH\_OTHERS |
 | `game_value_conditions.decisions.decision_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 16 | 16 | 6 |  | 6 | go\_to\_press\_interview\_team\_hq\_m…, go\_to\_press\_interivew\_team\_hq\_d…, go\_to\_press\_interview\_track\_dri… |
 | `game_value_conditions.game_values.game_value_accolade_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 12 | 12 | 2 |  | 2 | game\_value\_accolade\_completed\_r…, game\_value\_accolade\_completed\_p…, game\_value\_accolade\_completed\_r… |
+| `game_value_conditions.game_values.game_value_bank_balance_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | bank\_balance\_team, bank\_balance\_driver |
 | `game_value_conditions.game_values.game_value_bonus_objective_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 12 | 12 | 3 |  | 3 | game\_value\_bonus\_objective\_stat…, ch3\_default\_passed, ch7\_default\_passed |
+| `game_value_conditions.game_values.game_value_bool_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 35 | 35 | 1 |  | 1 | weather\_qualifying\_dry, weather\_race\_dry, clean\_race |
 | `game_value_conditions.game_values.game_value_career_type_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_career\_type\_myTeam, game\_value\_career\_type\_driver, game\_value\_career\_type\_ncs\_driv… |
+| `game_value_conditions.game_values.game_value_constructor_championship_points_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_weekend\_championship…, game\_value\_season\_championship\_… |
 | `game_value_conditions.game_values.game_value_days_since_driver_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 29 | 29 | 5 |  | 5 | game\_value\_days\_since\_driver\_st…, game\_value\_days\_since\_driver\_st…, game\_value\_days\_since\_driver\_st… |
 | `game_value_conditions.game_values.game_value_days_since_last_press_interview_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 1 | game\_value\_days\_since\_last\_pres…, game\_value\_days\_since\_last\_pres… |
 | `game_value_conditions.game_values.game_value_days_since_upgrade_unlocked_by_facility_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_days\_since\_upgrade\_u…, game\_value\_days\_since\_upgrade\_u…, game\_value\_days\_since\_upgrade\_u… |
 | `game_value_conditions.game_values.game_value_department_event_outcome_chosen_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 164 | 164 | 3 |  | 3 | dept\_event\_01\_2nddrivernotatten…, dept\_event\_02\_2ndDriverOverwork…, dept\_event\_03\_MediaCrisis\_outco… |
 | `game_value_conditions.game_values.game_value_department_morale_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_department\_morale\_ae…, game\_value\_department\_morale\_ch…, game\_value\_department\_morale\_du… |
+| `game_value_conditions.game_values.game_value_distance_driven_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | distance\_driven\_in\_career, distance\_driven\_in\_weekend |
 | `game_value_conditions.game_values.game_value_driver_at_home_grand_prix_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_driver\_at\_home\_grand…, game\_value\_driver\_at\_home\_grand… |
 | `game_value_conditions.game_values.game_value_driver_market_ai_approaches_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 3 |  | 3 | game\_value\_driver\_market\_ai\_app…, game\_value\_driver\_market\_ai\_app… |
 | `game_value_conditions.game_values.game_value_driver_market_meeting_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 4 |  | 4 | game\_value\_driver\_market\_meetin…, game\_value\_driver\_market\_meetin…, game\_value\_driver\_market\_meetin… |
 | `game_value_conditions.game_values.game_value_driver_on_team_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_driver\_on\_team\_ever, game\_value\_driver\_on\_team\_last\_… |
 | `game_value_conditions.game_values.game_value_driver_standings_championship_secured_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_driver\_standings\_cha…, game\_value\_driver\_standings\_cha… |
 | `game_value_conditions.game_values.game_value_driver_standings_position_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | driver\_standings\_position, game\_value\_driver\_standings\_pos… |
+| `game_value_conditions.game_values.game_value_engine_supplier_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | engine\_supplier\_mercedes, engine\_supplier\_ferrari, engine\_supplier\_renault |
 | `game_value_conditions.game_values.game_value_expected_finish_position_type_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | game\_value\_expected\_finish\_posi…, game\_value\_expected\_finish\_posi… |
 | `game_value_conditions.game_values.game_value_facilities_days_since_upgrade_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 3 |  | 3 | game\_value\_facilities\_days\_sinc…, game\_value\_facilities\_days\_sinc…, game\_value\_facilities\_days\_sinc… |
 | `game_value_conditions.game_values.game_value_facilities_number_of_upgrades_over_race_weekends_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 8 | 8 | 3 |  | 3 | game\_value\_facilities\_number\_of…, facilities\_number\_upgrades\_over…, facilities\_aero\_purchased\_recen… |
 | `game_value_conditions.game_values.game_value_facility_development_level_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_facility\_development…, game\_value\_facility\_development…, game\_value\_facility\_development… |
 | `game_value_conditions.game_values.game_value_facility_workforce_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 6 | 6 | 3 |  | 3 | game\_value\_facility\_workforce\_c…, game\_value\_facility\_workforce\_e…, game\_value\_facility\_workforce\_p… |
+| `game_value_conditions.game_values.game_value_float_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 7 | 7 | 1 |  | 1 | time\_with\_critically\_low\_fuel, team\_mate\_base\_salary, team\_mate\_current\_salary |
+| `game_value_conditions.game_values.game_value_int_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 15 | 15 | 1 |  | 1 | performance\_index, spendable\_resource\_points, upgrades\_in\_progress |
 | `game_value_conditions.game_values.game_value_is_fastest_in_sector_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | game\_value\_is\_fastest\_in\_sector…, game\_value\_is\_fastest\_in\_sector…, game\_value\_is\_fastest\_in\_sector… |
+| `game_value_conditions.game_values.game_value_laps_driven_until_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | laps\_driven\_until\_end\_career, laps\_driven\_until\_end\_weekend |
 | `game_value_conditions.game_values.game_value_max_simultaneous_upgrades_in_department_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_max\_simultaneous\_upg…, game\_value\_max\_simultaneous\_upg…, game\_value\_max\_simultaneous\_upg… |
 | `game_value_conditions.game_values.game_value_morale_change_since_weekend_began_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_morale\_change\_since\_…, game\_value\_morale\_change\_since\_…, game\_value\_morale\_change\_since\_… |
+| `game_value_conditions.game_values.game_value_my_team_background_outcome_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 9 | 9 | 2 |  | 2 | my\_team\_background\_outcome\_no\_i…, my\_team\_background\_outcome\_some…, my\_team\_background\_outcome\_sign… |
+| `game_value_conditions.game_values.game_value_my_team_entry_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | my\_team\_entry\_status\_hard, my\_team\_entry\_status\_medium, my\_team\_entry\_status\_easy |
 | `game_value_conditions.game_values.game_value_my_team_facility_phase_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | game\_value\_my\_team\_facility\_pha…, game\_value\_my\_team\_facility\_pha…, game\_value\_my\_team\_facility\_pha… |
+| `game_value_conditions.game_values.game_value_my_team_facility_workforce_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 3 |  | 3 | game\_value\_my\_team\_facility\_eff…, game\_value\_my\_team\_facility\_max… |
+| `game_value_conditions.game_values.game_value_num_penalties_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 18 | 18 | 5 |  | 5 | num\_grid\_penalites, num\_disquilified\_for\_collision, num\_disqualified\_for\_blocking |
 | `game_value_conditions.game_values.game_value_overtakes_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 4 |  | 4 | game\_value\_overtakes, game\_value\_unique\_overtakes, game\_value\_unique\_overtakes\_tea… |
+| `game_value_conditions.game_values.game_value_parts_base_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 3 |  | 3 | failed\_parts\_this\_weekend, completed\_parts\_this\_weekend, completed\_parts\_in\_current\_seas… |
 | `game_value_conditions.game_values.game_value_player_rating_performance_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_player\_rating\_perfor…, game\_value\_player\_rating\_perfor…, game\_value\_player\_rating\_perfor… |
+| `game_value_conditions.game_values.game_value_podium_finishes_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 3 |  | 3 | game\_value\_weekend\_podium\_finis…, game\_value\_weekend\_team\_podium\_…, game\_value\_season\_podium\_finish… |
+| `game_value_conditions.game_values.game_value_pole_positions_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | season\_pole\_positions, weekend\_pole\_positions |
 | `game_value_conditions.game_values.game_value_position_delta_to_expected_position_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 3 |  | 3 | game\_value\_position\_delta\_to\_ex…, game\_value\_position\_delta\_to\_ex…, game\_value\_position\_delta\_to\_ex… |
+| `game_value_conditions.game_values.game_value_practice_programmes_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 3 |  | 3 | practice\_programmes\_completed, practice\_programmes\_passed, practice\_programmes\_perfected |
 | `game_value_conditions.game_values.game_value_press_interview_answer_given_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 161 | 161 | 3 |  | 3 | MTP\_ABOVEEXP\_01\_A1\_answer\_given, howgen\_01\_good, howgen\_02\_good |
 | `game_value_conditions.game_values.game_value_press_interview_question_answered_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 8 | 8 | 3 |  | 3 | MTP\_SEASONPREDICT\_01\_question\_a…, Prediction\_answer\_01, Prediction\_answer\_02 |
+| `game_value_conditions.game_values.game_value_race_format_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 2 | f1\_sprint\_race\_format, f1\_race\_format |
 | `game_value_conditions.game_values.game_value_regulation_change_rumour_just_started_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_regulation\_change\_ru…, game\_value\_regulation\_change\_ru…, game\_value\_regulation\_change\_ru… |
+| `game_value_conditions.game_values.game_value_session_id_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 14 | 14 | 2 |  | 2 | session\_id\_practice\_1, session\_id\_short\_practice, session\_id\_OSQ |
 | `game_value_conditions.game_values.game_value_session_result_status_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 6 | 6 | 3 |  | 3 | game\_value\_session\_result\_statu…, game\_value\_session\_result\_dnf, game\_value\_session\_result\_statu… |
+| `game_value_conditions.game_values.game_value_session_type_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | session\_type\_race, session\_type\_practice, session\_type\_qualifying |
+| `game_value_conditions.game_values.game_value_significant_damage_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 1 | significant\_damage, significant\_no\_damage |
 | `game_value_conditions.game_values.game_value_specialist_achieved_new_highest_relationship_level_in_weekend_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 1 | game\_value\_specialist\_achieved\_…, game\_value\_specialist\_achieved\_…, game\_value\_specialist\_achieved\_… |
 | `game_value_conditions.game_values.game_value_specialist_objectives_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 7 | 7 | 3 |  | 1 | game\_value\_specialist\_objective…, game\_value\_specialist\_objective…, game\_value\_specialist\_objective… |
 | `game_value_conditions.game_values.game_value_specialist_unlocked_level_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 1 | game\_value\_specialist\_unlocked\_…, game\_value\_specialist\_unlocked\_… |
+| `game_value_conditions.game_values.game_value_specific_driver_position_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 3 |  | 3 | game\_value\_position\_butler, game\_value\_position\_mayer, game\_value\_position\_jackson |
+| `game_value_conditions.game_values.game_value_specific_team_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 7 | 7 | 2 |  | 2 | game\_value\_team\_aston\_martin\_21, game\_value\_team\_alphatauri\_21, game\_value\_team\_alfaromeo\_21 |
 | `game_value_conditions.game_values.game_value_sponsor_for_num_race_weekends_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 3 |  | 2 | game\_value\_secondary\_sponsor\_fo…, game\_value\_title\_sponsor\_for\_10…, game\_value\_sponsor\_for\_num\_race… |
 | `game_value_conditions.game_values.game_value_sponsor_goal_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 3 |  | 1 | game\_value\_sponsor\_goal\_complet…, game\_value\_sponsor\_goal\_complet…, game\_value\_sponsor\_goal\_complet… |
+| `game_value_conditions.game_values.game_value_state_active_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 3 |  | 1 | game\_value\_at\_team\_hq, game\_value\_at\_track |
 | `game_value_conditions.game_values.game_value_team_accolade_completed_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 2 |  | 2 | game\_value\_team\_accolade\_comple…, game\_value\_team\_accolade\_comple…, game\_value\_team\_accolade\_comple… |
 | `game_value_conditions.game_values.game_value_team_breached_cost_cap_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 2 |  | 1 | game\_value\_team\_breached\_cost\_c…, game\_value\_team\_breached\_cost\_c… |
 | `game_value_conditions.game_values.game_value_title_sponsor_core_value_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 1 | game\_value\_title\_sponsor\_core\_v…, game\_value\_title\_sponsor\_core\_v…, game\_value\_title\_sponsor\_core\_v… |
+| `game_value_conditions.game_values.game_value_track_continent_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | track\_continent\_americas, track\_continent\_asia\_and\_oceania, track\_continent\_europe |
+| `game_value_conditions.game_values.game_value_track_performance_type_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 1 | track\_performance\_balanced, track\_performance\_high\_downforce, track\_performance\_high\_top\_speed |
+| `game_value_conditions.game_values.game_value_track_tyre_wear_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 2 |  | 2 | track\_tyre\_wear\_medium, track\_tyre\_wear\_low, track\_tyre\_wear\_high |
+| `game_value_conditions.game_values.game_value_uint_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 38 | 38 | 1 |  | 1 | weekend\_index, resource\_points, weeks\_on\_current\_contract |
 | `game_value_conditions.game_values.game_value_upgrades_in_progress_in_department_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 4 | 4 | 2 |  | 2 | game\_value\_upgrades\_in\_developm…, game\_value\_upgrades\_in\_progress…, game\_value\_upgrades\_in\_progress… |
 | `game_value_conditions.game_values.game_value_vehicle_position_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 4 |  | 3 | vehicle\_position, game\_value\_vehicle\_position\_pre…, game\_value\_vehicle\_position\_tea… |
+| `game_value_conditions.game_values.game_value_weekend_format_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 2 | 2 | 3 |  | 2 | game\_value\_sprint\_weekend\_format, game\_value\_default\_weekend\_form… |
 | `game_value_conditions.game_values.game_value_xp_decay_rate_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 5 | 5 | 4 |  | 4 | game\_value\_xp\_decay\_rate\_awaren…, game\_value\_xp\_decay\_rate\_experi…, game\_value\_xp\_decay\_rate\_focus |
 | `game_value_conditions.operators.operator_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 6 | 6 | 1 |  | 1 | Equal, Not Equal, Less |
 | `game_value_conditions.positivity.positivity_N` | Conditions and condition groups the game evaluates for unlocks, objectives and story events *(inferred)* | 3 | 3 | 1 |  | 1 | Negative, Neutral, Positive |
@@ -886,6 +920,7 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `rules.car_to_car_collision.regular_setting.penalty_level_N` | Race rules *(inferred)* | 1 | 1 | 2 |  | 2 | Illegal\_Overtake\_Penalty\_Thresh… |
 | `rules.crossing_pit_white_line.long_race.penalty_level_N` | Race rules *(inferred)* | 2 | 2 | 2 |  | 2 | penalty\_for\_first\_instance, penalty\_for\_subsequent\_instances |
 | `rules.crossing_pit_white_line.short_race.penalty_level_N` | Race rules *(inferred)* | 2 | 2 | 2 |  | 2 | penalty\_for\_first\_instance, penalty\_for\_subsequent\_instances |
+| `rules.disqualification.disqualification_row_N` | Race rules *(inferred)* | 10 | 10 | 5 |  | 5 | 3\_laps, 5\_laps, 100\_percent\_laps |
 | `rules.disqualification.invitationals.invitational_points_override_N` | Race rules *(inferred)* | 10 | 10 | 5 |  | 5 | time\_attack, overtake\_challenge, checkpoint\_challenge |
 | `rules.illegal_blocking.regular_setting.penalty_level_N` | Race rules *(inferred)* | 2 | 2 | 2 |  | 2 | penalty, under\_safety\_car\_penalty |
 | `rules.red_flags.repairs.red_flag_repair_data_N` | Race rules *(inferred)* | 4 | 4 | 7 |  | 7 | 0\_min\_repair, 15\_min\_repair, 20\_min\_repair |
@@ -904,6 +939,8 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `schedule.activities.activity_invitational_N` | Career calendars *(proven)* | 20 | 20 | 14 |  | 14 | invitational\_jeddah, invitational\_melbourne, invitational\_imola |
 | `schedule.activities.activity_race_weekend_N` | Career calendars *(proven)* | 31 | 31 | 14 | track | 14 | austria, baku, catalunya |
 | `schedule.activities.activity_ui_data_N` | Career calendars *(proven)* | 1 | 1 | 4 |  | 4 | activity\_ui\_data |
+| `schedule.activity_outcomes.activity_outcome_cash_N` | Career calendars *(proven)* | 11 | 11 | 9 |  | 9 | CASH\_UP\_SMALL, CASH\_UP\_MEDIUM, CASH\_UP\_LARGE |
+| `schedule.activity_outcomes.activity_outcome_driver_stats_N` | Career calendars *(proven)* | 11 | 11 | 10 |  | 10 | EXPERIENCE\_UP\_LARGE, RACECRAFT\_UP\_LARGE, AWARENESS\_UP\_LARGE |
 | `schedule.advance_buttons.advance_button_N` | Career calendars *(proven)* | 39 | 39 | 4 |  | 4 | end\_season, enter\_invitational, enter\_press\_interview |
 | `schedule.all_track_events.fixed_event_N` | Career calendars *(proven)* | 63 | 63 | 11 |  | 4 | rw\_melbourne, rw\_shanghai, rw\_suzuka |
 | `schedule.dynamic_event_data.default_ui_track_list_data.custom_dynamic_available_track_list_data_N` | Career calendars *(proven)* | 9 | 9 | 10 |  | 10 | F1\_2025\_Long, F1\_2025\_Medium, F1\_2025\_Short |
@@ -1028,6 +1065,8 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `track_data.sorted_track_order.sorted_track_order_N.TrackRef_N` | One track in a menu order *(proven)* | 38 × 2 | 38 | 2 | track | 2 | melbourne, texas\_nat, suzuka\_east |
 | `track_data.track_layers.TrackLayer_N` | World variants: which world archive (worldAssetGroup, worldEri) a game setup mode and season load on every track *(proven)* | 11 | 11 | 8 |  | 8 | f1, f2, myteam |
 | `track_sections.section_types.section_type_N` | Rows of section type under section types *(inferred)* | 2 | 2 | 2 |  | 2 | Corner, Straight |
+| `track_sections.track_section_track_N` | Rows of track section track under track sections *(inferred)* | 4 | 4 | 2 | track | 2 | bahrain, silverstone, austria |
+| `track_sections.track_section_track_N.track_section_N` | Rows of track section under track section track *(inferred)* | 1-22 × 4 | 1-22 | 6 |  | 6 | bahrain\_section\_0, bahrain\_section\_1, bahrain\_section\_2 |
 | `track_trivia.TrackTriviaTrack_N` | Trivia text per track (TrackTriviaTrivia\_N.trivia) *(inferred)* | 32 | 32 | 2 | track | 2 | bahrain, imola, portimao |
 | `track_trivia.TrackTriviaTrack_N.TrackTriviaTrivia_N` | Rows of track trivia trivia under track trivia track *(inferred)* | 4-7 × 32 | 4-7 | 2 |  | 2 | TrackTrivia\_1\_1, TrackTrivia\_1\_2, TrackTrivia\_1\_3 |
 | `tracks.Track_N` | Track layouts: one row per track (43), read at startup by the track reader *(proven)* | 43 | 43 | 268 | track | 84 | melbourne, suzuka, shanghai |
@@ -1575,16 +1614,14 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 
 ## Tables with an unresolved container
 
-481 families sit under a container whose path is not known. They are listed in `tools/gamedb/catalog/tables.tsv` as `{hash}` placeholders (see [Unresolved paths](/reference/gamedb/format#unresolved-paths)). The largest:
+443 families sit under a container whose path is not known. They are listed in `tools/gamedb/catalog/tables.tsv` as `{hash}` placeholders (see [Unresolved paths](/reference/gamedb/format#unresolved-paths)). The largest:
 
 | Table | Meaning | Rows | Fields | Labels |
 |---|---|---|---|---|
-| `{8b4085ceee4b369d}N` | *unknown* | 265 | 7 | Completed\_Parts\_Found, Failed\_Parts\_Found, Completed\_Parts\_Not\_Found |
 | `{e938c8a7d8a1e402}N` | *unknown* | 248 | 8 | OutcomeModifierMyTeamReward\_Mor…, OutcomeModifierMyTeamReward\_Mor…, OutcomeModifierMyTeamReward\_Mor… |
 | `{88afb05a820ce0b8}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 176 | 17 | leclerc, verstappen, lawson |
 | `{0210685115b9c066}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 154 | 17 | verstappen, russell, perez |
 | `{efb72a3272876e0d}N.Email_N` | Rows of email under &#123;efb72a3272876e0d&#125;n *(inferred)* | 111 | 9 | Ch4\_hub1\_1, Ch4\_hub1\_2, Ch4\_hub1\_3 |
-| `{f1825d1677ac11cf}N` | *unknown* | 90 | 7 | morale\_change\_since\_weekend\_beg…, morale\_change\_since\_weekend\_beg…, morale\_change\_since\_weekend\_beg… |
 | `{3dc02d8f4d14ac66}N` | *unknown* | 70 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{475949dac56cd69d}N` | *unknown* | 70 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{f10782d42ec72e48}N` | *unknown* | 70 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
@@ -1605,7 +1642,6 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `{d33bc63fbb02f6c4}N` | *unknown* | 49 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{0fedd6500a1bdab7}N` | *unknown* | 48 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{37f1096ea28a4e6e}N` | *unknown* | 48 | 13 | Challenge\_Career\_Race\_Won, Challenge\_Career\_Qualified\_First, Challenge\_Career\_Qualified\_Seco… |
-| `{69fb3ebd831b0b80}N.track_section_N` | Rows of track section under &#123;69fb3ebd831b0b80&#125;n *(inferred)* | 48 | 6 | bahrain\_section\_0, bahrain\_section\_1, bahrain\_section\_2 |
 | `{78ed7e56747d8f27}N` | *unknown* | 48 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{f55c8c32564dad90}N` | *unknown* | 48 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
 | `{4e2b228f006b72dd}N` | *unknown* | 47 | 7 | ConeCheckPoint\_0, ConeCheckPoint\_1, ConeCheckPoint\_2 |
@@ -1617,5 +1653,8 @@ Every table family found in `gamedatabases.2025.bin`, generated from the databas
 | `{933352131338ce96}N.RaceSession_N.GridOrderOverride_N.driver_reference_N` | Rows of driver reference under grid order override *(inferred)* | 44 | 3 | russell, leclerc, hamilton |
 | `{7cf129cfd620a8cb}.email_contact_info_N` | Rows of email contact info *(inferred)* | 41 | 5 | emma\_email\_info, carl\_email\_info, jeff\_email\_info |
 | `{104aec4e4fff94fd}N` | *unknown* | 40 | 9 | Ch11\_hub3\_1, Ch11\_hub3\_2, Ch11\_hub3\_3 |
-| `{030b0e74acaeb8a9}N` | *unknown* | 38 | 1 | weekend\_index, resource\_points, weeks\_on\_current\_contract |
 | `{c3d724be4e0175d2}N` | *unknown* | 38 | 9 | Ch7\_hub1\_1\_Aiden, Ch7\_hub1\_2\_Aiden, Ch7\_hub1\_3\_Aiden |
+| `{e4b11959ae5da4a7}N` | *unknown* | 38 | 9 | Ch15\_hub2\_1\_Aiden, Ch15\_hub2\_2\_Aiden, Ch15\_hub2\_3\_Aiden |
+| `{f6d888d3ed61e26c}N` | *unknown* | 38 | 9 | Ch11\_hub1\_1\_Aiden, Ch11\_hub1\_2\_Aiden, Ch11\_hub1\_3\_Aiden |
+| `{53e4112cdc615b80}N` | *unknown* | 37 | 5 | PerformanceSmallIncrease\_Fastes…, ReputationSmallIncrease\_RacingE…, ReputationMediumIncrease\_Racing… |
+| `{b9740be3924972fd}N` | *unknown* | 37 | 2 | constructor\_championship\_reward…, constructor\_championship\_reward…, constructor\_championship\_reward… |

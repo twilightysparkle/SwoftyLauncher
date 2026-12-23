@@ -467,13 +467,14 @@ impl Shell {
                 .disabled(!editable)
                 .on_click(cx.listener(move |this, _, _, cx| this.career_remove_row(section, id, cx)))
         });
+        let face = self.career_face_rows(row.id, p, cx);
         let head = h_flex()
             .gap(px(12.))
             .child(person_face(
                 &row.label,
                 open.pictures.faces.get(&row.id),
                 colour,
-                56.,
+                if face.is_some() { 96. } else { 56. },
                 p,
             ))
             .child(
@@ -523,6 +524,7 @@ impl Shell {
                     .p(px(16.))
                     .gap(px(18.))
                     .child(head)
+                    .children(face)
                     .children(profile)
                     .children(contract)
                     .children(status)

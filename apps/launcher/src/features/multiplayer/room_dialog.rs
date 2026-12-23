@@ -127,6 +127,7 @@ impl Shell {
                     .children(steps.iter().enumerate().map(|(i, s)| join_step(i + 1, s, p))),
             )
             .children(stop)
+            .children(self.room_software_line().map(Callout::info))
             .children(self.rooms.error.clone().map(Callout::error))
             .child(self.dialog_foot(join, cx))
     }
@@ -195,6 +196,7 @@ impl Shell {
             ))
             .children(coop.then(|| Callout::info(career_code_hint()).icon(IconName::Trophy)))
             .child(Callout::info(addons).icon(IconName::Lock))
+            .children(self.room_software_line().map(Callout::info))
             .children(self.rooms.error.clone().map(Callout::error))
             .child(self.dialog_foot(join, cx))
     }
@@ -202,7 +204,7 @@ impl Shell {
     fn create_dialog(&self, p: Palette, cx: &mut Context<Self>) -> Div {
         let m = &self.rooms;
         let creating = m.starting.as_deref() == Some("create");
-        let blocked = m.public && m.unlisted.as_ref().is_none_or(|u| !u.is_empty());
+        let blocked = create_check(m.public, m.check.as_ref()) != CreateCheck::Ready;
         let create = Button::new("mp-create")
             .primary()
             .h(px(38.))
@@ -242,6 +244,7 @@ impl Shell {
             .child(Field::new(tr("Who can join"), who))
             .child(Field::new(tr("Players"), self.players_menu(cx)))
             .child(self.addons_check(p, cx))
+            .children(self.room_software_line().map(Callout::info))
             .children(m.error.clone().map(Callout::error))
             .child(self.dialog_foot(create, cx))
     }
@@ -335,42 +338,66 @@ impl Shell {
     }
 
     /// Whether this profile's addons can go in the room being created: a public room takes only the Addon
-    /// Browser's.
+    /// Browser's, and no room takes a cosmetic addon that isn't the Addon Browser's copy.
     fn addons_check(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let m = &self.rooms;
-        if !m.public {
-            return Callout::info(tr(
-                "Only people with the invite code can join. They need any addon that isn't on the Addon Browser in their Library.",
-            ))
-            .icon(IconName::Lock)
-            .into_any_element();
-        }
-        let Some(names) = m.unlisted.as_ref() else {
-            return h_flex()
-                .gap(px(8.))
-                .items_center()
-                .text_size(font_px(13.))
-                .text_color(p.text_muted)
-                .child(Spinner::new().with_size(px(14.)))
-                .child(tr("Checking your addons\u{2026}"))
-                .into_any_element();
-        };
-        if names.is_empty() {
-            return h_flex()
-                .gap(px(8.))
-                .items_center()
-                .text_size(font_px(13.))
-                .text_color(p.text_muted)
-                .child(
-                    Icon::new(IconName::CircleCheck)
-                        .size(px(15.))
-                        .text_color(p.success),
-                )
-                .child(tr(
-                    "Every addon in this profile is on the Addon Browser, so anyone can join.",
+        let names = match create_check(m.public, m.check.as_ref()) {
+            CreateCheck::Checking => {
+                return h_flex()
+                    .gap(px(8.))
+                    .items_center()
+                    .text_size(font_px(13.))
+                    .text_color(p.text_muted)
+                    .child(Spinner::new().with_size(px(14.)))
+                    .child(tr("Checking your addons\u{2026}"))
+                    .into_any_element();
+            }
+            CreateCheck::Barred(barred) => {
+                let lines = barred_lines(barred).join("\n");
+                return Callout::warning(format!(
+                    "{lines}\n{}",
+                    tr("Turn these off in your profile to create the room. Outside rooms they still work.")
+                ))
+                .title(trn(
+                    barred.len(),
+                    "{count} cosmetic addon in this profile can't go in a room",
+                    "{count} cosmetic addons in this profile can't go in a room",
                 ))
                 .into_any_element();
-        }
+            }
+            CreateCheck::Unreachable(names) => {
+                return Callout::warning(trf!(
+                    "These addons can't be checked: {names}. Try again later, or turn them off in your profile.",
+                    names = names.join(", ")
+                ))
+                .title(tr("The Addon Browser can't be reached"))
+                .into_any_element();
+            }
+            CreateCheck::Ready if !m.public => {
+                return Callout::info(tr(
+                    "Only people with the invite code can join. They need any addon that isn't on the Addon Browser in their Library.",
+                ))
+                .icon(IconName::Lock)
+                .into_any_element();
+            }
+            CreateCheck::Ready => {
+                return h_flex()
+                    .gap(px(8.))
+                    .items_center()
+                    .text_size(font_px(13.))
+                    .text_color(p.text_muted)
+                    .child(
+                        Icon::new(IconName::CircleCheck)
+                            .size(px(15.))
+                            .text_color(p.success),
+                    )
+                    .child(tr(
+                        "Every addon in this profile is on the Addon Browser, so anyone can join.",
+                    ))
+                    .into_any_element();
+            }
+            CreateCheck::Unlisted(names) => names,
+        };
         v_flex()
             .gap(px(10.))
             .p(px(14.))

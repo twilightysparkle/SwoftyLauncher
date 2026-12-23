@@ -13,7 +13,7 @@ const load = (file, ...deps) => {
     return made;
 };
 const Native = nativeModule();
-const Hub = load("hub.js", {}, {}, { model: {} }, Native);
+const Hub = load("hub.js", {}, {}, { model: {} }, Native, {}, {}, {});
 const Here = load("here.js", Native, Hub);
 const settle = () => new Promise(setImmediate);
 const plain = (x) => JSON.parse(JSON.stringify(x));

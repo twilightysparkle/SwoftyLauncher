@@ -163,6 +163,22 @@ An earlier launcher rejects a manifest with a `kind` it doesn't know.
 - Launchers from 1.5.3 read a category they don't know as no category. Earlier launchers refuse the manifest, so an addon that uses one of the 1.5.3 categories sets `compat.launcher` to `>=1.5.3`.
 - Launchers from 1.3.6 read the categories of earlier launchers: `liveries` as `cars`, and `drivers-teams`, `database`, `gameplay`, `ui`, `audio`, `tools` and `other` as no category.
 
+### coop
+
+`coop` (boolean, optional) says whether a Co-op career in F1 25 can use the addon. Both players get the career's addons at the same version, and the host picks the extra ones when starting the career.
+
+```json
+"coop": true
+```
+
+| Addon | Without `coop` |
+|---|---|
+| A track (`"category": "tracks"`) with no `operations.native` and no `launcher.build` | Can be used. Set `"coop": false` to keep it out |
+| Helmets, shaders, performance and other look-only addons | Each player keeps their own |
+| Anything else, and a track with native code | Can't be used until it says `"coop": true` |
+
+Set `true` only after two players have raced with the addon in a Co-op career: both games must reach the same result from the same save.
+
 ### origin
 
 `origin` (object, optional) records the tool that generated an addon and the file it came from. Tools set it; leave it out in an addon you write by hand.
@@ -291,11 +307,13 @@ Careers that use its drivers won't load without it.
 ```
 
 - **`id`** (string): `[a-z][a-z0-9_]*`, at most 40 characters, unique within your addon. `addon` is taken by the `addon` key of an op's `when`.
-- **`type`** (string): `toggle`, `slider` or `choice`. (`text` exists only for F1 Manager 24 options and is refused here.)
+- **`type`** supports `toggle`, `slider`, `choice`, [`keybind`](#keybinds) or [`action`](#action-buttons). Only F1 Manager 24 supports `text`.
 - **`label`** (string, optional): shown to players. Defaults to `id`.
 - **`section`** (string, optional) groups related settings under a [shared heading](#option-sections). Requires launcher 1.13.8 or later.
+- **`visible_when`** (object or boolean, optional) controls whether a [setting](#conditional-settings) is shown.
+- **`graph`** (object, optional) requests a [live preview](#live-graphs) for the selected setting in game.
 - **`description`** (string, optional): shown under the label.
-- **`default`**: `true` or `false` for a toggle, a number on the slider's grid, or one of the choice values.
+- **`default`** gives a boolean for a toggle, a number on the slider's grid, a stored choice value or a keybind token. Omit it for an action.
 - **`min`, `max`, `step`** (numbers): a slider's range. Set all three, with `min` below `max` and `step` above 0. `max - min` must be a whole number of steps, at most 100. A toggle and a choice take none of them.
 - **`values`** (array): 1 to 32 values for a choice, each a string, or `{ "value", "label" }` to show a different name. Values are non-empty and each is listed once. A toggle and a slider take no `values`.
 - **`binds`** (string): where the value goes.
@@ -308,6 +326,87 @@ Careers that use its drivers won't load without it.
 | `db` | the build, through <span v-pre>`{{id}}`</span> and `when` in op files and HUD files | after a rebuild |
 
 An op's `when` can also name addons: `"when": { "addon": "track.istanbul_park" }` keeps the op only while that addon is on, and a `when` at the top of an op file applies to the whole file. See [Database operations](/reference/ops/database#settings). A HUD file takes a top-level `when` from launcher 1.10.14: [A HUD file behind a setting](/reference/ops/hud#a-hud-file-behind-a-setting).
+
+#### Compatibility for interactive settings
+
+These features need launcher **1.13.18** or later. Set `compat.launcher` to `>=1.13.18` or later if your addon uses any of them. Older launchers reject unknown fields and option types. The launcher does not check whether you declared this minimum.
+
+In F1 25, enabling an addon with a `keybind` or `graph` asks the core to install its Present hook even if the experimental overlay is off. This lets the settings page capture input or draw a graph. It does not turn on addon paint callbacks. If the hook is unavailable, you can still pick a binding from the list and adjust settings without a graph.
+
+#### Live graphs
+
+Attach a preview to any visible native value on the addon settings pages. Give the same graph to related settings to keep it visible as the player moves between them.
+
+```json
+{ "id": "throttle_rise", "type": "slider", "label": "Throttle rise (ms)",
+  "min": 0, "max": 5000, "step": 50, "default": 1000, "binds": "native", "in_session": true,
+  "graph": { "id": "throttle", "label": "Throttle", "x": "ms", "colour": "green" } }
+```
+
+In ADDON SETTINGS or the pause menu, select a setting and change it with the usual controls. A chart below the description shows the values along the curve. Use a short description, up to five lines on a preview row. The chart takes no focus. The launcher shows **Live preview in game** because only the running plugin has the samples. Custom career screens, hub tabs and the MFD keep their own layout.
+
+An addon needs a plugin under `operations.native` and may have up to eight distinct graphs. Each `id` follows the option ID rules. Reusing an ID requires identical metadata. Supply a single-line `label` of 1 to 24 characters and an `x` axis of `ms` or `percent`. Choose `white` (default), `red` or `green` for `colour`. Y is always a percentage. Action buttons have no value and cannot carry a graph.
+
+See [publishing live previews](./native-plugins#publishing-live-previews) for the native data path and limits.
+
+#### Action buttons
+
+Use an action when the player needs to ask an addon to do something once. Add a native plugin in `operations.native` and subscribe to [addon.action](../std/events#addon-actions) from that plugin.
+
+```json
+{ "id": "calibrate", "type": "action", "label": "Calibrate steering",
+  "description": "Start measuring the distance from centre to full lock.",
+  "binds": "native", "in_session": true }
+```
+
+Select the button in ADDON SETTINGS with the mouse, keyboard or controller. Set `in_session` to show it in the pause menu too. The launcher labels the row **In game only**. The plugin runs inside F1 25. A queued press shows **Queued**, or **Unavailable** if the event could not be queued. Only the plugin knows when the action finishes.
+
+An addon may declare up to 16 actions. Each one needs `binds: "native"`. A button supports `section` and `visible_when`. It has no stored value, default, range, choices, payload, link or command. You cannot use it as a condition, an MFD row, a career setting or a hub field.
+
+#### Keybinds
+
+```json
+{ "id": "shift_up", "label": "Shift up", "type": "keybind",
+  "binds": "native", "in_session": true, "default": "wheel.up" }
+```
+
+Name the action and specify one default. Up to 32 keybinds are allowed per addon. Use `binds: "native"`, without `values`, `needs` or slider fields. A keybind stays outside the MFD, hub tabs and custom career or standalone option screens. The launcher, ADDON SETTINGS and the pause menu honour the normal visibility rules.
+
+| Input | Stored value |
+|---|---|
+| Unassigned | `none` |
+| Mouse | `mouse.left`, `mouse.right`, `mouse.middle`, `mouse.x1`, `mouse.x2` |
+| Scroll | `wheel.up` or `wheel.down`, each a pulse |
+| Keyboard | `key.` and a supported decimal Windows virtual-key code. Examples include `key.49` for 1, `key.65` for A and `key.187` for = on a US keyboard. A mouse that sends keyboard input uses the same codes. |
+| Controller | `pad.` and one of `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `ls`, `rs`, `up`, `down`, `left`, `right`, `start`, `back`. Triggers switch at half travel. |
+
+Select an action to listen for a fresh input. Escape cancels. Delete or Backspace clears. Capture also stops after ten seconds, when the window loses focus or when the page closes. A conflict names the other action in this addon and requires confirmation to keep both. Check the game's own controls separately.
+
+F1 25 still receives controller input while listening. In game, use the picker for **Pad B** and **Pad Start**. Pressing either during capture cancels the assignment and may leave the menu. Both can also be assigned in the launcher.
+
+The launcher has a **Pick** menu for every supported input. Direct controller capture in the launcher uses Windows XInput. In game use left and right to browse and Select to accept a value, including Unassigned. This works even if the game reserves a button or the overlay input service is off. Use the picker for keys that a keyboard layout translates differently. Combinations and macros are unsupported.
+
+Read and watch the token as a choice with the current plugin API. The optional C++ helper `<swofty/keybind.hpp>` parses it with `swofty::keybind::Binding::parse`. Call `down(input)` for a held input or `pressed(input, was_down)` for a press. Normal overlay focus rules still apply. The input snapshot includes wheel movement only for the focus owner. Capturing a binding never remaps F1's own control scheme.
+
+#### Conditional settings
+
+Use `"visible_when": false` for values maintained by a plugin, such as a measured distance. This keeps the row out of the launcher, ADDON SETTINGS and the pause menu. Other options can still compare the value. Setting it to `true` is equivalent to omitting the field. The data remains readable in the profile.
+
+Use the other option's ID and exactly one of `equals` or `not_equals`. Compare a toggle with a boolean, a choice with a stored value, or a slider with a number on its grid.
+
+```json
+[
+  { "id": "auto_centre", "label": "Auto centre", "type": "toggle", "default": false,
+    "binds": "native", "in_session": true },
+  { "id": "return_speed", "label": "Return speed", "type": "slider",
+    "min": 1, "max": 10, "step": 1, "default": 4, "binds": "native", "in_session": true,
+    "visible_when": { "option": "auto_centre", "equals": true } }
+]
+```
+
+In the launcher, ADDON SETTINGS and the pause menu, switching **Auto centre** off hides **Return speed**. Switching it on restores the player's last speed. The value stays available to the addon. A visibility change alone never writes a setting or calls a watcher.
+
+References may point forward or back within the same addon. Chains may contain up to four comparisons, all of which must match. Cycles, missing options and invalid values are rejected. A toggle locked by `needs` compares as off. The source may be outside the current menu. The existing `hidden` and `in_session` rules still apply. Empty section headings disappear. The MFD, hub tabs and custom career screens keep their own layout.
 
 #### Option sections
 

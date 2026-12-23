@@ -228,7 +228,7 @@ impl Shell {
                 .flex_shrink_0()
                 .rounded(px(size * 0.22))
                 .overflow_hidden()
-                .child(img(image.clone()).size_full()),
+                .child(img(image.clone()).size_full().rounded(px(size * 0.22))),
             None => badge(IconName::Package, size, p),
         }
     }

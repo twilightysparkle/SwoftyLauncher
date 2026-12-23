@@ -1,22 +1,6 @@
 {
   "records": [
     {
-      "registry": "menu.page",
-      "key": "room",
-      "data": {
-        "title": "Multiplayer",
-        "component": "MultiplayerPage"
-      }
-    },
-    {
-      "registry": "menu.entry",
-      "key": "open",
-      "data": {
-        "label": "Multiplayer",
-        "opens": "room"
-      }
-    },
-    {
       "registry": "option",
       "key": "bridge",
       "data": {
@@ -33,7 +17,7 @@
       "data": {
         "type": "text",
         "label": "Multiplayer screens that are off",
-        "description": "Names of the room's screens that stay off, with spaces between them. A plus in front of a name turns it on.",
+        "description": "Names of the room's screens that stay off, with spaces between them. A plus in front of a name turns it on. knowledge, messages, laps and replays turn off what the games share in a session.",
         "default": "",
         "hidden": true
       }
@@ -44,8 +28,8 @@
       "data": {
         "type": "toggle",
         "label": "Send room chat from the game",
-        "description": "Shows a box under the room chat to type a line with. Off until it is proven in the game.",
-        "default": false
+        "description": "Shows a box under the room chat to type a line with.",
+        "default": true
       }
     },
     {
@@ -65,7 +49,7 @@
       "data": {
         "type": "toggle",
         "label": "Room messages during sessions",
-        "description": "Shows new room messages above the speed controls while a session runs.",
+        "description": "Shows new room messages while a session runs.",
         "default": true
       }
     },
@@ -76,6 +60,28 @@
         "type": "text",
         "label": "Last room message read",
         "description": "The room and its last message that was read on this PC.",
+        "default": "",
+        "hidden": true
+      }
+    },
+    {
+      "registry": "option",
+      "key": "utc_offset",
+      "data": {
+        "type": "text",
+        "label": "Minutes ahead of UTC",
+        "description": "How far this PC's clock is ahead of UTC. The launcher fills it in while the game runs.",
+        "default": "",
+        "hidden": true
+      }
+    },
+    {
+      "registry": "option",
+      "key": "news_seen",
+      "data": {
+        "type": "text",
+        "label": "Last room news told",
+        "description": "The room and the time of its last news that was told on this PC.",
         "default": "",
         "hidden": true
       }

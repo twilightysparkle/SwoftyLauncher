@@ -177,13 +177,14 @@ define(["./kit", "./native"], function (Kit, Native) {
         };
     }
 
-    function gapText(list, i, short) {
+    // To the player in the row above, whose name stands there.
+    function gapText(list, i) {
         if (list.length < 2)
             return "";
         var gap = i ? list[i].gap : list[1].gap;
         if (!(gap > 0))
-            return short ? "Level" : "Level with " + list[i ? i - 1 : 1].name;
-        return i ? points(gap) + " behind" + (short ? "" : " " + list[i - 1].name) : points(gap) + " ahead";
+            return "Level";
+        return points(gap) + (i ? " behind" : " ahead");
     }
 
     function progressText(s) {
@@ -502,8 +503,8 @@ define(["./kit", "./native"], function (Kit, Native) {
             }, p.me ? "You" : p.name);
         }
 
-        function raceRow(id) {
-            wrap(RACE_ROWS + id, id, {
+        function raceRow(id, part) {
+            wrap(id, part, {
                 inner: true,
                 when: function (props) { return !!props.item && !!owners[props.item.teamID]; },
                 render: function (vnode, at) {
@@ -519,8 +520,8 @@ define(["./kit", "./native"], function (Kit, Native) {
 
         own(players(store.get()));
         if (std.screen.view === "RaceWeekend") {
-            raceRow("DataViewStandingsDriversRow");
-            raceRow("DataViewStandingsConstructorsRow");
+            raceRow(RACE_ROWS + "DataViewStandingsDriversRow", "DataViewStandingsDriversRow");
+            raceRow(RACE_ROWS + "DataViewStandingsConstructorsRow", "DataViewStandingsConstructorsRow");
         }
         else if (std.screen.view === "TeamManagement") {
             wrap(CELLS + "DSCollectionTableCellTeam", "DSCollectionTableCellTeam", {
@@ -688,7 +689,7 @@ define(["./kit", "./native"], function (Kit, Native) {
                     { headerLabel: "[POS]", propName: "pos", modifiers: "constructorStandings pos", extraProp: "posChangeLastRace", formatter: self.intFormatter, cellConstructor: game.DSCollectionTableCellPositionDelta },
                     { headerLabel: "[CONSTRUCTOR_SINGULAR]", propName: "teamID", modifiers: "lighterBackground constructorStandings constructor", cellConstructor: game.DSCollectionTableCellTeam },
                     { headerLabel: "[WINS]", propName: "thisSeasonWins", modifiers: "width1", formatter: self.intFormatter, cellConstructor: game.DSCollectionTableCell },
-                    { headerLabel: Kit.model.gameText("Gap"), propName: "teamID", modifiers: "lighterBackground width4", cellConstructor: GapCell },
+                    { headerLabel: Kit.model.gameText("Interval"), propName: "teamID", modifiers: "lighterBackground width2", cellConstructor: GapCell },
                     { headerLabel: "[POINTS]", headerModifier: "endRow", propName: "points", modifiers: "constructorStandings points", extraProp: "pointsChangeLastRace", formatter: self.intFormatter, cellConstructor: game.DSCollectionTableCellIntDelta }
                 ]
             });

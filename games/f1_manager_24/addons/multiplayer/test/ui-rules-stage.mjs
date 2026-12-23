@@ -510,8 +510,13 @@ export function createStage(options) {
             pull.push(load);
             load();
             stage.act = made.act;
+            // options.seen(state, path) gives the state as the screens get it.
+            const seen = options.seen || ((state) => state);
+            const select = (by) => (typeof by === "function" ? (state) => by(seen(state, "")) : by);
+            const hear = (by, fn) => (typeof by === "function" ? fn : (is, was) => fn(seen(is, by || ""), was));
             stage.store = Object.assign({}, made, {
-                watch(...a) { const off = made.watch(...a); watchers.add(off); return () => { watchers.delete(off); off(); }; },
+                get: () => seen(made.get(), ""),
+                watch(by, fn, o) { const off = made.watch(select(by), hear(by, fn), o); watchers.add(off); return () => { watchers.delete(off); off(); }; },
                 on(...a) { const off = made.on(...a); watchers.add(off); return () => { watchers.delete(off); off(); }; },
                 openChat(...a) { const off = made.openChat(...a); watchers.add(off); return () => { watchers.delete(off); off(); }; },
             });

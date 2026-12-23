@@ -10,4 +10,4 @@ mod view;
 
 pub(crate) use feed::{format_date, image, image_as};
 pub(crate) use state::{News, NewsScroll};
-pub(crate) use view::render_markdown;
+pub(crate) use view::{art as cover_art, render_markdown};

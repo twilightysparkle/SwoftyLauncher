@@ -313,8 +313,7 @@ impl Shell {
                             .display()
                             .to_string(),
                     )
-                    .control(open)
-                    .control(moving),
+                    .below(h_flex().gap(px(8.)).child(open).child(moving)),
             )
             .row(
                 SettingRow::new(tr("Find my addons"))

@@ -42,6 +42,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         retire: { group: "retire", kind: "none", title: "Retire", say: "" },
         auto_stop: { group: "plan", kind: "none", title: "Run plan", say: "Stop" },
         setup_submit: { group: "setup", kind: "none", title: "Set-up", say: "" },
+        car_driver: { group: "driver", kind: "none", title: "Driver", say: "", quiet: true },
         car_setup: { group: "setup", kind: "none", title: "Set-up", say: "", quiet: true },
         setup_update: { group: "setup", kind: "none", title: "Set-up", say: "", quiet: true },
         setup_preview: { group: "setup", kind: "none", title: "Set-up", say: "", quiet: true },
@@ -79,13 +80,19 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         [/another compound/, "Set is another compound"],
         [/do not change during a race/, "Fixed during a race"],
         [/enough fuel left/, "Not enough fuel for a run"],
-        [/set-up during a session/, "Set-up only before a session"],
+        [/set[- ]up (another player's car )?during a session/, "Set-up only before a session"],
+        [/not in its garage/, "Car must be in its garage"],
         [/still being fitted/, "Last set-up still being fitted"],
         [/not captured yet|not there yet|unavailable/, "Host isn't ready yet"],
         [/did not take/, "Host's game didn't take it"]
     ];
     var REFUSED = "Host's game said no";
-    // The core keeps the confirm of a set-up in a guest's game: the host's game can't take one during a session.
+    // What the host's core says went wrong after the car had its set-up.
+    var NOTES = [
+        [/pit lane start/, "Pit lane start not checked"],
+        [/run plan/, "Run plan not taken"]
+    ];
+    // The core keeps the confirm of a set-up in a guest's game unless the room says that the host's game can take one.
     var NO_SET_UP = "You can't change the set-up during a session yet. Set the car up before the session starts.";
     var NOTICE = /^The host's game refused your (\S*) order: ([\s\S]*)$/;
 
@@ -103,6 +110,11 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             if (REASONS[i][0].test(text))
                 return REASONS[i][1];
         return REFUSED;
+    }
+
+    function plainNote(note) {
+        var hit = note ? NOTES.filter(function (n) { return n[0].test(String(note)); }) : [];
+        return hit.map(function (n) { return n[1]; }).join(", ") || null;
     }
 
     function refusalOf(notice) {
@@ -264,7 +276,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                     car: data.car, command: data.command, group: spec.group, kind: spec.kind, prop: spec.prop || null,
                     title: spec.title, say: spec.say, quiet: !!spec.quiet, want: want, at: now, pressedAt: data.at || now,
                     before: known ? (same(known.is, want) && now - known.at <= FRESH_MS ? known.before : known.is) : undefined,
-                    state: "sent", why: null, unsure: false, accepted: false, held: 0, seen: false, leftAt: null, settledAt: null
+                    state: "sent", why: null, note: null, unsure: false, accepted: false, held: 0, seen: false, leftAt: null, settledAt: null
                 };
                 orders = orders.filter(function (o) { return o !== old; }).concat([order]);
                 if (clock === null)
@@ -308,11 +320,14 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 (Array.isArray(list) ? list : []).forEach(function (a) {
                     var spec = a && specOf(a.command);
                     var o = spec && current(a.car, spec.group);
-                    if (!o || !(open(o) || o.state === "unconfirmed") || o.pressedAt !== a.pressed_at)
+                    var unsure = !!o && o.state === "refused" && o.unsure;
+                    if (!o || !(open(o) || o.state === "unconfirmed" || unsure) || o.pressedAt !== a.pressed_at)
                         return;
-                    if (a.state === "refused" ? refuse(o, a.reason, now) : a.state === "ok" && !o.accepted) {
+                    if (a.state === "refused" ? refuse(o, a.reason, now) || unsure : a.state === "ok" && !o.accepted) {
                         if (a.state === "ok") {
                             o.accepted = true;
+                            o.unsure = false;
+                            o.note = plainNote(a.note);
                             put(o, still(now) ? "waiting" : "taken", now);
                         }
                         hit.push(o);
@@ -331,7 +346,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 var by = advance(now);
                 var hit = orders.filter(function (o) { return open(o) && look(o, now, by); });
                 orders = orders.filter(function (o) {
-                    var over = !open(o) && now - o.settledAt >= SHOWN_MS[o.state];
+                    var over = !open(o) && now - o.settledAt >= SHOWN_MS[o.note ? "refused" : o.state];
                     if (over)
                         hit.push(o);
                     return !over;
@@ -383,6 +398,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             case "taken":
                 out.word = order.kind === "called" ? "called" : "done";
                 out.tone = "ready";
+                out.reason = order.note || "";
                 break;
             case "refused":
                 out.word = order.unsure ? "maybe refused" : "refused";
@@ -410,6 +426,30 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 break;
         }
         return out;
+    }
+
+    // Whether parc ferme holds a car's set-up: from its first lap out in the first part of qualifying on. A game that shows
+    // the host's session is not sure to lock its own screen then, and the host's game starts the car from the pit lane.
+    function locked(session, ran) {
+        if (session.kind !== "qualifying" && session.kind !== "sprint-qualifying")
+            return false;
+        return !/1$/.test(String(session.stageName)) || !!ran;
+    }
+
+    // The set-up rows of the pit options as the game draws them for a locked car: its own dialog then asks first.
+    function lockRows(vnode) {
+        if (!vnode || typeof vnode !== "object" || vnode.nodeName === undefined)
+            return vnode;
+        var a = vnode.attributes || {};
+        if (typeof a.onBreakParcFerme === "function")
+            return Object.assign({}, vnode, { attributes: Object.assign({}, a, { canEditFullCarSetup: false }) });
+        var touched = false;
+        var list = (vnode.children || []).map(function (c) {
+            var next = lockRows(c);
+            touched = touched || next !== c;
+            return next;
+        });
+        return touched ? Object.assign({}, vnode, { children: list }) : vnode;
     }
 
     function guestOf(live) {
@@ -606,7 +646,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             return Object.create(std, { game: { value: { require: function (id) {
                 return std.game.require(id).then(function (m) {
                     var out = {};
-                    ["DriverPanelTopBar", "DriverCommandPit", "PaceOverview", "FuelOverview", "ErsOverview"].forEach(function (name) {
+                    ["DriverPanelTopBar", "DriverCommandPit", "PitOptionsCarSetup", "PaceOverview", "FuelOverview", "ErsOverview"].forEach(function (name) {
                         if (m && m[name])
                             out[name] = drawing(m[name]);
                     });
@@ -628,9 +668,15 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             };
         }
 
+        // Seen leaving its garage in this session, or with a lap from before this page looked.
+        function ran(me, car) {
+            return me.ran[std.race.session.stageName + ":" + car] === true ||
+                data.get(["RaceSim", "RaceStandings", String(car)], "bestLapTime", 0) > 0;
+        }
+
         function start() {
             var native = Native.create(plainStd());
-            var me = { lines: [], pits: {}, timer: null, watches: [], native: native, lists: [] };
+            var me = { lines: [], pits: {}, home: {}, ran: {}, timer: null, watches: [], native: native, lists: [] };
             on = me;
 
             function run() {
@@ -644,7 +690,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             }
 
             me.tracker = createTracker({
-                read: read, clock: clock, paused: pausedByRoom, fixed: function () { return true; },
+                read: read, clock: clock, paused: pausedByRoom, fixed: fixed,
                 changed: function (list) {
                     if (on !== me)
                         return;
@@ -693,7 +739,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 },
                 // Says why at once, in place of a screen whose confirm would go nowhere.
                 render: function (vnode, it) {
-                    return mapRows(vnode, "outcome", function (outcome) {
+                    return !fixed() ? vnode : mapRows(vnode, "outcome", function (outcome) {
                         return outcome !== "Reconfigure" ? {} : { onSelect: function () {
                             var car = indexOf(carIn(it.props.context));
                             if (on !== me || car === null)
@@ -705,10 +751,29 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                     });
                 }
             });
-            [["pace/PaceOverview", "PaceOverview", "tyreWearStrategy", "pace", "tyreWearStrategy"],
-                ["fuel/FuelOverview", "FuelOverview", "liftAndCoastStrategy", "fuel", "liftAndCoastStrategy"],
-                ["ers/ErsOverview", "ErsOverview", "ersStrategy", "ers", "ersStrategy"]].forEach(function (p) {
-                me.lists.push(native.wrap(RW + "driverPanel/" + p[0], p[1], { when: function () { return on === me; }, render: rows(p[2], p[3], p[4]) }));
+            native.wrap(RW + "pitOptions/PitOptionsCarSetup", "PitOptionsCarSetup", {
+                when: function (props) {
+                    var car = props.pitHelper ? indexOf(props.pitHelper.playerCar) : null;
+                    return on === me && car !== null && locked(std.race.session, ran(me, car));
+                },
+                render: lockRows
+            });
+            [1, 2].forEach(function (slot) {
+                me.watches.push(data.watch(["RaceSim", "PlayerCar" + slot, "CarInteraction"], "pitStopState", function (v) {
+                    var car = indexOf(slot);
+                    var key = std.race.session.stageName + ":" + car;
+                    if (on !== me || car === null || typeof v !== "number")
+                        return;
+                    if (v === IN_GARAGE)
+                        me.home[key] = true;
+                    else if (me.home[key])
+                        me.ran[key] = true;
+                }));
+            });
+            [[RW + "driverPanel/pace/PaceOverview", "PaceOverview", "tyreWearStrategy", "pace", "tyreWearStrategy"],
+                [RW + "driverPanel/fuel/FuelOverview", "FuelOverview", "liftAndCoastStrategy", "fuel", "liftAndCoastStrategy"],
+                [RW + "driverPanel/ers/ErsOverview", "ErsOverview", "ersStrategy", "ers", "ersStrategy"]].forEach(function (p) {
+                me.lists.push(native.wrap(p[0], p[1], { when: function () { return on === me; }, render: rows(p[2], p[3], p[4]) }));
                 [1, 2].forEach(function (slot) {
                     me.watches.push(data.watch(["RaceSim", "PlayerCar" + slot, "CarInteraction"], p[4], function (v) {
                         var car = indexOf(slot);
@@ -739,6 +804,11 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             me.lines.forEach(function (l) { if (l.base) Motion.stop(l.base); });
             me.tracker.clear();
             me.native.remove();
+        }
+
+        function fixed() {
+            var l = live();
+            return !(l && l.race && l.race.session_setup === true);
         }
 
         function follow(guest) {
@@ -866,7 +936,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         id: "orders",
         model: {
             ORDERS: ORDERS, createTracker: createTracker, plainReason: plainReason, refusalOf: refusalOf, lineOf: lineOf,
-            chosen: chosen, guestIn: guestIn, guestBefore: guestBefore, beforeStart: beforeStart, mapRows: mapRows, drawing: drawing, carIn: carIn
+            chosen: chosen, locked: locked, lockRows: lockRows, guestIn: guestIn, guestBefore: guestBefore, beforeStart: beforeStart,
+            mapRows: mapRows, drawing: drawing, carIn: carIn
         },
         mount: mount
     };

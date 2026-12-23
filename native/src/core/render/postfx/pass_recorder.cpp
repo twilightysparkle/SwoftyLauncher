@@ -263,6 +263,11 @@ bool PassRecorder::record(const Where &w, int k)
     SlotTextures &wk = pipeline.frame.work[k];
     frontend::view::State v = frontend::view::current();
     pipeline.report.trace.view = v;
+    if (pipeline.menu_hold.holds(postfx::menu_screen(frontend::view::flow_seen(), v.flags), GetTickCount64())) {
+        pipeline.report.trace.tried = postfx::IDLE_MENU_HOLD;
+        pipeline.report.trace.why = postfx::idle_text(pipeline.report.trace.tried);
+        return false;
+    }
     unsigned idle = 0;
     std::vector<int> live;
     std::vector<UINT> data_offsets, data_sizes, depth_offsets, scene_offsets;

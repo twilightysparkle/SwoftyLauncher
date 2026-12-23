@@ -98,6 +98,10 @@ fn store_of(info: &GameInfo, source: Source) -> Option<StoreId> {
 
 pub struct Pipeline;
 impl Build for Pipeline {
+    fn link_option_pages(&self, session: &mut crate::addons::settings::SessionSettings) {
+        ui::pages::link_option_pages(&mut session.addons, &session.maps);
+    }
+
     fn lower_manifest(
         &self,
         dir: &std::path::Path,

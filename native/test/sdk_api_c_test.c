@@ -7,6 +7,13 @@
 #include "sdk_payloads.h"
 
 _Static_assert(SWOFTY_API_VERSION == 9, "API version 9");
+_Static_assert(sizeof(SwoftySettingGraphRequest) == 64 && offsetof(SwoftySettingGraphRequest, id) == 16,
+               "setting graph request layout");
+_Static_assert(sizeof(SwoftySettingGraphs) == 24 && offsetof(SwoftySettingGraphs, publish) == 16, "setting graph API layout");
+_Static_assert(SWOFTY_MOUSE_X1 == 8 && SWOFTY_MOUSE_X2 == 16, "mouse side buttons use separate bits");
+_Static_assert(sizeof(SwoftyAddonAction) == 32 && offsetof(SwoftyAddonAction, action_id) == 16 &&
+                   offsetof(SwoftyAddonAction, in_session) == 24,
+               "addon action payload layout");
 _Static_assert(offsetof(SwoftyApi, era) == 168, "era stays where version 8 put it");
 _Static_assert(offsetof(SwoftyApi, registry) == 176, "registry appended after era");
 _Static_assert(offsetof(SwoftyApi, hooks) == 184, "hooks after registry");

@@ -947,6 +947,7 @@ inline constexpr site<"site_Sess_InGameRaceRetirementDriverJoin"> site_Sess_InGa
 inline constexpr call<"site_Sess_InGameSessionCompleteAiCall"> site_Sess_InGameSessionCompleteAiCall{}; // L2 experimental
 inline constexpr site<"site_Sess_MarshalLights_PrevLightLoad"> site_Sess_MarshalLights_PrevLightLoad{}; // L2 experimental
 inline constexpr site<"site_Sess_MarshalLights_WalkDone"> site_Sess_MarshalLights_WalkDone{}; // L2 experimental
+inline constexpr site<"site_Sess_Parse_Entrant_VehicleRef"> site_Sess_Parse_Entrant_VehicleRef{}; // L2 experimental
 inline constexpr site<"site_Sess_PitEvalListNext"> site_Sess_PitEvalListNext{}; // L2 experimental
 inline constexpr site<"site_Sess_PitEvalListSlot"> site_Sess_PitEvalListSlot{}; // L2 experimental
 inline constexpr site<"site_Sess_PitEvalOwnSlot"> site_Sess_PitEvalOwnSlot{}; // L2 experimental
@@ -958,6 +959,7 @@ inline constexpr site<"site_Sess_PitRankOwnSlot"> site_Sess_PitRankOwnSlot{}; //
 inline constexpr site<"site_Sess_PitStopUpdateJob_ScaledDt"> site_Sess_PitStopUpdateJob_ScaledDt{}; // L2 experimental
 inline constexpr site<"site_Sess_PuPanel_Constructed"> site_Sess_PuPanel_Constructed{}; // L2 experimental
 inline constexpr site<"site_Sess_PuPanel_SlotHolder"> site_Sess_PuPanel_SlotHolder{}; // L2 experimental
+inline constexpr site<"site_Sess_RedFlag_UnlapLapCount"> site_Sess_RedFlag_UnlapLapCount{}; // L2 experimental
 inline constexpr site<"site_Sess_SessionEnter_VehicleLookup"> site_Sess_SessionEnter_VehicleLookup{}; // L2 experimental
 inline constexpr site<"site_Sess_SetupVehicleComponents_ListBuilt"> site_Sess_SetupVehicleComponents_ListBuilt{}; // L2 experimental
 inline constexpr site<"site_Sess_SetupVehicleComponents_ListStart"> site_Sess_SetupVehicleComponents_ListStart{}; // L2 experimental
@@ -972,6 +974,7 @@ inline constexpr site<"site_Sess_TyreWearSlotLookup"> site_Sess_TyreWearSlotLook
 inline constexpr site<"site_Sess_VehicleTrackFactor_VehicleSlot"> site_Sess_VehicleTrackFactor_VehicleSlot{}; // L2 experimental
 inline constexpr site<"site_Sess_VirtualSession_EstimateTail"> site_Sess_VirtualSession_EstimateTail{}; // L2 experimental
 inline constexpr site<"site_Sess_VirtualSession_EstimateTyreQuery"> site_Sess_VirtualSession_EstimateTyreQuery{}; // L2 experimental
+inline constexpr site<"site_Sess_VirtualSession_SimulateLapEntry"> site_Sess_VirtualSession_SimulateLapEntry{}; // L2 experimental
 inline constexpr site<"site_Sess_WheelMapInsertCall"> site_Sess_WheelMapInsertCall{}; // L2 experimental
 inline constexpr vtable<"vt_Sess_AiController", 4> vt_Sess_AiController{}; // L2 experimental
 inline constexpr vtable<"vt_Sess_CareerHubLocation", 20> vt_Sess_CareerHubLocation{}; // L2 experimental, SessionStateCareerHubLocation

@@ -21,6 +21,7 @@ pub(super) struct LinkCache {
     pub(super) via: BTreeMap<String, PathBuf>,
     pub(super) synced: Option<(usize, usize)>,
     pub(super) failure: Option<String>,
+    pub(super) unlinkable: bool,
 }
 
 /// What carrying out a journal step did.
@@ -160,6 +161,7 @@ impl<'a> Installer<'a> {
             via,
             synced: cached,
             failure: cache_failure,
+            unlinkable,
         } = if self.copy_only {
             LinkCache::default()
         } else {
@@ -168,7 +170,7 @@ impl<'a> Installer<'a> {
         let mut linker = Linker {
             via,
             built,
-            on: !self.copy_only,
+            on: !self.copy_only && !unlinkable,
             from_cache: 0,
             failure: None,
         };
@@ -349,6 +351,18 @@ impl<'a> Installer<'a> {
             }
             return LinkCache::default();
         }
+        if let Some(why) = (self.unlinkable)(&self.game.dir) {
+            crate::cache::link::discard(&self.game.dir);
+            let why = format!("the game drive cannot hard link: {why}");
+            (self.out)(&format!(
+                "installing: link cache unavailable ({why}); copying instead"
+            ));
+            return LinkCache {
+                failure: Some(why),
+                unlinkable: true,
+                ..LinkCache::default()
+            };
+        }
         crate::now_doing("copying the mods to the game drive");
         let mut told = std::time::Instant::now();
         let synced = crate::cache::link::sync(&self.game.dir, &srcs, self.free_space, &mut |done, total| {
@@ -365,6 +379,7 @@ impl<'a> Installer<'a> {
                 via: s.files,
                 synced: Some((s.copied, s.reused)),
                 failure: None,
+                unlinkable: false,
             },
             Err(why) => {
                 (self.out)(&format!(

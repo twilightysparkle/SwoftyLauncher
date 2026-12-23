@@ -22,6 +22,8 @@ int settings_addon_native(const char *id);
 int settings_get(const char *id, uint32_t type, SwoftySettingValue *out);
 int settings_watch(const char *id, SwoftySettingFn fn, void *user);
 bool settings_command(uint32_t hash);
+// Changes from any writer, including a plugin and the MFD.
+uint64_t settings_epoch();
 // An addon option's current state index and, for each state, its text, command and value (each list when asked);
 // false when the addon has no such option. The hub tab picks a state by running its command, the path ADDON SETTINGS
 // takes, so the profile, the watchers and the requests file follow.

@@ -33,7 +33,7 @@ async function page(name, { off = "", setup = false, ms = 8000 } = {}) {
     // The set-up before a session: in the race weekend's view, but not on the race screen.
     const screen = { current: "other", view: "RaceWeekend", weekend: "PreSession", covered: false, is: (id) => id === "other" };
     const parts = {
-        "project/modules/dialogsModule/components/HorizontalDialogBox": { ModalHorizontalDialogBox: (p) => stage.std.h("div", { className: "TestDialogBox" }, p.title) },
+        "project/modules/dialogsModule/components/HorizontalDialogBox": { ModalHorizontalDialogBox: (p) => p.showDialog ? stage.std.h("div", { className: "TestDialogBox" }, p.title) : null },
         "project/modules/dialogsModule/data/DialogTypes": { EDialogStatus: {} },
         "project/utils/VoltaLayerPriority": { VoltaLayerPriority: {} },
     };
@@ -123,15 +123,25 @@ for (const name of ["session-start-host", "session-start-guest", "session-start-
         assert.deepEqual([p.speakers, p.states.waiting], [[], "in"]);
     });
 
-// What ships while the screens are rebuilt: the game's own picture, and at most the one line at the top.
+// What may stand on screen beside the game's own parts, without anyone opening it: each is one line or one small button.
+const SMALL = {
+    link: /^f1m-link/, without: /^f1m-without/, chat: /^mp-press mp-chat mp-chat-entry/, race: /^mp-rc-entry/, finish: /^f1m-finish-track/,
+    deals: /^(?:mp-press )?mp-deals?-line/, live: /^mp-live/, speed: /^f1m-speed/,
+};
+const partOf = (c) => Object.keys(SMALL).find((k) => SMALL[k].test(c));
+
 for (const f of fs.readdirSync(path.join(here, "rooms")).sort())
-    test("as released, " + f.replace(".json", "") + ": nothing but one line lies over the game, and nothing takes its keys", async () => {
+    test("as released, " + f.replace(".json", "") + ": only small parts lie over the game, each once, and only the chat hears keys", async () => {
         for (const setup of [false, true]) {
-            const p = await page(f.replace(".json", ""), { setup, off: "without" });
+            const p = await page(f.replace(".json", ""), { setup, off: "without back" });
             assert.deepEqual(p.errors, []);
-            assert.ok(p.ours.length <= 1 && p.ours.every((c) => /^f1m-link/.test(c)), p.ours.join(" | "));
-            assert.equal(p.listeners, 0);
+            const parts = p.ours.map((c) => partOf(c) || "unknown: " + c);
+            assert.deepEqual(parts.filter((x) => /^unknown/.test(x)), []);
+            assert.equal(new Set(parts).size, parts.length, parts.join());
+            assert.ok(!parts.includes("finish") || /^finish/.test(f), "the result's line only after a session");
             assert.ok(p.speakers.length <= 1);
+            // deals, race, without and back keep one listener each: Escape out of their own page, and only while that is stuck.
+            assert.equal((await page(f.replace(".json", ""), { setup, off: "without back chat deals race" })).listeners, 0);
         }
     });
 
@@ -143,14 +153,22 @@ for (const f of fs.readdirSync(path.join(here, "rooms")).sort())
         for (const setup of [false, true]) {
             const p = await page(f.replace(".json", ""), { setup });
             assert.deepEqual(p.errors, []);
-            assert.ok(p.ours.every((c) => /^f1m-(?:link|without)/.test(c)), p.ours.join(" | "));
+            const chooses = !!(live && (live.older || live.undo_back) && me.host);
             const button = p.ours.some((c) => /^f1m-without/.test(c));
             assert.ok(!button || (me && me.host), "a guest has no such button");
             if (/^(?:host-can-go-on|paused-player)\.json$/.test(f))
                 assert.ok(button, "the host is never stuck");
-            assert.equal(p.box, "");
+            assert.equal(p.box !== "", !!(chooses && live.older && !setup), "only an older day asks at once");
         }
     });
+
+test("each screen can be switched off alone, and the others stay in without an error", async () => {
+    for (const room of ["guest-waiting", "race-host", "finish"])
+        for (const id of Object.keys(switches())) {
+            const p = await page(room, { off: id, ms: 3000 });
+            assert.deepEqual([p.errors, p.states[id]], [[], "off"], room + " without " + id);
+        }
+});
 
 test("the career's Continue belongs to days and the race weekend's to waiting", async () => {
     const wraps = async (id, view) => {
@@ -178,6 +196,6 @@ test("the career's Continue belongs to days and the race weekend's to waiting", 
     };
     assert.deepEqual(await wraps("days", "RaceWeekend"), []);
     assert.deepEqual(await wraps("waiting", "RaceWeekend"), ["_ContinueButton"]);
-    assert.deepEqual(await wraps("days", "Career"), ["ContinueButtonContainer"]);
-    assert.deepEqual(await wraps("waiting", "Career"), []);
+    assert.deepEqual(await wraps("days", "TeamManagement"), ["ContinueButtonContainer"]);
+    assert.deepEqual(await wraps("waiting", "TeamManagement"), []);
 });

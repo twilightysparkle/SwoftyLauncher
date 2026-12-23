@@ -50,6 +50,9 @@ impl HubTab {
 
 fn own_options(ids: &[String], options: &[AddonOption]) -> std::result::Result<(), String> {
     for (i, id) in ids.iter().enumerate() {
+        if options.iter().any(|o| &o.id == id && o.kind.is_button()) {
+            return Err(format!("button {id} needs the standard addon settings page"));
+        }
         if !options.iter().any(|o| &o.id == id) {
             return Err(format!("option {id} is not one of the addon's options"));
         }

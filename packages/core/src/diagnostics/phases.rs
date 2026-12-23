@@ -78,6 +78,8 @@ fn step_phase(step: &str) -> &'static str {
     match step {
         "reading the addons" => "build.inputs",
         "editing the game database" => "build.database",
+        "editing the car files" => "build.cars",
+        "building the added tracks' menus" => "build.track_menus",
         "placing files" => "build.place_files",
         "compressing the changed fragments" => "build.compress",
         "collecting the runtime resources" => "build.runtime",
@@ -85,6 +87,7 @@ fn step_phase(step: &str) -> &'static str {
         "checking the game files" => "install.check",
         "copying the mods to the game drive" => "install.link_cache",
         "copying the mods into the game folder" => "install.place",
+        s if s.starts_with("building the added track ") => "build.tracks",
         s if s.starts_with("applying ") => "build.apply",
         s if s.starts_with("writing ") => "build.write",
         _ => "step.other",
@@ -147,6 +150,9 @@ mod tests {
         for step in [
             "reading the addons",
             "editing the game database",
+            "building the added track testring (1 of 2)",
+            "building the added tracks' menus",
+            "editing the car files",
             "compressing the changed fragments",
             "collecting the runtime resources",
             "placing files",

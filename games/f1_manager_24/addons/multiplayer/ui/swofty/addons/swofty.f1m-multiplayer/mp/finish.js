@@ -1,4 +1,4 @@
-define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
+define(["./kit", "./motion", "./native", "./place"], function (Kit, Motion, Native, Place) {
     "use strict";
 
     var TABLE = "project/modules/raceWeekend/postRaceSummary/PostRaceTable";
@@ -510,9 +510,11 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         var native = Native.create(std);
         var wraps = [];
 
-        // The room's race control panel stands where our banner does.
+        // The room's race control panel and its chat stand where our banner does, and so do the game's pages. With the game's
+        // screens hidden there is no banner either.
         function raceControlOpen() {
-            return typeof document !== "undefined" && !!document.getElementsByClassName && document.getElementsByClassName(PANEL).length > 0;
+            var where = Place.view(std);
+            return where === "page" || where === "hidden" || Place.chatOpen() || typeof document !== "undefined" && !!document.getElementsByClassName && document.getElementsByClassName(PANEL).length > 0;
         }
 
         function known() {
@@ -838,6 +840,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                     played = true;
                 }
             }
+            if (current && raceControlOpen())
+                clear();
             var over = OVER.indexOf(session.state) >= 0;
             if (stage !== null && RACES.indexOf(session.kind) >= 0 && (over || !seen)) {
                 var cars = std.race.cars;

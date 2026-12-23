@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Game_ScePad_ReadData",
+ "table": "functions",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x14491df30",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "uint32_t Game_ScePad_ReadData(int handle, void *out)",
+  "evidence": "decomp:re/decomp/14491df30.c;xref:0x143a9c200,0x143a9c28e",
+  "notes": "Whole body read. 0x80920005 if not initialised (0x145fb8230), 0x80920001 (INVALID_ARG) if out NULL; lock 0x144d5fc90 fail -> 0x809200ff; handle check 0x144d569a0 <0 -> unlock, 0x80920003; else Game_ScePad_FillPadData 0x14491f340(h,out), unlock 0x144d5fcc0, return 0. Callers in Ne_InputDevicePadPS_Initialise 0x143a9c030 and Ne_InputLibPadPS_UpdateDevice 0x143a9c270. (lane owner review requested) scePadReadData; out +0 buttons, +4..+7 sticks (0x80 centre), +8..+9 triggers; returns 0 on success."
+ },
+ "signature": {
+  "id": "game.sce_pad_read_data",
+  "section": ".xtls",
+  "pattern": "48 89 5C 24 08 57 48 83 EC 20 80 3D ?? ?? ?? ?? 00 48 8B DA 8B F9 75 10 B8 05 00 92 80 48 8B 5C 24 30 48 83 C4 20 5F C3 48 85 DB 75 10 B8 01 00 92 80 48 8B 5C 24 30 48 83 C4 20 5F C3 E8 ?? ?? ?? ?? 85 C0 74 10 B8 FF 00 92 80",
+  "match": "0x14491df30",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14491df30",
+  "kind": "func_start",
+  "names": [
+   "Game_ScePad_ReadData"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "native-guards",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-padfocus-blind",
+   "kind": "func",
+   "item": "0x14491df30",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "xref:0x143a9c200,0x143a9c28e,0x14491dfad,0x14491f3ae;decomp:disasm 0x14491df30-0x14491dfc4,0x14491f340-0x14491f5a6",
+   "notes": "V120016 (handle,out); 0 or 0x8092000x; out+0 u32 buttons, +4..+7 sticks centre 0x80, +8 L2, +9 R2; callers 0x143a9c030 and 0x143a9c270 only, no other input reader found (0x14491dbb0 reads trigger status, not input); returns 0 with neutral data and +0x4c=0 when the internal read fails; unreferenced jmp to FillPadData at 0x143b338af looks like junk bytes"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14491df30",
+    "target": "0x14491df30"
+   },
+   "sigcheck": "passed",
+   "digest": "16b25fa98675e77625df8268f0a145b570c51fa43523b36dfdcd7e3b6230ece5"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1449208f0",
+    "target": "0x1449208f0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "0ce76dbb4cbdfdb89db7e10015a051dabdf5ea221c40b107b97bdbd664deb0fc"
+  },
+  {
+   "by": "native-guards-padfocus-blind",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14491df30",
+    "target": "0x14491df30"
+   },
+   "sigcheck": "passed",
+   "digest": "16b25fa98675e77625df8268f0a145b570c51fa43523b36dfdcd7e3b6230ece5"
+  }
+ ]
+}

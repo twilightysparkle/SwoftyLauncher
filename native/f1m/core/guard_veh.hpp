@@ -213,7 +213,7 @@ inline LONG store_fault(EXCEPTION_POINTERS *info, State &s, uintptr_t at)
 inline bool is_site(uintptr_t at, uint64_t target)
 {
     State &s = state();
-    if (target >= SWOFTY_F1M_LEARN_FAULT_MAX)
+    if (target >= SWOFTY_F1M_LEARN_FAULT_MAX && !swofty_f1m_shot_target(target))
         return false;
     for (size_t i = 0, n = s.count.load(std::memory_order_acquire); i < n; i++)
         if (s.sites[i] == at)
@@ -249,7 +249,9 @@ inline LONG CALLBACK fault(EXCEPTION_POINTERS *info)
         return learn_fault(info, s, at, code);
     SwoftyF1mGuardRegs regs;
     std::memcpy(&regs, &info->ContextRecord->Rax, sizeof regs);
-    if (!swofty_f1m_guard_repair(&regs, code, sizeof code, rec->ExceptionInformation[1], reinterpret_cast<uint64_t>(s.standin)))
+    uint64_t target = rec->ExceptionInformation[1], standin = reinterpret_cast<uint64_t>(s.standin);
+    if (!swofty_f1m_guard_repair(&regs, code, sizeof code, target, standin) &&
+        !swofty_f1m_shot_repair(&regs, code, sizeof code, target, standin))
         return EXCEPTION_CONTINUE_SEARCH;
     std::memcpy(&info->ContextRecord->Rax, &regs, sizeof regs);
     for (size_t i = 0, n = s.count.load(std::memory_order_acquire); i < n; i++)

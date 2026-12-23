@@ -26,9 +26,13 @@
 #include "race_rules.hpp"
 #include "orders.hpp"
 #include "platform.hpp"
+#include "events.hpp"
+#include "knowledge.hpp"
+#include "laps.hpp"
 #include "practice.hpp"
 #include "race.hpp"
 #include "recording.hpp"
+#include "replay.hpp"
 #include "track_fallback.hpp"
 #include "sites.hpp"
 #include "state.hpp"
@@ -59,6 +63,8 @@ public:
     // Hook callbacks, on the game thread.
     void on_engine_tick(float delta = 0);
     void on_race_tick(uintptr_t sim);
+    // The time the game's tick of the race gets, before it runs.
+    float race_delta(uintptr_t sim, float delta);
     // Whether the game's step of the sim runs (not while it shows a host's race: that second is written instead).
     bool on_sim_step(uintptr_t sim);
     // The game refreshed this car's FCarData from the sim's recording.
@@ -66,6 +72,14 @@ public:
     // The controller byte for a car the sim sets up: the core's choice when it has one, else the game's.
     uint8_t on_controller_for(uint8_t car, bool is_player_team, uint8_t game_value);
     bool on_time_scale_push(uint8_t layer, bool on, float scale);
+    // The game hands the event at `event` on to its messages.
+    void on_race_event(uintptr_t event);
+    // `use` gets what happened in the host's race, each event once and in its second, on the game thread of a guest.
+    void on_host_event(std::function<void(const events::Event &)> use);
+    // Whether a guest's game makes its messages of it: on, unless a connection turned it off and is still there.
+    Status messages(bool on, uint64_t conn = 0);
+    // Whether there may be any at all, whatever a room says.
+    void allow_messages(bool may) { messages_allowed_ = may; }
     // Around the game's pick of the first practice's drivers for one team (practice.hpp); `cars` are its two.
     practice::Held practice_begin(uintptr_t manager, uint8_t team);
     void practice_end(const practice::Held &held, uintptr_t manager, uintptr_t car1, uintptr_t car2);
@@ -101,6 +115,7 @@ public:
     // track.guard: the circuit-info builder's load found no TrackDataMap entry and the guard gave it a stand-in. May run
     // on any thread, inside the exception handler.
     void on_track_guard(uintptr_t site);
+    void on_shot_guard(uintptr_t site);
     void on_track_learn(uintptr_t rva);
     void on_track_loop(uintptr_t rva, const uint8_t *code, const SwoftyF1mGuardRegs &regs, uint64_t fault);
     uint32_t track_learned() const { return learned_.load(); }
@@ -119,6 +134,7 @@ public:
     void on_heap_guard(uintptr_t site, int kind);
     uint32_t heap_guard_repairs() const { return heap_repairs_.load(); }
     uint32_t track_guard_repairs() const { return guard_repairs_.load(); }
+    uint32_t shot_guard_repairs() const { return shot_repairs_.load(); }
     // career.looks: CarActor_Setup's load of the car data asset, `path` the actor's own CarDataAssetObject. The path to
     // load first (0 for the actor's own), then whether what it gave back may be used (false: the stock path is loaded).
     uintptr_t on_car_da_path(uintptr_t path);
@@ -146,6 +162,23 @@ public:
     // The layers stop pausing until another list, or until the connection that gave them closes.
     Status no_pause_layers(std::string_view json, uint64_t conn = 0);
     Status practice_drivers(std::string_view json, uint64_t conn = 0);
+    // race.control line_up: before the first practice starts it puts the drivers into their cars; after that it changes
+    // nothing. Answers {"cars": [[car, driver id], ...]}, who sits in every car then.
+    Status line_up(std::string_view json, Done done);
+    // The order car_driver: one car's driver, only before the first practice starts.
+    Status car_driver(int32_t car, std::string_view args, Done done);
+    // The car_driver order the player's own pick for seat 1 or 2 is, as its page reports it: its car and args, or -1.
+    Status driver_picked(std::string_view args, std::function<void(int32_t, std::string)> done);
+    // race.puppet knowledge: off, a host's frames carry no practice knowledge and a guest's game takes none (knowledge.hpp).
+    // On again with the end of the connection that turned it off.
+    Status knowledge(bool on, uint64_t conn = 0);
+    // race.control session_setup: the host's game can set up this player's cars during a session, so a confirm goes to it.
+    // Off, or once the connection that said so is closed, it stays in this game.
+    Status session_setup(bool on, uint64_t conn = 0);
+    // race.control setup_answer: whether the host's game took the set-up `args` this game's player confirmed in a session.
+    Status setup_answer(int32_t car, bool taken, std::string_view args, Done done);
+    // race.puppet laps: the same for a race's finished laps and stops (laps.hpp).
+    Status share_laps(bool on, uint64_t conn = 0);
     // race.control gate_arm / gate_release: arm or disarm the pre-session hold; release replays a held proceed once
     // (disarm also releases). Answers {armed, held}.
     Status gate_arm(bool armed, Done done);
@@ -162,6 +195,21 @@ public:
     // For the tests.
     void set_gone_after(int64_t ms) { gone_ms_ = ms; }
     void set_doubt_for(int64_t ms) { doubt_ms_ = ms; }
+    // race.puppet stand {"clock": seconds | null, "paused": bool}: the host's session clock while its session stands, for a game that shows
+    // it, which plays up to there and stops with the player's own pause on; null goes on. From the first call on until the
+    // puppet's end nothing else pauses this game's session.
+    Status puppet_stand(std::string_view json, Done done);
+    // race.puppet replay {"type", "car", "other", "second"}: this game plays the
+    // clip it has of that, as its own banner would. Its end is the game's own.
+    Status replay_play(std::string_view json, Done done);
+    // race.puppet replay_stop: ends the one on screen.
+    Status replay_stop(Done done);
+    // race.puppet replays {"on"}: off keeps the host's race out of a guest's list
+    // of replays, until the connection that turned it off is gone.
+    Status replays(bool on, uint64_t conn);
+    bool shares_replays() const;
+    // Gives this game's list of replays what happened in the host's race.
+    void list_replay(const events::Event &e);
     // race.puppet feed: {state, why, on, attached, second, host_state, ms_since_second, quiet, left}, which also goes out
     // as race.puppet_feed when state, why, quiet or left changes. left: the room is gone and this session stands still.
     Status puppet_feed(Done done);
@@ -180,6 +228,9 @@ public:
     Status incident_rows_json(std::string *json);
     Status incident_rows_apply(std::string json, Done done);
     bool puppeted() const { return puppet_.on() || puppet_.attached(); }
+    // Whether the player's answer to a team radio message is this game's alone: the host's game takes none for another
+    // player's car, and what an answer opens is a panel of the guest's own page. Any thread.
+    bool keeps_answers() const { return puppet_.on(); }
     // career.live; the export answers the image's bytes, raw.
     // `stage`, when given, is filled before the answer: whether the image carries the weekend's stage.
     Status career_export(Done done, std::shared_ptr<ExportStage> stage = nullptr);
@@ -187,6 +238,17 @@ public:
     // career.import_file: the image as a save file in a std-owned slot, then the game's own load of it; answers
     // {name, slot} once the career is in. The reload mode of career_import is the same.
     Status import_file(std::string bytes, Done done, ImportAs as = {}, uint64_t conn = 0);
+    // career.import_in_place, the mode in_place of career.live's import: a received career put in under the page the player is on, without a load, and the screens told
+    // of the tables that differ. It waits while the page has something open (page_free), and `from` is whose day it is, for
+    // the line that says so. Answers {tables, told, waited_ms, took_ms}. busy: nothing was changed; one reason is that the
+    // career is not the last exported one any more, for the player went on with it: the caller exports it again first. Any other failure means
+    // that the screens may be stale, and the caller loads the career instead.
+    Status import_in_place(std::string bytes, Done done, ImportAs as, std::string from, uint64_t conn);
+    // Whether the page shows a screen that may change under the player: one that only shows, with no dialog over it. From
+    // any thread. A page that never says so is never free.
+    void page_free(bool on, uint64_t conn = 0);
+    // For the tests: how long the page has to be free, and how long an import in place waits for that.
+    void set_free_wait(int64_t quiet_ms, int64_t limit_ms) { free_quiet_ms_ = quiet_ms, free_limit_ms_ = limit_ms; }
     // The game's Saved folder.
     // A received career's slot left there by a game that ended during its load is removed: Continue would open it.
     // Undoes what a game that ended during a received career's load left there, and says what it did ("" for nothing).
@@ -276,6 +338,52 @@ private:
     std::atomic<bool> career_busy_{false}, writes_ok_{false};
     recording::Puppet puppet_;
     orders::Echo echo_;
+    knowledge::Sender knowledge_;
+    std::string knowledge_why_;
+    bool knowledge_told_ = false;
+    std::atomic<bool> knowledge_off_{false};
+    std::atomic<uint64_t> knowledge_conn_{0};
+    events::Sender events_out_;
+    events::Receiver events_in_;
+    std::vector<std::function<void(const events::Event &)>> event_uses_;
+    std::string events_why_;
+    bool shares_events() const;
+    void take_events(const std::string &frame, int64_t shown);
+    void hand_out_events();
+    void show_message(const events::Event &e);
+    // race.replay {on, asked, type, car, other, second}: a replay is on this
+    // game's screen, and whether it was asked for by replay_play or by its
+    // player. Sent when it changes, also in a game that shows a host's race.
+    void report_replay();
+    uintptr_t replay_manager();
+    std::atomic<bool> replays_off_{false};
+    std::atomic<uint64_t> replays_conn_{0};
+    uintptr_t replay_function_ = 0;
+    bool replay_looked_ = false, replay_on_ = false, replay_asked_ = false;
+    std::string replays_why_;
+    replay::Cut cut_;
+    std::atomic<bool> messages_off_{false}, messages_allowed_{true};
+    std::atomic<uint64_t> messages_conn_{0};
+    std::string messages_why_;
+    bool messages_told_ = false;
+    int64_t messages_since_ms_ = 0;
+    unsigned messages_shown_ = 0;
+    bool shares_knowledge() const;
+    // The frame whose values wait for the host's race to be on screen, and which two sessions it came for.
+    std::string knowledge_frame_;
+    unsigned knowledge_pairing_ = 0;
+    void take_knowledge(const std::string &frame);
+    void show_knowledge(uintptr_t sim);
+    laps::Sender laps_;
+    laps::Pages pages_;
+    unsigned stints_told_ = 0, pages_drops_ = 0;
+    bool laps_told_ = false;
+    std::atomic<bool> laps_off_{false};
+    std::atomic<uint64_t> laps_conn_{0};
+    bool shares_laps() const;
+    void show_laps(uintptr_t sim);
+    // What was kept for a session the game has left goes with it.
+    void old_laps_go();
     recording::Recorder recorder_;
     // Where in the sim this build keeps its playback rate; 0 leaves race.puppet.writes off.
     uintptr_t rate_at_ = 0;
@@ -295,6 +403,15 @@ private:
     bool feed_quiet(const recording::Puppet::Feed &f) const;
     std::string feed_json(const recording::Puppet::Feed &f) const;
     void report_feed();
+    // In a room's race, a log line per lap with the battery of each player's car: all of them on the host, a guest's own
+    // on its PC. By car: the lap last told and the lowest percent since then; for this sim, up to this second.
+    struct ToldBattery {
+        int32_t lap = 0, lowest = 0;
+    };
+    std::map<unsigned, ToldBattery> battery_told_;
+    uintptr_t battery_sim_ = 0;
+    int64_t battery_second_ = -1;
+    void report_battery();
     std::optional<int64_t> weekend_stage();
     // The sim whose session was looked at last, its last finished second then, and whether the session passed its check.
     // Game thread.
@@ -320,6 +437,7 @@ private:
     std::vector<std::pair<int64_t, int64_t>> track_bases_;
     std::set<uint8_t> track_base_logged_;
     std::atomic<uint32_t> guard_repairs_{0};
+    std::atomic<uint32_t> shot_repairs_{0};
     std::atomic<uint32_t> heap_repairs_{0};
     std::atomic<uint32_t> sql_repairs_{0};
     std::atomic<uint32_t> string_repairs_{0};
@@ -345,6 +463,9 @@ private:
     // The room's say in the first practice's drivers and the connection that gave it; under m_.
     std::optional<practice::Choice> practice_;
     uint64_t practice_conn_ = 0;
+    std::optional<uint64_t> setup_conn_;
+    bool session_setup_ = false;
+    bool host_sets_up();
 
     std::atomic<uintptr_t> event_manager_{0}, ai_manager_{0};
     uintptr_t ai_teams_manager();
@@ -418,6 +539,19 @@ private:
     Status start_advance(std::optional<int64_t> target, Done done);
     Status rate_command(const Command &c, int32_t car, std::string_view args, Done done);
     Status pause_command(const Command &c, int32_t car, std::string_view args, Done done, uint64_t conn);
+    // Follows the host's session with the player's own pause.
+    void follow_stand();
+    std::atomic<bool> with_host_{false}, stands_paused_{true};
+    // race.standing {on, clock, layers, replay}: whether this game's own session stands, whatever holds it, where, the
+    // pause layers that do, and whether a replay runs meanwhile. Sent when it changes.
+    void report_standing(uintptr_t sim);
+    std::string standing_told_;
+    float standing_clock_ = 0;
+    int64_t moved_at_ms_ = 0, looked_ms_ = 0;
+    // The tries in a row to have the pause follow, and when the last one was.
+    unsigned pause_tries_ = 0;
+    bool pressed_ = false;
+    int64_t pause_tried_ms_ = 0;
     // Whether the player's pause is on in this session, whoever set it; nullopt when it does not read.
     std::optional<bool> user_paused(uintptr_t sim);
     // Whether that pause is the one `conn` ordered. Once the player ends it, a later one is the player's.
@@ -475,6 +609,30 @@ private:
     std::optional<int64_t> stage_seen_, session_seen_;
     // The world whose career was replaced in place.
     uintptr_t changed_world_ = 0;
+    struct InPlace {
+        std::string bytes;
+        Done done;
+        ImportAs as;
+        std::string from;
+        uint64_t conn = 0;
+        int64_t since_ms = 0;
+        uintptr_t world = 0;
+        bool told = false;
+        // How often the page had said whether it is free when it was asked once more, right before the import.
+        std::optional<uint64_t> asked = std::nullopt;
+    };
+    std::optional<InPlace> in_place_;
+    // The image of the last export, which an import in place compares the running career with.
+    std::string exported_;
+    static constexpr int64_t FREE_QUIET_MS = 700, FREE_LIMIT_MS = 90000;
+    int64_t free_quiet_ms_ = FREE_QUIET_MS, free_limit_ms_ = FREE_LIMIT_MS;
+    std::atomic<bool> page_free_{false};
+    std::atomic<int64_t> page_free_ms_{0};
+    std::atomic<uint64_t> page_free_said_{0};
+    std::atomic<uint64_t> page_free_conn_{0};
+    void poll_in_place();
+    void end_in_place(Status st, std::string result = {});
+    Status put_in(uintptr_t handler, const std::string &bytes, const ImportAs &as, TablesDiffer *changed);
     void see_world(const GameState &g);
     bool steady() const;
     bool page_shows(const GameState &g) const;
@@ -483,6 +641,7 @@ private:
     void cancel_wait(const std::string &why);
     void connection_over(uint64_t conn);
     void tell_waiting(bool on);
+    void tell_in_place(bool on, const std::string &from);
     void poll_settled();
     // Whether the game has loaded the very career that came in.
     bool holds_already(const GameState &g, const Import &in);

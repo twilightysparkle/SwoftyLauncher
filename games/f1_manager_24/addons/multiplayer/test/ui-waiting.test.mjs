@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { focusable, nativeModule } from "./native-module.mjs";
+import { Note } from "./note-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
@@ -53,7 +54,7 @@ function world() {
     w.motion = { enter: (el, kind) => w.moved.push(kind), stop: () => {}, reduced: () => !!w.reduced };
     vm.runInNewContext(source, w.globals);
     w.native = nativeModule();
-    w.lane = w.factory(w.kit, w.motion, w.native);
+    w.lane = w.factory(w.kit, w.motion, w.native, Note);
     return w;
 }
 
@@ -175,9 +176,19 @@ test("sprint stages are compared by the weekend's order, not by number", () => {
 test("the choice to manage or simulate gets one line, and none when there is nobody to share it with", () => {
     const at = { ...AT, screen: "SessionOptions" };
     assert.match(model.choice(state("h", {}), at), /skipped for everyone/);
-    assert.match(model.choice(state("a", {}), at), /Manage it to take part/);
-    assert.equal(model.choice(state("a", {}), AT), null);
-    assert.equal(model.choice(state("a", { host_left: true }), at), null);
+    assert.equal(model.choice(state("a", {}), { ...at, led: true }), null, "module options has the page for a guest");
+    assert.equal(model.choice(state("h", {}), AT), null);
+    assert.equal(model.choice(state("h", { paused: { member: "b", name: "Bo" } }), at), null);
+});
+
+test("a guest whose page is the game's own reads what to press, unless simulating is the way on", () => {
+    const at = { ...AT, screen: "SessionOptions" };
+    const runs = (stage) => ({ race: { session: { session_type: stage }, in_session: true, gate: null } });
+    assert.equal(model.choice(state("a", {}), at), "Press Manage session, not Simulate, to race with Jo.");
+    assert.equal(model.choice(state("a", runs(1)), at), "Practice 1 already runs. Press Manage session, not Simulate, to join it.");
+    assert.equal(model.choice(state("a", runs(2)), at), null, "the host is further on");
+    assert.equal(model.choice(state("a", { not_live: "x" }), at), null);
+    assert.equal(model.choice(state("a", { members: [JO, { ...ARI, spectator: true }, BO] }), at), null);
 });
 
 test("what the room link explains is left to it: nothing of ours, and no word in the button", () => {
@@ -287,7 +298,7 @@ function run(first, opts) {
     w.sent = [];
     w.handles = 0;
     const handle = () => { w.handles += 1; return { remove() { w.handles -= 1; } }; };
-    class Button { render(props) { return props; } forceUpdate() {} }
+    class Button { constructor(props) { this.props = props; } onSelect() { this.props.onSelect(); } render(props) { return props; } forceUpdate() {} }
     const vnode = (type, attributes, ...children) => ({ nodeName: type, attributes: attributes || {}, children });
     const screenClass = (box) => class { render() { return vnode("div", {}, vnode("div", { className: box }, "stock")); } forceUpdate() { w.draws += 1; } };
     w.draws = 0;
@@ -330,7 +341,7 @@ function run(first, opts) {
         gate: { kept: false, onStartPressed: (fn) => { w.pressed = fn; return handle(); } },
         events: { on: (_n, fn) => { onScreen = fn; return handle(); } },
         game: { data: { get: (_c, p) => (p === "currentStage" ? 1 : null), watch: handle }, require: (id) => Promise.resolve(/Navigation/.test(id) ? { onChange: { add: (fn) => { w.nav = fn; }, remove: (fn) => { if (w.nav === fn) w.nav = null; } } }
-            : /Screens/.test(id) ? { ScreenID: { 0: "PreSession", 1: "Practice", 2: "Race" } } : /PresessionView/.test(id) ? { PreSessionView: focusable(w.screens.setup, vnode) } : /SessionOverviewContent/.test(id) ? { SessionOverviewContent: w.screens.overview } : /NotificationsService/.test(id) ? service : /NotificationsContainer/.test(id) ? { NotificationContainer } : { _ContinueButton: Button }) },
+            : /Screens/.test(id) ? { ScreenID: { 0: "PreSession", 1: "Practice", 2: "Race" } } : /PreSessionView/.test(id) ? { PreSessionView: focusable(w.screens.setup, vnode) } : /SessionOverviewContent/.test(id) ? { SessionOverviewContent: w.screens.overview } : /NotificationsService/.test(id) ? service : /NotificationsContainer/.test(id) ? { NotificationContainer } : { _ContinueButton: Button }) },
         ui: {
             mount: (place, type, props, options) => {
                 const m = { place, type, props, options };
@@ -507,7 +518,7 @@ test("leaving takes everything away: our parts, the lights, timers, listeners an
 });
 
 test("the choice line is there only on the screen with the choice", () => {
-    const w = run(state("a", {}));
+    const w = run(state("h", {}));
     assert.equal(w.mounted.length, 0);
     w.go("SessionOptions");
     assert.equal(w.mounted.length, 1);
@@ -556,11 +567,10 @@ test("the toast is only for the player the room waits for, on a page without Con
     const say = plain(model.reminder(late, at("CarSetup")));
     assert.equal(say.title, "The room is waiting for you");
     assert.match(say.text, /go back and press the start button/);
-    assert.match(model.reminder(late, at("SessionOptions")).text, /Manage session/);
     assert.match(model.reminder(late, at("CarSetup", { kept: true })).text, /press I'm ready/);
     const parts = [{ member: "a", car: 7, player_car: 2, part: "front_wing", why: "missing" }];
     assert.match(model.reminder(state("a", gate(["a"], { ready: false, parts })), at("Warehouse")).text, /front wing on car 2/);
-    for (const screen of ["PreSession", "SessionOverview", "Race", "Practice", "SessionResults"])
+    for (const screen of ["PreSession", "SessionOverview", "SessionOptions", "Race", "Practice", "SessionResults"])
         assert.equal(model.reminder(late, at(screen)), null, screen);
     assert.equal(model.reminder(late, at("CarSetup", { raceView: true })), null);
     assert.equal(model.reminder(late, at("CarSetup", { silent: true })), null);
@@ -638,4 +648,49 @@ test("the toast goes when the player is ready, the start is cancelled or we leav
     await w.settle();
     assert.equal(w.shown.length, 0, "ours is skipped when its turn comes too late");
     w.stop();
+});
+
+test("a guest takes ready back and gives it again with the game's start button", async () => {
+    const w = run(state("a", gate(["b"])));
+    await w.settle();
+    let stock = 0;
+    const b = new w.Button({ onSelect: () => { stock += 1; } });
+    const drawn = () => b.render(b.props, {});
+    assert.deepEqual([drawn().label, drawn().subLabel], ["[STRING_LITERAL:Value=|Ready|]", "[STRING_LITERAL:Value=|Waiting for Bo|]"]);
+    b.onSelect();
+    await w.settle();
+    w.std.gate.kept = true;
+    w.set(state("a", gate(["a", "b"], { ready: false })));
+    assert.deepEqual([drawn().label, drawn().subLabel], ["[STRING_LITERAL:Value=|I'm ready|]", "[STRING_LITERAL:Value=|Jo waits for you|]"]);
+    w.answer = { ok: false, reason: "The room is busy." };
+    b.onSelect();
+    await w.settle();
+    assert.deepEqual(plain(w.sent), [["ready", { ready: false }], ["ready", { ready: true }]]);
+    assert.equal(drawn().subLabel, "[STRING_LITERAL:Value=|The room is busy.|]");
+    w.pass(7000);
+    assert.equal(drawn().subLabel, "[STRING_LITERAL:Value=|Jo waits for you|]");
+    assert.equal(stock, 0);
+    w.set(state("a", {}, { live: null }));
+    b.onSelect();
+    assert.equal(stock, 1, "without the room's words the press is the game's");
+    w.stop();
+    b.onSelect();
+    assert.deepEqual([stock, Object.hasOwn(b, "onSelect")], [2, false]);
+});
+
+test("the start is the game's own press for the host, for a guest who hasn't pressed yet and with parts missing", () => {
+    const part = { parts: [{ member: "a", car: 1, part: "engine", why: "missing" }], ready: false };
+    const press = (me, live, ctx) => (model.button(state(me, live), { ...AT, ...ctx }) || {}).ready;
+    assert.equal(press("h", gate(["a"]), { kept: true }), undefined);
+    assert.equal(press("a", gate(["a"], { ready: false })), undefined);
+    assert.equal(press("a", gate(["a"], part), { kept: true }), undefined);
+    assert.equal(press("a", gate(["a"], { ready: false }), { kept: true }), true);
+});
+
+test("the host sees when the session starts by itself, unless a car misses a part", () => {
+    const sub = (me, live, left) => model.button(state(me, live), { ...AT, kept: true, left }).subLabel;
+    assert.equal(sub("h", gate(["a"]), 23), "Waiting for Ari, starts in 23 s");
+    assert.equal(sub("h", gate(["a"]), 0), "Waiting for Ari");
+    assert.equal(sub("a", gate(["b"]), 23), "Waiting for Bo", "a guest's launcher doesn't know");
+    assert.equal(sub("h", gate(["a"], { parts: [{ member: "a", car: 1, part: "engine", why: "missing" }] }), 23), "Waiting for Ari");
 });

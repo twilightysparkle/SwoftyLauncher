@@ -1,4 +1,4 @@
-define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], function (Kit, Motion, Store, Native, Teams, Chat) {
+define(["./kit", "./motion", "./store", "./native", "./teams", "./chat", "./clock"], function (Kit, Motion, Store, Native, Teams, Chat, Clock) {
     "use strict";
 
     var S = Store.model;
@@ -16,6 +16,7 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
         { id: "team", label: "Team", width: "width4", team: true },
         { id: "player", label: "Player" },
         { id: "drivers", label: "Drivers", width: "width6", dim: true },
+        { id: "ping", label: "Ping", width: "width2", dim: true },
         { id: "status", label: "Status", width: "width2" }
     ];
     var TITLE = "Multiplayer Career";
@@ -135,9 +136,9 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
                     return names.length ? waiting(names, "You're watching. You don't need to do anything.") : { title: "Everyone is ready", note: "The day moves on.", tone: "text" };
                 var others = S.members(state).filter(function (m) { return m.connected && !m.spectator && (!me || m.id !== me.id); });
                 if (!others.length)
-                    return { title: "Only you are here", note: "Press Continue, top right, when you're done.", tone: "text" };
+                    return { title: "Only you are here", note: "Press I'm ready, top right, when you're done.", tone: "text" };
                 var busy = others.filter(function (m) { return !m.ready; }).map(function (m) { return m.name || "A player"; });
-                return waiting(["you"].concat(busy), (busy.length ? "" : "Everyone else is ready. ") + "Press Continue, top right, when you're done.");
+                return waiting(["you"].concat(busy), (busy.length ? "" : "Everyone else is ready. ") + "Press I'm ready, top right, when you're done.");
             default:
                 return { title: "In the room", note: "", tone: "text" };
         }
@@ -149,7 +150,7 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
         return {
             id: m.id, name: m.name || "Player", team: S.hasTeam(m) ? m.team : null, teamName: m.spectator ? null : S.teamName(state, m.team),
             me: m.id === live.me, host: !!m.host, away: !m.connected, awaited: has(S.waitingFor(state).map(function (w) { return w.id; }), m.id),
-            watching: !!m.spectator, text: st.text, tone: st.tone, ready: st.ready
+            watching: !!m.spectator, ping: m.connected && m.id !== live.me && typeof m.ping_ms === "number" ? Math.round(m.ping_ms) + " ms" : "", text: st.text, tone: st.tone, ready: st.ready
         };
     }
 
@@ -161,12 +162,15 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
         return { shown: players.filter(function (p) { return first.indexOf(p) >= 0; }), more: players.length - first.length };
     }
 
+    // The rest stands in the Continue button beside it or in the connection line.
+    var OWN_WORDS = ["no_career", "session_start", "session"];
+
     function line(state) {
         var at = now(state, LINE_NAMES);
         if (!at)
             return null;
         var f = fold(S.members(state).map(function (m) { return player(state, m); }), LINE_MAX);
-        return { players: f.shown, more: f.more, title: at.title, tone: at.tone, all: !!at.all };
+        return { players: f.shown, more: f.more, title: at.title, tone: at.tone, all: !!at.all, says: OWN_WORDS.indexOf(S.situation(state)) >= 0 };
     }
 
     // Those the room waits for stand first, those who are away last.
@@ -181,14 +185,12 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
         return seats ? Teams.model.grid(seats).free : [];
     }
 
-    function clock(at, today) {
+    function clock(at, today, offset) {
         var n = Number(at);
         if (!n)
             return "";
-        var d = new Date(n > 1e11 ? n : n * 1000);
-        if (d.toDateString() !== (today || new Date()).toDateString())
-            return d.getDate() + " " + MONTHS[d.getMonth()];
-        return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+        var when = Clock.read(n > 1e11 ? n : n * 1000, offset);
+        return when.day === Clock.read((today || new Date()).getTime(), offset).day ? when.time : when.date + " " + MONTHS[when.month];
     }
 
     function page(state) {
@@ -323,9 +325,9 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
                 c.ready.forEach(function (id) { Motion.enter(els["s" + id], "ready", { sound: false, sweep: false }); });
                 c.left.forEach(function (id) { Motion.enter(els["p" + id], "pulse", { sound: false }); });
                 c.back.forEach(function (id) { Motion.enter(els["p" + id], "fade", { sound: false }); });
-                if (c.all)
+                if (els.title && c.all)
                     Motion.enter(els.title, "all-ready", { sound: false, sweep: false });
-                else if (c.title)
+                else if (els.title && c.title)
                     Motion.swap(els.title);
             }
 
@@ -351,7 +353,7 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
                             p.text ? h("div", { className: Kit.cls("StatusBar_label", p.ready ? "mp-tone-ready" : "mp-hub-state"), ref: self.keep("s" + p.id) }, p.text) : null);
                     }),
                     view.more ? h("div", { key: "more", className: "StatusBar_column" }, h("div", { className: "StatusBar_label" }, "+" + view.more)) : null,
-                    h("div", { key: "now", className: "StatusBar_column tmRightMargin" }, h("div", { className: "StatusBar_label mp-hub-now", ref: self.keep("title") }, view.title))));
+                    view.says ? h("div", { key: "now", className: "StatusBar_column tmRightMargin" }, h("div", { className: "StatusBar_label mp-hub-now", ref: self.keep("title") }, view.title)) : null));
             }
         }
 
@@ -427,6 +429,7 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
                             h("div", { className: "mp-hub-cut" }, p.name),
                             tail ? h("div", { className: "mp-hub-tail" }, tail) : null),
                         drivers: cars.length ? h("div", { className: "mp-hub-cut mp-hub-fill" }, cars.join(", ")) : null,
+                        ping: p.ping,
                         status: p.text
                     }
                 };
@@ -458,7 +461,7 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat"], functi
                             view.events.length ? h(Kit.SubTitle, { key: "newshead", text: "Latest" }) : null,
                             view.events.map(function (e, i) {
                                 return h("div", { key: e.id, className: "mp-hub-event", ref: i === 0 ? function (el) { if (el) els.newest = el; } : undefined },
-                                    h("div", { className: "mp-hub-when" }, clock(e.at)),
+                                    h("div", { className: "mp-hub-when" }, clock(e.at, null, Clock.offset(std))),
                                     h("div", { className: "mp-hub-what" }, e.text));
                             }),
                             chatIsOn() ? h("div", { key: "chat", className: "mp-hub-chat" }, h(Kit.Button, { label: "Chat", icon: "chat", wide: true, focus: true, defaultFocus: true, onSelect: function () { Chat.open(); } })) : null)));

@@ -1,5 +1,17 @@
 use std::ffi::{c_char, c_int, c_void};
 
+pub const EVENT_ADDON_ACTION: &std::ffi::CStr = c"addon.action";
+
+/// Payload of EVENT_ADDON_ACTION. Both IDs are borrowed for the duration of the callback.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SwoftyAddonAction {
+    pub size: u32,
+    pub addon_id: *const c_char,
+    pub action_id: *const c_char,
+    pub in_session: u32,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct SwoftyEvent {

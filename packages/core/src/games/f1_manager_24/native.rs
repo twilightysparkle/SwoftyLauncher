@@ -21,10 +21,11 @@ use super::build::{Built, Placed};
 use crate::{Error, Result, io_err};
 
 /// The capabilities of std-native 1.0, in the order the core lists them.
-pub const CAPABILITIES: [&str; 20] = [
+pub const CAPABILITIES: [&str; 21] = [
     "game",
     "career.live",
     "career.import_file",
+    "career.import_in_place",
     "career.humans",
     "career.flow",
     "career.looks",
@@ -140,9 +141,10 @@ pub fn track_name(id: i64) -> Option<String> {
 }
 
 /// The capabilities some methods of which need the session grant.
-pub const SESSION_SCOPED: [&str; 5] = [
+pub const SESSION_SCOPED: [&str; 6] = [
     "career.live",
     "career.import_file",
+    "career.import_in_place",
     "career.humans",
     "race.control",
     "race.puppet",

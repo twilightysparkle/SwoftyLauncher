@@ -11,6 +11,7 @@
 #include <safetyhook.hpp>
 
 #include "crash.hpp"
+#include "exit_exception.hpp"
 #include "exit_record.hpp"
 
 namespace {
@@ -35,7 +36,9 @@ safetyhook::InlineHook &g_exit = *new safetyhook::InlineHook, &g_terminate = *ne
                        &g_abort = *new safetyhook::InlineHook;
 f1m::crash::Fault g_stack;
 ThreadName g_name;
-char g_line[1536];
+char g_line[3072];
+f1m::exit_record::Ring g_raised;
+char g_user[64], g_computer[64];
 
 struct Line {
     size_t len = 0;
@@ -79,6 +82,104 @@ const char *thread_name()
     return out;
 }
 
+// The handler reads the game's memory through ReadProcessMemory, which fails on a bad pointer where a load would fault.
+bool read(uint64_t from, void *to, size_t n)
+{
+    SIZE_T got = 0;
+    return from && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(from), to, n, &got) && got == n;
+}
+
+template <class T> T value(uint64_t from)
+{
+    T v{};
+    read(from, &v, sizeof v);
+    return v;
+}
+
+// A string up to its NUL, cut to fit, read a piece at a time so it never crosses into a page it does not reach.
+bool copy_text(uint64_t from, char *to, size_t cap)
+{
+    size_t i = 0;
+    while (from && i + 1 < cap) {
+        size_t n = 0x1000 - ((from + i) & 0xfff);
+        n = n < cap - 1 - i ? n : cap - 1 - i;
+        n = n < 64 ? n : 64;
+        if (!read(from + i, to + i, n))
+            break;
+        const void *end = std::memchr(to + i, 0, n);
+        if (end) {
+            i = static_cast<size_t>(static_cast<const char *>(end) - to);
+            break;
+        }
+        i += n;
+    }
+    to[i] = 0;
+    return i != 0;
+}
+
+// A thrown MSVC C++ object: the name of its most derived type, and for one from std::exception the text it was made
+// with (the _What pointer behind the vtable). Reads only; what() is never called.
+void cpp_exception(const EXCEPTION_RECORD *r, f1m::exit_record::Raised *out)
+{
+    if (r->NumberParameters < 3)
+        return;
+    const uint64_t object = r->ExceptionInformation[1], info = r->ExceptionInformation[2];
+    const uint64_t base = r->NumberParameters >= 4 ? r->ExceptionInformation[3] : 0;
+    auto at = [base](int32_t rva) { return base + static_cast<uint32_t>(rva); };
+    const uint64_t types = at(value<int32_t>(info + 12));
+    const int32_t count = value<int32_t>(types);
+    for (int32_t i = 0; i < count && i < 8; i++) {
+        const uint64_t type = at(value<int32_t>(types + 4 + 4 * static_cast<uint64_t>(i)));
+        const uint64_t name = at(value<int32_t>(type + 4)) + 16;
+        if (!i)
+            copy_text(name, out->type, sizeof out->type);
+        char this_name[32];
+        copy_text(name, this_name, sizeof this_name);
+        if (!std::strcmp(this_name, ".?AVexception@std@@")) {
+            const uint64_t what = value<uint64_t>(object + static_cast<uint32_t>(value<int32_t>(type + 8)) + 8);
+            copy_text(what, out->text, sizeof out->text);
+            break;
+        }
+    }
+}
+
+// Sees every exception first and only notes it: the search always goes on.
+LONG CALLBACK on_raised(EXCEPTION_POINTERS *info)
+{
+    if (!info || !info->ExceptionRecord)
+        return EXCEPTION_CONTINUE_SEARCH;
+    const EXCEPTION_RECORD *r = info->ExceptionRecord;
+    const uint32_t code = r->ExceptionCode;
+    const uint32_t thread = GetCurrentThreadId();
+    if (f1m::exit_record::noise(code) || f1m::crash::guarded(thread))
+        return EXCEPTION_CONTINUE_SEARCH;
+    const DWORD last_error = GetLastError();
+    const uint64_t now = GetTickCount64();
+    if (code == 0x40010006 || code == 0x4001000A) {
+        // OutputDebugString: {length with the NUL, the text}; the wide one carries its ANSI copy third and fourth.
+        const size_t text = code == 0x40010006 ? 1 : 3;
+        if (r->NumberParameters > text) {
+            auto &slot = g_raised.slot(thread, now);
+            if (copy_text(r->ExceptionInformation[text], slot.said, sizeof slot.said))
+                slot.said_ms = now;
+        }
+    } else {
+        f1m::exit_record::Raised what;
+        what.code = code;
+        what.address = reinterpret_cast<uint64_t>(r->ExceptionAddress);
+        what.at_ms = now;
+        if ((code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR) && r->NumberParameters >= 2) {
+            what.access = static_cast<int>(r->ExceptionInformation[0]);
+            what.target = r->ExceptionInformation[1];
+        }
+        if (code == 0xE06D7363)
+            cpp_exception(r, &what);
+        g_raised.raised(thread, what);
+    }
+    SetLastError(last_error);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 void record(const char *how, bool has_code, UINT code, void *return_slot)
 {
     if (g_done.exchange(true) || g_log == INVALID_HANDLE_VALUE)
@@ -112,6 +213,9 @@ void record(const char *how, bool has_code, UINT code, void *return_slot)
             line.add(" ");
             place(line, g_stack.frames[i]);
         }
+        const char *names[] = {g_user, g_computer};
+        line.len += f1m::exit_record::describe(g_raised, GetCurrentThreadId(), GetTickCount64(), f1m::crash::place_of, names, 2,
+                                               g_line + line.len, sizeof g_line - 1 - line.len);
     }
     g_line[line.len++] = '\n';
     DWORD wrote = 0;
@@ -170,11 +274,16 @@ const char *install(const wchar_t *log)
     if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll"))
         g_query_thread =
             reinterpret_cast<QueryThread>(reinterpret_cast<void *>(GetProcAddress(ntdll, "NtQueryInformationThread")));
+    if (GetEnvironmentVariableA("USERNAME", g_user, sizeof g_user) >= sizeof g_user)
+        g_user[0] = 0;
+    if (GetEnvironmentVariableA("COMPUTERNAME", g_computer, sizeof g_computer) >= sizeof g_computer)
+        g_computer[0] = 0;
     const bool exit = hook(g_exit, L"ntdll.dll", "RtlExitUserProcess", reinterpret_cast<void *>(on_exit_process));
     const bool terminate = hook(g_terminate, L"ntdll.dll", "NtTerminateProcess", reinterpret_cast<void *>(on_terminate));
     const bool abort = hook(g_abort, L"ucrtbase.dll", "abort", reinterpret_cast<void *>(on_abort));
     if (!exit || !terminate)
         return "exit record: off (a hook did not go in)";
+    AddVectoredExceptionHandler(1, on_raised);
     return abort ? "exit record: on" : "exit record: on (abort is not hooked)";
 }
 

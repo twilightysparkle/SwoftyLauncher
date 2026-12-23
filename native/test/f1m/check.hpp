@@ -1,5 +1,7 @@
 #pragma once
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -63,6 +65,11 @@ struct TempDir {
         std::filesystem::remove_all(path, ec);
     }
 };
+
+// The core's time, which stands still until the test lets some pass.
+inline std::atomic<int64_t> time_ms{1'000'000'000};
+inline int64_t test_time() { return time_ms; }
+inline void pass_time(int64_t ms) { time_ms += ms; }
 
 template <class F> bool wait_for(F &&ready, int ms = 3000)
 {

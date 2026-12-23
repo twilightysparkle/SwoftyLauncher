@@ -57,6 +57,7 @@ pub fn build_options_page(src: &Sources, e: &Entry, screen: &str) -> Result<Vec<
         options: e
             .options
             .iter()
+            .filter(|o| !o.o.kind.is_button())
             .map(|o| Opt {
                 k: o.k,
                 local: o.local,

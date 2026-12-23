@@ -88,7 +88,7 @@ int main()
         CHECK(f.judge(31000, 100000).state == 1);
         j = f.judge(wg::kCapMs + 1, 100000);
         CHECK(j.verdict == wg::Verdict::CapReached);
-        j = f.judge(31000, 50000 + wg::kEnteringMaxMs + 7);
+        j = f.judge(wg::kMenuCapMs + 1, 50000 + wg::kEnteringMaxMs + 7);
         CHECK(j.verdict == wg::Verdict::TooOld && j.age == wg::kEnteringMaxMs + 7 && j.state == 1);
     }
     {
@@ -121,13 +121,13 @@ int main()
         const uint64_t menu = 60000, nineMin = menu + 540000;
         wg::Flows f;
         f.flow(1, 2, menu, "StateFrontend");
-        CHECK(f.judge(31000, nineMin).verdict == wg::Verdict::TooOld);
+        CHECK(f.judge(wg::kMenuCapMs + 1, nineMin).verdict == wg::Verdict::TooOld);
         f.load(nineMin);
         wg::Judgement j = f.judge(31000, nineMin + 31000);
         CHECK(j.verdict == wg::Verdict::Hold && j.state == 3 && j.age == 31000);
         CHECK(f.judge(wg::kCapMs, nineMin + wg::kCapMs).verdict == wg::Verdict::Hold);
         CHECK(f.judge(wg::kCapMs + 1, nineMin + wg::kCapMs + 1).verdict == wg::Verdict::CapReached);
-        j = f.judge(40000, nineMin + wg::kLoadMaxMs + 1);
+        j = f.judge(wg::kMenuCapMs + 1, nineMin + wg::kLoadMaxMs + 1);
         CHECK(j.verdict == wg::Verdict::TooOld && j.state == 3);
         CHECK(f.latest().load == nineMin);
         CHECK(wg::judge(40000, nineMin + 1000, wg::Latest{0, 0, nineMin}).verdict == wg::Verdict::Hold);
@@ -200,6 +200,37 @@ int main()
         CHECK(f.judge(120000, tick + 120000).verdict == wg::Verdict::Hold);
         f.screen("hud", tick + wg::kScreenAfterTickMs);
         CHECK(f.judge(120000, tick + 120000).verdict == wg::Verdict::Running);
+    }
+    {
+        const uint64_t signal = 1000000, silent = 30201, tick = signal - silent, newest = signal - 350859;
+        wg::Flows f;
+        f.flow(0xe1, 2, newest - 114100, "#e11edb87");
+        f.flow(0x29, 2, newest - 71900, "#290b11ae");
+        f.flow(0x95, 2, newest - 9300, "#957880c6");
+        f.flow(0x5e, 2, newest, "#5e31bae3");
+        f.screen("settings_container", tick - 26200);
+        wg::Judgement j = f.judge(silent, signal);
+        CHECK(j.verdict == wg::Verdict::Hold && j.cap == wg::kMenuCapMs && j.state == 2 && j.age == 350859);
+        CHECK(f.named(j) && !std::strcmp(f.named(j)->name, "#5e31bae3"));
+        CHECK(wg::judge(silent, signal, f.latest()).verdict == wg::Verdict::Hold);
+        CHECK(f.judge(wg::kMenuCapMs, tick + wg::kMenuCapMs).verdict == wg::Verdict::Hold);
+        bool ended = false;
+        for (uint32_t s = 30001; s <= wg::kMenuCapMs + 1000 && !ended; s += 1000)
+            ended = f.judge(s, tick + s).verdict != wg::Verdict::Hold;
+        CHECK(ended);
+        j = f.judge(wg::kMenuCapMs + 1, tick + wg::kMenuCapMs + 1);
+        CHECK(j.verdict == wg::Verdict::TooOld && j.cap == wg::kCapMs);
+        CHECK(f.judge(wg::kCapMs + 1, tick + wg::kCapMs + 1).verdict == wg::Verdict::CapReached);
+
+        f.flow(0x55, 2, newest, "StateSession");
+        CHECK(f.latest().session);
+        CHECK(f.judge(silent, signal).verdict == wg::Verdict::TooOld);
+        CHECK(f.judge(wg::kRunningCapMs + 1, tick + wg::kRunningCapMs + 1).verdict == wg::Verdict::Running);
+        f.screen("loading_transitions", tick - 1000);
+        CHECK(f.judge(silent, signal).verdict == wg::Verdict::TooOld);
+        f.flow(0x55, 0, newest, "StateSession");
+        CHECK(!f.latest().session);
+        CHECK(f.judge(silent, signal).verdict == wg::Verdict::Hold);
     }
     CHECK(wg::bucket(0) == 0 && wg::bucket(29999) == 0 && wg::bucket(30000) == 1 && wg::bucket(179999) == 5);
     if (g_fail) {

@@ -74,6 +74,14 @@ public:
         }
     }
 
+    // Lets go of a press of its own.
+    void stop(Gate &gate)
+    {
+        if (pressing_)
+            gate.set(0, 0, 0);
+        pressing_ = false;
+    }
+
     int count() const { return count_; }
 
 private:

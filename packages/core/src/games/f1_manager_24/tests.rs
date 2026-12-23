@@ -395,7 +395,7 @@ fn apply_places_the_build_keeps_it_and_restore_leaves_the_copy_as_it_was() {
 }
 
 #[test]
-fn a_file_in_mods_the_launcher_did_not_place_is_never_replaced_and_one_the_player_changed_stays() {
+fn a_file_in_mods_the_launcher_did_not_place_is_never_replaced_and_one_the_player_changed_is_kept() {
     let t = Tree::new("players");
     let store = addons::Store::new(&t.0.join("data"));
     let game = game(&t);
@@ -424,8 +424,9 @@ fn a_file_in_mods_the_launcher_did_not_place_is_never_replaced_and_one_the_playe
             .any(|l| l.contains("changed since the launcher placed it")),
         "{lines:?}"
     );
+    assert!(!mods.join("zzzz_swofty_P.pak").exists());
     assert_eq!(
-        std::fs::read(mods.join("zzzz_swofty_P.pak")).unwrap(),
+        std::fs::read(mods.join("swofty-changed-zzzz_swofty_P.pak.kept")).unwrap(),
         b"the player's now"
     );
     assert!(
@@ -435,7 +436,7 @@ fn a_file_in_mods_the_launcher_did_not_place_is_never_replaced_and_one_the_playe
 }
 
 #[test]
-fn a_placed_file_the_player_changed_stays_recorded_until_it_is_moved_out() {
+fn a_placed_pak_that_changed_stays_while_it_is_wanted_and_is_kept_unloaded_after() {
     let t = Tree::new("changed-kept");
     let store = addons::Store::new(&t.0.join("data"));
     let game = game(&t);
@@ -447,41 +448,78 @@ fn a_placed_file_the_player_changed_stays_recorded_until_it_is_moved_out() {
     applied::apply(&store, &game, &mods, &both, "a").unwrap();
     std::fs::write(mods.join("zzzz_swofty_P.utoc"), b"the player's").unwrap();
 
-    let only_pak = vec![wanted(&t, "zzzz_swofty_P.pak", b"pak one")];
-    let lines = applied::apply(&store, &game, &mods, &only_pak, "b").unwrap();
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("left") && l.contains("utoc") && l.contains("changed since")),
-        "{lines:?}"
-    );
-    assert_eq!(
-        std::fs::read(mods.join("zzzz_swofty_P.utoc")).unwrap(),
-        b"the player's"
-    );
-    let record = applied::Applied::read(&store).unwrap();
-    assert!(
-        record.files.iter().any(|f| f.name == "zzzz_swofty_P.utoc"),
-        "{record:?}"
-    );
-
-    let e = applied::apply(&store, &game, &mods, &both, "c")
+    let e = applied::apply(&store, &game, &mods, &both, "b")
         .unwrap_err()
         .to_string();
     assert!(e.contains("isn't a file the launcher placed"), "{e}");
-
-    let lines = applied::restore(&store, "c").unwrap();
-    assert!(lines.iter().any(|l| l.contains("changed since")), "{lines:?}");
-    assert!(!mods.join("zzzz_swofty_P.pak").exists());
     assert_eq!(
         std::fs::read(mods.join("zzzz_swofty_P.utoc")).unwrap(),
         b"the player's"
     );
-    let record = applied::Applied::read(&store).unwrap();
+
+    let lines = applied::apply(&store, &game, &mods, &both[..1], "c").unwrap();
+    assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
-        record.files.iter().any(|f| f.name == "zzzz_swofty_P.utoc"),
-        "{record:?}"
+        lines[0].starts_with("kept") && lines[0].contains("changed since"),
+        "{lines:?}"
     );
+    assert!(!mods.join("zzzz_swofty_P.utoc").exists());
+    assert_eq!(
+        std::fs::read(mods.join("swofty-changed-zzzz_swofty_P.utoc.kept")).unwrap(),
+        b"the player's"
+    );
+    let record = applied::Applied::read(&store).unwrap();
+    assert_eq!(record.files.len(), 1, "{record:?}");
+    applied::apply(&store, &game, &mods, &both, "d").unwrap();
+    assert_eq!(
+        std::fs::read(mods.join("zzzz_swofty_P.utoc")).unwrap(),
+        b"toc one"
+    );
+}
+
+#[test]
+fn no_part_of_a_season_another_launcher_changed_stays_loadable_when_it_is_turned_off() {
+    for restore in [false, true] {
+        let t = Tree::new(if restore {
+            "half-set-restore"
+        } else {
+            "half-set-apply"
+        });
+        let store = addons::Store::new(&t.0.join("data"));
+        let game = game(&t);
+        let mods = applied::mods_dir(&game);
+        let season = [
+            wanted(&t, "zzzz_swofty_P.pak", b"merged"),
+            wanted(&t, "zzzz_swofty_a.b_50_P.pak", b"skeleton"),
+            wanted(&t, "zzzz_swofty_a.b_51_P.pak", b"chassis"),
+        ];
+        applied::apply(&store, &game, &mods, &season, "season").unwrap();
+        std::fs::write(mods.join("zzzz_swofty_a.b_51_P.pak"), b"chassis two").unwrap();
+        if restore {
+            applied::restore(&store, "off").unwrap();
+        } else {
+            applied::apply(&store, &game, &mods, &season[..1], "off").unwrap();
+        }
+        let mut names: Vec<String> = std::fs::read_dir(&mods)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        let kept = "swofty-changed-zzzz_swofty_a.b_51_P.pak.kept";
+        let want: &[&str] = if restore {
+            &[kept]
+        } else {
+            &[kept, "zzzz_swofty_P.pak"]
+        };
+        assert_eq!(names, want);
+        assert_eq!(std::fs::read(mods.join(kept)).unwrap(), b"chassis two");
+        let record = applied::Applied::read(&store).unwrap();
+        assert!(
+            record.files.iter().all(|f| f.name == "zzzz_swofty_P.pak"),
+            "{record:?}"
+        );
+    }
 }
 
 #[test]
@@ -2103,7 +2141,7 @@ fn the_launchers_paks_left_by_a_lost_record_are_replaced_or_taken_out_and_the_pl
 }
 
 #[test]
-fn paks_the_launcher_took_out_before_come_out_again_and_a_changed_one_stays() {
+fn paks_the_launcher_took_out_before_come_out_again_and_a_changed_one_is_kept_unloaded() {
     let t = Tree::new("paks-own-back-again");
     let store = addons::Store::new(&t.0.join("data"));
     let game = game(&t);
@@ -2137,16 +2175,53 @@ fn paks_the_launcher_took_out_before_come_out_again_and_a_changed_one_stays() {
     std::fs::write(mods.join("zzzz_swofty_a.b_51_P.ucas"), b"chassis").unwrap();
     std::fs::write(mods.join("zzzz_swofty_a.b_52_P.pak"), b"the player's").unwrap();
     let lines = applied::apply(&store, &game, &mods, &season[..1], "stock").unwrap();
-    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(
-        lines[0].starts_with("took") && lines[0].contains("zzzz_swofty_a.b_51_P.ucas"),
+        lines[0].starts_with("kept")
+            && lines[0].contains("b_52_P.pak")
+            && lines[0].contains("no longer loads"),
         "{lines:?}"
     );
-    assert_eq!(names(), ["zzzz_swofty_P.pak", "zzzz_swofty_a.b_52_P.pak"]);
+    let kept = "swofty-changed-zzzz_swofty_a.b_52_P.pak.kept";
+    assert_eq!(names(), [kept, "zzzz_swofty_P.pak"]);
+    assert_eq!(std::fs::read(mods.join(kept)).unwrap(), b"the player's");
+    let again = applied::apply(&store, &game, &mods, &season[..1], "stock").unwrap();
+    assert!(again.is_empty(), "{again:?}");
+
+    std::fs::write(mods.join("zzzz_swofty_a.b_52_P.pak"), b"the player's").unwrap();
+    applied::apply(&store, &game, &mods, &season[..1], "stock").unwrap();
+    assert_eq!(
+        names(),
+        [kept, "zzzz_swofty_P.pak"],
+        "the same bytes are kept once"
+    );
 
     std::fs::write(mods.join("zzzz_swofty_a.b_51_P.ucas"), b"chassis").unwrap();
+    std::fs::write(mods.join("zzzz_swofty_a.b_52_P.pak"), b"another").unwrap();
     applied::restore(&store, "stock").unwrap();
-    assert_eq!(names(), ["zzzz_swofty_a.b_52_P.pak"]);
+    let second = "swofty-changed-zzzz_swofty_a.b_52_P.pak-2.kept";
+    assert_eq!(names(), [second, kept]);
+    assert_eq!(std::fs::read(mods.join(kept)).unwrap(), b"the player's");
+    assert_eq!(std::fs::read(mods.join(second)).unwrap(), b"another");
+}
+
+#[test]
+fn leftover_paks_go_by_their_place_in_the_load_order_not_by_their_names() {
+    let t = Tree::new("paks-own-rank-order");
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(&t);
+    let mods = applied::mods_dir(&game);
+    for name in ["a.b_50_P.pak", "a.b_99_P.pak", "a.b_100_P.pak"] {
+        t.file(
+            &format!("game/F1Manager24/Content/Paks/~mods/zzzz_swofty_{name}"),
+            b"old",
+        );
+    }
+    let lines = applied::apply(&store, &game, &mods, &[], "i").unwrap();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    for (line, name) in lines.iter().zip(["_100_P.pak", "_99_P.pak", "_50_P.pak"]) {
+        assert!(line.contains(name), "{lines:?}");
+    }
 }
 
 #[test]
@@ -2170,14 +2245,23 @@ fn a_file_that_cant_be_taken_out_keeps_the_ones_it_needs_and_the_error_names_the
         if path.ends_with("a_51_P.ucas") {
             return Err(std::io::Error::other("in use"));
         }
-        std::fs::remove_file(path)
+        if path.ends_with("a_52_P.pak") {
+            let to = path.with_file_name("a_52_P.pak.kept");
+            std::fs::rename(path, &to)?;
+            return Ok(Some(to));
+        }
+        std::fs::remove_file(path).map(|()| None)
     };
     let e = applied::remove(&game, &mods, &take, &delete)
         .unwrap_err()
         .to_string();
     assert_eq!(*asked.borrow(), ["a_52_P.pak", "a_51_P.ucas"]);
     assert!(e.contains("(in use)"), "{e}");
-    assert!(e.ends_with("a_50_P.pak, a_51_P.ucas"), "{e}");
+    assert!(e.contains("a_50_P.pak, a_51_P.ucas"), "{e}");
+    assert!(
+        e.contains("a_52_P.pak.kept"),
+        "the error says where a changed one went: {e}"
+    );
     assert!(mods.join("a_50_P.pak").exists() && mods.join("a_51_P.ucas").exists());
     assert!(!mods.join("a_52_P.pak").exists());
 }

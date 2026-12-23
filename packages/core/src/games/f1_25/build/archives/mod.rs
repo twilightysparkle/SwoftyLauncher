@@ -26,7 +26,7 @@ use crate::activation::ui::Kept;
 use crate::asset::Kind;
 use crate::asset::{AssetOp, Op, Source};
 use crate::content::runtime_assets::{Prebuilt, overlay_fits};
-use crate::erp::{ErpBuild, Held, Resized, reads, writes};
+use crate::erp::{ErpBuild, Held, Resized, reads};
 use crate::manifest::relative_inside;
 use crate::ops::ErpOp;
 use crate::planner::Route;
@@ -43,11 +43,6 @@ pub(super) struct Archives {
 }
 
 type Puts = BTreeMap<String, ArchivePut>;
-
-fn edits_archive(ops: &[Op], rel: &str) -> bool {
-    ops.iter()
-        .any(|op| matches!(&op.op, AssetOp::Erp(e) if writes(e).contains(&rel)))
-}
 
 /// Where the archive build reads each archive from: the copy an earlier stage staged, else the one an
 /// addon puts whole, else the one an added track places, else the game's own.
@@ -91,11 +86,12 @@ impl Pipeline<'_, '_> {
         // A later resource edit makes the composed ERP the final file. The file stage then skips
         // the original put, so start composition from the season's handling, including its base car.
         if !inputs.handling_maps.is_empty() && !puts.is_empty() {
+            let edited = puts::edited_archives(&erp_ops);
             let targets = handling::AddonTargets::new(&inputs.handling_maps, &|id| run.store.addon_dir(id));
             let packer = run.eager_packer();
             for (rel, put) in &mut puts {
                 let group = targets.for_source(&put.path);
-                if group.is_empty() || !relative_inside(rel) || !edits_archive(&erp_ops, rel) {
+                if group.is_empty() || !relative_inside(rel) || !edited.contains(rel.as_str()) {
                     continue;
                 }
                 let out = self.built.overlay.join("handling-base").join(rel);
@@ -286,8 +282,13 @@ impl Pipeline<'_, '_> {
     }
 
     fn note_built_over_puts(&mut self, erp_ops: &[Op], puts: &Puts) {
+        if puts.is_empty() {
+            return;
+        }
+        // HUD composition and unreadable inputs can change the targets since handling.
+        let edited = puts::edited_archives(erp_ops);
         for (rel, put) in puts {
-            if edits_archive(erp_ops, rel) {
+            if edited.contains(rel.as_str()) {
                 self.built.lines.push(format!(
                     "erp: {rel}: later changes apply to the whole archive {} puts",
                     put.origin

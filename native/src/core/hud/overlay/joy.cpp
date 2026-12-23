@@ -1,5 +1,6 @@
 #include "core/hud/overlay/joy.hpp"
 
+#include "core/guards/overlay/pad_focus.hpp"
 #include "core/hud/overlay/settings.hpp"
 #include "core/runtime/hook_errors.hpp"
 
@@ -73,8 +74,10 @@ template <int I> HRESULT WINAPI get_state(void *self, DWORD size, void *data)
     int outer = depth++;
     HRESULT hr = state().original[I].load(std::memory_order_acquire)(self, size, data);
     depth--;
-    if (outer == 0 && SUCCEEDED(hr))
+    if (outer == 0 && SUCCEEDED(hr)) {
         record(self, size, data);
+        pad_focus::directinput(self, size, data);
+    }
     return hr;
 }
 

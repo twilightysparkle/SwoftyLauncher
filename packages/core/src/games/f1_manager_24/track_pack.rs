@@ -5,7 +5,7 @@
 //! build writes its own, one entry for every track), and the circuit becomes a `track` record with an id of its own,
 //! allocated here and never an id of the game's, of a published track addon or of another import.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::path::{Path, PathBuf};
 
 use swofty_formats::unreal::pak::PakReader;
@@ -110,6 +110,33 @@ pub fn persistent_levels(files: &[String]) -> Vec<Persistent> {
         });
     }
     found.into_values().collect()
+}
+
+/// One level for each circuit folder of `levels`, and the levels left over: a circuit is one track, and further levels
+/// next to its main one are parts or variants of it. The main level is the one named after the folder, else the one
+/// with the shortest name.
+pub fn main_levels(levels: Vec<Persistent>) -> (Vec<Persistent>, Vec<Persistent>) {
+    let rank = |l: &Persistent| {
+        let stem = l.package.rsplit('/').next().unwrap_or_default();
+        let name = stem.get("Lvl_".len()..).unwrap_or_default();
+        (
+            key_for(name) != key_for(&l.folder),
+            stem.len(),
+            stem.to_ascii_lowercase(),
+        )
+    };
+    let mut main: BTreeMap<String, Persistent> = BTreeMap::new();
+    let mut parts = Vec::new();
+    for level in levels {
+        match main.entry(key_for(&level.folder)) {
+            btree_map::Entry::Vacant(e) => {
+                e.insert(level);
+            }
+            btree_map::Entry::Occupied(mut e) if rank(&level) < rank(e.get()) => parts.push(e.insert(level)),
+            btree_map::Entry::Occupied(_) => parts.push(level),
+        }
+    }
+    (main.into_values().collect(), parts)
 }
 
 /// Whether a circuit folder is one of the game's own, so a level in it takes a stock track's place.
@@ -429,6 +456,41 @@ mod tests {
         assert_eq!(priority("Mod_P"), None);
         assert_eq!(priority("TrackBridge_Korea_Miami_1199_P"), Some(1199));
         assert_eq!(priority("Pack2_P"), None);
+    }
+
+    #[test]
+    fn a_circuit_with_several_levels_is_one_track_of_its_main_level() {
+        let at = |list: &[&str]| {
+            let paths: Vec<String> = list
+                .iter()
+                .map(|l| format!("F1Manager24/Content/Circuits/{l}.umap"))
+                .collect();
+            main_levels(persistent_levels(&paths))
+        };
+        let packages = |l: &[Persistent]| l.iter().map(|l| l.package.clone()).collect::<Vec<_>>();
+        let (main, parts) = at(&[
+            "Madring/Lvl_A",
+            "Madring/Lvl_Madring",
+            "Madring/Lvl_Madring_Lighting",
+            "Fuji/Lvl_Fuji",
+        ]);
+        assert_eq!(
+            packages(&main),
+            [
+                "/Game/Circuits/Fuji/Lvl_Fuji",
+                "/Game/Circuits/Madring/Lvl_Madring"
+            ]
+        );
+        assert_eq!(
+            packages(&parts),
+            [
+                "/Game/Circuits/Madring/Lvl_A",
+                "/Game/Circuits/Madring/Lvl_Madring_Lighting"
+            ]
+        );
+        let (main, parts) = at(&["Sepang/Lvl_Imola_Night", "Sepang/Lvl_Imola"]);
+        assert_eq!(packages(&main), ["/Game/Circuits/Sepang/Lvl_Imola"]);
+        assert_eq!(packages(&parts), ["/Game/Circuits/Sepang/Lvl_Imola_Night"]);
     }
 
     #[test]

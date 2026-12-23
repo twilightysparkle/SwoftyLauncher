@@ -1,6 +1,8 @@
 .mp-chat { font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; font-size: 2vh; line-height: 1.35; color: var(--whiteColor); }
 
 .mp-chat-panel { position: absolute; left: 2.2222rem; right: 2.2222rem; top: 7.2222rem; height: 45.6667rem; pointer-events: auto; }
+/* In the race it stands under the line at the top and above the driver panels and the speed suggestions. */
+.mp-chat-panel-race { top: 12.5rem; height: 30.8rem; }
 .mp-chat-panel > .PanelWithFocusableChildren_root { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; }
 .mp-chat-split { display: flex; flex-direction: row; flex: 1 1 0; min-height: 0; }
 .mp-chat-players { display: flex; flex-direction: column; flex-shrink: 0; width: 29.6rem; margin-right: 1.3333rem; }
@@ -28,15 +30,19 @@
 .mp-chat-phrases { display: flex; flex-direction: row; flex-wrap: wrap; }
 .mp-chat-phrase { height: 2.1111rem; margin: 0 0.4444rem 0.4444rem 0; padding: 0.35rem 0.8rem 0 0.8rem; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1rem; white-space: nowrap; background-color: var(--interactive); border-bottom: 0.1222rem solid var(--interactiveLight); border-radius: 0.3333333333rem; cursor: pointer; pointer-events: auto; }
 .mp-chat-phrase:hover, .mp-chat-phrase-on { color: var(--background); background-color: var(--accent); }
-.mp-chat-field { position: relative; display: flex; flex-direction: row; align-items: center; height: 2.6667rem; padding: 0 0.8rem 0 0.8rem; background-color: var(--interactive); border: 0.1111rem solid transparent; border-radius: 0.3333333333rem; }
+.mp-chat-write { display: flex; flex-direction: row; align-items: center; }
+.mp-chat-send { flex-shrink: 0; font-size: 1rem; margin-left: 0.4444rem; pointer-events: auto; }
+.mp-chat-field { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; align-items: center; height: 2.6667rem; padding: 0 0.8rem 0 0.8rem; background-color: var(--interactive); border: 0.1111rem solid transparent; border-radius: 0.3333333333rem; }
 .mp-chat-field-on { border-color: var(--accent); }
-.mp-chat-input { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; font-size: 2.2vh; color: var(--whiteColor); background: none; border-width: 0; border-style: none; outline: none; user-select: text; pointer-events: auto; }
+.mp-chat-input { flex: 1 1 0; min-width: 0; box-sizing: content-box; height: 2.8vh; line-height: 2.8vh; padding: 0.6vh 0 0.6vh 0; font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; font-size: 2.2vh; color: var(--whiteColor); background: none; border-width: 0; border-style: none; outline: none; user-select: text; pointer-events: auto; }
 .mp-chat-prompt { position: absolute; left: 0.8rem; top: 0.45rem; font-size: 2vh; color: var(--grayColor); pointer-events: none; }
 .mp-chat-left { flex-shrink: 0; margin-left: 1.2vh; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1.8vh; color: var(--lightGrayColor); }
 .mp-chat-note { min-height: 2.2vh; margin-top: 0.8vh; font-size: 1.6vh; color: var(--grayColor); }
 .mp-chat-note.mp-tone-lost { color: var(--negative); }
 
-.mp-chat-live { display: flex; flex-direction: column; width: 32rem; margin-bottom: 4.4rem; pointer-events: none; }
+/* Between the driver panels stand the speed, "Hide UI", up to three speed suggestions and the room's own line: a message stands above them all.
+   Out of the flow, so it doesn't push that line up. */
+.mp-chat-live { position: absolute; left: 50%; bottom: 15.2rem; display: flex; flex-direction: column; width: 32rem; margin-left: -16rem; pointer-events: none; }
 .mp-chat-radio { margin-top: 0.3333rem; }
 .mp-chat-radio > .PanelWithFocusableChildren_root { padding: 0.5rem 0.9rem 0.6rem 1.1rem; overflow: hidden; }
 .mp-chat-edge { position: absolute; left: 0; top: 0; bottom: 0; }

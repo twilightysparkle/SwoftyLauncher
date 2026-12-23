@@ -5,6 +5,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
     var AREA = "weekend.bottom";
     var OTHER_VIEW = ".DataViewContent_root, .StrategyView_root";
     var CONTROLS = ".ControlPanel_container";
+    // The room's speed stands there for some seconds after a change.
+    var SPEED = ".f1m-speed";
     var AWAY = /(^|\s)(hideUI|collapsedUI|dilemma|hidden)(\s|$)/;
 
     var SHOW_MS = 2800;
@@ -47,15 +49,11 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         return all.length < 2 ? all.join("") : all.slice(0, -1).join(", ") + " and " + all[all.length - 1];
     }
 
-    function speed(rate) {
-        return typeof rate === "number" && rate > 0 ? Math.round(rate * 10) / 10 + "x" : null;
-    }
-
     function isRace(kind) {
         return kind === "race" || kind === "sprint";
     }
 
-    function sees(live, me, noun, short) {
+    function sees(live, me, noun) {
         var showing = live.race.showing;
         if (me && me.host)
             return { on: true, text: "Your game runs it", tone: null };
@@ -64,7 +62,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         if (live.not_live || (showing && showing.shows === false))
             return { on: false, text: "Your game doesn't show the host's " + noun + " right now", tone: "warning" };
         if (showing && showing.shows === true)
-            return { on: true, text: short ? "Live" : "You see the host's " + noun + " live", tone: "live" };
+            return { on: true, text: "You see the host's " + noun + " live", tone: "live" };
         return { on: true, text: "The host's game runs it", tone: null };
     }
 
@@ -90,13 +88,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             people.push(names(watching.map(call)) + (watching.length === 1 && !own(watching[0]) ? " watches" : " watch"));
         if (away.length)
             people.push(names(away.map(call)) + (away.length === 1 && !own(away[0]) ? " is away" : " are away"));
-        var by = live.race.rate_by && live.race.rate_by.member;
-        var setter = by ? find(function (m) { return m.id === by; }) : null;
         return {
             title: "Shared " + noun,
-            rate: speed(live.race.rate),
-            by: setter ? "set by " + (own(setter) ? "you" : setter.name) : null,
-            sees: sees(live, me, noun, !!setter && !!setter.host),
+            sees: sees(live, me, noun),
             people: people.join(". ")
         };
     }
@@ -278,13 +272,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             moved() {
                 var view = this.props.view;
                 var what = !view.shown ? null : view.moment || (view.who ? view.who.name + view.who.text : "status");
-                var rate = view.status && view.status.rate;
                 if (what !== this.what && what && this.root)
                     Motion.enter(this.root, view.moment ? "rise" : "fade", { sound: false });
-                else if (what === "status" && this.rate && rate && rate !== this.rate && this.rateEl)
-                    Motion.enter(this.rateEl, "pulse", { sound: false });
                 this.what = what;
-                this.rate = rate;
             }
 
             render() {
@@ -305,8 +295,6 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                                 h("div", { key: "text", className: "mp-live-text" }, m.text)]
                                 : [h("div", { key: "title", className: "mp-live-title" }, s.title),
                                     people ? h("div", { key: "people", className: "mp-live-people" }, s.people) : null,
-                                    !people && s.rate ? h("div", { key: "rate", className: "mp-live-rate", ref: function (el) { self.rateEl = el; } }, s.rate) : null,
-                                    !people && s.by ? h("div", { key: "by", className: "mp-live-by" }, s.by) : null,
                                     !people ? h("div", { key: "sees", className: Kit.cls("mp-live-sees", s.sees.tone && "mp-tone-" + s.sees.tone) }, s.sees.text) : null])));
             }
         };
@@ -367,7 +355,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
 
         function onScreen() {
             var controls = document.querySelector(CONTROLS);
-            return !!controls && !AWAY.test(String(controls.className || "")) && !document.querySelector(OTHER_VIEW);
+            return !!controls && !AWAY.test(String(controls.className || "")) && !document.querySelector(OTHER_VIEW) && !document.querySelector(SPEED);
         }
 
         function restate(kind) {
@@ -423,7 +411,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
     return {
         id: "live",
         model: {
-            owners: owners, names: names, speed: speed, status: status, lapTime: lapTime, momentText: momentText,
+            owners: owners, names: names, status: status, lapTime: lapTime, momentText: momentText,
             createMoments: createMoments, whoRuns: whoRuns, mapCss: mapCss
         },
         mount: function (std, store) {

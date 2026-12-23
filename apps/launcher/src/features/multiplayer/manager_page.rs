@@ -8,8 +8,8 @@ use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::GameId;
-use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Link, Listed, Room};
-use swofty_core::online::modules;
+use swofty_core::games::f1_manager_24::multiplayer::{Link, Listed, Room};
+use swofty_core::games::f1_manager_24::saves::BACKUPS;
 use swofty_core::social::{RoomRef, Status};
 use swofty_i18n::{tr, trf};
 
@@ -17,19 +17,20 @@ use super::manager::{
     Access, Dialog, Join, Leaving, SEATS, Work, can_get_addons, leaving, missing_line, sentence,
 };
 use super::manager_careers::stays_line;
+use super::manager_lobby::Beside;
 use super::manager_preview;
 use super::manager_shown::{addon_count, career_place, team_colour};
-use super::model::downloading;
+use super::manager_start::making_career;
 use super::room_dialog::dialog_card;
-use super::rooms::list_loading;
 use crate::features::social::people::{Person, host_then_friends};
 use crate::shell::{Page, Shell};
+use crate::ui::discord::INVITE;
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 use crate::ui::{
-    Callout, EmptyPanel, EmptyState, Field, Overlay, PageHeader, RAIL_WIDTH, RoomTile, SeatCard, badge,
-    code_chip, fit_columns, fits_rail, numbered_step, rail_card, rail_note,
+    Callout, EmptyState, Field, Overlay, PageHeader, RAIL_WIDTH, RoomTile, SeatCard, badge, code_chip,
+    fits_rail, numbered_step, rail_card, rail_note,
 };
 
 /// The space between the page and its rail.
@@ -105,21 +106,51 @@ impl Shell {
         v_flex().size_full().child(header).child(body).into_any_element()
     }
 
-    fn manager_lobby_blocked(&self) -> bool {
+    /// Why the server refuses the section, with the ways to the role when that is what is missing.
+    fn manager_refusal(&self, why: String, cx: &mut Context<Self>) -> Callout {
+        if !self.manager.needs_role {
+            return Callout::error(why);
+        }
+        let ways = [
+            tr("Beta testing access is available to Supporter and Supporter+ members."),
+            tr("You can also get access as a Plus One."),
+        ]
+        .join(" ");
+        Callout::error(ways).title(why).actions(
+            h_flex()
+                .pt(px(8.))
+                .gap(px(8.))
+                .child(
+                    Button::new("f1m-mp-refused-donate")
+                        .primary()
+                        .icon(IconName::Heart)
+                        .label(tr("Go to Donate"))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_page(Page::Store, cx))),
+                )
+                .child(
+                    Button::new("f1m-mp-refused-discord")
+                        .ghost()
+                        .icon(IconName::ExternalLink)
+                        .label(tr("Open Swofty Discord"))
+                        .on_click(|_, _, cx| cx.open_url(INVITE)),
+                ),
+        )
+    }
+
+    pub(super) fn manager_lobby_blocked(&self) -> bool {
         let m = &self.manager;
         m.working.is_some() || self.manager_running() || m.refused.is_some() || m.copy_check.block().is_some()
     }
 
-    fn manager_join_button(&self, id: &'static str, cx: &mut Context<Self>) -> Button {
+    pub(super) fn manager_join_button(&self, id: &'static str, cx: &mut Context<Self>) -> Button {
         Button::new(id)
-            .outline()
             .icon(IconName::KeyRound)
             .label(tr("Join with code"))
             .disabled(self.manager_lobby_blocked())
             .on_click(cx.listener(|this, _, _, cx| this.manager_open_join(cx)))
     }
 
-    fn manager_create_button(&self, id: &'static str, cx: &mut Context<Self>) -> Button {
+    pub(super) fn manager_create_button(&self, id: &'static str, cx: &mut Context<Self>) -> Button {
         Button::new(id)
             .primary()
             .icon(IconName::Plus)
@@ -135,9 +166,18 @@ impl Shell {
         match open {
             true => header.actions(
                 h_flex()
-                    .gap(px(8.))
-                    .child(self.manager_join_button("f1m-mp-code-open", cx))
-                    .child(self.manager_create_button("f1m-mp-create-open", cx)),
+                    .gap(px(10.))
+                    .child(
+                        self.manager_join_button("f1m-mp-code-open", cx)
+                            .outline()
+                            .large()
+                            .h(px(40.)),
+                    )
+                    .child(
+                        self.manager_create_button("f1m-mp-create-open", cx)
+                            .large()
+                            .h(px(40.)),
+                    ),
             ),
             false => header,
         }
@@ -186,37 +226,42 @@ impl Shell {
     fn manager_body(&mut self, room: Option<&Room>, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let m = &self.manager;
         let running = self.manager_running();
+        let making = m.pending.is_some() || manager_preview::making();
         let notices = self.manager_copy_notices(cx);
         let error = m.error.clone().filter(|_| m.dialog.is_none());
         let refused = m.refused.clone().filter(|_| room.is_none());
         let older = m.view.older_line();
         let content = self.layout.content_width;
-        let wide = fits_rail(content);
+        let rail = match room {
+            Some(room) => self.manager_room_rail(room, p, cx),
+            None => self.manager_lobby_rail(p, cx),
+        };
+        let beside = !rail.is_empty();
+        let wide = beside && fits_rail(content);
         let width = content - 2. * GUTTER - if wide { RAIL_WIDTH + RAIL_GAP } else { 0. };
-        let (main, rail) = match room {
-            Some(room) => (
-                self.manager_room(room, width, p, cx),
-                self.manager_room_rail(room, p, cx),
-            ),
-            None => (self.manager_lobby(width, p, cx), self.manager_lobby_rail(p, cx)),
+        let main = match room {
+            Some(room) => self.manager_room(room, width, p, cx),
+            None => self.manager_lobby(width, p, cx),
         };
         let main = v_flex()
             .flex_1()
             .min_w_0()
             .gap(px(20.))
-            .when(running && room.is_none(), |d| {
-                d.child(
-                    Callout::info(tr(
+            .when((running || making) && room.is_none(), |d| {
+                d.child(match making {
+                    true => making_career(p),
+                    false => Callout::info(tr(
                         "F1 Manager 2024 is running. Close it to create or join a room.",
                     ))
-                    .icon(IconName::Gamepad2),
-                )
+                    .icon(IconName::Gamepad2)
+                    .into_any_element(),
+                })
             })
             .children(notices)
-            .children(refused.map(Callout::error))
+            .children(refused.map(|why| self.manager_refusal(why, cx)))
             .children(error.map(Callout::error))
             .children(older.map(Callout::info))
-            .children(self.manager_left_line(p, cx))
+            .children(room.and_then(|_| self.manager_left_line(p, cx)))
             .child(main);
         let rail = v_flex().gap(px(16.)).children(rail);
         let body = match wide {
@@ -226,7 +271,11 @@ impl Shell {
                 .child(main)
                 .child(rail.w(px(RAIL_WIDTH)).flex_shrink_0())
                 .into_any_element(),
-            false => v_flex().gap(px(24.)).child(main).child(rail).into_any_element(),
+            false => v_flex()
+                .gap(px(24.))
+                .child(main)
+                .when(beside, |d| d.child(rail))
+                .into_any_element(),
         };
         let column = v_flex()
             .id("f1m-mp")
@@ -241,60 +290,7 @@ impl Shell {
             .into_any_element()
     }
 
-    fn manager_lobby(&self, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
-        let m = &self.manager;
-        let blocked = self.manager_lobby_blocked();
-        let title = match m.rooms_loaded {
-            true => trf!("OPEN ROOMS \u{00b7} {count}", count = m.rooms.len()),
-            false => tr("OPEN ROOMS").to_owned(),
-        };
-        let list = if let Some(at) = modules::progress(mp::MODULE) {
-            list_loading(downloading(at), p)
-        } else if !m.rooms_loaded {
-            list_loading(tr("Loading rooms\u{2026}"), p)
-        } else if m.rooms.is_empty() {
-            self.manager_no_rooms(cx)
-        } else {
-            div()
-                .w_full()
-                .grid()
-                .grid_cols(fit_columns(width, 300., 3))
-                .gap(px(12.))
-                .children(
-                    m.rooms
-                        .iter()
-                        .enumerate()
-                        .map(|(i, r)| self.manager_room_tile(r, i, blocked, p, cx)),
-                )
-                .into_any_element()
-        };
-        v_flex()
-            .gap(px(24.))
-            .children(self.manager_careers(blocked, p, cx))
-            .child(
-                v_flex()
-                    .gap(px(8.))
-                    .child(self.section_head(title, p))
-                    .child(list),
-            )
-            .into_any_element()
-    }
-
-    fn manager_no_rooms(&self, cx: &mut Context<Self>) -> AnyElement {
-        let m = &self.manager;
-        let body = match (&m.no_module, m.rooms_failed && m.refused.is_none()) {
-            (Some(why), true) => why.clone(),
-            (None, true) => tr("The room list didn't load. It tries again in a few seconds.").to_owned(),
-            (_, false) => tr("Create one, or join a private room with its invite code.").to_owned(),
-        };
-        EmptyPanel::new(IconName::Users, tr("No open rooms right now"))
-            .body(body)
-            .action(self.manager_join_button("f1m-mp-empty-code-open", cx))
-            .action(self.manager_create_button("f1m-mp-empty-create-open", cx))
-            .into_any_element()
-    }
-
-    fn manager_room_tile(
+    pub(super) fn manager_room_tile(
         &self,
         r: &Listed,
         index: usize,
@@ -395,31 +391,47 @@ impl Shell {
     }
 
     fn manager_lobby_rail(&self, p: Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        vec![
-            self.manager_rooms_card(p, cx).into_any_element(),
-            self.manager_friends_card(p, cx).into_any_element(),
-            rail_card(tr("HOW IT WORKS"), p)
-                .gap(px(14.))
-                .child(numbered_step(
-                    1,
-                    tr("Create a multiplayer career"),
-                    tr("The game starts a new career for the room and loads you into it. The room gets an invite code to share."),
-                    p,
-                ))
-                .child(numbered_step(
-                    2,
-                    tr("Each player takes a team"),
-                    tr("Up to ten players, each managing a Formula 1 team in the same career."),
-                    p,
-                ))
-                .child(numbered_step(
-                    3,
-                    tr("Play live"),
-                    tr("Everyone's game stays open. Each day waits for every player's Continue, and the page shows who it waits for."),
-                    p,
-                ))
-                .into_any_element(),
-        ]
+        let beside = Beside::of(
+            self.manager_shelf(),
+            !self.manager_own_rooms().is_empty(),
+            !self.manager_friend_rooms().is_empty(),
+        );
+        if beside.is_empty() {
+            return Vec::new();
+        }
+        let mut rail = Vec::new();
+        if beside.rooms {
+            rail.push(self.manager_rooms_card(p, cx).into_any_element());
+        }
+        if beside.friends {
+            rail.push(self.manager_friends_card(p, cx).into_any_element());
+        }
+        if beside.how {
+            rail.push(
+                rail_card(tr("HOW IT WORKS"), p)
+                    .gap(px(14.))
+                    .child(numbered_step(
+                        1,
+                        tr("Create a multiplayer career"),
+                        tr("The game starts a new career for the room and loads you into it. The room gets an invite code to share."),
+                        p,
+                    ))
+                    .child(numbered_step(
+                        2,
+                        tr("Each player takes a team"),
+                        tr("Up to ten players, each managing a Formula 1 team in the same career."),
+                        p,
+                    ))
+                    .child(numbered_step(
+                        3,
+                        tr("Play live"),
+                        tr("Everyone's game stays open. Each day waits for every player's Continue, and the page shows who it waits for."),
+                        p,
+                    ))
+                    .into_any_element(),
+            );
+        }
+        rail
     }
 
     /// The player's friends in F1 Manager 2024 rooms they could join, with the room each is in.
@@ -458,12 +470,6 @@ impl Shell {
     fn manager_friends_card(&self, p: Palette, cx: &mut Context<Self>) -> Div {
         let card = rail_card(tr("FRIENDS IN ROOMS"), p);
         let rows = self.manager_friend_rooms();
-        if rows.is_empty() {
-            return card.child(rail_note(
-                tr("Friends in a room show here, so you can join them."),
-                p,
-            ));
-        }
         let blocked = self.manager_lobby_blocked();
         card.children(rows.into_iter().map(|(who, room)| {
             let code = room.code.clone().unwrap_or_default();
@@ -511,7 +517,11 @@ impl Shell {
     fn manager_room(&self, room: &Room, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let m = &self.manager;
         let closed = matches!(m.view.link, Some(Link::Closed(_)));
-        let reopen = closed.then(|| {
+        let other = m
+            .view
+            .other
+            .map(|other| self.manager_other_callout(other, room, cx));
+        let reopen = (closed && (other.is_none() || m.not_back.as_deref() == Some(room.code.as_str()))).then(|| {
             let (text, button) = match room.host {
                 true => (
                     tr("Open the room again for this career. It gets a new invite code to share with the players."),
@@ -545,6 +555,25 @@ impl Shell {
                 s => trf!("The host edited the career: {summary}", summary = sentence(s)),
             })
         });
+        let replaced = m.view.replaced.then(|| {
+            let backups = self.store.root.join(BACKUPS);
+            Callout::info(tr(
+                "Your save of this career was replaced by the room's. The old one is in your backups.",
+            ))
+            .actions(
+                h_flex().child(
+                    Button::new("f1m-mp-backups")
+                        .ghost()
+                        .tap_sm()
+                        .icon(IconName::ArchiveRestore)
+                        .label(tr("Backups"))
+                        .on_click(move |_, _, cx| {
+                            std::fs::create_dir_all(&backups).ok();
+                            crate::services::reveal::show(&backups, cx);
+                        }),
+                ),
+            )
+        });
         let editing = room.editing.filter(|_| room.host).map(|_| {
             Callout::info(tr(
                 "The career is open in your DB Editor. Players' changes wait until you close it there.",
@@ -573,11 +602,12 @@ impl Shell {
         v_flex()
             .gap(px(16.))
             .child(self.manager_live_card(room, page, p, cx))
-            .children(self.manager_live_ready(page, p))
+            .children(self.manager_other_lines(page, p))
             .children(reopen)
             .children(self.manager_save_missing(cx))
             .children(self.manager_choice(p, cx))
             .children(missing)
+            .children(replaced)
             .children(editing)
             .children(edited)
             .children(warnings)
@@ -744,6 +774,7 @@ impl Shell {
                     tr("Invite code"),
                     Input::new(&self.manager.code).large().disabled(working.is_some()),
                 ))
+                .children(self.manager.view.older_line().map(Callout::info))
                 .children(self.manager.error.clone().map(Callout::error))
                 .child(self.dialog_foot(find, cx));
         };
@@ -783,6 +814,7 @@ impl Shell {
                         .muted(!free);
                     let card = match &choice.taken {
                         Some(who) => card.status(trf!("Managed by {who}", who = who), p.text_muted),
+                        None if look.mine == Some(team) => card.status(tr("Your team"), p.accent),
                         None => card.status(tr("Free"), p.success),
                     };
                     match free {
@@ -839,6 +871,7 @@ impl Shell {
                         p,
                     ))
             )
+            .children(self.manager.view.older_line().map(Callout::info))
             .children(self.manager.error.clone().map(Callout::error))
             .child(h_flex().child(spectate))
             .child(self.dialog_foot(join, cx))
@@ -947,6 +980,7 @@ impl Shell {
                 tr("Invite code"),
                 Input::new(&self.manager.code).large().disabled(working.is_some()),
             ))
+            .children(self.manager.view.older_line().map(Callout::info))
             .children(self.manager.error.clone().map(Callout::error))
             .child(self.dialog_foot(join, cx))
     }

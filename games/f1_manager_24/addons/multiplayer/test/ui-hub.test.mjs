@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
+import { clockIn } from "./clock-module.mjs";
 import { fileURLToPath } from "node:url";
+import { Note } from "./note-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mp = path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
@@ -24,7 +26,6 @@ function storeModel() {
         teamName: (s, id) => (typeof id === "number" && id > 0 ? (s.room.team_names || {})[id] || "Team " + id : null),
         playerName: (s, id) => (members(s).find((m) => m.id === id) || {}).name || "A player",
         waitingFor: (s) => byIds(s, gate(s) ? gate(s).waiting_for : day(s) && day(s).waiting_for),
-        goOnWithout: (s) => (!isHost(s) ? [] : gate(s) ? gate(s).can_start_without || [] : day(s) && day(s).can_advance_without ? day(s).waiting_for.filter((id) => id !== me(s).id) : []),
         situation: (s) => {
             const l = live(s);
             if (!s || !s.asked) return "asking";
@@ -67,7 +68,7 @@ function text(node) {
     return cells.concat([a.text, a.over, a.sub, a.stateText, a.label, a.name, a.note].filter((x) => typeof x === "string")).concat([a.title].filter(Boolean).map(text), node.children.map(text)).join("|");
 }
 
-const realKit = amd("kit.js", []);
+const realKit = amd("kit.js", [Note]);
 const realNames = realKit.names;
 const lineups = { followed: [], stopped: 0 };
 const teams = { model: Object.assign({}, amd("teams.js", []).model, { lineups: () => ({ follow: (t) => { lineups.followed = t; }, of: (t) => (t === 1 ? ["Berg", "Larsen"] : [undefined, null]), stop: () => { lineups.stopped++; } }) }) };
@@ -99,7 +100,7 @@ const native = (missing) => {
     };
 };
 
-const model = amd("hub.js", [kit(), motion(), { model: storeModel() }, native(), teams, chat]).model;
+const model = amd("hub.js", [kit(), motion(), { model: storeModel() }, native(), teams, chat, clockIn()]).model;
 const same = (a, b, why) => assert.equal(JSON.stringify(a), JSON.stringify(b), why);
 
 const ari = { id: "a", name: "Ari", team: 1, host: true, connected: true, ready: false };
@@ -179,6 +180,7 @@ test("events are newest first and show a time, or a date for another day", () =>
     const d = new Date(2026, 1, 3, 9, 5);
     assert.equal(model.clock(d.getTime() / 1000, new Date(2026, 1, 3, 20, 0)), "09:05");
     assert.equal(model.clock(d.getTime(), new Date(2026, 1, 4)), "3 Feb");
+    assert.equal(model.clock(1798008598, new Date(1798008600000), 660), "17:49", "by the launcher's word");
 });
 
 function game() {
@@ -202,7 +204,7 @@ function start(g, options) {
     const Kit = kit();
     const Motion = motion();
     const Native = native(o.noStatusBar);
-    const hub = amd("hub.js", [Kit, Motion, { model: storeModel() }, Native, teams, chat]);
+    const hub = amd("hub.js", [Kit, Motion, { model: storeModel() }, Native, teams, chat, clockIn()]);
     const state = { value: room({}) };
     const watchers = [];
     const errors = [];
@@ -340,13 +342,14 @@ test("the line redraws only on a change and animates only the player who changed
     const s = start(g);
     await settle();
     const l = draw(statusBar(s)[1]);
-    assert.match(text(l.tree), /Ari.*Jo.*Kim.*Waiting for you and 2 more/);
+    assert.match(text(l.tree), /Ari.*Jo.*Kim/);
+    assert.doesNotMatch(text(l.tree), /Waiting for/, "the Continue button says it");
     s.Motion.seen.length = 0;
     l.update();
     same(s.Motion.seen, []);
     s.push(room({ members: [ari, ready(jo), kim] }));
-    assert.match(text(l.update()), /Ready.*Waiting for you and Kim/);
-    same(s.Motion.seen.map((m) => [m[0].of, m[1]]), [["StatusBar_label mp-tone-ready", "ready"], ["StatusBar_label mp-hub-now", "swap"]]);
+    assert.match(text(l.update()), /Ready/);
+    same(s.Motion.seen.map((m) => [m[0].of, m[1]]), [["StatusBar_label mp-tone-ready", "ready"]]);
     s.push({ asked: true, room: null });
     assert.equal(text(l.update()), "");
     l.c.componentWillUnmount();
@@ -368,7 +371,7 @@ test("the page draws now, players and events", async () => {
     s.push(room({}));
     const plain = text(p.update());
     assert.doesNotMatch(plain, /Latest/, "no events, no heading");
-    assert.match(plain, /Press Continue, top right/);
+    assert.match(plain, /Press I'm ready, top right/);
     p.c.componentWillUnmount();
     assert.equal(lineups.stopped > 0, true);
 });

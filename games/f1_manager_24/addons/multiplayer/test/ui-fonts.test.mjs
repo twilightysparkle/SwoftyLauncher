@@ -14,6 +14,7 @@ const NAMED = {
     CarouselContent_label: "Display",
     FrontendContinueButton_saveDescr: "Paragraph",
     ContinueButton_title: "Display",
+    ControlPanel_hideUILabel: "F1",
     DialogHorizontalBox_title: "Display",
     DialogHorizontalBox_description: "Paragraph",
     InboxContent_subjectLabel: "Display",

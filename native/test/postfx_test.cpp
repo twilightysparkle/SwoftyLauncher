@@ -1,3 +1,4 @@
+#include "core/render/postfx/menu_hold_logic.hpp"
 #include "core/render/postfx/skip_log_logic.hpp"
 #include "core/render/postfx_logic.hpp"
 
@@ -1006,6 +1007,83 @@ int main()
         CHECK(q.picture_submitted(80, true, true) == END_DEFER);
         q.moved(true);
         CHECK(q.target_left(80, true, false) && !q.waits(80) && !q.presented(80));
+    }
+    {
+        // A player's career menu, frames 13391 to 13412: every other frame or so drew the picture and the HUD in one
+        // list, so the passes came and went. The first such list holds them off until a second after the last one.
+        const unsigned whole[] = {13391, 13393, 13394, 13398, 13399, 13400, 13402, 13405, 13408, 13410, 13412};
+        auto at = [](unsigned frame) { return uint64_t(20000 + (frame - 13391) * 16); };
+        MenuHold hold;
+        CHECK(hold.end(true, at(13391) - 4000) == MenuHold::NOT_ENDED);
+        unsigned began = 0, ended = 0, shaded_after = 0, last = 0;
+        for (unsigned f = 13391; f <= 13412; f++) {
+            for (unsigned w : whole)
+                if (w == f) {
+                    began += hold.no_place(true, at(f), f);
+                    last = f;
+                }
+            shaded_after += f > 13391 && !hold.holds(true, at(f));
+            ended += hold.end(true, at(f)) != MenuHold::NOT_ENDED;
+        }
+        CHECK(began == 1 && hold.began == 13391 && !shaded_after && !ended && last == 13412);
+        CHECK(hold.holds(true, at(last) + MENU_HOLD_MS - 1) && !hold.holds(true, at(last) + MENU_HOLD_MS));
+        CHECK(hold.end(true, at(last) + MENU_HOLD_MS - 1) == MenuHold::NOT_ENDED);
+        CHECK(hold.end(true, at(last) + MENU_HOLD_MS) == MenuHold::QUIET);
+        CHECK(hold.end(true, at(last) + MENU_HOLD_MS + 16) == MenuHold::NOT_ENDED);
+    }
+    {
+        // Driving, a replay, a pause and an unseen flow are no menu screen: nothing there starts a hold.
+        CHECK(menu_screen(true, MENU));
+        CHECK(!menu_screen(false, MENU) && !menu_screen(true, 0) && !menu_screen(true, REPLAY) && !menu_screen(true, PAUSED));
+        CHECK(!menu_screen(true, MENU | REPLAY));
+        MenuHold driving;
+        for (uint64_t now = 1000; now < 9000; now += 16) {
+            CHECK(!driving.no_place(false, now, 1) && !driving.holds(false, now));
+            CHECK(driving.end(false, now) == MenuHold::NOT_ENDED);
+        }
+        // The frames without a name at lights out read as a menu, too briefly to start one.
+        CHECK(!driving.no_place(true, 9000, 1) && !driving.no_place(true, 9000 + MENU_SETTLE_MS - 1, 2));
+        CHECK(!driving.no_place(false, 9100 + MENU_SETTLE_MS, 3) && !driving.no_place(true, 9200 + MENU_SETTLE_MS, 4));
+        // Leaving the menu ends a hold at once.
+        MenuHold left;
+        left.see(true, 100);
+        CHECK(left.no_place(true, 100 + MENU_SETTLE_MS, 5));
+        CHECK(!left.holds(false, 101 + MENU_SETTLE_MS));
+        CHECK(left.end(false, 101 + MENU_SETTLE_MS) == MenuHold::LEFT_MENU && !left.holds(true, 102 + MENU_SETTLE_MS));
+    }
+    {
+        // A career's monitor screen that draws such a list only every few seconds: the first hold runs out, the second
+        // one lasts until the menus are left, so the picture jumps once and not every few seconds.
+        MenuHold hold;
+        hold.see(true, 1000);
+        const uint64_t first = 1000 + MENU_SETTLE_MS, second = first + 4000;
+        CHECK(hold.no_place(true, first, 1) && hold.end(true, first + MENU_HOLD_MS) == MenuHold::QUIET);
+        CHECK(!hold.holds(true, second - 1) && hold.no_place(true, second, 2) && hold.began == 2);
+        CHECK(hold.holds(true, second + 600000) && hold.end(true, second + 600000) == MenuHold::NOT_ENDED);
+        CHECK(!hold.no_place(true, second + 600001, 3) && hold.holds(true, second + 1200000));
+        const uint64_t out = second + 1200001;
+        CHECK(!hold.holds(false, out) && hold.end(false, out) == MenuHold::LEFT_MENU);
+        // The next visit starts over with a hold that runs out.
+        hold.see(true, out + 100);
+        const uint64_t again = out + 100 + MENU_SETTLE_MS;
+        CHECK(hold.no_place(true, again, 4) && !hold.holds(true, again + MENU_HOLD_MS));
+        CHECK(hold.end(true, again + MENU_HOLD_MS) == MenuHold::QUIET);
+        // Leaving the menus between two holds forgets the first as well.
+        CHECK(hold.end(false, again + 2000) == MenuHold::NOT_ENDED && !hold.ran_out);
+    }
+    {
+        // The menu's picture-and-HUD list, and the ones that must not start a hold.
+        CHECK(without_place({.picture = true, .back = true, .ui = true, .fresh = true}));
+        // split in two: the picture's list draws no HUD
+        CHECK(!without_place({.picture = true, .back = true, .fresh = true}));
+        // its own HUD-less step, also when the passes could not be recorded there (state from before the hooks)
+        CHECK(!without_place({.picture = true, .closes = true, .back = true, .ui = true, .fresh = true}));
+        CHECK(!without_place({.picture = true, .passes = true, .back = true, .ui = true, .fresh = true}));
+        CHECK(!without_place({.picture = true, .back = true, .ui = true}));
+        CHECK(!without_place({.back = true, .ui = true, .fresh = true}));
+        CHECK(idle_reason({.tried = IDLE_LIST_STATE}) == IDLE_LIST_STATE);
+        CHECK(idle_reason({.tried = IDLE_UI_TOGETHER, .held = true}) == IDLE_MENU_HOLD);
+        CHECK(idle_reason({.key_off = true, .held = true}) == IDLE_KEY);
     }
     {
         // The lines that explain a skipped frame: one block a window for each reason, and no more than

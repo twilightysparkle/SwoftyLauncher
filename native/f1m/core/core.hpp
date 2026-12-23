@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include <swofty/json.hpp>
 #include <swofty_f1m_api.h>
 
 #include "arm.hpp"
@@ -30,6 +31,10 @@ namespace f1m {
 
 inline constexpr const char *NATIVE_VERSION = "1.0.0";
 inline constexpr const char *STD_VERSION = "1.1";
+
+// The data of a race.local_command the core makes from a page's: `args` is JSON, and `at` the time the page gave the
+// press, which the room hands back for the page to know its order by.
+std::string order_event(int64_t car, const char *command, const std::string &args, const swofty::json::Value &at);
 
 struct Env {
     // The game's exe and swofty\native beside it.
@@ -59,6 +64,9 @@ struct Env {
     // SWOFTY_F1M_LOOKS from the environment: "off" or "0" keeps career.looks from writing anything; a comma list of
     // "noredirect", "norelay" and "nosetup" turns those parts of it off (Looks::set_env).
     std::string looks_env;
+    // SWOFTY_F1M_MESSAGES and SWOFTY_F1M_REPLAYS from the environment: "off" or "0" keeps this game from telling what
+    // happens in the host's race, or from sharing replays, whatever a room asks for.
+    std::string messages_env, replays_env;
     // Scans the rows (only those named, when given) in place of the exe's image, for the host tests.
     std::function<std::vector<RowResult>(const std::set<std::string> *only)> scan;
     // A row with a signature for this build that did not match is scanned again every retry_interval_ms for up to

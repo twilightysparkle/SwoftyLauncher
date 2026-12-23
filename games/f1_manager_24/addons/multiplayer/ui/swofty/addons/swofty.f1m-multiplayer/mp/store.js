@@ -6,6 +6,7 @@ define([], function () {
     var CHAT_SHOWN = 20;
     var CHAT_READ_MS = 2000;
     var CHAT_BODY_MAX = 300;
+    var DAY_ANSWERS = ["keep_day", "go_back", "undo_back"];
     var RECENT_S = 10;
     var MOMENT_MS = 3500;
     var BUSY = "The last choice is still being sent.";
@@ -132,19 +133,6 @@ define([], function () {
         return byIds(state, g ? g.waiting_for : d && d.waiting_for);
     }
 
-    function goOnWithout(state) {
-        if (!isHost(state))
-            return [];
-        var g = gate(state);
-        if (g)
-            return list(g.can_start_without).slice();
-        var d = day(state);
-        var own = me(state);
-        if (!d || !d.can_advance_without)
-            return [];
-        return list(d.waiting_for).filter(function (id) { return !own || id !== own.id; });
-    }
-
     // The one thing the room is doing, in the order main.js decides it.
     function situation(state) {
         if (!state || (!state.bridge && !state.asked))
@@ -225,9 +213,10 @@ define([], function () {
             }
         }
 
-        function tell(name, value, old) {
+        // old: from before now. first: it came with the room itself.
+        function tell(name, value, old, first) {
             listeners[name].slice().forEach(function (fn) {
-                safely(name + " listener", function () { fn(value, { old: old }); });
+                safely(name + " listener", function () { fn(value, { old: old, first: !!first }); });
             });
         }
 
@@ -247,7 +236,7 @@ define([], function () {
                 if (noticeIds[n.id])
                     return;
                 noticeIds[n.id] = true;
-                tell("notice", share(null, n), old || now() / 1000 - n.at > RECENT_S);
+                tell("notice", share(null, n), old || now() / 1000 - n.at > RECENT_S, old);
             });
         }
 
@@ -264,6 +253,7 @@ define([], function () {
                 link: (doc && doc.link) || null,
                 ui_off: String((doc && doc.ui_off) || ""),
                 live: (room && doc.live) || null,
+                transfer: (room && doc.transfer) || null,
                 topics: topics,
                 notices: client.notices,
                 moment: client.moment || null,
@@ -405,7 +395,30 @@ define([], function () {
             return !!(client.socket && std && std.native && std.native.available);
         }
 
+        // The room module writes any other decision into the career, and can't do that rightly yet. Every topic goes through here.
+        function mayDecide(body) {
+            return ["none", "warning", "lap_deleted"].indexOf(body && body.decision) >= 0;
+        }
+
+        // Nor can it copy designs or supply engines. An offer whose kind isn't known here isn't accepted either.
+        function mayDeal(name, body) {
+            var kind = body && body.kind;
+            if (name === "deals.accept" || name === "deals.counter") {
+                var now = store.get();
+                var known = list(now.live && now.live.deals).concat(list(now.topics).filter(function (t) { return String(t.topic).indexOf("deals.") === 0; }).map(function (t) { return t.body; }))
+                    .filter(function (d) { return d && body && d.id === body.id && d.kind; })[0];
+                kind = known && known.kind;
+            }
+            else if (name !== "deals.offer")
+                return true;
+            return ["loan", "reserve_loan", "swap", "hire"].indexOf(kind) >= 0;
+        }
+
         function topic(name, body) {
+            if (!mayDeal(name, body))
+                return Promise.resolve(answer(false, "This kind of offer isn't available yet."));
+            if (name === "racecontrol.decision" && !mayDecide(body))
+                return Promise.resolve(answer(false, "Penalties can't be given yet."));
             if (!online())
                 return Promise.resolve(answer(false, NOT_CONNECTED));
             return client.socket.call("topic", { topic: name, body: body || {} }).then(function (r) {
@@ -450,6 +463,10 @@ define([], function () {
         var act = Object.freeze({
             ready: function (args) {
                 return send("ready", { ready: !args || args.ready !== false });
+            },
+            day: function (args) {
+                var how = String((args && args.how) || "");
+                return DAY_ANSWERS.indexOf(how) < 0 ? Promise.resolve(answer(false, "Choose a day.")) : send(how, {});
             },
             advance: function (args) {
                 return send("advance", { without: list(args && args.without).slice() });
@@ -541,6 +558,10 @@ define([], function () {
                     open = false;
                 };
             },
+            // When the launcher last said anything, even if it was the same as before.
+            heardAt: function () {
+                return client.docAt || 0;
+            },
             advanceLeft: function () {
                 var d = day(state);
                 if (!d || typeof d.without_after_s !== "number")
@@ -601,7 +622,6 @@ define([], function () {
             gate: gate,
             day: day,
             waitingFor: waitingFor,
-            goOnWithout: goOnWithout,
             situation: situation,
             strikes: strikes
         }

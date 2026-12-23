@@ -80,9 +80,11 @@ bool file_guard(std::string_view capability)
 // The capability an addon asks for to have this one, which is only reported.
 static std::string_view armed_with(std::string_view capability)
 {
-    if (capability == "race.puppet.writes")
+    if (capability == "race.puppet.writes" || capability == "race.puppet.knowledge" || capability == "race.puppet.events" ||
+        capability == "race.puppet.replays" || capability == "race.puppet.laps")
         return "race.puppet";
-    if (capability == "race.control.no_pause" || capability == "race.control.practice_drivers")
+    if (capability == "race.control.no_pause" || capability == "race.control.practice_drivers" ||
+        capability == "race.control.line_up" || capability == "race.control.session_setup")
         return "race.control";
     return capability;
 }
@@ -135,6 +137,8 @@ Status CapabilityTable::compute_one(const CapabilityDef &d, const TableInputs &i
         s = Status::unavailable("not armed (no addon on asks for it)");
     } else if (d.name == "game" && !needs_game(in.arm)) {
         s = Status::unavailable(NO_GAME_NEEDED);
+    } else if (auto held = in.held.find(d.name); held != in.held.end()) {
+        s = Status::unavailable(held->second);
     } else {
         for (const auto &row : d.rows) {
             std::string why = in.row_missing ? in.row_missing(row) : std::string("not resolved");

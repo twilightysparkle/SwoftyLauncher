@@ -35,8 +35,10 @@ pub use category::{Category, General};
 pub use usage::{GameCopy, clear_logs_at_start, low_space_warning};
 
 const SECTION_GAP: f32 = 20.;
-const THREE_COLUMNS_FROM: f32 = 1200.;
-const TWO_COLUMNS_FROM: f32 = 780.;
+// Reserve enough room for the label beside long controls at the active UI scale.
+const MIN_COLUMN: f32 = 460.;
+const THREE_COLUMNS_FROM: f32 = 3. * MIN_COLUMN + 2. * SECTION_GAP;
+const TWO_COLUMNS_FROM: f32 = 2. * MIN_COLUMN + SECTION_GAP;
 
 /// Opens Settings for a `SWOFTY_LAUNCHER_OPEN_PAGE` value: `settings`, `settings:<category>` or `account`. A key
 /// that names its game, such as `overcooked_2:game`, opens that game's category whichever game is shown.
@@ -215,7 +217,12 @@ impl Shell {
         }
         let category = self.settings.category;
         let query = self.settings.query(cx);
-        if (query.is_some() || matches!(category, Category::General(General::Storage | General::About)))
+        let tabs = settings_tabs(&rail, self.games.active);
+        let shown = tabs
+            .iter()
+            .find(|t| t.categories.contains(&category))
+            .map_or(std::slice::from_ref(&category), |t| t.categories.as_slice());
+        if (query.is_some() || shown.contains(&Category::General(General::Storage)))
             && self.settings.usage.is_none()
         {
             Settings::measure(self, cx);
@@ -223,7 +230,6 @@ impl Shell {
         if query.is_some() || matches!(category, Category::General(General::Account | General::Privacy)) {
             privacy::SocialSettings::load(self, cx);
         }
-        let tabs = settings_tabs(&rail, self.games.active);
         let columns = column_count(self.layout.content_width - 2. * GUTTER);
         let content = match &query {
             Some(query) => {
@@ -231,13 +237,8 @@ impl Shell {
                 search_results(found, columns, p)
             }
             None => {
-                let shown = tabs
-                    .iter()
-                    .find(|t| t.categories.contains(&category))
-                    .map(|t| t.categories.clone())
-                    .unwrap_or_else(|| vec![category]);
                 let mut cards = Vec::new();
-                for c in shown {
+                for &c in shown {
                     cards.extend(self.settings_groups(c, p, cx).into_iter().map(Group::card));
                 }
                 lay_out(cards, columns, &category.key()).into_any_element()
@@ -489,7 +490,9 @@ mod tests {
     fn more_columns_on_wider_content() {
         assert_eq!(column_count(600.), 1);
         assert_eq!(column_count(1000.), 2);
-        assert_eq!(column_count(1400.), 3);
+        assert_eq!(column_count(900.), 1);
+        assert_eq!(column_count(1320.), 2);
+        assert_eq!(column_count(1440.), 3);
     }
 
     #[test]

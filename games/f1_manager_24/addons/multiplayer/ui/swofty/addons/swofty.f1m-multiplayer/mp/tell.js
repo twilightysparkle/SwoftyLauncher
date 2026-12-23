@@ -1,6 +1,6 @@
 // What a player must hear in the race weekend, told by the game's own toast: that their stops are theirs to order, and what the
 // stewards decided about their own cars. One queue for every screen that uses toasts there, so they never pile up.
-define([], function () {
+define(["./place", "./note"], function (Place, Note) {
     "use strict";
 
     var SERVICE = "project/utils/NotificationsService";
@@ -9,6 +9,8 @@ define([], function () {
     // Nothing of ours over the start and the first seconds of a session.
     var QUIET_MS = 10000;
     var KEPT = 6;
+    // Module race tells every decision in the game's race control banner.
+    var banner = false;
     var YELLOW = 0;
     var NO_STOP_ORDERED = 0;
     // Tyre wear, in percent, that no drive through the pit lane explains: another set is on the car.
@@ -192,7 +194,7 @@ define([], function () {
 
         function pump() {
             var now = Date.now();
-            if (ended || !service || quiet(now) || now < freeAt)
+            if (ended || !service || quiet(now) || now < freeAt || Place.taken() || Place.lineOnPage() || Place.opened())
                 return;
             while (queue.length) {
                 var next = queue.shift();
@@ -220,7 +222,7 @@ define([], function () {
         }
 
         function toast(title, text, icon, still) {
-            add([title, YELLOW, "img/icons/" + icon + ".svg", undefined, { description: text }, { duration: SHOW_MS }], still);
+            add([Note.title(title), YELLOW, "img/icons/" + icon + ".svg", undefined, Note.description(std, Note.clip(title, text)), { duration: SHOW_MS }], still);
         }
 
         function once(key) {
@@ -320,7 +322,7 @@ define([], function () {
                 var early = c.lap < lap;
                 if (!once(reminder(c.car, lap, early)))
                     return;
-                toast(c.name + (early ? " is due to stop next lap" : " is due to stop"), "No stop is ordered yet. Order it now.", "timer", function () {
+                toast(Note.about(c.name, early ? " is due to stop next lap" : " is due to stop"), "No stop is ordered yet. Order it now.", "timer", function () {
                     var now = cars.filter(function (o) { return o.car === c.car; })[0];
                     return !!now && !now.done && (!early || now.lap < lap) && !stopOrdered(data, c.car) && plannedStop(data, c.car, made.of(c.car)) === lap;
                 });
@@ -352,7 +354,7 @@ define([], function () {
         undo.push(function () { polled.remove(); });
         if (store.on)
             undo.push(store.on("topic", function (t, info) {
-                if (!t || t.topic !== "racecontrol.decision" || (info && info.old))
+                if (!t || t.topic !== "racecontrol.decision" || banner || (info && info.old))
                     return;
                 var own = ownCars(std.race);
                 var text = decisionText(t.body, own.length ? own : cars);
@@ -370,5 +372,5 @@ define([], function () {
         };
     }
 
-    return { id: "tell", say: say, mount: mount, model: { ownCars: ownCars, racesForMe: racesForMe, createStops: createStops, plannedStop: plannedStop, stopOrdered: stopOrdered, decisionText: decisionText } };
+    return { id: "tell", say: say, bannerSays: function (on) { banner = !!on; }, mount: mount, model: { ownCars: ownCars, racesForMe: racesForMe, createStops: createStops, plannedStop: plannedStop, stopOrdered: stopOrdered, decisionText: decisionText } };
 });

@@ -97,6 +97,7 @@ A core whose `SwoftyCoreOverlayVersion` returns 3 or more also has `input` and `
 | `v3()` | `true` when the core implements `input` and `focus` |
 | `input(paint)` | this frame's `Input` for the calling addon |
 | `focus(on)` | takes (`true`) or gives back (`false`) input focus for the calling addon; `late` when the focus is taken but the core has not hooked the game window yet, `invalid` when giving back a focus the addon does not hold |
+| `hold_pads(on)` | ([v7](#controllers-while-an-addon-holds-focus)) asks for the game to read controllers as untouched while the calling addon holds focus; `invalid` when it does not hold focus, `unavailable` before overlay version 7 |
 
 What an addon's `Input` holds depends on the focus:
 
@@ -122,7 +123,31 @@ The gamepad fields come from `xinput1_4.dll!XInputGetState`, read while an addon
 | `pad_lx`, `pad_ly`, `pad_rx`, `pad_ry` | the first connected pad's sticks, -1 to 1 with a deadzone, up positive |
 | `pad_lt`, `pad_rt` | the triggers, 0 to 1 |
 
-While an addon holds focus, the core keeps mouse moves, button presses, the wheel, typed characters, key presses and raw input (`WM_INPUT`) from the game and draws a cursor. Button and key releases and Alt key combinations still reach the game. The newest `focus(true)` wins. The focus goes back by itself when its addon has not painted for 2 s, and `swofty/loader.log` says so. Gamepads and wheels still reach the game while an addon holds focus: the core reads XInput and watches the game's DirectInput reads but blocks neither.
+While an addon holds focus, the core keeps mouse moves, button presses, the wheel, typed characters, key presses and raw input (`WM_INPUT`) from the game and draws a cursor. A key's release is kept from the game exactly when its press was, also after focus has ended, so the release of a key pressed before focus still reaches the game. Mouse button releases and Alt key combinations still reach the game. The newest `focus(true)` wins. The focus goes back by itself when its addon has not painted for 2 s, and `swofty/loader.log` says so.
+
+A key's auto-repeat after focus has ended reaches the game, and then so does its release: no key can stay down in the game.
+
+### Controllers while an addon holds focus
+
+Controllers reach the game while an addon holds focus, unless the addon asks otherwise (overlay version 7). A panel that only shows something, or one the player closes from the game's own pause menu, should not ask.
+
+```cpp
+ov::focus(true);
+ov::hold_pads(true); // the game now reads controllers as untouched; input() still shows them
+```
+
+With the request, the game reads gamepads with no buttons, the sticks centred and the triggers released. When focus ends, a button, trigger or stick held at that moment stays that way for the game until it is released, for 2.5 s at most, so the press that closed a panel never reaches the menu behind it. The request ends with the focus.
+
+Nothing is held while the car can be driven, which is any session that is not paused: a resume gives the game throttle, brake and steering at once. The hold also lapses when the addon has not read `input()` for 2 s.
+
+| Controller | With the request |
+|---|---|
+| XInput pad, including a pad Steam Input presents | held |
+| PlayStation pad the game reads itself | held |
+| DirectInput gamepad | buttons and hats held; the sticks still reach the game |
+| Wheel, joystick, button box, XInput wheel | reaches the game |
+
+Force feedback and rumble are not changed. `swofty/loader.log` has a line when the hold is armed, one when an addon asks, one when a pad is held and given back, and one per focus period naming the keys and pad bits kept from the game and let through; keys that spell text are only counted. `SWOFTY_PAD_FOCUS_GUARD=0` lets controllers reach the game.
 
 ## Images from memory (v4)
 
@@ -231,7 +256,7 @@ The C table reads the font id from `SwoftyTextStyle.font_id` (`const char *`, v5
 
 A core whose `SwoftyCoreOverlayVersion` returns 6 or more fills three more `Input` fields, appended after `pad_rt`, and gives every addon the mouse buttons while nobody holds focus; `v6()` returns `true` there.
 
-F1 25 reads wheels, joysticks and other game controllers through DirectInput only, and XInput does not list a wheel such as a Logitech G920 under Wine or Proton, so `pad_*` never sees it. The first time an addon calls `input()`, the core hooks `IDirectInputDevice8::GetDeviceState` in `dinput8.dll` and reads each joystick state (`DIJOYSTATE2` or `DIJOYSTATE`) the call hands the game, after the game's call and without changing it. Keyboard and mouse states are left alone.
+F1 25 reads wheels, joysticks and other game controllers through DirectInput only, and XInput does not list a wheel such as a Logitech G920 under Wine or Proton, so `pad_*` never sees it. The first time an addon calls `input()`, the core hooks `IDirectInputDevice8::GetDeviceState` in `dinput8.dll` and reads each joystick state (`DIJOYSTATE2` or `DIJOYSTATE`) the call hands the game, after the game's call. Only a gamepad's state is changed, and only [when the focus holder asks](#controllers-while-an-addon-holds-focus). Keyboard and mouse states are left alone.
 
 | Field | Holds |
 |---|---|

@@ -231,7 +231,11 @@ std::optional<bool> command_pause(std::string_view args, std::string *why);
 // The sim's TMap<PauseLayer, {float scale, bool on}>, this far before the playback rate (Steam 1.11.0 and Epic 1.10.0:
 // the rows race.time_scale_push and race.puppet.rate).
 inline constexpr uintptr_t LAYERS_BEFORE_RATE = 0x50;
-// Whether a layer pauses the sim now, as the game looks it up; nullopt when the map does not read as one.
+// How many layers the game's PauseLayer has, and the one a replay runs on.
+inline constexpr uint8_t PAUSE_LAYERS = 20, PAUSE_REPLAY = 5;
+// The scale a layer holds now, as the game looks it up; -1 when it holds none, nullopt when the map does not read as one.
+std::optional<float> layer_scale(Platform &p, uintptr_t map, uint8_t layer);
+// Whether it pauses the sim.
 std::optional<bool> layer_pauses(Platform &p, uintptr_t map, uint8_t layer);
 // The car argument of a session-wide command (JSON null).
 inline constexpr int32_t NO_CAR = -1;
@@ -269,6 +273,14 @@ std::optional<std::string> pit_release_refusal(uint32_t sim_flags, uint8_t car_h
 // The sim's car count, 0 when it does not read or is out of range.
 unsigned car_count(Platform &p, uintptr_t sim);
 uintptr_t car_block(uintptr_t sim, unsigned car);
+
+// What the page's driver panel shows of a car's battery and its ERS mode: FCarData's lap and whole percent, which the game
+// reads from the race second on screen, and the car's own command byte.
+struct Battery {
+    int32_t lap = 0, percent = 0;
+    uint8_t mode = 0;
+};
+std::optional<Battery> battery(Platform &p, uintptr_t sim, unsigned car);
 
 // One race.read frame of the sim: the session-level fields and each car's index, team, career team (null until
 // the session's table gives it), controller and driver-command

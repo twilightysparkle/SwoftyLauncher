@@ -1,0 +1,4 @@
+/* In place of the game's buttons on its "Session options" page, as high as they are, so nothing below moves. */
+.f1m-options { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 69rem; height: 34.4444444444rem; margin-top: 4.4444444444rem; text-align: center; pointer-events: none; }
+.f1m-options .mp-text { font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1.7777777778rem; }
+.f1m-options-stop { margin-top: 1.1111111111rem; pointer-events: auto; }

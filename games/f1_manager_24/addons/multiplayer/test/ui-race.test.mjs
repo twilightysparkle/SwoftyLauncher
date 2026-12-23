@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
+import { placeIn } from "./place-module.mjs";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -11,7 +12,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 
 function load(globals = {}, Kit = {}, Motion = {}) {
     let made = null;
-    vm.runInNewContext(source, { define: (_d, f) => { made = f(Kit, Motion); }, Promise, setTimeout, clearTimeout, Date, console, ...globals });
+    vm.runInNewContext(source, { define: (_d, f) => { made = f(Kit, Motion, placeIn(globals)); }, Promise, setTimeout, clearTimeout, Date, console, ...globals });
     return made;
 }
 
@@ -182,12 +183,12 @@ test("a case closes with its ruling", () => {
     assert.equal(openCases([report, { id: 6, topic: "racecontrol.decision", body: { report: 1, car: 3, decision: "none" } }]).length, 0);
 });
 
-test("penalties are offered only with the career's race and driver, and carry both", () => {
+test("a deleted lap is offered only with the career's race and driver, and carries both", () => {
     const target = { report: 1, car: 3, driver: 77, lap: 12 };
     assert.deepEqual(rulingsFor(target, null).map((r) => r.id).join(), "none,warning");
     assert.equal(rulingsFor({ ...target, driver: null }, 127).length, 2);
-    const time = rulingsFor(target, 127).find((r) => r.id === "time5");
-    assert.deepEqual(plain(rulingBody(target, time, 127)), { report: 1, car: 3, decision: "time_penalty", race: 127, driver: 77, seconds: 5 });
+    const lap = rulingsFor(target, 127).find((r) => r.id === "lap");
+    assert.deepEqual(plain(rulingBody(target, lap, 127)), { report: 1, car: 3, decision: "lap_deleted", race: 127, driver: 77, lap: 12 });
     assert.equal(rulingsFor({ ...target, lap: null }, 127).some((r) => r.id === "lap"), false);
 });
 
@@ -237,7 +238,7 @@ function world(view = "RaceWeekend") {
     const Kit = { ...parts, h: std.h, ready: () => Promise.resolve(true), use: () => { live.kit = 1; return () => { live.kit = 0; }; }, cls: (...a) => a.filter(Boolean).join(" "), teamVar: () => "", teamColour: () => ({ fill: "#FF8000", ink: "#15151E" }) };
     const document = { querySelector: () => null };
     const mod = load({ document }, Kit, { enter() {}, stop() {} });
-    return { live, handlers, missing, sent, std, store, mounted, topics, cancel, mod, set(s) { state = s; watchers.slice().forEach((w) => w()); } };
+    return { document, live, handlers, missing, sent, std, store, mounted, topics, cancel, mod, set(s) { state = s; watchers.slice().forEach((w) => w()); } };
 }
 
 const flat = (n) => (Array.isArray(n) ? n.flatMap(flat) : n && typeof n === "object" ? [n, ...flat(n.children)] : []);
@@ -308,6 +309,43 @@ test("the host goes from a driver to a decision step by step, and nothing is lef
     assert.equal(w.mod.isOpen(), false, "also when the room ends with the panel open");
 });
 
+test("two named players fit the banner, one keeps the whole name", () => {
+    const w = world();
+    const titles = [];
+    const remove = w.mod.mount(w.std, w.store, {});
+    const LONG = [{ ...ALEX, name: "Alexandria Featherst" }, { ...SAM, name: "Bartholomew Longname" }];
+    w.set(room("a", LONG));
+    w.set(room("a", LONG.map((m) => ({ ...m, connected: false }))));
+    const title = w.mounted[0].props.shown.view.title;
+    assert.ok(title.length <= 11 * 2 + 5, title);
+    remove();
+});
+
+test("a page of the game closes the race control panel and takes its button, and a toast takes our message", async () => {
+    const w = world();
+    const up = new Set();
+    w.document.querySelector = (what) => ([...up].some((c) => what.split(", ").includes(c)) ? {} : null);
+    w.std.screen.current = "weekend";
+    const remove = w.mod.mount(w.std, w.store, {});
+    await tick();
+    const [banner, entry] = w.mounted;
+    const poll = () => w.handlers.poll.forEach((f) => f());
+    entry.props.open();
+    assert.equal(w.mod.isOpen(), true);
+    up.add(".DataViewContent_root");
+    poll();
+    assert.deepEqual([w.mod.isOpen(), entry.props.on], [false, false]);
+    up.clear();
+    poll();
+    assert.equal(entry.props.on, true);
+    w.set(room("a", [ALEX, { ...SAM, connected: false }]));
+    assert.ok(banner.props.shown);
+    up.add(".Notification_root");
+    poll();
+    assert.equal(banner.props.shown, null);
+    remove();
+});
+
 test("outside the race weekend nothing is mounted", () => {
     const w = world("TeamManagement");
     w.mod.mount(w.std, w.store, {})();
@@ -335,12 +373,12 @@ test("a game script that isn't loaded yet is never asked for, only met once the 
 test("every ruling has a button that says what it does", () => {
     const target = { report: 1, car: 3, driver: 77, lap: 12 };
     const said = rulingsFor(target, 127).map((r) => model.rulingOffer(rulingBody(target, r, 127), "Norris"));
-    assert.equal(said.length, 10);
+    assert.equal(said.length, 3);
     assert.ok(said.every((x) => /Norris/.test(x) && !/undefined|null|NaN/.test(x)), said.join());
-    assert.equal(said[2], "Give Norris a 5 second penalty");
+    assert.equal(said[2], "Delete lap 12 of Norris");
 });
 
-test("a report leads straight to its driver and all ten decisions once the career's ids are known", () => {
+test("a report leads straight to its driver and every decision once the career's ids are known", () => {
     const w = world();
     const report = { id: 5, topic: "racecontrol.report", from: "Sam", body: { id: 1, car: 3, kind: "contact", lap: 12 } };
     w.set({ ...room("a", [ALEX, SAM]), topics: [report], racecontrol: { entrants: { race: 127 } } });
@@ -352,13 +390,46 @@ test("a report leads straight to its driver and all ten decisions once the caree
     const nodes = () => flat(view.render());
     nodes().find((n) => n.type === "Row").props.onSelect();
     const tiles = nodes().filter((n) => n.type === "Tile");
-    assert.equal(tiles.length, 10);
+    assert.deepEqual(plain(tiles.map((t) => t.props.label)), ["No further action", "Warning", "Delete the lap"]);
     assert.equal(nodes().find((n) => n.type === "Panel").props.sub, "Sam reports contact, lap 12");
     tiles[2].props.onSelect();
-    nodes().find((n) => n.type === "Button" && /^Give Norris a 5/.test(n.props.label)).props.onSelect();
-    assert.deepEqual(plain(sent[0].body), { report: 1, car: 3, decision: "time_penalty", race: 127, driver: 77, seconds: 5 });
+    nodes().find((n) => n.type === "Button" && /^Delete lap 12 of Norris/.test(n.props.label)).props.onSelect();
+    assert.deepEqual(plain(sent[0].body), { report: 1, car: 3, decision: "lap_deleted", race: 127, driver: 77, lap: 12 });
     view.setState({ step: "decision", target: { ...view.state.target, direct: true } });
     view.back();
     assert.equal(view.state.step, "reports", "back from a report skips the driver list");
     remove();
+});
+
+// What the room module writes into the career: changes_career() in its penalty.rs.
+const CHANGES_CAREER = ["time_penalty", "drive_through", "stop_go", "position_drop", "disqualified"];
+
+test("no penalty that changes the career is offered or sent, also from a proposal or a choice kept from before", async () => {
+    assert.equal(model.RULINGS.some((r) => CHANGES_CAREER.includes(r.decision)), false);
+    for (const seconds of [5, 10, undefined]) {
+        const w = world();
+        const proposal = { id: 8, topic: "racecontrol.proposal", from: "", body: { driver: 77, race: 127, seconds } };
+        w.set({ ...room("a", [ALEX, SAM]), topics: [proposal], racecontrol: { entrants: { race: 127 } } });
+        const sent = [];
+        const remove = w.mod.mount(w.std, w.store, { topic: (a) => { sent.push(a); return Promise.resolve({ ok: true }); } });
+        w.mounted[1].props.open();
+        const view = new w.mounted[2].C({ std: w.std });
+        const nodes = () => flat(view.render());
+        const row = nodes().find((n) => n.type === "Row").props;
+        assert.doesNotMatch(row.title, /penalt/i);
+        row.onSelect();
+        assert.equal(view.state.ruling, null, "nothing is chosen in advance");
+        const send = () => nodes().filter((n) => n.type === "Button").pop().props;
+        for (const ruling of ["time5", "time10", "drive", "stopgo", "grid3", "grid5", "dsq"]) {
+            view.setState({ ruling });
+            assert.equal(send().disabled, true, ruling);
+            assert.equal(send().label, "Choose a decision");
+        }
+        nodes().filter((n) => n.type === "Tile")[1].props.onSelect();
+        send().onSelect();
+        await tick();
+        assert.deepEqual(sent.map((a) => a.body.decision), ["warning"]);
+        assert.ok(!nodes().some((n) => n.type === "Row"), "the proposal is settled");
+        remove();
+    }
 });

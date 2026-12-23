@@ -9,7 +9,7 @@ use gpui_kit::*;
 use swofty_core::install::Source;
 use swofty_core::{game_folder::copies, platform::run_as_admin as compat};
 
-use crate::app::app_log;
+use crate::app::{app_log, one_launcher};
 use crate::services::game::Install;
 use crate::shell::Shell;
 use swofty_i18n::{tr, trf};
@@ -138,6 +138,7 @@ pub(crate) fn restart_elevated(open: Option<String>, window: &mut Window, cx: &m
         "restart as administrator: asking Windows; the new copy opens {}",
         open.as_deref().unwrap_or("the start page")
     ));
+    one_launcher::pause();
     let started = cx.background_executor().spawn(async move {
         std::thread::spawn(move || compat::relaunch_elevated(open.as_deref()))
             .join()
@@ -155,6 +156,7 @@ fn elevated_started(started: Result<compat::Elevated, String>, window: &mut Wind
     let elevated = match started {
         Ok(e) => e,
         Err(why) => {
+            one_launcher::resume();
             app_log::note(&format!("restart as administrator: {why}"));
             return not_restarted(
                 trf!(
@@ -173,6 +175,7 @@ fn elevated_started(started: Result<compat::Elevated, String>, window: &mut Wind
             .map(|pid| format!(", process {pid}"))
             .unwrap_or_default()
     ));
+    one_launcher::release();
     window.minimize_window();
     let wait = cx
         .background_executor()
@@ -183,12 +186,16 @@ fn elevated_started(started: Result<compat::Elevated, String>, window: &mut Wind
             cx.update(|window, cx| match exited {
                 None => {
                     app_log::note("restart as administrator: the administrator copy is running; closing");
+                    crate::features::multiplayer::closing::stay();
                     cx.quit();
                 }
                 Some(code) => {
                     app_log::note(&format!(
                         "restart as administrator: the administrator copy closed with exit code {code:#x}"
                     ));
+                    if !one_launcher::take_back(cx) {
+                        return;
+                    }
                     window.activate_window();
                     not_restarted(
                         trf!(

@@ -13,6 +13,7 @@ use gpui_kit::*;
 use semver::Version;
 use swofty_core::online::server::design::{self, Invite};
 use swofty_core::platform::app_control::Block;
+use swofty_core::platform::run_as_admin;
 use swofty_core::store::Store;
 use swofty_core::updates::managed;
 use swofty_core::updates::release::{self as update, Channel, Install, Release};
@@ -149,9 +150,7 @@ impl Updates {
     }
 
     pub(crate) fn available_launcher(&self, current: &Version) -> Option<Version> {
-        self.launcher
-            .version()
-            .filter(|version| self.launcher.takes(Some(current), version))
+        self.launcher.offer(Some(current))?.version()
     }
 
     fn launcher_offer(&self) -> Option<&Release> {
@@ -648,6 +647,8 @@ pub(crate) struct UpdatesNeeds<'a> {
     pub(crate) busy: bool,
     /// The signed-in session's token, for the redesign trial's question.
     pub(crate) token: Option<String>,
+    /// What a launcher that starts again opens to bring the player back into their room.
+    pub(crate) room: Option<String>,
 }
 
 pub(crate) enum UpdatesChange {
@@ -671,6 +672,7 @@ impl Host<Updates> for Shell {
                 locked,
                 busy,
                 token: self.account.session.as_ref().map(|s| s.token.clone()),
+                room: self.rooms.kept_across_restart(),
             },
         )
     }
@@ -711,7 +713,6 @@ impl Updates {
         u.checking = true;
         cx.notify();
         let (mut addon, mut launcher) = (u.addon.clone(), u.launcher.clone());
-        let can_install = u.copy.is_ok();
         let store = needs.store.clone();
         cx.spawn(async move |this, cx| {
             let (addon, launcher, installed) = cx
@@ -720,7 +721,7 @@ impl Updates {
                     let installed = managed::installed(&store);
                     let current = update::current_version();
                     if launcher_due {
-                        launcher.check(Part::Launcher, Some(&update::current_build()), can_install, now);
+                        launcher.check(Part::Launcher, Some(&update::current_build()), true, now);
                     }
                     if addon_due {
                         addon.check(&store, installed.as_ref(), &current, now);
@@ -933,7 +934,8 @@ impl Updates {
     }
 
     fn restart<H: Host<Self>>(host: &mut H, launcher: Option<String>, cx: &mut Context<H>) {
-        let u = host.split().0;
+        let (u, needs) = host.split();
+        let room = needs.room;
         let exe = match &u.copy {
             Ok(install) => Ok(install.launcher()),
             Err(_) => std::env::current_exe(),
@@ -951,19 +953,25 @@ impl Updates {
             }
         };
         command.env_remove(update::PRETEND_ENV);
+        command.args(run_as_admin::args_opening([], room.as_deref()));
         match &launcher {
             Some(tag) => command.env(updater::UPDATED_ENV, tag),
             None => command.env_remove(updater::UPDATED_ENV),
         };
         let program = Path::new(command.get_program()).to_path_buf();
+        crate::app::one_launcher::release();
         let spawned = command.spawn();
         crate::app::app_log::scrubbed(&updater::restart_line(
             &program,
             spawned.as_ref().map(std::process::Child::id),
         ));
         match spawned {
-            Ok(_) => cx.quit(),
+            Ok(_) => {
+                crate::features::multiplayer::closing::stay();
+                cx.quit()
+            }
             Err(e) => {
+                crate::app::one_launcher::take_back(cx);
                 u.phase = Phase::Failed(match Block::of(&program, &e) {
                     Some(b) => trf!("Updated, but could not restart: {e}", e = b.text()),
                     None => trf!(
@@ -986,7 +994,26 @@ mod tests {
         let mut u = Updates::new().following(Channel::Stable);
         u.line = Channel::Stable;
         u.copy = Err(update::DATA_IN_INSTALL.into());
-        u.launcher.tag = Some("v999.0.0".into());
+        u.launcher.on_manifest(
+            Part::Launcher,
+            Release {
+                tag_name: "v999.0.0".into(),
+                assets: [
+                    update::asset_name("v999.0.0", std::env::consts::OS, std::env::consts::ARCH).unwrap(),
+                    update::SUMS_FILE.into(),
+                ]
+                .into_iter()
+                .map(|name| update::Asset {
+                    browser_download_url: format!("https://example.invalid/{name}"),
+                    name,
+                    size: 10,
+                    digest: None,
+                })
+                .collect(),
+                ..Default::default()
+            },
+            0,
+        );
         u
     }
 
@@ -1068,6 +1095,14 @@ mod tests {
         assert!(u.runs_from_release());
         u.copy = Err("this copy does not run from a release folder".into());
         assert!(!u.runs_from_release());
+    }
+
+    #[test]
+    fn a_tag_without_a_verified_download_is_not_an_update() {
+        let mut u = blocked();
+        u.launcher.release = None;
+        assert!(u.available_launcher(&Version::new(1, 12, 0)).is_none());
+        assert!(u.blocked_notice().is_none());
     }
 
     #[test]

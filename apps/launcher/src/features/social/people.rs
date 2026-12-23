@@ -330,32 +330,45 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Div {
+        self.people_faces(key, people, STACK_FACE, ring, p, cx)
+    }
+
+    /// [`Shell::people_stack`] with pictures `size` across.
+    pub(crate) fn people_faces(
+        &self,
+        key: &str,
+        people: &[Person],
+        size: f32,
+        ring: Hsla,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
         h_flex()
             .flex_shrink_0()
             .items_center()
             .children(people.iter().take(STACK_MAX).enumerate().map(|(i, who)| {
                 div()
-                    .when(i > 0, |d| d.ml(px(-6.)))
+                    .when(i > 0, |d| d.ml(px(-size * 0.3)))
                     .rounded_full()
                     .border_2()
                     .border_color(ring)
-                    .child(self.person_avatar(key, who, STACK_FACE, p, cx))
+                    .child(self.person_avatar(key, who, size, p, cx))
             }))
             .children(rest(people.len(), STACK_MAX).map(|more| {
                 div()
-                    .ml(px(-6.))
+                    .ml(px(-size * 0.3))
                     .rounded_full()
                     .border_2()
                     .border_color(ring)
                     .child(
                         div()
-                            .size(px(STACK_FACE))
+                            .size(px(size))
                             .rounded_full()
                             .flex()
                             .items_center()
                             .justify_center()
                             .bg(p.elevated)
-                            .text_size(font_px(9.))
+                            .text_size(font_px(size * 0.45))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.text_muted)
                             .child(more),

@@ -1,14 +1,18 @@
 /* The banner is the game's own RaceControlNotification; only its place is ours: the same as .NotificationsContainer_root. */
 .mp-rc-place { position: absolute; left: 0; top: 0; width: 100%; display: flex; flex-direction: row; justify-content: center; padding-top: 2.2222222222rem; pointer-events: none; }
+/* Clear of the timing tower and the buttons at the top: they leave 57rem. */
+.mp-rc-place .RaceControlNotification_root { max-width: 56rem; }
+.mp-rc-place .RaceControlNotification_right { min-width: 0; }
+.mp-rc-place .RaceControlNotification_label { overflow: hidden; text-overflow: ellipsis; }
 .mp-rc-place .mp-mark { margin-top: 0.3333333333rem; }
 
 /* Under the chat's button (right 22rem, top 2.3333rem, 2.7778rem square), clear of the widest banner. */
 .mp-rc-entry { position: absolute; right: 22rem; top: 5.5556rem; display: flex; pointer-events: auto; }
 
-/* Between the timing tower and the track map, under the banner and the connection line, above both driver panels. */
-.mp-rc-panel { position: absolute; left: 20rem; top: 9.6rem; display: flex; flex-direction: column; pointer-events: auto; }
+/* Between the timing tower and the track map, under the banner and the line at the top, above a chat message and both driver panels. */
+.mp-rc-panel { position: absolute; left: 20rem; top: 12.5rem; display: flex; flex-direction: column; pointer-events: auto; }
 .mp-rc-step { display: flex; flex-direction: column; }
-.mp-rc-list { display: flex; flex-direction: column; max-height: 20rem; overflow-y: auto; }
+.mp-rc-list { display: flex; flex-direction: column; max-height: 16rem; overflow-y: auto; }
 .mp-rc-list .mp-row { flex-shrink: 0; }
 .mp-rc-tiles { display: flex; flex-direction: row; flex-wrap: wrap; }
 .mp-rc-tile-car { width: 20%; display: flex; padding: 0.2rem; }

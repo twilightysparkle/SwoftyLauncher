@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "name": "site_Sess_VirtualSession_SimulateLapEntry",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x142f6b170",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "session",
+  "evidence": "decomp:own disasm 0x142f6d700-0x142f6ed9d;xref:0x142f6885b,0x142f68c2f,0x142f6910e,0x142f69754,0x142f6991c,0x142f69c9c",
+  "notes": "First instruction of the virtual session's one-lap simulation (entrant rcx, lap index r8d, 16 arguments; called by the red flag unlap loop, the race finish loop and the three qualifying steps). r8d indexes the entrant's lap history ([rcx+0xc0] + 8 + r8d * 0xc8, 200 laps) with no upper check; a negative index means no recorded lap, which the function and two of its callers use."
+ },
+ "signature": {
+  "id": "session.virtual_session_simulate_lap_entry",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 08 08 00 00 C5 78 29 BC 24 F0 07 00 00",
+  "match": "0x142f6b170",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x142f6b170",
+  "kind": "mid",
+  "expect": "41 57 41 56 41 55",
+  "names": [
+   "site_Sess_VirtualSession_SimulateLapEntry"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/session/estimate_laptime_guard.cpp"
+  ],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x142f6d700",
+  "made_on_target": "0x142f6d700",
+  "twin": "made on steam-26566308; the target 0x142f6d700 is KB 0x142f6b170: Sess_RedFlag_InitSimVehicleState (0x2f6d070) and Sess_VirtualSession_EstimateLapTime (0x2f6ee70) on either side both sit 0x2590 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "a765625f80bfb1721",
+   "kind": "global",
+   "item": "site_Sess_VirtualSession_SimulateLapEntry",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x142f6d700-0x142f6ee61;xref:0x142f6885b,0x142f68bdb,0x142f68c2f,0x142f68c50",
+   "notes": "Blind derivation on steam-26566308 before reading the record: 0x142f6d700 (push r15, first instruction) is the one-lap estimate the unlap loop calls with r8d = movsx word [entrant+0xb78], the loop's lap index; at entry r8d goes to edi and is sign tested; six direct callers."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f6d700",
+    "target": "0x142f6d700"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "af7727724df84212002b0f9c29163f2fa47d60bd5b46efa0b99fc24afec394d2"
+  },
+  {
+   "by": "a765625f80bfb1721",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f6d700",
+    "target": "0x142f6d700"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "af7727724df84212002b0f9c29163f2fa47d60bd5b46efa0b99fc24afec394d2"
+  }
+ ]
+}

@@ -29,6 +29,26 @@ pub(crate) enum Tick {
     Blocked,
 }
 
+/// What a flush does next before its follow-up action can run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Flush {
+    Done,
+    Wait,
+    Write,
+    Stop,
+}
+
+/// Edits still waiting after a write, such as clicks made during it, are written too; one that can't be written or
+/// failed stops the flush.
+pub(crate) fn flush(pending: bool, busy: bool, editable: bool, failed: bool) -> Flush {
+    match (pending, busy) {
+        (false, _) => Flush::Done,
+        (true, true) => Flush::Wait,
+        _ if editable && !failed => Flush::Write,
+        _ => Flush::Stop,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Status {
     Saved,
@@ -154,6 +174,27 @@ mod tests {
         assert_eq!(auto.status(true, false, None), Status::Failed("disk full".into()));
         assert!(auto.edited(2, true, t));
         assert_eq!(auto.status(true, false, None), Status::Saving);
+    }
+
+    #[test]
+    fn a_flush_writes_what_was_edited_during_a_write_before_it_is_done() {
+        assert_eq!(flush(true, true, false, false), Flush::Wait);
+        assert_eq!(flush(true, false, true, false), Flush::Write);
+        assert_eq!(flush(false, false, true, false), Flush::Done);
+        assert_eq!(flush(true, false, false, false), Flush::Stop);
+        assert_eq!(flush(true, false, true, true), Flush::Stop);
+    }
+
+    #[test]
+    fn a_failed_re_read_stops_a_flush_instead_of_writing_again() {
+        let t = Instant::now();
+        let mut auto = Autosave::default();
+        auto.edited(1, true, t);
+        let next = |auto: &Autosave| flush(true, false, true, auto.failed.is_some());
+        assert_eq!(next(&auto), Flush::Write);
+        auto.failed("unreadable".into());
+        assert_eq!(next(&auto), Flush::Stop);
+        assert_eq!(auto.tick(t + DEBOUNCE, true, true), Tick::Idle);
     }
 
     #[test]

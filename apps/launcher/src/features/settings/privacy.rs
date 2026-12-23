@@ -184,8 +184,25 @@ impl SocialSettings {
             ..Self::default()
         };
         cx.spawn(async move |this, cx| {
-            let asked = token.clone();
-            let got = cx.background_executor().spawn(async move { fetch(&asked) }).await;
+            let mut attempt = 0;
+            let got = loop {
+                let asked = token.clone();
+                let result = cx.background_executor().spawn(async move { fetch(&asked) }).await;
+                let Some(delay) = result.as_ref().err().and_then(|e| retry_delay(e, attempt)) else {
+                    break result;
+                };
+                attempt += 1;
+                cx.background_executor().timer(delay).await;
+                if this
+                    .update(cx, |shell, _| {
+                        shell.settings.social.token.as_ref() == Some(&token)
+                    })
+                    .ok()
+                    != Some(true)
+                {
+                    return;
+                }
+            };
             this.update(cx, |shell, cx| {
                 let s = &mut shell.settings.social;
                 if s.token.as_deref() != Some(token.as_str()) {
@@ -219,6 +236,16 @@ impl SocialSettings {
 /// A switch shown faded while it can't be changed, as the rows around it are.
 fn dimmed(control: Switch, enabled: bool) -> Div {
     div().when(!enabled, |d| d.opacity(0.45)).child(control)
+}
+
+fn retry_delay(error: &ApiError, attempt: usize) -> Option<Duration> {
+    let seconds = *[1, 3, 8].get(attempt)?;
+    match error.status {
+        0 | 408 | 500..=599 if error.retry_after.is_none_or(|after| after <= 30) => {
+            Some(Duration::from_secs(seconds.max(error.retry_after.unwrap_or(0))))
+        }
+        _ => None,
+    }
 }
 
 fn fetch(token: &str) -> Result<(Profile, Vec<UserCard>), ApiError> {
@@ -571,6 +598,22 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
+    use super::{ApiError, Duration, retry_delay};
+    #[test]
+    fn privacy_retries_only_transient_failures_with_a_limit() {
+        let mut e = ApiError::network("offline");
+        assert_eq!(retry_delay(&e, 0), Some(Duration::from_secs(1)));
+        e.status = 503;
+        e.retry_after = Some(10);
+        assert_eq!(retry_delay(&e, 1), Some(Duration::from_secs(10)));
+        assert_eq!(retry_delay(&e, 3), None);
+        e.retry_after = Some(31);
+        assert_eq!(retry_delay(&e, 1), None);
+        e.retry_after = None;
+        e.status = 401;
+        assert_eq!(retry_delay(&e, 0), None);
+    }
+
     use super::{Load, NOBODY, SocialSettings, mock_blocked, mock_profile, privacy_patch};
     use swofty_core::social::Privacy;
 

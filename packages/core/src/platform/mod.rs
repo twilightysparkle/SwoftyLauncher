@@ -7,6 +7,7 @@ pub mod cli;
 pub mod disk;
 pub mod ea_app;
 pub mod ensure;
+pub mod one_launcher;
 pub mod process;
 pub mod registry;
 pub mod run_as_admin;

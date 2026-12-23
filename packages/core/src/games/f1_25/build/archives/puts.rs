@@ -15,25 +15,30 @@ pub(in crate::games::f1_25::build) struct ArchivePut {
     pub path: PathBuf,
 }
 
+pub(super) fn edited_archives(erps: &[Op]) -> BTreeSet<&str> {
+    erps.iter()
+        .flat_map(|op| match &op.op {
+            AssetOp::Erp(e) => writes(e),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
 pub(in crate::games::f1_25::build) fn archive_puts(
     store: &Store,
     files: &[Op],
     erps: &[Op],
     rank: &dyn Fn(&Origin) -> usize,
 ) -> Result<BTreeMap<String, ArchivePut>> {
-    let changed: BTreeSet<&str> = erps
-        .iter()
-        .flat_map(|op| match &op.op {
-            AssetOp::Erp(e) => writes(e),
-            _ => Vec::new(),
-        })
-        .collect();
+    let changed = edited_archives(erps);
     let mut last = BTreeMap::new();
     for op in files {
         let AssetOp::File(FileOp::Put { source, target }) = &op.op else {
             continue;
         };
-        let erp = target.to_ascii_lowercase().ends_with(".erp");
+        let erp = target
+            .get(target.len().saturating_sub(4)..)
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(".erp"));
         if erp || changed.contains(target.as_str()) {
             last.insert(target.clone(), (op, source));
         }

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::manifest::compat::AddonNeed;
 use crate::manifest::kind::Multiplayer;
+use crate::option::VisibleWhen;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -9,7 +10,24 @@ pub enum OptionType {
     Toggle,
     Slider,
     Choice,
+    Keybind,
+    Action,
     Text,
+}
+
+impl OptionType {
+    /// These rows use a standard button on the two addon settings pages.
+    pub fn is_button(self) -> bool {
+        matches!(self, Self::Keybind | Self::Action)
+    }
+}
+
+fn option_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<serde_json::Value, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    if value.is_null() {
+        return Err(serde::de::Error::custom("default cannot be null"));
+    }
+    Ok(value)
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -70,6 +88,12 @@ pub struct AddonOption {
     pub section: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Absent for action buttons. All other types require a typed default.
+    #[serde(
+        default,
+        deserialize_with = "option_default",
+        skip_serializing_if = "serde_json::Value::is_null"
+    )]
     pub default: serde_json::Value,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<Choice>,
@@ -87,6 +111,16 @@ pub struct AddonOption {
     /// page or hub tab shows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// Presentation only. This never changes the option's effective or stored value.
+    #[serde(default, skip_serializing_if = "VisibleWhen::is_always")]
+    pub visible_when: VisibleWhen,
+    /// One preview in the description column, shared by rows with the same graph ID.
+    #[serde(
+        default,
+        deserialize_with = "super::graph::read",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub graph: Option<super::SettingGraph>,
     /// Addons a toggle needs on in the profile: while one is off, the toggle is off and locked, and its
     /// stored value is kept for when the addon is back on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

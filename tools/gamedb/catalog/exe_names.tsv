@@ -1375,7 +1375,7 @@ activity_brand	yes
 activity_free_tiMyTeamCashRewardMyTeamModReward	no
 activity_free_time	yes
 activity_icon	yes
-activity_outcomes	no
+activity_outcomes	yes
 activity_race_weekend	yes
 activity_race_weschedule	no
 activity_tracks	yes

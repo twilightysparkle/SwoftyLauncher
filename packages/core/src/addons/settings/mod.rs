@@ -15,10 +15,13 @@ use crate::profile::Profile;
 pub use render::{render_ops, render_text, when_holds};
 pub use requests::{Merge, Requests, merge};
 pub use session::{
-    SessionAddon, SessionMap, SessionMfd, SessionMod, SessionOption, SessionPlainSaves, SessionRoute,
-    SessionSaves, SessionScreen, SessionSettings, SessionState, SessionUi, routes, screen_file, screens,
+    SessionAddon, SessionMap, SessionMfd, SessionMod, SessionOption, SessionOptionPages, SessionPageRow,
+    SessionPlainSaves, SessionRoute, SessionSaves, SessionScreen, SessionSettings, SessionState, SessionUi,
+    routes, screen_file, screens,
 };
-pub use swofty_addon::option::{MAX_CHOICES, MAX_ID_LEN, MAX_SLIDER_STEPS, State, valid_option_id};
+pub use swofty_addon::option::{
+    MAX_CHOICES, MAX_ID_LEN, MAX_SLIDER_STEPS, State, keybind_states, valid_option_id,
+};
 
 pub const SCHEMA: u32 = 1;
 pub const SETTINGS_FILE: &str = "swofty/settings.json";
@@ -98,6 +101,34 @@ impl OnAddons {
             true => Value::Bool(false),
             false => profile.option(m, o),
         }
+    }
+
+    /// Only filter the launcher's displayed rows. Static 'hidden' is game-only.
+    pub fn visible_options<'a>(&self, profile: &Profile, m: &'a AddonManifest) -> Vec<&'a AddonOption> {
+        let all = || m.options.iter().collect();
+        if m.options.iter().all(|o| o.visible_when.is_always()) {
+            return all();
+        }
+        let Ok(tests) = swofty_addon::option::visibility_tests(&m.options) else {
+            // Invalid conditions have already been rejected at manifest load.
+            return all();
+        };
+        let current: Vec<_> = m
+            .options
+            .iter()
+            .map(|o| o.index(&self.value(profile, m, o)))
+            .collect();
+        m.options
+            .iter()
+            .zip(tests)
+            .filter_map(|(o, checks)| {
+                (!o.visible_when.is_never()
+                    && checks
+                        .iter()
+                        .all(|test| current[test.source].is_some_and(|state| test.matches(state))))
+                .then_some(o)
+            })
+            .collect()
     }
 }
 

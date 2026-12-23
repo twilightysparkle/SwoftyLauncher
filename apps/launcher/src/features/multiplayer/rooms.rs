@@ -1,9 +1,9 @@
 use crate::features::online::look::{Art, banner_art, is_swofty, top_line, year_cover, year_of};
-use crate::ui::Segmented;
 use crate::ui::kit::{self, Btn, DisplayText, find};
 use crate::ui::motion::{self, Enter, Motion};
 use crate::ui::scale::{font_px, px};
 use crate::ui::tokens::space::{GAP, GUTTER};
+use crate::ui::{Callout, Segmented};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -43,6 +43,7 @@ impl Shell {
                     .pb(px(GUTTER))
                     .gap(px(GAP))
                     .children(self.room_strip(Page::Multiplayer, p, cx))
+                    .children(self.room_software_line().map(Callout::info))
                     .when_some(self.rooms.notice.clone(), |d, n| {
                         d.child(div().text_size(font_px(13.)).text_color(p.text_muted).child(n))
                     })

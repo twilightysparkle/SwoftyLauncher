@@ -74,6 +74,13 @@ fn layout_matches_header() {
     assert_eq!(std::mem::offset_of!(SwoftyAssets, overlay_file), 56);
     assert_eq!(std::mem::size_of::<SwoftyFragment>(), 24);
     assert_eq!(std::mem::size_of::<SwoftyEvent>(), 48);
+    assert_eq!(std::mem::size_of::<SwoftyAddonAction>(), 32);
+    assert_eq!(std::mem::offset_of!(SwoftyAddonAction, action_id), 16);
+    assert_eq!(std::mem::offset_of!(SwoftyAddonAction, in_session), 24);
+    assert!(HEADER.contains(&format!(
+        "#define SWOFTY_EVENT_ADDON_ACTION \"{}\"",
+        EVENT_ADDON_ACTION.to_str().unwrap()
+    )));
     assert_eq!(std::mem::size_of::<SwoftyEvents>(), 32);
     assert_eq!(std::mem::size_of::<SwoftyOverlay>(), 88);
     assert_eq!(std::mem::size_of::<SwoftyCarState>(), 192);
@@ -95,6 +102,16 @@ fn layout_matches_header() {
     assert_eq!(std::mem::offset_of!(SwoftyApi, watch_setting), 64);
     assert_eq!(std::mem::size_of::<SwoftyMixin>(), 32);
     assert_eq!(std::mem::size_of::<SwoftySettingValue>(), 24);
+    assert_eq!(std::mem::size_of::<SwoftySettingGraphRequest>(), 64);
+    assert_eq!(std::mem::offset_of!(SwoftySettingGraphRequest, id), 16);
+    assert_eq!(std::mem::size_of::<SwoftySettingGraphs>(), 24);
+    assert_eq!(std::mem::offset_of!(SwoftySettingGraphs, publish), 16);
+    assert!(HEADER.contains(&format!(
+        "#define SWOFTY_SETTING_GRAPHS_VERSION {SETTING_GRAPHS_VERSION}"
+    )));
+    assert!(HEADER.contains(&format!(
+        "#define SWOFTY_SETTING_GRAPH_POINTS {SETTING_GRAPH_POINTS}"
+    )));
     assert_eq!(std::mem::offset_of!(SwoftySettingValue, slider), 8);
     assert_eq!(std::mem::offset_of!(SwoftySettingValue, choice), 16);
     assert!(HEADER.contains(&format!("#define SWOFTY_API_VERSION {SWOFTY_API_VERSION}")));
@@ -171,9 +188,10 @@ fn layout_matches_header() {
         "#define SWOFTY_EVENT_SESSION_START \"session.start\"",
         "#define SWOFTY_TELEMETRY_VERSION 2",
         "#define SWOFTY_EVENT_TELEMETRY_OVERTAKE \"telemetry.overtake\"",
-        "#define SWOFTY_OVERLAY_VERSION 6",
+        "#define SWOFTY_OVERLAY_VERSION 7",
         "uint32_t joy_pressed;",
         "void (*polygon_concave)(SwoftyPaint *paint, const float *xy, uint32_t count, uint32_t rgba);",
+        "int (*hold_pads)(int on);",
         "#define SWOFTY_LANG_VERSION 2",
         "SwoftyCoreLangVersion(void);",
         "} SwoftyInput;",
@@ -306,12 +324,20 @@ fn template_headers_match() {
         HUD_SLOT_HEADER
     );
     assert_eq!(
+        include_str!("../../../templates/addon/native/include/swofty/keybind.hpp"),
+        KEYBIND_HEADER
+    );
+    assert_eq!(
         include_str!("../../../templates/addon/native/include/swofty/log_csv.hpp"),
         LOG_CSV_HEADER
     );
     assert_eq!(
         include_str!("../../../templates/addon/native/include/swofty/settings_struct.hpp"),
         SETTINGS_STRUCT_HEADER
+    );
+    assert_eq!(
+        include_str!("../../../templates/addon/native/include/swofty/setting_graphs.hpp"),
+        SETTING_GRAPHS_HEADER
     );
     assert_eq!(
         include_str!("../../../templates/addon/native/include/swofty/timing.hpp"),
@@ -408,6 +434,7 @@ fn stdlib_headers_wrap_every_call() {
         "inline bool v3()",
         "inline Input input(",
         "inline Result focus(",
+        "inline Result hold_pads(",
         "inline bool v5()",
         "inline Result load_font(",
         "inline Result load_font_memory(",

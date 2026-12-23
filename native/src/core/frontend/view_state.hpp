@@ -28,6 +28,8 @@ struct State {
 
 State current();
 bool flow_seen();
+// The flow is inside a session, or at a driving state.
+bool in_session();
 uint32_t pause_reasons();
 void setup();
 void load_trackside_cameras(std::string_view track);

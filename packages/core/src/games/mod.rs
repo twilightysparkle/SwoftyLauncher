@@ -54,6 +54,9 @@ impl ShortTexture {
 
 /// Builds a profile for the game. Methods arrive when the build pipeline is split by game.
 pub trait Build: Sync {
+    /// Link the game's settings rows to the option indices in the native session document.
+    fn link_option_pages(&self, _session: &mut crate::addons::settings::SessionSettings) {}
+
     /// Turns the game's registry sugar in an addon folder into manifest operations, right after the manifest loads.
     fn lower_manifest(
         &self,

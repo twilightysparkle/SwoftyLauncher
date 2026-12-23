@@ -42,6 +42,7 @@ typedef struct SwoftyF1mStatus {
 #define SWOFTY_F1M_CAP_GAME "game"
 #define SWOFTY_F1M_CAP_CAREER_LIVE "career.live"
 #define SWOFTY_F1M_CAP_CAREER_IMPORT_FILE "career.import_file"
+#define SWOFTY_F1M_CAP_CAREER_IMPORT_IN_PLACE "career.import_in_place"
 #define SWOFTY_F1M_CAP_CAREER_HUMANS "career.humans"
 #define SWOFTY_F1M_CAP_CAREER_FLOW "career.flow"
 #define SWOFTY_F1M_CAP_CAREER_LOOKS "career.looks"

@@ -19,6 +19,10 @@
 // no new flow), and the frame tick has been silent for at most kCapMs;
 // past the cap the game's own kill runs.
 //
+// Without StateSession in Updating (a menu or a lobby, whose flows sit in Updating for as long as the player stays), a
+// newest flow or career load older than its limit still holds the kill until the frame tick has been silent for
+// kMenuCapMs.
+//
 // A running session gets no grace past kRunningCapMs: StateSession in Updating, StateLoadSession and
 // StateUnloadSession in None, no loading screen up, the frame tick fed for kRunningFramesMs or more after the newest
 // flow change, loading screen or career load, and no screen opened since the tick stopped (a game that still opens
@@ -31,6 +35,7 @@ namespace runtime::watchdog_grace {
 
 constexpr uint32_t kCapMs = 180000;
 constexpr uint32_t kRunningCapMs = 35000;
+constexpr uint32_t kMenuCapMs = 90000;
 constexpr uint64_t kRunningFramesMs = 30000;
 constexpr uint64_t kScreenAfterTickMs = 1000;
 constexpr uint64_t kEnteringMaxMs = 600000;
@@ -77,6 +82,7 @@ struct Latest {
     uint64_t load = 0;
     uint64_t running = 0;
     uint64_t screen = 0;
+    bool session = false;
 };
 
 struct Judgement {
@@ -128,9 +134,12 @@ inline Judgement judge(uint32_t elapsed_ms, uint64_t now, const Latest &l)
     if (j.verdict == Verdict::Hold)
         return j;
     if (seen) {
-        j.verdict = Verdict::TooOld;
+        const bool menu = !l.session && elapsed_ms <= kMenuCapMs;
+        j.verdict = menu ? Verdict::Hold : Verdict::TooOld;
         j.age = best_age;
         j.state = best_state;
+        if (menu)
+            j.cap = kMenuCapMs;
     } else {
         j.verdict = Verdict::NoFlow;
     }
@@ -190,6 +199,7 @@ public:
     {
         Latest l;
         l.load = load_;
+        l.session = session_;
         if (session_ && !loading_ && !unloading_ && !loading_screen_)
             l.running = changed_;
         l.screen = screen_;
@@ -213,6 +223,15 @@ public:
             if (!best || e.since > best->since)
                 best = &e;
         }
+        return best;
+    }
+
+    const Entering *named(const Judgement &j) const
+    {
+        const Entering *best = nullptr;
+        for (auto &e : slots_)
+            if (e.used && e.state == j.state && (!best || e.since > best->since))
+                best = &e;
         return best;
     }
 

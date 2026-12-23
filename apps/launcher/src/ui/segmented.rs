@@ -14,9 +14,6 @@ pub(crate) struct Segmented {
     id: ElementId,
     items: Vec<(SharedString, Option<SharedString>, bool, Pick)>,
     palette: Palette,
-    height: f32,
-    track: Option<Hsla>,
-    fill: bool,
 }
 
 impl Segmented {
@@ -25,28 +22,7 @@ impl Segmented {
             id: id.into(),
             items: Vec::new(),
             palette,
-            height: crate::ui::tokens::size::CONTROL,
-            track: None,
-            fill: false,
         }
-    }
-
-    /// A shorter track, e.g. 36 px in the dock.
-    pub(crate) fn height(mut self, height: f32) -> Self {
-        self.height = height;
-        self
-    }
-
-    /// The track's colour when it sits on a raised surface.
-    pub(crate) fn track(mut self, track: Hsla) -> Self {
-        self.track = Some(track);
-        self
-    }
-
-    /// Stretch across the width, the choices sharing it equally.
-    pub(crate) fn fill(mut self) -> Self {
-        self.fill = true;
-        self
     }
 
     pub(crate) fn item(
@@ -64,16 +40,13 @@ impl RenderOnce for Segmented {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let p = self.palette;
         let id = self.id;
-        let pad = if self.height >= 40. { 4. } else { 3. };
-        let fill = self.fill;
         h_flex()
-            .h(px(self.height))
+            .h(px(crate::ui::tokens::size::CONTROL))
             .flex_shrink_0()
-            .p(px(pad))
+            .p(px(4.))
             .gap(px(2.))
             .rounded(px(crate::ui::tokens::radius::CONTROL))
-            .bg(self.track.unwrap_or(p.surface))
-            .when(fill, |d| d.w_full())
+            .bg(p.surface)
             .children(
                 self.items
                     .into_iter()
@@ -86,7 +59,6 @@ impl RenderOnce for Segmented {
                             .gap(px(6.))
                             .items_center()
                             .justify_center()
-                            .when(fill, |d| d.flex_1())
                             .rounded(px(5.))
                             .cursor_pointer()
                             .text_size(font_px(14.))

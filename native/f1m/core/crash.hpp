@@ -130,6 +130,9 @@ bool install(const wchar_t *file, const wchar_t *previous);
 // The return addresses on the stack from `rsp` up, into `out`'s frames. Lock-free, so safe at process exit.
 void stack_from(uint64_t rsp, Fault *out);
 
+// The module `address` is in, from the loader's list without its lock.
+void place_of(uint64_t address, Place *out);
+
 // Adds format_damaged's line to the file, once per instruction. Safe inside an exception handler.
 void damaged_pointer(uint64_t rva, uint64_t value);
 #endif

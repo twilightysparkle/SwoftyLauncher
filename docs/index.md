@@ -39,7 +39,7 @@ showcase:
   - id: friends
     title: Friends
     text: The friends dock stays beside every page. See who's online and what they're playing, message them, and invite them straight into your room.
-    alt: The friends dock open beside the Multiplayer page, with your lobby, your friends and a conversation with Jordi
+    alt: The friends dock open beside the Multiplayer page, with your room, your friends and a conversation with Jordi
   - id: timetrial
     title: Time Trial
     text: Leaderboards for every track, stock and addon, with the fastest laps to race against as ghosts.

@@ -5242,6 +5242,7 @@ pub type Game_SaveSlotManager_Deserialise_t =
     unsafe extern "C" fn(iface: *mut c_void, bag: *mut c_void, ctx: *mut c_void) -> c_int;
 pub type Game_SaveSlotManager_SelectSlot_t =
     unsafe extern "C" fn(manager: *mut c_void, slot_id: u64, force: bool, a4: u32) -> c_int;
+pub type Game_ScePad_ReadData_t = unsafe extern "C" fn(handle: c_int, out: *mut c_void) -> u32;
 pub type Game_Scenarios_FindByName_t = unsafe extern "C" fn(name: *const c_char) -> *mut c_void;
 pub type Game_SceneManagerSpawn_SpawnScene_t = unsafe extern "C" fn(
     mgr: *mut c_void,
@@ -14436,6 +14437,11 @@ pub mod bindings {
     };
     pub const Game_SaveSlotManager_SelectSlot: Binding = Binding {
         id: "Game_SaveSlotManager_SelectSlot",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_ScePad_ReadData: Binding = Binding {
+        id: "Game_ScePad_ReadData",
         kind: "func",
         status: Status::Experimental,
     };
@@ -25389,6 +25395,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Stable,
     };
+    pub const site_FeInput_XInput_PollResult: Binding = Binding {
+        id: "site_FeInput_XInput_PollResult",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_FeTile_CareerContentEnd: Binding = Binding {
         id: "site_FeTile_CareerContentEnd",
         kind: "site",
@@ -26344,6 +26355,11 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Sess_Parse_Entrant_VehicleRef: Binding = Binding {
+        id: "site_Sess_Parse_Entrant_VehicleRef",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Sess_PitEvalListNext: Binding = Binding {
         id: "site_Sess_PitEvalListNext",
         kind: "site",
@@ -26396,6 +26412,11 @@ pub mod bindings {
     };
     pub const site_Sess_PuPanel_SlotHolder: Binding = Binding {
         id: "site_Sess_PuPanel_SlotHolder",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Sess_RedFlag_UnlapLapCount: Binding = Binding {
+        id: "site_Sess_RedFlag_UnlapLapCount",
         kind: "site",
         status: Status::Experimental,
     };
@@ -26466,6 +26487,11 @@ pub mod bindings {
     };
     pub const site_Sess_VirtualSession_EstimateTyreQuery: Binding = Binding {
         id: "site_Sess_VirtualSession_EstimateTyreQuery",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Sess_VirtualSession_SimulateLapEntry: Binding = Binding {
+        id: "site_Sess_VirtualSession_SimulateLapEntry",
         kind: "site",
         status: Status::Experimental,
     };

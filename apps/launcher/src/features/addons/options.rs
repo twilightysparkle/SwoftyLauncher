@@ -30,12 +30,18 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let binds = usual(man.options.iter().map(|o| o.binds));
+        let on = self.lib().on();
+        let visible = on.visible_options(&self.lib().profile, man);
+        let binds = usual(
+            visible
+                .iter()
+                .filter(|o| o.kind != OptionType::Action)
+                .map(|o| o.binds),
+        );
         let applies = binds.map(|b| match b {
             Binds::Native => tr("Changes apply live"),
             Binds::Db => tr("Changes apply after a rebuild"),
         });
-        let on = self.lib().on();
         let style = RowStyle { usual: binds };
         let card_cols = (((width + 12.) / (160. + 12.)).floor() as usize).clamp(1, 4);
         let row_cols = if width >= 720. { 2 } else { 1 };
@@ -51,7 +57,7 @@ impl Shell {
                 .children(applies.map(|t| muted(t, p))),
         );
         let closed = self.prefs.collapsed_addon_sections.get(&man.id);
-        for (section, mut options) in option_sections(&man.options, |o| o.section.as_deref()) {
+        for (section, mut options) in option_sections(&visible, |o| o.section.as_deref()) {
             if let Some(name) = section {
                 let collapsed = closed.is_some_and(|set| set.contains(name));
                 panel = panel.child(section_header(&man.id, name, options.len(), collapsed, p, cx));
@@ -124,6 +130,23 @@ impl Shell {
             (None, Binds::Db) => Some((tr("Applies after a rebuild").to_owned(), p.text_placeholder)),
         };
         let value = on.value(&self.lib().profile, man, o);
+        let hint = if o.kind == OptionType::Action {
+            None
+        } else if o.kind == OptionType::Keybind
+            && let Some(other) = self.lib().profile.binding_conflict(man, &o.id, &value)
+        {
+            Some((
+                fill(
+                    tr("Also assigned to {action}"),
+                    &[("action", other.title().to_owned())],
+                ),
+                p.warning,
+            ))
+        } else if o.graph.is_some() && !locked {
+            Some((tr("Live preview in game").to_owned(), p.text_placeholder))
+        } else {
+            hint
+        };
         let control = match o.kind {
             OptionType::Toggle => {
                 let (man, id) = (man.clone(), o.id.clone());
@@ -135,6 +158,12 @@ impl Shell {
                     .into_any_element()
             }
             OptionType::Choice => self.choice(&key, man, o, &value, locked, cx),
+            OptionType::Keybind => self.binding_control(man, o, &value, cx),
+            OptionType::Action => div()
+                .text_size(font_px(13.))
+                .text_color(p.text_muted)
+                .child(tr("In game only"))
+                .into_any_element(),
             OptionType::Slider => self.slider(&key, locked, cx),
             OptionType::Text => div()
                 .max_w(px(260.))

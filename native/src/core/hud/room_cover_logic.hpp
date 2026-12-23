@@ -55,6 +55,8 @@ inline bool device_message(std::string_view id) { return id == "device_not_suppo
 constexpr uint64_t STALL_MS = 25000;
 constexpr uint64_t LIFTED_CAP_MS = 600000;
 
+inline bool main_menu_screen(std::string_view name) { return name == "fe_home" || name == "f1_world_activity_container"; }
+
 // Tells a start that waits for the player from one that loads. The clock runs from the title (`splash`), the first
 // screen that takes input, to the main menu; every screen and every step restarts it. Before the title the game only
 // loads, 55 s of it on a slow PC, so there the cover's own limit counts. After the main menu each step of the room has
@@ -73,7 +75,7 @@ public:
     {
         if (name == "splash")
             title_ = true;
-        else if (name == "fe_home" || name == "f1_world_activity_container")
+        else if (main_menu_screen(name))
             menus_ = true;
         moved_ = now;
     }
@@ -183,6 +185,27 @@ public:
 private:
     Lift why_ = Lift::none;
     bool taken_ = false;
+};
+
+// When the virtual pad may be pressed again after the cover blocked it: once the cover is over, however it ended, and the
+// main menu is up. Before the main menu the title and the notice after it are still pressed for the player, which would
+// answer the game for a player who has taken over.
+class Unblock {
+public:
+    // Both are true when the block goes with this.
+    bool over(bool menus_reached)
+    {
+        due_ = !menus_reached;
+        return !due_;
+    }
+
+    // The main menu is still to come after the cover's end, so a device question still blocks the pad.
+    bool due() const { return due_; }
+
+    bool screen(std::string_view name) { return due_ && main_menu_screen(name) && std::exchange(due_, false); }
+
+private:
+    bool due_ = false;
 };
 
 inline const char *why_name(Why w)

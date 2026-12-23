@@ -160,25 +160,21 @@ impl Shell {
             .whitespace_nowrap()
             .text_size(font_px(15.5))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(if active {
-                gpui_kit::white()
-            } else {
-                rgb(0xcfd2dd).into()
-            })
+            .text_color(if active { p.text } else { p.text_muted })
             .when(active, |d| d.bg(tint.opacity(0.14)))
-            .when(!active, |d| d.hover(|s| s.text_color(gpui_kit::white())))
+            .when(!active, |d| d.hover(|s| s.text_color(p.text)))
             .when(focused && !active, |d| d.bg(p.hover))
             .child(Icon::new(view_icon(page)).size(px(19.)).text_color(if active {
                 tint
             } else {
-                p.text_placeholder
+                p.text_muted
             }))
             .child(link.label.clone())
             .children(link.count.map(|n| {
                 div()
                     .text_size(font_px(13.))
                     .font_weight(FontWeight::NORMAL)
-                    .text_color(p.text_placeholder)
+                    .text_color(p.text_muted)
                     .child(n.to_string())
             }))
             .when(active, |d| {

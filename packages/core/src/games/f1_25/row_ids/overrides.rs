@@ -29,6 +29,11 @@ pub struct Overrides {
     /// registry holds none for it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub registry: BTreeMap<String, BTreeMap<String, i64>>,
+    /// The ids are those a co-op career keeps, lent to the player who hosts it. The room server keeps the id a
+    /// row they don't name gets in this build, so such a row gives way to them and takes one that no row of the
+    /// career has, those of addons that left it included.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub career: bool,
 }
 
 /// The file in the game's `swofty` folder that carries a room's [`Overrides::registry`] to the core.
@@ -65,6 +70,7 @@ impl Overrides {
             self.options.entry(addon).or_default().extend(options);
         }
         self.registry.extend(newer.registry);
+        self.career |= newer.career;
         if !newer.order.is_empty() {
             self.order = newer.order;
         }
@@ -96,6 +102,18 @@ impl Overrides {
             .filter_map(|addon| Some((addon, self.rows.get(addon)?)))
             .flat_map(|(addon, rows)| rows.iter().map(move |(row, id)| (format!("{addon}/{row}"), *id)))
             .collect()
+    }
+
+    /// The rows of the career's addons outside `order`, as [`Self::keys`] names them. None unless the ids are a
+    /// career's.
+    fn left_out(&self, order: &[String]) -> BTreeMap<String, i64> {
+        let gone: Vec<String> = self
+            .rows
+            .keys()
+            .filter(|a| self.career && !order.contains(a))
+            .cloned()
+            .collect();
+        self.keys(&gone)
     }
 
     /// The addons in `order` whose cars the finished build numbered otherwise than the host's, with how
@@ -148,6 +166,13 @@ impl Overrides {
             out += &format!(
                 "room registry ids {};",
                 serde_json::to_string(&registry).expect("serialisable")
+            );
+        }
+        let kept = self.left_out(order);
+        if self.career && !(out.is_empty() && kept.is_empty()) {
+            out += &format!(
+                "career row ids {};",
+                serde_json::to_string(&kept).expect("serialisable")
             );
         }
         (!out.is_empty()).then_some(out)
@@ -219,6 +244,10 @@ impl Store {
                 ids.remove(&old);
             }
         }
+        for (key, id) in overrides.left_out(order) {
+            self.insert(key.clone(), id);
+            self.career_left_out.insert(key);
+        }
         let mut given: HashMap<(&str, i64), &str> = HashMap::new();
         for (key, &id) in &wanted {
             let table = table_of(key);
@@ -230,7 +259,8 @@ impl Store {
                 ));
             }
             given.insert((table, id), key);
-            if let Some(other) = self.by_id.get(table).and_then(|ids| ids.get(&id))
+            if !overrides.career
+                && let Some(other) = self.by_id.get(table).and_then(|ids| ids.get(&id))
                 && order.iter().any(|a| a == addon_of(other))
             {
                 self.lent_moved.push((other.clone(), id, key.clone()));
@@ -259,6 +289,7 @@ impl Store {
         let addon = addon_of(key);
         let adds = self.adds_to.contains(&(addon.to_owned(), table.to_owned()));
         (!self.building.contains(addon) || (!adds && !self.claimed.contains(key)))
+            && !self.career_left_out.contains(key)
             && !self
                 .career_held
                 .get(pool(table))

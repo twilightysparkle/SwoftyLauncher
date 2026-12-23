@@ -15,7 +15,7 @@ use swofty_core::online::multiplayer::types::{
 
 use super::career_edits::CareerEditor;
 use super::career_set::{
-    Checked, NewCareer, Offered, Owns, Rnd, Seasons, SetChange, companion_label, season_label,
+    Checked, NewCareer, Offered, Owns, Rnd, Seasons, SetChange, SetOffer, companion_label, season_label,
 };
 use super::model::{Mark, OwnFix};
 use super::state::RoomDialog;
@@ -287,9 +287,17 @@ pub(super) fn career_dialog(
                 verdict: kept,
                 dropped: vec!["x.seats".into()],
                 dropped_with_data: vec!["x.seats".into()],
+                later_ids: Some(true),
+                ..SetUpdate::default()
             };
             let candidates = offered(Owns::Yes).needed.into_values().collect();
-            change.asked = Some(Ok((candidates, update)));
+            let track = |id: &str, name: &str| candidate(id, name, "1.0.0", true, false);
+            change.asked = Some(Ok(SetOffer {
+                candidates,
+                update,
+                more: vec![track("x.okayama", "Okayama"), track("x.sepang", "Sepang")],
+            }));
+            change.added.insert("x.sepang".into());
             if name.trim() == "update-refused" {
                 change.error =
                     Some("A room has this career open. Update its addons once the room has closed.".into());
@@ -830,7 +838,7 @@ pub(super) fn fixture(name: &str) -> Option<Value> {
         }
         // An older session module at a career room: the server turns the create or the join away.
         "module-outdated" => {
-            refused("this room needs a newer session module; restart the launcher to update it")
+            refused("this room needs a newer session module; restarting or updating the launcher may help")
         }
         // A career room joined by its code from an account without Co-op access.
         "join-refused" => refused("your Discord account does not have Multiplayer Access"),

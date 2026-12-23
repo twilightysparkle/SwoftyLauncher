@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 
+#include "core/hud/focus_hold.hpp"
 #include "core/hud/hud_drawlist.hpp"
 #include "core/hud/hud_input.hpp"
 
@@ -15,9 +16,16 @@ namespace hud::overlay {
 
 constexpr ULONGLONG FOCUS_TIMEOUT_MS = 2000;
 
+// F1 may have seen the Enter press that started a binding. Suppressing
+// its raw break leaves the game's Select action held after the prompt.
+inline bool binding_release(const RAWINPUT &raw)
+{
+    return raw.header.dwType == RIM_TYPEKEYBOARD && (raw.data.keyboard.Flags & RI_KEY_BREAK);
+}
+
 // The core subclasses the window the drawn swapchain presents to. Mouse, wheel, character and key
 // messages are queued for the overlay; while an addon holds input focus the button-down, wheel,
-// character, key-down and raw input messages do not reach the game (ups always do, so no key sticks).
+// character, key-down and raw input messages do not reach the game. A key's release is kept exactly when its press was.
 class Input {
 public:
     void hook_window(HWND wnd);
@@ -25,6 +33,7 @@ public:
     void draw_cursor(hud::drawlist::Frame &f);
     void view(const std::string &owner, SwoftyInput &full);
     bool take_focus(const std::string &who, bool on, std::string &before);
+    bool hold_pads(const std::string &who, bool on);
     bool window_hooked() const { return game_wnd.load() != nullptr; }
     void showroom_opened(const char *why);
     void showroom_closed() { key_log.opened.store(false, std::memory_order_relaxed); }
@@ -41,6 +50,8 @@ public:
 private:
     static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp);
     void poll_pads(ULONGLONG now);
+    // Hands the guards the focus as it stands; call with `lock` held.
+    void publish_focus(ULONGLONG now);
 
     std::mutex lock;
     std::vector<hud::input::Event> events;
@@ -52,10 +63,11 @@ private:
     std::atomic<uint32_t> client_size{0}, frame_size{0};
     std::atomic<ULONGLONG> mouse_until{0};
     hud::input::KeyLog key_log;
+    hud::focus_hold::KeyGate keys;
     std::atomic<unsigned> blocked_msgs{0}, blocked_raw{0};
     ULONGLONG blocked_reported = 0;
     hud::input::Utf16 utf16;
-    std::atomic<ULONGLONG> read_ms{0};
+    std::atomic<ULONGLONG> read_ms{0}, holder_read_ms{0};
 
     using XInputGetStateFn = DWORD(WINAPI *)(DWORD, XINPUT_STATE *);
     XInputGetStateFn xinput_get = nullptr;

@@ -30,6 +30,12 @@ const PEEK: usize = 4096;
 const HEAD: usize = 8;
 const ERP_MAGIC: &[u8; 4] = b"ERPK";
 const DLL_MAGIC: &[u8; 2] = b"MZ";
+/// The kinds of file the build or the game reads from an addon's folder. Some folders are read
+/// whole, so a file of one of these kinds counts whether or not the manifest names it.
+const LOADED_KINDS: [&str; 19] = [
+    "bk2", "cube", "dds", "dll", "erp", "erpk", "hlsl", "hlsli", "jpeg", "jpg", "json", "lng", "otf", "png",
+    "svg", "swfx", "ttf", "ui", "wav",
+];
 
 /// A file's size and CRC-32.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,6 +398,41 @@ fn same_bytes(path: &Path, listed: &Listed) -> bool {
         .is_ok_and(|(e, _)| e.crc32 == listed.crc32)
 }
 
+/// How an addon's folder compares with the files its install wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SinceInstall {
+    Unchanged,
+    /// A listed file is gone or has other bytes, or a file the game could load was added.
+    Changed,
+    /// The folder has no file list to compare with.
+    NoList,
+}
+
+fn loaded_kind(rel: &str) -> bool {
+    rel.rsplit_once('.')
+        .is_some_and(|(_, ext)| LOADED_KINDS.iter().any(|k| ext.eq_ignore_ascii_case(k)))
+}
+
+/// Reads every listed file of the addon folder `dir`, so keep it off the UI thread.
+pub fn since_install(dir: &Path) -> SinceInstall {
+    let Some(index) = read_index(dir) else {
+        return SinceInstall::NoList;
+    };
+    let added = walk(dir)
+        .iter()
+        .any(|rel| loaded_kind(rel) && !index.files.contains_key(rel));
+    let kept = || {
+        index.files.iter().all(|(rel, listed)| {
+            let path = dir.join(rel);
+            std::fs::metadata(&path).is_ok_and(|m| m.len() == listed.size) && same_bytes(&path, listed)
+        })
+    };
+    match !added && kept() {
+        true => SinceInstall::Unchanged,
+        false => SinceInstall::Changed,
+    }
+}
+
 /// What a look at the file of `rel` alone finds, with no list to compare it with, and whether
 /// that stops Play.
 fn sniff(dir: &Path, rel: &str, reads: &Reads) -> Option<(Problem, bool)> {
@@ -592,6 +633,50 @@ pub(crate) mod tests {
             "operations": operations,
         });
         serde_json::from_value(doc).unwrap()
+    }
+
+    #[test]
+    fn an_installed_folder_is_unchanged_until_a_file_the_game_reads_differs() {
+        let dir = addon("since-install");
+        assert_eq!(since_install(&dir), SinceInstall::NoList);
+        seal(&dir).unwrap();
+        assert_eq!(since_install(&dir), SinceInstall::Unchanged);
+
+        for name in [
+            "Thumbs.db",
+            "desktop.ini",
+            "assets/build.log",
+            "notes.txt",
+            "a.tmp",
+        ] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        assert_eq!(since_install(&dir), SinceInstall::Unchanged);
+
+        std::fs::write(dir.join("assets/extra.DDS"), "x").unwrap();
+        assert_eq!(since_install(&dir), SinceInstall::Changed);
+        std::fs::remove_file(dir.join("assets/extra.DDS")).unwrap();
+
+        let lang = dir.join("assets/lang.json");
+        let was = std::fs::read(&lang).unwrap();
+        let mut other = was.clone();
+        other[1] ^= 1;
+        std::fs::write(&lang, other).unwrap();
+        assert_eq!(
+            since_install(&dir),
+            SinceInstall::Changed,
+            "same size, other bytes"
+        );
+        std::fs::write(&lang, &was).unwrap();
+        assert_eq!(
+            since_install(&dir),
+            SinceInstall::Unchanged,
+            "written again alike"
+        );
+
+        std::fs::remove_file(&lang).unwrap();
+        assert_eq!(since_install(&dir), SinceInstall::Changed, "a file is missing");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     fn lang() -> AddonManifest {

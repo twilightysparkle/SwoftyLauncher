@@ -271,6 +271,22 @@ impl Profile {
         stored(&self.options, m, o).unwrap_or_else(|| o.default_value())
     }
 
+    pub fn binding_conflict<'a>(
+        &self,
+        m: &'a AddonManifest,
+        id: &str,
+        value: &serde_json::Value,
+    ) -> Option<&'a AddonOption> {
+        if value == "none" {
+            return None;
+        }
+        m.options.iter().find(|other| {
+            other.kind == crate::manifest::OptionType::Keybind
+                && other.id != id
+                && self.option(m, other) == *value
+        })
+    }
+
     pub fn set_option(
         &mut self,
         m: &AddonManifest,

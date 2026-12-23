@@ -2,10 +2,16 @@ use serde_json::Value;
 
 use crate::manifest::{AddonOption, OptionType};
 
+mod keybind;
+mod visibility;
+pub use keybind::{MAX_KEYBINDS, keybind_states};
+pub use visibility::{MAX_VISIBILITY_DEPTH, VisibilityTest, VisibleWhen, visibility_tests};
+
 pub const MAX_ID_LEN: usize = 40;
 const MAX_SECTION_LEN: usize = 40;
 pub const MAX_SLIDER_STEPS: usize = 100;
 pub const MAX_CHOICES: usize = 32;
+pub const MAX_ACTIONS: usize = 16;
 
 pub fn valid_option_id(id: &str) -> bool {
     id.len() <= MAX_ID_LEN
@@ -90,6 +96,23 @@ impl AddonOption {
         }
         let range = self.min.is_some() || self.max.is_some() || self.step.is_some();
         match self.kind {
+            OptionType::Action => {
+                if self.binds != crate::manifest::Binds::Native || self.hidden || self.visible_when.is_never()
+                {
+                    return Err("an action needs binds native and a visible row".into());
+                }
+                if !self.default.is_null() || range || !self.values.is_empty() || self.multiplayer.is_some() {
+                    return Err("an action takes no default, range, values or multiplayer flag".into());
+                }
+            }
+            OptionType::Keybind => {
+                if self.binds != crate::manifest::Binds::Native || range || !self.values.is_empty() {
+                    return Err("a keybind needs binds native and takes no values, min, max or step".into());
+                }
+                if self.index(&self.default).is_none() {
+                    return Err(format!("unknown keybind default {}", self.default));
+                }
+            }
             OptionType::Toggle => {
                 if range || !self.values.is_empty() {
                     return Err("a toggle takes no values, min, max or step".into());
@@ -109,7 +132,7 @@ impl AddonOption {
             }
             OptionType::Text => {
                 return Err(
-                    "a text option is for F1 Manager 24 addons: F1 25 addons use toggle, slider or choice"
+                    "a text option is for F1 Manager 24 addons: F1 25 addons use toggle, slider, choice, keybind or action"
                         .into(),
                 );
             }
@@ -198,7 +221,8 @@ impl AddonOption {
                     text: c.label.clone().unwrap_or_else(|| c.value.clone()),
                 })
                 .collect(),
-            OptionType::Text => Vec::new(),
+            OptionType::Text | OptionType::Action => Vec::new(),
+            OptionType::Keybind => keybind_states().to_vec(),
         }
     }
 
@@ -217,6 +241,8 @@ impl AddonOption {
                 self.values.iter().position(|c| c.value == s)
             }
             OptionType::Text => v.is_string().then_some(0),
+            OptionType::Action => None,
+            OptionType::Keybind => keybind_states().iter().position(|s| s.value == *v),
         }
     }
 
@@ -226,7 +252,8 @@ impl AddonOption {
             OptionType::Toggle => Some(Value::Bool(i == 1)),
             OptionType::Slider => self.grid().ok().map(|g| g.json(g.value(i))),
             OptionType::Choice => Some(Value::String(self.values[i].value.clone())),
-            OptionType::Text => Some(v.clone()),
+            OptionType::Text | OptionType::Keybind => Some(v.clone()),
+            OptionType::Action => None,
         }
     }
 
@@ -237,8 +264,10 @@ impl AddonOption {
 
     pub fn text(&self, v: &Value) -> String {
         match (self.kind, self.index(v)) {
+            (OptionType::Action, _) => String::new(),
             (OptionType::Text, _) => v.as_str().map_or_else(|| v.to_string(), str::to_owned),
             (OptionType::Toggle, Some(i)) => (if i == 1 { "On" } else { "Off" }).into(),
+            (OptionType::Keybind, Some(i)) => keybind_states()[i].text.clone(),
             (_, Some(i)) => self.states().swap_remove(i).text,
             (_, None) => v.to_string(),
         }

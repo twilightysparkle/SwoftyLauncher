@@ -1,5 +1,7 @@
 use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 
+use swofty_formats::bxml::{Document, Element};
 use swofty_formats::erp::{ErpFile, Packer, Resource, ZSTD_LEVEL};
 use swofty_formats::pkg::{Node, Pkg, Val, Value, is_pkg};
 
@@ -26,12 +28,22 @@ pub const STOCK_TEAMS: &[&str] = &[
     "myteam_renault",
 ];
 
+/// The AI data tried when no 2025 original fits: a season whose AI data is built from the game's 2026 cars' has
+/// their sample sets, which the 2025 data doesn't line up with.
+pub const LATER_AI: &str = "f1_2026_vehicle_package";
+
+/// How far a corner's brake line modifier may be from the game's for the game's data to still count as the
+/// original of a season's.
+const MODIFIER_LIMIT: f32 = 0.05;
 const CAR_TABLES: [&str; 4] = ["acpd", "brpd", "crpd", "thpd"];
 const SPACING: f32 = 5.0;
 const BIN: f32 = 5.0;
 const BINS: usize = 28;
 const MIN_PER_BIN: usize = 3;
 const FP32: [u8; 4] = *b"fp32";
+/// The zstd level of a scaled velocity profile, one of several MB for every team on every added track:
+/// level 19 takes over thirty times as long for a frame under 1% smaller.
+const VP_LEVEL: i32 = 3;
 
 /// A track the season ships AI data for that the game has its own 2025 data for too: the pair shows how the
 /// season's cars differ from the 2025 ones.
@@ -39,7 +51,65 @@ const FP32: [u8; 4] = *b"fp32";
 pub struct Reference {
     pub track: String,
     pub season: PathBuf,
-    pub stock: Vec<(String, PathBuf)>,
+    pub stock: Vec<(String, Original)>,
+}
+
+/// One of the game's own AI archives. Its clones share what was read from it, so a build that tries many
+/// teams against it opens it once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Original {
+    pub path: PathBuf,
+    read: Arc<Opened>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Opened {
+    brake: OnceLock<Vec<u8>>,
+    tables: OnceLock<Tables>,
+}
+
+/// What a season's data is compared with, read only from an archive whose brake lines matched.
+#[derive(Debug, PartialEq, Eq)]
+struct Tables {
+    copd: Option<Vec<u8>>,
+    vp: Option<Vec<u8>>,
+}
+
+impl Original {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            read: Arc::default(),
+        }
+    }
+
+    /// The archive's tables, when `same` takes its brake lines for those of `brake`.
+    fn matching(&self, brake: &[u8], same: SameBrakeLines) -> Option<&Tables> {
+        let mut file = None;
+        let own = match self.read.brake.get() {
+            Some(own) => own,
+            None => {
+                let opened = file.insert(ErpFile::open(&self.path).ok()?);
+                let own = data_of(opened, "brakelinesettings")?;
+                self.read.brake.get_or_init(|| own)
+            }
+        };
+        if !same(brake, own) {
+            return None;
+        }
+        if let Some(tables) = self.read.tables.get() {
+            return Some(tables);
+        }
+        let file = match file {
+            Some(file) => file,
+            None => ErpFile::open(&self.path).ok()?,
+        };
+        let tables = Tables {
+            copd: data_of(&file, "copd"),
+            vp: data_of(&file, "vp_times"),
+        };
+        Some(self.read.tables.get_or_init(|| tables))
+    }
 }
 
 /// The AI team of an addon's own folder with the references to scale its data on an added track from.
@@ -48,6 +118,8 @@ pub struct SeasonAi {
     pub package: String,
     pub team: String,
     pub refs: Vec<Reference>,
+    /// The same pairs against the game's [`LATER_AI`] data.
+    pub later: Vec<Reference>,
 }
 
 fn f32_of(v: &Val) -> Option<f32> {
@@ -124,6 +196,12 @@ pub fn variation(pkg: &Pkg) -> Option<String> {
 /// table of any track carries the track's corners into the season's cars. None when the three tables don't
 /// have the same sample sets.
 pub fn rescale_corners(added: &Pkg, season: &Pkg, stock: &Pkg) -> Option<Pkg> {
+    corners(added, season, stock, false)
+}
+
+/// [`rescale_corners`], reading an added table with another number of corner radii at the season's radii when
+/// `resample` is set: an older track's tables have more of them than the game's.
+fn corners(added: &Pkg, season: &Pkg, stock: &Pkg, resample: bool) -> Option<Pkg> {
     let (a, s, r) = (sets(added)?, sets(season)?, sets(stock)?);
     if a.len() != s.len() || s.len() != r.len() {
         return None;
@@ -135,7 +213,16 @@ pub fn rescale_corners(added: &Pkg, season: &Pkg, stock: &Pkg) -> Option<Pkg> {
             return None;
         }
         let speeds = |set: &Node| floats(field(set, "speedList")?);
-        let (va, vs, vr) = (speeds(&a[i])?, speeds(&s[i])?, speeds(&r[i])?);
+        let (mut va, vs, vr) = (speeds(&a[i])?, speeds(&s[i])?, speeds(&r[i])?);
+        if resample && va.len() != vs.len() {
+            let radii = |set: &Node| floats(field(set, "distanceList")?);
+            let (from, to) = (radii(&a[i])?, radii(&s[i])?);
+            if from.len() != va.len() || to.len() != vs.len() {
+                return None;
+            }
+            let curve: Vec<(f32, f32)> = from.into_iter().zip(va).collect();
+            va = to.iter().map(|radius| ratio_at(&curve, *radius)).collect();
+        }
         if va.len() != vs.len() || vs.len() != vr.len() {
             return None;
         }
@@ -214,29 +301,42 @@ pub fn write_vp(blocks: &[VpBlock]) -> Vec<u8> {
 }
 
 /// What a set is for besides its place on the difficulty and mass axes, which each track tunes for itself:
-/// the flag, engine efficiency, mode and grip.
+/// the flag, whether the engine runs above its base efficiency, the mode and grip. How far above it runs is
+/// the team's own number (1.2179 for Sauber, 1.229 for Lotus), and an added track's stand-in is often another
+/// team's data than the one the season's data was made from.
 fn axes(set: &VpSet) -> [u8; 20] {
     let mut key = [0; 20];
-    key[..8].copy_from_slice(&set.head[..8]);
+    key[..4].copy_from_slice(&set.head[..4]);
+    key[4] = u8::from(set.head[4..8] != 1.0f32.to_le_bytes());
     key[8..16].copy_from_slice(&set.head[12..20]);
     key[16..].copy_from_slice(&set.head[24..28]);
     key
 }
 
-fn lap_speeds(times: &[f32]) -> Vec<f32> {
+fn lap_speeds(times: &[f32], spacing: f32) -> Vec<f32> {
     times
         .windows(2)
         .map(|w| match w[1] > w[0] {
-            true => SPACING / (w[1] - w[0]),
+            true => spacing / (w[1] - w[0]),
             false => 0.0,
         })
         .collect()
 }
 
+/// The metres between two times of an added track's lap of `len` times (the first at 0) when the lap is
+/// `lap_metres` long: a stock track steps every `SPACING` metres, a long added track may step further (it has
+/// about as many steps as a stock lap), and its speeds, which pick the ratio, must be its true ones.
+fn spacing_of(len: usize, lap_metres: Option<f32>) -> f32 {
+    match lap_metres {
+        Some(m) if m > 0.0 && len > 1 => m / (len - 1) as f32,
+        _ => SPACING,
+    }
+}
+
 /// How much faster or slower the season's cars drive than the 2025 ones at a given 2025 speed, in `BIN` wide
 /// steps of speed, from a lap of each at the reference track.
 fn speed_ratio(stock: &[f32], season: &[f32]) -> Vec<(f32, f32)> {
-    let (sa, ss) = (lap_speeds(stock), lap_speeds(season));
+    let (sa, ss) = (lap_speeds(stock, SPACING), lap_speeds(season, SPACING));
     let mut sum = [0.0f64; BINS];
     let mut count = [0usize; BINS];
     for (a, s) in sa.iter().zip(&ss) {
@@ -270,12 +370,15 @@ fn ratio_at(curve: &[(f32, f32)], speed: f32) -> f32 {
 
 /// The season's velocity profile on an added track: each set's lap along the added track's 2025 profile with its
 /// speeds scaled by the season-to-2025 speed ratio the reference track shows for that set, under the season's
-/// own masses and the added track's own difficulty axis. None when the three profiles don't have the same sets.
-pub fn rescale_vp(added: &[u8], season: &[u8], stock: &[u8]) -> Option<Vec<u8>> {
+/// own masses and the added track's own difficulty axis. The added track's longest sets are its laps, which
+/// step `lap_metres` / steps apart when its length is known; its shorter ones (the pit lane) and the
+/// references step every `SPACING` metres. None when the three profiles don't have the same sets.
+pub fn rescale_vp(added: &[u8], season: &[u8], stock: &[u8], lap_metres: Option<f32>) -> Option<Vec<u8>> {
     let (added, season, stock) = (parse_vp(added)?, parse_vp(season)?, parse_vp(stock)?);
     if added.len() != season.len() || season.len() != stock.len() || added.is_empty() {
         return None;
     }
+    let lap_len = added.iter().flat_map(|b| &b.sets).map(|s| s.times.len()).max()?;
     let mut out = Vec::with_capacity(added.len());
     for ((a, s), r) in added.iter().zip(&season).zip(&stock) {
         if a.sets.len() != s.sets.len() || s.sets.len() != r.sets.len() {
@@ -294,15 +397,19 @@ pub fn rescale_vp(added: &[u8], season: &[u8], stock: &[u8]) -> Option<Vec<u8>> 
             if curve.is_empty() {
                 return None;
             }
+            let spacing = match sa.times.len() == lap_len {
+                true => spacing_of(lap_len, lap_metres),
+                false => SPACING,
+            };
             let mut times = Vec::with_capacity(sa.times.len());
             let mut t = sa.times[0];
             times.push(t);
-            for speed in lap_speeds(&sa.times) {
+            for speed in lap_speeds(&sa.times, spacing) {
                 let scaled = match speed > 0.0 {
                     true => (speed * ratio_at(&curve, speed).clamp(0.5, 1.5)).max(0.1),
                     false => 0.1,
                 };
-                t += SPACING / scaled;
+                t += spacing / scaled;
                 times.push(t);
             }
             let mut head = ss.head;
@@ -323,19 +430,57 @@ fn data_of(file: &ErpFile, ext: &str) -> Option<Vec<u8>> {
     file.load(named(file, ext)?).ok()?.fragments.first()?.data().ok()
 }
 
-fn pkg_of(file: &ErpFile, ext: &str) -> Option<Pkg> {
-    let data = data_of(file, ext)?;
-    is_pkg(&data).then(|| Pkg::parse(&data).ok()).flatten()
+fn pkg_from(data: &[u8]) -> Option<Pkg> {
+    is_pkg(data).then(|| Pkg::parse(data).ok()).flatten()
 }
 
-fn stock_donor(reference: &ErpFile, r: &Reference, from: &str) -> Option<ErpFile> {
+fn pkg_of(file: &ErpFile, ext: &str) -> Option<Pkg> {
+    pkg_from(&data_of(file, ext)?)
+}
+
+type SameBrakeLines = fn(&[u8], &[u8]) -> bool;
+
+fn close(a: &[u8], b: &[u8]) -> bool {
+    let number = |v: &[u8]| std::str::from_utf8(v).ok()?.trim().parse::<f32>().ok();
+    matches!((number(a), number(b)), (Some(x), Some(y)) if y > 0.0 && (x / y - 1.0).abs() <= MODIFIER_LIMIT)
+}
+
+fn alike(a: &Element, b: &Element, in_modifiers: bool) -> bool {
+    let in_modifiers = in_modifiers || a.name == b"curvature_modifiers";
+    a.kind == b.kind
+        && a.name == b.name
+        && a.attrs.len() == b.attrs.len()
+        && a.children.len() == b.children.len()
+        && a.attrs.iter().zip(&b.attrs).all(|((key, v), (other, w))| {
+            key == other && (v == w || (in_modifiers && key == b"modifier" && close(v, w)))
+        })
+        && a.children
+            .iter()
+            .zip(&b.children)
+            .all(|(c, d)| alike(c, d, in_modifiers))
+}
+
+/// Whether two brake line settings are the same but for corner modifiers within [`MODIFIER_LIMIT`].
+fn near_brake_lines(season: &[u8], stock: &[u8]) -> bool {
+    season == stock
+        || matches!(
+            (Document::parse(season), Document::parse(stock)),
+            (Ok(a), Ok(b)) if alike(&a.root, &b.root, false)
+        )
+}
+
+fn stock_donor<'a>(
+    reference: &ErpFile,
+    r: &'a Reference,
+    from: &str,
+    same: SameBrakeLines,
+) -> Option<&'a Tables> {
     let brake = data_of(reference, "brakelinesettings")?;
     let first = r.stock.iter().filter(|(t, _)| t == from);
     let rest = r.stock.iter().filter(|(t, _)| t != from);
-    first.chain(rest).find_map(|(_, path)| {
-        let file = ErpFile::open(path).ok()?;
-        (data_of(&file, "brakelinesettings")? == brake).then_some(file)
-    })
+    first
+        .chain(rest)
+        .find_map(|(_, original)| original.matching(&brake, same))
 }
 
 struct Scaled {
@@ -344,7 +489,20 @@ struct Scaled {
     vp: Vec<u8>,
 }
 
-fn scale_from(resources: &[Resource], r: &Reference, from: &str) -> Option<Scaled> {
+/// How closely a reference has to match: the data of the game's own year matches exactly.
+#[derive(Clone, Copy)]
+struct Fit {
+    same_brake_lines: SameBrakeLines,
+    resample_corners: bool,
+}
+
+fn scale_from(
+    resources: &[Resource],
+    r: &Reference,
+    from: &str,
+    lap_metres: Option<f32>,
+    fit: Fit,
+) -> Option<Scaled> {
     let find = |ext: &str| {
         let end = format!(".{ext}");
         resources.iter().find(|x| x.name.ends_with(&end))
@@ -356,16 +514,18 @@ fn scale_from(resources: &[Resource], r: &Reference, from: &str) -> Option<Scale
     if variation(&added_acpd)? != variation(&season_acpd)? {
         return None;
     }
-    let stock = stock_donor(&season, r, from)?;
-    let copd = rescale_corners(
+    let stock = stock_donor(&season, r, from, fit.same_brake_lines)?;
+    let copd = corners(
         &Pkg::parse(&added("copd")?).ok()?,
         &pkg_of(&season, "copd")?,
-        &pkg_of(&stock, "copd")?,
+        &pkg_from(stock.copd.as_deref()?)?,
+        fit.resample_corners,
     )?;
     let vp = rescale_vp(
         &added("vp_times")?,
         &data_of(&season, "vp_times")?,
-        &data_of(&stock, "vp_times")?,
+        stock.vp.as_deref()?,
+        lap_metres,
     )?;
     let tables = CAR_TABLES
         .iter()
@@ -380,32 +540,64 @@ fn scale_from(resources: &[Resource], r: &Reference, from: &str) -> Option<Scale
 
 /// Gives the AI data an added track's 2025 stand-in `resources` hold for a season team the season's own pace:
 /// the season's car tables of the same downforce level, corner speeds and velocity profile scaled from the
-/// 2025 data. Returns the reference track it took them from, or None when no reference fits and the data
-/// stays at 2025 pace.
+/// 2025 data. `lap_metres` is the added track's lap length, when known. Returns the reference track it took
+/// them from, or None when no reference fits and the data stays at 2025 pace.
 pub fn apply(
     resources: &mut [Resource],
     team: &SeasonAi,
     from: &str,
+    lap_metres: Option<f32>,
     packer: &Packer,
 ) -> Result<Option<String>> {
-    let mut refs: Vec<&Reference> = team.refs.iter().collect();
+    let fit = Fit {
+        same_brake_lines: |a, b| a == b,
+        resample_corners: false,
+    };
+    apply_refs(resources, &team.refs, from, lap_metres, packer, fit)
+}
+
+/// [`apply`] for the track's [`LATER_AI`] stand-in, whose originals may differ in their corner modifiers and
+/// whose corner tables may have another number of radii.
+pub fn apply_later(
+    resources: &mut [Resource],
+    team: &SeasonAi,
+    from: &str,
+    lap_metres: Option<f32>,
+    packer: &Packer,
+) -> Result<Option<String>> {
+    let fit = Fit {
+        same_brake_lines: near_brake_lines,
+        resample_corners: true,
+    };
+    apply_refs(resources, &team.later, from, lap_metres, packer, fit)
+}
+
+fn apply_refs(
+    resources: &mut [Resource],
+    refs: &[Reference],
+    from: &str,
+    lap_metres: Option<f32>,
+    packer: &Packer,
+    fit: Fit,
+) -> Result<Option<String>> {
+    let mut refs: Vec<&Reference> = refs.iter().collect();
     refs.sort_by(|a, b| a.track.cmp(&b.track));
     for r in refs {
-        let Some(scaled) = scale_from(resources, r, from) else {
+        let Some(scaled) = scale_from(resources, r, from, lap_metres, fit) else {
             continue;
         };
-        let mut set = |ext: &str, data: &[u8]| -> Result<bool> {
+        let mut set = |ext: &str, data: &[u8], level: i32| -> Result<bool> {
             let end = format!(".{ext}");
             match resources.iter_mut().find(|x| x.name.ends_with(&end)) {
-                Some(res) => set_fragment_at(packer, res, 0, data, ZSTD_LEVEL).map(|()| true),
+                Some(res) => set_fragment_at(packer, res, 0, data, level).map(|()| true),
                 None => Ok(false),
             }
         };
         for (ext, data) in &scaled.tables {
-            set(ext, data)?;
+            set(ext, data, ZSTD_LEVEL)?;
         }
-        set("copd", &scaled.copd)?;
-        set("vp_times", &scaled.vp)?;
+        set("copd", &scaled.copd, ZSTD_LEVEL)?;
+        set("vp_times", &scaled.vp, VP_LEVEL)?;
         return Ok(Some(r.track.clone()));
     }
     Ok(None)

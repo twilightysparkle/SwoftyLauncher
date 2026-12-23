@@ -11,7 +11,7 @@ This policy explains what Swofty Launcher and its websites collect and how it is
 
 ## 1. Usage data from the launcher
 
-Release builds of the launcher send anonymised usage reports while the launcher is open and while the game is running through it. A report contains:
+Release builds of the launcher send anonymised usage reports once you have accepted the offline play terms: when the launcher opens and every five minutes while it stays open, and when a game session starts, every five minutes while it runs and when it ends. A report contains:
 
 - a random install identifier created on your computer, which is not linked to your name or game account;
 - the launcher version, your operating system, the game it is for (F1 25, F1 Manager 2024 or Overcooked 2) and which store your copy of the game is from (Steam, the EA app or the Epic Games Launcher);
@@ -19,6 +19,10 @@ Release builds of the launcher send anonymised usage reports while the launcher 
 - when a game session starts and ends, how it ended and the exit code; when the game failed while it was closing, also the program file and offset where it failed.
 
 When you play in a multiplayer room, the launcher also tells our server how the connection to the relay ended: over which port it worked, that nothing answered, or that it was refused. It does so only while usage reports are on. The result arrives over your signed-in room connection. The server adds it to a daily count for each game right away and stores nothing else about it: not your account, install identifier, IP address or room. Until you leave the room, it remembers only whether a failed and a working connection of yours were counted, so that neither is counted twice. It also counts how often a connection worked after a failed one. The daily counts are deleted after 400 days.
+
+The launcher asks our server for short-lived credentials to use the relay. The server counts for each hour and each game how many it gave out and how many requests it refused because a player had reached the hourly limit. It counts them whether or not usage reports are on, and stores no account, IP address or room with the count. The hourly counts are deleted after 90 days.
+
+The launcher has no setting to turn usage reports off. Setting the environment variable `SWOFTY_USAGE` to `0` stops all of them, and the relay result with them. Set it for your whole user account and restart the launcher and Steam, because a game started from Steam reads it from there. It doesn't stop anything else the launcher sends: what multiplayer rooms need, including the hourly count above, your sign-in, laps and replays, logs you send, update checks, addon downloads and the advertising in section 3.
 
 We use this to count active installs, see which versions are in use, see which addons are played, measure crash rates and see how often the relay can't be reached.
 

@@ -1,8 +1,10 @@
 //! The F1 cars: the stats of the designs on them, the parts in stock, and the chart that compares the teams.
 
+use std::ops::Range;
+
 use serde::Serialize;
 
-use super::{Builder, Choices, Domain, Kind, Label, Section, Spec, TEAM_NAME};
+use super::{Builder, Choices, Domain, Kind, Label, Section, Spec, TEAM_NAME, View};
 use crate::Result;
 use crate::games::f1_manager_24::career::db::{Cell, Db, sql};
 use crate::games::f1_manager_24::career::names;
@@ -97,6 +99,37 @@ fn parts(_: &Db, _: &str) -> Result<Spec> {
             .fields,
         ..Spec::default()
     })
+}
+
+/// The most a stat's score can be; the least is 0.
+pub const SCORE_MAX: f64 = 1000.0;
+
+/// `score` moved `by` points, stopping at 0 and [`SCORE_MAX`]; a score already past the limit it moves towards stays.
+pub fn stepped(score: f64, by: f64) -> f64 {
+    let moved = ((score + by) * 1e4).round() / 1e4;
+    match by > 0.0 {
+        true => moved.min(SCORE_MAX).max(score),
+        false => moved.max(0.0).min(score),
+    }
+}
+
+/// The rows of the Car performance view that are stats of the same part on the same car design as the row `at`, an
+/// index into its rows.
+pub fn part_rows(view: &View, at: usize) -> Range<usize> {
+    let keys: Vec<usize> = ["team", "part", "design"]
+        .iter()
+        .filter_map(|k| view.field(k))
+        .collect();
+    let same = |other: usize| {
+        keys.iter()
+            .all(|&k| view.rows[other].cells[k].value == view.rows[at].cells[k].value)
+    };
+    let start = (0..at).rev().take_while(|&i| same(i)).last().unwrap_or(at);
+    let end = (at..view.rows.len())
+        .take_while(|&i| same(i))
+        .last()
+        .map_or(at, |i| i + 1);
+    start..end
 }
 
 /// A part's stat compared across the F1 teams, from the designs on their cars: each team's score out of 100, the

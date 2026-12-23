@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace f1m {
 
@@ -10,6 +11,10 @@ struct TablesDiffer {
     bool same = false;
     // Else why not: the tables that differ, or which image does not read.
     std::string why;
+    // Whether both images read to their end. `tables` then names every table that differs, a table only one of them has
+    // too; else it is empty.
+    bool read = false;
+    std::vector<std::string> tables;
 };
 
 // Compares two SQLite images by what their tables hold: the schema and every row's stored bytes. The page layout, the

@@ -16,6 +16,7 @@ impl Pipeline<'_, '_> {
         let (store, game) = (run.store, run.game);
         let (fitted, handling_maps) = (&inputs.tracks, &inputs.handling_maps);
         let resolve = |rel: &str| run.original(rel);
+        let cancel = || run.cancel();
         let ers_maps: Vec<ErsMap> = fitted
             .kept
             .iter()
@@ -36,6 +37,7 @@ impl Pipeline<'_, '_> {
                 &resolve,
                 &store.root.join("cache/handling"),
                 &packer,
+                &cancel,
             )?;
             caches.extend(hb.dir.clone());
             for line in hb.lines {
@@ -60,6 +62,7 @@ impl Pipeline<'_, '_> {
                 &current,
                 &store.root.join("cache/ers"),
                 &packer,
+                &cancel,
             )?;
             for (rel, src) in &handled {
                 if ers_cars(rel) && !ers.replaced.contains_key(rel) {

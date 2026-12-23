@@ -32,9 +32,16 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         Focus: "common/core/Focus",
         GameTypes: "project/data/GameTypes",
     };
-    const WEEKEND_MODULES = {
-        RaceWeekendNavigation: "project/utils/RaceWeekendNavigation",
-        RaceWeekendScreens: "project/data/RaceWeekendScreens",
+    // What only one of the game's views has: its navigation and the names of its screens.
+    const VIEW_MODULES = {
+        RaceWeekend: {
+            RaceWeekendNavigation: "project/utils/RaceWeekendNavigation",
+            RaceWeekendScreens: "project/data/RaceWeekendScreens",
+        },
+        TeamManagement: {
+            TeamManagementNavigation: "project/utils/TeamManagementNavigation",
+            TeamScreens: "project/data/TeamScreens",
+        },
     };
     const RUNTIME_REGISTRIES = ["string", "image", "font", "colour", "ui.element", "menu.page", "menu.entry", "option", "track", "car.look", "race.rules"];
     const OPTIONS_STORE = "swofty.f1m.options";
@@ -757,6 +764,8 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
                     tellScreen();
             });
             screens.onNavigate(tellScreen);
+            // Right before a new day goes in under the page, the core asks whether it is still free.
+            native.listen("career.page_ask", () => freeTeller.say());
             waiting.install(native);
             unloaded.listen(native);
             native.start({ keep: true, orders: orderer ? orderer.id : null });
@@ -1271,9 +1280,11 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
     let weekendScreen = null;
     const UNCOVERED = ["Race", "Practice"];
 
-    function readWeekendScreen() {
-        const nav = modules.RaceWeekendNavigation;
-        const ids = modules.RaceWeekendScreens && modules.RaceWeekendScreens.ScreenID;
+    const readWeekendScreen = () => navigatedTo(modules.RaceWeekendNavigation, modules.RaceWeekendScreens);
+    const readManagementScreen = () => navigatedTo(modules.TeamManagementNavigation, modules.TeamScreens);
+
+    function navigatedTo(nav, screensOf) {
+        const ids = screensOf && screensOf.ScreenID;
         if (!nav || typeof nav.get !== "function" || !ids)
             return null;
         try {
@@ -1293,8 +1304,11 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
     // between two screens of the same name too.
     const screenTeller = screens.teller(() => screens.nativeId(screen, readWeekendScreen()), (id) => native.tell("screen", { id }));
 
+    const freeTeller = screens.teller(() => screens.free(screen, readManagementScreen()), (free) => native.tell("page_free", { free }));
+
     function tellScreen() {
         screenTeller.say();
+        freeTeller.say();
     }
 
     function detectScreen() {
@@ -1302,6 +1316,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         const nextWeekend = readWeekendScreen();
         if (next === screen && nextWeekend === weekendScreen) {
             screenTeller.check();
+            freeTeller.check();
             return;
         }
         const previous = screen;
@@ -1543,6 +1558,8 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         return Promise.all([loadRegistry(), loadModules(EARLY_MODULES)]).then((results) => {
             registry = results[0];
             career.setup(registry, bus);
+            if (status.view === "Frontend")
+                picker.guard();
             if (registry.log && registry.log.url)
                 log.setSink(registry.log.url);
             startBridge();
@@ -1567,7 +1584,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         }).then(() => applyElementRecords().catch((e) => log.core.error("applying ui.element records failed", e))).then(() => {
             const Engine = modules.Engine;
             return Engine && Engine.whenReady ? withTimeout(Engine.whenReady, ENGINE_TIMEOUT_MS, "Engine.whenReady") : true;
-        }).then(() => loadModules(status.view === "RaceWeekend" ? Object.assign({}, LATE_MODULES, WEEKEND_MODULES) : LATE_MODULES)).then(() => {
+        }).then(() => loadModules(Object.assign({}, LATE_MODULES, VIEW_MODULES[status.view]))).then(() => {
             data.attach(modules.DataStore, modules.DataStoreHelper);
             if (status.view === "RaceWeekend" && modules.Engine && modules.Engine.sendEvent)
                 race.setSender((name, arg) => modules.Engine.sendEvent(name, arg));

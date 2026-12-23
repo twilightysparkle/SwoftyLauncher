@@ -9,15 +9,16 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use super::own_saves;
 use crate::games::f1_manager_24::addons::{OPTIONS_FILE, Store};
 use crate::games::f1_manager_24::career::{self, Db};
 use crate::games::f1_manager_24::saves::gvas::{Text, Value as G};
 use crate::games::f1_manager_24::saves::{self, Save};
 use crate::{Result, io_err};
 
-/// The in-game Multiplayer addon the launcher installs while the player is in a room: a page in the SWOFTY menu
-/// with the room code, the players and a sync button, which talks to the module's bridge. Its files are in the
-/// repository's `games/f1_manager_24/addons/multiplayer/` and built into the launcher.
+/// The in-game Multiplayer addon the launcher installs while the player is in a room: the room on the
+/// game's own screens, which talks to the module's bridge. Its files are in the repository's
+/// `games/f1_manager_24/addons/multiplayer/` and built into the launcher.
 pub const ADDON_ID: &str = "swofty.f1m-multiplayer";
 
 macro_rules! addon_file {
@@ -37,10 +38,12 @@ pub(super) const FILES: &[(&str, &str)] = &[
     addon_file!("registry/multiplayer.json"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/main.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/main.css"),
-    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/deals.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/racecontrol.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/back.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/back.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/chat.css"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/chat.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/clock.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/days.css"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/days.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/deals.css"),
@@ -60,19 +63,29 @@ pub(super) const FILES: &[(&str, &str)] = &[
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/link.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/live.css"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/live.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/loadlock.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/menu.css"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/menu.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/motion.css"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/motion.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/native.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/news.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/note.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/options.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/options.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/orders.css"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/orders.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/ownsaves.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/pause.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/place.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/race.css"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/race.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/redflag.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/replay.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/season.css"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/season.js"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/speed.css"),
+    addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/speed.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/store.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/teams.js"),
     addon_file!("ui/swofty/addons/swofty.f1m-multiplayer/mp/tell.js"),
@@ -200,7 +213,10 @@ pub(super) fn answer(request: &Value) -> std::result::Result<Value, String> {
         "save.write" => {
             let (root, to) = (path(request, "root")?, path(request, "path")?);
             let save = written(request)?;
+            let career = save.meta().map(|m| m.career_id);
+            let theirs = own_saves::is_players(&root, &to, career.as_deref());
             saves::write(&root, &to, &save).map_err(said)?;
+            own_saves::wrote(&root, &to, theirs);
             Ok(json!({ "meta": saves::peek_meta(&to).map_err(said)? }))
         }
         "save.peek" => {

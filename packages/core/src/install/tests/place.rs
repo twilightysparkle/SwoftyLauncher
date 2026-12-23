@@ -652,6 +652,55 @@ fn files_linked_straight_from_the_build_need_no_room_on_the_game_drive() {
     assert_eq!(unknown.need(&plan, &baseline, &mut hashes(&f)), None);
 }
 
+fn no_links(_: &Path) -> Option<String> {
+    Some("Incorrect function.".into())
+}
+
+#[test]
+fn a_game_drive_that_cannot_hard_link_gets_no_link_cache() {
+    let f = Fixture::new("space-no-links");
+    let game = f.game();
+    let mut plan = f.plan();
+    plan.added.insert(FIRST.into(), f.built(FIRST, "first"));
+    plan.added.insert(SECOND.into(), f.loose(SECOND, "second"));
+    let stale = crate::cache::link::root(&game.dir).join(FIRST);
+    std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    std::fs::write(&stale, "stale").unwrap();
+    let lines = RefCell::new(Vec::new());
+    let out = |l: &str| lines.borrow_mut().push(l.to_owned());
+    let inst = Installer {
+        volume: apart,
+        unlinkable: no_links,
+        ..installer(&f, &game, &out)
+    };
+    let copying = ("first".len() + "second".len()) as u64;
+    let every = Pending {
+        copies: copying,
+        frees: "stale".len() as u64,
+    };
+    assert_eq!(inst.linking(&plan, &mut hashes(&f)), Some((every, copying)));
+    inst.apply(&plan).unwrap();
+    assert_eq!(f.read(FIRST).as_deref(), Some("first"));
+    assert_eq!(f.read(SECOND).as_deref(), Some("second"));
+    assert!(!crate::cache::link::root(&game.dir).exists());
+    assert!(
+        lines
+            .borrow()
+            .iter()
+            .any(|l| l
+                .starts_with("installing: copy (link cache unavailable: the game drive cannot hard link"))
+    );
+}
+
+#[test]
+fn a_drive_that_hard_links_is_left_without_probe_files() {
+    let f = Fixture::new("link-probe");
+    let game = f.game();
+    let before = f.snapshot();
+    assert_eq!(crate::cache::link::unlinkable(&game.dir), None);
+    assert_eq!(f.snapshot(), before);
+}
+
 static FREE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn free(_: &Path) -> Option<u64> {

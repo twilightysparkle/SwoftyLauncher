@@ -12,6 +12,7 @@
 #include <ctime>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <safetyhook.hpp>
@@ -96,9 +97,9 @@ void reentry_report(const char *hook, int limit)
 
 bool cut(const f1m::Reentry &in, const char *hook) { return f1m::reentry_cut(in, hook, reentry_report); }
 
-safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_practice, g_registrar, g_advance,
-    g_day_end, g_can_advance, g_advance_days, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data, g_track_fallback_autogen,
-    g_car_setup, g_string_guard;
+safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_push, g_race_event, g_practice, g_registrar,
+    g_advance, g_day_end, g_can_advance, g_advance_days, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data,
+    g_track_fallback_autogen, g_car_setup, g_string_guard;
 std::vector<safetyhook::Allocation> g_relays;
 uintptr_t g_controller_leaf = 0, g_team_filter = 0, g_team_build = 0, g_team_copy = 0, g_tryload = 0;
 
@@ -107,6 +108,7 @@ struct RaceTickTag;
 struct SimStepTag;
 struct CarUpdateTag;
 struct PushTag;
+struct RaceEventTag;
 struct PracticeTag;
 struct RegistrarTag;
 struct AdvanceTag;
@@ -135,12 +137,13 @@ uintptr_t engine_tick(void *engine, float delta, bool idle)
     return r;
 }
 
-uintptr_t race_tick(void *sim, float delta)
+uintptr_t race_tick(void *sim, float delta, uintptr_t type, uintptr_t function)
 {
     f1m::Reentry in(f1m::ReentryDepth<RaceTickTag>::value);
     if (cut(in, "race tick"))
         return 0;
-    auto r = g_race_tick.call<uintptr_t>(sim, delta);
+    delta = f1m::live().race_delta(reinterpret_cast<uintptr_t>(sim), delta);
+    auto r = g_race_tick.call<uintptr_t>(sim, delta, type, function);
     f1m::LoadTimer timer(f1m::live().load());
     f1m::live().on_race_tick(reinterpret_cast<uintptr_t>(sim));
     return r;
@@ -180,6 +183,15 @@ uintptr_t time_scale_push(void *sim, uint8_t layer, bool on, float scale)
     if (!f1m::live().on_time_scale_push(layer, on, scale))
         return 0;
     return g_push.call<uintptr_t>(sim, layer, on, scale);
+}
+
+uintptr_t race_event(void *manager, void *event)
+{
+    f1m::Reentry in(f1m::ReentryDepth<RaceEventTag>::value);
+    if (cut(in, "race event"))
+        return 0;
+    f1m::live().on_race_event(reinterpret_cast<uintptr_t>(event));
+    return g_race_event.call<uintptr_t>(manager, event);
 }
 
 uintptr_t practice_pick(void *manager, uint8_t team, void *car1, void *car2)
@@ -523,6 +535,8 @@ public:
             return inline_hook(g_car_update, at, reinterpret_cast<void *>(&car_update));
         case f1m::Hook::time_scale_push:
             return inline_hook(g_push, at, reinterpret_cast<void *>(&time_scale_push));
+        case f1m::Hook::race_event:
+            return inline_hook(g_race_event, at, reinterpret_cast<void *>(&race_event));
         case f1m::Hook::practice_pick:
             return inline_hook(g_practice, at, reinterpret_cast<void *>(&practice_pick));
         case f1m::Hook::registrar:
@@ -561,6 +575,10 @@ public:
             learn_image();
             learn_image();
             return f1m::guard::add_site(at, [](uintptr_t site) { f1m::live().on_track_guard(site); });
+        case f1m::Hook::shot_last:
+        case f1m::Hook::shot_last_again:
+        case f1m::Hook::shot_tail:
+            return f1m::guard::add_site(at, [](uintptr_t site) { f1m::live().on_shot_guard(site); });
         case f1m::Hook::track_entry: {
             static const uint8_t PROLOGUE[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C,
                                                0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57};
@@ -736,6 +754,12 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreStart(const SwoftyF1mBoot *boot)
     char looks_env[64] = {};
     if (GetEnvironmentVariableA("SWOFTY_F1M_LOOKS", looks_env, sizeof looks_env) < sizeof looks_env)
         env.looks_env = looks_env;
+    for (auto [name, into] :
+         {std::pair{"SWOFTY_F1M_MESSAGES", &env.messages_env}, std::pair{"SWOFTY_F1M_REPLAYS", &env.replays_env}}) {
+        char value[16] = {};
+        if (GetEnvironmentVariableA(name, value, sizeof value) < sizeof value)
+            *into = value;
+    }
     env.loader_log = boot->loader_log ? boot->loader_log : "";
     env.hash_seconds = boot->hash_seconds;
     if (boot->track_slots)

@@ -29,6 +29,11 @@ inline std::string unresolved(const std::string &name, const std::vector<const c
     return name + " off: needs " + listed(needs) + ", which this build does not resolve";
 }
 
+inline std::string outside(const std::string &name, const std::string &site, const std::string &function)
+{
+    return name + " off: " + site + " is not inside " + function + " on this build";
+}
+
 inline std::string armed(const std::string &name, const std::string &what) { return name + " armed: " + what; }
 
 inline std::string hook_failed(const std::string &name, const char *site, const std::string &error)

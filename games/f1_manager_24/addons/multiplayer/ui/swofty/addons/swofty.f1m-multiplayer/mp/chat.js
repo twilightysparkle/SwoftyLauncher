@@ -4,7 +4,10 @@
 // `onShouldBlockInput` before each one is used. So while a player types, that signal answers yes to everything, and the
 // answer comes from the focused element itself: once the field is not focused any more, the keys are the game's again.
 // The key that ends the typing stays blocked until it is up, because the game sees the same press a frame later.
-define(["./kit", "./motion"], function (Kit, Motion) {
+//
+// The game's own text field takes Enter from the page's key event and from its Select button alike, because a key the
+// game has bound may reach the page as a button only. So does this one, and the same for the arrows that pick a phrase.
+define(["./kit", "./motion", "./place", "./clock"], function (Kit, Motion, Place, Clock) {
     "use strict";
 
     var BODY_MAX = 300;
@@ -20,11 +23,23 @@ define(["./kit", "./motion"], function (Kit, Motion) {
     var FEED_CUT_TEXT = 36;
     var COG = ".MainNavigationBar_footerBar .MainNavigationBar_settingsButton";
     var COG_GAP = 0.35;
+    var FOLLOW_MS = 400;
+    var HUB_ENTRY = "mp-chat-entry-hub";
+    var RACE_ENTRY = "mp-chat-entry-race";
+    var PANEL = "mp-chat-panel";
     var OPEN_HOLD_MS = 300;
     var CLOSE_HOLD_MS = 500;
     var UP_HOLD_MS = 120;
+    // The two ways of one press are frames apart, not longer.
+    var SAME_PRESS_MS = 300;
+    // Two parts of the game's input can tell of one button at once.
+    var SAME_BUTTON_MS = 20;
+    // The game binds letters to its arrows too, so a letter gets the time to reach the field first.
+    var ARROW_MS = 60;
     var MUTED_MAX = 40;
     var KEY = { enter: 13, escape: 27, up: 38, down: 40, tab: 9, t: 84 };
+    var COMPOSING = 229;
+    var NAMED = { Enter: KEY.enter, NumpadEnter: KEY.enter, Escape: KEY.escape, ArrowUp: KEY.up, ArrowDown: KEY.down, Tab: KEY.tab };
     var INPUT = "common/core/Input";
     var INPUT_TYPES = "common/core/InputTypes";
     var RACE_VIEW = "project/modules/raceWeekend/RaceView";
@@ -61,18 +76,15 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         return out;
     }
 
-    function two(n) {
-        return (n < 10 ? "0" : "") + n;
-    }
-
-    function clock(at, now) {
+    function clock(at, now, offset) {
         if (typeof at !== "number" || !isFinite(at) || at <= 0)
             return "";
-        var d = new Date(at);
-        var time = two(d.getHours()) + ":" + two(d.getMinutes());
-        if (new Date(now).toDateString() === d.toDateString())
-            return time;
-        return d.getDate() + "/" + (d.getMonth() + 1) + " " + time;
+        var when = Clock.read(at, offset);
+        return when.day === Clock.read(now, offset).day ? when.time : when.date + "/" + (when.month + 1) + " " + when.time;
+    }
+
+    function keyOf(e) {
+        return NAMED[e.key] || NAMED[e.code] || e.keyCode || e.which || 0;
     }
 
     function members(state) {
@@ -133,7 +145,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         return !!m && typeof m.team === "number" && m.team > 0;
     }
 
-    function rowOf(state, line, now) {
+    function rowOf(state, line, now, offset) {
         var who = line.system ? null : sender(state, line);
         return {
             id: line.id,
@@ -143,17 +155,17 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             host: who ? !!who.host : !!line.host,
             me: isMine(state, line),
             text: clean(line.body, BODY_MAX),
-            time: clock(line.at, now),
+            time: clock(line.at, now, offset),
             at: Number(line.at) || 0
         };
     }
 
-    function rows(state, muted, now) {
+    function rows(state, muted, now, offset) {
         var before = null;
         return list(state && state.chat && state.chat.lines).filter(function (l) {
             return l && !isMuted(state, l, muted);
         }).map(function (l) {
-            var row = rowOf(state, l, now);
+            var row = rowOf(state, l, now, offset);
             row.first = row.system || !before || before.system || before.name !== row.name || before.me !== row.me ||
                 before.team !== row.team || row.at - before.at > GROUP_MS;
             before = row;
@@ -240,6 +252,38 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         };
     }
 
+    // One press of a key comes as the page's key event, as the game's button, or as both in any order. down() is true once
+    // for each press; up() is true when the key comes up and nothing else ever told of the press.
+    function createPresses(now) {
+        var last = {};
+        var told = {};
+        function down(code, way) {
+            var was = last[code];
+            var at = now();
+            told[code] = true;
+            if (was && at - was.at < (was.way !== way ? SAME_PRESS_MS : way === "button" ? SAME_BUTTON_MS : 0)) {
+                was.at = at;
+                return false;
+            }
+            last[code] = { way: way, at: at };
+            return true;
+        }
+        return {
+            down: down,
+            // The button came up. A controller's has no key that comes up after it, so the press is over a moment later.
+            released: function (code) {
+                var was = last[code];
+                return function () { if (last[code] === was && (!was || now() - was.at >= SAME_PRESS_MS)) told[code] = false; };
+            },
+            up: function (code) {
+                var known = told[code];
+                var fresh = !known && down(code, "up");
+                told[code] = false;
+                return fresh;
+            }
+        };
+    }
+
     var api = null;
 
     function mount(std, store, act) {
@@ -247,11 +291,16 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         var gone = false;
         var now = function () { return Date.now(); };
         var keys = createKeys(now);
+        var presses = createPresses(now);
         var undo = [typeof Kit.use === "function" ? Kit.use(std) : function () { }];
-        var input = null;
-        var box = null;
         var gameInput = null;
         var cancelName = null;
+        // By the name of the game's button, the key it stands for in the field.
+        var buttons = {};
+        var enterCame = {};
+        // An input method is putting a word together, and its last key is still down.
+        var composing = false;
+        var settled = false;
         var panel = null;
         var leaving = [];
         var feedMount = null;
@@ -272,9 +321,6 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             live: !(std.option && std.option("chat_live", true) === false),
             send: !!(std.option && std.option("chat_send", false) === true)
         };
-        var hubEl = null;
-        var raceEl = null;
-        var hubLeft = null;
 
         function canType() {
             return !!gameInput && ui.send;
@@ -302,8 +348,32 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             return !!(std.screen && std.screen.is && std.screen.is("weekend"));
         }
 
+        // The game's Preact keeps the elements of a part it takes out and uses them for the next one. It doesn't name them
+        // again then, and can say last that the old one is gone. So an element is looked up when it is needed.
+        function onScreen(names) {
+            return document.querySelector ? document.querySelector("." + names) : null;
+        }
+
+        function inPanel(name_) {
+            return panel ? onScreen(PANEL + " ." + name_) : null;
+        }
+
+        function field() {
+            return panel ? inPanel("mp-chat-input") : ui.quick ? onScreen("mp-chat-quick .mp-chat-input") : null;
+        }
+
+        // The game's data or strategy page is open: a message waits behind the button's count, and T opens the panel.
+        function onPage() {
+            return Place.view(std) === "page";
+        }
+
+        function isField(el) {
+            return !!el && typeof el.className === "string" && /(^|\s)mp-chat-input(\s|$)/.test(el.className);
+        }
+
         function typing() {
-            return !!input && typeof document !== "undefined" && document.activeElement === input;
+            var el = document.activeElement;
+            return isField(el) && el.isConnected !== false;
         }
 
         function open() {
@@ -342,16 +412,17 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                 return;
             keys.opening();
             ui.want = true;
-            if (input)
-                focusSoon();
+            focusSoon();
         }
 
         function focusSoon() {
             later(0, function () {
-                if (!ui.want || !input)
+                var el = ui.want ? field() : null;
+                if (!el)
                     return;
                 ui.want = false;
-                input.focus();
+                fill(el);
+                el.focus();
             });
         }
 
@@ -359,7 +430,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             ui.want = false;
             keys.closing(code);
             if (typing())
-                input.blur();
+                document.activeElement.blur();
             ui.focus = false;
         }
 
@@ -389,18 +460,46 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             var pressed = !!(e && e.button && e.button.isPressed && e.button.isPressed());
             if (isCancel && pressed && !keys.isClosing() && (open() || typing()))
                 later(0, function () { cancel(null); });
+            var code = e && buttons[e.inputName];
+            if (code && pressed && typing())
+                button(code);
+            else if (code && e.button && !pressed)
+                later(SAME_PRESS_MS, presses.released(code));
             return typing() || keys.holds() || (isCancel && open());
         }
 
+        function button(code) {
+            if (composing || settled || !presses.down(code, "button"))
+                return;
+            if (code === KEY.enter)
+                later(0, function () { if (typing() && !settled) enter("the game's button"); });
+            else
+                later(ARROW_MS, function () { if (typing() && !document.activeElement.value) pick(code); });
+        }
+
+        function pick(code) {
+            ui.phrase = document.activeElement.value ? -1 : pickPhrase(ui.phrase, code === KEY.down ? 1 : -1, phrases().length);
+            draw();
+        }
+
         function onKeyDown(e) {
-            var code = e.keyCode;
+            var code = keyOf(e);
+            var here = typing() || isField(e.target);
             armed = false;
+            // Enter that only settles a word in an input method (Japanese, Chinese) sends nothing, and its key up doesn't either.
+            if (here && (e.isComposing || e.keyCode === COMPOSING)) {
+                settled = true;
+                e.stopImmediatePropagation();
+                return undefined;
+            }
             if (code === KEY.escape && (typing() || open())) {
                 e.stopImmediatePropagation();
                 e.preventDefault();
                 return cancel(code);
             }
-            if (!typing()) {
+            if (!here) {
+                if (code === KEY.enter)
+                    presses.down(code, "key");
                 if (code === KEY.t && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && mayOpen())
                     armed = true;
                 return undefined;
@@ -408,26 +507,34 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             if (code === KEY.enter) {
                 e.stopImmediatePropagation();
                 e.preventDefault();
-                enter();
+                if (presses.down(code, "key") && !e.repeat)
+                    enter("the page's key");
             } else if (code === KEY.tab) {
                 e.preventDefault();
             } else if (code === KEY.up || code === KEY.down) {
                 e.preventDefault();
-                ui.phrase = input.value ? -1 : pickPhrase(ui.phrase, code === KEY.down ? 1 : -1, phrases().length);
-                draw();
+                if (presses.down(code, "key"))
+                    pick(code);
             }
+            // The letter still reaches the field; nobody else in the page may act on it.
+            e.stopImmediatePropagation();
             return undefined;
         }
 
         // Opens when T comes up, so that letter is never typed into the field it opens.
         function onKeyUp(e) {
-            keys.up(e.keyCode);
-            if (e.keyCode !== KEY.t || !armed)
+            var code = keyOf(e);
+            keys.up(code);
+            var word = settled;
+            settled = false;
+            if (code === KEY.enter && !word && presses.up(code) && typing())
+                enter("the key coming up");
+            if (code !== KEY.t || !armed)
                 return;
             armed = false;
             if (!mayOpen())
                 return;
-            if (inSession() && !panel)
+            if (inSession() && !panel && !onPage())
                 openQuick();
             else
                 openPanel(true);
@@ -461,8 +568,12 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             return inSession() ? SESSION : CAREER;
         }
 
-        function enter() {
-            var text = clean(input.value, BODY_MAX);
+        // Says once in the log how Enter came, because only the game can show which way it takes.
+        function enter(way) {
+            if (!enterCame[way] && std.log.info)
+                std.log.info("chat: Enter came by " + way);
+            enterCame[way] = true;
+            var text = clean(typed(), BODY_MAX);
             var phrase = ui.phrase;
             if (ui.quick)
                 giveKeysBack(KEY.enter);
@@ -481,16 +592,15 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             ui.error = null;
             ui.phrase = -1;
             sentAt = now();
-            var typed = input ? input.value : ui.draft;
+            var was = typed();
             var done = function (r) {
                 if (gone)
                     return;
                 ui.sending = false;
                 if (r && r.ok) {
-                    if (fromField && (input ? input.value : ui.draft) === typed) {
+                    if (fromField && typed() === was) {
                         ui.draft = "";
-                        if (input)
-                            input.value = "";
+                        fill(field());
                     }
                     ui.away = false;
                     if (!typing())
@@ -504,6 +614,12 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             draw();
         }
 
+        function sendTyped() {
+            var text = clean(typed(), BODY_MAX);
+            if (text)
+                send(text, true);
+        }
+
         function sendPhrase(e, text) {
             if (e && e.preventDefault)
                 e.preventDefault();
@@ -514,28 +630,25 @@ define(["./kit", "./motion"], function (Kit, Motion) {
 
         // ---- the field
 
-        // One for each place with a field: the old field is taken out after the new one is in.
-        function fieldRef() {
-            var held = null;
-            return function (el) {
-                if (el === held)
-                    return;
-                if (!el && input === held) {
-                    input = null;
-                    ui.focus = false;
-                }
-                held = el;
-                if (!el)
-                    return;
-                input = el;
-                el.value = ui.draft;
-                if (ui.want)
-                    focusSoon();
-            };
+        function typed() {
+            var el = field();
+            return el ? el.value : ui.draft;
         }
 
-        var panelField = fieldRef();
-        var quickField = fieldRef();
+        function fill(el) {
+            if (el && el.value !== ui.draft)
+                el.value = ui.draft;
+        }
+
+        // A field that comes while its place is open, because the game's input is there only now or sending was turned on.
+        function fieldCame(el) {
+            if (el) {
+                fill(el);
+                if (ui.want)
+                    focusSoon();
+            } else if (!typing())
+                ui.focus = false;
+        }
 
         function onFocus() {
             ui.want = false;
@@ -546,13 +659,14 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         function onBlur() {
             if (ui.focus && !keys.isClosing())
                 keys.closing(null);
+            composing = settled = false;
             ui.focus = false;
             draw();
         }
 
         function onInput() {
             var before = ui.draft;
-            ui.draft = input ? input.value : "";
+            ui.draft = typed();
             var hadPhrase = ui.phrase >= 0;
             ui.phrase = -1;
             if (hadPhrase || ui.error || !before !== !ui.draft || Math.max(before.length, ui.draft.length) > COUNT_FROM) {
@@ -561,11 +675,13 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             }
         }
 
-        function stop(e) {
+        // The window hears a key first and keeps it. One that only reaches the field is taken here.
+        function onFieldKey(e) {
             e.stopPropagation();
+            onKeyDown(e);
         }
 
-        function composer(field) {
+        function composer() {
             if (!ui.send)
                 return h("div", { key: "reading", className: "mp-chat-composer" },
                     h("div", { key: "note", className: "mp-chat-note" }, "You can read here. Write from the launcher."));
@@ -577,13 +693,14 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                         onMouseDown: function (e) { sendPhrase(e, p); }
                     }, p);
                 })),
-                gameInput ? h("div", { key: "field", className: Kit.cls("mp-chat-field", ui.focus && "mp-chat-field-on") },
+                gameInput ? h("div", { key: "write", className: "mp-chat-write" }, h("div", { key: "field", className: Kit.cls("mp-chat-field", ui.focus && "mp-chat-field-on") },
                     h("input", {
-                        key: "input", className: "mp-chat-input", type: "text", maxLength: BODY_MAX, ref: field,
-                        onFocus: onFocus, onBlur: onBlur, onInput: onInput, onKeyDown: stop
+                        key: "input", className: "mp-chat-input", type: "text", maxLength: BODY_MAX, ref: fieldCame,
+                        onFocus: onFocus, onBlur: onBlur, onInput: onInput, onKeyDown: onFieldKey
                     }),
                     !ui.draft && !ui.focus ? h("div", { key: "prompt", className: "mp-chat-prompt" }, "Write a message") : null,
-                    left <= BODY_MAX - COUNT_FROM ? h("div", { key: "left", className: "mp-chat-left" }, String(Math.max(0, left))) : null) : null,
+                    left <= BODY_MAX - COUNT_FROM ? h("div", { key: "left", className: "mp-chat-left" }, String(Math.max(0, left))) : null),
+                    h(Kit.Button, { key: "send", label: "Send", className: "mp-chat-send", disabled: ui.sending || !ui.draft, onSelect: sendTyped })) : null,
                 h("div", { key: "note", className: Kit.cls("mp-chat-note", (ui.error || sendError()) && "mp-tone-lost") }, note()));
         }
 
@@ -599,25 +716,21 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                 return "Sending";
             if (!gameInput)
                 return "Pick a phrase, or write from the launcher.";
-            return ui.focus ? "Enter sends, Esc goes back to the game, up and down pick a phrase" : "Press T to write";
+            return ui.focus ? "Enter sends, Esc goes back to the game, up and down pick a phrase" : "Click the field or press T to write";
         }
 
         // ---- the side panel
 
-        function setBox(el) {
-            box = el;
-            if (el)
-                toEnd();
-        }
-
         function toEnd() {
             later(0, function () {
-                if (box && !ui.away)
+                var box = ui.away ? null : inPanel("mp-chat-box");
+                if (box)
                     box.scrollTop = box.scrollHeight;
             });
         }
 
         function onScroll() {
+            var box = inPanel("mp-chat-box");
             if (!box)
                 return;
             var away = box.scrollTop + box.clientHeight < box.scrollHeight - 8;
@@ -631,8 +744,16 @@ define(["./kit", "./motion"], function (Kit, Motion) {
 
         // The game stops the page's own wheel scrolling, so every list of its own moves itself. So does this one.
         function onWheel(e) {
-            if (box)
-                box.scrollTop += (e.deltaY > 0 ? 1 : e.deltaY < 0 ? -1 : 0) * box.clientHeight / 6;
+            roll(inPanel("mp-chat-box"), e);
+        }
+
+        function onListWheel(e) {
+            roll(inPanel("mp-chat-list"), e);
+        }
+
+        function roll(el, e) {
+            if (el)
+                el.scrollTop += (e.deltaY > 0 ? 1 : e.deltaY < 0 ? -1 : 0) * el.clientHeight / 6;
         }
 
         function latest() {
@@ -658,11 +779,11 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         function messages() {
             var s = state();
             var chat = s.chat;
-            var shown = rows(s, muted, now());
+            var shown = rows(s, muted, now(), Clock.offset(std));
             var count = ui.away ? unread(s, seen, muted) : 0;
             return h("div", { key: "messages", className: "mp-chat-main" },
                 chat && chat.error ? h("div", { key: "error", className: "mp-chat-note mp-tone-lost" }, clean(chat.error, 160)) : null,
-                h("div", { key: "box", className: "mp-chat-box", ref: setBox, onScroll: onScroll, onWheel: onWheel },
+                h("div", { key: "box", className: "mp-chat-box", onScroll: onScroll, onWheel: onWheel },
                     shown.length ? shown.map(function (row) {
                         if (row.system)
                             return h("div", { key: row.id, className: "mp-chat-system" }, body(row));
@@ -674,7 +795,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                         chat && chat.ready ? "No messages yet." : chat && chat.error ? "" : "Reading the chat")),
                 count ? h("div", { key: "new", className: "mp-chat-new", onClick: latest },
                     count + (count === 1 ? " new message" : " new messages")) : null,
-                composer(panelField));
+                composer());
         }
 
         function people() {
@@ -718,7 +839,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         function mutes() {
             var all = people();
             return h("div", { key: "players", className: "mp-chat-players" },
-                h("div", { key: "list", className: "mp-chat-list", ref: setList, onWheel: onListWheel }, all.length ? all.map(function (p) {
+                h("div", { key: "list", className: "mp-chat-list", onWheel: onListWheel }, all.length ? all.map(function (p) {
                     var off = muted.some(function (m) { return samePerson(m, p.id, p.name); });
                     return h(Kit.Row, {
                         key: "p" + (p.id === null ? p.name : p.id), className: "mp-chat-item", dim: off, userData: p, onSelect: mute,
@@ -731,27 +852,10 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                 h(Kit.Row, { key: "live", className: "mp-chat-item", title: "Messages in sessions", stateText: ui.live ? "On" : "Off", state: "text", dim: !ui.live, onSelect: switchLive }));
         }
 
-        var listEl = null;
-        function setList(el) {
-            listEl = el;
-        }
-
-        function onListWheel(e) {
-            if (listEl)
-                listEl.scrollTop += (e.deltaY > 0 ? 1 : e.deltaY < 0 ? -1 : 0) * listEl.clientHeight / 6;
-        }
-
-        var panelEl = null;
-        function setPanel(el) {
-            if (el && el !== panelEl)
-                Motion.enter(el, "rise");
-            panelEl = el;
-        }
-
         function Panel() {
             var there = members(state()).length;
             return h(Kit.Panel, {
-                className: "mp-chat mp-chat-panel", elRef: setPanel, title: "Room chat",
+                className: Kit.cls("mp-chat mp-chat-panel", inSession() && "mp-chat-panel-race"), title: "Room chat",
                 sub: there + (there === 1 ? " player" : " players") + " in the room", onClose: closePanel
             }, h("div", { key: "split", className: "mp-chat-split" }, mutes(), h("div", { key: "talk", className: "mp-chat-talk" }, messages())));
         }
@@ -759,12 +863,17 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         function openPanel(write) {
             if (gone)
                 return;
+            Place.opening("chat");
             closeQuick();
             ui.away = false;
             ui.error = null;
             markSeen();
-            if (!panel)
+            if (!panel) {
+                leaving.slice().forEach(function (m) { m.remove(); });
                 panel = std.ui.mount("screen", Panel, {}, { live: false });
+                fill(field());
+                Motion.enter(onScreen(PANEL), "rise");
+            }
             if (write)
                 takeKeys();
             changed();
@@ -774,24 +883,27 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             if (!panel)
                 return;
             var old = panel;
-            var el = panelEl;
+            var el = onScreen(PANEL);
             panel = null;
-            panelEl = null;
-            box = null;
             if (typing() || ui.want)
                 giveKeysBack(null);
             ui.error = null;
             markSeen();
             saveSeen();
-            leaving.push(old);
-            var remove = function () {
-                var i = leaving.indexOf(old);
-                if (i < 0)
-                    return;
-                leaving.splice(i, 1);
-                old.remove();
+            var going = {
+                remove: function () {
+                    var i = leaving.indexOf(going);
+                    if (i < 0)
+                        return;
+                    leaving.splice(i, 1);
+                    // The next panel gets this element, with the class that hides it if that is still on.
+                    if (el)
+                        Motion.stop(el);
+                    old.remove();
+                }
             };
-            Motion.leave(el, "fade").then(remove, remove);
+            leaving.push(going);
+            Motion.leave(el, "fade").then(going.remove, going.remove);
             changed();
         }
 
@@ -811,6 +923,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         }
 
         function openQuick() {
+            Place.opening("chat");
             ui.quick = true;
             ui.error = null;
             ui.phrase = -1;
@@ -843,7 +956,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         }
 
         function show(line, error) {
-            var row = rowOf(state(), line, now());
+            var row = rowOf(state(), line, now(), Clock.offset(std));
             row.error = !!error;
             row.text = clean(row.text, pieces(row.text) ? FEED_CUT_TEXT : FEED_TEXT);
             var item = { line: line, row: row, until: now() + stay(row.text), el: null, out: false, ref: null };
@@ -869,7 +982,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                             row.error ? null : h("div", { className: "mp-chat-wave", style: WAVE })),
                         h("div", { key: "text", className: "mp-chat-radio-text" }, body(row)));
                 }),
-                ui.quick ? h(Kit.Panel, { key: "quick", className: "mp-chat-quick" }, composer(quickField)) : null);
+                ui.quick ? h(Kit.Panel, { key: "quick", className: "mp-chat-quick" }, composer()) : null);
         }
 
         // ---- the way in
@@ -878,39 +991,38 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             if (gone || ui.hidden)
                 return null;
             return h(Kit.IconButton, {
-                className: Kit.cls("mp-chat mp-chat-entry", props && props.className), style: props && props.style, elRef: props && props.elRef,
+                className: Kit.cls("mp-chat mp-chat-entry", props && props.className),
                 icon: "chat", count: unread(state(), seen, muted), selected: !!panel, modifiers: inSession() ? RACE_BUTTON : undefined, onSelect: toggle
             });
         }
 
-        function setHub(el) {
-            hubEl = el;
-        }
-
-        function setRace(el) {
-            raceEl = el;
-        }
-
         function HubEntry() {
-            return placed ? null : h(Entry, { className: "mp-chat-entry-hub", elRef: setHub, style: hubLeft === null ? undefined : { left: hubLeft + "px" } });
+            if (placed)
+                return null;
+            later(0, besideCog);
+            return h(Entry, { className: HUB_ENTRY });
         }
 
-        // The cog moves when a tab is added to the bar, so the entry follows it.
-        function followCog() {
+        // The cog moves when a tab is added to the bar, so the entry follows it. Set on the element itself: that Preact
+        // clears the style of one it puts back, and doesn't write an equal style again.
+        function besideCog() {
             var cog = document.querySelector && document.querySelector(COG);
-            var at = cog && hubEl ? cog.getBoundingClientRect() : null;
-            if (at && at.width > 0) {
-                var off = Math.round(at.right + at.width * COG_GAP - hubEl.getBoundingClientRect().left);
-                if (Math.abs(off) > 1) {
-                    hubLeft = (hubLeft === null ? hubEl.offsetLeft : hubLeft) + off;
-                    draw();
-                }
-            }
-            later(400, followCog);
+            var el = cog && onScreen(HUB_ENTRY);
+            var at = el ? cog.getBoundingClientRect() : null;
+            if (!at || !(at.width > 0))
+                return;
+            var off = Math.round(at.right + at.width * COG_GAP - el.getBoundingClientRect().left);
+            if (Math.abs(off) > 1)
+                el.style.left = el.offsetLeft + off + "px";
+        }
+
+        function followCog() {
+            besideCog();
+            later(FOLLOW_MS, followCog);
         }
 
         function RaceEntry() {
-            return placed ? null : h(Entry, { className: "mp-chat-entry-race", elRef: setRace });
+            return placed ? null : h(Entry, { className: RACE_ENTRY });
         }
 
         function toggle() {
@@ -949,7 +1061,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                 if (panel && !ui.away)
                     markSeen();
                 var error = chat.send_error || null;
-                if (inSession() && !panel && !ui.hidden) {
+                if (inSession() && !panel && !ui.hidden && !onPage()) {
                     if (ui.live)
                         fresh.slice(-FEED_MAX).forEach(function (l) { show(l, false); });
                     if (error && error !== lastSendError && !ui.quick && now() - sentAt < FRESH_MS)
@@ -962,8 +1074,9 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             draw();
             toEnd();
             var count = unread(s, seen, muted);
-            if (count > shownUnread && (inSession() ? raceEl : hubEl))
-                Motion.enter(inSession() ? raceEl : hubEl, "pulse");
+            var way = count > shownUnread ? onScreen(inSession() ? RACE_ENTRY : HUB_ENTRY) : null;
+            if (way)
+                Motion.enter(way, "pulse");
             shownUnread = count;
         }
 
@@ -986,6 +1099,10 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                     return;
                 gameInput = ms[0];
                 cancelName = names.Cancel;
+                [["Select", KEY.enter], ["Up", KEY.up], ["Down", KEY.down]].forEach(function (b) {
+                    if (names[b[0]] !== undefined)
+                        buttons[names[b[0]]] = b[1];
+                });
                 gameInput.onShouldBlockInput.add(block);
                 undo.push(function () { ms[0].onShouldBlockInput.remove(block); });
                 draw();
@@ -1023,10 +1140,17 @@ define(["./kit", "./motion"], function (Kit, Motion) {
         listen("keydown", onKeyDown);
         listen("keyup", onKeyUp);
         listen("mousedown", onMouseDown);
+        listen("compositionstart", function () { composing = typing(); });
+        listen("compositionend", function () { composing = false; });
         loadInput();
         watchHiddenUi();
         entryMounts.push(std.ui.mount("hub", HubEntry, {}, { live: false }));
         entryMounts.push(std.ui.mount("weekend", RaceEntry, {}, { live: false }));
+        undo.push(Place.panel("chat", closeAll));
+        hear("poll", function () {
+            if ((ui.quick || ui.feed.length) && onPage())
+                closeAll();
+        });
         undo.push(store.watch(function (s) { return s && s.chat; }, changed));
         undo.push(store.watch(function (s) { return s && s.live && s.live.members; }, draw));
         if (typeof store.openChat === "function")
@@ -1051,7 +1175,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                 }
             } else if (e.key === "chat_seen")
                 seen = seen || seenIn(e.value, state());
-            else
+            else if (e.key !== Clock.KEY)
                 return;
             draw();
         });
@@ -1087,7 +1211,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
                 markSeen();
             saveSeen();
             if (typing())
-                input.blur();
+                document.activeElement.blur();
             gone = true;
             keys.clear();
             undo.slice().reverse().forEach(function (fn) {
@@ -1099,7 +1223,7 @@ define(["./kit", "./motion"], function (Kit, Motion) {
             });
             if (feedTimer)
                 feedTimer.remove();
-            Motion.stop(panelEl);
+            Motion.stop(onScreen(PANEL));
             [panel, feedMount].concat(leaving, entryMounts).forEach(function (m) { if (m) m.remove(); });
             leaving = [];
             if (api === mine)

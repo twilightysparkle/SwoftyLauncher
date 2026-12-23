@@ -334,7 +334,9 @@ fn each_state_renders_one_story() {
         Row {
             name: "module-outdated",
             current: Some("room"),
-            title: Some("This room needs a newer session module; restart the launcher to update it."),
+            title: Some(
+                "This room needs a newer session module; restarting or updating the launcher may help.",
+            ),
             warned: false,
             closed: true,
             acts: &[],
@@ -579,7 +581,7 @@ fn a_join_the_room_server_turned_away_says_its_sentence_on_the_failed_step() {
         "Your Discord account does not have Multiplayer Access.",
         "This career is already open in another room.",
         "This room continues a career that already has two players.",
-        "This room needs a newer session module; restart the launcher to update it.",
+        "This room needs a newer session module; restarting or updating the launcher may help.",
     ] {
         let room = state.steps.iter_mut().find(|s| s.id == "room").unwrap();
         room.problem.as_mut().unwrap().text = why.to_owned();
@@ -647,7 +649,7 @@ fn a_career_rooms_lobby_step_never_speaks_of_a_lan_lobby() {
 fn an_outdated_session_module_is_told_once_where_the_room_stopped() {
     let (state, here) = named("module-outdated");
     let p = page(&state, here);
-    let said = "This room needs a newer session module; restart the launcher to update it.";
+    let said = "This room needs a newer session module; restarting or updating the launcher may help.";
     assert_eq!(p.subtitle, Some("You didn't join the room"));
     assert!(p.banner.is_none(), "the step says it");
     assert_eq!(title(&p), Some(said));
@@ -707,6 +709,14 @@ fn the_room_says_who_runs_older_room_software() {
     );
     state.members[other].connected = false;
     assert!(said(&state, here).is_empty());
+    let all_behind = Here {
+        own_fix: OwnFix::Restart,
+        ..here
+    };
+    assert_eq!(
+        said(&state, all_behind),
+        ["Newer room software is out. Restart the launcher after this session to get it."]
+    );
     let me = state.members.iter_mut().find(|m| m.me).unwrap();
     (me.connected, me.outdated) = (true, true);
     let with = |own_fix| Here { own_fix, ..here };
@@ -726,15 +736,28 @@ fn the_room_says_who_runs_older_room_software() {
         said(&state, with(OwnFix::UpdateLauncher)),
         ["Your room software is older than another player's. Update the launcher after this session."]
     );
+    assert_eq!(
+        said(&state, with(OwnFix::RestartMayHelp)),
+        [
+            "Your room software is older than another player's. Restarting the launcher after this session may help."
+        ]
+    );
     assert!(said(&state, with(OwnFix::Nothing)).is_empty());
 }
 
 #[test]
 fn an_older_module_is_only_blamed_on_what_can_be_updated() {
-    for newer in [Newer::Unasked, Newer::No, Newer::Yes, Newer::Unknown] {
+    for newer in [
+        Newer::Unasked,
+        Newer::No,
+        Newer::Yes,
+        Newer::Missed,
+        Newer::Unknown,
+    ] {
         assert_eq!(OwnFix::of(true, newer), OwnFix::UpdateLauncher);
     }
     assert_eq!(OwnFix::of(false, Newer::Yes), OwnFix::Restart);
+    assert_eq!(OwnFix::of(false, Newer::Missed), OwnFix::RestartMayHelp);
     for newer in [Newer::Unasked, Newer::No, Newer::Unknown] {
         assert_eq!(
             OwnFix::of(false, newer),

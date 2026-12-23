@@ -13,6 +13,7 @@
 #include <swofty/mixin.hpp>
 
 #include "core/apply/moments.hpp"
+#include "core/events/addon_action.hpp"
 #include "core/events/events_dispatch.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/diagnostics/session_freeze.hpp"
@@ -249,7 +250,14 @@ int ev_subscribe(const char *event, SwoftyEventFn fn, void *user, uint32_t *toke
         return SWOFTY_ASSET_UNAVAILABLE;
     uint32_t t = 0;
     bool queued = false;
-    int r = disp.subscribe(caller_module(from), event, fn, user, &t, &queued);
+    std::string owner;
+    if (event && !std::strcmp(event, SWOFTY_EVENT_ADDON_ACTION)) {
+        std::string dll;
+        owner = settings_addon(from, dll);
+        if (owner.empty() || !settings_addon_on(owner.c_str()))
+            return SWOFTY_ASSET_INVALID;
+    }
+    int r = disp.subscribe(caller_module(from), event, fn, user, &t, &queued, owner);
     if (r == SWOFTY_ASSET_OK && token)
         *token = t;
     std::string by = who(from);
@@ -460,9 +468,14 @@ void session_flow(const char *known, int to)
 
 bool garage_placement_listening() { return disp.garage_listened(); }
 
+bool events_addon_action(const std::string &addon, const std::string &id, bool in_session)
+{
+    return runtime::enabled("events", nullptr) && disp.queue_action(addon, id, in_session);
+}
+
 size_t events_fire(const char *event, int64_t a, int64_t b, const void *data)
 {
-    if (!runtime::enabled("events", nullptr))
+    if (!runtime::enabled("events", nullptr) || (event && !std::strcmp(event, SWOFTY_EVENT_ADDON_ACTION)))
         return 0;
     size_t n = disp.fire(event, a, b, data, now_seconds());
     swofty_core::hooks::bridge_legacy(event, a, b, data);

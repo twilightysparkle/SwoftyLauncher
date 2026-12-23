@@ -258,6 +258,7 @@ enum Idle : uint8_t {
     IDLE_HUD_READ,
     IDLE_NO_PICTURE,
     IDLE_UNPLACED,
+    IDLE_MENU_HOLD,
     IDLE_COUNT
 };
 
@@ -267,6 +268,7 @@ enum Idle : uint8_t {
 struct IdleFacts {
     bool killed = false, key_off = false, hud_read = false, picture = false;
     Idle tried = IDLE_NONE;
+    bool held = false;
 };
 
 inline Idle idle_reason(const IdleFacts &f)
@@ -275,6 +277,8 @@ inline Idle idle_reason(const IdleFacts &f)
         return IDLE_KILL;
     if (f.key_off)
         return IDLE_KEY;
+    if (f.held)
+        return IDLE_MENU_HOLD;
     if (f.tried != IDLE_NONE)
         return f.tried;
     if (f.hud_read)
@@ -325,6 +329,8 @@ inline const char *idle_text(Idle why)
         return "the game submitted no picture list";
     case IDLE_UNPLACED:
         return "no list of the frame had a place for them";
+    case IDLE_MENU_HOLD:
+        return "held off on a menu screen that can't show them on every frame";
     default:
         return "";
     }

@@ -522,8 +522,14 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
     function resume() {
         if (!career.hasBridge())
             return;
-        career.pendingGet().then((p) => {
+        career.waitingStart().then((p) => {
+            if (p && career.START_STAGES.indexOf(p.stage) >= 0 && career.isOpening()) {
+                log.core.warn("career start: " + p.career + " waits after " + p.stage + ", but a career is being opened already; its hub goes back for it");
+                return null;
+            }
             const type = p && p.career ? career.find(p.career) : null;
+            if (p && p.stage && !type)
+                return career.dropStart("the season " + p.career + " isn't on in this game");
             if (!type || type.stock || !p.stage || p.stage === "created")
                 return null;
             log.core.info("career start: resuming " + type.id + " after " + p.stage);
@@ -534,11 +540,11 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 career.set(type.id, false);
                 if (p.stage === BORN.FAILED)
                     return null;
-                return career.pendingPut({ career: type.id, team: flowTeam, slot: typeof p.slot === "string" ? p.slot : null, stage: BORN.FAILED, why: "the career did not open after the season was applied" });
+                return career.bornFailed(type, flowTeam, typeof p.slot === "string" ? p.slot : null, "the career did not open after the season was applied");
             }
             if (p.stage === "quit" || p.stage === "start" || p.stage === BORN.QUIT || p.stage === BORN.START) {
                 const born = p.stage === BORN.QUIT || p.stage === BORN.START;
-                return career.runStart(type, { team: flowTeam === null ? undefined : flowTeam, slot: typeof p.slot === "string" ? p.slot : null, since: typeof p.since === "number" ? p.since : undefined, from: 1, born, show: !born }).catch(() => null);
+                return career.runStart(type, { team: flowTeam === null ? undefined : flowTeam, slot: typeof p.slot === "string" ? p.slot : null, since: typeof p.since === "number" ? p.since : undefined, why: p.why, from: 1, born }).catch(() => null);
             }
             if (p.stage === "load") {
                 career.set(type.id, false);
@@ -601,11 +607,50 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
         setOverlay({ title: text(title), error: text(message), year: 0, popup: true, after: then || null });
     }
 
+    const OPENS_CAREER = ["LoadGame", "ContinueGame", "NewCareer", "StartScenario"];
+
+    function heldByStart(Engine, self, args) {
+        const name = args[0];
+        if (OPENS_CAREER.indexOf(name) < 0 || career.isBypassing())
+            return false;
+        if (career.startState() === "clear") {
+            career.opensCareer();
+            return false;
+        }
+        const event = Array.prototype.slice.call(args);
+        career.startClear(event.join(" ")).then((clear) => {
+            if (clear)
+                Engine.sendEvent.apply(self, event);
+        });
+        return true;
+    }
+
+    // The menu takes input before the picker is installed. This holds what opens a career from the moment the core runs.
+    function guard() {
+        if (!career.hasTypes() || !career.hasBridge())
+            return Promise.resolve(false);
+        career.waitingStart();
+        return game.load("common/core/Engine").then((Engine) => {
+            if (!Engine || typeof Engine.sendEvent !== "function" || Engine.sendEvent.__swofty)
+                return false;
+            const send = Engine.sendEvent;
+            Engine.sendEvent = function () {
+                return heldByStart(Engine, this, arguments) ? undefined : send.apply(this, arguments);
+            };
+            return true;
+        }).catch((e) => {
+            log.core.error("the season start can't hold the menu", e);
+            return false;
+        });
+    }
+
     function hookEngine() {
         const Engine = m.Engine;
         const send = Engine.sendEvent;
         Engine.sendEvent = function (name, arg) {
             try {
+                if (heldByStart(Engine, this, arguments))
+                    return undefined;
                 if (name === "FrontendScreenChanged" && (arg === "CareerPicker" || arg === "CareerTeams"))
                     return undefined;
                 if (name === "FrontendCinematicsPlay" && dropPlay) {
@@ -822,8 +867,13 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
     }
 
     function install(opts) {
-        if (installed || !career.hasTypes())
+        if (installed)
             return Promise.resolve(false);
+        if (!career.hasTypes()) {
+            if (career.hasBridge())
+                career.dropStart("no season is on in this game");
+            return Promise.resolve(false);
+        }
         installed = true;
         uiRoot = opts.uiRoot;
         return game.loadAll(Object.values(MODULES)).then((loaded) => {
@@ -836,6 +886,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
             }
             if (missing.length) {
                 log.core.error("the season picker needs the game's frontend components; missing: " + missing.join(", "));
+                career.dropStart("this version of the game's menu can't put the season in");
                 installed = false;
                 return false;
             }
@@ -870,6 +921,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
     }
 
     exports.install = install;
+    exports.guard = guard;
     exports.setCalls = setCalls;
     exports.listed = listed;
     exports.reveal = reveal;

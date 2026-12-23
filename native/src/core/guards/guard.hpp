@@ -60,13 +60,21 @@ struct Keep {
 // fails. On a failure every keep's address is zeroed.
 bool resolve(const std::vector<Keep> &keeps, const std::vector<const char *> &needs);
 
+// A site that has to lie in a function, for a site whose pattern alone could match other code.
+struct Within {
+    const char *site;
+    const char *function;
+};
+
 // A further mixin set a SiteGuard offers in its own set, under the guard's variable: offered when its own bindings
-// resolve, whether or not the guard's set did, and settled with its own armed or did-not-install line.
+// resolve and its sites lie in the functions `within` names, whether or not the guard's set did, and settled with its
+// own armed or did-not-install line.
 struct SitePart {
     const char *set;
     const char *name;
     std::vector<Keep> keeps = {};
     std::vector<const char *> needs;
+    std::vector<Within> within = {};
     std::vector<SwoftyMixin> mixins;
     const char *armed;
 };

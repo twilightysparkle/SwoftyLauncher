@@ -3,8 +3,6 @@
 
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::games::f1_manager_24::career::names;
 use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Career, LastDays, Room, Source};
@@ -14,8 +12,6 @@ use super::manager::Work;
 use crate::app::app_log::note;
 use crate::shell::Shell;
 use crate::ui::format::ago_since;
-use crate::ui::scale::{Hit, font_px, px};
-use crate::ui::theme::Palette;
 
 /// How often the careers are read again while the lobby shows them.
 const CAREERS_EVERY: Duration = Duration::from_secs(60);
@@ -45,6 +41,35 @@ impl Kept {
         self.list.iter().find(|c| c.career_id == id)
     }
 
+    pub(super) fn preview(list: Vec<Career>) -> Self {
+        Self {
+            list,
+            listed: Some(Instant::now()),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn preview_failed() -> Self {
+        Self {
+            failed: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn failed(&self) -> bool {
+        self.failed
+    }
+
+    /// Whether the server has listed the careers at least once.
+    pub(super) fn read_once(&self) -> bool {
+        self.listed.is_some()
+    }
+
+    /// The career a room is being opened for, by id.
+    pub(super) fn opening(&self) -> Option<&str> {
+        self.opening.as_deref()
+    }
+
     pub(super) fn due(&self) -> bool {
         !self.loading && self.read.is_none_or(|t| t.elapsed() >= CAREERS_EVERY)
     }
@@ -69,37 +94,39 @@ pub(super) fn way(c: &Career) -> Way {
     }
 }
 
+fn named(s: Option<&str>) -> Option<String> {
+    s.filter(|s| !s.trim().is_empty()).map(str::to_owned)
+}
+
 /// The team the player hosts the career with, or whose career it is.
 pub(super) fn title(c: &Career) -> String {
-    let named = |s: Option<&str>| s.filter(|s| !s.trim().is_empty()).map(str::to_owned);
     let career = || tr("Career").to_owned();
     if !c.owned {
         let host = c.members.iter().find(|m| m.owner);
         return named(host.map(|h| h.name.as_str()))
             .map_or_else(career, |host| trf!("Hosted by {host}", host = host));
     }
-    let team = c.meta["team_id"].as_i64().map(|t| t.to_string());
-    named(team.and_then(|t| c.meta["teams"][t.as_str()].as_str()))
-        .or_else(|| named(c.meta["team"].as_str()))
-        .unwrap_or_else(career)
+    team_name(c).unwrap_or_else(career)
 }
 
-/// The career's day, its players, and when it last changed when the module says so.
-pub(super) fn detail(c: &Career) -> String {
-    let players: Vec<&str> = c
-        .members
-        .iter()
-        .map(|m| m.name.trim())
-        .filter(|n| !n.is_empty())
-        .collect();
-    let day = c.meta["day"].as_i64().map(names::shown);
-    let players = (!players.is_empty()).then(|| players.join(", "));
-    let played = (c.updated_at > 0).then(|| trf!("last played {ago}", ago = ago_since(c.updated_at as f64)));
-    [day, players, played]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" \u{00b7} ")
+/// The TeamID of the team the career's host has.
+pub(super) fn team_id(c: &Career) -> Option<i64> {
+    c.meta["team_id"].as_i64()
+}
+
+pub(super) fn team_name(c: &Career) -> Option<String> {
+    let team = team_id(c).map(|t| t.to_string());
+    named(team.and_then(|t| c.meta["teams"][t.as_str()].as_str())).or_else(|| named(c.meta["team"].as_str()))
+}
+
+/// The day the career is on.
+pub(super) fn day(c: &Career) -> Option<String> {
+    c.meta["day"].as_i64().map(names::shown)
+}
+
+/// When the career last changed, when the module says so.
+pub(super) fn played(c: &Career) -> Option<String> {
+    (c.updated_at > 0).then(|| trf!("last played {ago}", ago = ago_since(c.updated_at as f64)))
 }
 
 /// What leaving `room` means for its career; None before the career is on the server.
@@ -169,7 +196,7 @@ impl Shell {
     }
 
     /// Opens a new private room for the career `id`, with the server's save of it in a free slot.
-    fn manager_open_career(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(super) fn manager_open_career(&mut self, id: String, cx: &mut Context<Self>) {
         if self.manager.working.is_some() {
             return;
         }
@@ -189,73 +216,6 @@ impl Shell {
             cx,
         );
     }
-
-    /// The player's careers on the server; nothing for a player who has none.
-    pub(super) fn manager_careers(&self, blocked: bool, p: Palette, cx: &mut Context<Self>) -> Option<Div> {
-        let m = &self.manager;
-        let kept = &m.kept;
-        if m.refused.is_some() || (kept.list.is_empty() && !kept.failed) {
-            return None;
-        }
-        let small = |text: String| div().text_size(font_px(13.)).text_color(p.text_muted).child(text);
-        let section = v_flex()
-            .gap(px(4.))
-            .child(self.section_head(tr("YOUR CAREERS"), p));
-        if kept.list.is_empty() {
-            return Some(section.child(small(
-                tr("Your careers didn't load. They are read again in a minute.").to_owned(),
-            )));
-        }
-        let rows = kept.list.iter().map(|c| {
-            let action = match way(c) {
-                Way::Open => {
-                    let id = c.career_id.clone();
-                    let opening = m.working == Some(Work::OpenCareer) && kept.opening.as_ref() == Some(&id);
-                    Button::new(SharedString::from(format!("f1m-mp-career-open-{id}")))
-                        .outline()
-                        .tap_sm()
-                        .label(tr("Open"))
-                        .tooltip(tr(
-                            "Makes a new room for this career, with a new invite code to share.",
-                        ))
-                        .loading(opening)
-                        .disabled(blocked)
-                        .on_click(cx.listener(move |this, _, _, cx| this.manager_open_career(id.clone(), cx)))
-                        .into_any_element()
-                }
-                Way::Join(code) => {
-                    Button::new(SharedString::from(format!("f1m-mp-career-join-{}", c.career_id)))
-                        .outline()
-                        .tap_sm()
-                        .label(tr("Join"))
-                        .disabled(blocked)
-                        .on_click(cx.listener(move |this, _, _, cx| this.manager_look(code.clone(), cx)))
-                        .into_any_element()
-                }
-                Way::Said(text) => small(text).into_any_element(),
-            };
-            h_flex()
-                .py(px(8.))
-                .gap(px(16.))
-                .items_center()
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(font_px(15.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(title(c)),
-                        )
-                        .child(small(detail(c)).truncate()),
-                )
-                .child(div().flex_shrink_0().child(action))
-        });
-        Some(section.children(rows))
-    }
 }
 
 #[cfg(test)]
@@ -264,7 +224,7 @@ mod tests {
 
     use std::time::{Duration, Instant};
 
-    use super::{Career, Kept, LastDays, Room, Way, behind_line, detail, stays_line, title, way};
+    use super::{Career, Kept, LastDays, Room, Way, behind_line, day, played, stays_line, title, way};
 
     fn career(owned: bool, room: Value) -> Career {
         serde_json::from_value(json!({
@@ -306,14 +266,18 @@ mod tests {
     fn a_career_is_told_by_its_team_day_and_players() {
         let mut c = career(true, Value::Null);
         assert_eq!(title(&c), "Red Bull Racing");
-        assert_eq!(detail(&c), "3 Mar, 2024 \u{00b7} Alex, Maya");
+        assert_eq!(day(&c).as_deref(), Some("3 Mar, 2024"));
+        assert_eq!(played(&c), None);
         c.updated_at = 1_700_000_000;
-        assert!(detail(&c).contains("last played"), "{}", detail(&c));
+        assert!(played(&c).is_some_and(|p| p.starts_with("last played")));
         c.meta = json!({"team": "Red Bull"});
         assert_eq!(title(&c), "Red Bull");
         assert_eq!(title(&career(false, Value::Null)), "Hosted by Alex");
         let bare: Career = serde_json::from_value(json!({"career_id": "1", "owned": true})).unwrap();
-        assert_eq!((title(&bare).as_str(), detail(&bare).as_str()), ("Career", ""));
+        assert_eq!(
+            (title(&bare).as_str(), day(&bare), played(&bare)),
+            ("Career", None, None)
+        );
     }
 
     #[test]

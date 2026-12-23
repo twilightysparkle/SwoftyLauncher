@@ -7,12 +7,14 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use swofty_core::game::GameId;
+use swofty_core::games::f1_manager_24::multiplayer as manager;
 use swofty_core::online::multiplayer::client;
 use swofty_core::online::multiplayer::types::SessionState;
 use swofty_i18n::{tr, trf};
 
 use super::career::is_career;
-use super::model::{OwnFix, StepCard, room_status};
+use super::model::{OwnFix, StepCard, newer_line, room_status};
 use super::tracker::{Act, Banner, Focus, Here, Mark, Node, Note, Tracker};
 use crate::shell::Shell;
 use crate::ui::side_scroll;
@@ -42,6 +44,23 @@ impl Shell {
             saved_copy: m.game.saved_copy() || client::saved_copy(),
             own_fix: OwnFix::of(self.updates.knows_newer_launcher(), m.newer_module),
         }
+    }
+
+    /// Asks at once whether the server has newer room software for the game shown.
+    pub(super) fn ask_room_software(&self) {
+        let Some(token) = self.room_token() else {
+            return;
+        };
+        match self.games.active {
+            GameId::F1Manager24 => manager::NEWER.ask_now(&token),
+            _ => client::NEWER.ask_now(&token),
+        }
+    }
+
+    /// Says before a room is opened or joined that a restart gets newer room software. A room says it itself.
+    pub(super) fn room_software_line(&self) -> Option<&'static str> {
+        let here = self.room_here();
+        newer_line(here.own_fix, here.running).filter(|_| !self.rooms.occupied())
     }
 
     /// The room strip's line under the room's name: what the room page's detail area says, else the session's

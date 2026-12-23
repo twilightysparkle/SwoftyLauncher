@@ -25,7 +25,8 @@ pub(super) fn render_file(
     OpFile::from_value(doc, kind).map_err(json_at(path))
 }
 
-/// The core's startup intro ops, empty while the `startup_intro` setting is off. The
+/// The core's startup intro ops with the `startup_intro` setting on, and whether it is: the build leaves them
+/// out while it is off, and a fingerprint counts them either way, as each player picks their own intro. The
 /// video is staged in the core's cache folder, which the `file.put` reads.
 pub(super) fn core_intro(
     store: &Store,
@@ -33,15 +34,23 @@ pub(super) fn core_intro(
     p: &Profile,
     on: &OnAddons,
     hash: &mut BuildHash,
-) -> Result<OpFile> {
-    let mut doc = serde_json::from_str(CORE_INTRO).expect("the built-in intro ops are JSON");
-    render_ops(&mut doc, m, p, on)?;
-    let file = OpFile::from_value(doc, FileKind::Assets).expect("the built-in intro ops are valid");
+) -> Result<(OpFile, bool)> {
+    let render = |p: &Profile| -> Result<OpFile> {
+        let mut doc = serde_json::from_str(CORE_INTRO).expect("the built-in intro ops are JSON");
+        render_ops(&mut doc, m, p, on)?;
+        Ok(OpFile::from_value(doc, FileKind::Assets).expect("the built-in intro ops are valid"))
+    };
+    stage_intro(&store.addon_cache_dir(CORE_ID))?;
+    let file = render(p)?;
     hash.json(&file);
     if !file.ops.is_empty() {
-        stage_intro(&store.addon_cache_dir(CORE_ID))?;
+        return Ok((file, true));
     }
-    Ok(file)
+    let mut shown = p.clone();
+    if let Some(values) = shown.options.get_mut(CORE_ID) {
+        values.remove("startup_intro");
+    }
+    Ok((render(&shown)?, false))
 }
 
 /// One of an addon's op files as a build reads it, with its option

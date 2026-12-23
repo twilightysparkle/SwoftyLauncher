@@ -27,6 +27,10 @@ uint32_t heap_free_slow(uint64_t a, uint64_t ptr);
 void heap_free_fast_site(void);
 void heap_free_slow_site(void);
 void sql_site(void);
+uint32_t shot_last(uint64_t array, uint64_t count);
+uint64_t shot_tail(uint64_t array, uint64_t count);
+void shot_last_site(void);
+void shot_tail_site(void);
 void heap_pop_rax_site(void);
 void heap_pop_rsi_site(void);
 void heap_owner_site(void);
@@ -162,6 +166,35 @@ __asm__(".text\n"
         "  mov 0x28(%rsi), %eax\n"
         "  pop %rsi\n"
         "  ret\n"
+        ".globl shot_last\n"
+        "shot_last:\n"
+        "  push %rbx\n"
+        "  push %r12\n"
+        "  push %r14\n"
+        "  mov %rcx, %rbx\n"
+        "  mov %rdx, %r14\n"
+        "  xor %r12d, %r12d\n"
+        "  xor %eax, %eax\n"
+        ".globl shot_last_site\n"
+        "shot_last_site:\n"
+        "  cmpb %r12b, -0x45(%r14,%rbx)\n"
+        "  sete %al\n"
+        "  pop %r14\n"
+        "  pop %r12\n"
+        "  pop %rbx\n"
+        "  ret\n"
+        ".globl shot_tail\n"
+        "shot_tail:\n"
+        "  sub $24, %rsp\n"
+        "  movups %xmm6, (%rsp)\n"
+        "  mov %rdx, %rax\n"
+        ".globl shot_tail_site\n"
+        "shot_tail_site:\n"
+        "  movsd -0x48(%rcx,%rax), %xmm6\n"
+        "  movq %xmm6, %rax\n"
+        "  movups (%rsp), %xmm6\n"
+        "  add $24, %rsp\n"
+        "  ret\n"
         ".globl sql_load\n"
         "sql_load:\n"
         "  push %rdi\n"
@@ -201,6 +234,42 @@ static void check(bool ok, const char *what)
 }
 
 static int answered = 0;
+
+// Faults writing to 0x2000, which no guard answers, with the two given values in r10 and r11, as a damaged pointer would leave them.
+extern "C" void fault_holding(uint64_t r10, uint64_t r11);
+__asm__(".text\n"
+        ".globl fault_holding\n"
+        "fault_holding:\n"
+        "  mov %rcx, %r10\n"
+        "  mov %rdx, %r11\n"
+        "  mov $0x2000, %eax\n"
+        "  mov %eax, (%rax)\n"
+        "  ret\n");
+
+static DWORD faults_holding(uint64_t r10, uint64_t r11)
+{
+    DWORD code = 0;
+    __try {
+        fault_holding(r10, r11);
+    } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return code;
+}
+
+static std::string file_text(const std::wstring &path)
+{
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    std::string out;
+    if (h == INVALID_HANDLE_VALUE)
+        return out;
+    char buf[4096];
+    DWORD got = 0;
+    while (ReadFile(h, buf, sizeof buf, &got, nullptr) && got)
+        out.append(buf, got);
+    CloseHandle(h);
+    return out;
+}
 
 static uint64_t flag_bytes(const std::wstring &path)
 {
@@ -335,6 +404,25 @@ int main()
     got = 0;
     check(faults(guarded_load, &got) == 0 && got == 0x5a && sql_caught == 1 && caught_count == 3,
           "each site reports to its own callback");
+    int shot_caught = 0;
+    static int *shc;
+    shc = &shot_caught;
+    auto on_shot = [](uintptr_t) { ++*shc; };
+    check(f1m::guard::add_site(reinterpret_cast<uintptr_t>(&shot_last_site), on_shot).empty() &&
+              f1m::guard::add_site(reinterpret_cast<uintptr_t>(&shot_tail_site), on_shot).empty(),
+          "the shot list reads go in");
+    static uint8_t shots[0x78 * 2];
+    shots[0x78 + 0x33] = 1;
+    check(shot_last(reinterpret_cast<uint64_t>(shots), sizeof shots) == 0 && shot_caught == 0,
+          "a list with shots is read as the game does");
+    check(shot_last(0, 0) == 1 && shot_caught == 1, "an empty list's last shot reads as zero");
+    check(shot_tail(0, 0) == 0 && shot_caught == 2, "and so does its teardown read");
+    DWORD code = 0;
+    __try {
+        shot_last(0, 0x78);
+    } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+    }
+    check(code == EXCEPTION_ACCESS_VIOLATION && shot_caught == 2, "a count with no array is the game's own fault");
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
     std::wstring dir = std::wstring(tmp) + L"swofty-guard-wine-" + std::to_wstring(GetCurrentProcessId());
@@ -357,6 +445,23 @@ int main()
     check(faults_at(0x2000ull, &got) == EXCEPTION_ACCESS_VIOLATION && flag_bytes(flag) == 1,
           "and one it does not exempt is written");
     f1m::crash::disarm_fault_flag(flag.c_str());
+    {
+        f1m::crash::reset();
+        auto *pages = static_cast<uint8_t *>(VirtualAlloc(nullptr, 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        DWORD old = 0;
+        VirtualProtect(pages + 0x1000, 0x1000, PAGE_NOACCESS, &old);
+        const std::wstring log = dir + L"\\crash-context.log";
+        const size_t before = file_text(log).size();
+        check(faults_holding(0x10000000000ull, reinterpret_cast<uint64_t>(pages + 0x1000 - 8)) == EXCEPTION_ACCESS_VIOLATION,
+              "a fault with an unmapped pointer in a register reaches the game's own handler");
+        const std::string first = file_text(log).substr(before);
+        check(first.find("r10=0x10000000000") != std::string::npos && first.find("[r10]") == std::string::npos,
+              "its record is written, with nothing peeked through the unmapped pointer");
+        check(first.find("[r11] 0000000000000000\n") != std::string::npos, "a pointer at a page's end is peeked up to it");
+        check(faults_at(0x3000ull, &got) == EXCEPTION_ACCESS_VIOLATION && file_text(log).size() > before + first.size(),
+              "and the next fault is recorded too");
+        VirtualFree(pages, 0, MEM_RELEASE);
+    }
     std::printf("f1m track guard (wine): %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

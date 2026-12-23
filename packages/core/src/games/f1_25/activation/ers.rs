@@ -501,6 +501,7 @@ pub fn build_ers(
     original: &dyn Fn(&str) -> PathBuf,
     cache: &Path,
     packer: &Packer,
+    cancel: &dyn Fn() -> Result<()>,
 ) -> Result<ErsBuild> {
     let mut build = ErsBuild::default();
     if maps.is_empty() {
@@ -513,6 +514,7 @@ pub fn build_ers(
     if !done.is_file() {
         let mut count = 0;
         for rel in &archives {
+            cancel()?;
             count += edit_archive(&original(rel), maps, &out.join(rel), packer)?;
         }
         std::fs::create_dir_all(&out).map_err(io_err(&out))?;
@@ -543,6 +545,35 @@ pub fn build_ers(
 mod tests {
     use super::*;
     use swofty_formats::bxml::Kind;
+
+    #[test]
+    fn a_cancelled_build_stops_before_the_next_car_and_keeps_no_result() {
+        let dir = std::env::temp_dir().join(format!("swofty-ers-cancel-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let car = dir.join("game").join(TEAMS).join("a/a.erp");
+        std::fs::create_dir_all(car.parent().unwrap()).unwrap();
+        std::fs::write(&car, b"not an archive").unwrap();
+        let values = BTreeMap::from([("HarvestLimitMGUK".to_owned(), serde_json::json!(9000000))]);
+        let maps = [ErsMap {
+            code: "bahrain24",
+            base: "bahrain",
+            values: &values,
+        }];
+        let game = dir.join("game");
+        let cache = dir.join("cache");
+        let built = build_ers(
+            &maps,
+            &game,
+            &|rel| game.join(rel),
+            &cache,
+            &Packer::cached(dir.join("zstd")),
+            &|| Err(Error::Cancelled),
+        );
+        let kept = cache.exists();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(matches!(built, Err(Error::Cancelled)));
+        assert!(!kept, "a cancelled build left a result for the next one");
+    }
 
     #[test]
     fn a_second_ers_edit_takes_its_frames_from_the_cache() {

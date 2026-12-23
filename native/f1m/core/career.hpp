@@ -6,9 +6,12 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
+#include "database.hpp"
 #include "platform.hpp"
 #include "status.hpp"
+#include "ue.hpp"
 
 // career.live through the game's own steps, run on the game thread under the save handler's lock: the export
 // (DatabaseManager_ExportImage) and the import's steps as SaveGameHandler_ImportCareer runs them (ReleaseCache,
@@ -38,6 +41,9 @@ inline constexpr uintptr_t DELEGATE_EXECUTE = 0x50;
 inline constexpr uintptr_t DBM_STORE = 0x1c0, STORE_FILES = 0x8, FILE_SIZE = 0x28, MAP_NUM = 0x8, MAP_BITS = 0x10,
                            MAP_BITS_HEAP = 0x20;
 inline constexpr int32_t MAX_STORE_FILES = 4096;
+// The database manager's TMap<FName, multicast delegate>: who listens for changes of a table, by its name. LISTENER is an
+// element's size, LISTENER_CALLS where its delegate is.
+inline constexpr uintptr_t DBM_LISTENERS = 0x70, LISTENER = 0x28, LISTENER_CALLS = 0x8;
 // The sizes of the save object's two backup images.
 inline constexpr uintptr_t SAVE_BACKUPS[] = {0x278, 0x288};
 inline constexpr uint8_t STATE_LAST_SAVE = 2;
@@ -93,9 +99,19 @@ void read_carried(Platform &p, uintptr_t handler, ExportStage *s);
 // career it had put back (the game's own failure step loads the database of a new game instead). LoadImage keeps the
 // image in the database manager's file store, so it is handed over in FMemory and taken out again after. busy while the
 // game saves or loads. `career_id`, when given, becomes the running career's CareerID, which the image does not hold. `lost`,
-// when given, is set once the career from before could not be put back: the database is then not the player's.
+// when given, is set once the career from before could not be put back: the database is then not the player's. `changed`,
+// when given, takes how the two careers differ, and an import whose difference does not read is refused with nothing done.
 Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size,
-                     const std::string &career_id = {}, bool *lost = nullptr);
+                     const std::string &career_id = {}, bool *lost = nullptr, TablesDiffer *changed = nullptr);
+
+// Tells the game's screens that `tables` changed, each through the game's own notice (`notice`: career.table_notice, which
+// takes {database manager, event manager} and the table's FName). The game sends these itself, from the database manager's
+// tick, for what its SQLite connection wrote; LoadImage copies a database in below that, so nothing is noted and the
+// screens keep what they showed. Only after a whole import, with the handler's lock given back, no days advancing and no
+// save running. A listener may read, for the career is complete, and what it writes is noted and told by the game's next
+// tick. `told` counts the tables anyone listens for.
+Status tell_tables(Platform &p, uintptr_t notice, const Reflection &r, uintptr_t dbm, uintptr_t events,
+                   const std::vector<std::string> &tables, int *told);
 
 // `bytes` as the save file the game would write for that career, in `file`; the running career is what it was after.
 // SaveSlot cannot make it: its delegate writes the running session into the image first. The image does go through the

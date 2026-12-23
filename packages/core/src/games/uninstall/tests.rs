@@ -52,9 +52,14 @@ fn sweep_leaves_the_players_own_files() {
     let save = file(&t, "Saved/SaveGames/career.sav", b"save");
     let other = file(&native::win64_dir(&game), "version.dll", b"another mod's proxy");
     let notes = file(&native::win64_dir(&game), "swofty/notes.txt", b"notes");
+    let kept = file(
+        &saved,
+        "swofty-changed-zzzz_swofty_1_t.startup_P.pak.kept",
+        b"changed",
+    );
     file(&saved, "zzzz_swofty_1_t.startup_P.pak", b"a");
     applied::sweep_in(&game, Some(&saved));
-    for p in [&mine, &save, &other, &notes] {
+    for p in [&mine, &save, &other, &notes, &kept] {
         assert!(p.exists(), "{} was removed", p.display());
     }
     assert!(!saved.join("zzzz_swofty_1_t.startup_P.pak").exists());

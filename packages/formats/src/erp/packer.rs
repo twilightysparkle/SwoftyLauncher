@@ -148,7 +148,7 @@ impl Packer {
 
 /// How many compressions run at once, and how many workers one large frame is split across: half the
 /// cores, at most four, so a build leaves the rest of the PC responsive.
-pub(super) fn parallelism() -> usize {
+pub fn parallelism() -> usize {
     static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *N.get_or_init(|| std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 4)))
 }

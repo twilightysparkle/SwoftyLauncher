@@ -1,7 +1,10 @@
 #include "core/guards/guard.hpp"
 #include "core/guards/memory.hpp"
 #include "core/guards/session/race_strategy_plan_logic.hpp"
+#include "core/guards/session/tyre_allocation_sets.hpp"
+#include "core/guards/session/tyre_allocation_sets_logic.hpp"
 #include "core/guards/skips.hpp"
+#include "core/hooks/hooks.hpp"
 #include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/pages.hpp"
 #include "core/runtime/runtime.hpp"
@@ -17,6 +20,8 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
+#include <set>
 #include <string>
 
 // Race strategy plan guard (F1_25.exe+0x368b680 on EA App 1.0.145, +0x369b440 on Steam 26566308; the function's
@@ -189,8 +194,134 @@ bool arm(safetyhook::MidHook &slot, uintptr_t at, const char *what, safetyhook::
     return bool(r);
 }
 
+namespace tas = runtime::tyre_allocation_sets;
+
+const runtime::Sig S_PRESET{"Game_TyreAllocationComponent_SetPresetChoice",
+                            "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC A8 00 00 00 45 89 C7 89 D6 49 89 CE 80 3D ?? ?? "
+                            "?? ?? 01 0F 85 ?? ?? ?? ??",
+                            0xbcb9a0,
+                            runtime::Sig::addr,
+                            0,
+                            0,
+                            0};
+const runtime::Sig S_WEEKEND{"Game_TyreAllocationComponent_OnStartWeekend",
+                             "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 88 00 00 00 C5 F8 29 7C 24 70 C5 F8 29 74 24 60 "
+                             "48 89 CE 80 3D ?? ?? ?? ?? 01 75 67",
+                             0xbcad00,
+                             runtime::Sig::addr,
+                             0,
+                             0,
+                             0};
+const runtime::Sig S_RESTORE{"Car_TyreSets_Deserialise",
+                             "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 38 48 89 D6 48 89 CF 80 7A 29 00 74 2E C7 44 24 "
+                             "34 00 00 00 00",
+                             0x2e8deb0,
+                             runtime::Sig::addr,
+                             0,
+                             0,
+                             0};
+
+using Weekend = uint64_t(void *, void *, void *, void *);
+using Restore = uint64_t(void *, void *, void *, void *);
+using SetPreset = void(void *component, uint32_t key, uint32_t preset);
+SetPreset *set_preset = nullptr;
+safetyhook::InlineHook h_weekend, h_restore;
+std::mutex restored_lock;
+std::set<uint64_t> restored;
+
+bool from_save(uint64_t allocation)
+{
+    std::lock_guard<std::mutex> g(restored_lock);
+    return restored.count(allocation) != 0;
+}
+
+std::string track_now()
+{
+    auto facts = swofty_core::hooks::core().current();
+    if (facts && facts->session)
+        return facts->session->track;
+    if (facts && facts->weekend)
+        return facts->weekend->track;
+    return "unknown";
+}
+
+std::vector<tas::Allocation> report_field(void *component, const char *when, const std::string &track)
+{
+    std::vector<tas::Allocation> field = tas::read_field(uint64_t(component), read, nullptr);
+    swofty::log("[session] tyre allocation: %s, track %s: %zu allocation(s), %zu without dry sets, preset types 0/1/2/other "
+                "%s",
+                when, track.c_str(), field.size(), tas::without_dry(field), tas::preset_counts_text(field).c_str());
+    for (const tas::Allocation &a : field)
+        if (a.dry() == 0)
+            swofty::log("[session] tyre allocation: %s, track %s: driver %u id %u preset type %u has no dry sets (sets per "
+                        "group %s), %s",
+                        when, track.c_str(), a.driver(), a.id(), a.preset, tas::groups_text(a).c_str(),
+                        from_save(a.at) ? "restored from a save" : "filled in this run");
+    return field;
+}
+
+void refill(void *component, const tas::Allocation &before)
+{
+    tas::Allocation after = before;
+    for (uint32_t preset : tas::refill_presets(before.preset)) {
+        set_preset(component, before.key, preset);
+        if (!tas::read_allocation(before.at, read, nullptr, after))
+            return;
+        swofty::log("[session] tyre allocation: driver %u id %u filled again with preset type %u: preset type %u sets %s -> "
+                    "preset type %u sets %s",
+                    before.driver(), before.id(), preset, before.preset, tas::groups_text(before).c_str(), after.preset,
+                    tas::groups_text(after).c_str());
+        if (after.dry())
+            return;
+    }
+    swofty::log("[session] tyre allocation: driver %u id %u still has no dry sets; left to the race strategy guards",
+                before.driver(), before.id());
+}
+
+uint64_t weekend_start(void *component, void *a2, void *a3, void *a4)
+{
+    uint64_t result = h_weekend.call<uint64_t>(component, a2, a3, a4);
+    report_field(component, "weekend start", track_now());
+    return result;
+}
+
+uint64_t restore(void *allocation, void *a2, void *a3, void *a4)
+{
+    uint64_t result = h_restore.call<uint64_t>(allocation, a2, a3, a4);
+    std::lock_guard<std::mutex> g(restored_lock);
+    restored.insert(uint64_t(allocation));
+    return result;
+}
+
+void watch_allocations()
+{
+    char v[16] = {};
+    if (guards::env_off("SWOFTY_TYRE_SETS_REFILL", v)) {
+        swofty::log("[session] tyre allocation check off (SWOFTY_TYRE_SETS_REFILL=%s)", v);
+        return;
+    }
+    set_preset = reinterpret_cast<SetPreset *>(runtime::find(S_PRESET, "tyre allocation check", "session"));
+    uintptr_t weekend = runtime::find(S_WEEKEND, "tyre allocation check", "session");
+    uintptr_t restoring = runtime::find(S_RESTORE, "tyre allocation check", "session");
+    if (weekend) {
+        runtime::loader::Installed r =
+            runtime::loader::install(h_weekend, weekend, S_WEEKEND.what, reinterpret_cast<void *>(&weekend_start));
+        if (!r)
+            swofty::log("[session] tyre allocation check: %s: the hook failed: %s", S_WEEKEND.what, r.error.c_str());
+    }
+    if (restoring) {
+        runtime::loader::Installed r =
+            runtime::loader::install(h_restore, restoring, S_RESTORE.what, reinterpret_cast<void *>(&restore));
+        if (!r)
+            swofty::log("[session] tyre allocation check: %s: the hook failed: %s", S_RESTORE.what, r.error.c_str());
+    }
+    swofty::log("[session] tyre allocation check armed: weekend start %s, save restore %s, refill %s",
+                h_weekend ? "watched" : "not watched", h_restore ? "watched" : "not watched", set_preset ? "on" : "off");
+}
+
 void setup()
 {
+    watch_allocations();
     char v[16] = {};
     if (guards::env_off("SWOFTY_RACE_STRATEGY_PLAN_GUARD", v)) {
         swofty::log("[session] race strategy plan guard off (SWOFTY_RACE_STRATEGY_PLAN_GUARD=%s)", v);
@@ -209,6 +340,26 @@ void setup()
     h_age = {};
     h_wear = {};
     swofty::log("[session] race strategy plan guard off: a hook failed, the ones placed are removed");
+}
+
+}
+
+namespace runtime {
+
+void tyre_sets_before_session_start(void *component)
+{
+    if (!set_preset || !component)
+        return;
+    std::vector<tas::Allocation> field = report_field(component, "session start", track_now());
+    for (const tas::Allocation &a : field)
+        if (tas::refillable(field, a)) {
+            if (!preset_choice_guarded()) {
+                swofty::log("[session] tyre allocation: not filled again, the weekend track guard is not armed on both of "
+                            "the preset choice's aborts");
+                return;
+            }
+            refill(component, a);
+        }
 }
 
 }

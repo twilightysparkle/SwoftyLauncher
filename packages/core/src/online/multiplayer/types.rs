@@ -465,6 +465,20 @@ pub struct SetUpdate {
     pub dropped: Vec<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub dropped_with_data: Vec<String>,
+    /// Whether an addon that joins the career now gets ids of its own there that stay the same for both players.
+    /// `None` from a room server that doesn't keep them for addons that join later.
+    #[serde(default)]
+    pub later_ids: Option<bool>,
+    /// The addons that join the career and can't be in one build with another of its addons.
+    #[serde(default, deserialize_with = "lenient")]
+    pub conflicts: Vec<SetConflict>,
+}
+
+/// Two addons of a set, by name, of which one declares that it conflicts with the other.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetConflict {
+    pub addon: String,
+    pub other: String,
 }
 
 /// A saved career's set as the careers list sums it up.
@@ -927,6 +941,10 @@ pub struct MemberState {
     /// Another member's session module is newer; a module from before the notice doesn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub outdated: bool,
+    /// The member's launcher lost the room, which waits for it until then, in Unix seconds. An older module or room
+    /// server doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lost_until: Option<u64>,
 }
 
 /// The module asks the launcher to start the game for the session.

@@ -64,6 +64,18 @@ define(["require", "exports", "./trigger"], function (require, exports, trigger)
             ? between.id : named;
     }
 
+    // The management screens that only show the career, so that a new day may come in under them. On any other the player may
+    // be in the middle of something: a contract, a design, a sponsor, a vote, the team's looks, a new season.
+    const SHOWING = ["Dashboard", "Calendar", "Inbox", "Headquarters", "Cars", "CarPartsDevelopment", "CarWarehouse",
+        "CarsCurrentProjects", "Drivers", "DriverDetails", "Staff", "StaffDetails", "PitCrew", "Engineering", "Finances",
+        "FinancesObligations", "FinancesCostCap", "Board", "MyProfile", "Standings", "StandingsGrandPrix", "CircuitList",
+        "CircuitListCircuitInfo", "Scouting"];
+
+    // Whether a new day may come in: the hub is on `management`, one of those, with no dialog over it.
+    function free(id, management) {
+        return id === "hub" && SHOWING.indexOf(management) >= 0 && !document.querySelector(".Layer_background.darken");
+    }
+
     // say() tells the screen `read` gives now; check() only when that isn't what was told last, since a view is drawn
     // after the step that leads to it.
     function teller(read, tell) {
@@ -76,6 +88,7 @@ define(["require", "exports", "./trigger"], function (require, exports, trigger)
     }
 
     exports.nativeId = nativeId;
+    exports.free = free;
     exports.teller = teller;
     exports.onNavigate = (fn) => trigger.watch((args) => {
         if (NAVIGATIONS.indexOf(args[0]) >= 0)

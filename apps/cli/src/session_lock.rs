@@ -19,7 +19,12 @@ pub fn lock(store: &Store, out: &dyn Fn(&str)) -> Result<SessionLock> {
     if let Some(b) = Busy::live(&store.root) {
         bail!("{}", b.text());
     }
-    out("waiting for the previous session to finish rolling back its game files");
+    out(match crate::stores::ea::waiting_for_game(store) {
+        true => {
+            "waiting for the previous session, which is still waiting for F1 25 to start through the EA app"
+        }
+        false => "waiting for the previous session to finish rolling back its game files",
+    });
     let start = std::time::Instant::now();
     while start.elapsed() < LOCK_WAIT {
         if let Some(lock) = SessionLock::wait(&store.root, LOCK_POLL)? {
@@ -39,6 +44,11 @@ pub(crate) fn held(store: &Store, game: bool) -> String {
     match game {
         true => format!(
             "another swofty session is still running ({} is held); close F1 25, wait for it to finish, then try again",
+            path.display()
+        ),
+        false if crate::stores::ea::waiting_for_game(store) => format!(
+            "the last swofty session is still waiting for F1 25 to start through the EA app ({} is held); press \
+             Play on F1 25 in the EA app, or wait for that session to end, then try again",
             path.display()
         ),
         false => format!(
@@ -147,6 +157,17 @@ mod tests {
         let rolling = held(&store, false);
         assert!(!rolling.contains("close F1 25"), "{rolling}");
         assert!(rolling.contains("putting the game files back"), "{rolling}");
+        let stage = store.root.join(swofty_core::platform::steam::client::STAGE_FILE);
+        std::fs::create_dir_all(stage.parent().unwrap()).unwrap();
+        std::fs::write(&stage, "Press Play on F1 25 in the EA app").unwrap();
+        let waiting = held(&store, false);
+        assert!(
+            waiting.contains("waiting for F1 25 to start through the EA app"),
+            "{waiting}"
+        );
+        assert!(!waiting.contains("putting the game files back"), "{waiting}");
+        std::fs::write(&stage, "Starting Steam…").unwrap();
+        assert!(held(&store, false).contains("putting the game files back"));
         std::fs::remove_dir_all(&store.root).ok();
     }
 }

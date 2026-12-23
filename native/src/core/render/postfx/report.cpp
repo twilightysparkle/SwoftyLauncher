@@ -4,11 +4,37 @@
 
 namespace render::postfx {
 
-void FrameReport::note_idle(bool killed, bool shaders_off, bool hud_reads, unsigned frame_count, const std::string &toggle_key)
+bool FrameReport::take_line()
+{
+    if (onoff_lines >= ONOFF_LINES) {
+        stats.onoff_untold++;
+        return false;
+    }
+    onoff_lines++;
+    return true;
+}
+
+void FrameReport::hold_began(unsigned frame_count)
+{
+    if (take_line())
+        swofty::log("[postfx] the passes are held off from frame %u: the menu screen draws the picture with no place for "
+                    "them in some frames",
+                    frame_count);
+}
+
+void FrameReport::hold_ended(unsigned began, unsigned frame_count, bool left_menu)
+{
+    if (take_line())
+        swofty::log("[postfx] the hold from frame %u ends at frame %u: %s", began, frame_count,
+                    left_menu ? "the menu screen was left" : "no such list for a second");
+}
+
+void FrameReport::note_idle(bool killed, bool shaders_off, bool hud_reads, bool held, unsigned frame_count,
+                            const std::string &toggle_key)
 {
     Idle why = IDLE_NONE;
     if (!trace.runs) {
-        why = idle_reason({killed, shaders_off, hud_reads, trace.picture, trace.tried});
+        why = idle_reason({killed, shaders_off, hud_reads, trace.picture, trace.tried, held});
         stats.idle[why]++;
     }
     OnOff::Change c = onoff.frame(trace.runs > 0, frame_count, why);
@@ -16,11 +42,8 @@ void FrameReport::note_idle(bool killed, bool shaders_off, bool hud_reads, unsig
         skip_block(frame_count, why, shapes, [](const char *line) { swofty::log("%s", line); });
     if (c == OnOff::SAME)
         return;
-    if (onoff_lines >= ONOFF_LINES) {
-        stats.onoff_untold++;
+    if (!take_line())
         return;
-    }
-    onoff_lines++;
     frontend::view::State v = frontend::view::current();
     std::string view = std::string(view_text(v.kind)), flags = flag_text(v.flags);
     if (c == OnOff::STOPPED)
@@ -72,7 +95,8 @@ void FrameReport::stat_line(ULONGLONG now, bool game_frames, bool have_passes, u
                     "swofty/postfx.off, %u after the HUD's last read of the picture, %u every pass off: %u budget or "
                     "pipeline, %u rule, %u option, %u addon key, %u view, %u data, %u mixed; %u with the picture and the HUD "
                     "in one list, %u with list state from before the hooks, %u with the GPU behind, %u with no "
-                    "picture list, %u with no place in the frame's lists); %u frame(s) ran them twice; %u run(s) "
+                    "picture list, %u with no place in the frame's lists, %u held off on a menu screen); %u frame(s) "
+                    "ran them twice; %u run(s) "
                     "without the frame before's result (%u after a frame gap); %u on/off line(s) left out",
                     secs, stats.presented, stats.in_list, stats.hud_read, stats.split_step, stats.between, stats.after_close,
                     stats.before_hud, stats.at_present, stats.copied, stats.deferred, stats.dropped, stats.without,
@@ -81,8 +105,8 @@ void FrameReport::stat_line(ULONGLONG now, bool game_frames, bool have_passes, u
                         idle[IDLE_DATA] + idle[IDLE_PASSES],
                     idle[IDLE_PASS_OFF], idle[IDLE_RULE], idle[IDLE_OPTION], idle[IDLE_ADDON_KEY], idle[IDLE_VIEW],
                     idle[IDLE_DATA], idle[IDLE_PASSES], idle[IDLE_UI_TOGETHER], idle[IDLE_LIST_STATE], idle[IDLE_BUSY],
-                    idle[IDLE_NO_PICTURE], idle[IDLE_UNPLACED], stats.doubled, stats.no_previous, stats.prev_gap,
-                    stats.onoff_untold);
+                    idle[IDLE_NO_PICTURE], idle[IDLE_UNPLACED], idle[IDLE_MENU_HOLD], stats.doubled, stats.no_previous,
+                    stats.prev_gap, stats.onoff_untold);
     }
     stat_lines += told;
     stat_from = now;

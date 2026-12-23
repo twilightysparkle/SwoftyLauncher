@@ -62,13 +62,12 @@ test("only players with a team own cars, never spectators", () => {
     assert.deepEqual(plain(model.owners({ room: null, live: null })), {});
 });
 
-test("the line says who races and watches, the speed, who set it and whose race it is", () => {
+test("the line says who races and watches and whose race it is, and leaves the speed to the speed control", () => {
     const s = model.status(room({ rate_by: { member: "a" }, showing: { shows: true } }), "race");
     assert.equal(s.title, "Shared race");
-    assert.equal(s.rate, "4x");
-    assert.equal(s.by, "set by Anna");
+    assert.deepEqual([s.rate, s.by], [undefined, undefined]);
     assert.equal(s.people, "You and Anna race. Cleo watches");
-    assert.equal(s.sees.text, "Live");
+    assert.equal(s.sees.text, "You see the host's race live");
     assert.equal(model.status(room({ rate_by: { member: "b" }, showing: { shows: true } }), "race").sees.text, "You see the host's race live");
     assert.equal(model.status(room({ showing: { shows: true }, frames_stale: true }), "practice").sees.text, "Waiting for the host's game");
     assert.equal(model.status(room({}, { me: "a" }), "race").sees.text, "Your game runs it");
@@ -76,8 +75,6 @@ test("the line says who races and watches, the speed, who set it and whose race 
 
 test("what the room doesn't send is left out instead of guessed", () => {
     const s = model.status(room({ rate: null }), "race");
-    assert.equal(s.by, null);
-    assert.equal(s.rate, null);
     assert.equal(s.sees.text, "The host's game runs it");
     assert.equal(model.status(room({ gate: {} }), "race"), null);
     assert.equal(model.status({ room: null, live: null }, "race"), null);
@@ -227,7 +224,7 @@ test("pointing at a car or moving the camera to it names its player in the line"
     g.poll();
     g.clock.now += 9000;
     const said = () => { g.poll(); return words(g.line().render()); };
-    const usual = "Shared race 4x You see the host's race live";
+    const usual = "Shared race You see the host's race live";
     const rival = new g.Row(1, 1);
     const own = new g.Row(4, 2);
     assert.equal(said(), usual);
@@ -273,7 +270,7 @@ test("the line follows the game's screen: hidden with its controls, in the other
     assert.match(words(g.line().render()), /^Shared race You and Anna race\. Cleo watches$/);
     g.clock.now += 9000;
     g.poll();
-    assert.equal(words(g.line().render()), "Shared race 4x You see the host's race live", "the names go after a while");
+    assert.equal(words(g.line().render()), "Shared race You see the host's race live", "the names go after a while");
     for (const c of ["ControlPanel_container hideUI", "ControlPanel_container comms Negative dilemma", null]) {
         g.page.controls = c;
         g.poll();
@@ -370,10 +367,6 @@ test("names in Cyrillic and Japanese go through kit, which loads their fonts, an
     g.poll();
     g.line().render();
     assert.ok(g.used.read.includes("You and Анна race. さくら watches"));
-    g.clock.now += 9000;
-    g.poll();
-    g.line().render();
-    assert.ok(g.used.read.includes("set by Анна"));
     const rival = new g.Row(1, 1);
     rival.state.hover = true;
     rival.draw();

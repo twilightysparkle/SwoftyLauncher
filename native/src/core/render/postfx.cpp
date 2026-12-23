@@ -169,11 +169,29 @@ void Pipeline::check_trace_file(ULONGLONG now)
     swofty::log("[postfx] tracing the next %u presented frame(s)", frames ? frames : 600);
 }
 
-void Pipeline::note_idle()
+bool Pipeline::on_menu_screen() { return menu_screen(frontend::view::flow_seen(), frontend::view::current().flags); }
+
+// A list drew a picture no place can take the passes to: on a menu screen they are held off (MenuHold), and their
+// history and exposure state start again after it.
+void Pipeline::list_without_place(ULONGLONG now)
+{
+    if (!menu_hold.no_place(on_menu_screen(), now, frame_count))
+        return;
+    frame.persistent_view_serial = 0;
+    report.hold_began(frame_count);
+}
+
+void Pipeline::note_idle(ULONGLONG now)
 {
     if (config.passes.empty())
         return;
-    report.note_idle(killed, config.shaders_off, placement.hud_reads(), frame_count, config.active.toggle_key);
+    const bool menu = on_menu_screen();
+    const MenuHold::End end = menu_hold.end(menu, now);
+    if (end != MenuHold::NOT_ENDED)
+        report.hold_ended(menu_hold.began, frame_count, end == MenuHold::LEFT_MENU);
+    // the frame whose list started the hold lost the passes to that list, not to the hold
+    const bool held = menu_hold.holds(menu, now) && menu_hold.began != frame_count;
+    report.note_idle(killed, config.shaders_off, placement.hud_reads(), held, frame_count, config.active.toggle_key);
 }
 
 // The frame closes: the passes' frame clock, its trace line and its counts.
@@ -181,7 +199,7 @@ void Pipeline::end_frame(ULONGLONG now)
 {
     frametime = frame_at ? float(double(now - frame_at) / 1000.0) : 0.0f;
     frame_at = now;
-    note_idle();
+    note_idle(now);
     report.shapes.close();
     frame_count++;
     report.stats.presented++;

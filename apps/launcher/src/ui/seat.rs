@@ -73,6 +73,7 @@ pub(crate) struct SeatCard {
     logo: Option<Arc<Image>>,
     who: Option<AnyElement>,
     status: Option<(SharedString, Hsla)>,
+    action: Option<AnyElement>,
     tags: Vec<SharedString>,
     open: bool,
     picked: bool,
@@ -90,6 +91,7 @@ impl SeatCard {
             logo: None,
             who: None,
             status: None,
+            action: None,
             tags: Vec::new(),
             open: false,
             picked: false,
@@ -116,6 +118,12 @@ impl SeatCard {
 
     pub(crate) fn status(mut self, text: impl Into<SharedString>, colour: Hsla) -> Self {
         self.status = Some((text.into(), colour));
+        self
+    }
+
+    /// A button under the status.
+    pub(crate) fn action(mut self, action: impl IntoElement) -> Self {
+        self.action = Some(action.into_any_element());
         self
     }
 
@@ -244,7 +252,8 @@ impl RenderOnce for SeatCard {
                             .text_color(colour)
                             .child(text.clone())
                             .enter(SharedString::from(format!("{key}-status-{text}")), Enter::Fade)
-                    })),
+                    }))
+                    .children(self.action.map(|a| h_flex().child(a))),
             )
             .when_some(self.on_click, |d, f| d.on_click(move |e, w, cx| f(e, w, cx)));
         match dense {

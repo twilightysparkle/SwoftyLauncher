@@ -154,7 +154,8 @@ pub struct Version {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub platforms: Vec<Platform>,
-    /// The version's `swofty.json` says it works in career rooms.
+    /// The registry says the version works in career rooms: its `swofty.json` has `coop: true`, or it is a track
+    /// without code whose `swofty.json` doesn't have `coop: false`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub coop: bool,
 }

@@ -1,0 +1,91 @@
+{
+ "schema": 1,
+ "name": "site_Sess_Parse_Entrant_VehicleRef",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x14245324e",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "session",
+  "evidence": "decomp:re/decomp/142452e60.c;xref:0x142453253,0x14245325a",
+  "notes": "Sess_Parse_Entrant vehicle branch, taken when the entrant row's vehicle string is set: lea rcx,[rsp+0x2c] then call Ent_Pack_VehicleRef (0x1425069b0) with rdx = the name; r15 = the entrant row cursor (arg 3). The empty-name branch 0xc bytes on writes the ref 0x3fff0000 and rejoins at +0x14."
+ },
+ "signature": {
+  "id": "session.parse_entrant_vehicle_ref",
+  "section": ".xtls",
+  "pattern": "48 8D 4C 24 2C E8 ?? ?? ?? ?? EB 08 C7 44 24 2C 00 00 FF 3F",
+  "match": "0x14245324e",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14245324e",
+  "kind": "mid",
+  "expect": "48 8D 4C 24 2C",
+  "names": [
+   "site_Sess_Parse_Entrant_VehicleRef"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-entrant-blind",
+   "kind": "global",
+   "item": "0x14245324e",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "xref:0x1424540aa,0x142453253,0x14245325a,0x142455caa",
+   "notes": "V120017 Disassembly of both exes: r15=r8 set only at entry and unchanged to the site, no branch into the patch window, the 0x14245325a path leaves rsp and nonvolatile registers as the call path does and the continuation reloads every volatile it reads; sole direct caller passes the 1445a28f0 entrant_N row cursor, rdx is the vehicle column string and the callee looks it up in vehicle."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14245324e",
+    "target": "0x14245324e"
+   },
+   "sigcheck": "passed",
+   "digest": "5e65ae8d4aa4e3736c1a331145da2fa982f6abc01a149f636bc5d98abbd114ae"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142454e4e",
+    "target": "0x142454e4e"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "ed39bb1fd5d24cc521d10b71a1159255779b1a261aa683c9581c0697796393f3"
+  }
+ ]
+}

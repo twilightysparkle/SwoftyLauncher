@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { Note } from "./note-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (name) => fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp", name), "utf8");
@@ -20,7 +21,7 @@ function amd(text, deps, globals = {}) {
 const Teams = amd(read("teams.js"), []);
 const RealNative = amd(read("native.js"), []);
 const kitFor = (std, log) => ({ h: (...a) => std.h(...a), use: () => { log.kit = "in"; return () => { log.kit = "out"; }; }, model: { gameText: (x) => "literal " + x } });
-const m = amd(source, [{}, RealNative, Teams]).model;
+const m = amd(source, [{}, RealNative, Teams, Note]).model;
 const room = (members, extra) => ({ room: { code: "R", team_names: { 2: "McLaren", 4: "Mercedes" } }, live: Object.assign({ me: "me", members }, extra) });
 const jo = (extra) => Object.assign({ id: "jo", name: "Jo", team: null, connected: true }, extra);
 const nameOf = (t) => ({ 2: "McLaren", 4: "Mercedes" })[t];
@@ -243,7 +244,7 @@ function world(viewName) {
         watch(select, fn) { const w = { select, fn, v: select(state) }; watchers.add(w); return () => watchers.delete(w); },
         set(next) { state = Object.assign({}, state, next); for (const w of watchers) { const v = w.select(state); if (v !== w.v) { w.v = v; w.fn(v); } } },
     };
-    const lane = amd(source, [kitFor(std, log), native, Teams], { Date: { now: () => now } });
+    const lane = amd(source, [kitFor(std, log), native, Teams, Note], { Date: { now: () => now } });
     const run = (ms) => {
         const end = now + ms;
         for (;;) {
@@ -484,4 +485,33 @@ test("leaving the room or the inbox takes everything away", async () => {
     early.lane.mount(early.std, early.store)();
     await settle();
     assert.deepEqual(Object.keys(early.log.wraps), [], "gone before the game's modules arrived");
+});
+
+test("a text longer than its toast goes on in the next one, and long names make way for what happened", () => {
+    const said = "Oliver Bearman joins Haas from Ferrari as a race driver, and Haas pay the whole salary until the season ends.";
+    const pages = plain(m.pagesOf({ title: "Driver market", text: said, tone: "live", icon: "helmet" }));
+    assert.equal(pages.map((p) => p.text).join(" "), said);
+    assert.ok(pages.every((p) => p.title === "Driver market" && p.ms >= 3000));
+    const long = "Alexander-Maximilian Featherston";
+    assert.equal(m.noteTitle({ who: [long], verb: "joined the room" }), long + " joined the room");
+    for (const n of [2, 3, 6]) {
+        const title = m.noteTitle({ who: Array(n).fill(long), verb: "lost the connection" });
+        assert.match(title, /^Alexander-Max.*lost the connection$/);
+        assert.equal(plain(m.pagesOf({ who: Array(n).fill(long), verb: "lost the connection", tone: "live", icon: "team" }))[0].title, title);
+    }
+    const wide = "W".repeat(32);
+    assert.match(told([jo({ name: wide })], [jo({ name: wide, team: 2 })])[0][0], /^W+\u2026 runs McLaren$/);
+});
+
+test("a long text is shown by the toast in turn, in the element that gives it its colour", async () => {
+    const w = world("RaceWeekend");
+    const stop = w.lane.mount(w.std, w.store);
+    await settle();
+    const body = "The first long sentence of a message that the game has no room for in one bar. ".repeat(3).trim();
+    w.lane.notify.show({ kind: "info", title: "The room", body });
+    w.run(40000);
+    assert.ok(w.log.toasts.length > 1);
+    assert.equal(w.log.toasts.map((t) => t[4].description.children[0]).join(" "), body);
+    assert.ok(w.log.toasts.every((t) => t[4].description.attributes.style.color === "#F7F4F1"));
+    stop();
 });

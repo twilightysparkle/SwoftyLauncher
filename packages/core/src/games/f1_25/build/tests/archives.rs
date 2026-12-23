@@ -154,6 +154,11 @@ fn the_core_ships_the_startup_intro_and_a_later_addon_replaces_it() {
     let put = |b: &Built| b.plan.data.get(video).or(b.plan.added.get(video)).cloned();
     assert_eq!(put(&built), Some(staged));
     assert!(built.conflicts.is_empty());
+    let print = || {
+        let p = store.profile("default").unwrap();
+        fingerprint::fingerprint(&store, &p, &game.identity, None).unwrap()
+    };
+    let with_intro = print();
 
     let src = root.join("src");
     std::fs::create_dir_all(&src).unwrap();
@@ -193,6 +198,12 @@ fn the_core_ships_the_startup_intro_and_a_later_addon_replaces_it() {
         .unwrap();
     let off = build(&store, "default", &game).unwrap();
     assert_eq!(put(&off), None);
+    assert_ne!(off.buildhash, built.buildhash);
+    assert_eq!(
+        print().digest,
+        with_intro.digest,
+        "players with and without the intro match in a room"
+    );
     std::fs::remove_dir_all(&root).ok();
 }
 

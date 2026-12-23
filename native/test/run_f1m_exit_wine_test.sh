@@ -53,6 +53,35 @@ run return 0 'normal quit, code 0 \(ExitProcess\), screen race_weekend, session_
 run exit 5 'code 5 \(0x5\) by ExitProcess, screen race_weekend, session_state 5, from exit_wine_test\.exe\+0x'
 run terminate 1 'code 1 \(0x1\) by TerminateProcess, screen race_weekend, session_state 5, from exit_wine_test\.exe\+0x'
 run abort any 'abort\(\), screen race_weekend, session_state 5, from exit_wine_test\.exe\+0x'
+# has <case> <pattern> and hasnt <case> <pattern>: what that case's log does and does not say
+has() {
+    if grep -qE -- "$2" "$OUT/$1.log"; then echo "ok  : $1: says $2"; else
+        echo "FAIL: $1: nothing matches $2:"
+        cat "$OUT/$1.log"
+        status=1
+    fi
+}
+hasnt() {
+    if grep -qE -- "$2" "$OUT/$1.log"; then
+        echo "FAIL: $1: says $2:"
+        cat "$OUT/$1.log"
+        status=1
+    else
+        echo "ok  : $1: does not say $2"
+    fi
+}
+run raised 1 'code 1 \(0x1\) by TerminateProcess'
+has raised 'this thread raised 0xe0000001 at [A-Za-z0-9_.]+\+0x[0-9a-f]+ [0-9]+ ms before'
+has raised 'before it 0xc0000005 at exit_wine_test\.exe\+0x[0-9a-f]+ reading 0x0 '
+run printed 1 'code 1 \(0x1\) by TerminateProcess'
+has printed '0xe06d7363 at .* \(C\+\+ \.\?AVexception@std@@\) "no such thing in C:\\Users\\<user>\\file"'
+has printed 'it printed "Assertion failed for <n> in C:\\Users\\<user>\\x\.cpp \(42\)"'
+hasnt printed 'Some Body|76561198012345678'
+run elsewhere 1 'code 1 \(0x1\) by TerminateProcess'
+has elsewhere '; another thread [0-9]+ raised 0xe0000002 at [^ ]+ [0-9]+ ms before'
+hasnt elsewhere 'this thread raised'
+run old 1 'code 1 \(0x1\) by TerminateProcess'
+hasnt old '0xe0000003'
 (cd "$OUT" && SWOFTY_F1M_EXIT_RECORD=0 timeout 120 "${RUN[@]}" ./exit_wine_test.exe off.log off)
 code=$?
 if [[ $code == 5 ]] && ! grep -q ' exit: ' "$OUT/off.log"; then

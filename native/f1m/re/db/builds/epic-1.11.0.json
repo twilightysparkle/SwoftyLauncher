@@ -291,6 +291,26 @@
    "match": "0x142336a1e",
    "target": "0x142336a1e"
   },
+  "race.setup.pit_lane": {
+   "match": "0x142356e40",
+   "target": "0x142356e40"
+  },
+  "race.setup.ready": {
+   "match": "0x1422e105f",
+   "target": "0x1422e105f"
+  },
+  "race.setup.times": {
+   "match": "0x1508484a6",
+   "target": "0x1508484a6"
+  },
+  "race.practice.assign": {
+   "match": "0x141fb31f0",
+   "target": "0x141fb31f0"
+  },
+  "race.practice.seat": {
+   "match": "0x1422f40d0",
+   "target": "0x1422f40d0"
+  },
   "race.time_scale_push": {
    "match": "0x1422e6fe0",
    "target": "0x1422e6fe0"
@@ -587,6 +607,18 @@
    "match": "0x1421128ac",
    "target": "0x1421128ac"
   },
+  "track.guard.shot_last": {
+   "match": "0x142246d49",
+   "target": "0x142246d4e"
+  },
+  "track.guard.shot_last_again": {
+   "match": "0x142246d65",
+   "target": "0x142246d6d"
+  },
+  "track.guard.shot_tail": {
+   "match": "0x142248041",
+   "target": "0x142248041"
+  },
   "career.advance.player_team": {
    "match": "0x141f6f9f0",
    "target": "0x141ffb810"
@@ -738,6 +770,98 @@
   "string.guard.variant_fstring": {
    "match": "0x144b0bc00",
    "target": "0x144b0bc00"
+  },
+  "race.puppet.knowledge": {
+   "match": "0x1422bfa10",
+   "target": "0x1422bfa10"
+  },
+  "race.puppet.knowledge_parts": {
+   "match": "0x1422b4450",
+   "target": "0x1422b4450"
+  },
+  "race.puppet.knowledge_driver": {
+   "match": "0x1422aa63e",
+   "target": "0x1422aa63e"
+  },
+  "race.puppet.knowledge_kept": {
+   "match": "0x14232bd00",
+   "target": "0x14232bd00"
+  },
+  "race.puppet.knowledge_confidence": {
+   "match": "0x1422bf445",
+   "target": "0x1422bf445"
+  },
+  "race.puppet.events": {
+   "match": "0x1423110c0",
+   "target": "0x1423110c0"
+  },
+  "race.puppet.events_level": {
+   "match": "0x1422b2e6e",
+   "target": "0x1422b2e6e"
+  },
+  "race.puppet.replay_play": {
+   "match": "0x150971500",
+   "target": "0x150971500"
+  },
+  "race.puppet.laps": {
+   "match": "0x1423371e0",
+   "target": "0x1423371e0"
+  },
+  "race.puppet.laps_values": {
+   "match": "0x1423555d7",
+   "target": "0x1423555d7"
+  },
+  "race.puppet.laps_screens": {
+   "match": "0x1422deeab",
+   "target": "0x1422deeab"
+  },
+  "race.puppet.laps_sim": {
+   "match": "0x142337d5f",
+   "target": "0x142337d5f"
+  },
+  "race.puppet.laps_rows": {
+   "match": "0x1423542aa",
+   "target": "0x1423542aa"
+  },
+  "race.puppet.laps_row": {
+   "match": "0x142344483",
+   "target": "0x142344483"
+  },
+  "race.puppet.laps_fuel": {
+   "match": "0x1422b2590",
+   "target": "0x1422b2590"
+  },
+  "race.puppet.laps_fuel_tables": {
+   "match": "0x1422d5d40",
+   "target": "0x1422d5d40"
+  },
+  "race.puppet.stint": {
+   "match": "0x1423564d8",
+   "target": "0x142292820"
+  },
+  "race.puppet.stint_plan": {
+   "match": "0x1423564a5",
+   "target": "0x142272a80"
+  },
+  "race.puppet.stint_count": {
+   "match": "0x1422867ff",
+   "target": "0x1422867ff"
+  },
+  "race.puppet.stint_max": {
+   "match": "0x14228669b",
+   "target": "0x14228669b"
+  },
+  "race.puppet.stint_slot": {
+   "match": "0x1422821d0",
+   "target": "0x1422821d0"
+  },
+  "race.puppet.stops": {
+   "match": "0x142362454",
+   "target": "0x142362454"
+  },
+  "career.table_notice": {
+   "match": "0x141f4fe0d",
+   "target": "0x141f34b80"
   }
  },
  "unresolvable": {},
@@ -745,6 +869,7 @@
   "game": true,
   "career.live": true,
   "career.import_file": true,
+  "career.import_in_place": true,
   "career.humans": true,
   "career.looks": true,
   "race.rules": true,
@@ -764,6 +889,12 @@
   "string.guard": true,
   "race.puppet.writes": true,
   "race.control.no_pause": true,
-  "race.control.practice_drivers": true
+  "race.control.practice_drivers": true,
+  "race.control.line_up": true,
+  "race.puppet.knowledge": true,
+  "race.puppet.events": true,
+  "race.puppet.replays": true,
+  "race.control.session_setup": true,
+  "race.puppet.laps": true
  }
 }

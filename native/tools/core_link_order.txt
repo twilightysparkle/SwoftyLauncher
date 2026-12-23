@@ -84,6 +84,7 @@ src/core/guards/career/sequencer_records_guard.cpp
 src/core/guards/session/race_retirement_guard.cpp
 src/core/guards/session/red_flag_recompute_guard.cpp
 src/core/guards/session/empty_stints_guard.cpp
+src/core/guards/session/entrant_vehicle_guard.cpp
 src/core/guards/session/quali_tyres_guard.cpp
 src/core/guards/session/teammate_pairs_guard.cpp
 src/core/guards/frontend/setup_vm_guard.cpp
@@ -179,6 +180,7 @@ src/core/guards/ai/ai_ers_guard.cpp
 src/core/guards/ai/ai_curves_guard.cpp
 src/core/guards/engine/placed_record.cpp
 src/core/guards/session/replay_grid_guard.cpp
+src/core/guards/session/overtake_log_guard.cpp
 src/core/guards/career/rnd_suppliers_guard.cpp
 src/core/guards/frontend/fe_tile_guard.cpp
 src/core/guards/career/myteam_vehicle_guard.cpp
@@ -316,3 +318,6 @@ src/core/guards/career/absent_team_guard.cpp
 src/core/guards/session/replay_page_guard.cpp
 src/core/guards/session/grid_portrait_guard.cpp
 src/core/guards/engine/slow_load_guard.cpp
+src/core/guards/overlay/pad_focus_guard.cpp
+src/core/guards/cars/tyre_compounds_guard.cpp
+src/core/guards/cars/audio_cue_route_guard.cpp

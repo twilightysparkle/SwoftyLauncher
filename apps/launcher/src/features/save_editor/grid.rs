@@ -11,11 +11,11 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_core::games::f1_manager_24::career::{Cell, Kind, names};
+use swofty_core::games::f1_manager_24::career::{Cell, Kind, names, sections};
 use swofty_i18n::{tr, trf, trn};
 
 use super::page::section_title;
-use super::{BULK_PROVEN, EditAt, Layout, Place, TABLE_PAGE, column_width};
+use super::{BULK_PROVEN, EditAt, Layout, Place, TABLE_PAGE};
 use crate::shell::Shell;
 use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::{Palette, palette, scrollbar_x};
@@ -245,7 +245,12 @@ impl Shell {
             .map(|(i, _)| i)
             .collect();
         let total = view.rows.len();
-        let widths: Vec<f32> = view.fields.iter().map(|f| column_width(f.kind)).collect();
+        let section = view.id.as_str();
+        let widths: Vec<f32> = view
+            .fields
+            .iter()
+            .map(|f| super::car::width(section, &f.key, f.kind))
+            .collect();
         let labels: Vec<String> = view.fields.iter().map(|f| f.label.clone()).collect();
         let bar = self.career_section_bar(shown.len(), total, p, cx);
         if shown.is_empty() {
@@ -416,6 +421,10 @@ impl Shell {
                 "results" | "records" => open.pictures.faces.get(&row.id).map(|f| (f, true)),
                 _ => None,
             };
+            let first_of_part = section == "car" && {
+                let part = sections::part_rows(view, r);
+                i == 0 || !part.contains(&shown[i - 1])
+            };
             let cells: Vec<AnyElement> = view
                 .fields
                 .iter()
@@ -434,16 +443,28 @@ impl Shell {
                     let id = SharedString::from(format!("career-cell-{section}-{}-{}", row.id, field.key));
                     let choices =
                         (field.kind == Kind::Choice && view.choices(r, f).is_some()).then_some((r, f));
-                    self.career_cell(
+                    let stepper = match (section, field.key.as_str()) {
+                        ("car", "value") => at.is_some().then_some((false, true)),
+                        ("car", "part") => Some((true, first_of_part)),
+                        _ => None,
+                    };
+                    let room = stepper.map_or(0., |_| super::car::buttons_width());
+                    let drawn = self.career_cell(
                         id,
                         at,
                         field.kind,
                         &cell.text,
                         choices,
-                        column_width(field.kind),
+                        super::car::width(section, &field.key, field.kind) - room,
                         p,
                         cx,
-                    )
+                    );
+                    match stepper {
+                        Some((whole_part, buttons)) => {
+                            self.career_step_cell(view, r, whole_part, buttons, drawn, cx)
+                        }
+                        None => drawn,
+                    }
                 })
                 .collect();
             out.push(

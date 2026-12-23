@@ -191,7 +191,8 @@ test("seasonFlow tells a running season flow from none and hands a failure over 
     const { career, state } = rig();
     assert.deepStrictEqual(await career.seasonFlow(), { state: "none" });
     state.pending = { career: TYPE.id, team: 3, slot: "save9", stage: career.BORN.START };
-    assert.deepStrictEqual(await career.seasonFlow(), { state: "running", stage: career.BORN.START });
+    const running = await career.seasonFlow();
+    assert.deepStrictEqual([running.state, running.stage], ["running", career.BORN.START]);
     state.pending = { career: TYPE.id, team: 3, slot: "save9", stage: career.BORN.FAILED, why: "no hub" };
     assert.deepStrictEqual(await career.seasonFlow(), { state: "failed", why: "no hub" });
     assert.deepStrictEqual(await career.seasonFlow(), { state: "none" });
@@ -211,6 +212,58 @@ test("a born season start that fails leaves the failure for the main menu", asyn
     await assert.rejects(career.runStart(TYPE, { team: 3, slot: "save9", from: 1, born: true, show: false }));
     assert.strictEqual(state.pending.stage, career.BORN.FAILED);
     assert.ok(state.pending.why);
+});
+
+test("who asked at the menu while the season start ran hears that it failed, once", async () => {
+    const { career, state } = rig({ startFails: true });
+    state.pending = { career: TYPE.id, team: 3, slot: "save9", stage: career.BORN.START };
+    const running = await career.seasonFlow();
+    await assert.rejects(career.runStart(TYPE, { team: 3, slot: "save9", from: 1, born: true, show: false }));
+    assert.deepStrictEqual(await running.ended, { state: "failed", why: "bridge 500" });
+    assert.deepStrictEqual(await career.seasonFlow(), { state: "none" });
+});
+
+for (const stage of ["born-quit", "born-start"])
+    test("a hub reached at " + stage + " goes back to the menu for the season, without saving and without a failure", { timeout: 1000 }, async (c) => {
+        c.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 11, 23, 6, 28) });
+        const { career, state } = rig();
+        state.pending = { career: TYPE.id, team: 3, slot: "save9", stage, since: 1798007277, why: null };
+        state.of.save9 = { career: "stock", year: 2024 };
+        const hub = career.resumeCreated();
+        await tick(c, 3000);
+        assert.strictEqual(state.pending.stage, career.BORN.START);
+        assert.strictEqual(state.pending.since, 1798007277);
+        assert.match(state.pending.why, /saved in save9, but it opened without its 2021 season/);
+        if (stage === "born-start")
+            assert.ok(!state.events.includes("QuitGame"), "the launcher is still writing the season");
+        state.of.save9 = { career: TYPE.id, year: 2021 };
+        await tick(c, 30000);
+        await hub;
+        assert.deepStrictEqual(await career.created(), { slot: "save9", career: TYPE.id, seasoned: false });
+        assert.strictEqual(state.events.filter((e) => e === "QuitGame").length, 1);
+        assert.ok(!state.events.includes("NewSave"));
+        assert.strictEqual(state.pending.stage, career.BORN.START, "the main menu goes on from here");
+    });
+
+test("a hub that misses the season a second time fails, names the save and does not go round again", { timeout: 1000 }, async (c) => {
+    c.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.UTC(2026, 11, 23, 6, 28) });
+    const { career, state } = rig();
+    state.pending = { career: TYPE.id, team: 3, slot: "save9", stage: career.BORN.START, why: "it opened without its season" };
+    await career.resumeCreated();
+    await assert.rejects(career.created(), (e) => {
+        assert.strictEqual(e.message, "the career is saved in save9, but it opened without its 2021 season");
+        assert.strictEqual(e.step, "season");
+        return true;
+    });
+    await tick(c, 60000);
+    assert.deepStrictEqual(state.events, []);
+    assert.strictEqual(state.pending, null);
+});
+
+test("a second try keeps its mark until the season is loaded", async () => {
+    const { career, state } = rig();
+    await career.runStart(TYPE, { team: 3, slot: "save9", from: 1, born: true, show: false, why: "missed" });
+    assert.deepStrictEqual(state.puts.map((p) => [p.stage, p.why]), [[career.BORN.START, "missed"], [career.BORN.LOAD, "missed"], [career.BORN.LOADED, null]]);
 });
 
 test("a plain season start still clears the pending state", async () => {

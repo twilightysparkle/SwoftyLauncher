@@ -157,7 +157,12 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(div().display_bold(23.).text_color(p.text).child(x.title.clone()))
+                    .child(
+                        div()
+                            .display_bold(23.)
+                            .text_color(p.on_accent)
+                            .child(x.title.clone()),
+                    )
                     .children(line.map(|l| {
                         div()
                             .min_w_0()

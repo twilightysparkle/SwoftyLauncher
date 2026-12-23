@@ -1,4 +1,5 @@
 #include "race.hpp"
+#include "practice.hpp"
 #include "crash.hpp"
 
 #include "orders.hpp"
@@ -240,6 +241,13 @@ std::optional<bool> command_pause(std::string_view args, std::string *why)
 
 std::optional<bool> layer_pauses(Platform &p, uintptr_t map, uint8_t layer)
 {
+    const auto scale = layer_scale(p, map, layer);
+    return scale ? std::optional(*scale == 0.0f) : std::nullopt;
+}
+
+std::optional<float> layer_scale(Platform &p, uintptr_t map, uint8_t layer)
+{
+    constexpr float NONE = -1;
     constexpr uintptr_t NUM = 0x8, FREE = 0x34, INLINE_HASH = 0x38, HASH = 0x40, HASH_SIZE = 0x48;
     constexpr uintptr_t ELEMENT = 0x14, SCALE = 0x4, NEXT_ID = 0xc;
     constexpr int32_t MAX_LAYERS = 256;
@@ -249,7 +257,7 @@ std::optional<bool> layer_pauses(Platform &p, uintptr_t map, uint8_t layer)
         unused < 0 || unused > num)
         return std::nullopt;
     if (num == unused)
-        return false;
+        return NONE;
     if (!p.get(map + HASH, &hash) || !p.get(map + HASH_SIZE, &buckets) || buckets < 1 || buckets > MAX_LAYERS * 2 ||
         (buckets & (buckets - 1)))
         return std::nullopt;
@@ -264,12 +272,12 @@ std::optional<bool> layer_pauses(Platform &p, uintptr_t map, uint8_t layer)
             float scale = 0;
             if (!p.get(at + SCALE, &scale))
                 return std::nullopt;
-            return scale == 0.0f;
+            return scale;
         }
         if (!p.get(at + NEXT_ID, &id))
             return std::nullopt;
     }
-    return false;
+    return NONE;
 }
 
 std::optional<uint8_t> command_value(const Command &c, std::string_view args, std::string *why)
@@ -618,6 +626,18 @@ void car_fields(Platform &p, uintptr_t sim, unsigned car, swofty::json::Object &
 
 } // namespace
 
+std::optional<Battery> battery(Platform &p, uintptr_t sim, unsigned car)
+{
+    constexpr uintptr_t ERS_MODE = 0x5;
+    uint8_t d[cardata::SIZE];
+    Battery b;
+    if (!read_car_data(p, sim, car, d) || !p.get(sim + sim::DRIVER_COMMANDS + car * sim::COMMAND_STRIDE + ERS_MODE, &b.mode))
+        return std::nullopt;
+    b.lap = at<int32_t>(d, cardata::LAP_COUNT);
+    b.percent = at<int32_t>(d, cardata::ERS_PERCENT);
+    return b;
+}
+
 std::string poses_json(Platform &p, uintptr_t sim)
 {
     float clock = 0;
@@ -665,6 +685,8 @@ std::string frame_json(Platform &p, uintptr_t sim, const std::map<uint8_t, Contr
         c["index"] = static_cast<int64_t>(index);
         c["team"] = static_cast<int64_t>(team);
         c["team_id"] = i < career.size() ? Value(career[i]) : Value();
+        if (const int64_t driver = practice::seated(p, sim, i); driver > 0)
+            c["driver"] = driver;
         c["controller"] = static_cast<int64_t>(controller);
         auto it = applied.find(static_cast<uint8_t>(i));
         c["control"] = std::string(it != applied.end() ? controller_name(it->second)

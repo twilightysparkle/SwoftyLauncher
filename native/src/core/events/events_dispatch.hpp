@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "swofty_api.h"
@@ -29,7 +31,8 @@ inline const char *const EVENT_NAMES[] = {SWOFTY_EVENT_SESSION_START,
                                           SWOFTY_EVENT_CAREER_CONTENT_PRESSED,
                                           SWOFTY_EVENT_TELEMETRY_OVERTAKE,
                                           SWOFTY_EVENT_TELEMETRY_COLLISION,
-                                          SWOFTY_EVENT_TELEMETRY_RETIREMENT};
+                                          SWOFTY_EVENT_TELEMETRY_RETIREMENT,
+                                          SWOFTY_EVENT_ADDON_ACTION};
 
 inline const char *canonical(const char *name)
 {
@@ -59,6 +62,13 @@ struct Sub {
     SwoftyFrameFn frame_fn;
     void *user;
     uint32_t probe;
+    std::string action_owner;
+};
+
+struct PendingAction {
+    std::string addon, id;
+    bool in_session;
+    std::vector<uint32_t> tokens;
 };
 
 struct NoProfile {
@@ -76,14 +86,20 @@ template <class Profile = NoProfile> class Dispatcher {
 public:
     bool garage_listened() const { return garage_subs_.load(std::memory_order_relaxed) != 0; }
 
-    int subscribe(uint64_t owner, const char *name, SwoftyEventFn fn, void *user, uint32_t *token, bool *queued = nullptr)
+    int subscribe(uint64_t owner, const char *name, SwoftyEventFn fn, void *user, uint32_t *token, bool *queued = nullptr,
+                  const std::string &addon = {})
     {
         const char *canon = canonical(name);
         if (!canon || !fn)
             return SWOFTY_ASSET_INVALID;
+        bool action = !std::strcmp(canon, SWOFTY_EVENT_ADDON_ACTION);
+        if (action && addon.empty())
+            return SWOFTY_ASSET_INVALID;
         std::lock_guard<std::mutex> g(lock_);
+        if (action && phase_ == Phase::failed)
+            return SWOFTY_ASSET_UNAVAILABLE;
         uint32_t t = ++next_;
-        subs_.push_back({t, owner, canon, fn, nullptr, user, 0});
+        subs_.push_back({t, owner, canon, fn, nullptr, user, 0, action ? addon : std::string{}});
         if (!std::strcmp(canon, SWOFTY_EVENT_GARAGE_PARKED_CAR))
             ++garage_subs_;
         if (token)
@@ -101,7 +117,7 @@ public:
         if (phase_ == Phase::failed)
             return SWOFTY_ASSET_UNAVAILABLE;
         uint32_t t = ++next_;
-        subs_.push_back({t, owner, nullptr, nullptr, fn, user, 0});
+        subs_.push_back({t, owner, nullptr, nullptr, fn, user, 0, {}});
         if (token)
             *token = t;
         if (queued)
@@ -159,11 +175,27 @@ public:
         return before - subs_.size();
     }
 
+    // Snapshot registration tokens, never callback pointers. A replacement plugin cannot inherit a pending click.
+    bool queue_action(const std::string &addon, const std::string &id, bool in_session)
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        if (phase_ != Phase::live || addon.empty() || id.empty() || actions_.size() >= 16)
+            return false;
+        PendingAction item{addon, id, in_session, {}};
+        for (auto &s : subs_)
+            if (s.action_owner == addon)
+                item.tokens.push_back(s.token);
+        if (item.tokens.empty())
+            return false;
+        actions_.push_back(std::move(item));
+        return true;
+    }
+
     // Fire a named lifecycle event. now is the current monotonic clock reading in seconds.
     size_t fire(const char *name, int64_t a, int64_t b, const void *data, double now)
     {
         const char *canon = canonical(name);
-        if (!canon)
+        if (!canon || !std::strcmp(canon, SWOFTY_EVENT_ADDON_ACTION))
             return 0;
         struct Call {
             SwoftyEventFn fn;
@@ -203,6 +235,8 @@ public:
         };
         std::vector<Call> calls;
         double dt;
+        std::vector<PendingAction> actions;
+        SwoftyEvent event{};
         {
             std::lock_guard<std::mutex> g(lock_);
             if (origin_ < 0)
@@ -212,6 +246,12 @@ public:
                 dt = 0.0;
             last_ = now;
             ++frame_;
+            if (!actions_.empty()) {
+                actions.swap(actions_);
+                event.name = SWOFTY_EVENT_ADDON_ACTION;
+                event.frame = frame_;
+                event.time = now - origin_;
+            }
             for (auto &s : subs_)
                 if (s.frame_fn)
                     calls.push_back({s.frame_fn, s.user, s.probe});
@@ -220,6 +260,8 @@ public:
             Profile p(c.probe);
             c.fn(dt, c.user);
         }
+        for (const auto &action : actions)
+            deliver_action(action, event);
         return dt;
     }
 
@@ -236,6 +278,27 @@ public:
     }
 
 private:
+    void deliver_action(const PendingAction &action, SwoftyEvent event)
+    {
+        SwoftyAddonAction data{sizeof(SwoftyAddonAction), action.addon.c_str(), action.id.c_str(), action.in_session ? 1u : 0u};
+        event.data = &data;
+        for (uint32_t token : action.tokens) {
+            Sub call{};
+            {
+                std::lock_guard<std::mutex> g(lock_);
+                for (auto &s : subs_)
+                    if (s.token == token && s.action_owner == action.addon) {
+                        call = s;
+                        break;
+                    }
+            }
+            if (call.event_fn) {
+                Profile p(call.probe);
+                call.event_fn(&event, call.user);
+            }
+        }
+    }
+
     void remove_at(size_t i)
     {
         if (subs_[i].name && !std::strcmp(subs_[i].name, SWOFTY_EVENT_GARAGE_PARKED_CAR))
@@ -245,6 +308,7 @@ private:
     std::atomic<unsigned> garage_subs_{};
     std::mutex lock_;
     std::vector<Sub> subs_;
+    std::vector<PendingAction> actions_;
     Phase phase_ = Phase::pending;
     uint32_t next_ = 0;
     uint64_t frame_ = 0;

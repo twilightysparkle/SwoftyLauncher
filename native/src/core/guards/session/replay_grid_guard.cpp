@@ -1,3 +1,4 @@
+#include "core/guards/session/overtake_log_guard.hpp"
 #include "core/guards/session/replay_angle_logic.hpp"
 #include "core/guards/session/replay_grid_logic.hpp"
 #include "core/guards/guard.hpp"
@@ -429,6 +430,7 @@ void setup_wheel_angles()
 
 void setup_read()
 {
+    guards::setup_overtake_log();
     char v[16] = {};
     if (guards::env_off("SWOFTY_REPLAY_GRID_GUARD", v))
         return;

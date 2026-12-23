@@ -1,4 +1,4 @@
-define([], function () {
+define(["./note"], function (Note) {
     "use strict";
 
     var PREACT = "common/lib/preact";
@@ -26,7 +26,7 @@ define([], function () {
         ["project/components/LineDivider", "LineDivider"],
         ["project/components/TeamLabel", "TeamLabel"],
         ["project/components/StaffBanner", "StaffBannerSkin"],
-        ["project/modules/DialogsModule/components/HorizontalDialogBox", "ModalHorizontalDialogBox"],
+        ["project/modules/dialogsModule/components/HorizontalDialogBox", "ModalHorizontalDialogBox"],
         ["project/utils/NotificationsService", "show"]
     ];
     var SHEETS = [
@@ -136,6 +136,19 @@ define([], function () {
         }
         styleCount += 1;
         return styles[key] = style;
+    }
+
+    // The style of a part's outer element: the same object while the part is up, another one for the next part. The game's
+    // Preact clears that element's style when a part goes, gives the element to the next part of its kind and writes only
+    // a style that is another object. part is the component that draws.
+    function rootStyle(part, style) {
+        if (!style || !part || typeof part.setState !== "function")
+            return style;
+        if (part.styleFrom !== style) {
+            part.styleFrom = style;
+            part.styleOwn = Object.assign({}, style);
+        }
+        return part.styleOwn;
     }
 
     function toneOf(value) {
@@ -282,7 +295,7 @@ define([], function () {
             }
             render(props) {
                 this.drawn = turn;
-                return props.draw(Object.assign({}, props.given));
+                return props.draw.call(this, Object.assign({}, props.given));
             }
         };
         Host.of = Component;
@@ -292,7 +305,7 @@ define([], function () {
     function live(draw) {
         return function (props) {
             var preact = current && current.preact;
-            return preact && preact.Component ? h(host(preact.Component), { draw: draw, given: props }) : draw(props);
+            return preact && preact.Component ? h(host(preact.Component), { draw: draw, given: props }) : draw.call(this, props);
         };
     }
 
@@ -308,7 +321,7 @@ define([], function () {
             render(props, state) {
                 var on = !!(props.focused || props.toggled || state && state.hover && !props.disabled);
                 var root = super.render(props.paint ? Object.assign({}, props, { modifiers: cls(props.modifiers, on && "focused"), children: props.paint(on) }) : props, state);
-                root.attributes.style = props.look;
+                root.attributes.style = rootStyle(this, props.look);
                 root.attributes.ref = props.elRef;
                 return root;
             }
@@ -414,7 +427,7 @@ define([], function () {
     function Header(props) {
         var crumbs = [props.text, props.sub].filter(Boolean).map(function (label) { return { label: label }; });
         var bar = part("BreadcrumbBar", "BreadcrumbBar_root", { breadcrumbs: crumbs, hasAccentVisual: true, modifiers: props.modifiers }, crumbs.map(function (c) { return c.label; }).join(" / "));
-        return h("div", { className: cls("mp-header", props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("mp-header", props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             props.onBack ? h(Back, { onSelect: props.onBack, focus: props.focus }) : null, bar);
     }
 
@@ -439,7 +452,7 @@ define([], function () {
             rootClassName: "mp-panel-frame",
             modifiers: cls(props.light && "altBackground", props.modifiers)
         }, null, [h(PanelHead, Object.assign({}, props, { children: undefined }))].concat(props.children));
-        return h("div", { className: cls("mp-panel", props.className), style: steady(props.width ? { width: props.width } : null, props.style), ref: props.elRef }, body);
+        return h("div", { className: cls("mp-panel", props.className), style: rootStyle(this, steady(props.width ? { width: props.width } : null, props.style)), ref: props.elRef }, body);
     }
 
     function InfoPanel(props) {
@@ -447,7 +460,7 @@ define([], function () {
             title: props.title ? gameText(props.title) : undefined, subTitle: props.sub ? gameText(props.sub) : undefined,
             description: props.text ? richText(props.text) : undefined, modifiers: cls("noAnimate", props.modifiers)
         }, game.InfoPanel ? null : [props.title, props.sub, props.text].filter(Boolean).map(function (t) { return h("div", null, t); }), props.children);
-        return h("div", { className: cls("mp-panel", props.className), style: steady(props.width ? { width: props.width } : null, props.style), ref: props.elRef }, body);
+        return h("div", { className: cls("mp-panel", props.className), style: rootStyle(this, steady(props.width ? { width: props.width } : null, props.style)), ref: props.elRef }, body);
     }
 
     function SubTitle(props) {
@@ -492,7 +505,7 @@ define([], function () {
 
     function IconButton(props) {
         var name = props.view ? "SmallNavButton" : "IconButton";
-        return h("div", { className: cls("mp-press", props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("mp-press", props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             part(name, "IconButton_root", Object.assign(pads(props), {
                 icon: iconPath(props.icon), toggled: !!props.selected, disabled: !!props.disabled, onSelect: pressed(props), modifiers: props.modifiers
             }), null, h(Count, { value: props.count })));
@@ -501,7 +514,7 @@ define([], function () {
     function Tile(props) {
         var filled = [].concat(props.children || []).length > 0;
         var line = isTeam(props.team) ? h("div", { className: "mp-tile-team", style: steady({ backgroundColor: teamVar(props.team) }) }) : null;
-        return h("div", { className: cls("mp-press", "mp-tile", props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("mp-press", "mp-tile", props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             part("ButtonTile", "ButtonTile_root", Object.assign(pads(props), {
                 rootClassName: "mp-tile-root", contentClass: "mp-tile-content", label: filled && props.label ? gameText(props.label) : undefined,
                 toggled: !!props.selected, disabled: !!props.disabled, onSelect: pressed(props), modifiers: props.modifiers
@@ -514,7 +527,7 @@ define([], function () {
         var pick = function (id) { if (id !== props.selected && typeof props.onChange === "function") props.onChange(id); };
         if (game.Tab === null)
             return null;
-        return h("div", { className: cls("mp-press", "mp-tabs", props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("mp-press", "mp-tabs", props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             part("TabBarWithInputIcons", "TabBar_root", { toggledIndex: at, onChange: pick, focusable: !!props.focus, hideIcons: !props.focus }, null, tabs.map(function (t) {
                 return part("Tab", "Tab_root", {
                     key: String(t.id), tabID: t.id, label: gameText(t.label), icon: iconPath(t.icon), disabled: !!t.disabled, notificationIcon: !!t.news,
@@ -542,7 +555,7 @@ define([], function () {
                 });
             };
         };
-        return h("div", { className: cls("DSCollectionTable_root", props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("DSCollectionTable_root", props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             props.head === false ? null : h("div", { className: "DSCollectionTable_header" }, columns.map(function (c, i) {
                 return h("div", { key: c.id, className: cls("DSCollectionTable_headerCell", cellLook(c, i, columns.length)) }, c.label || "");
             })),
@@ -583,7 +596,13 @@ define([], function () {
         read(String(title));
         read(o.text);
         try {
-            game.show(String(title), TOASTS[toneOf(o.tone) || "text"], iconPath(o.icon), undefined, o.text ? { description: String(o.text) } : undefined);
+            var tone = TOASTS[toneOf(o.tone) || "text"];
+            if (!o.text)
+                game.show(Note.title(title, true), tone, iconPath(o.icon));
+            else
+                Note.pieces(title, o.text).forEach(function (part) {
+                    game.show(Note.title(title), tone, iconPath(o.icon), undefined, Note.description({ h: h, preact: current && current.preact || peek(PREACT) }, part));
+                });
             return true;
         }
         catch (e) {
@@ -596,7 +615,7 @@ define([], function () {
             return null;
         var tone = toneOf(props.tone) || "text";
         var progress = markStyle(props);
-        return h("div", { className: cls("RaceControlNotification_root", "mp-banner", "mp-banner-" + tone, props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("RaceControlNotification_root", "mp-banner", "mp-banner-" + tone, props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             h("div", { className: "RaceControlNotification_glassBorder" }),
             h("div", { className: "RaceControlNotification_container" },
                 props.text ? h("div", { className: "RaceControlNotification_right" },
@@ -616,7 +635,7 @@ define([], function () {
         var tone = toneOf(props.tone) || "text";
         return h("div", {
             className: cls("mp-icon", "mp-icon-" + oneOf(TITLE_SIZES, props.size, "s"), "mp-icon-" + tone, props.className),
-            style: steady({ backgroundImage: "url(img/icons/" + name + ".svg)" }, props.style),
+            style: rootStyle(this, steady({ backgroundImage: "url(img/icons/" + name + ".svg)" }, props.style)),
             ref: props.elRef
         });
     }
@@ -631,7 +650,7 @@ define([], function () {
     function Text(props) {
         return h("div", {
             className: cls("mp-text", "mp-text-" + oneOf(TEXT_SIZES, props.size, "m"), toneOf(props.tone) && "mp-tone-" + props.tone, props.dim && "mp-dim", props.className),
-            style: colourStyle(props), ref: props.elRef
+            style: rootStyle(this, colourStyle(props)), ref: props.elRef
         }, props.children);
     }
 
@@ -688,7 +707,7 @@ define([], function () {
         var parts = titleParts(text);
         if (parts && !/^and ./.test(parts[parts.length - 1]))
             parts = null;
-        return h("div", { className: cls("mp-title", "mp-title-" + size, props.align === "center" && "mp-title-center", props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("mp-title", "mp-title-" + size, props.align === "center" && "mp-title-center", props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             props.over ? h("div", { className: "mp-title-over" }, props.over) : null,
             h("div", { className: cls("mp-title-text", parts && "mp-title-parts", toneOf(props.tone) && "mp-tone-" + props.tone), style: colourStyle({ team: props.team, tinted: true }) },
                 parts ? parts.map(function (part, i) { return h("div", { key: i, className: "mp-title-part" }, part); }) : text),
@@ -702,13 +721,13 @@ define([], function () {
             : size === "full" ? logos.TeamLogoBig || logos.TeamLogo
                 : size === "l" || size === "xl" ? logos.TeamLogo || logos.TeamLogoSmall
                     : logos.TeamLogoSmall;
-        return h("div", { className: cls("mp-mark", "mp-mark-" + size, props.dim && "mp-dim", props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("mp-mark", "mp-mark-" + size, props.dim && "mp-dim", props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             Logo ? h(Logo, { team: props.team, rootClassName: "mp-mark-logo", modifiers: props.onTeam ? "hasTeamColorBackground" : undefined }) : null);
     }
 
     function PlayerName(props) {
         var size = oneOf(TITLE_SIZES, props.size, "m");
-        return h("div", { className: cls("mp-name", "mp-name-" + size, props.me && "mp-name-me", props.away && "mp-name-away", props.className), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("mp-name", "mp-name-" + size, props.me && "mp-name-me", props.away && "mp-name-away", props.className), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             props.mark && isTeam(props.team) ? h(TeamMark, { team: props.team, size: size === "s" ? "s" : "m" }) : null,
             h("div", { className: "mp-name-text", style: colourStyle({ team: props.team, tinted: props.tinted }) }, props.name || "Player"),
             props.me || props.host ? h("div", { className: "mp-name-tail" }, nameTail(props)) : null);
@@ -735,7 +754,7 @@ define([], function () {
         var tone = toneOf(props.tone);
         return h("div", {
             className: cls("mp-rule", props.upright && "mp-rule-upright", props.strong && "mp-rule-strong", mark && "mp-rule-track", !mark && tone && "mp-fill-" + tone, props.className),
-            style: steady(mark ? null : colour, props.style), ref: props.elRef
+            style: rootStyle(this, steady(mark ? null : colour, props.style)), ref: props.elRef
         }, mark ? h("div", {
             className: cls("mp-rule-mark", props.of ? "mp-rule-moves" : "mp-rule-fills", "mp-fill-" + (tone || "text")),
             style: steady(colour, mark), ref: props.markRef
@@ -754,7 +773,7 @@ define([], function () {
         var style = steady(props.style);
         var pick = can ? function () { props.onSelect(props.userData); } : undefined;
         var type = can && game.PickRow ? game.PickRow : "div";
-        return h(type, type === "div" ? { className: look, style: style, ref: props.elRef, onClick: pick } : {
+        return h(type, type === "div" ? { className: look, style: rootStyle(this, style), ref: props.elRef, onClick: pick } : {
             rootClassName: look, look: style, elRef: props.elRef, onSelect: pick,
             focusable: !!props.focus, defaultFocus: !!props.defaultFocus, outcome: props.outcome || "open"
         },
@@ -794,7 +813,7 @@ define([], function () {
         }) : h("div", { className: cls("SimpleButton_root", look, { disabled: props.disabled, toggled: props.toggled, "height-60": size === "l" }), onClick: press },
             icon ? h(Icon, { name: props.icon }) : null,
             h("div", { className: cls("SimpleButton_label", { disabled: props.disabled, toggled: props.toggled }) }, label));
-        return h("div", { className: cls("mp-button-wrap", props.wide && "mp-button-wide"), style: steady(props.style), ref: props.elRef },
+        return h("div", { className: cls("mp-button-wrap", props.wide && "mp-button-wide"), style: rootStyle(this, steady(props.style)), ref: props.elRef },
             body,
             props.disabled && props.why ? h("div", { className: "mp-button-why" }, props.why) : null);
     }

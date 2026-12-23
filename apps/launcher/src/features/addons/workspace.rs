@@ -64,7 +64,7 @@ impl Shell {
             .gap(px(6.))
             .min_w_0()
             .text_size(font_px(14.))
-            .text_color(rgb(0xcfd2dd))
+            .text_color(p.text_muted)
             .child(div().flex_shrink_0().child(man.version.to_string()))
             .when_some(author, |d, a| {
                 d.child(div().flex_shrink_0().child(tr("by"))).child(a)
@@ -73,8 +73,8 @@ impl Shell {
         let requires = self.detail_chips(m, false, true, p);
         let wash = linear_gradient(
             100.,
-            linear_color_stop(rgb(0x14161d), 0.),
-            linear_color_stop(p.background.blend(p.tab_library.opacity(0.22)), 1.),
+            linear_color_stop(p.surface, 0.),
+            linear_color_stop(p.surface.blend(p.tab_library.opacity(0.10)), 1.),
         );
         div()
             .relative()
@@ -121,7 +121,7 @@ impl Shell {
             .px(px(14.))
             .gap(px(12.))
             .rounded(px(10.))
-            .bg(hsla(0., 0., 0.06, 0.7))
+            .bg(p.elevated)
             .items_center()
             .text_size(font_px(15.))
             .font_weight(FontWeight::SEMIBOLD)

@@ -273,7 +273,7 @@ fn same_file(path: &str, exe: &Path) -> bool {
     norm(path) == norm(&exe.to_string_lossy())
 }
 
-fn smart_app_control() -> Probe<Option<u32>> {
+pub(super) fn smart_app_control() -> Probe<Option<u32>> {
     Ok(hklm(CI_POLICY)
         .map_err(error)?
         .and_then(|k| k.dword("VerifiedAndReputablePolicyState")))

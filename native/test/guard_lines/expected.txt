@@ -58,7 +58,7 @@ not_installed [audio] queue fix did not install (see the [core] lines)
 [watchdog_grace]
 off [core] boot watchdog grace off (SWOFTY_BOOT_WATCHDOG_GRACE=%s)
 unresolved [core] boot watchdog grace off: needs site_Ne_WatchdogKillPath and site_Ne_WatchdogKillSkip, which this build does not resolve
-armed [core] boot watchdog grace armed: the game's watchdog kill is held for up to 180 s while a flow is in Entering or recently Updating, and up to 35 s once a session is running
+armed [core] boot watchdog grace armed: the game's watchdog kill is held for up to 180 s while a flow is in Entering or recently Updating, up to 90 s in a menu or lobby whose flows are older, and up to 35 s once a session is running
 not_installed [core] boot watchdog grace did not install (see the [core] lines)
 
 [fe_tile_guard]
@@ -96,6 +96,10 @@ off [session] estimate lap time guard off (SWOFTY_ESTIMATE_LAPTIME_GUARD=%s)
 unresolved [session] estimate lap time guard off: needs site_Sess_VirtualSession_EstimateTyreQuery and site_Sess_VirtualSession_EstimateTail, which this build does not resolve
 armed [session] estimate lap time guard armed: a lap estimate without a tyre object returns the lap time unchanged
 not_installed [session] estimate lap time guard did not install (see the [core] lines)
+part_unresolved [session] virtual session lap guard off: needs site_Sess_RedFlag_UnlapLapCount, Sess_RedFlag_SimulateUnlapLaps and site_Sess_VirtualSession_SimulateLapEntry, which this build does not resolve
+part_outside [session] virtual session lap guard off: site_Sess_RedFlag_UnlapLapCount is not inside Sess_RedFlag_SimulateUnlapLaps on this build
+part_armed [session] virtual session lap guard armed: a lap number outside the lap history is not simulated from it
+part_not_installed [session] virtual session lap guard did not install (see the [core] lines)
 
 [red_flag_recompute]
 off [session] red flag recompute guard off (SWOFTY_RED_FLAG_RECOMPUTE_GUARD=%s)

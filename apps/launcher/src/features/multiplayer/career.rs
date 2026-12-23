@@ -10,7 +10,7 @@ use swofty_core::online::multiplayer::types::{
 };
 use swofty_i18n::{tr, trf};
 
-use super::model::{JoinStep, fit_room_name, repeats};
+use super::model::{JoinStep, OwnFix, fit_room_name, repeats};
 
 /// How often the saved careers are read again while the page shows.
 pub(super) const CAREERS_EVERY: Duration = Duration::from_secs(30);
@@ -331,13 +331,16 @@ pub(crate) fn pickable(career: &Career) -> bool {
     career.room.is_none()
 }
 
-/// What the Co-op page says in place of its careers with a session module from before career rooms, in the
-/// room server's words for a room such a module can't join: a headline and what to do.
-pub(crate) fn outdated_lines() -> [&'static str; 2] {
-    [
-        tr("Co-op needs a newer session module"),
-        tr("Restart the launcher to update it."),
-    ]
+/// What the Co-op page says in place of its careers with a session module from before career rooms: a headline and
+/// what to do, which is as sure as `own`.
+pub(crate) fn outdated_lines(own: OwnFix) -> [&'static str; 2] {
+    let fix = match own {
+        OwnFix::Restart => tr("Restart the launcher to update it."),
+        OwnFix::UpdateLauncher => tr("Update the launcher."),
+        OwnFix::RestartMayHelp => tr("Restarting the launcher may help."),
+        OwnFix::Nothing => tr("Restarting or updating the launcher may help."),
+    };
+    [tr("Co-op needs a newer session module"), fix]
 }
 
 /// The name of the room a player's career is played in: theirs, or "Co-op career" while their name isn't

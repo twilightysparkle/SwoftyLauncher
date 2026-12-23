@@ -61,6 +61,7 @@ const std::vector<std::string> OFFERED = {
     "estimate_laptime",
     "red_flag_recompute",
     "empty_stints",
+    "entrant_vehicle",
     "quali_tyres",
     "box_grid",
     "gp_continue",
@@ -102,6 +103,7 @@ const std::vector<std::string> OFFERED = {
     "season_track",
     "camera_target_key",
     "slow_load",
+    "pad_focus",
 };
 
 const std::vector<std::string> SETTLED = {
@@ -148,6 +150,7 @@ const std::vector<std::string> SETTLED = {
     "estimate_laptime",
     "red_flag_recompute",
     "empty_stints",
+    "entrant_vehicle",
     "box_grid",
     "box_videos",
     "quali_tyres",
@@ -188,6 +191,7 @@ const std::vector<std::string> SETTLED = {
     "season_track",
     "camera_target_key",
     "slow_load",
+    "pad_focus",
 };
 
 // The order 1.9.63 armed the hook guards in, each from its own SWOFTY_ON_LOAD entry, as the armed lines of a 1.9.63
@@ -196,15 +200,18 @@ const std::vector<std::string> SETTLED = {
 // last entry (gccmain.c __do_global_ctors). So 1.9.63 armed them in the reverse of its build.sh link order. A hook
 // guard added since links after the listed sources (tools/core_link_order.txt), so it arms first.
 const std::vector<std::string> HOOKED = {
-    "replay_page",       "absent_team",      "ai_speed_walk",    "race_strategy_plan",
-    "leverage_event",    "compound_notice",  "results_points",   "ui_walk",
-    "ai_behaviour_cell", "phys_list",        "driver_head_miss", "team_move_sort",
-    "myteam_partrates",  "pit_garage_state", "gp_weekend_track", "rnd_suppliers",
-    "replay_read",       "ai_curves",        "ai_ers",           "calendar_track",
-    "teamhq_track",      "setup_vm",         "teammate_pairs",   "race_retirement",
-    "sequencer_records", "activity_resume",  "grid_reveal",      "track_probe",
-    "reflect_delay",     "blank_element",    "option_condition", "ui_root_children",
-    "penalty_car",       "career_steps",
+    "audio_cue_route",  "tyre_compounds",    "replay_page",
+    "absent_team",      "ai_speed_walk",     "race_strategy_plan",
+    "leverage_event",   "compound_notice",   "results_points",
+    "ui_walk",          "ai_behaviour_cell", "phys_list",
+    "driver_head_miss", "team_move_sort",    "myteam_partrates",
+    "pit_garage_state", "gp_weekend_track",  "rnd_suppliers",
+    "replay_read",      "ai_curves",         "ai_ers",
+    "calendar_track",   "teamhq_track",      "setup_vm",
+    "teammate_pairs",   "race_retirement",   "sequencer_records",
+    "activity_resume",  "grid_reveal",       "track_probe",
+    "reflect_delay",    "blank_element",     "option_condition",
+    "ui_root_children", "penalty_car",       "career_steps",
 };
 
 int failures = 0;

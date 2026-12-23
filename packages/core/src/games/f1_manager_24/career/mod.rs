@@ -10,7 +10,7 @@ pub mod dress;
 #[cfg(test)]
 mod dress_tests;
 pub mod edit;
-mod face;
+pub mod face;
 mod game_names;
 pub mod grid;
 pub mod history;
@@ -190,6 +190,16 @@ impl Career {
             wanted.season_logos.retain(|team, _| !custom.contains(team));
         }
         Ok(wanted)
+    }
+
+    /// The made-up faces the person `staff` can have, or nothing for a real person ([`face::Faces`]).
+    pub fn faces(&self, staff: i64) -> Result<Option<face::Faces>> {
+        face::of(&self.db, staff)
+    }
+
+    /// Gives the person `staff` one of [`Career::faces`].
+    pub fn set_face(&mut self, staff: i64, face: &art::Face) -> Result<Vec<Change>> {
+        self.write(|w| face::set(w, staff, face)).map(|(_, made)| made)
     }
 
     /// Runs `change` as one write, with the work the game does after it (see [`sections`]), and keeps the changes
@@ -567,6 +577,60 @@ impl Career {
                     Some(e) => w.set(e)?,
                     None => set.map_or(Ok(()), |set| set(w, *row, text))?,
                 }
+            }
+            Ok(())
+        })
+        .map(|(_, made)| made)
+    }
+
+    /// Moves the score of the Car performance row `row` `by` points, or with `whole_part` the score of every stat of
+    /// its part on that car, as one change; each stops at its limit ([`sections::stepped`]) and its figure moves with
+    /// it. Nothing changes when every score is at its limit.
+    pub fn step_score(&mut self, row: i64, whole_part: bool, by: f64) -> Result<Vec<Change>> {
+        let view = self.view("car")?;
+        let at = view
+            .rows
+            .iter()
+            .position(|r| r.id == row)
+            .ok_or_else(|| Error::Other(format!("{} has no row {row}", view.title)))?;
+        let score = view
+            .field("value")
+            .ok_or_else(|| Error::Other(format!("{} has no score", view.title)))?;
+        let (rows, label) = match whole_part {
+            true => {
+                let name = |key| {
+                    view.field(key)
+                        .map_or("", |f| view.rows[at].cells[f].text.as_str())
+                };
+                let label = format!("{} {}: {}", name("team"), name("part"), view.fields[score].label);
+                (sections::part_rows(&view, at), Some(label))
+            }
+            false => (at..at + 1, None),
+        };
+        let edits: Vec<(String, Edit)> = view.rows[rows]
+            .iter()
+            .filter_map(|r| {
+                let cell = &r.cells[score];
+                let (at, old) = (cell.target.as_ref()?, cell.value.real()?);
+                let new = sections::stepped(old, by);
+                let label = label
+                    .clone()
+                    .unwrap_or_else(|| format!("{}: {}", r.label, view.fields[score].label));
+                (new != old).then(|| {
+                    let edit = Edit {
+                        table: at.table.clone(),
+                        rowid: at.rowid,
+                        column: at.column.clone(),
+                        value: Cell::Real(new),
+                    };
+                    (label, edit)
+                })
+            })
+            .collect();
+        self.write(|w| {
+            for (label, e) in &edits {
+                w.label(label.as_str());
+                w.set(e)?;
             }
             Ok(())
         })

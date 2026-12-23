@@ -212,7 +212,7 @@ function stage(state, data, extra) {
     let reply = () => Promise.resolve({ ok: true, reason: null });
     const timer = (list, ms, fn) => { const t = { ms, fn, remove() { const i = list.indexOf(t); if (i >= 0) list.splice(i, 1); } }; list.push(t); return t; };
     const std = {
-        h: env.h, every: (ms, fn) => timer(timers, ms, fn), after: (ms, fn) => timer(timers, ms, fn),
+        screen: { view: "TeamManagement" }, h: env.h, every: (ms, fn) => timer(timers, ms, fn), after: (ms, fn) => timer(timers, ms, fn),
         ui: { mount(area, C, props) {
             const e = { area, C, props, update(p) { Object.assign(e.props, p); }, remove() { const i = mounts.indexOf(e); if (i >= 0) mounts.splice(i, 1); } };
             mounts.push(e);
@@ -402,7 +402,34 @@ test("hires stay off until the room says they are on", () => {
     const hire = (s) => m.offerKinds(s).find((k) => k.kind === "hire").why;
     assert.match(hire(maker()), /off in this career/);
     assert.equal(hire(maker({ hire_on: true })), null);
-    assert.match(m.offerKinds(maker({ day: null })).find((k) => k.kind === "engine_supply").why, /season/);
+    assert.deepEqual(plain(m.offerKinds(maker()).map((k) => k.kind)), ["loan", "reserve_loan", "swap", "hire"], "no design copy, no engine supply");
+});
+
+test("a design copy or engine supply that comes in says it isn't available yet and can only be declined", async () => {
+    for (const [kind, terms] of [["design", { design: 12, fee: 5 }], ["engine_supply", { season: 2027, fee_per_race: 9 }], ["new_kind", {}]]) {
+        const d = deal({ kind, terms });
+        const v = look(d);
+        assert.deepEqual(plain(v.can), { accept: false, decline: true, counter: false, withdraw: false }, kind);
+        assert.equal(v.phase.line, "This kind of offer isn't available yet.");
+        assert.deepEqual(plain(look(d, [], "a").can), { accept: false, decline: false, counter: false, withdraw: true });
+        const s = stage(room([d]));
+        s.env.mod.open(1);
+        const page = s.draw("hub");
+        assert.match(page.text, /This kind of offer isn't available yet/);
+        assert.equal(page.buttons.Accept, undefined);
+        assert.equal(page.buttons["Change the terms"], undefined);
+        page.buttons.Decline();
+        s.draw("hub").buttons.Confirm();
+        await settle();
+        assert.deepEqual(plain(s.sent.map((x) => x.topic)), ["deals.decline"]);
+        s.undo();
+    }
+});
+
+test("a design has to be finished and allowed", () => {
+    assert.match(m.designProblem({ done: false }), /finished/);
+    assert.match(m.designProblem({ done: true, now: 0, next: 0 }), /allowed/);
+    assert.equal(m.designProblem({ done: true, now: 1, next: 0 }), null);
 });
 
 test("a driver who can't go says why, and what the game doesn't tell stops nothing", () => {
@@ -540,7 +567,7 @@ test("a player who leaves while the offer is made gets no offer", () => {
     s.undo();
 });
 
-test("a swap takes one driver from each side, a design only what is finished and allowed", () => {
+test("a swap takes one driver from each side, and designs and engines are no choice", () => {
     const s = stage(maker(), GAME);
     s.env.mod.open();
     s.draw("hub").buttons["Make an offer"]();
@@ -556,12 +583,10 @@ test("a swap takes one driver from each side, a design only what is finished and
     s.draw("hub").buttons["Drop it"]();
     s.draw("hub").buttons["Make an offer"]();
     s.draw("hub").rows.Alex();
-    s.draw("hub").rows["Design copy"]();
+    assert.equal(s.draw("hub").rows["Design copy"], undefined);
+    assert.equal(s.draw("hub").rows["Engine supply"], undefined);
+    s.draw("hub").rows["Driver loan"]();
     const d = s.draw("hub");
-    assert.ok(d.rows["Front wing 1"]);
-    assert.equal(d.rows["Front wing 2"], undefined);
-    assert.equal(d.rows["Old wing"], undefined);
-    assert.doesNotMatch(d.text, /Engine 1/);
     assert.ok(s.watches.length > 0);
     d.buttons.Back();
     s.draw("hub").buttons.Back();
@@ -625,5 +650,74 @@ test("an offer and its result are each told once with the game's toast", () => {
     assert.equal(s.env.kit.toasts.length, 2);
     assert.match(s.env.kit.toasts[1].join(" "), /Expired/);
     assert.equal(s.mounts.length, 0);
+    s.undo();
+});
+
+// The game's own message box, as far as the page sees it. It stays until it is told that its closing has ended.
+async function boxed(state) {
+    const box = { props: null };
+    const DIALOG = "project/modules/dialogsModule/components/HorizontalDialogBox";
+    const s = stage(state, null, { game: { require: (id) => id === DIALOG
+        ? Promise.resolve({ DefaultDialogButtons: { ConfirmCancel: 1 }, ModalHorizontalDialogBox: (p) => { box.props = p; return null; } }) : Promise.reject(new Error("not here")) } });
+    await settle();
+    s.env.mod.open(1);
+    s.look = () => { box.props = null; const page = s.draw("hub"); return { page, box: box.props }; };
+    s.guards = () => s.timers.filter((t) => t.ms === 1000);
+    return s;
+}
+
+test("the game's message box is taken out a second after the answer, whatever its animation says", async () => {
+    for (const [press, sent] of [["onDefaultOK", 1], ["onDefaultCancel", 0]]) {
+        const s = await boxed(room([deal()]));
+        s.look().page.buttons.Accept();
+        const open = s.look().box;
+        assert.equal(open.showDialog, true);
+        assert.equal(s.guards().length, 0, "an open question has no time limit");
+        open[press]();
+        open.onDefaultOK();
+        open.onDefaultCancel();
+        assert.equal(s.look().box.showDialog, false, "it closes with its own animation first");
+        assert.equal(s.guards().length, 1);
+        s.guards()[0].fn();
+        assert.equal(s.look().box, null);
+        assert.equal(s.sent.length, sent, press);
+        s.undo();
+    }
+});
+
+test("a box that closed by itself, or a new question, is left alone by the timer of the one before", async () => {
+    const s = await boxed(room([deal()]));
+    s.look().page.buttons.Accept();
+    s.look().box.onDefaultCancel();
+    s.look().box.onCloseAnimationFinished();
+    assert.equal(s.look().box, null);
+    const old = s.guards()[0];
+    s.look().page.buttons.Decline();
+    old.fn();
+    const next = s.look().box;
+    assert.deepEqual([next.showDialog, next.title, next.description], [true, "Decline this deal?", "The offer ends and nothing changes."]);
+    s.set(room([deal({ status: "expired" })]));
+    s.guards().slice(-1)[0].fn();
+    assert.equal(s.look().box, null, "an offer that went away under the question takes it along");
+    s.undo();
+});
+
+test("after a question that was cancelled the focus goes to the button that asked it", async () => {
+    const s = await boxed(room([deal()]));
+    const drawn = s.env.kit.Button;
+    let first = [];
+    s.env.kit.Button = (p) => { if (p.defaultFocus) first.push(p.label); return drawn(p); };
+    const lead = () => { first = []; s.look(); return first; };
+    assert.deepEqual(lead(), ["Accept"]);
+    for (const label of ["Decline", "Accept"]) {
+        s.look().page.buttons[label]();
+        s.look().box.onDefaultCancel();
+        s.look().box.onCloseAnimationFinished();
+        assert.deepEqual(lead(), [label]);
+    }
+    s.look().page.buttons.Decline();
+    s.look().box.onDefaultCancel();
+    s.env.mod.open(1);
+    assert.deepEqual(lead(), ["Accept"], "a deal opened anew starts at its first button");
     s.undo();
 });

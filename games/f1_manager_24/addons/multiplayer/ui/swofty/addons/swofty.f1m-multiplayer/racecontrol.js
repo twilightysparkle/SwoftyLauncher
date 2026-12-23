@@ -13,15 +13,11 @@ define([], function () {
         { id: "unsafe", label: "Unsafe" },
         { id: "other", label: "Something else" }
     ];
+    // Only what changes nothing in the career. The room module can't give penalties rightly yet, so none may leave this page.
     var DECISIONS = [
         { id: "none", label: "No further action" },
         { id: "warning", label: "Warning" },
-        { id: "time_penalty", label: "Time penalty", seconds: true },
-        { id: "drive_through", label: "Drive-through" },
-        { id: "stop_go", label: "Stop-go" },
-        { id: "position_drop", label: "Grid drop", places: true },
-        { id: "lap_deleted", label: "Lap deleted", lap: true },
-        { id: "disqualified", label: "Disqualified" }
+        { id: "lap_deleted", label: "Lap deleted", lap: true }
     ];
     var COMMANDS = {
         safety_car: "Safety Car",
@@ -171,6 +167,9 @@ define([], function () {
             queue: function () { return state.queue; },
             counts: function () { return queueCounts(state.queue); },
             receive: function (topic, body, sender) {
+                // The room's own word on a red flag or the host's session, for the modules redflag and options.
+                if (body && (body.red_flag || body.weekend))
+                    return;
                 if (topic === TOPIC_REPORT) {
                     var r = Object.assign({}, body, { sender: sender });
                     state.queue = queueAdd(state.queue, r);
@@ -187,6 +186,8 @@ define([], function () {
                 }
             },
             decide: function (key, decision, seconds, text, pick) {
+                if (!DECISIONS.some(function (d) { return d.id === decision; }))
+                    return Promise.resolve({ error: "Penalties can't be given yet." });
                 state.queue = queueDecide(state.queue, key, decision);
                 var car = null;
                 state.queue.forEach(function (r) { if (r.id === key.id && r.sender === key.sender) car = r.car; });
@@ -266,12 +267,6 @@ define([], function () {
                 panel.appendChild(el(doc, "h3", "", "Proposed"));
                 state.proposals.forEach(function (p) {
                     var line = el(doc, "div", "row", p.text || "Penalty proposed");
-                    line.appendChild(button(doc, "Confirm 5 s", function () {
-                        api.decide({ id: p.id || 0, sender: p.sender || "" }, "time_penalty", 5, "",
-                            { race: p.race, driver: p.driver });
-                        state.proposals = state.proposals.filter(function (x) { return x !== p; });
-                        api.render();
-                    }));
                     line.appendChild(button(doc, "Dismiss", function () {
                         state.proposals = state.proposals.filter(function (x) { return x !== p; });
                         api.render();
@@ -293,7 +288,7 @@ define([], function () {
                     row.appendChild(button(doc, d.label, function () {
                         var chosen = state.pick && state.pick.value ? Number(state.pick.value) : null;
                         if (chosen === null || isNaN(chosen)) return;
-                        var extra = d.seconds ? 5 : d.places ? 3 : d.lap ? r.lap : undefined;
+                        var extra = d.lap ? r.lap : undefined;
                         api.decide({ id: r.id, sender: r.sender }, d.id, extra, "", { race: entrants.race, driver: chosen });
                         api.render();
                     }));

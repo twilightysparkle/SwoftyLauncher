@@ -276,6 +276,7 @@ pub(crate) struct AddonsPage {
     pub(super) list_changed: Option<Instant>,
     pub(super) list_drawn: Option<usize>,
     pub(super) folder_opened: Option<(String, u32, Instant)>,
+    pub(super) capture: Option<super::keybinds::Capture>,
     pub(super) scroll_pending: bool,
     /// The addon a row click opened, and where the list was scrolled then.
     pub(super) opened_from: Option<(String, ListOffset)>,
@@ -350,6 +351,7 @@ impl AddonsPage {
             list_changed: None,
             list_drawn: None,
             folder_opened: None,
+            capture: None,
             scroll_pending: false,
             opened_from: None,
             tab: Tab::Settings,

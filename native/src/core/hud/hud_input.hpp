@@ -295,20 +295,35 @@ struct Utf16 {
 struct Focus {
     std::string owner;
     uint64_t last_paint = 0;
+    // The holder asked for controllers to be kept from the game.
+    bool pads = false;
 
     bool take(const std::string &who, bool on, uint64_t now)
     {
         if (on) {
+            pads = pads && owner == who;
             owner = who;
             last_paint = now;
             return true;
         }
         if (owner == who) {
             owner.clear();
+            pads = false;
             return true;
         }
         return false;
     }
+
+    // Only the holder can ask; the request ends with its focus.
+    bool hold_pads(const std::string &who, bool on)
+    {
+        if (owner.empty() || owner != who)
+            return false;
+        pads = on;
+        return true;
+    }
+
+    bool holds_pads() const { return !owner.empty() && pads; }
 
     void painted(const std::string &who, uint64_t now)
     {
@@ -321,6 +336,7 @@ struct Focus {
         if (owner.empty() || now - last_paint < timeout_ms)
             return false;
         owner.clear();
+        pads = false;
         return true;
     }
 

@@ -1,6 +1,6 @@
 // Room events told by the game's own parts: its toast, or a row in its inbox that opens in its mail panel. Room mail
 // lives in memory and is only drawn there: the game's mail data, its lists and its events never see it.
-define(["./kit", "./native", "./teams"], function (Kit, Native, Teams) {
+define(["./kit", "./native", "./teams", "./note"], function (Kit, Native, Teams, Note) {
     "use strict";
 
     var NOTE = "note";
@@ -134,6 +134,8 @@ define(["./kit", "./native", "./teams"], function (Kit, Native, Teams) {
     function seatChanges(before, after, nameOf) {
         return Teams.model.changes(Teams.model.seats(before), Teams.model.seats(after)).filter(function (c) { return !c.me; }).map(function (c) {
             var say = Teams.model.wording(c, nameOf);
+            if (say && !Note.fits(say.title))
+                say = Teams.model.wording(Object.assign({}, c, { name: Note.name(c.name) }), nameOf);
             return say && { place: NOTE, group: "team-" + c.team, id: c.id, had: c.had, title: say.title, text: text(say.sub), tone: "live", icon: "team" };
         }).filter(Boolean);
     }
@@ -163,8 +165,16 @@ define(["./kit", "./native", "./teams"], function (Kit, Native, Teams) {
         return { place: NOTE, group: "notify-" + opts.kind, title: title || rule.title, text: body, tone: rule.tone, icon: rule.icon };
     }
 
+    // Long names make way for what happened to them.
     function noteTitle(e) {
-        return e.who ? names(e.who) + " " + e.verb : e.title;
+        if (!e.who)
+            return e.title;
+        var whole = names(e.who) + " " + e.verb;
+        if (Note.fits(whole))
+            return whole;
+        var short = e.who.map(Note.name);
+        var most = names(short) + " " + e.verb;
+        return Note.fits(most) || short.length < 2 ? most : short[0] + " and " + (short.length - 1) + " more " + e.verb;
     }
 
     function noteText(e) {
@@ -180,8 +190,21 @@ define(["./kit", "./native", "./teams"], function (Kit, Native, Teams) {
         return { title: TOAST_LETTERS.test(title) && title !== "The room" ? title : UNNAMED, text: "" };
     }
 
+    // One toast, or one after the other for a text that needs more than its two rows.
+    function pagesOf(e) {
+        var say = toastOf(e);
+        var texts = Note.pieces(say.title, say.text);
+        return (texts.length ? texts : [""]).map(function (part) {
+            return { title: Note.title(say.title, !part), text: part, tone: e.tone, icon: e.icon, ms: readMs(say.title + part) };
+        });
+    }
+
+    function readMs(said) {
+        return Math.max(3000, Math.min(7000, 1500 + said.length * 45));
+    }
+
     function noteMs(e) {
-        return Math.max(3000, Math.min(7000, 1500 + (noteTitle(e) + noteText(e)).length * 45));
+        return readMs(noteTitle(e) + noteText(e));
     }
 
     // One event at a time. Events of one kind that arrive together become one.
@@ -661,6 +684,7 @@ define(["./kit", "./native", "./teams"], function (Kit, Native, Teams) {
         var queue = createQueue();
         var parts = null;
         var service = null;
+        var pages = [];
         var timer = null;
         var cleanup = [];
         var seen = {};
@@ -709,18 +733,19 @@ define(["./kit", "./native", "./teams"], function (Kit, Native, Teams) {
         function pump() {
             if (stopped || timer || !service)
                 return;
-            var step = queue.next(Date.now());
+            var step = pages.length ? {} : queue.next(Date.now());
             if (!step)
                 return;
             var wait = step.wait + 10;
-            if (step.event) {
-                var e = step.event;
-                var ms = noteMs(e);
-                var say = toastOf(e);
-                wait = ms + TOAST_OUT_MS;
+            if (step.event)
+                pages = pagesOf(step.event);
+            if (pages.length) {
+                var page = pages.shift();
+                wait = page.ms + TOAST_OUT_MS;
                 try {
-                    service.show(say.title, STATUS[e.tone], "img/icons/" + e.icon + ".svg", undefined, { description: say.text }, { duration: ms });
+                    service.show(page.title, STATUS[page.tone], "img/icons/" + page.icon + ".svg", undefined, Note.description(std, page.text), { duration: page.ms });
                 } catch (x) {
+                    pages = [];
                     std.log.warn("room inbox: the game's toast failed", x);
                     return;
                 }
@@ -875,7 +900,7 @@ define(["./kit", "./native", "./teams"], function (Kit, Native, Teams) {
         covers: ["toasts"],
         model: {
             KINDS: KINDS, fromNotice: fromNotice, fromNotify: fromNotify, changes: changes, happened: happened, createQueue: createQueue,
-            createMails: createMails, badge: badge, shown: shown, rowsOf: rowsOf, wheel: wheel, noteTitle: noteTitle, noteText: noteText, noteMs: noteMs, toastOf: toastOf, names: names
+            createMails: createMails, badge: badge, shown: shown, rowsOf: rowsOf, wheel: wheel, noteTitle: noteTitle, noteText: noteText, noteMs: noteMs, toastOf: toastOf, pagesOf: pagesOf, names: names
         },
         showMail: showMail,
         notify: notify,

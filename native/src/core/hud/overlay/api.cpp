@@ -494,6 +494,14 @@ int ov_focus(int on)
     return changed ? SWOFTY_ASSET_OK : SWOFTY_ASSET_INVALID;
 }
 
+int ov_hold_pads(int on)
+{
+    Caller c = caller(__builtin_return_address(0));
+    if (!overlay.implemented || !settings().gate)
+        return SWOFTY_ASSET_UNAVAILABLE;
+    return overlay.input.hold_pads(owner_of(c), on != 0) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_INVALID;
+}
+
 const SwoftyOverlay table = {ov_available,
                              ov_on_paint,
                              ov_remove,
@@ -531,7 +539,8 @@ const SwoftyOverlay table = {ov_available,
                              ov_load_image_rgba,
                              ov_load_font,
                              ov_load_font_memory,
-                             ov_polygon_concave};
+                             ov_polygon_concave,
+                             ov_hold_pads};
 
 }
 

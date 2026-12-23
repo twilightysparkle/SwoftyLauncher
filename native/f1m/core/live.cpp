@@ -10,6 +10,7 @@
 #include <swofty/json.hpp>
 
 #include "career.hpp"
+#include "clock.hpp"
 #include "crash.hpp"
 #include "database.hpp"
 #include "queue.hpp"
@@ -30,6 +31,13 @@ constexpr uintptr_t VIEW_EVENT_MANAGER = 0x38, EVENT_MANAGER_DB = 0x248;
 constexpr int64_t STATE_POLL_MS = 500;
 // A paused host sends nothing either, so this is reported and never acted on.
 constexpr int64_t FEED_QUIET_MS = 5000;
+// A session whose clock has not moved for this long stands, also when no layer pauses it.
+constexpr int64_t STANDS_MS = 500;
+// A pause the game does not take is tried again after this long, and logged after so many tries.
+constexpr int64_t PAUSE_AGAIN_MS = 250;
+constexpr unsigned PAUSE_TRIES = 4;
+// The clock of a replay is further behind the session's than this.
+constexpr float REPLAY_BEHIND = 0.05f;
 constexpr int64_t PRUNE_RETRY_MS = 1000;
 // How long a save or a load may take before its call answers failed.
 // race.pose at most 30 times a second.
@@ -38,16 +46,18 @@ constexpr const char *RELOAD_SLOT = "mp-reload";
 constexpr int64_t SAVE_TIMEOUT_MS = 60000, LOAD_TIMEOUT_MS = 180000, SLOT_POLL_MS = 250;
 // The core's own page tells the guest to stay on the hub while a received career waits: {"waiting": bool}.
 constexpr char LOAD_WAITS_EVENT[] = "career.load_waits";
+// Asks the page to say page_free again now.
+constexpr char PAGE_ASK_EVENT[] = "career.page_ask";
 // A received career did not get in: {"restored": whether the career from before is whole}.
 constexpr char LOAD_FAILED_EVENT[] = "career.load_failed";
+constexpr char STANDING_EVENT[] = "race.standing";
+constexpr char REPLAY_EVENT[] = "race.replay";
+
+// Whether a pause layer with this scale slows the sim or stops it.
+bool holds_back(std::optional<float> scale) { return scale && *scale >= 0 && *scale < 1; }
 
 constexpr uint32_t TRACK_GUARD_LOGGED = 4;
 constexpr int64_t MEMORY_LINE_MS = 60000;
-
-int64_t now_ms()
-{
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
 
 struct Need {
     Hook hook;
@@ -61,13 +71,23 @@ const std::vector<Need> &needs()
 {
     static const std::vector<Need> list = {
         {Hook::engine_tick, "ue.game_engine_tick", {}},
-        {Hook::race_tick, "race.manager_tick", {"race.read", "race.control", "race.control.no_pause", "race.puppet.writes"}},
-        {Hook::sim_step, "race.sim_step", {"race.puppet", "race.puppet.writes"}},
-        {Hook::car_update, "race.read.car_actor_update", {"race.puppet", "race.puppet.writes"}},
+        {Hook::race_tick,
+         "race.manager_tick",
+         {"race.read", "race.control", "race.control.no_pause", "race.puppet.writes", "race.puppet.knowledge",
+          "race.puppet.events", "race.puppet.laps"}},
+        {Hook::sim_step,
+         "race.sim_step",
+         {"race.puppet", "race.puppet.writes", "race.puppet.knowledge", "race.puppet.events", "race.puppet.laps"}},
+        {Hook::car_update,
+         "race.read.car_actor_update",
+         {"race.puppet", "race.puppet.writes", "race.puppet.knowledge", "race.puppet.events", "race.puppet.laps"}},
         {Hook::controller_for, "race.control.controller_for", {"race.control", "race.control.no_pause"}},
         {Hook::time_scale_push, "race.time_scale_push", {"race.control", "race.control.no_pause"}},
+        {Hook::race_event, "race.puppet.events", {"race.puppet.events"}},
         {Hook::practice_pick, "race.practice.pick", {"race.control.practice_drivers"}},
-        {Hook::registrar, "race.cmd_registrar", {"race.control", "race.control.no_pause"}},
+        {Hook::registrar,
+         "race.cmd_registrar",
+         {"race.control", "race.control.no_pause", "race.puppet.knowledge", "race.puppet.laps"}},
         {Hook::advance_handler, "career.flow.advance_handler", {"career.flow"}},
         {Hook::advance_days, "career.flow.advance_days", {"career.flow"}},
         {Hook::day_end, "career.humans.ai_teams_dayend", {"career.flow"}},
@@ -77,6 +97,9 @@ const std::vector<Need> &needs()
         {Hook::team_data_build, "career.guard.team_data_build", {"career.guard"}},
         {Hook::team_row_copy, "career.guard.team_row_copy", {"career.guard"}},
         {Hook::track_guard, "track.guard.circuit_info", {"track.guard"}},
+        {Hook::shot_last, "track.guard.shot_last", {"track.guard"}},
+        {Hook::shot_last_again, "track.guard.shot_last_again", {"track.guard"}},
+        {Hook::shot_tail, "track.guard.shot_tail", {"track.guard"}},
         {Hook::track_entry, "track.entry.getter", {"track.entry"}},
         {Hook::track_fallback_data, "track.fallback.trackdata", {"track.fallback"}},
         {Hook::track_fallback_autogen, "track.fallback.autogen", {"track.fallback"}},
@@ -109,6 +132,8 @@ const char *hook_name(Hook h)
         return "RaceSim_ControllerForCar";
     case Hook::time_scale_push:
         return "RaceSimManager::SetLayerTimeScale";
+    case Hook::race_event:
+        return "RaceSimNotificationsManager::ProcessRaceSimEvent";
     case Hook::practice_pick:
         return "the weekend manager's practice driver pick";
     case Hook::registrar:
@@ -133,6 +158,12 @@ const char *hook_name(Hook h)
         return "the team row getter's copy";
     case Hook::track_guard:
         return "the circuit info builder's TrackDataMap load";
+    case Hook::shot_last:
+        return "the cinematic's last shot check";
+    case Hook::shot_last_again:
+        return "the cinematic's second last shot check";
+    case Hook::shot_tail:
+        return "the cinematic's last shot teardown read";
     case Hook::track_entry:
         return "the TrackDataMap getter";
     case Hook::track_fallback_data:
@@ -242,6 +273,7 @@ void Live::install_hooks(bool first)
                 table.set_unavailable(c, "hook " + std::string(hook_name(n.hook)) + ": " + why);
     }
     race_read_ = table.status("race.read").ok();
+    session_setup_ = table.status("race.control.session_setup").ok();
     writes_ok_ = p_ && table.status("race.puppet.writes").ok();
     rate_at_ = p_ ? recording::rate_offset(*p_, row("race.puppet.rate")) : 0;
     if (writes_ok_ && !rate_at_) {
@@ -396,11 +428,19 @@ void Live::on_engine_tick(float delta)
     if (puppet_.finishing())
         puppet_.follow_finish(*p_, read_state(*p_, state_rows_, false).weekend, now_ms());
     hold_guest_save();
+    hand_out_events();
     follow_host_rate();
+    report_replay();
+    follow_stand();
+    // The game may tick no session at all while it stands.
+    if (uintptr_t shown = p_ ? sim() : 0)
+        report_standing(shown);
     report_feed();
+    report_battery();
     if (prune_pending_)
         prune_ai_list();
     poll_settled();
+    poll_in_place();
     poll_slot();
     if (now_ms() - memory_at_ms_ >= MEMORY_LINE_MS)
         log_memory("running");
@@ -478,9 +518,16 @@ void Live::on_race_tick(uintptr_t sim)
     last_tick_ms_ = now_ms();
     if (p_)
         puppet_.ticked(*p_, sim);
-    check_session(sim);
+    old_laps_go();
+    const bool sound = check_session(sim);
     if (p_)
         puppet_.top_up(*p_, sim);
+    if (sound)
+        show_knowledge(sim);
+    // With a room but nothing of the host's in it yet, this race is still the player's own.
+    if (sound && puppet_.shows(sim))
+        show_laps(sim);
+    report_standing(sim);
     if (!race_read_ || !p_ || !emit_)
         return;
     if (int64_t now = now_ms(); now - last_pose_ms_ >= POSE_INTERVAL_MS && fields_missing().empty()) {
@@ -497,10 +544,343 @@ void Live::on_race_tick(uintptr_t sim)
     // The step after a finished second: that one's frame went out as it finished.
     if (records && !fresh && recorder_.last() && float(recorder_.last()) + 1 >= second)
         return;
-    std::string recorded;
-    if (fresh)
+    std::string recorded, known, happened, laps;
+    const auto who = driving(sim);
+    if (fresh) {
         recorded = recorder_.frame(*p_, sim, weekend_stage(), version_);
-    emit_(SWOFTY_F1M_EVENT_RACE_TICK, frame_json(*p_, sim, driving(sim), fields_missing(), recorded));
+        if (shares_knowledge())
+            known = knowledge_.due(*p_, sim, command_handlers(), who, now_ms());
+        if (shares_events())
+            happened = events_out_.due(*p_, sim);
+        if (shares_laps())
+            laps = laps_.due(*p_, sim, who);
+    }
+    std::string frame = frame_json(*p_, sim, who, fields_missing(), recorded);
+    if (!known.empty())
+        frame.insert(frame.size() - 1, ",\"knowledge\":" + known);
+    if (!happened.empty())
+        frame.insert(frame.size() - 1, ",\"events\":" + happened);
+    if (!laps.empty())
+        frame.insert(frame.size() - 1, ",\"laps\":" + laps);
+    emit_(SWOFTY_F1M_EVENT_RACE_TICK, frame);
+}
+
+bool Live::shares_events() const { return table_ && table_->status("race.puppet.events").ok(); }
+
+void Live::on_race_event(uintptr_t event)
+{
+    if (!p_ || (game_thread_ && p_->thread_id() != game_thread_) || !writes_ok_ || !controlled_ || puppeted() || !shares_events())
+        return;
+    const uintptr_t at = sim();
+    if (!at)
+        return;
+    events_out_.saw(*p_, at, event, [&](uint8_t car) {
+        const auto who = driving(at);
+        const auto it = who.find(car);
+        return it != who.end() && it->second != Controller::ai && !orders::own_car(*p_, at, car);
+    });
+}
+
+void Live::take_events(const std::string &frame, int64_t shown)
+{
+    if (!shares_events())
+        return;
+    std::string why;
+    events_in_.take(*p_, sim(), frame, shown, &why);
+    if (!why.empty() && why != events_why_ && log_)
+        log_("race.puppet: what happened in the host's race is not taken: " + why);
+    if (!why.empty())
+        events_why_ = why;
+}
+
+void Live::hand_out_events()
+{
+    if (!events_in_.waiting() || !puppet_.on() || !puppet_.attached())
+        return;
+    if (const int64_t now = now_ms(); now - messages_since_ms_ >= 1000) {
+        messages_since_ms_ = now;
+        messages_shown_ = 0;
+    }
+    for (const auto &e : events_in_.reached(puppet_.feed().second)) {
+        for (const auto &use : event_uses_)
+            use(e);
+        show_message(e);
+        list_replay(e);
+    }
+}
+
+bool Live::shares_replays() const { return !replays_off_ && table_ && table_->status("race.puppet.replays").ok(); }
+
+uintptr_t Live::replay_manager() { return replay::manager(*p_, read_state(*p_, state_rows_, false).comms, sim()); }
+
+void Live::list_replay(const events::Event &e)
+{
+    if (!shares_replays())
+        return;
+    if (!std::exchange(replay_looked_, true))
+        replay_function_ = Reflection(*p_, row("ue.guobjectarray"), row("ue.name_pool"))
+                               .find_function("RaceSimReplayManager", "OnRaceSimEventReceived");
+    const uintptr_t to = replay_manager();
+    uintptr_t ret = 0;
+    alignas(16) auto raw = events::raw_of(e);
+    const char *why = !replay_function_ ? "the game's function for them is not there"
+                      : !to             ? "the race weekend's replays are not there"
+                      : !p_->call(row("ue.process_event"), to, replay_function_, reinterpret_cast<uintptr_t>(raw.data()), &ret)
+                          ? "the game's function for them faulted"
+                          : "";
+    if (*why && why != replays_why_ && log_)
+        log_(std::string("race.puppet: the host's race gives this game no replays: ") + why);
+    replays_why_ = why;
+}
+
+void Live::report_replay()
+{
+    // A clip that began later here than on the host ends later too: once the host's seconds stop, its end may never come.
+    if (p_ && puppet_.shows(sim()) && puppet_.spent(*p_))
+        if (const uintptr_t from = replay_manager(); replay::plays_on(*p_, from))
+            cut_.now(*p_, from);
+    const bool shares = p_ && shares_replays() && (controlled_ || puppet_.on());
+    if (!p_ || (!shares && !replay_on_ && !cut_.pending())) {
+        puppet_.replays(false);
+        return;
+    }
+    const uintptr_t from = replay_manager();
+    const bool up = replay::shows(*p_, from), on = up && shares;
+    puppet_.replays(on);
+    if (!up)
+        cut_.put_back(*p_, from);
+    if (on == replay_on_) {
+        replay_asked_ = replay_asked_ && on;
+        return;
+    }
+    const auto clip = replay::current(*p_, from);
+    if (on && !clip)
+        return;
+    replay_on_ = on;
+    swofty::json::Object o;
+    o["on"] = on;
+    o["asked"] = on ? replay_asked_ : std::exchange(replay_asked_, false);
+    if (clip) {
+        o["type"] = static_cast<int64_t>(clip->type);
+        o["car"] = static_cast<int64_t>(clip->car);
+        o["other"] = static_cast<int64_t>(clip->other);
+        o["second"] = static_cast<double>(clip->second);
+    }
+    if (emit_)
+        emit_(REPLAY_EVENT, swofty::json::dump(swofty::json::Value(std::move(o))));
+}
+
+Status Live::replay_play(std::string_view json, Done done)
+{
+    swofty::json::Error err;
+    const auto args = swofty::json::parse(json, &err);
+    const auto byte = [&](const char *name, uint8_t *out) {
+        const auto *v = err.ok() && args.is_object() ? args.find(name) : nullptr;
+        if (!v || !v->is_int() || v->as_int() < 0 || v->as_int() > 0xff)
+            return false;
+        *out = static_cast<uint8_t>(v->as_int());
+        return true;
+    };
+    replay::Clip like;
+    const auto *second = err.ok() && args.is_object() ? args.find("second") : nullptr;
+    if (!byte("type", &like.type) || !byte("car", &like.car) || !byte("other", &like.other) || !second || !second->is_number() ||
+        !(second->as_double() >= 0 && second->as_double() <= double(recording::MAX_SECOND)))
+        return Status::refused("replay takes {\"type\": n, \"car\": n, \"other\": n, \"second\": <when>}");
+    like.second = static_cast<float>(second->as_double());
+    if (!p_)
+        return Status::unavailable("hooks");
+    if (!shares_replays())
+        return table_ && !replays_off_ ? table_->status("race.puppet.replays") : Status::refused("the room's replays are off");
+    return game_queue().post([this, like, done = std::move(done)] {
+        const uintptr_t from = replay_manager();
+        const auto index = replay::find(*p_, from, like);
+        uintptr_t ret = 0;
+        if (replay::shows(*p_, from)) {
+            done(Status::refused("a replay is on this game's screen already"), {});
+            return;
+        }
+        if (!index) {
+            done(Status::refused("this game has no replay of that"), {});
+            return;
+        }
+        if (!puppet_.on() && user_paused(sim()).value_or(false)) {
+            done(Status::refused("this game is paused, which would hold the replay too"), {});
+            return;
+        }
+        // The pause it stands with would hold the replay too.
+        puppet_.replays(true);
+        follow_stand();
+        replay_asked_ = true;
+        const bool ran = p_->call(row("race.puppet.replay_play"), from, static_cast<uintptr_t>(*index), replay::PLAIN, &ret);
+        if (!ran || !replay::shows(*p_, from)) {
+            replay_asked_ = false;
+            puppet_.replays(false);
+            done(ran ? Status::refused("the game did not take the replay") : Status::failed("the game's replay function faulted"),
+                 {});
+            return;
+        }
+        report_replay();
+        done(Status::good(), {});
+    });
+}
+
+Status Live::replay_stop(Done done)
+{
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, done = std::move(done)] {
+        const uintptr_t from = replay_manager();
+        const bool on = replay::shows(*p_, from);
+        done(!on || cut_.now(*p_, from) ? Status::good() : Status::failed("the replay on screen does not read"), {});
+    });
+}
+
+Status Live::replays(bool on, uint64_t conn)
+{
+    replays_off_ = !on;
+    replays_conn_ = on ? 0 : conn;
+    return Status::good();
+}
+
+// The game's own message of what happened in the host's race. Without the pause filter in, one could hold the guest's game.
+void Live::show_message(const events::Event &e)
+{
+    if (messages_off_ || !messages_allowed_ || !events::has_message(e.type) || !table_->status("race.control").ok() ||
+        messages_shown_ >= events::MAX_MESSAGES)
+        return;
+    messages_shown_++;
+    const std::string why = events::show(*p_, row("race.puppet.events"), read_state(*p_, state_rows_, false).comms, sim(), e);
+    if (!log_)
+        return;
+    if (why.empty() && !std::exchange(messages_told_, true))
+        log_("race.puppet: the game tells what happens in the host's race");
+    if (!why.empty() && why != messages_why_)
+        log_("race.puppet: what happened in the host's race is not told: " + why);
+    if (!why.empty())
+        messages_why_ = why;
+}
+
+Status Live::messages(bool on, uint64_t conn)
+{
+    messages_off_ = !on;
+    messages_conn_ = on ? 0 : conn;
+    return Status::good();
+}
+
+void Live::on_host_event(std::function<void(const events::Event &)> use) { event_uses_.push_back(std::move(use)); }
+
+bool Live::shares_knowledge() const { return !knowledge_off_ && table_ && table_->status("race.puppet.knowledge").ok(); }
+
+void Live::take_knowledge(const std::string &frame)
+{
+    if (!shares_knowledge() || frame.find("\"knowledge\"") == std::string::npos)
+        return;
+    knowledge_frame_ = frame;
+    knowledge_pairing_ = puppet_.pairing();
+}
+
+// With a room but nothing of the host's in it yet, or with the host in another session, this one is still the player's own.
+void Live::show_knowledge(uintptr_t sim)
+{
+    if (knowledge_pairing_ != puppet_.pairing())
+        knowledge_frame_.clear();
+    if (knowledge_frame_.empty() || !shares_knowledge() || !puppet_.on() || !puppet_.shows(sim) || puppet_.replaced(*p_, sim) ||
+        puppet_.host_ahead())
+        return;
+    std::string why;
+    const unsigned changed = knowledge::show(*p_, sim, command_handlers(), std::exchange(knowledge_frame_, {}), &why);
+    if (!log_)
+        return;
+    if (changed && !std::exchange(knowledge_told_, true))
+        log_("race.puppet: what practice taught the player's own cars follows the host's game");
+    if (!why.empty() && why != knowledge_why_)
+        log_("race.puppet: what practice taught one of the player's own cars is not shown: " + why);
+    if (!why.empty())
+        knowledge_why_ = why;
+}
+
+Status Live::knowledge(bool on, uint64_t conn)
+{
+    knowledge_off_ = !on;
+    knowledge_conn_ = on ? 0 : conn;
+    return Status::good();
+}
+
+float Live::race_delta(uintptr_t sim, float delta)
+{
+    return p_ && !(game_thread_ && p_->thread_id() != game_thread_) ? puppet_.advance(*p_, sim, delta) : delta;
+}
+
+void Live::report_standing(uintptr_t sim)
+{
+    if (!race_read_ || !p_ || !emit_ || !rate_at_ || !controlled_ || puppeted()) {
+        standing_told_.clear();
+        return;
+    }
+    float clock = 0, top = 0, rate = 0;
+    uint8_t state = 0;
+    if (!p_->get(sim + recording::CLOCK, &clock) || !p_->get(sim + recording::CLOCK_MAX, &top) ||
+        !p_->get(sim + rate_at_, &rate) || !p_->get(sim + sim::SESSION_TYPE, &state))
+        return;
+    const int64_t now = now_ms();
+    // A stutter of the whole game says nothing of its session.
+    const bool stuttered = now - std::exchange(looked_ms_, now) > STANDS_MS / 2;
+    if (clock != std::exchange(standing_clock_, clock) || !moved_at_ms_ || stuttered)
+        moved_at_ms_ = now;
+    const uintptr_t layers_at = sim + rate_at_ - LAYERS_BEFORE_RATE;
+    const bool under_way = recording::published(*p_, sim) > 0 && state != recording::STATE_OVER,
+               replay = clock < top - REPLAY_BEHIND && layer_scale(*p_, layers_at, PAUSE_REPLAY).value_or(-1) >= 0,
+               on = under_way && (rate == 0 || replay || now - moved_at_ms_ >= STANDS_MS);
+    swofty::json::Array layers;
+    if (on)
+        for (uint8_t layer = 0; layer < PAUSE_LAYERS; layer++) {
+            const auto scale = layer_scale(*p_, layers_at, layer);
+            if (scale && (*scale == 0 || (layer == PAUSE_REPLAY && *scale > 0)))
+                layers.emplace_back(static_cast<int64_t>(layer));
+        }
+    swofty::json::Object o;
+    o["on"] = on;
+    o["layers"] = std::move(layers);
+    o["replay"] = on && replay;
+    if (on)
+        o["clock"] = static_cast<double>(std::max(clock, top));
+    std::string told = swofty::json::dump(swofty::json::Value(std::move(o)));
+    if (told == standing_told_)
+        return;
+    standing_told_ = std::move(told);
+    emit_(STANDING_EVENT, standing_told_);
+}
+
+bool Live::shares_laps() const { return !laps_off_ && table_ && table_->status("race.puppet.laps").ok(); }
+
+void Live::old_laps_go()
+{
+    if (std::exchange(pages_drops_, puppet_.drops()) != puppet_.drops())
+        pages_.forget();
+}
+
+void Live::show_laps(uintptr_t sim)
+{
+    if (!shares_laps())
+        return;
+    pages_.follow(*p_, sim, command_handlers(),
+                  {row("race.puppet.laps"), row("race.puppet.stint_plan"), row("race.puppet.stint")});
+    if (!log_)
+        return;
+    if (pages_.points() && !std::exchange(laps_told_, true))
+        log_("race.puppet: the lap graph of the player's own cars follows the host's game");
+    if (pages_.stints() != stints_told_)
+        log_("race.puppet: stints of the player's own cars begun after a stop in the host's game: " +
+             std::to_string(stints_told_ = pages_.stints()));
+    if (const std::string why = pages_.problem(); !why.empty())
+        log_("race.puppet: laps or stops of the player's own cars are not shown: " + why);
+}
+
+Status Live::share_laps(bool on, uint64_t conn)
+{
+    laps_off_ = !on;
+    laps_conn_ = on ? 0 : conn;
+    return Status::good();
 }
 
 bool Live::on_sim_step(uintptr_t sim)
@@ -561,6 +941,44 @@ void Live::report_feed()
         emit_(SWOFTY_F1M_EVENT_RACE_PUPPET_FEED, json);
 }
 
+void Live::report_battery()
+{
+    if (!p_ || !log_ || (!puppeted() && !controlled_) || !fields_missing().empty())
+        return;
+    const uintptr_t at = sim();
+    float clock = 0;
+    if (!at || !p_->get(at + sim::SECOND, &clock) || !(clock >= 0) || clock > float(recording::MAX_SECOND))
+        return;
+    const auto second = static_cast<int64_t>(clock);
+    if (at == battery_sim_ && second == battery_second_)
+        return;
+    if (at != battery_sim_ || second < battery_second_)
+        battery_told_.clear();
+    battery_sim_ = at;
+    battery_second_ = second;
+    const bool guest = puppeted();
+    const auto who = guest ? std::map<uint8_t, Controller>() : driving(at);
+    const unsigned cars = car_count(*p_, at);
+    for (unsigned car = 0; car < cars; car++) {
+        const bool own = orders::own_car(*p_, at, car);
+        const auto it = who.find(static_cast<uint8_t>(car));
+        if (!own && (it == who.end() || it->second == Controller::ai))
+            continue;
+        const auto b = battery(*p_, at, car);
+        if (!b)
+            continue;
+        auto [told, first] = battery_told_.try_emplace(car, ToldBattery{b->lap, b->percent});
+        told->second.lowest = std::min(told->second.lowest, b->percent);
+        if (!first && told->second.lap == b->lap)
+            continue;
+        log_(std::string("race.battery: ") + (guest ? "guest" : "host") + ", second " + std::to_string(second) + ", car " +
+             std::to_string(car) + (own ? ", own" : ", another player's") + ", lap " + std::to_string(b->lap) + ": " +
+             std::to_string(b->percent) + " %, lowest since the last line " + std::to_string(told->second.lowest) +
+             " %, ers mode " + std::to_string(b->mode));
+        told->second = {b->lap, b->percent};
+    }
+}
+
 Status Live::puppet_feed(Done done)
 {
     if (!p_)
@@ -596,8 +1014,23 @@ uint8_t Live::on_controller_for(uint8_t car, bool, uint8_t game_value)
 
 bool Live::on_time_scale_push(uint8_t layer, bool on, float scale)
 {
-    if (layer == USER_PAUSE && !ordering_pause_)
+    if (ordering_pause_)
+        return true;
+    if (layer == USER_PAUSE)
         ordered_pause_ = 0;
+    if (p_ && puppet_.on() && puppet_.attached()) {
+        // The host's race waits for no guest's message, nor for the pit options one can open.
+        const bool holds = on && scale < 1;
+        if (holds && (layer == events::MESSAGE_LAYER || layer == PAUSE_PIT_OPTIONS_UI))
+            return false;
+        // A message that held the game before may still let go; any other would keep the guest at normal speed.
+        if (layer == events::MESSAGE_LAYER &&
+            !(rate_at_ && sim() && holds_back(layer_scale(*p_, sim() + rate_at_ - LAYERS_BEFORE_RATE, layer))))
+            return false;
+    }
+    // A replay runs with its own layer, and the end of the session has pauses of its own.
+    if (with_host_ && on && scale == 0 && layer != PAUSE_REPLAY && puppet_.attached() && !puppet_.finish_asked())
+        return false;
     return pause_.push(layer, on, scale);
 }
 
@@ -968,6 +1401,17 @@ void Live::on_track_guard(uintptr_t site)
     std::snprintf(at, sizeof at, "%llx", static_cast<unsigned long long>(site));
     log_("track.guard: the circuit info builder at " + std::string(at) +
          " found no TrackDataMap entry for a track of the calendar; a default entry stands in" +
+         (n == TRACK_GUARD_LOGGED ? " (not logged again)" : ""));
+}
+
+void Live::on_shot_guard(uintptr_t site)
+{
+    uint32_t n = ++shot_repairs_;
+    if (n > TRACK_GUARD_LOGGED || !log_)
+        return;
+    char at[32];
+    std::snprintf(at, sizeof at, "%llx", static_cast<unsigned long long>(site));
+    log_("track.guard: the cinematic at " + std::string(at) + " has an empty shot list; an empty last shot stands in" +
          (n == TRACK_GUARD_LOGGED ? " (not logged again)" : ""));
 }
 
@@ -1402,9 +1846,21 @@ Status Live::command(int32_t car, std::string_view name, std::string_view args, 
             return;
         }
         if (c->args == CommandArgs::car_setup) {
-            refusal =
-                car_setup::apply(*p_, s, command_handlers(), {row(c->row), row("race.cmd.setup_submit")}, u_car, *params.car);
-            done(refusal ? Status::refused(*refusal) : Status::good(), refusal ? "" : "{\"via\":\"handler\"}");
+            std::string note;
+            refusal = car_setup::apply(*p_, s, command_handlers(),
+                                       {row(c->row), row("race.cmd.setup_submit"), row("race.setup.pit_lane"), session_setup_},
+                                       u_car, *params.car, &note);
+            if (refusal) {
+                done(Status::refused(*refusal), {});
+                return;
+            }
+            swofty::json::Object said;
+            said["via"] = std::string("handler");
+            if (!note.empty()) {
+                log_("car_setup of car " + std::to_string(car) + ": " + note);
+                said["note"] = note;
+            }
+            done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(said))));
             return;
         }
         if (name == "pit_call_in" || name == "pit_request")
@@ -1550,8 +2006,9 @@ Status Live::setup_changed(int32_t car, bool submit, std::function<void(std::str
         if (!s || car < 0 || static_cast<unsigned>(car) >= car_count(*p_, s) || (!submit && !orders::before_session(*p_, s)))
             return done("");
         // The host's game takes a confirmed set-up through the records of its own player's two cars. Another player's car
-        // has none, and the game reads and writes past them (rva 0x2288160), so a guest's confirm in a session stays here.
-        if (submit && puppeted() && !orders::before_session(*p_, s))
+        // has none, and the game reads and writes past them (rva 0x2288160), so a guest's confirm in a session stays here
+        // unless the host's core gives it another way (race.control.session_setup).
+        if (submit && puppeted() && !host_sets_up() && !orders::before_session(*p_, s))
             return done("");
         auto v = car_setup::read(*p_, s, command_handlers(), static_cast<unsigned>(car));
         if (v)
@@ -1593,6 +2050,64 @@ Status Live::rate_command(const Command &c, int32_t car, std::string_view args, 
 std::optional<bool> Live::user_paused(uintptr_t s)
 {
     return s && rate_at_ ? layer_pauses(*p_, s + rate_at_ - LAYERS_BEFORE_RATE, USER_PAUSE) : std::nullopt;
+}
+
+void Live::follow_stand()
+{
+    if (!p_ || !with_host_ || !puppet_.attached())
+        return;
+    const uintptr_t s = sim(), handlers = command_handlers();
+    const bool on = puppet_.on(), stands = on && stands_paused_ && puppet_.stands(*p_) && !puppet_.shows_replay();
+    const auto paused = handlers ? user_paused(s) : std::nullopt;
+    // At the end of a session only the pause that came from here is taken off.
+    if (!paused || *paused == stands || (puppet_.finish_asked() && !pressed_)) {
+        // Only once the pause is off as well.
+        with_host_ = on;
+        pause_tries_ = 0;
+        pressed_ = pressed_ && paused && *paused;
+        return;
+    }
+    const int64_t now = now_ms();
+    if (pause_tries_ && now - pause_tried_ms_ < PAUSE_AGAIN_MS)
+        return;
+    pause_tried_ms_ = now;
+    if (++pause_tries_ == PAUSE_TRIES && log_)
+        log_("race.puppet: the game does not take the host's " + std::string(stands ? "pause" : "end of a pause"));
+    pressed_ = pressed_ || stands;
+    if (!order_pause(handlers, stands)) {
+        with_host_ = false;
+        if (log_)
+            log_("race.puppet: the game's SimPauseChange faulted; the session no longer pauses with the host's");
+    } else if (user_paused(s) == stands) {
+        pause_tries_ = 0;
+    }
+}
+
+Status Live::puppet_stand(std::string_view json, Done done)
+{
+    swofty::json::Error err;
+    const auto args = swofty::json::parse(json, &err);
+    const auto *clock = err.ok() && args.is_object() ? args.find("clock") : nullptr;
+    if (!clock || !(clock->is_null() ||
+                    (clock->is_number() && clock->as_double() >= 0 && clock->as_double() < double(recording::MAX_SECOND) + 1)))
+        return Status::refused("stand takes {\"clock\": <the host's session clock> | null}");
+    if (!p_)
+        return Status::unavailable("hooks");
+    if (!puppet_.on())
+        return Status::refused("race.puppet stand needs race.puppet begin first");
+    auto at = clock->is_null() ? std::nullopt : std::optional(static_cast<float>(clock->as_double()));
+    const auto *held = args.find("paused");
+    const bool paused = !held || !held->is_bool() || held->as_bool();
+    return game_queue().post([this, at, paused, done = std::move(done)] {
+        if (!puppet_.on()) {
+            done(Status::refused("the puppet ended before the stand ran"), {});
+            return;
+        }
+        with_host_ = true;
+        stands_paused_ = paused;
+        puppet_.stand(at);
+        done(Status::good(), {});
+    });
 }
 
 bool Live::pause_is_of(uint64_t conn, uintptr_t s)
@@ -1675,6 +2190,115 @@ Status Live::practice_drivers(std::string_view json, uint64_t conn)
     return Status::good();
 }
 
+Status Live::line_up(std::string_view json, Done done)
+{
+    std::string why;
+    auto seats = practice::parse_line_up(json, &why);
+    if (!seats)
+        return Status::refused(why);
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, seats = std::move(*seats), done = std::move(done)] {
+        const uintptr_t s = sim();
+        const unsigned n = car_count(*p_, s);
+        if (!s || !n) {
+            done(Status::refused("no race session is loaded"), {});
+            return;
+        }
+        if (practice::open(*p_, s))
+            if (auto refusal =
+                    practice::put(*p_, s, command_handlers(), {row("race.practice.assign"), row("race.practice.seat")}, seats))
+                log_("race.line_up: " + *refusal);
+        swofty::json::Array cars;
+        for (unsigned i = 0; i < n; i++)
+            cars.emplace_back(swofty::json::Array{static_cast<int64_t>(i), practice::seated(*p_, s, i)});
+        swofty::json::Object o;
+        o["cars"] = std::move(cars);
+        done(Status::good(), swofty::json::dump(swofty::json::Value(std::move(o))));
+    });
+}
+
+Status Live::car_driver(int32_t car, std::string_view args, Done done)
+{
+    std::string why;
+    auto driver = practice::parse_driver(args, &why);
+    if (!driver)
+        return Status::refused(why);
+    if (car < 0 || car >= static_cast<int32_t>(sim::MAX_CARS))
+        return Status::refused("car_driver is a car's order: car is the sim index");
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, car = static_cast<unsigned>(car), driver = *driver, done = std::move(done)] {
+        const uintptr_t s = sim();
+        if (!s || car >= car_count(*p_, s)) {
+            done(Status::refused("car " + std::to_string(car) + " is not in this session"), {});
+            return;
+        }
+        if (!practice::open(*p_, s)) {
+            done(Status::refused("a driver changes cars only before the first practice starts"), {});
+            return;
+        }
+        auto refusal =
+            practice::put(*p_, s, command_handlers(), {row("race.practice.assign"), row("race.practice.seat")}, {{car, driver}});
+        done(refusal ? Status::refused(*refusal) : Status::good(), refusal ? "" : "{\"via\":\"handler\"}");
+    });
+}
+
+Status Live::driver_picked(std::string_view args, std::function<void(int32_t, std::string)> done)
+{
+    std::string why;
+    auto driver = practice::parse_driver(args, &why);
+    const auto seat = swofty::json::parse(args)["seat"];
+    if (!driver || !seat.is_int())
+        return Status::refused("car_driver needs the seat and the driver");
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, seat = seat.as_int(), driver = *driver, done = std::move(done)] {
+        const auto car = practice::own_seat(*p_, sim(), seat);
+        done(car ? static_cast<int32_t>(*car) : -1, "{\"driver\":" + std::to_string(driver) + "}");
+    });
+}
+
+Status Live::session_setup(bool on, uint64_t conn)
+{
+    std::lock_guard<std::mutex> lock(m_);
+    if (on)
+        setup_conn_ = conn;
+    else
+        setup_conn_.reset();
+    return Status::good();
+}
+
+Status Live::setup_answer(int32_t car, bool taken, std::string_view args, Done done)
+{
+    std::string why;
+    auto v = car_setup::parse(args, &why);
+    if (!v)
+        return Status::refused(why);
+    if (!p_)
+        return Status::unavailable("hooks");
+    return game_queue().post([this, car, taken, v = *v, done = std::move(done)] {
+        uintptr_t s = sim();
+        if (!s || car < 0 || static_cast<unsigned>(car) >= car_count(*p_, s)) {
+            done(Status::refused("no race session has car " + std::to_string(car)), {});
+            return;
+        }
+        if (!puppeted()) {
+            done(Status::refused("this game does not show another game's race"), {});
+            return;
+        }
+        auto refusal = car_setup::settle(*p_, s, command_handlers(), {row("race.cmd.setup_update"), 0, 0, false},
+                                         static_cast<unsigned>(car), v, taken);
+        done(refusal ? Status::refused(*refusal) : Status::good(), {});
+    });
+}
+
+bool Live::host_sets_up()
+{
+    std::lock_guard<std::mutex> lock(m_);
+    return setup_conn_.has_value();
+}
+
 Status Live::frame_limit(bool on, uint64_t conn)
 {
     if (!on) {
@@ -1702,6 +2326,10 @@ Status Live::puppet(bool on, uint64_t conn)
     if (p_)
         game_queue().post([this, on] {
             echo_.clear();
+            if (!on || !puppet_.attached())
+                knowledge_frame_.clear();
+            if (on && !puppet_.attached())
+                pages_.forget();
             if (!on)
                 restore_incidents();
         });
@@ -1719,6 +2347,14 @@ void Live::closed(uint64_t conn)
     if (!conn)
         return;
     frame_limit_.closed(conn);
+    if (uint64_t off = conn; knowledge_conn_.compare_exchange_strong(off, 0))
+        knowledge_off_ = false;
+    if (uint64_t off = conn; messages_conn_.compare_exchange_strong(off, 0))
+        messages_off_ = false;
+    if (uint64_t off = conn; replays_conn_.compare_exchange_strong(off, 0))
+        replays_off_ = false;
+    if (uint64_t off = conn; laps_conn_.compare_exchange_strong(off, 0))
+        laps_off_ = false;
     bool mapped;
     {
         std::lock_guard<std::mutex> lock(m_);
@@ -1729,6 +2365,8 @@ void Live::closed(uint64_t conn)
             pause_.set({});
             pause_conn_ = 0;
         }
+        if (setup_conn_ == conn)
+            setup_conn_.reset();
         if (practice_conn_ == conn) {
             practice_.reset();
             practice_conn_ = 0;
@@ -2246,6 +2884,7 @@ Status Live::career_export(Done done, std::shared_ptr<ExportStage> stage)
                     : !sim_idle()              ? Status::busy("the race is computing a second")
                                                : export_career(*p_, career_sites(), save_handler(), &bytes);
         career_busy_ = false;
+        exported_ = st.ok() ? bytes : std::string();
         done(st, std::move(bytes));
     });
     if (!s.ok())
@@ -2445,29 +3084,159 @@ Status Live::career_import(std::string bytes, int mode, Done done, ImportAs as, 
                     : !sim_idle()              ? Status::busy("the race is computing a second")
                     : state != 0               ? Status::busy("the game is saving or loading")
                                                : Status::good();
-        if (st.ok() && as.owned())
-            st = autosave_copy().keep_old(as.career);
-        bool lost = false;
         if (st.ok())
-            st = import_career(*p_, career_sites(), handler, bytes.data(), bytes.size(), as.career, &lost);
-        if (lost)
-            lose_career(handler);
-        else if (st.ok())
-            lost_ = false;
-        if (st.ok()) {
-            see_world(read_state(*p_, state_rows_, false));
-            changed_world_ = world_;
-        }
-        if (st.ok() && as.owned())
-            give_autosave();
-        else if (st.ok())
-            autosave_.received(*p_, handler, false);
+            st = put_in(handler, bytes, as, nullptr);
         career_busy_ = false;
         done(st, {});
     });
     if (!s.ok())
         career_busy_ = false;
     return s;
+}
+
+Status Live::put_in(uintptr_t handler, const std::string &bytes, const ImportAs &as, TablesDiffer *changed)
+{
+    if (as.owned())
+        if (Status st = autosave_copy().keep_old(as.career); !st.ok())
+            return st;
+    bool lost = false;
+    Status st = import_career(*p_, career_sites(), handler, bytes.data(), bytes.size(), as.career, &lost, changed);
+    if (lost)
+        lose_career(handler);
+    if (!st.ok())
+        return st;
+    lost_ = false;
+    see_world(read_state(*p_, state_rows_, false));
+    changed_world_ = world_;
+    if (as.owned())
+        give_autosave();
+    else
+        autosave_.received(*p_, handler, false);
+    return st;
+}
+
+Status Live::import_in_place(std::string bytes, Done done, ImportAs as, std::string from, uint64_t conn)
+{
+    if (!p_ || !state_on_)
+        return Status::unavailable("hooks");
+    if (!resolved("career.table_notice"))
+        return Status::unavailable("career.table_notice");
+    if (!as.career.empty() && !valid_career_id(as.career))
+        return Status::refused("a career is its CareerID, 32 hex digits");
+    if (as.owned() && saved_dir_.empty())
+        return Status::unavailable("the game's save folder is not known");
+    if (career_busy_.exchange(true))
+        return Status::busy("another career call is running");
+    Status s = game_queue().post(
+        [this, in = InPlace{std::move(bytes), std::move(done), std::move(as), std::move(from), conn, now_ms()}]() mutable {
+            GameState g = read_state(*p_, state_rows_, false);
+            see_world(g);
+            in.world = world_;
+            in_place_ = std::move(in);
+            poll_in_place();
+        });
+    if (!s.ok())
+        career_busy_ = false;
+    return s;
+}
+
+void Live::page_free(bool on, uint64_t conn)
+{
+    page_free_conn_ = conn;
+    if (page_free_.exchange(on) != on)
+        page_free_ms_ = now_ms();
+    ++page_free_said_;
+}
+
+void Live::end_in_place(Status st, std::string result)
+{
+    InPlace in = std::move(*in_place_);
+    in_place_.reset();
+    if (in.told)
+        tell_in_place(false, in.from);
+    career_busy_ = false;
+    if (log_ && !st.ok())
+        log_("career.live: the day does not go in in place after " + std::to_string(now_ms() - in.since_ms) + " ms: " + text(st));
+    in.done(st, std::move(result));
+}
+
+void Live::poll_in_place()
+{
+    if (!in_place_)
+        return;
+    GameState g = read_state(*p_, state_rows_, false);
+    const uintptr_t handler = save_handler(), events = event_manager();
+    uint8_t state = 1;
+    if (g.screen != Screen::career || g.world != in_place_->world)
+        return end_in_place(Status::busy("the game left the career"));
+    const bool still = !advancing(events) && !g.saving.value_or(false) && handler &&
+                       p_->get(handler + career::HANDLER_SAVE_STATE, &state) && state == 0;
+    const int64_t began = now_ms(), waited = began - in_place_->since_ms;
+    const bool free = page_free_ && began - page_free_ms_ >= free_quiet_ms_;
+    if (!still || !free) {
+        if (waited >= free_limit_ms_)
+            return end_in_place(Status::unavailable(free ? "the game did not stand still" : "a page stayed open"));
+        if (!free && !page_free_ && !in_place_->told) {
+            in_place_->told = true;
+            tell_in_place(true, in_place_->from);
+        }
+        in_place_->asked.reset();
+        return;
+    }
+    // The page looks at itself a few times a second, so a dialog may have opened since it last said so.
+    if (!in_place_->asked) {
+        in_place_->asked = page_free_said_.load();
+        if (emit_)
+            emit_(PAGE_ASK_EVENT, "{}");
+        return;
+    }
+    if (*in_place_->asked == page_free_said_) {
+        if (waited >= free_limit_ms_)
+            end_in_place(Status::unavailable("the page did not answer"));
+        return;
+    }
+    uintptr_t dbm = 0, theirs = 0;
+    if (!events || !p_->get(handler + career::HANDLER_DBM, &dbm) || !dbm || !p_->get(events + EVENT_MANAGER_DB, &theirs) ||
+        theirs != dbm)
+        return end_in_place(Status::unavailable("the event manager is not this career's"));
+    // What the player did since the caller last saw this career would be lost under it.
+    std::string running;
+    if (Status st = export_career(*p_, career_sites(), handler, &running); !st.ok())
+        return end_in_place(st);
+    if (const TablesDiffer since = compare_tables(exported_, running); !since.same) {
+        exported_.clear();
+        return end_in_place(Status::busy("the career changed since its export: " + since.why));
+    }
+    TablesDiffer changed;
+    if (Status st = put_in(handler, in_place_->bytes, in_place_->as, &changed); !st.ok())
+        return end_in_place(st);
+    int told = 0;
+    const Reflection r(*p_, row("ue.guobjectarray"), row("ue.name_pool"));
+    Status st = tell_tables(*p_, row("career.table_notice"), r, dbm, events, changed.tables, &told);
+    const int64_t took = now_ms() - began;
+    if (log_)
+        log_("career.live: the day is in in place after a wait of " + std::to_string(waited) + " ms, in " + std::to_string(took) +
+             " ms; " + (changed.same ? "no table differed" : changed.why) + "; " + std::to_string(told) + " told: " + text(st));
+    swofty::json::Array tables;
+    for (auto &t : changed.tables)
+        tables.emplace_back(std::move(t));
+    swofty::json::Object o;
+    o["tables"] = std::move(tables);
+    o["told"] = static_cast<int64_t>(told);
+    o["waited_ms"] = waited;
+    o["took_ms"] = took;
+    end_in_place(st, swofty::json::dump(swofty::json::Value(std::move(o))));
+}
+
+void Live::tell_in_place(bool on, const std::string &from)
+{
+    if (!emit_)
+        return;
+    swofty::json::Object o;
+    o["waiting"] = on;
+    o["in_place"] = true;
+    o["from"] = from;
+    emit_(LOAD_WAITS_EVENT, swofty::json::dump(swofty::json::Value(std::move(o))));
 }
 
 std::string Live::set_saved_dir(std::filesystem::path dir)
@@ -2618,6 +3387,10 @@ void Live::connection_over(uint64_t conn)
         page_up_ = page_between_ = false;
         steady_since_ms_ = now_ms();
     }
+    if (page_free_conn_ == conn)
+        page_free_ = false;
+    if (in_place_ && in_place_->conn == conn)
+        end_in_place(Status::busy("the connection that asked for it closed"));
     if (!waiting_load_)
         return;
     if (waiting_load_->conn == conn)
@@ -2935,7 +3708,13 @@ Status Live::apply(std::string frame, Done done, uint64_t conn)
                     echo_.show(*p_, sim(), frame);
                 else
                     echo_.clear();
+                take_knowledge(frame);
+                show_knowledge(sim());
+                old_laps_go();
+                if (shares_laps())
+                    pages_.take(*p_, sim(), frame);
             }
+            take_events(frame, t->second);
         }
         swofty::json::Object o;
         o["cars"] = static_cast<int64_t>(t->cars);

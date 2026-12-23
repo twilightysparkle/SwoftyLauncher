@@ -68,6 +68,17 @@ pub fn process_modules(_pid: u32) -> Probe<Vec<String>> {
     Err("the game's modules are only listed on Windows".to_owned())
 }
 
+/// Whether Smart App Control is on; false where that can't be read.
+#[cfg(windows)]
+pub fn smart_app_control_on() -> bool {
+    matches!(platform::smart_app_control(), Ok(Some(1)))
+}
+
+#[cfg(not(windows))]
+pub fn smart_app_control_on() -> bool {
+    false
+}
+
 /// Each Windows tool gets this long, and they run side by side.
 #[cfg_attr(not(windows), allow(dead_code))]
 const TOOL_WAIT: Duration = Duration::from_secs(2);

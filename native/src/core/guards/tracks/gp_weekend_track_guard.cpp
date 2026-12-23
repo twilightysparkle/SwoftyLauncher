@@ -1,4 +1,5 @@
 #include "core/apply/moments.hpp"
+#include "core/guards/session/tyre_allocation_sets.hpp"
 #include "core/guards/tracks/weekend_track_items.hpp"
 #include "core/guards/guard.hpp"
 #include "core/guards/lines.hpp"
@@ -203,6 +204,12 @@ void setup()
                 : tyres          ? "aborting in its tyre allocation"
                                  : "faulting in its session settings");
 }
+
+}
+
+namespace runtime {
+
+bool preset_choice_guarded() { return h_track && h_abort; }
 
 }
 

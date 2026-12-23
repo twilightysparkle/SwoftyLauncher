@@ -29,7 +29,7 @@ mod prompt;
 mod reload;
 mod render;
 mod seen;
-mod startup;
+pub(crate) mod startup;
 pub(crate) mod tabs;
 pub(crate) mod topbar;
 pub(crate) mod ui_mode;

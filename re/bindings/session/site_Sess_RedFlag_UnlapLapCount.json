@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "name": "site_Sess_RedFlag_UnlapLapCount",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x142f663f9",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "session",
+  "evidence": "decomp:own disasm 0x142f68280-0x142f69280;xref:0x142f68892,0x142f68991,0x142f68c5a",
+  "notes": "In Sess_RedFlag_SimulateUnlapLaps: mov [rsp+0x90],r15 before test ebp,ebp. ebp = laps to simulate = suspension lap (RedFlagSystem +0x70, the leader's completed laps when the red flag was suspended) - the car's completed laps + 2. 0 skips the loop; the loop ends only when its counter equals ebp, so a car 3 or more laps past the suspension lap (negative ebp) walks past the 200-lap history (0xc8 bytes a lap) until it faults. Four jumps and the fallthrough land on this instruction."
+ },
+ "signature": {
+  "id": "session.red_flag_unlap_lap_count",
+  "section": ".xtls",
+  "pattern": "4C 89 BC 24 90 00 00 00 85 ED 0F 84 ?? ?? ?? ?? 45 31 FF 4C 8D AC 24 CC 00 00 00 C5 C0 57 FF C4 41 38 57 C0 4C 8D A4 24 AC 00 00 00 80 3D ?? ?? ?? ?? 01",
+  "match": "0x142f663f9",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x142f663f9",
+  "kind": "mid",
+  "expect": "4C 89 BC 24 90 00 00 00",
+  "names": [
+   "site_Sess_RedFlag_UnlapLapCount"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/session/estimate_laptime_guard.cpp"
+  ],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x142f68989",
+  "made_on_target": "0x142f68989",
+  "twin": "made on steam-26566308; the target 0x142f68989 is KB 0x142f663f9: Sess_RedFlag_SimulateUnlapLaps (0x2f68280) and Sess_VirtualSession_SimulateEntrantStep (0x2f69280) on either side both sit 0x2590 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "agent-abede4d6ab7162dd4",
+   "kind": "global",
+   "item": "site_Sess_RedFlag_UnlapLapCount",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x142f68280-0x142f69280;xref:0x142f683e0,0x142f68890,0x142f68892,0x142f688a3,0x142f68914,0x142f68929,0x142f68953,0x142f68984,0x142f68991,0x142f68c5a",
+   "notes": "Blind: chose 0x142f68989 in the 26566308 exe and wrote it down before opening the record. ebp is set by one straight line (0x142f683e0, sub 0x142f68890, add 0x142f68892) and not written again before the loop. Four jumps and the fallthrough from the log call land on this instruction; no direct jump or switch target lands inside it. Paths that skip it skip the loop too. The test at 0x142f68991 follows it. Must be limited as a signed number."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f68989",
+    "target": "0x142f68989"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "06ba9b0d065a7d0fb09c858c93d1b5bd21da23d1fd3265b91bc1cce77eb748ca"
+  },
+  {
+   "by": "agent-abede4d6ab7162dd4",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142f68989",
+    "target": "0x142f68989"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "06ba9b0d065a7d0fb09c858c93d1b5bd21da23d1fd3265b91bc1cce77eb748ca"
+  }
+ ]
+}

@@ -75,12 +75,16 @@ test("a decision names the race and driver it rules on, and the entry list is re
     assert.equal(list.race, 3);
     assert.equal(panel.cachedEntrants().entries[0].name, "Max Vale");
     panel.receive("racecontrol.report", { id: 4, car: 1, other_car: 2, lap: 9, kind: "track_limits", sim_second: 300 }, "ari");
-    panel.decide({ id: 4, sender: "ari" }, "time_penalty", 5, "", { race: 3, driver: 101 });
+    for (const penalty of ["time_penalty", "drive_through", "stop_go", "position_drop", "disqualified"])
+        assert.match((await panel.decide({ id: 4, sender: "ari" }, penalty, 5, "", { race: 3, driver: 101 })).error, /can't be given/);
+    assert.equal(sent.length, 0, "a penalty is never sent");
+    assert.equal(panel.counts().pending, 1, "and its report stays open");
+    panel.decide({ id: 4, sender: "ari" }, "lap_deleted", 5, "", { race: 3, driver: 101 });
     assert.equal(sent.length, 1);
     assert.equal(sent[0].topic, "racecontrol.decision");
     assert.equal(sent[0].body.race, 3);
     assert.equal(sent[0].body.driver, 101);
-    assert.equal(sent[0].body.seconds, 5);
+    assert.equal(sent[0].body.lap, 5);
 });
 
 test("a track-limits strike count from a lap deletion marks the driver's tower row", () => {

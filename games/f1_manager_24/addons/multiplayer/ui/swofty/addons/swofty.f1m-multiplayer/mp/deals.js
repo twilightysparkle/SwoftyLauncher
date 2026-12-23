@@ -6,6 +6,7 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
     var DAY_MS = 24 * 3600 * 1000;
     var TTL_MS = 3 * DAY_MS;
     var LATE_MS = 15000;
+    var DIALOG_MS = 1000;
     var CLOCK_MS = 30000;
     var PER_PAGE = 7;
     var SCREEN = 9002;
@@ -24,10 +25,10 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
         { kind: "loan", note: "A driver races for the other team, then comes back" },
         { kind: "reserve_loan", note: "A reserve driver races one weekend for the other team" },
         { kind: "swap", note: "One of your drivers for one of theirs" },
-        { kind: "design", note: "A copy of a part you have designed" },
-        { kind: "engine_supply", note: "One team runs the other's engines for a season" },
         { kind: "hire", note: "A driver changes teams for good" }
     ];
+    // The room module can't carry out design copies and engine supplies rightly yet: they are drawn, but nobody can offer or accept one.
+    var NOT_YET = "This kind of offer isn't available yet.";
     var REASONS = {
         lineup: "A team would be left without two race drivers.",
         cash: "A team can't pay for it.",
@@ -45,6 +46,10 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
         no_engine: "The team has no engine to supply.",
         hire_off: "The host has turned driver hires off."
     };
+
+    function available(kind) {
+        return OFFERS.some(function (o) { return o.kind === kind; });
+    }
 
     function list(v) {
         return Array.isArray(v) ? v : [];
@@ -245,7 +250,7 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
         var live = liveOf(state) || {};
         return OFFERS.map(function (o) {
             var why = o.kind === "hire" && live.hire_on !== true ? "Hires are off in this career."
-                : o.kind === "engine_supply" && !seasonOf(state) ? "The season isn't known yet." : null;
+                : null;
             return { kind: o.kind, title: KINDS[o.kind], note: o.note, why: why };
         });
     }
@@ -473,8 +478,8 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
             return { key: "draft", word: "Not sent yet", tone: "text", line: "The room checks the money and the seats when the day moves on." };
         case "offered":
             return mine(deal, c.me)
-                ? { key: "yours", short: "Your answer", word: other + " is waiting for your answer", tone: "text", line: num(deal.revision) ? "They changed the terms." : null }
-                : { key: "theirs", word: "Waiting for " + other, tone: "waiting", line: "They have your offer." };
+                ? { key: "yours", short: "Your answer", word: other + " is waiting for your answer", tone: "text", line: !available(deal.kind) ? NOT_YET : num(deal.revision) ? "They changed the terms." : null }
+                : { key: "theirs", word: "Waiting for " + other, tone: "waiting", line: available(deal.kind) ? "They have your offer." : NOT_YET };
         case "ready":
             return { key: "accepted", word: "Accepted", tone: "ready", line: "Both managers said yes. " + startText(deal) };
         case "applied":
@@ -542,9 +547,9 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
             time: pending ? null : timeLeft(deal, now), note: deal.status === "offered" ? clean(deal.note) : "",
             closed: !isOpen(deal), result: p.key !== "yours" && p.key !== "theirs" && p.key !== "sending" && p.key !== "draft",
             can: {
-                accept: deal.status === "offered" && deal.by !== c.me && waits,
+                accept: deal.status === "offered" && deal.by !== c.me && waits && available(deal.kind),
                 decline: deal.status === "offered" && deal.by !== c.me && waits,
-                counter: deal.status === "offered" && deal.by !== c.me && waits && canEdit(deal),
+                counter: deal.status === "offered" && deal.by !== c.me && waits && available(deal.kind) && canEdit(deal),
                 withdraw: deal.status === "offered" && deal.by === c.me && waits
             },
             why: linkProblem(state)
@@ -606,12 +611,15 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
     var opener = null;
 
     function mount(std, store, act) {
+        // What it asks of the game draws the whole career page, so only that page may have it.
+        if (!std.screen || std.screen.view !== "TeamManagement")
+            return function () { };
         var h = Kit.h;
         var cls = Kit.cls;
         var mounted = true;
         var release = Kit.use ? Kit.use(std) : function () { };
         var game = {};
-        var ui = { open: false, id: null, edit: null, ask: null, asking: false, page: 0, error: null, make: null };
+        var ui = { open: false, id: null, edit: null, ask: null, asking: false, asked: null, page: 0, error: null, make: null };
         var screen = null;
         var pages = [];
         var doors = [];
@@ -782,6 +790,11 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
         }
 
         function send(answer, deal, terms) {
+            if ((answer === "accept" || answer === "counter") && !available(deal.kind)) {
+                ui.error = { id: deal.id, text: NOT_YET };
+                redraw();
+                return;
+            }
             var revision = num(deal.revision);
             var mark = { id: deal.id, answer: answer, revision: revision, late: false };
             pending[deal.id] = mark;
@@ -935,14 +948,28 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
         function ask(answer, deal) {
             ui.ask = { answer: answer, id: deal.id, revision: num(deal.revision), kind: KINDS[deal.kind] || "Deal", terms: ui.edit };
             ui.asking = true;
+            ui.asked = answer === "counter" ? "send" : answer;
             redraw();
+        }
+
+        // The game's dialog goes by itself after 0.4 s. It holds every button until then, so it is taken out if it ever stays.
+        function answered() {
+            var a = ui.ask;
+            ui.asking = false;
+            later(DIALOG_MS, function () {
+                if (ui.ask !== a || ui.asking)
+                    return;
+                ui.ask = null;
+                redraw();
+            });
         }
 
         function confirm() {
             var a = ui.ask;
             if (!ui.asking || !a)
                 return;
-            ui.asking = false;
+            answered();
+            ui.asked = null;
             var deal = find(a.id);
             if (!deal || pendingGone(a, deal))
                 redraw();
@@ -951,7 +978,9 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
         }
 
         function cancel() {
-            ui.asking = false;
+            if (!ui.asking)
+                return;
+            answered();
             redraw();
         }
 
@@ -959,6 +988,7 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
             still();
             ui.open = true;
             ui.id = id === undefined ? null : id;
+            ui.asked = null;
             ui.edit = null;
             ui.error = null;
             ui.page = 0;
@@ -1100,7 +1130,7 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
                 });
             seen = standing(now);
             if (ui.asking && (!find(ui.ask.id) || pendingGone(ui.ask, find(ui.ask.id))))
-                ui.asking = false;
+                answered();
             if (ui.edit && !ui.make && (!find(ui.id) || !mine(find(ui.id), ctx().me)))
                 ui.edit = null;
             redraw();
@@ -1195,9 +1225,11 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
                     h("div", { key: "aside", className: "mp-deals-aside" }, props.aside)),
                 h("div", { key: "actions", className: "mp-deals-actions" },
                     props.error ? h("div", { key: "error", className: "mp-deals-error" }, h(Kit.Text, { size: "m", tone: "warning" }, props.error)) : null,
-                    props.buttons.filter(Boolean).map(function (b, i) {
+                    props.buttons.filter(Boolean).map(function (b, i, all) {
+                        // After a question that was cancelled, the button that asked it.
+                        var asked = all.some(function (x) { return x.key === ui.asked; });
                         return h("div", { key: b.key, className: "mp-deals-button" }, h(Kit.Button, {
-                            size: "l", modifiers: "floating", label: b.label, onSelect: b.go, disabled: !!b.off, focus: true, defaultFocus: !i && !props.rowsFirst
+                            size: "l", modifiers: "floating", label: b.label, onSelect: b.go, disabled: !!b.off, focus: true, defaultFocus: asked ? b.key === ui.asked : !i && !props.rowsFirst
                         }));
                     })));
         }
@@ -1426,10 +1458,10 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
                 return null;
             var q = questionText(a);
             return h(game.Dialog.ModalHorizontalDialogBox, {
-                key: "ask", showDialog: ui.asking, title: q.title, status: q.good ? DIALOG_GOOD : DIALOG_BAD,
+                key: "ask", showDialog: ui.asking, title: q.title, description: q.text, modifiers: "noSubtitle", status: q.good ? DIALOG_GOOD : DIALOG_BAD,
                 defaultButtons: game.Dialog.DefaultDialogButtons.ConfirmCancel, onDefaultOK: confirm, onDefaultCancel: cancel,
                 onCloseAnimationFinished: function () { if (!ui.asking) { ui.ask = null; redraw(); } }
-            }, h(Kit.Text, { size: "l" }, q.text));
+            });
         }
 
         // The pages are called, not used as components: the game's Preact skips a component whose props are the same as before.
@@ -1567,7 +1599,7 @@ define(["./kit", "./motion", "./hub"], function (Kit, Motion, Hub) {
         peekGame("RowStepper", "project/components/RowStepper", "RowStepper");
         peekGame("StaffTile", "project/modules/staff/StaffTile", "StaffTileSkin");
         peekGame("TeamLogoBig", "project/components/TeamLogo", "TeamLogoBig");
-        peekGame("Dialog", "project/modules/DialogsModule/components/HorizontalDialogBox");
+        peekGame("Dialog", "project/modules/dialogsModule/components/HorizontalDialogBox");
         peekGame("format", "common/util/LocalisationUtil");
         peekGame("words", "common/core/Localisation");
         if (Kit.ready)

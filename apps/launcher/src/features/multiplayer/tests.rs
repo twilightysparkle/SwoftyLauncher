@@ -7,9 +7,9 @@ use swofty_core::online::multiplayer::types::{
 };
 
 use super::model::{
-    GameState, OwnPrint, Start, Tile, Tone, content_check, content_word, exit_leaves, exit_notice,
-    frozen_members, joined, member_word, refusal, refusal_text, restart_ok_text, room_meta_players,
-    room_tiles, round_trip_ms,
+    GameState, OwnPrint, RETURN_WAIT, Start, Tile, Tone, content_check, content_word, exit_leaves,
+    exit_notice, frozen_members, joined, member_word, own_room, refusal, refusal_text, restart_ok_text,
+    return_failed, room_meta_players, room_tiles, round_trip_ms,
 };
 use super::model::{
     ROOM_NAME_MAX, RoomFocus, StepCard, StepRow, closed_subtitle, default_room_name, fit_room_name,
@@ -127,6 +127,7 @@ fn member(connected: bool, stage: Option<MemberStage>) -> MemberState {
         frozen: false,
         traffic: None,
         outdated: false,
+        lost_until: None,
     }
 }
 
@@ -508,9 +509,60 @@ fn avatars_are_asked_for_once_and_only_from_the_web() {
 }
 
 #[test]
+fn a_host_back_after_a_restart_gives_up_on_a_room_that_is_gone() {
+    let soon = Duration::from_secs(1);
+    let late = RETURN_WAIT + soon;
+    let refused = |code: &str| {
+        let problem = serde_json::json!({ "code": code, "text": "why" });
+        stepped(
+            Phase::Failed("why".into()),
+            true,
+            vec![failed_step("room", problem)],
+        )
+    };
+    assert!(return_failed(&refused("room_not_found"), soon));
+    for wait in [soon, late] {
+        assert!(!return_failed(&refused("request_refused"), wait));
+    }
+    let mut trying = stepped(Phase::Connecting("going back".into()), true, Vec::new());
+    assert!(!return_failed(&trying, soon));
+    assert!(return_failed(&trying, late), "no endless wait");
+    trying.room = Some(
+        serde_json::from_value(serde_json::json!({
+            "code": "F1-ABC123", "name": "Room", "public": true, "category": "f1-2026",
+            "max_members": 10, "started": false, "host": "1", "mode": "race", "career_id": null,
+        }))
+        .unwrap(),
+    );
+    assert!(!return_failed(&trying, late));
+}
+
+#[test]
+fn joining_ones_own_listed_room_goes_back_to_hosting_it() {
+    let rooms = [room(1, 8, None)];
+    let code = rooms[0].code.to_lowercase();
+    let start = |me, code: &str| own_room(Start::Join(code.to_owned()), me, &rooms);
+    assert!(matches!(start(Some("u1"), &code), Start::Return(c) if c == code));
+    assert!(matches!(start(Some("u2"), &code), Start::Join(_)));
+    assert!(matches!(start(None, &code), Start::Join(_)));
+    assert!(matches!(start(Some("u1"), "F1-ABC123"), Start::Join(_)));
+}
+
+#[test]
+fn ones_own_room_listed_only_during_the_restart_question_is_still_gone_back_to() {
+    let rooms = [room(1, 8, None)];
+    let asked = own_room(Start::Join(rooms[0].code.clone()), Some("u1"), &[]);
+    assert!(matches!(asked, Start::Join(_)));
+    let begun = own_room(asked, Some("u1"), &rooms);
+    assert!(matches!(&begun, Start::Return(c) if *c == rooms[0].code));
+    assert!(matches!(own_room(begun, Some("u1"), &rooms), Start::Return(_)));
+}
+
+#[test]
 fn a_start_names_what_the_page_waits_on() {
     assert_eq!(starting(&Start::Create(Default::default())), "create");
     assert_eq!(starting(&Start::Join("ABCD".into())), "ABCD");
+    assert_eq!(starting(&Start::Return("ABCD".into())), "ABCD");
 }
 
 #[test]
@@ -1692,8 +1744,8 @@ mod career {
         pickable,
     };
     use super::super::model::{
-        StepCard, after_access_change, back_word, followed, form_on, is_coop_room, kept_form, race_settings,
-        strip_words,
+        OwnFix, StepCard, after_access_change, back_word, followed, form_on, is_coop_room, kept_form,
+        race_settings, strip_words,
     };
     use super::super::state::{RoomDialog, listed_rooms};
     use super::super::tracker::{Here, races};
@@ -1832,9 +1884,15 @@ mod career {
             Listing::Outdated,
             "the page says so in place of the module's sentence"
         );
-        let said = outdated_lines().join(" ");
+        let said = outdated_lines(OwnFix::Restart).join(" ");
         assert!(said.contains("newer session module"), "{said}");
         assert!(said.contains("Restart the launcher to update it"), "{said}");
+        let [_, too_old] = outdated_lines(OwnFix::UpdateLauncher);
+        assert_eq!(too_old, "Update the launcher.");
+        let [_, missed] = outdated_lines(OwnFix::RestartMayHelp);
+        assert_eq!(missed, "Restarting the launcher may help.");
+        let [_, unsure] = outdated_lines(OwnFix::Nothing);
+        assert_eq!(unsure, "Restarting or updating the launcher may help.");
 
         for failed in [
             "the room server didn't answer",
@@ -2829,8 +2887,8 @@ mod career_sets {
 
     use super::super::career::{Careers, Pick, career_meta};
     use super::super::career_set::{
-        NewCareer, Offered, Owns, Rnd, Seasons, career_kind_line, dropped_names, kind_blocked,
-        left_out_reason,
+        NewCareer, Offered, Owns, Rnd, Seasons, career_kind_line, conflicting_track, dropped_names,
+        kind_blocked, left_out_reason, lost_addons, refused_track, unfixed_track,
     };
     use super::super::fix::{FixFailure, FixView, Target, patch, seed_sources, target};
     use super::super::preview::{DIALOGS, career_dialog, fixture, room};
@@ -3132,9 +3190,64 @@ mod career_sets {
     fn an_update_names_what_it_drops() {
         let (dialog, _, change) = career_dialog(true, Some("update".into()));
         assert_eq!(dialog, Some(RoomDialog::CareerAddons));
-        let (_, update): &(Vec<SetCandidate>, SetUpdate) = change.answer().unwrap();
+        let update: &SetUpdate = &change.answer().unwrap().update;
         assert_eq!(dropped_names(&update.dropped_with_data, update), ["Seats"]);
         assert_eq!(dropped_names(&["x.gone".into()], update), ["x.gone"]);
+    }
+
+    #[test]
+    fn a_picked_track_joins_a_career_only_when_nothing_else_leaves_it() {
+        let (_, _, change) = career_dialog(true, Some("update".into()));
+        let offer = change.answer().unwrap();
+        let picked = &change.added;
+        assert_eq!(offer.with(&Default::default()), offer.candidates);
+        let with = offer.with(picked);
+        assert_eq!(with.len(), offer.candidates.len() + 1);
+        assert!(with.iter().any(|c| c.id == "x.sepang"));
+        assert!(with.iter().all(|c| c.id != "x.okayama"));
+        assert!(with.iter().enumerate().all(|(i, c)| c.order == Some(i)));
+
+        let mut check = offer.update.clone();
+        assert_eq!(lost_addons(offer, &check), None, "shown as dropped before");
+        check.dropped.push("x.gone".into());
+        assert_eq!(
+            lost_addons(offer, &check).as_deref(),
+            Some("This would take x.gone out of the career. Open this again to see what the career has now.")
+        );
+        let sepang = SetEntry {
+            id: "x.sepang".into(),
+            name: "Sepang".into(),
+            ..SetEntry::default()
+        };
+        check.verdict.uses.push(sepang.clone());
+        assert_eq!(refused_track(picked, &check), None);
+        assert_eq!(unfixed_track(picked, &check), None);
+        assert_eq!(conflicting_track(picked, &check), None);
+        let answer = |doc| serde_json::from_value::<SetUpdate>(doc).unwrap();
+        for doc in [json!({}), json!({"later_ids": false})] {
+            assert!(unfixed_track(picked, &answer(doc.clone())).is_some());
+            assert_eq!(unfixed_track(&Default::default(), &answer(doc)), None);
+        }
+        let clash = answer(json!({"later_ids": true, "conflicts": [{"addon": "Sepang", "other": "Seats"}]}));
+        assert_eq!(
+            conflicting_track(picked, &clash).as_deref(),
+            Some("Sepang conflicts with Seats. A career can't use both.")
+        );
+        check.verdict.uses.pop();
+        check.verdict.cosmetic.push(sepang.clone());
+        assert_eq!(
+            refused_track(picked, &check).as_deref(),
+            Some("Sepang can't join this career: each player keeps it for themselves.")
+        );
+        check.verdict.left_out.push(SetEntry {
+            why: Some("needs".into()),
+            needs_names: vec!["Pit Crew".into()],
+            ..sepang
+        });
+        assert_eq!(
+            refused_track(picked, &check).as_deref(),
+            Some("Sepang can't join this career (Needs Pit Crew).")
+        );
     }
 
     fn listed(json: serde_json::Value) -> Career {
@@ -3485,5 +3598,81 @@ mod career_sets {
             "another member's problem warns"
         );
         assert!(fixture("terms-nope").is_none());
+    }
+}
+
+mod room_cosmetics {
+    use swofty_core::online::multiplayer::matching::{Barred, LeftOff, RoomCheck};
+    use swofty_core::online::multiplayer::types::{Phase, StepState};
+
+    use super::super::fix::{RoomFix, note_left_off};
+    use super::super::model::{CreateCheck, barred_lines, create_check};
+    use super::{step, stepped};
+
+    fn left(name: &str, why: Barred) -> LeftOff {
+        LeftOff {
+            id: name.to_lowercase(),
+            name: name.into(),
+            why,
+        }
+    }
+
+    #[test]
+    fn a_host_with_a_cosmetic_addon_no_room_takes_is_named_and_blocked() {
+        assert_eq!(create_check(false, None), CreateCheck::Checking);
+        let barred = vec![left("Seats", Barred::NotListed)];
+        let check = RoomCheck {
+            unlisted: vec!["Seats".into(), "Handling".into()],
+            barred: barred.clone(),
+            listing: true,
+        };
+        assert_eq!(create_check(false, Some(&check)), CreateCheck::Barred(&barred));
+        assert_eq!(
+            create_check(true, Some(&check)),
+            CreateCheck::Unlisted(&check.unlisted)
+        );
+        let gameplay_only = RoomCheck {
+            barred: Vec::new(),
+            ..check.clone()
+        };
+        assert_eq!(create_check(false, Some(&gameplay_only)), CreateCheck::Ready);
+    }
+
+    #[test]
+    fn without_a_listing_nothing_is_called_unlisted() {
+        let check = RoomCheck {
+            unlisted: vec!["Seats".into()],
+            barred: vec![left("Seats", Barred::Unreachable)],
+            listing: false,
+        };
+        for public in [true, false] {
+            assert_eq!(
+                create_check(public, Some(&check)),
+                CreateCheck::Unreachable(vec!["Seats".into()])
+            );
+        }
+        assert_eq!(
+            barred_lines(&check.barred),
+            ["Seats: the Addon Browser can't be reached"]
+        );
+    }
+
+    #[test]
+    fn a_done_addons_step_warns_of_what_the_match_left_off() {
+        let mut state = stepped(Phase::InLobby, false, vec![step("addons", "done")]);
+        note_left_off(&mut state, &[]);
+        assert!(!state.steps[0].warns());
+        note_left_off(&mut state, &[left("Seats", Barred::Changed)]);
+        assert!(state.steps[0].warns());
+        assert_eq!(state.steps[0].state, StepState::Done);
+        let problem = state.steps[0].problem.as_ref().unwrap();
+        assert_eq!(problem.text, "1 cosmetic addon of yours is off in this room");
+        assert_eq!(problem.fix_plan.len(), 1);
+    }
+
+    #[test]
+    fn a_career_resumed_after_leaving_is_matched_again() {
+        let fix = RoomFix::default();
+        assert!(fix.due(Some("career:3"), false));
     }
 }

@@ -94,7 +94,7 @@ the replay and spectator screens too:
 hud_track_position.osd_visibility_option.track_position
   <prefix>_ctl                      (UIGP; trigger/untrigger wired to the parent's enable/disable, or its open commands)
     mask_0        mask              visible <- NOT show, default true   (the stock board)
-    host_n        <prefix>_host     visible <- show, default false
+    host_n        <prefix>_host     visible <- show, default false (spectator: spectator_mode_2 > driver_position_table > <prefix>_host)
       v_cap       pill_rotation_anim   visible = false  (the cap's own graphics)
       v_pv        <prefix>_pv          visible = false  (the editor copy)
       root_n      <prefix>            visible = true   (replay: <- show_drivers_list; spectator: <- show_left_side)
@@ -260,6 +260,12 @@ For a screen the core does not know, `screen` takes the same struct the presets 
   "template_file": "hud_my_screen.erp"
 }
 ```
+
+`via` in `instance` lists the `eXRef` elements between the parent node's scene and the instance scene,
+as `["spectator_mode_2", "driver_position_table"]` on the spectator screen. Leave it out when the
+instance is in the parent's own scene. A layout path finds an element only in the scene it has
+reached, so a missing step leaves the whole host unbound: every element of the record shows at once
+with empty texts, as when nothing starts the group.
 
 `at` is `{ "point": [x, y] }` in scene units, `{ "of": "element" }` for another element's position,
 or `{ "offset": { "scene": "…idf", "a": "header", "b": "table" } }` for `a` minus `b` read from

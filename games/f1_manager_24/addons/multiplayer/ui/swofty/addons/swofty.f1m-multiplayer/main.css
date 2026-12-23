@@ -1,74 +1,14 @@
-.f1m-mp { display: flex; flex-direction: column; gap: 0.4rem; color: #ffffff; font-size: 1rem; }
-.f1m-mp-code-label { font-size: 0.75rem; letter-spacing: 0.15rem; opacity: 0.7; }
-.f1m-mp-code { font-size: 1.8rem; font-weight: bold; letter-spacing: 0.3rem; }
-.f1m-mp-role { opacity: 0.85; }
-.f1m-mp-live, .f1m-mp-race, .f1m-mp-gate, .f1m-mp-players, .f1m-mp-banner { display: flex; flex-direction: column; gap: 0.4rem; }
-.f1m-mp-seats { display: flex; flex-direction: column; gap: 0.15rem; margin: 0.2rem 0; }
-.f1m-mp-seat { display: flex; align-items: center; gap: 0.6rem; padding: 0.15rem 0.6rem; background-color: rgba(255, 255, 255, 0.06); }
-.f1m-mp-seat-name { font-weight: bold; }
-.f1m-mp-seat-team { opacity: 0.75; flex: 1 1 0; min-width: 0; }
-.f1m-mp-ping { font-size: 0.75rem; opacity: 0.6; }
-.f1m-mp-badge { font-size: 0.7rem; letter-spacing: 0.1rem; padding: 0.1rem 0.4rem; background-color: rgba(255, 255, 255, 0.18); flex-shrink: 0; }
-.f1m-mp-badge-wait { background-color: rgba(255, 196, 0, 0.35); }
-.f1m-mp-badge-ready { background-color: rgba(0, 200, 120, 0.45); }
-.f1m-mp-badge-off { background-color: rgba(255, 255, 255, 0.08); opacity: 0.6; }
-.f1m-mp-badge-blocked { background-color: rgba(225, 6, 0, 0.55); }
-.f1m-mp-blocked { font-size: 0.8rem; opacity: 0.75; padding: 0.2rem 0.6rem 0.4rem; border-left: 0.2rem solid #e10600; }
-.f1m-mp-status { opacity: 0.85; }
-.f1m-mp-error { color: #ff6b6b; }
-.f1m-mp-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
-.f1m-mp-btn { align-self: flex-start; padding: 0.5rem 1.4rem; font-weight: bold; letter-spacing: 0.1rem; color: #000000; background-color: #ffffff; cursor: pointer; pointer-events: auto; flex-shrink: 0; }
-.f1m-mp-btn-light { color: #ffffff; background-color: rgba(255, 255, 255, 0.16); }
-.f1m-mp-btn-off { opacity: 0.4; cursor: default; }
-.f1m-mp-notice { font-size: 0.85rem; padding: 0.3rem 0.6rem; border-left: 0.2rem solid rgba(255, 255, 255, 0.4); background-color: rgba(255, 255, 255, 0.04); }
-.f1m-mp-notice-deadline, .f1m-mp-notice-parts { border-left-color: #ffc400; }
-.f1m-mp-notice-host_edit { border-left-color: #3fa9f5; }
-.f1m-mp-notice-fallback, .f1m-mp-notice-host, .f1m-mp-notice-order_refused, .f1m-mp-notice-stuck { border-left-color: #e10600; }
-.f1m-mp-when { opacity: 0.55; margin-right: 0.6rem; }
-.f1m-mp-note { font-size: 0.85rem; opacity: 0.65; }
-.f1m-mp-chat { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.4rem 0; }
-.f1m-mp-chat-box { max-height: 6rem; overflow-y: auto; padding: 0.4rem 0.6rem; background-color: rgba(255, 255, 255, 0.06); }
-.f1m-mp-chat-line { display: block; margin-bottom: 0.3rem; }
-.f1m-mp-chat-name { font-weight: bold; margin-right: 0.5rem; }
-.f1m-mp-chat-time { font-size: 0.75rem; opacity: 0.55; margin-left: 0.5rem; }
-.f1m-mp-chat-text { overflow-wrap: break-word; }
-.f1m-mp-chat-system { font-size: 0.8rem; opacity: 0.6; }
-.f1m-mp-chat-unread { align-self: flex-start; padding: 0.2rem 0.8rem; font-size: 0.8rem; color: #000000; background-color: #ffffff; border: none; }
-.f1m-mp-chat-send { margin-top: 0.2rem; }
-.f1m-mp-chat-field { width: 100%; }
-.f1m-mp-tone-amber { border-left-color: #ffc400; }
-.f1m-mp-tone-green { border-left-color: #00c878; }
-.f1m-mp-tone-blue { border-left-color: #3fa9f5; }
-.f1m-mp-tone-red { border-left-color: #e10600; }
-.f1m-mp-tone-grey { border-left-color: #9aa3ad; }
-
-.f1m-mp-panel-head { display: flex; align-items: center; justify-content: space-between; }
-.f1m-mp-day { font-size: 0.85rem; font-weight: bold; letter-spacing: 0.08rem; }
-.f1m-mp-logo { width: 1.6rem; height: 1.6rem; flex-shrink: 0; }
-.f1m-mp-logo-none { width: 1.6rem; flex-shrink: 0; }
-.f1m-mp-seat-me { outline: 0.1rem solid rgba(255, 255, 255, 0.35); }
-.f1m-mp-badge-sync { background-color: rgba(63, 169, 245, 0.45); }
-.f1m-mp-chip { font-size: 0.72rem; letter-spacing: 0.08rem; padding: 0.2rem 0.5rem; color: #ffffff; background-color: rgba(255, 255, 255, 0.12); cursor: pointer; pointer-events: auto; }
-.f1m-mp-chip-wait { background-color: rgba(255, 196, 0, 0.35); cursor: default; }
-.f1m-mp-banner { padding: 0.5rem 0.7rem; background-color: rgba(255, 255, 255, 0.06); border-left: 0.25rem solid rgba(255, 255, 255, 0.4); }
-.f1m-mp-banner-wait { border-left-color: #ffc400; }
-.f1m-mp-moment { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.6rem 0.8rem; background-color: rgba(255, 255, 255, 0.1); }
-.f1m-mp-moment-bar { height: 0.2rem; background-color: #ffffff; transform-origin: left center; }
-.f1m-mp-moment-fade { animation: f1m-mp-shrink 3.5s linear forwards; }
-.f1m-mp-moment-run .f1m-mp-moment-bar { width: 40%; animation: f1m-mp-sweep 1.2s ease-in-out both; }
-@keyframes f1m-mp-shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-@keyframes f1m-mp-sweep { from { transform: translateX(0); } to { transform: translateX(150%); } }
-.f1m-mp-gate-title { font-size: 0.8rem; letter-spacing: 0.15rem; font-weight: bold; }
-.f1m-mp-pchip { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 1.9rem; height: 1.9rem; border-radius: 50%; border-style: solid; border-width: 0.12rem; border-color: #ffffff; background-color: rgba(255, 255, 255, 0.1); font-size: 0.7rem; font-weight: bold; letter-spacing: 0.02rem; color: #ffffff; }
-.f1m-mp-pchip-seat { width: 1.6rem; height: 1.6rem; }
-.f1m-mp-pchip-off { opacity: 0.4; }
-.f1m-mp-icon { width: 1.8vh; height: 1.8vh; flex-shrink: 0; }
-.f1m-mp-icon-strip { width: 3.2vh; height: 3.2vh; }
-.f1m-mp-icon-sm { width: 0.95rem; height: 0.95rem; flex-shrink: 0; vertical-align: middle; margin-right: 0.3rem; }
-.f1m-mp-badge-host { background-color: rgba(255, 196, 0, 0.22); }
-
 /* Two lines above the speed controls: only the lower one keeps its distance to the edge. */
 .f1m-mp-stack-up > * { margin-bottom: 0.8vh !important; }
 
 /* The one line of the room over the game, while mp/link.js is off: between the page title and Continue. */
 .f1m-mp-line { max-width: 34vw; padding: 1vh 1.6vh; font-size: 1.7vh; line-height: 1.25; text-align: center; color: #ffffff; background-color: rgba(21, 21, 30, 0.94); border-top: 0.45vh solid rgba(247, 244, 241, 0.3); pointer-events: none; }
+/* The session options have their heading there: the line goes under it. */
+.f1m-mp-line-under { margin-top: 18vh; }
+/* The race view: under the game's banner, its toasts and its replay prompt, two rows at most. The slot starts at 2vh: 6.8rem more is 8rem. */
+.f1m-mp-line-low { box-sizing: border-box; max-width: 50rem; max-height: 6.8vh; margin-top: 6.8rem; overflow: hidden; }
+/* Over a page of the game: the banner's own place, while that is empty. */
+.f1m-mp-line-page { box-sizing: border-box; max-width: 50rem; max-height: 6.8vh; margin-top: 1.0222rem; overflow: hidden; }
+.f1m-mp-beside { max-width: 14vw; font-size: 1.7vh; line-height: 1.35; color: #ffffff; pointer-events: none; }
+.f1m-mp-skips { display: flex; flex-direction: row; justify-content: center; margin-top: 0.8vh; }
+.f1m-mp-skip { margin: 0 0.4vh; pointer-events: auto; }

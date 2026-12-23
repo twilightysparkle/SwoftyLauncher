@@ -438,6 +438,10 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
                 back_use(m.target).place.moved(m.state == D3D12_RESOURCE_STATE_RENDER_TARGET);
             if (m.tonemap && m.slot < 0 && split == n && !hud_read.read_in(pipeline.frame_count) && !pipeline.killed_now() &&
                 !pipeline.config.passes.empty()) {
+                if (m.target &&
+                    without_place(
+                        {.picture = true, .closes = m.closes, .back = true, .ui = m.ui, .fresh = back_use(m.target).place.fresh}))
+                    pipeline.list_without_place(GetTickCount64());
                 if (m.ui) {
                     pipeline.report.stats.ui_together++;
                     pipeline.report.trace.tried = postfx::IDLE_UI_TOGETHER;

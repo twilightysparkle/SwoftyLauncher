@@ -314,15 +314,25 @@ pub fn update_set(
 /// The set of the saved career `career_id` as the candidates that make it again, each at its recorded version,
 /// or `None` for a career from before sets.
 pub fn career_set(token: &str, career_id: &str) -> Result<Option<Vec<SetCandidate>>, String> {
+    career_addons(token, career_id).map(|(set, _)| set)
+}
+
+/// [`career_set`], with whether every row those addons add has the id it keeps in the career. `None` when the room
+/// server doesn't know: it doesn't keep ids for addons that joined later, or the career was played before it kept any.
+pub fn career_addons(
+    token: &str,
+    career_id: &str,
+) -> Result<(Option<Vec<SetCandidate>>, Option<bool>), String> {
     let career: Value = Api::new(token)
         .get_json(&format!("/v1/mp/careers/{career_id}"))
         .map_err(|e| e.message)?;
-    match career.pointer("/addons/set") {
-        None | Some(Value::Null) => Ok(None),
+    let set = match career.pointer("/addons/set") {
+        None | Some(Value::Null) => None,
         Some(set) => serde_json::from_value(set.clone())
             .map(Some)
-            .map_err(|e| format!("the room server's set for career {career_id} doesn't read: {e}")),
-    }
+            .map_err(|e| format!("the room server's set for career {career_id} doesn't read: {e}"))?,
+    };
+    Ok((set, career["ids_fixed"].as_bool()))
 }
 
 /// The newest copy of the saved career `career_id`'s addon shared state as the room server answers it, its
@@ -691,7 +701,15 @@ impl View {
     }
 }
 
-/// One session in the module. Dropping it leaves the session.
+const HOST_AGAIN: &str = "session.host";
+
+/// Whether a start failed because the module is older than [`Session::host_again`].
+pub fn cant_host_again(why: &str) -> bool {
+    why == format!("this module has no op `{HOST_AGAIN}`")
+}
+
+/// One session in the module. Dropping it leaves the session, unless the launcher is crashing: a host can go back to
+/// a room that wasn't left.
 pub struct Session {
     game_dir: PathBuf,
     library: Arc<Library>,
@@ -712,6 +730,12 @@ impl Session {
 
     pub fn join(setup: Setup, code: &str) -> Result<Session, String> {
         Self::start("session.join", setup, json!({ "code": code.trim() }))
+    }
+
+    /// Goes on hosting this player's own room after the launcher started again. A module from before this refuses
+    /// with [`cant_host_again`].
+    pub fn host_again(setup: Setup, code: &str) -> Result<Session, String> {
+        Self::start(HOST_AGAIN, setup, json!({ "code": code.trim() }))
     }
 
     fn start(op: &str, setup: Setup, mut args: Value) -> Result<Session, String> {
@@ -743,7 +767,7 @@ impl Session {
             id,
             refresh,
             last: Mutex::new(View {
-                state: SessionState::new(op == "session.create"),
+                state: SessionState::new(op != "session.join"),
                 fix_plan: Vec::new(),
                 host_print: None,
                 finished: false,
@@ -831,6 +855,9 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        if std::thread::panicking() {
+            return;
+        }
         self.leave();
         self.send("session.close", json!({})).ok();
         if let Some(r) = lock(&REFRESHES).as_mut() {
@@ -919,6 +946,13 @@ mod tests {
         let doc = serde_json::to_value(Local::new(f, BTreeMap::new(), Vec::new())).unwrap();
         assert_eq!(doc["read_paths"], json!({ "t.cars": ["a.erp", "t.other:b.erp"] }));
         assert!(doc.pointer("/fingerprint/addons/0/detail/paths").is_none());
+    }
+
+    #[test]
+    fn only_a_module_without_the_op_cant_host_again() {
+        assert!(cant_host_again("this module has no op `session.host`"));
+        assert!(!cant_host_again("this module has no op `session.join`"));
+        assert!(!cant_host_again("the request has no `code`"));
     }
 
     #[test]

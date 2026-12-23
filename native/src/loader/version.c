@@ -1944,6 +1944,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)
     game_dir[slash ? slash - exe_path : 0] = 0;
     apply_session_env();
     InitializeCriticalSection(&log_lock);
+    alog_zone_refresh();
     open_log();
     {
         char sync[8] = {0};

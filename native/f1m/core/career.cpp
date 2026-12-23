@@ -189,6 +189,18 @@ Status copy_out(Platform &p, const ByteArray &arr, const std::string &what, std:
     return Status::failed(what + " does not read");
 }
 
+Status compare_running(Platform &p, const ByteArray *running, std::string_view received, TablesDiffer *changed)
+{
+    ByteArray arr{};
+    std::string bytes;
+    if (!p.read(reinterpret_cast<uintptr_t>(running), &arr, sizeof arr))
+        return Status::failed("the game's export gave no image");
+    if (Status st = copy_out(p, arr, "the game's export", &bytes); !st.ok())
+        return st;
+    *changed = compare_tables(bytes, received);
+    return changed->read ? Status::good() : Status::refused("what the import changes is not known: " + changed->why);
+}
+
 // ReleaseCache, LoadImage and RebuildCache as SaveGameHandler_ImportCareer runs them. The array stays the caller's.
 Status load_image(Platform &p, const CareerSites &s, uintptr_t dbm, ByteArray *image)
 {
@@ -266,7 +278,7 @@ void read_carried(Platform &p, uintptr_t handler, ExportStage *s)
 }
 
 Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size,
-                     const std::string &career_id, bool *lost)
+                     const std::string &career_id, bool *lost, TablesDiffer *changed)
 {
     crash::Writing writing("career");
     uintptr_t dbm = 0;
@@ -276,6 +288,8 @@ Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const
         return st;
     ByteArray *image = nullptr, *before = nullptr;
     Status st = export_image(p, s, dbm, &before);
+    if (st.ok() && changed)
+        st = compare_running(p, before, {static_cast<const char *>(bytes), size}, changed);
     if (st.ok() && !game_image(p, s, bytes, size, &image))
         st = Status::failed("the game's FMemory::Malloc did not give the image memory");
     // The id is ready before the career goes in, for nothing may fail after it.
@@ -298,6 +312,44 @@ Status import_career(Platform &p, const CareerSites &s, uintptr_t handler, const
     free_image(p, s, before);
     p.unlock(handler + career::HANDLER_LOCK);
     return st;
+}
+
+// Two names of the game's are the same whatever their case, and it keeps the spelling it saw first.
+static bool same_name(std::string_view a, std::string_view b)
+{
+    auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; };
+    return a.size() == b.size() &&
+           std::equal(a.begin(), a.end(), b.begin(), [&](char x, char y) { return lower(x) == lower(y); });
+}
+
+Status tell_tables(Platform &p, uintptr_t notice, const Reflection &r, uintptr_t dbm, uintptr_t events,
+                   const std::vector<std::string> &tables, int *told)
+{
+    *told = 0;
+    SoftMap listeners;
+    listeners.stride = career::LISTENER;
+    listeners.value = career::LISTENER_CALLS;
+    auto entries = r.map_entries(dbm + career::DBM_LISTENERS, listeners);
+    if (!entries)
+        return Status::failed("the screens' table listeners do not read");
+    // A listener may add one, which moves the map, so the names are copies and the game looks each one up again.
+    std::vector<std::array<uint32_t, 2>> names;
+    for (const auto &e : *entries) {
+        std::array<uint32_t, 2> name{};
+        if (!p.read(e.value - career::LISTENER_CALLS, name.data(), sizeof name))
+            return Status::failed("a table listener's name does not read");
+        const std::string listened = r.name(name[0], name[1]);
+        if (std::any_of(tables.begin(), tables.end(), [&](const std::string &t) { return same_name(t, listened); }))
+            names.push_back(name);
+    }
+    for (auto &name : names) {
+        std::array<uintptr_t, 2> to{dbm, events};
+        uintptr_t ret = 0;
+        if (!p.call(notice, reinterpret_cast<uintptr_t>(to.data()), reinterpret_cast<uintptr_t>(name.data()), 0, &ret))
+            return Status::failed("the game's notice of " + r.name(name[0], name[1]) + " faulted");
+        ++*told;
+    }
+    return Status::good();
 }
 
 Status career_to_save(Platform &p, const CareerSites &s, uintptr_t handler, const void *bytes, size_t size, std::string *file,

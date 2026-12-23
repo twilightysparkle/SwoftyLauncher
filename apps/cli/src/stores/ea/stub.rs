@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Result, anyhow};
@@ -7,6 +7,7 @@ use swofty_core::diagnostics::launch;
 use swofty_core::loader_check;
 use swofty_core::offline::{self, Slot};
 use swofty_core::platform::app_control::Block;
+use swofty_core::platform::ea_app;
 use swofty_core::platform::run_as_admin::{self as compat, RunAsAdmin};
 use swofty_core::session::{LOADER_LOG, LogMark};
 use swofty_core::store::Store;
@@ -27,6 +28,16 @@ pub(super) const VANISH_GRACE: Duration = Duration::from_secs(60);
 const STUB_POLL: Duration = Duration::from_secs(5);
 const ELEVATION_POLL: Duration = Duration::from_secs(1);
 const STUB_LOG_READ: u64 = 64 << 10;
+// How long after the EA app says it could not start F1 25 a game or an EA
+// AntiCheat process that appears still keeps the session going.
+pub(super) const REFUSAL_GRACE: Duration = Duration::from_secs(30);
+const REFUSAL_POLL: Duration = Duration::from_secs(2);
+
+// The launcher's stage texts while the session waits for the EA app.
+pub(super) const STARTING: &str = "Starting F1 25 through the EA app…";
+const REPAIRING: &str = "The EA app is repairing F1 25";
+const PRESS_PLAY: &str = "Press Play on F1 25 in the EA app";
+pub(super) const WAITING_STAGES: [&str; 3] = [STARTING, REPAIRING, PRESS_PLAY];
 
 /// Before the launch link: an antivirus that removes offline play's file
 /// does so within seconds of staging, and an EA app that finds the slot
@@ -211,6 +222,96 @@ pub(super) fn refused_after_link<'a>(store: &'a Store, game: &'a Path) -> impl F
     }
 }
 
+/// The EA app's lines saying it could not start F1 25, since the link.
+pub(super) struct Refusal {
+    titles: Vec<String>,
+    program: PathBuf,
+    since: i64,
+    pending: Option<(Instant, ea_diag::Refused)>,
+}
+
+impl Refusal {
+    pub(super) fn new(titles: Vec<String>, program: PathBuf, since: i64) -> Self {
+        Self {
+            titles,
+            program,
+            since,
+            pending: None,
+        }
+    }
+
+    /// Such a line, once it has stood for the grace with nothing `started`.
+    pub(super) fn stands(
+        &mut self,
+        logs: &[String],
+        started: bool,
+        now: Instant,
+    ) -> Option<ea_diag::Refused> {
+        let latest = logs
+            .iter()
+            .filter_map(|l| ea_diag::start_refused(l, &self.titles, &self.program, self.since))
+            .max_by_key(|r| r.at);
+        if self.pending.is_none() {
+            self.pending = latest.map(|r| (now, r));
+        }
+        let (first, refused) = self.pending?;
+        if started {
+            self.since = latest.map_or(refused.at, |r| r.at.max(refused.at)) + 1;
+            self.pending = None;
+            return None;
+        }
+        (now.duration_since(first) >= REFUSAL_GRACE).then_some(refused)
+    }
+}
+
+/// After the launch link: the EA app logs it when Windows would not let it
+/// start offline play's file. With that file still in place and no game or
+/// EA AntiCheat process after the grace, that ends the wait.
+pub(super) fn start_refused_after_link<'a>(
+    store: &'a Store,
+    game: &'a Path,
+) -> impl FnMut() -> Result<()> + 'a {
+    let titles = std::fs::read_to_string(game.join(ea_app::MARKER))
+        .map(|xml| ea_app::content_ids(&xml))
+        .unwrap_or_default();
+    let program = offline::stub_removed(game).program;
+    let mut refusal = Refusal::new(titles, program.clone(), swofty_core::catalog::now_secs());
+    let before = ea_diag::running_watched();
+    let journal = offline::journal_path(&store.root);
+    let mut next = Instant::now();
+    move || {
+        if Instant::now() < next {
+            return Ok(());
+        }
+        next = Instant::now() + REFUSAL_POLL;
+        let started = ea_diag::running_watched().iter().any(|p| !before.contains(p));
+        let Some(refused) = refusal.stands(&ea_diag::app_logs(), started, Instant::now()) else {
+            return Ok(());
+        };
+        if !matches!(offline::slot(&journal), Ok(Some(Slot::Staged))) {
+            return Ok(());
+        }
+        let code = refused.code.map(|c| format!(", error {c}")).unwrap_or_default();
+        say(
+            "ea app",
+            &format!(
+                "the EA app could not start offline play's file: Windows did not let it create the process\
+                 {code}"
+            ),
+        );
+        say_removal(store, game);
+        let cause = match refused.code.and_then(|c| Block::from_code(&program, c)) {
+            Some(block) => launch::Cause::Blocked(block),
+            None => launch::Cause::StartRefused {
+                program: program.clone(),
+                smart_app_control: refused.code.is_none() && loader_check::smart_app_control_on(),
+            },
+        };
+        let failure = record(store, cause);
+        Err(anyhow!("{}", failure.text()))
+    }
+}
+
 /// What `log` holds past `from`, its length when `before` was read; all of
 /// it when it was started again since.
 pub(super) fn written_after(log: &Path, before: Option<&LogMark>, from: u64) -> String {
@@ -265,11 +366,11 @@ pub(super) fn waiting(slot: Option<Slot>) -> (&'static str, &'static str) {
     match slot {
         Some(Slot::Missing | Slot::Replaced) => (
             "the EA app took offline play's file out to repair F1 25; F1 25 starts without mods after the repair",
-            "The EA app is repairing F1 25",
+            REPAIRING,
         ),
         _ => (
             "F1 25 did not start from the launch link; press Play on F1 25 in the EA app",
-            "Press Play on F1 25 in the EA app",
+            PRESS_PLAY,
         ),
     }
 }

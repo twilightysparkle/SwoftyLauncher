@@ -8,6 +8,7 @@ mod detail;
 mod drag;
 mod filters;
 mod folders;
+mod keybinds;
 mod list;
 mod model;
 mod needs;

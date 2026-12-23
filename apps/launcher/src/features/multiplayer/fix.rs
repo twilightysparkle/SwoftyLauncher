@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use swofty_core::catalog;
 use swofty_core::online::multiplayer::client::Local;
 use swofty_core::online::multiplayer::matching::{
-    self, Blocker, CAREER_PROFILE, Own, Progress, ROOM_PROFILE, Unlisted,
+    self, Blocker, CAREER_PROFILE, LeftOff, Own, Progress, ROOM_PROFILE, Unlisted,
 };
 use swofty_core::online::multiplayer::types::{
     CareerKind, CareerProfile, CareerTerms, FixStep, HostPrint, LaunchAsk, Phase, SessionState, StepProblem,
@@ -14,7 +14,7 @@ use swofty_core::online::multiplayer::types::{
 use swofty_core::store::Store;
 use swofty_i18n::{tr, trf, trn};
 
-use super::model::{blocker_line, repeats, replace_lines};
+use super::model::{barred_lines, blocker_line, left_off_title, repeats, replace_lines};
 use super::state::read_local;
 
 /// Matching the host's addons for a room launch, or a career's set: the Addon Browser installs, then the room
@@ -28,6 +28,8 @@ pub(crate) struct RoomFix {
     pub(super) finished_at: Option<Instant>,
     /// What the match that finished gave the session.
     pub(super) handed: Option<Handed>,
+    /// The player's cosmetic addons the match left off the room's profile.
+    pub(super) left_off: Vec<LeftOff>,
 }
 
 /// Leaving drops the room's progress handle, even during a download. A second visit
@@ -275,6 +277,7 @@ impl RoomFix {
         self.done = false;
         self.finished_at = None;
         self.handed = None;
+        self.left_off = Vec::new();
         progress
     }
 
@@ -429,6 +432,38 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
     }
 }
 
+/// Warns on the addons step, once it is done, of the player's cosmetic addons the room's game leaves off and
+/// why.
+pub(crate) fn note_left_off(state: &mut SessionState, left_off: &[LeftOff]) {
+    if left_off.is_empty() {
+        return;
+    }
+    let Some(step) = state
+        .steps
+        .iter_mut()
+        .find(|s| s.id == "addons" && s.state == StepState::Done)
+    else {
+        return;
+    };
+    let fixes = barred_lines(left_off)
+        .into_iter()
+        .map(|line| FixStep::Manual { line });
+    match step.problem.as_mut().filter(|p| step.warning || p.warning) {
+        Some(problem) => problem.fix_plan.extend(fixes),
+        None => {
+            step.problem = Some(StepProblem {
+                code: "addons_left_off".into(),
+                text: left_off_title(left_off.len()),
+                detail: None,
+                retry: Some(false),
+                fix_plan: fixes.collect(),
+                warning: true,
+            });
+        }
+    }
+    step.warning = true;
+}
+
 /// In a career room the career's set, not the host's addons, is what both games play: the launcher builds it on
 /// both sides, and the room server says when a player's game doesn't hold it. So the module's comparison with
 /// the host's addons ("Monza 1955 and 59 more don't match the host's") is no problem there, and this drops it
@@ -519,6 +554,14 @@ fn actionable(plan: &[FixStep]) -> bool {
     plan.iter().any(|s| !matches!(s, FixStep::Manual { .. }))
 }
 
+/// What a match built: the room or career profile's fingerprint, the lines of what it changed, and the
+/// player's cosmetic addons it left off.
+pub(crate) struct Built {
+    pub(crate) local: Local,
+    pub(crate) lines: Vec<String>,
+    pub(crate) left_off: Vec<LeftOff>,
+}
+
 /// Installs what the host's addons need from the Addon Browser, builds the room profile and reads its
 /// fingerprint, off the UI thread. `own_profile` gives only the player's cosmetic addons.
 pub(crate) fn run(
@@ -527,10 +570,8 @@ pub(crate) fn run(
     dir: &Path,
     host: &HostPrint,
     job: &MatchJob,
-) -> Result<(Local, Vec<String>), FixFailure> {
-    let latest = catalog::fetch(&store.root)
-        .ok()
-        .or_else(|| catalog::cached(&store.root))
+) -> Result<Built, FixFailure> {
+    let latest = matching::listing_now(&store.root)
         .ok_or_else(|| tr("the Addon Browser can't be reached").to_owned())?;
     let game =
         swofty_core::install::Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
@@ -554,13 +595,20 @@ pub(crate) fn run(
         &|p| job.report(p),
     )?;
     job.current()?;
-    matching::write_room_profile(store, &host.addons, &host.options, own_profile)
-        .map_err(|e| e.to_string())?;
+    let (_, left_off) = matching::write_room_profile(store, &host.addons, &host.options, own_profile, || {
+        Some(latest.clone())
+    })
+    .map_err(|e| e.to_string())?;
     let mut lines = replace_lines(&plan);
+    lines.extend(barred_lines(&left_off));
     job.current()?;
     lines.extend(seed_room_saves(store, own_profile, &game));
     let local = read_local(store, ROOM_PROFILE, dir)?;
-    Ok((local, lines))
+    Ok(Built {
+        local,
+        lines,
+        left_off,
+    })
 }
 
 /// Fills the room profile's saves store once from the player's own profile's, so a room starts with the
@@ -607,14 +655,12 @@ pub(crate) fn run_career(
     host: bool,
     room_addons: Vec<catalog::Addon>,
     job: &MatchJob,
-) -> Result<(Local, Vec<String>), FixFailure> {
-    let fetched = catalog::fetch(&store.root)
-        .ok()
-        .or_else(|| catalog::cached(&store.root));
+) -> Result<Built, FixFailure> {
+    let fetched = matching::listing_now(&store.root);
     if fetched.is_none() && room_addons.is_empty() {
         return Err(tr("the Addon Browser can't be reached").to_owned().into());
     }
-    let latest = matching::with_room_addons(fetched.unwrap_or_default(), room_addons);
+    let latest = matching::with_room_addons(fetched.clone().unwrap_or_default(), room_addons);
     let game =
         swofty_core::install::Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
     let _writer = job.enter()?;
@@ -637,12 +683,18 @@ pub(crate) fn run_career(
         &|p| job.report(p),
     )?;
     job.current()?;
-    matching::write_career_profile(store, set, left_out, own_profile).map_err(|e| e.to_string())?;
+    let (_, left_off) = matching::write_career_profile(store, set, left_out, own_profile, || fetched)
+        .map_err(|e| e.to_string())?;
     let mut lines = replace_lines(&plan);
+    lines.extend(barred_lines(&left_off));
     job.current()?;
     lines.extend(seed_saves(store, own_profile, host, &game));
     let local = read_local(store, CAREER_PROFILE, dir)?;
-    Ok((local, lines))
+    Ok(Built {
+        local,
+        lines,
+        left_off,
+    })
 }
 
 /// Fills the career profile's saves store once, from the first of [`seed_sources`] that holds a save, so a

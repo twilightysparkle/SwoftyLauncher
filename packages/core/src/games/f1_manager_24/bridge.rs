@@ -37,6 +37,10 @@ pub struct Saved {
     pub port: Option<u16>,
 }
 
+/// How many minutes this computer's clock is ahead of UTC, daylight saving included, for the clock times on the
+/// multiplayer addon's pages. The game's script engine can leave daylight saving out.
+const UTC_OFFSET: &str = "utc_offset";
+
 /// The port the bridge of this process listens on, while one does.
 static RUNNING: Mutex<Option<u16>> = Mutex::new(None);
 
@@ -208,7 +212,7 @@ impl Options {
     }
 
     /// Every option value of the addons on: `{"options": {"<addon>": {"<key>": value}}}`, the player's values where
-    /// set and fitting, the defaults otherwise.
+    /// set and fitting, the defaults otherwise. The multiplayer addon also gets [`UTC_OFFSET`].
     pub fn values(&self) -> Value {
         let store = Store::new(&self.root);
         let mut options = Map::new();
@@ -218,7 +222,7 @@ impl Options {
                 Ok(Value::Object(values)) => values,
                 _ => Map::new(),
             };
-            let values: Map<String, Value> = list
+            let mut values: Map<String, Value> = list
                 .iter()
                 .map(|o| {
                     let value = saved
@@ -228,6 +232,10 @@ impl Options {
                     (o.id.clone(), value.clone())
                 })
                 .collect();
+            if id == super::multiplayer::ADDON_ID {
+                let ahead = crate::social::clock::offset(crate::time::now_secs()) / 60;
+                values.insert(UTC_OFFSET.into(), ahead.into());
+            }
             options.insert(id.clone(), Value::Object(values));
         }
         json!({ "options": options })
@@ -780,6 +788,22 @@ mod tests {
             options.values()["options"]["swofty.multiplayer"],
             json!({ "bridge": "" })
         );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn only_the_multiplayer_addon_gets_the_computers_utc_offset() {
+        let root = data("offset");
+        let id = crate::games::f1_manager_24::multiplayer::ADDON_ID;
+        let options = Options {
+            root: root.clone(),
+            addons: vec![(id.into(), Vec::new()), ("swofty.hello".into(), Vec::new())],
+        };
+        let values = options.values();
+        let ahead = crate::social::clock::offset(crate::time::now_secs()) / 60;
+        assert_eq!(values["options"][id], json!({ "utc_offset": ahead }));
+        assert_eq!(values["options"]["swofty.hello"], json!({}));
+        assert!(options.set(id, "utc_offset", json!(0)).is_err());
         std::fs::remove_dir_all(&root).ok();
     }
 

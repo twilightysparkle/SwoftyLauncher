@@ -7,7 +7,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::games::f1_manager_24::career::names;
-use swofty_core::games::f1_manager_24::multiplayer::{Keep, Link, REPLACED, Room, SaveAt, SaveChoice};
+use swofty_core::games::f1_manager_24::multiplayer::{Keep, Link, Room, SaveAt, SaveChoice};
 use swofty_core::games::f1_manager_24::native::track_name;
 use swofty_i18n::{tr, trf};
 
@@ -21,7 +21,7 @@ use crate::ui::{Callout, badge};
 
 /// The choice the page offers: the host's, unless the room is open on another PC of theirs, which then has the say.
 fn offered(view: &View) -> Option<&SaveChoice> {
-    if view.link_code.as_deref() == Some(REPLACED) {
+    if view.other.is_some() {
         return None;
     }
     view.room.as_ref().filter(|r| r.host)?.choice.as_ref()
@@ -252,6 +252,7 @@ mod tests {
     use serde_json::json;
     use swofty_core::games::f1_manager_24::multiplayer::Live;
 
+    use super::super::manager_other::{Seen, other};
     use super::{Keep, Room, SaveAt, SaveChoice, View, asks, how_far, offered, save_gone};
 
     fn view(host: bool, choice: bool) -> View {
@@ -283,7 +284,7 @@ mod tests {
         assert!(offered(&view(false, true)).is_none(), "another player");
         assert!(offered(&View::default()).is_none(), "no room");
         let coded = |code: &str| View {
-            link_code: Some(code.into()),
+            other: other(None, None, Some(code), || Seen::None),
             ..view(true, true)
         };
         assert!(offered(&coded("replaced")).is_none(), "open on another PC");

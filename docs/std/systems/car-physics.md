@@ -883,7 +883,7 @@ A record that sets `ratios` or `final_drive_ratio` also sets `AllowGearRatioTuni
 { "remove": ["turbo", "ers"] }
 ```
 
-`f1_aero.drs.hardware: false` removes the DRS keys from F1Aero, sets the flap angle, open speed and the DRS wing factors to the safety car's values and empties `radUpgradeDRS`.
+`f1_aero.drs.hardware: false` removes the DRS keys from F1Aero, sets the open speed and the DRS wing factors to the safety car's values and empties `radUpgradeDRS`. It also sets the flap angle to 0.001 radians unless the record sets `drs.angle` itself. Don't set 0 on a car a player drives: F1 25 then works the handbrake from the pad button DRS uses.
 
 ### Set, scale and add
 

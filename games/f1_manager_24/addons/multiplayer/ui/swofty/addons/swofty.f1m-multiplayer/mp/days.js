@@ -10,6 +10,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
     var ENGINE = "common/core/Engine";
     var ICON = "../../img/icons/";
     var CONTINUE = 3;
+    var STOP = 4;
     var TO_WEEKEND = 42;
     var SPECTATOR_TEAM = -1;
     var ANSWER_MS = 8000;
@@ -77,6 +78,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         if (!live)
             return null;
         var day = live.day || null;
+        // The newest word about the host: after a while without them the core lets a guest's game go on by itself.
+        var told = list(state.notices).concat(list(live.notices)).filter(function (n) { return n && n.kind === "host"; })
+            .reduce(function (newest, n) { return newest && Number(newest.at) >= Number(n.at) ? newest : n; }, null);
         var stuck = list(live.notices).filter(function (n) { return n.kind === "stuck"; });
         return {
             silent: silent(state),
@@ -88,7 +92,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             }),
             day: day && { date: day.date || null, advancing: !!day.advancing, waiting: list(day.waiting_for), auto: day.auto || null },
             hostLeft: !!live.host_left,
+            alone: !!live.host_left && !!told && /continue works/i.test(String(told.text || "")),
             notLive: live.not_live || null,
+            loading: live.not_live_kind === "importing" || live.not_live_kind === "joining",
             blocked: live.blocked || null,
             paused: live.paused || null,
             racing: !!live.race,
@@ -109,6 +115,15 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         return view.members.filter(function (m) { return m.id !== view.me && !m.spectator && ids.indexOf(m.id) >= 0; });
     }
 
+    // How many of the players are ready, for every player the same. Nothing for a player alone in the room.
+    function count(view, pending) {
+        var players = view.members.filter(function (m) { return !m.spectator; });
+        if (players.length < 2)
+            return null;
+        var ready = players.filter(function (m) { return pending && m.id === view.me ? pending.want : m.ready; });
+        return ready.length + " of " + players.length;
+    }
+
     function autoLeft(view, now) {
         var auto = view.day && view.day.auto;
         if (!auto || typeof auto.at_ms !== "number")
@@ -120,7 +135,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
     // Who the room waits for, as the button's second row. The connection line explains a pause and a host who left;
     // nothing here says it again.
     function waits(view, now) {
-        if (!view.day || view.day.advancing || view.paused || view.hostLeft || view.notLive)
+        if (!view.day || view.racing || view.day.advancing || view.paused || view.hostLeft || view.notLive)
             return null;
         var left = autoLeft(view, now);
         var going = left === null ? [] : view.members.filter(function (m) { return list(view.day.auto.without).indexOf(m.id) >= 0; });
@@ -155,48 +170,57 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         if (!v)
             return null;
         var me = person(v, v.me);
-        var plain = i.advance === CONTINUE;
+        var plain = i.advance === CONTINUE || i.advance === STOP;
+        var toWeekend = i.advance === TO_WEEKEND;
         if (v.silent || v.link === "closed") {
             if (!plain)
                 return null;
             return hold("Continue", v.link === "closed" ? "The room is closed" : "Not connected", "game");
         }
-        if (!me)
+        if (v.alone)
             return null;
+        var days = (v.day && v.day.advancing) || i.running;
+        // The core takes the press of a player the list doesn't have yet.
+        if (!me && !days)
+            return plain ? { mode: "turn", label: "I'm ready", sub: null, press: "game" } : toWeekend ? { mode: "stock", label: null, sub: null, press: "stock" } : null;
         var wait = waits(v, i.now);
-        if (me.spectator)
-            return { mode: "watch", label: "Watching", sub: wait ? wait.text : "The days run when the players are ready", press: "none", left: wait ? wait.left : null };
+        if (me && me.spectator)
+            return { mode: "watch", label: v.racing ? "Race weekend" : "Watching", sub: wait ? wait.text : v.racing ? "The days go on after it" : "The days run when the players are ready", press: "none", left: wait ? wait.left : null };
         if (i.moment)
             return { mode: "ready", label: "Everyone is ready", sub: "The days go on", press: "hold" };
-        if (v.day && v.day.advancing)
+        // The core keeps every press on Stop in a room, so the game's own days show the same, whoever started them.
+        if (days)
             return { mode: "run", label: "Days are running", sub: "For everyone in the room", press: "none" };
-        if (i.running)
-            return null;
         if (BLOCKERS[i.advance])
             return { mode: "blocker", label: BLOCKERS[i.advance][0], sub: BLOCKERS[i.advance][1], press: "stock" };
         // Into a weekend the press stays the game's: the core turns a guest's into "ready" until the host is in, then
         // lets it through.
-        var weekend = i.advance === TO_WEEKEND && !!v.day && !v.racing;
-        if (!plain && !(weekend && me.ready && !me.host))
-            return weekend ? { mode: "stock", label: null, sub: null, press: "stock" } : null;
+        var weekend = toWeekend && !!v.day && !v.racing && !(v.loading && !me.host);
+        var counted = count(v, i.pending);
+        var some = counted && counted + " ready";
+        var settling = toWeekend && !v.racing && (v.loading || !v.day);
+        if (!plain && !settling && !(weekend && me.ready && !me.host))
+            return weekend ? { mode: "stock", label: null, sub: some, press: "stock" } : null;
         var host = hostOf(v);
         var forHost = "Waiting for " + ((host && host.name) || "the host");
+        if (width(forHost) > TITLE_ROW)
+            forHost = "Waiting for the host";
         if (v.hostLeft)
-            return hold(width(forHost) <= TITLE_ROW ? forHost : "Waiting for the host", "");
+            return hold(forHost, "");
         if (v.blocked)
             return hold("Can't play", "");
         if (v.notLive)
-            return hold("Waiting for the room", "");
+            return v.loading && !me.host ? hold(forHost, some || "") : hold("Waiting for the room", "");
         if (!v.day)
-            return v.racing ? hold("Race weekend", "The days go on after it") : null;
+            return v.racing ? hold("Race weekend", "The days go on after it") : hold("Waiting for the room", "");
         if (!v.day.date)
             return hold("The room is starting", v.stuck || "Continue works once everyone's game is in", "game");
         if (v.racing)
             return hold("Race weekend", "The days go on after it");
         var ready = i.pending ? i.pending.want : me.ready;
         var out = ready
-            ? { mode: "ready", label: "Ready", sub: wait ? wait.text : v.paused ? "" : "Everyone is ready", press: "unready" }
-            : { mode: "turn", label: "I'm ready", sub: wait && wait.left !== null ? wait.text : null, press: "ready" };
+            ? { mode: "ready", label: counted ? "Ready, " + counted : "Ready", sub: wait ? wait.text : v.paused ? "" : "Everyone is ready", press: "unready" }
+            : { mode: "turn", label: counted ? "I'm ready, " + counted : "I'm ready", sub: wait && wait.left !== null ? wait.text : null, press: "ready" };
         out.left = wait ? wait.left : null;
         if (!ready && !v.members.some(function (m) { return m.id !== me.id && !m.spectator; }))
             out.label = null;
@@ -268,8 +292,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
     }
 
     function mount(std, store, act) {
-        // The race weekend's Continue belongs to waiting.js.
-        if (std.screen && std.screen.view === "RaceWeekend")
+        // The race weekend's Continue belongs to waiting.js, and what this asks of the game draws the whole career page.
+        if (!std.screen || std.screen.view !== "TeamManagement")
             return function () { };
         var gone = false;
         var native = Native.create(std);
@@ -315,6 +339,12 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
 
         function running() {
             return !!(game.data && game.data.getValue(["MainHud"], "advancing"));
+        }
+
+        // Also before the room's live part is there: a press the core kept would leave the game's button on Stop.
+        function inRoom() {
+            var state = store.get();
+            return !!(view || (state && state.room));
         }
 
         function say(text, ms) {
@@ -417,7 +447,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                     a.icon = ICON + "continueCalendar.svg";
                 if (d.press === "none")
                     a.disabled = true;
-                a.modifiers = Kit.cls(a.modifiers, "f1m-days", "f1m-days-" + d.mode);
+                a.modifiers = Kit.cls(a.modifiers, "f1m-days", "f1m-days-" + d.mode, d.press === "none" && "f1m-days-still");
             }
             if (typeof d.left === "number")
                 later("second", 1000, redraw);
@@ -428,16 +458,16 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             // The game's own isAdvancing can stick when a held press starts no day; the data store has the real one.
             wraps.push(native.wrap(CONTAINER, "ContinueButtonContainer", {
                 inner: true,
-                when: function () { return !!view; },
+                when: function () { return inRoom(); },
                 state: function (state) { return Object.assign(state, { isAdvancing: running() }); },
                 render: function (tree, at) {
                     drawn = at.self;
                     return dress(at.self, at.self.state, tree);
                 }
             }));
-            // While the room runs the days the core keeps every press, so the calendar's Stop would do nothing.
+            // While days run in a room the core keeps every press, so the calendar's Stop would do nothing.
             wraps.push(native.wrap(PANEL, "TimeProgressionPanel", {
-                when: function () { return !!(view && view.day && view.day.advancing); },
+                when: function () { return !!(view && !view.silent && !view.alone && view.link !== "closed" && ((view.day && view.day.advancing) || running())); },
                 render: function (tree) {
                     return change(tree, isButton, function (v) {
                         return Native.rebuild(v, Object.assign({}, v.attributes, { label: "Days are running", subLabel: "For everyone in the room", disabled: true }), v.children);

@@ -14,13 +14,14 @@ use super::invite::{InviteTo, Start, Went, game_invite_sent, has_rooms, invite_f
 use super::room_chat::manager_lobby;
 use super::session::{now_ms, now_secs};
 use super::state::{Conversation, Load};
+use crate::features::multiplayer::SEATS;
 use crate::shell::games::SideState;
 use crate::shell::{Page, Shell};
 use crate::ui::kit::{Btn, DisplayText, Look, count_badge, find, surface, tab};
 use crate::ui::motion::{self, Enter, Motion};
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
-use crate::ui::{Segmented, tokens::radius};
+use crate::ui::tokens::radius;
 
 pub(crate) const DOCK_OPEN: f32 = 320.;
 pub(crate) const DOCK_RAIL: f32 = 72.;
@@ -40,7 +41,6 @@ pub(crate) enum ChatTab {
 #[derive(Default)]
 pub(crate) struct Dock {
     pub(crate) open: Option<bool>,
-    pub(crate) coop: bool,
     pub(crate) tab: ChatTab,
     pub(crate) list_max: Pixels,
 }
@@ -68,9 +68,16 @@ pub(super) fn lobby_start(
     }
 }
 
-/// Whether the dock offers Co-op rather than Multiplayer: only F1 25 has the switch between them.
-pub(super) fn offers_coop(game: GameId, switched: bool) -> bool {
-    game == GameId::F1_25 && switched
+/// How many people the lobby box shows before it counts the rest: every seat of an F1 Manager 2024 room, and one row
+/// of a larger F1 25 room.
+pub(super) fn lobby_faces(shared_career: bool, members: usize) -> usize {
+    if shared_career {
+        members.min(SEATS as usize)
+    } else if members > 4 {
+        3
+    } else {
+        members
+    }
 }
 
 impl Shell {
@@ -96,6 +103,7 @@ impl Shell {
 
     pub(crate) fn dock_set_open(&mut self, open: bool, cx: &mut Context<Self>) {
         self.social.dock.open = Some(open);
+        self.social_read_open(cx);
         cx.notify();
     }
 
@@ -143,7 +151,7 @@ impl Shell {
                     code,
                     name: room.name.clone(),
                     coop: false,
-                    seats: None,
+                    seats: Some(SEATS),
                     members,
                     shared_career: true,
                 }
@@ -390,111 +398,63 @@ impl Shell {
         v_flex()
             .flex_1()
             .min_h_0()
-            .when(has_rooms(self.games.active), |d| {
-                d.child(self.dock_lobby_box(lobby, p, cx))
-            })
+            .pt(px(8.))
+            .children(lobby.map(|l| self.dock_lobby_box(&l, p, cx)))
             .child(tools)
             .child(people)
             .children(chat)
     }
 
-    fn dock_lobby_box(&self, lobby: Option<Lobby>, p: Palette, cx: &mut Context<Self>) -> Div {
-        let game = self.games.active;
-        let coop_mode = match &lobby {
-            Some(l) => l.coop,
-            None => offers_coop(game, self.social.dock.coop),
-        };
-        let in_room = lobby.is_some();
-        let shell = cx.entity();
-        let switch = (game == GameId::F1_25).then(|| {
-            let (a, b) = (shell.clone(), shell.clone());
-            Segmented::new("dock-mode", p)
-                .height(36.)
-                .track(p.chrome)
-                .fill()
-                .item(tr("Multiplayer"), !coop_mode, move |_, cx| {
-                    a.update(cx, |t, cx| {
-                        if !t.rooms.in_room() {
-                            t.social.dock.coop = false;
-                            cx.notify();
-                        }
-                    })
-                })
-                .item(tr("Co-op"), coop_mode, move |_, cx| {
-                    b.update(cx, |t, cx| {
-                        if !t.rooms.in_room() {
-                            t.social.dock.coop = true;
-                            cx.notify();
-                        }
-                    })
-                })
-        });
-        let title: SharedString = match &lobby {
-            Some(l) => l.name.clone().into(),
-            None => tr("Your lobby").into(),
-        };
+    fn dock_lobby_box(&self, lobby: &Lobby, p: Palette, cx: &mut Context<Self>) -> Div {
+        let shared = lobby.shared_career;
         let top = h_flex()
             .items_center()
             .justify_between()
             .gap(px(8.))
             .mb(px(12.))
-            .child(div().min_w_0().truncate().display_bold(26.).child(title))
-            .children(lobby.as_ref().map(|l| {
-                let manager = l.shared_career;
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .display_bold(26.)
+                    .child(lobby.name.clone()),
+            )
+            .child(
                 Btn::new("dock-leave", tr("Leave"), p)
                     .small()
                     .look(Look::Plain)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if manager {
+                        if shared {
                             this.manager_leave(cx);
                         } else {
                             this.room_leave(cx);
                         }
-                    }))
-            }));
-        let slots = self.dock_slots(lobby.as_ref(), coop_mode, p, cx);
-        let action = match &lobby {
-            Some(l) => {
-                let shared = l.shared_career;
-                let word = if l.shared_career || l.coop {
-                    tr("Play")
-                } else {
-                    tr("Race")
-                };
-                Btn::new("dock-race", word, p)
-                    .look(Look::Selected)
-                    .icon(IconName::Play)
-                    .full_width()
-                    .disabled(self.dock_start(shared).is_none())
-                    .on_click(cx.listener(move |this, _, window, cx| this.dock_play(shared, window, cx)))
-            }
-            None => {
-                let (label, page) = if coop_mode {
-                    (tr("Start a Co-op career"), Page::Coop)
-                } else {
-                    (tr("Find a room"), Page::Multiplayer)
-                };
-                Btn::new("dock-find-room", label, p)
-                    .look(Look::Selected)
-                    .full_width()
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_page(page, cx)))
-            }
+                    })),
+            );
+        let word = if shared || lobby.coop {
+            tr("Play")
+        } else {
+            tr("Race")
         };
-        let _ = in_room;
+        let action = Btn::new("dock-race", word, p)
+            .look(Look::Selected)
+            .icon(IconName::Play)
+            .full_width()
+            .disabled(self.dock_start(shared).is_none())
+            .on_click(cx.listener(move |this, _, window, cx| this.dock_play(shared, window, cx)));
         div()
             .flex_shrink_0()
-            .m(px(12.))
-            .mt(px(8.))
+            .mx(px(12.))
+            .mb(px(12.))
             .p(px(14.))
             .rounded(px(radius::PANEL))
             .bg(p.surface)
             .child(top)
-            .children(switch)
-            .child(slots)
+            .child(self.dock_slots(lobby, p, cx))
             .child(action)
     }
 
-    fn dock_slots(&self, lobby: Option<&Lobby>, coop: bool, p: Palette, cx: &mut Context<Self>) -> Div {
+    fn dock_slots(&self, l: &Lobby, p: Palette, cx: &mut Context<Self>) -> Div {
         let me = self.social.data.me.as_ref().map(|m| m.user.clone());
         let slot = |id: &str, face: AnyElement, label: String| {
             v_flex()
@@ -538,106 +498,76 @@ impl Shell {
                 .into_any_element(),
         };
         let mut cells: Vec<AnyElement> = Vec::new();
-        match lobby {
-            None => {
-                let page = if coop { Page::Coop } else { Page::Multiplayer };
-                cells.push(
-                    div()
-                        .child(slot("me", my_face(), tr("You").to_owned()))
-                        .enter_nth("dock-slot-pop-me", 0, Enter::RISE),
-                );
-                for i in 0..3 {
-                    cells.push(
-                        plus(
-                            ["dock-invite-a", "dock-invite-b", "dock-invite-c"][i],
-                            tr("Invite"),
-                        )
-                        .tooltip(|window, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(tr("Open a room to invite friends"))
-                                .build(window, cx)
-                        })
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_page(page, cx)))
-                        .into_any_element(),
-                    );
-                }
-            }
-            Some(l) => {
-                let n = l.members.len();
-                let full = l.seats.is_some_and(|s| n as u32 >= s);
-                let show = if n > 4 || (n == 4 && !full && l.shared_career) {
-                    3
-                } else {
-                    n.min(4)
-                };
-                for m in l.members.iter().take(show) {
-                    let face = if m.me {
-                        my_face()
-                    } else {
-                        self.person_face(&m.id, &m.name, self.member_avatar(&m.id).as_deref(), 48., p)
-                            .into_any_element()
-                    };
-                    let name = if m.me {
-                        tr("You").to_owned()
-                    } else {
-                        m.name.clone()
-                    };
-                    let at = cells.len();
-                    cells.push(
-                        div()
-                            .child(
-                                slot(&format!("m-{}", m.id), face, name)
-                                    .when(!m.connected && !m.me, |d| d.opacity(0.5)),
-                            )
-                            .enter_nth(
-                                SharedString::from(format!("dock-slot-pop-{}", m.id)),
-                                at,
-                                Enter::RISE,
-                            ),
-                    );
-                }
-                if n > show {
-                    let face = div()
-                        .size(px(48.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(p.hover)
-                        .text_size(font_px(14.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.text)
-                        .child(format!("+{}", n - show))
-                        .into_any_element();
-                    cells.push(slot("more", face, tr("Drivers").to_owned()).into_any_element());
-                } else if !full && cells.len() < 4 {
-                    let code = l.code.clone();
-                    let open = self.social.invites.open.is_some();
-                    let in_room: Vec<&str> = l.members.iter().map(|m| m.id.as_str()).collect();
-                    let invite = plus("dock-invite-room", tr("Invite")).on_click(cx.listener({
-                        let code = code.clone();
-                        move |this, _, _, cx| this.open_for(code.clone(), cx)
-                    }));
-                    cells.push(
-                        div()
-                            .relative()
-                            .child(invite)
-                            .when(open, |d| {
-                                d.child(
-                                    div().absolute().top_full().right_0().child(
-                                        deferred(
-                                            anchored()
-                                                .anchor(Anchor::TopRight)
-                                                .snap_to_window_with_margin(px(8.))
-                                                .child(self.invite_panel(&code, &in_room, p, cx)),
-                                        )
-                                        .with_priority(1),
-                                    ),
+        let n = l.members.len();
+        let full = l.seats.is_some_and(|s| n as u32 >= s);
+        let show = lobby_faces(l.shared_career, n);
+        for m in l.members.iter().take(show) {
+            let face = if m.me {
+                my_face()
+            } else {
+                self.person_face(&m.id, &m.name, self.member_avatar(&m.id).as_deref(), 48., p)
+                    .into_any_element()
+            };
+            let name = if m.me {
+                tr("You").to_owned()
+            } else {
+                m.name.clone()
+            };
+            let at = cells.len();
+            cells.push(
+                div()
+                    .child(
+                        slot(&format!("m-{}", m.id), face, name)
+                            .when(!m.connected && !m.me, |d| d.opacity(0.5)),
+                    )
+                    .enter_nth(
+                        SharedString::from(format!("dock-slot-pop-{}", m.id)),
+                        at,
+                        Enter::RISE,
+                    ),
+            );
+        }
+        if n > show {
+            let face = div()
+                .size(px(48.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(p.hover)
+                .text_size(font_px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.text)
+                .child(format!("+{}", n - show))
+                .into_any_element();
+            cells.push(slot("more", face, tr("Drivers").to_owned()).into_any_element());
+        } else if !full {
+            let code = l.code.clone();
+            let open = self.social.invites.open.is_some();
+            let in_room: Vec<&str> = l.members.iter().map(|m| m.id.as_str()).collect();
+            let invite = plus("dock-invite-room", tr("Invite")).on_click(cx.listener({
+                let code = code.clone();
+                move |this, _, _, cx| this.open_for(code.clone(), cx)
+            }));
+            cells.push(
+                div()
+                    .relative()
+                    .child(invite)
+                    .when(open, |d| {
+                        d.child(
+                            div().absolute().top_full().right_0().child(
+                                deferred(
+                                    anchored()
+                                        .anchor(Anchor::TopRight)
+                                        .snap_to_window_with_margin(px(8.))
+                                        .child(self.invite_panel(&code, &in_room, p, cx)),
                                 )
-                            })
-                            .into_any_element(),
-                    );
-                }
-            }
+                                .with_priority(1),
+                            ),
+                        )
+                    })
+                    .into_any_element(),
+            );
         }
         div().grid().grid_cols(4).gap(px(8.)).my(px(14.)).children(cells)
     }
@@ -914,12 +844,7 @@ impl Shell {
                                 None,
                                 &Went::Not("no room is open, so its page opened"),
                             );
-                            let page = if offers_coop(this.games.active, this.social.dock.coop) {
-                                Page::Coop
-                            } else {
-                                Page::Multiplayer
-                            };
-                            this.open_page(page, cx);
+                            this.open_page(Page::Multiplayer, cx);
                         }
                     })),
             ),
@@ -974,7 +899,7 @@ impl Shell {
             .as_deref()
             .and_then(|id| self.social.data.friend(id))
             .cloned();
-        let accent = if self.social.dock.coop || self.rooms.coop_room() {
+        let accent = if self.rooms.coop_room() {
             p.tab_coop
         } else {
             p.tab_multiplayer
@@ -1015,6 +940,7 @@ impl Shell {
                         )
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.social.dock.tab = ChatTab::Dm;
+                            this.social_read_open(cx);
                             cx.notify();
                         })),
                     ),
@@ -1044,8 +970,10 @@ impl Shell {
         let in_room: Vec<String> = lobby.members.iter().map(|m| m.id.clone()).collect();
         let count = lobby.members.len();
         let line = match lobby.seats {
-            Some(max) => trf!("{count} of {max} drivers", count = count, max = max),
-            None => trf!("{count} in the room", count = count),
+            Some(max) if !lobby.shared_career => {
+                trf!("{count} of {max} drivers", count = count, max = max)
+            }
+            _ => trf!("{count} in the room", count = count),
         };
         let open = self.social.invites.open.is_some();
         let head = h_flex()

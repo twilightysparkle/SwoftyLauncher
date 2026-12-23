@@ -8,6 +8,7 @@
 
 #include <swofty/json.hpp>
 
+#include "clock.hpp"
 #include "crash.hpp"
 #include "live.hpp"
 #include "log.hpp"
@@ -72,6 +73,9 @@ Status import_as(const swofty::json::Value &args, ImportAs *as)
     as->own = own.as_bool();
     return Status::good();
 }
+
+// What puts a driver into another car, and the order for one.
+constexpr const char *LINE_UP = "race.control.line_up", *CAR_DRIVER = "car_driver";
 
 // The orders of a car's set-up screen, which go to another player's game as one car_setup.
 bool changes_setup(std::string_view command)
@@ -245,6 +249,18 @@ int Core::start(const Env &env)
     in.twin = twin != nullptr;
     in.conflict = conflict_.name;
     in.arm = arm_;
+    // A room turns this on by itself in every game that reports it. In a real game only practice 1 on the host's side was
+    // seen: not qualifying, a guest's side or the career afterwards.
+    in.held["race.control.session_setup"] = "not proven in a race weekend yet";
+    // A guest that saves by hand keeps what these wrote: the game's save takes the driver's confidence and track knowledge
+    // (rva 0x2261710, Save_CarConfig), the stop count and with it the race's pit stop results (rva 0x2227540).
+    in.held["race.puppet.knowledge"] = in.held["race.puppet.laps"] = "it would stay in a career a guest saves";
+    const auto off = [](const std::string &v) { return v == "off" || v == "0"; };
+    if (off(env.replays_env))
+        in.held["race.puppet.replays"] = "SWOFTY_F1M_REPLAYS turns it off";
+    live().allow_messages(!off(env.messages_env));
+    if (off(env.messages_env))
+        log().line("race.puppet: messages of the host's race are off: SWOFTY_F1M_MESSAGES");
     if (env.track_slots)
         in.loader["track.slots"] = *env.track_slots;
     in.row_missing = [this](const std::string &row) -> std::string {
@@ -258,6 +274,8 @@ int Core::start(const Env &env)
     live().set_track_bases(arm_.track_bases);
     if (table_.status(SWOFTY_F1M_CAP_CAREER_IMPORT_FILE).ok() && env.saved_dir.empty())
         table_.set_unavailable(SWOFTY_F1M_CAP_CAREER_IMPORT_FILE, "the game's save folder is not known");
+    if (table_.status(SWOFTY_F1M_CAP_CAREER_IMPORT_IN_PLACE).ok() && env.saved_dir.empty())
+        table_.set_unavailable(SWOFTY_F1M_CAP_CAREER_IMPORT_IN_PLACE, "the game's save folder is not known");
     if (arm_.armed("career.looks")) {
         auto guard = std::make_unique<LooksGuard>(env.saved_dir.empty() ? std::filesystem::path() : env.saved_dir / "Swofty", [] {
             return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
@@ -355,7 +373,6 @@ void Core::blame_ue4ss()
 
 void Core::retry_rows()
 {
-    using clock = std::chrono::steady_clock;
     std::set<std::string> pending;
     {
         std::lock_guard<std::mutex> lock(rows_m_);
@@ -364,7 +381,7 @@ void Core::retry_rows()
                 pending.insert(id);
     }
     std::map<std::string, uintptr_t> seen;
-    const auto begin = clock::now();
+    const auto begin = now_ms();
     int retries = 0;
     while (!pending.empty()) {
         {
@@ -372,8 +389,7 @@ void Core::retry_rows()
             if (retry_cv_.wait_for(lock, std::chrono::milliseconds(env_.retry_interval_ms), [this] { return retry_stop_; }))
                 return;
         }
-        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - begin).count();
-        if (elapsed >= env_.retry_limit_ms)
+        if (now_ms() - begin >= env_.retry_limit_ms)
             break;
         retries++;
         std::map<std::string, RowResult> adopted;
@@ -459,6 +475,8 @@ std::string Core::hello_json() const
     import_args.emplace_back(std::string("career"));
     import_args.emplace_back(std::string("own"));
     o["import_args"] = std::move(import_args);
+    // This core sends race.standing and takes race.puppet stand.
+    o["stands"] = true;
     return swofty::json::dump(swofty::json::Value(std::move(o)));
 }
 
@@ -505,6 +523,12 @@ void Core::dispatch(const Call &call, Reply reply)
     run(call, std::move(reply));
 }
 
+std::string order_event(int64_t car, const char *command, const std::string &args, const swofty::json::Value &at)
+{
+    std::string s = "{\"car\":" + std::to_string(car) + ",\"command\":\"" + command + "\",\"args\":" + args;
+    return s + (at.is_null() ? "" : ",\"at\":" + swofty::json::dump(at)) + "}";
+}
+
 void Core::core_method(const Call &call, Reply reply)
 {
     const std::string &m = call.method;
@@ -520,17 +544,35 @@ void Core::core_method(const Call &call, Reply reply)
         if (s.ok() && (!args["command"].is_string() || !car || !(car->is_int() || car->is_null())))
             s = Status::refused("local_command takes {\"car\": n | null, \"command\": \"<name>\", \"args\": ...}");
         const std::string name(args["command"].as_string());
+        // The page knows the seat of its player's pick and not the car.
+        if (s.ok() && name == CAR_DRIVER && car->is_null()) {
+            const Status on = table_.status(LINE_UP);
+            s = on.ok() ? live().driver_picked(swofty::json::dump(args["args"]),
+                                               [this, conn = call.conn](int32_t n, std::string v) {
+                                                   if (n >= 0)
+                                                       emit("race.local_command",
+                                                            "{\"car\":" + std::to_string(n) + ",\"command\":\"" + CAR_DRIVER +
+                                                                "\",\"args\":" + v + "}",
+                                                            conn);
+                                               })
+                        : Status::good();
+            reply(s, {});
+            return;
+        }
         if (!s.ok() || !car->is_int()) {
             reply(s.ok() ? emit("race.local_command", call.args, call.conn) : s, {});
             return;
         }
-        auto order = [this, n = car->as_int(), conn = call.conn](const char *command) {
-            return [this, n, conn, command](std::string v) {
+        auto order = [this, n = car->as_int(), at = args["at"], conn = call.conn](const char *command) {
+            return [this, n, at, conn, command](std::string v) {
                 if (!v.empty())
-                    emit("race.local_command",
-                         "{\"car\":" + std::to_string(n) + ",\"command\":\"" + command + "\",\"args\":" + v + "}", conn);
+                    emit("race.local_command", order_event(n, command, v, at), conn);
             };
         };
+        if (name == "radio" && live().keeps_answers()) {
+            reply(s, {});
+            return;
+        }
         auto n = static_cast<int32_t>(car->as_int());
         s = name.starts_with("strategy") || changes_setup(name)
                 ? live().setup_changed(n, name == "setup_submit", order("car_setup"))
@@ -544,6 +586,15 @@ void Core::core_method(const Call &call, Reply reply)
             return;
         }
         live().page_screen(args["id"].as_string(), call.conn);
+        reply(Status::good(), {});
+        return;
+    }
+    if (m == "page_free") {
+        if (!args["free"].is_bool()) {
+            reply(Status::refused("page_free takes {\"free\": true | false}"), {});
+            return;
+        }
+        live().page_free(args["free"].as_bool(), call.conn);
         reply(Status::good(), {});
         return;
     }
@@ -663,6 +714,25 @@ void Core::run(const Call &call, Reply reply)
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "practice_drivers") {
         const Status on = table_.status("race.control.practice_drivers");
         s = on.ok() ? live().practice_drivers(call.args, call.conn) : on;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "line_up") {
+        const Status on = table_.status(LINE_UP);
+        s = on.ok() ? live().line_up(call.args, queued) : on;
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "session_setup") {
+        const auto *on = args.find("on");
+        s = on && on->is_bool() ? live().session_setup(on->as_bool(), call.conn)
+                                : Status::refused("session_setup takes {\"on\": true | false}");
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "setup_answer") {
+        const auto *car = args.find("car");
+        const auto *ok = args.find("ok");
+        if (!car || !car->is_int() || !ok || !ok->is_bool()) {
+            reply(Status::refused("setup_answer takes {\"car\": n, \"args\": <what its car_setup said>, \"ok\": bool}"), {});
+            return;
+        }
+        s = live().setup_answer(static_cast<int32_t>(car->as_int()), ok->as_bool(), swofty::json::dump(args["args"]), queued);
+        if (s.ok())
+            return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "frame_limit") {
         const auto *on = args.find("on");
         if (!on || !on->is_bool()) {
@@ -679,14 +749,58 @@ void Core::run(const Call &call, Reply reply)
             reply(Status::refused("command takes {\"car\": n | null, \"command\": \"<name>\", \"args\": ...}"), {});
             return;
         }
-        s = live().command(car->is_null() ? NO_CAR : static_cast<int32_t>(car->as_int()), args["command"].as_string(),
-                           swofty::json::dump(args["args"]), queued, call.conn);
+        const auto n = car->is_null() ? NO_CAR : static_cast<int32_t>(car->as_int());
+        const Status seats = table_.status(LINE_UP);
+        if (args["command"].as_string() == CAR_DRIVER)
+            s = seats.ok() ? live().car_driver(n, swofty::json::dump(args["args"]), queued) : seats;
+        else
+            s = live().command(n, args["command"].as_string(), swofty::json::dump(args["args"]), queued, call.conn);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && (m == "begin" || m == "end")) {
         s = live().puppet(m == "begin", call.conn);
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "knowledge") {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused("knowledge takes {\"on\": true | false}"), {});
+            return;
+        }
+        const Status has = table_.status("race.puppet.knowledge");
+        s = has.ok() ? live().knowledge(args["on"].as_bool(), call.conn) : has;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "messages") {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused("messages takes {\"on\": true | false}"), {});
+            return;
+        }
+        const Status has = table_.status("race.puppet.events");
+        s = has.ok() ? live().messages(args["on"].as_bool(), call.conn) : has;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "replays") {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused("replays takes {\"on\": true | false}"), {});
+            return;
+        }
+        const Status has = table_.status("race.puppet.replays");
+        s = has.ok() ? live().replays(args["on"].as_bool(), call.conn) : has;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "replay") {
+        s = live().replay_play(call.args, queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "replay_stop") {
+        s = live().replay_stop(queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "laps") {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused("laps takes {\"on\": true | false}"), {});
+            return;
+        }
+        const Status has = table_.status("race.puppet.laps");
+        s = has.ok() ? live().share_laps(args["on"].as_bool(), call.conn) : has;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "feed") {
         s = live().puppet_feed(queued);
+        if (s.ok())
+            return;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "stand") {
+        s = live().puppet_stand(call.args, queued);
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "finish") {
@@ -811,7 +925,13 @@ void Core::run(const Call &call, Reply reply)
             return;
         }
         if (!ws::unbase64(args["bytes"].as_string(), &bytes) || bytes.empty()) {
-            reply(Status::refused("import takes {\"bytes\": \"<base64>\", \"mode\": \"live\" | \"reload\"}"), {});
+            reply(Status::refused("import takes {\"bytes\": \"<base64>\", \"mode\": \"live\" | \"reload\" | \"in_place\"}"), {});
+            return;
+        }
+        if (mode == "in_place") {
+            s = live().import_in_place(std::move(bytes), queued, std::move(as), std::string(args["from"].as_string()), call.conn);
+            if (!s.ok())
+                reply(s, {});
             return;
         }
         s = live().career_import(std::move(bytes),

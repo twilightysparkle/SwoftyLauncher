@@ -38,6 +38,9 @@ impl CoreOption {
     pub fn from_manifest(o: &Value, value: Option<&Value>) -> Option<Self> {
         let id = o.get("id")?.as_str()?.to_owned();
         let kind: OptionType = serde_json::from_value(o.get("type")?.clone()).ok()?;
+        if kind.is_button() {
+            return None;
+        }
         let default = o.get("default")?.clone();
         let text = |k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
         let number = |k: &str| o.get(k).and_then(Value::as_f64);
@@ -76,6 +79,7 @@ impl CoreOption {
                 .as_f64()
                 .is_some_and(|n| self.min.is_none_or(|min| n >= min) && self.max.is_none_or(|max| n <= max)),
             OptionType::Text => value.is_string(),
+            OptionType::Keybind | OptionType::Action => false,
         };
         match fits {
             true => Ok(()),
@@ -86,7 +90,7 @@ impl CoreOption {
     /// The values a choice or a slider offers, in order; a toggle and a text offer none.
     pub fn states(&self) -> Vec<State> {
         match self.kind {
-            OptionType::Toggle | OptionType::Text => Vec::new(),
+            OptionType::Toggle | OptionType::Text | OptionType::Keybind | OptionType::Action => Vec::new(),
             OptionType::Choice => self
                 .values
                 .iter()

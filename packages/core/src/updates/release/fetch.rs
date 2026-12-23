@@ -108,7 +108,12 @@ pub(super) fn builder(
     .timeout_recv_response(Some(Duration::from_secs(30)))
     .http_status_as_error(false);
     let config = if head { builder.max_redirects(0) } else { builder };
-    config.build()
+    let request = config.build();
+    if matches!(url, super::MANIFEST_URL | super::DESIGN_MANIFEST_URL) {
+        request.header("Cache-Control", "no-cache")
+    } else {
+        request
+    }
 }
 
 pub(super) fn answered(

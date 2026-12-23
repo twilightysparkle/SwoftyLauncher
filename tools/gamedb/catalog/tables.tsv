@@ -416,7 +416,10 @@ facilities.facilities.Facilities_N.Facility_N.groups.Group_N	Group		7	25	2-4	2-4
 facilities.facilities.Facilities_N.Facility_N.groups.Group_N.areas.Area_N	Area		25	79	3-4	3-4	7	553		7	personnel_development_fitness_c…, personnel_development_fitness_c…, personnel_development_fitness_c…, powertrain_factory_build_time_s…	My Team facilities	inferred	container name
 facilities.facilities.Facilities_N.Facility_N.running_costs.RunningCost_N	RunningCost		7	28	4	4	3	84		3	level_0, level_1, level_2, level_3	My Team facilities	inferred	container name
 facilities.facilities.Facilities_N.Facility_N.visuals.Visual_N	Visual		7	56	8	8	5	280		5	level_0_active, level_1_active, level_2_active, level_3_active	My Team facilities	inferred	container name
+facilities.facilities.Facilities_N.outcomes.DriverStatisticAdjustment_N	DriverStatisticAdjustment	37053851a23faa42	1	15	15	15	3	45		3	Driver_Statistic_Pace_Increase_…, Driver_Statistic_Pace_Increase_…, Driver_Statistic_Pace_Increase_…, Driver_Statistic_Experience_Inc…	My Team facilities	inferred	container name
+facilities.facilities.Facilities_N.outcomes.EnableUpgradeDepartment_N	EnableUpgradeDepartment	7d0b774f3c443562	1	4	4	4	3	12		3	Disable_Upgrade_Department_Aero…, Disable_Upgrade_Department_Chas…, Disable_Upgrade_Department_Dura…, Disable_Upgrade_Department_Engi…	My Team facilities	inferred	container name
 facilities.facilities.Facilities_N.outcomes.ResourcePointsGeneration_N	ResourcePointsGeneration	fd36cb9030695bf4	1	4	4	4	2	8		2	Resource_Points_Generation_Base…, Resource_Points_Generation_Incr…, Resource_Points_Generation_Incr…, Resource_Points_Generation_Incr…	My Team facilities	inferred	container name
+facilities.facilities.Facilities_N.outcomes.SimultaneousDevelopments_N	SimultaneousDevelopments	5110a6e55ab31c1a	1	12	12	12	3	36		3	Max_Simultaneous_Upgrades_Incre…, Max_Simultaneous_Upgrades_Incre…, Max_Simultaneous_Upgrades_Incre…, Max_Simultaneous_Upgrades_Incre…	My Team facilities	inferred	container name
 facilities.facilities.Facilities_N.outcomes.UnlockDualDevelopmentMechanic_N	UnlockDualDevelopmentMechanic	5053efdd52ff11b4	1	4	4	4	2	8		2	UnlockDualDevelopmentMechanic_A…, UnlockDualDevelopmentMechanic_C…, UnlockDualDevelopmentMechanic_D…, UnlockDualDevelopmentMechanic_E…	My Team facilities	inferred	container name
 facilities.facilities.Facilities_N.outcomes.UnlockRushMechanic_N	UnlockRushMechanic	8a30fe4220a862fb	1	4	4	4	2	8		2	Unlock_Rush_Mechanic_Aerodynami…, Unlock_Rush_Mechanic_Chassis, Unlock_Rush_Mechanic_Durability, Unlock_Rush_Mechanic_Engine	My Team facilities	inferred	container name
 facilities.facilities.Facilities_N.outcomes.UnlockSecretUpgrades_N	UnlockSecretUpgrades	6b688636dfd61f4c	1	4	4	4	2	8		2	Unlock_Secret_Upgrades_Aerodyna…, Unlock_Secret_Upgrades_Chassis, Unlock_Secret_Upgrades_Durabili…, Unlock_Secret_Upgrades_Engine	My Team facilities	inferred	container name
@@ -538,50 +541,81 @@ game_setup.weekend_options.weekend_formats.weekend_format_N	weekend_format	db2d8
 game_value_conditions.condition_groups.condition_group_N	condition_group	51f89fe00e89a9f8	1	504	504	504	5	2520		5	email_welcome_to_team_mt, email_p1_tutorial_reminder, email_p1_weekend_preview, email_dc_development_failed_none	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.condition_groups.story.condition_group_N	condition_group	e4432312fa03ca91	1	198	198	198	5	990		5	story_mode_beat_butler, story_mode_beat_mayer, story_mode_lose_mayer, story_mode_lose_jackson	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.conditions.condition_bool_N	condition_bool	99f8aa9f5aa1317d	1	571	571	571	7	3997		6	Weather_Qualifying_Is_Dry, Weather_Race_Is_Dry, MISSED_OUT, PREDICTION_RESULTS	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.conditions.condition_float_N	condition_float	f1825d1677ac11cf	1	90	90	90	7	630		6	morale_change_since_weekend_beg…, morale_change_since_weekend_beg…, morale_change_since_weekend_beg…, morale_change_since_weekend_beg…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.conditions.condition_int_N	condition_int	ed8b1fbbdf2ddd1a	1	77	77	77	7	539		6	vehicle_position_ahead_of_contr…, season_team_2500_laps, GAINED_POSITIONS, PI_EQUALS_0	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.conditions.condition_logical_operation_N	condition_logical_operation	0fd6dbf2bfbfa88e	1	145	145	145	7	1015		6	FIRST_PRACTICE_SESSION, FIRST_PRACTICE_SESSION_OF_CAREER, WIN, WIN_AFTER_NO_WIN	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.conditions.condition_uint_N	condition_uint	8b4085ceee4b369d	1	265	265	265	7	1856		6	Completed_Parts_Found, Failed_Parts_Found, Completed_Parts_Not_Found, Failed_Parts_Not_Found	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.conditions.condition_uint_N.game_value_int_N	game_value_int	310505976b04ff30	1	1	1	1	1	1		1	game_value_int	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.decisions.contributions.decision_contribution_N	decision_contribution	40b292afb151e660	1	46	46	46	4	184		4	FIRST_PRACTICE_SESSION_OF_CAREER, WIN_AFTER_NO_WIN, CRASHED_WITH_OTHERS, DNF	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.decisions.decision_N	decision	9a122c58b033f128	1	16	16	16	6	96		6	go_to_press_interview_team_hq_m…, go_to_press_interivew_team_hq_d…, go_to_press_interview_track_dri…, go_to_career_intro_myTeam	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_accolade_completed_N	game_value_accolade_completed	89385805f5c14fed	1	12	12	12	2	24		2	game_value_accolade_completed_r…, game_value_accolade_completed_p…, game_value_accolade_completed_r…, game_value_accolade_completed_c…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_bank_balance_N	game_value_bank_balance	c8f4b52af29d96a6	1	2	2	2	2	4		2	bank_balance_team, bank_balance_driver	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_bonus_objective_status_N	game_value_bonus_objective_status	ee47e7700fb1ff37	1	12	12	12	3	36		3	game_value_bonus_objective_stat…, ch3_default_passed, ch7_default_passed, ch2_alt_1_passed	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_bool_N	game_value_bool	4c7304eccdaa5ed9	1	35	35	35	1	35		1	weather_qualifying_dry, weather_race_dry, clean_race, weather_practice_dry	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_career_type_N	game_value_career_type	9565e18a0acb9f7c	1	4	4	4	2	8		2	game_value_career_type_myTeam, game_value_career_type_driver, game_value_career_type_ncs_driv…, game_value_career_type_challenge	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_constructor_championship_points_N	game_value_constructor_championship_points	2a045b5f24a7827f	1	2	2	2	2	4		2	game_value_weekend_championship…, game_value_season_championship_…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_days_since_driver_status_N	game_value_days_since_driver_status	3c5df6998bc67195	1	29	29	29	5	145		5	game_value_days_since_driver_st…, game_value_days_since_driver_st…, game_value_days_since_driver_st…, game_value_days_since_driver_st…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_days_since_last_press_interview_N	game_value_days_since_last_press_interview	0043bb1eadb80344	1	2	2	2	2	4		1	game_value_days_since_last_pres…, game_value_days_since_last_pres…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_days_since_upgrade_unlocked_by_facility_N	game_value_days_since_upgrade_unlocked_by_facility	2d0e599efa16d240	1	4	4	4	2	8		2	game_value_days_since_upgrade_u…, game_value_days_since_upgrade_u…, game_value_days_since_upgrade_u…, game_value_days_since_upgrade_u…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_department_event_outcome_chosen_N	game_value_department_event_outcome_chosen	6c1375b7599e995e	1	164	164	164	3	492		3	dept_event_01_2nddrivernotatten…, dept_event_02_2ndDriverOverwork…, dept_event_03_MediaCrisis_outco…, dept_event_04_2nddriveroverwork…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_department_morale_N	game_value_department_morale	098773a0890fe71a	1	4	4	4	2	8		2	game_value_department_morale_ae…, game_value_department_morale_ch…, game_value_department_morale_du…, game_value_department_morale_en…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_distance_driven_N	game_value_distance_driven	bce97ca0969fa517	1	2	2	2	2	4		2	distance_driven_in_career, distance_driven_in_weekend	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_driver_at_home_grand_prix_N	game_value_driver_at_home_grand_prix	416105dc4cd14ede	1	2	2	2	2	4		2	game_value_driver_at_home_grand…, game_value_driver_at_home_grand…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_driver_market_ai_approaches_N	game_value_driver_market_ai_approaches	244bf7d8bfe65c48	1	2	2	2	3	6		3	game_value_driver_market_ai_app…, game_value_driver_market_ai_app…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_driver_market_meeting_status_N	game_value_driver_market_meeting_status	92ff440d0c130ddd	1	5	5	5	4	20		4	game_value_driver_market_meetin…, game_value_driver_market_meetin…, game_value_driver_market_meetin…, game_value_driver_market_meetin…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_driver_on_team_N	game_value_driver_on_team	6f9ae02713cb4973	1	2	2	2	2	4		2	game_value_driver_on_team_ever, game_value_driver_on_team_last_…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_driver_standings_championship_secured_N	game_value_driver_standings_championship_secured	8a3153144a94b8b9	1	2	2	2	2	4		2	game_value_driver_standings_cha…, game_value_driver_standings_cha…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_driver_standings_position_N	game_value_driver_standings_position	80ad14baab550f13	1	2	2	2	2	4		2	driver_standings_position, game_value_driver_standings_pos…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_engine_supplier_N	game_value_engine_supplier	77631b9c850ccdd0	1	4	4	4	2	8		2	engine_supplier_mercedes, engine_supplier_ferrari, engine_supplier_renault, engine_supplier_honda	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_expected_finish_position_type_N	game_value_expected_finish_position_type	2d24edd0cc7cd406	1	2	2	2	2	4		2	game_value_expected_finish_posi…, game_value_expected_finish_posi…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_facilities_days_since_upgrade_N	game_value_facilities_days_since_upgrade	3fe8b5ff3896f280	1	4	4	4	3	12		3	game_value_facilities_days_sinc…, game_value_facilities_days_sinc…, game_value_facilities_days_sinc…, game_value_facilities_days_sinc…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_facilities_number_of_upgrades_over_race_weekends_N	game_value_facilities_number_of_upgrades_over_race_weekends	2db51258ece4f506	1	8	8	8	3	24		3	game_value_facilities_number_of…, facilities_number_upgrades_over…, facilities_aero_purchased_recen…, facilities_chassis_purchased_re…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_facility_development_level_N	game_value_facility_development_level	97ef4b5845bb505f	1	4	4	4	2	8		2	game_value_facility_development…, game_value_facility_development…, game_value_facility_development…, game_value_facility_development…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_facility_workforce_N	game_value_facility_workforce	42b8059bebc098d7	1	6	6	6	3	18		3	game_value_facility_workforce_c…, game_value_facility_workforce_e…, game_value_facility_workforce_p…, game_value_facility_workforce_c…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_float_N	game_value_float	72a896cc1c63952b	1	7	7	7	1	7		1	time_with_critically_low_fuel, team_mate_base_salary, team_mate_current_salary, fuel_left_in_tank_end_of_sessio…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_int_N	game_value_int	2f9291fdf6c052c6	1	15	15	15	1	15		1	performance_index, spendable_resource_points, upgrades_in_progress, expected_position	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_is_fastest_in_sector_N	game_value_is_fastest_in_sector	eab979099d0a1b49	1	3	3	3	2	6		2	game_value_is_fastest_in_sector…, game_value_is_fastest_in_sector…, game_value_is_fastest_in_sector…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_laps_driven_until_N	game_value_laps_driven_until	fea029c4de6e60db	1	2	2	2	2	4		2	laps_driven_until_end_career, laps_driven_until_end_weekend	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_max_simultaneous_upgrades_in_department_N	game_value_max_simultaneous_upgrades_in_department	280b0fbcee63b1c0	1	4	4	4	2	8		2	game_value_max_simultaneous_upg…, game_value_max_simultaneous_upg…, game_value_max_simultaneous_upg…, game_value_max_simultaneous_upg…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_morale_change_since_weekend_began_N	game_value_morale_change_since_weekend_began	ad0f0a00fd9a1667	1	4	4	4	2	8		2	game_value_morale_change_since_…, game_value_morale_change_since_…, game_value_morale_change_since_…, game_value_morale_change_since_…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_my_team_background_outcome_N	game_value_my_team_background_outcome	6dd343792242e535	1	9	9	9	2	18		2	my_team_background_outcome_no_i…, my_team_background_outcome_some…, my_team_background_outcome_sign…, my_team_background_outcome_basi…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_my_team_entry_status_N	game_value_my_team_entry_status	7e8ab785faea8021	1	3	3	3	2	6		2	my_team_entry_status_hard, my_team_entry_status_medium, my_team_entry_status_easy	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_my_team_facility_phase_N	game_value_my_team_facility_phase	00f047de2bcfbf7f	1	3	3	3	2	6		2	game_value_my_team_facility_pha…, game_value_my_team_facility_pha…, game_value_my_team_facility_pha…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_my_team_facility_workforce_N	game_value_my_team_facility_workforce	c783d78ac37f876a	1	2	2	2	3	6		3	game_value_my_team_facility_eff…, game_value_my_team_facility_max…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_num_penalties_N	game_value_num_penalties	5dea033b1c4d156f	1	18	18	18	5	90		5	num_grid_penalites, num_disquilified_for_collision, num_disqualified_for_blocking, num_grid_penalties_for_engine_c…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_overtakes_N	game_value_overtakes	3e4dd67f686b626f	1	3	3	3	4	12		4	game_value_overtakes, game_value_unique_overtakes, game_value_unique_overtakes_tea…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_parts_base_N	game_value_parts_base	1d140832fa7b3deb	1	3	3	3	3	9		3	failed_parts_this_weekend, completed_parts_this_weekend, completed_parts_in_current_seas…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_player_rating_performance_N	game_value_player_rating_performance	fcb13e15a05271ff	1	4	4	4	2	8		2	game_value_player_rating_perfor…, game_value_player_rating_perfor…, game_value_player_rating_perfor…, game_value_player_rating_perfor…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_podium_finishes_N	game_value_podium_finishes	cc9975fbddb86d2f	1	4	4	4	3	12		3	game_value_weekend_podium_finis…, game_value_weekend_team_podium_…, game_value_season_podium_finish…, game_value_season_podium_finish…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_pole_positions_N	game_value_pole_positions	a42205b23b0c2a72	1	2	2	2	2	4		2	season_pole_positions, weekend_pole_positions	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_position_delta_to_expected_position_N	game_value_position_delta_to_expected_position	1049b171ca731ce0	1	4	4	4	3	12		3	game_value_position_delta_to_ex…, game_value_position_delta_to_ex…, game_value_position_delta_to_ex…, game_value_position_delta_to_ex…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_practice_programmes_completed_N	game_value_practice_programmes_completed	752af245ea55168c	1	3	3	3	3	9		3	practice_programmes_completed, practice_programmes_passed, practice_programmes_perfected	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_press_interview_answer_given_N	game_value_press_interview_answer_given	49caf13d7957c215	1	161	161	161	3	483		3	MTP_ABOVEEXP_01_A1_answer_given, howgen_01_good, howgen_02_good, howgen_03_good	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_press_interview_question_answered_N	game_value_press_interview_question_answered	fa2cf55facda5597	1	8	8	8	3	24		3	MTP_SEASONPREDICT_01_question_a…, Prediction_answer_01, Prediction_answer_02, Prediction_answer_03	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_race_format_N	game_value_race_format	4bd06c080132f9e2	1	2	2	2	2	4		2	f1_sprint_race_format, f1_race_format	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_regulation_change_rumour_just_started_N	game_value_regulation_change_rumour_just_started	54c505c3cf262f3e	1	4	4	4	2	8		2	game_value_regulation_change_ru…, game_value_regulation_change_ru…, game_value_regulation_change_ru…, game_value_regulation_change_ru…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_session_id_N	game_value_session_id	2e64ef6d20691b85	1	14	14	14	2	28		2	session_id_practice_1, session_id_short_practice, session_id_OSQ, session_id_qualifying_s	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_session_result_status_N	game_value_session_result_status	ec6c1f683d716eec	1	6	6	6	3	18		3	game_value_session_result_statu…, game_value_session_result_dnf, game_value_session_result_statu…, game_value_team_session_result_…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_session_type_N	game_value_session_type	f61d6cc14845d94e	1	3	3	3	2	6		2	session_type_race, session_type_practice, session_type_qualifying	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_significant_damage_N	game_value_significant_damage	1cb25f2536c15c86	1	2	2	2	2	4		1	significant_damage, significant_no_damage	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_specialist_achieved_new_highest_relationship_level_in_weekend_N	game_value_specialist_achieved_new_highest_relationship_level_in_weekend	3a5851a7bb443718	1	3	3	3	2	6		1	game_value_specialist_achieved_…, game_value_specialist_achieved_…, game_value_specialist_achieved_…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_specialist_objectives_completed_N	game_value_specialist_objectives_completed	6b14ccba9e7b06f9	1	7	7	7	3	21		1	game_value_specialist_objective…, game_value_specialist_objective…, game_value_specialist_objective…, game_value_specialist_objective…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_specialist_unlocked_level_N	game_value_specialist_unlocked_level	69f86d993d41a92f	1	2	2	2	2	4		1	game_value_specialist_unlocked_…, game_value_specialist_unlocked_…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_specific_driver_position_N	game_value_specific_driver_position	f9ce6e40bd20f280	1	5	5	5	3	15		3	game_value_position_butler, game_value_position_mayer, game_value_position_jackson, game_value_position_butler_prev…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_specific_team_N	game_value_specific_team	1f934c2210d51345	1	7	7	7	2	14		2	game_value_team_aston_martin_21, game_value_team_alphatauri_21, game_value_team_alfaromeo_21, game_value_team_haas_21	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_sponsor_for_num_race_weekends_N	game_value_sponsor_for_num_race_weekends	4755e43ac7ad33e7	1	4	4	4	3	12		2	game_value_secondary_sponsor_fo…, game_value_title_sponsor_for_10…, game_value_sponsor_for_num_race…, game_value_sponsor_for_num_race…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_sponsor_goal_completed_N	game_value_sponsor_goal_completed	fa30bb155740ad7f	1	3	3	3	3	9		1	game_value_sponsor_goal_complet…, game_value_sponsor_goal_complet…, game_value_sponsor_goal_complet…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_state_active_N	game_value_state_active	7af82be173c0ae31	1	2	2	2	3	6		1	game_value_at_team_hq, game_value_at_track	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_team_accolade_completed_N	game_value_team_accolade_completed	881a3c554840a27f	1	5	5	5	2	10		2	game_value_team_accolade_comple…, game_value_team_accolade_comple…, game_value_team_accolade_comple…, game_value_team_accolade_comple…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_team_breached_cost_cap_N	game_value_team_breached_cost_cap	57286e8946205496	1	2	2	2	2	4		1	game_value_team_breached_cost_c…, game_value_team_breached_cost_c…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_title_sponsor_core_value_N	game_value_title_sponsor_core_value	b6e0ab1bb0280e02	1	3	3	3	2	6		1	game_value_title_sponsor_core_v…, game_value_title_sponsor_core_v…, game_value_title_sponsor_core_v…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_track_continent_N	game_value_track_continent	5f7ee4cbaea5af15	1	3	3	3	2	6		2	track_continent_americas, track_continent_asia_and_oceania, track_continent_europe	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_track_performance_type_N	game_value_track_performance_type	74010e3bf0fc9ca8	1	3	3	3	2	6		1	track_performance_balanced, track_performance_high_downforce, track_performance_high_top_speed	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_track_tyre_wear_N	game_value_track_tyre_wear	4d5756ec8eaacf85	1	3	3	3	2	6		2	track_tyre_wear_medium, track_tyre_wear_low, track_tyre_wear_high	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_uint_N	game_value_uint	030b0e74acaeb8a9	1	38	38	38	1	38		1	weekend_index, resource_points, weeks_on_current_contract, weekend_points	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_upgrades_in_progress_in_department_N	game_value_upgrades_in_progress_in_department	b492b8c38b283b29	1	4	4	4	2	8		2	game_value_upgrades_in_developm…, game_value_upgrades_in_progress…, game_value_upgrades_in_progress…, game_value_upgrades_in_progress…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_vehicle_position_N	game_value_vehicle_position	47291e6eb8164313	1	5	5	5	4	20		3	vehicle_position, game_value_vehicle_position_pre…, game_value_vehicle_position_tea…, game_value_vehicle_position_pre…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
+game_value_conditions.game_values.game_value_weekend_format_N	game_value_weekend_format	fff24ed7f6f0ecae	1	2	2	2	3	6		2	game_value_sprint_weekend_format, game_value_default_weekend_form…	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.game_values.game_value_xp_decay_rate_N	game_value_xp_decay_rate	4ed548bd5815657d	1	5	5	5	4	20		4	game_value_xp_decay_rate_awaren…, game_value_xp_decay_rate_experi…, game_value_xp_decay_rate_focus, game_value_xp_decay_rate_pace	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.operators.operator_N	operator	819d36d0e43a7b34	1	6	6	6	1	6		1	Equal, Not Equal, Less, Greater	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
 game_value_conditions.positivity.positivity_N	positivity	d2efaaa4c9974b69	1	3	3	3	1	3		1	Negative, Neutral, Positive	Conditions and condition groups the game evaluates for unlocks, objectives and story events	inferred	names
@@ -858,6 +892,7 @@ rules.car_to_car_collision.regular_setting.illegal_overtake_N.f1_cars.overtake_N
 rules.car_to_car_collision.regular_setting.penalty_level_N	penalty_level	b3326afc5688a286	1	1	1	1	2	2		2	Illegal_Overtake_Penalty_Thresh…	Race rules	inferred	container name
 rules.crossing_pit_white_line.long_race.penalty_level_N	penalty_level	831939c0107a68d0	1	2	2	2	2	4		2	penalty_for_first_instance, penalty_for_subsequent_instances	Race rules	inferred	container name
 rules.crossing_pit_white_line.short_race.penalty_level_N	penalty_level	84715ae584c31052	1	2	2	2	2	4		2	penalty_for_first_instance, penalty_for_subsequent_instances	Race rules	inferred	container name
+rules.disqualification.disqualification_row_N	disqualification_row	b562d06d2e5be592	1	10	10	10	5	50		5	3_laps, 5_laps, 100_percent_laps, 25_percent_laps	Race rules	inferred	container name
 rules.disqualification.invitationals.invitational_points_override_N	invitational_points_override	0444f038535332f6	1	10	10	10	5	50		5	time_attack, overtake_challenge, checkpoint_challenge, pursuit_challenge	Race rules	inferred	container name
 rules.illegal_blocking.regular_setting.penalty_level_N	penalty_level	8d1eb86ac0b07986	1	2	2	2	2	4		2	penalty, under_safety_car_penalty	Race rules	inferred	container name
 rules.red_flags.repairs.red_flag_repair_data_N	red_flag_repair_data	8dc67128bf1a94af	1	4	4	4	7	28		7	0_min_repair, 15_min_repair, 20_min_repair, 25_min_repair	Race rules	inferred	container name
@@ -876,6 +911,8 @@ schedule.activities.activity_free_time_N	activity_free_time	0d569e7c71733474	1	1
 schedule.activities.activity_invitational_N	activity_invitational	886d1951fd95ee32	1	20	20	20	14	280		14	invitational_jeddah, invitational_melbourne, invitational_imola, invitational_miami	Career calendars	proven	read by the track loader (research/track-activation.md)
 schedule.activities.activity_race_weekend_N	activity_race_weekend	8c3fb5d965df61bd	1	31	31	31	14	434	track	14	austria, baku, catalunya, hungaroring	Career calendars	proven	read by the track loader (research/track-activation.md)
 schedule.activities.activity_ui_data_N	activity_ui_data	140d8c90c061d8df	1	1	1	1	4	4		4	activity_ui_data	Career calendars	proven	read by the track loader (research/track-activation.md)
+schedule.activity_outcomes.activity_outcome_cash_N	activity_outcome_cash	e819c534d7c37cf4	1	11	11	11	9	99		9	CASH_UP_SMALL, CASH_UP_MEDIUM, CASH_UP_LARGE, CASH_DOWN_LARGE	Career calendars	proven	read by the track loader (research/track-activation.md)
+schedule.activity_outcomes.activity_outcome_driver_stats_N	activity_outcome_driver_stats	5f3c1dcfde60146b	1	11	11	11	10	110		10	EXPERIENCE_UP_LARGE, RACECRAFT_UP_LARGE, AWARENESS_UP_LARGE, PACE_UP_LARGE	Career calendars	proven	read by the track loader (research/track-activation.md)
 schedule.advance_buttons.advance_button_N	advance_button	847505374ddf4f40	1	39	39	39	4	156		4	end_season, enter_invitational, enter_press_interview, enter_race_weekend	Career calendars	proven	read by the track loader (research/track-activation.md)
 schedule.all_track_events.fixed_event_N	fixed_event	dfbbc6bad9500359	1	63	63	63	11	693		4	rw_melbourne, rw_shanghai, rw_suzuka, rw_bahrain	Career calendars	proven	read by the track loader (research/track-activation.md)
 schedule.dynamic_event_data.default_ui_track_list_data.custom_dynamic_available_track_list_data_N	custom_dynamic_available_track_list_data	09b585fbaaabe38d	1	9	9	9	10	90		10	F1_2025_Long, F1_2025_Medium, F1_2025_Short, F2_2024_Long	Career calendars	proven	read by the track loader (research/track-activation.md)
@@ -1000,6 +1037,8 @@ track_data.sorted_track_order.sorted_track_order_N	sorted_track_order	15dbca8c64
 track_data.sorted_track_order.sorted_track_order_N.TrackRef_N	TrackRef		2	76	38	38	2	152	track	2	melbourne, texas_nat, suzuka_east, bahrain_pad	One track in a menu order	proven	0x1413d5a60
 track_data.track_layers.TrackLayer_N	TrackLayer	446668bc25ba571c	1	11	11	11	8	88		8	f1, f2, myteam, classic	World variants: which world archive (worldAssetGroup, worldEri) a game setup mode and season load on every track	proven	FUN_142e58f20, Custom Grid Size world switch
 track_sections.section_types.section_type_N	section_type	037d336eb4bc3e8d	1	2	2	2	2	4		2	Corner, Straight	Rows of section type under section types	inferred	name
+track_sections.track_section_track_N	track_section_track	69fb3ebd831b0b81	1	4	4	4	2	12	track	2	bahrain, silverstone, austria, belgium	Rows of track section track under track sections	inferred	name
+track_sections.track_section_track_N.track_section_N	track_section		4	48	1-22	1-22	6	288		6	bahrain_section_0, bahrain_section_1, bahrain_section_2, bahrain_section_3	Rows of track section under track section track	inferred	name
 track_trivia.TrackTriviaTrack_N	TrackTriviaTrack	d421028a82a0154c	1	32	32	32	2	96	track	2	bahrain, imola, portimao, spain	Trivia text per track (TrackTriviaTrivia_N.trivia)	inferred	names
 track_trivia.TrackTriviaTrack_N.TrackTriviaTrivia_N	TrackTriviaTrivia		32	218	4-7	4-7	2	436		2	TrackTrivia_1_1, TrackTrivia_1_2, TrackTrivia_1_3, CountryTrivia_1_1	Rows of track trivia trivia under track trivia track	inferred	name
 tracks.Track_N	Track	7a8970edc123770d	1	43	43	43	268	11953	track	84	melbourne, suzuka, shanghai, bahrain	Track layouts: one row per track (43), read at startup by the track reader	proven	track reader 0x142e4c640, research/track-activation.md
@@ -1551,7 +1590,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {0210685115b9c066}N.RaceSession_N.GridOrderOverride_N.driver_reference_N	driver_reference		7	154	22	22	17	742		3	verstappen, russell, perez, sainz	Rows of driver reference under grid order override	inferred	name
 {021dc41117514a00}N		021dc41117514a00	1	8	8	-	9	72		9	MyTeam_Conversion_PersonnelWork…, MyTeam_Conversion_PersonnelWork…, MyTeam_Conversion_CorporateWork…, MyTeam_Conversion_CorporateWork…		unknown	
 {026cb985b4447a23}N		026cb985b4447a23	1	3	3	-	17	51		17	upgrade12_lvl2, upgrade09_lvl1, upgrade13_lv1		unknown	
-{030b0e74acaeb8a9}N		030b0e74acaeb8a9	1	38	38	-	1	38		1	weekend_index, resource_points, weeks_on_current_contract, weekend_points		unknown	
 {034c1bcfadf9ec9e}N		034c1bcfadf9ec9e	1	2	2	-	2	6		2	first_entry, first_win		unknown	
 {034c1bcfadf9ec9e}N.date_time_N	date_time		2	2	1	1	8	16		8	date, date	Rows of date time under {034c1bcfadf9ec9e}n	inferred	name
 {045c11d6493ea0f8}N		045c11d6493ea0f8	1	4	4	-	2	12		2	last_win, last_entry, first_win, first_entry		unknown	
@@ -1593,14 +1631,11 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {188e50d798729416}.penalty_level_N	penalty_level	39481b49bf45c351	1	2	2	2	2	4		2	penalty_for_first_instance, penalty_for_subsequent_instances	Rows of penalty level	inferred	name
 {1ab0c17be72ff8c5}N		1ab0c17be72ff8c5	1	12	12	-	17	204		10	Ch9_8, Ch9_9, Ch9_10, Ch9_11		unknown	
 {1b4f1f2b23778558}N		1b4f1f2b23778558	1	2	2	-	17	34		17	upgrade25_lvl2, upgrade11		unknown	
-{1cb25f2536c15c86}N		1cb25f2536c15c86	1	2	2	-	2	4		1	significant_damage, significant_no_damage		unknown	
 {1ce87094c71d53a0}N		1ce87094c71d53a0	1	2	2	-	2	6		2	first_win, first_entry		unknown	
 {1ce87094c71d53a0}N.date_time_N	date_time		2	2	1	1	8	16		8	date, date	Rows of date time under {1ce87094c71d53a0}n	inferred	name
-{1d140832fa7b3deb}N		1d140832fa7b3deb	1	3	3	-	3	9		3	failed_parts_this_weekend, completed_parts_this_weekend, completed_parts_in_current_seas…		unknown	
 {1d25bc2698079199}N		1d25bc2698079199	1	11	11	-	9	99		9	DRSRatingConversion, EnginePowerRatingConversion, ChassisWeightRatingConversion, DragRatingConversion		unknown	
 {1db1a2b9562d34c4}N		1db1a2b9562d34c4	1	7	7	-	3	21		3	TB_CH12_1, CR_CH12_1, CR_CH12_2, CR_CH12_3		unknown	
 {1eb644207ce3d02f}N		1eb644207ce3d02f	1	5	5	-	10	50		10	Ch14_Hub1_Call1, Ch14_Hub1_Call2, Ch14_Hub1_Call3, Ch14_Hub1_Call4		unknown	
-{1f934c2210d51345}N		1f934c2210d51345	1	7	7	-	2	14		2	game_value_team_aston_martin_21, game_value_team_alphatauri_21, game_value_team_alfaromeo_21, game_value_team_haas_21		unknown	
 {1fd01fb3548941bc}N		1fd01fb3548941bc	1	2	2	-	3	6		3	TF_CH10_2, TF_CH10_1		unknown	
 {237822cd1f1bc382}N		237822cd1f1bc382	1	2	2	-	17	34		17	upgrade26_lvl1, upgrade01		unknown	
 {2399f5fcd9fafd01}N		2399f5fcd9fafd01	1	30	30	-	8	240		8	OutcomeModifierDriverStatPaceNe…, OutcomeModifierDriverStatPaceNe…, OutcomeModifierDriverStatPaceNe…, OutcomeModifierDriverStatPacePo…		unknown	
@@ -1618,20 +1653,17 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {299f104e9a710532}.penalty_level_N	penalty_level	97f6574af01d3cc5	1	4	4	4	2	8		2	warning_when_no_position_gained, penalty_when_no_position_gained, extreme_penalty_when_no_positio…, ultra_penalty_when_no_position_…	Rows of penalty level	inferred	name
 {29b90433c2275c43}.ChampionshipTeamData_N	ChampionshipTeamData	b82aa25b37abf030	1	3	3	3	5	15		5	Prologue, F1_24, F1_25	Rows of championship team data	inferred	name
 {29f4d21f93feeab2}N		29f4d21f93feeab2	1	2	2	-	17	34		17	upgrade09, upgrade23_lvl2		unknown	
-{2a045b5f24a7827e}N		2a045b5f24a7827e	1	2	2	-	2	4		2	game_value_season_championship_…, game_value_weekend_championship…		unknown	
 {2a117bffab00c82f}N		2a117bffab00c82f	1	3	3	-	1	3		1	penalty_1_instance, penalty_2_instances, penalty_3_instances		unknown	
 {2b6bbba19dbcec38}N		2b6bbba19dbcec38	1	4	4	-	2	12		2	last_entry, last_win, first_entry, first_win		unknown	
 {2b6bbba19dbcec38}N.date_time_N	date_time		4	4	1	1	8	32		8	date, date, date, date	Rows of date time under {2b6bbba19dbcec38}n	inferred	name
 {2bc712abc927d49c}N		2bc712abc927d49c	1	2	2	-	17	34		17	upgrade47_lvl1, upgrade02_lvl3		unknown	
 {2d0f893e14ebae83}.Round_Reference_N	Round_Reference	aaa0e31f68f9bd2c	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {2d41bde3bace033f}N		2d41bde3bace033f	1	30	30	-	13	390		13	activity_invitational, activity_cutscene_car_reveal, activity_contract_driver_renewal, activity_season_break		unknown	
-{2e64ef6d20691b85}N		2e64ef6d20691b85	1	14	14	-	2	28		2	session_id_practice_1, session_id_short_practice, session_id_OSQ, session_id_qualifying_s		unknown	
 {2e7c31ed5565ba95}.Round_Reference_N	Round_Reference	9edb83771b9717d6	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {2ed765356cbe5582}.Round_Reference_N	Round_Reference	71ce67c248e48ec3	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {2f17c553c77af05a}N		2f17c553c77af05a	1	2	2	-	2	6		2	first_entry, first_win		unknown	
 {2f17c553c77af05a}N.date_time_N	date_time		2	2	1	1	8	16		8	date, date	Rows of date time under {2f17c553c77af05a}n	inferred	name
 {2f5bb0fa7333363c}N		2f5bb0fa7333363c	1	9	9	-	7	63		6	challenge_career_0.5_second_or_…, challenge_career_1.0_second_or_…, challenge_career_1.5_second_or_…, challenge_career_2.0_second_or_…		unknown	
-{2f9291fdf6c052c6}N		2f9291fdf6c052c6	1	15	15	-	1	15		1	performance_index, spendable_resource_points, upgrades_in_progress, expected_position		unknown	
 {2fe067808dc60219}.penalty_level_N	penalty_level	80dc19e20a324b6c	1	4	4	4	2	8		2	warning_when_no_position_gained, penalty_when_no_position_gained, extreme_penalty_when_no_positio…, ultra_penalty_when_no_position_…	Rows of penalty level	inferred	name
 {304642c7abbcf21a}.Round_Reference_N	Round_Reference	1c4230f949944fab	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {325e0bef3fc564f1}.Round_Reference_N	Round_Reference	694062dadfe86f92	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
@@ -1641,7 +1673,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {36a32e9509bf64d8}N		36a32e9509bf64d8	1	4	4	-	4	16		4	practice_laps_driven, season_x_laps, weekend_x_laps, race_any_laps		unknown	
 {36a9932f31cbdc9e}N		36a9932f31cbdc9e	1	10	10	-	17	170		10	Ch11_6, Ch11_7, Ch11_8, Ch11_9		unknown	
 {3703f2f68662faf5}.Round_Reference_N	Round_Reference	1cca6823c67b21b6	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
-{37053851a23faa42}N		37053851a23faa42	1	15	15	-	3	45		3	Driver_Statistic_Pace_Increase_…, Driver_Statistic_Pace_Increase_…, Driver_Statistic_Pace_Increase_…, Driver_Statistic_Experience_Inc…		unknown	
 {37f1096ea28a4e6e}N		37f1096ea28a4e6e	1	48	48	-	13	624		13	Challenge_Career_Race_Won, Challenge_Career_Qualified_First, Challenge_Career_Qualified_Seco…, Challenge_Career_Qualified_Third		unknown	
 {388e3ca128900df9}N		388e3ca128900df9	1	30	30	-	1	30		1	helmet, head, cap, livery		unknown	
 {395d1a2337674982}N		395d1a2337674982	1	2	2	-	3	6		3	LM_CH13_1, TE_CH13_1		unknown	
@@ -1682,10 +1713,7 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {4ab2af836fb4e1fe}N		4ab2af836fb4e1fe	1	16	16	-	3	48		3	AWARD_RND_UPGRADE_Q4_A1, AWARD_RND_UPGRADE_Q4_A2, AWARD_RND_UPGRADE_Q5_A1, AWARD_RND_UPGRADE_Q5_A2		unknown	
 {4acd8e582bfc62bb}N		4acd8e582bfc62bb	1	32	32	-	9	288		9	Ch12_hub2_1, Ch12_hub2_2, Ch12_hub2_3, Ch12_hub2_4		unknown	
 {4b1dafa95a61aef3}N		4b1dafa95a61aef3	1	3	3	-	3	9		3	CR_CH11_1, CR_CH11_2, CR_CH11_3		unknown	
-{4bd06c080132f9e2}N		4bd06c080132f9e2	1	2	2	-	2	4		2	f1_sprint_race_format, f1_race_format		unknown	
-{4c7304eccdaa5ed9}N		4c7304eccdaa5ed9	1	35	35	-	1	35		1	weather_qualifying_dry, weather_race_dry, clean_race, weather_practice_dry		unknown	
 {4c97ffeeb196b54c}N		4c97ffeeb196b54c	1	4	4	-	17	68		10	Ch13_1, Ch13_2, Ch13_3, Ch13_4		unknown	
-{4d5756ec8eaacf85}N		4d5756ec8eaacf85	1	3	3	-	2	6		2	track_tyre_wear_medium, track_tyre_wear_low, track_tyre_wear_high		unknown	
 {4db19e4fb74b43a8}N		4db19e4fb74b43a8	1	4	4	-	17	68		10	Ch1_3, Ch1_4, Ch1_1, Ch1_2		unknown	
 {4dd1a058fbe09e8d}.team_data_N	team_data	72a4b99fc0beec5e	1	2	2	2	3	6		3	player_team_energy_providers, AI_team_energy_providers	Rows of team data	inferred	name
 {4e02e7366075f8c7}.Round_Reference_N	Round_Reference	10320373d1d12a50	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
@@ -1696,7 +1724,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {4f5ad65a849ea4c0}N		4f5ad65a849ea4c0	1	8	8	-	17	136		10	Ch4_6, Ch4_5, Ch4_4, Ch4_3		unknown	
 {4fb92cca89d9a122}.unit_type_N	unit_type	4b932a07e534acf8	1	33	33	33	1	33		1	none, power, weight, percentage	Rows of unit type	inferred	name
 {4fe5ff537d5be572}N		4fe5ff537d5be572	1	5	5	-	2	10		2	Standard, ObjectInteraction, TrophyInteraction, CarInteraction		unknown	
-{5110a6e55ab31c1a}N		5110a6e55ab31c1a	1	12	12	-	3	36		3	Max_Simultaneous_Upgrades_Incre…, Max_Simultaneous_Upgrades_Incre…, Max_Simultaneous_Upgrades_Incre…, Max_Simultaneous_Upgrades_Incre…		unknown	
 {528304d56ce84aa1}.Round_Reference_N	Round_Reference	3441f232e8a76422	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {53e4112cdc615b80}N		53e4112cdc615b80	1	37	37	-	5	185		5	PerformanceSmallIncrease_Fastes…, ReputationSmallIncrease_RacingE…, ReputationMediumIncrease_Racing…, ReputationSmallDecrease_RacingE…		unknown	
 {541e021816df19eb}N		541e021816df19eb	1	26	26	-	9	234		9	Ch6_hub1_1, Ch6_hub1_2, Ch6_hub1_3, Ch6_hub1_4		unknown	
@@ -1721,12 +1748,9 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {5b1df0013a88e8e6}N		5b1df0013a88e8e6	1	12	12	-	8	96		8	PerformancePositiveLarge, PerformancePositiveMedium, PerformancePositiveSmall, PerformanceNegativeSmall		unknown	
 {5b20d0eb1201ad3c}.Round_Reference_N	Round_Reference	c4dcd2a4d1190bb5	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {5d2f4b47c317e529}N		5d2f4b47c317e529	1	12	12	-	1	12		1	DriverSigningBonus, DriverSalary, DriverPerformanceClause, DriverPerformanceClausePenalty		unknown	
-{5dea033b1c4d156f}N		5dea033b1c4d156f	1	18	18	-	5	90		5	num_grid_penalites, num_disquilified_for_collision, num_disqualified_for_blocking, num_grid_penalties_for_engine_c…		unknown	
 {5e162d8c4261acaf}.Round_Reference_N	Round_Reference	d386e44df9f4f9a8	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {5e24e17560cbe7f0}N		5e24e17560cbe7f0	1	4	4	-	10	40		10	Ch9_Hub2_Call1, Ch9_Hub2_Call2, Ch9_Hub2_Call3, Ch9_Hub2_Call4		unknown	
-{5f3c1dcfde60146b}N		5f3c1dcfde60146b	1	11	11	-	10	110		10	EXPERIENCE_UP_LARGE, RACECRAFT_UP_LARGE, AWARENESS_UP_LARGE, PACE_UP_LARGE		unknown	
 {5f62e1bb1f92c1d6}.Round_Reference_N	Round_Reference	58706d2b935d3f57	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
-{5f7ee4cbaea5af15}N		5f7ee4cbaea5af15	1	3	3	-	2	6		2	track_continent_americas, track_continent_asia_and_oceania, track_continent_europe		unknown	
 {60d0665872efdbbd}N		60d0665872efdbbd	1	17	17	-	17	289		17	upgrade02_lvl1, upgrade03, upgrade29_lvl1, upgrade04		unknown	
 {6123242da93e21b4}.Round_Reference_N	Round_Reference	a5804f224878815d	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {615d47ae9c5efdce}N		615d47ae9c5efdce	1	2	2	-	2	6		2	first_entry, first_win		unknown	
@@ -1746,14 +1770,11 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {68d76264484b84e9}N		68d76264484b84e9	1	3	3	-	17	51		17	upgrade07_lvl2, upgrade04_lvl1, upgrade17		unknown	
 {692822e67baad554}.Round_Reference_N	Round_Reference	7b819050349f30fd	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {695482f5b47a4210}N		695482f5b47a4210	1	25	25	-	9	225		9	Ch8_hub2_1, Ch8_hub2_2, Ch8_hub2_3, Ch8_hub2_4		unknown	
-{69fb3ebd831b0b80}N		69fb3ebd831b0b80	1	4	4	-	2	12	track	2	silverstone, bahrain, belgium, austria		unknown	
-{69fb3ebd831b0b80}N.track_section_N	track_section		4	48	1-22	1-22	6	288		6	bahrain_section_0, bahrain_section_1, bahrain_section_2, bahrain_section_3	Rows of track section under {69fb3ebd831b0b80}n	inferred	name
 {6a27efe358d48258}N		6a27efe358d48258	1	2	2	-	17	34		17	upgrade15_lvl1, upgrade05_lvl2		unknown	
 {6a9a3262ff5a55c9}N		6a9a3262ff5a55c9	1	66	66	-	7	462		7	ConeCheckPoint_0, ConeCheckPoint_1, ConeCheckPoint_2, ConeCheckPoint_3		unknown	
 {6b94b94e258b9cdc}N		6b94b94e258b9cdc	1	4	4	-	2	12		2	first_win, first_entry, last_win, last_entry		unknown	
 {6b94b94e258b9cdc}N.date_time_N	date_time		4	4	1	1	8	32		8	date, date, date, date	Rows of date time under {6b94b94e258b9cdc}n	inferred	name
 {6c7099cb483f2978}N		6c7099cb483f2978	1	5	5	-	16	80		16	Common_Race_Dynamic_Objective_P…, Common_Race_Dynamic_Objective_A…, Common_Race_Dynamic_Objective_R…, Common_Race_Dynamic_Objective_E…		unknown	
-{6dd343792242e535}N		6dd343792242e535	1	9	9	-	2	18		2	my_team_background_outcome_no_i…, my_team_background_outcome_some…, my_team_background_outcome_sign…, my_team_background_outcome_basi…		unknown	
 {6def2e0afcd5a9db}.DriverAvailableFromTeamSetup_N	DriverAvailableFromTeamSetup	745a79859e038927	1	20	20	20	2	40	driver	2	michael_schumacher , jacques_villeneuve, jenson_button, felipe_massa	Rows of driver available from team setup	inferred	name
 {6eb8cf9c18763a0e}N		6eb8cf9c18763a0e	1	2	2	-	2	6	track	2	Chapter 3, Chapter 4		unknown	
 {6eb8cf9c18763a0e}N.RaceSession_N	RaceSession		2	2	1	1	11	24		11	RaceSession, RaceSession	Rows of race session under {6eb8cf9c18763a0e}n	inferred	name
@@ -1771,29 +1792,22 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {71eddefdbd03c9a0}N.RaceSession_N.GridOrderOverride_N	GridOrderOverride		2	2	1	1	1	4		1	GridOrderOverride, GridOrderOverride	Rows of grid order override under race session	inferred	name
 {71eddefdbd03c9a0}N.RaceSession_N.GridOrderOverride_N.driver_reference_N	driver_reference		2	44	22	22	3	132		3	verstappen, norris, piastri, leclerc	Rows of driver reference under grid order override	inferred	name
 {7285df0bc9ddccf8}N		7285df0bc9ddccf8	1	6	6	-	2	12		2	value_driver_stat_positive_medi…, value_driver_stat_positive_small, value_driver_stat_negative_small, value_driver_stat_positive_large		unknown	
-{72a896cc1c63952b}N		72a896cc1c63952b	1	7	7	-	1	7		1	time_with_critically_low_fuel, team_mate_base_salary, team_mate_current_salary, fuel_left_in_tank_end_of_sessio…		unknown	
 {72f27c6e675ed96d}N		72f27c6e675ed96d	1	24	24	-	8	192		8	OutcomeModifierAeroMoralePositi…, OutcomeModifierAeroMoralePositi…, OutcomeModifierAeroMoralePositi…, OutcomeModifierAeroMoraleNegati…		unknown	
-{74010e3bf0fc9ca8}N		74010e3bf0fc9ca8	1	3	3	-	2	6		1	track_performance_balanced, track_performance_high_downforce, track_performance_high_top_speed		unknown	
 {74089a1e66fc8819}.Round_Reference_N	Round_Reference	c945b055e338e3ca	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {7441123008eec7ce}N		7441123008eec7ce	1	2	2	-	2	6		2	first_win, first_entry		unknown	
 {7441123008eec7ce}N.date_time_N	date_time		2	2	1	1	8	16		8	date, date	Rows of date time under {7441123008eec7ce}n	inferred	name
 {745c89d2a374266d}.player_character_info_N	player_character_info	ce1876ec4e9d7c62	1	5	5	5	8	40		8	aiden_jackson_info, casper_akkerman_info, devon_butler_info, callie_mayer_info	Rows of player character info	inferred	name
-{752af245ea55168c}N		752af245ea55168c	1	3	3	-	3	9		3	practice_programmes_completed, practice_programmes_passed, practice_programmes_perfected		unknown	
 {76beba5a1a6180c8}N		76beba5a1a6180c8	1	4	4	-	17	68		10	Ch2_1, Ch2_2, Ch2_3, Ch2_4		unknown	
-{77631b9c850ccdd0}N		77631b9c850ccdd0	1	4	4	-	2	8		2	engine_supplier_mercedes, engine_supplier_ferrari, engine_supplier_renault, engine_supplier_honda		unknown	
 {77cf137216614f86}N		77cf137216614f86	1	2	2	-	4	8		4	moving_off_track, crossing_finish_line_off_track		unknown	
 {78e2175a4ae69ed8}N		78e2175a4ae69ed8	1	4	4	-	2	12		2	first_win, first_entry, last_win, last_entry		unknown	
 {78e2175a4ae69ed8}N.date_time_N	date_time		4	4	1	1	8	32		8	date, date, date, date	Rows of date time under {78e2175a4ae69ed8}n	inferred	name
 {78ed7e56747d8f27}N		78ed7e56747d8f27	1	48	48	-	7	336		7	ConeCheckPoint_0, ConeCheckPoint_1, ConeCheckPoint_2, ConeCheckPoint_3		unknown	
-{7af82be173c0ae30}N		7af82be173c0ae30	1	2	2	-	3	6		1	game_value_at_track, game_value_at_team_hq		unknown	
 {7bb05c7a2156e87e}N		7bb05c7a2156e87e	1	2	2	-	17	34		17	upgrade09_lvl2, upgrade05_lvl1		unknown	
 {7c574611847c8ff7}.SocialMediaCharacter_N	SocialMediaCharacter	1d1a2a1f65ed9db8	1	58	58	58	3	174		3	Aarav Amin, Jimmy Broadbent, Maxime Bijmans, David Karapetian	Rows of social media character	inferred	name
 {7cbdb7ea097567f8}N		7cbdb7ea097567f8	1	6	6	-	16	96		16	Common_Practice_Laps_Driven_Exp…, F1_Qualifying_Position_Delta_To…, Common_Sprint_Race_Position_Del…, Common_Race_Position_Delta_To_S…		unknown	
 {7cf129cfd620a8cb}.email_contact_info_N	email_contact_info	62741c72b9f307f0	1	41	41	41	5	205		5	emma_email_info, carl_email_info, jeff_email_info, team_a_principal_email_info	Rows of email contact info	inferred	name
-{7d0b774f3c443560}N		7d0b774f3c443560	1	4	4	-	3	12		3	Disable_Upgrade_Department_Dura…, Disable_Upgrade_Department_Engi…, Disable_Upgrade_Department_Aero…, Disable_Upgrade_Department_Chas…		unknown	
 {7e1de11389c6be8a}N		7e1de11389c6be8a	1	12	12	-	3	36		3	Research_Time_Reduction_Aerodyn…, Research_Time_Reduction_Aerodyn…, Research_Time_Reduction_Aerodyn…, Research_Time_Reduction_Chassis…		unknown	
 {7e38bb8c61656a60}N		7e38bb8c61656a60	1	6	6	-	2	12		2	value_upgrade_progress_positive…, value_upgrade_progress_positive…, value_upgrade_progress_positive…, value_upgrade_progress_negative…		unknown	
-{7e8ab785faea8021}N		7e8ab785faea8021	1	3	3	-	2	6		2	my_team_entry_status_hard, my_team_entry_status_medium, my_team_entry_status_easy		unknown	
 {7fad0a3bb9ca00e4}N		7fad0a3bb9ca00e4	1	2	2	-	17	34		17	upgrade34_lvl1, upgrade33_lvl2		unknown	
 {80b61a4a5e528b44}N		80b61a4a5e528b44	1	68	68	-	7	476		7	ConeCheckPoint_0, ConeCheckPoint_1, ConeCheckPoint_2, ConeCheckPoint_3		unknown	
 {81dfd1256c311aa4}N		81dfd1256c311aa4	1	4	4	-	9	36		9	f1cgChassisWeightRatingConversi…, f1cgEnginePowerRatingConversion, f1cgRearDownforceRatingConversi…, f1cgFrontDownforceRatingConvers…		unknown	
@@ -1814,7 +1828,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {8a049754b481d062}N		8a049754b481d062	1	2	2	-	17	34		17	upgrade07, upgrade21_lvl2		unknown	
 {8a56490b6832a3fa}.Round_Reference_N	Round_Reference	af13053e89db9f0b	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {8b1ff223861d4757}.Round_Reference_N	Round_Reference	de0bcb4d108450c0	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
-{8b4085ceee4b369d}N		8b4085ceee4b369d	1	265	265	-	7	1855		6	Completed_Parts_Found, Failed_Parts_Found, Completed_Parts_Not_Found, Failed_Parts_Not_Found		unknown	
 {8cda06c6295b1486}N		8cda06c6295b1486	1	2	2	-	2	6		2	first_win, first_entry		unknown	
 {8cda06c6295b1486}N.date_time_N	date_time		2	2	1	1	8	16		8	date, date	Rows of date time under {8cda06c6295b1486}n	inferred	name
 {8d730d88a45b978c}.Round_Reference_N	Round_Reference	293ad7954d886465	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
@@ -1856,7 +1869,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {a27ca9bb002fac1e}N		a27ca9bb002fac1e	1	2	2	-	4	8		4	crossing_finish_line_off_track, moving_off_track		unknown	
 {a3460dc2cebd4962}.ChampionshipTeamData_N	ChampionshipTeamData	85a9bd92aaff548d	1	4	4	4	5	20		5	F1_24_Prologue, F1_24_a_1, F1_24_b, F1_24_a_2	Rows of championship team data	inferred	name
 {a3f6f54d9b5010ea}N		a3f6f54d9b5010ea	1	56	56	-	9	504		9	Ch1_hub2_1_Aiden, Ch1_hub2_2_Aiden, Ch1_hub2_3_Aiden, Ch1_hub2_4_Aiden		unknown	
-{a42205b23b0c2a72}N		a42205b23b0c2a72	1	2	2	-	2	4		2	season_pole_positions, weekend_pole_positions		unknown	
 {a429bd8c089954be}.Round_Reference_N	Round_Reference	3f010b21059eea8f	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {a51945c5b01b7af2}N		a51945c5b01b7af2	1	2	2	-	17	34		17	upgrade44_lvl1, upgrade23_lvl4		unknown	
 {a53fa4d817b85e42}N		a53fa4d817b85e42	1	6	6	-	10	60		10	Ch8_Hub1_Call1, Ch8_Hub1_Call2, Ch8_Hub1_Call3, Ch8_Hub1_Call4		unknown	
@@ -1890,7 +1902,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {b517952b3255403d}.Round_Reference_N	Round_Reference	06b467030856b02e	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {b5223ff70f1e5742}N		b5223ff70f1e5742	1	2	2	-	2	6		2	first_entry, first_win		unknown	
 {b5223ff70f1e5742}N.date_time_N	date_time		2	2	1	1	8	16		8	date, date	Rows of date time under {b5223ff70f1e5742}n	inferred	name
-{b562d06d2e5be592}N		b562d06d2e5be592	1	10	10	-	5	50		5	3_laps, 5_laps, 100_percent_laps, 25_percent_laps		unknown	
 {b5cced7a33ceb9e6}N		b5cced7a33ceb9e6	1	2	2	-	10	20		10	Ch9_Hub1_Call2, Ch9_Hub1_Call1		unknown	
 {b721167efd58311c}N		b721167efd58311c	1	18	18	-	1	18		1	EnginePower, ERS, FuelConsumption, Brakes		unknown	
 {b75fbada8a6e1bc3}N		b75fbada8a6e1bc3	1	47	47	-	7	329		7	ConeCheckPoint_0, ConeCheckPoint_1, ConeCheckPoint_2, ConeCheckPoint_3		unknown	
@@ -1905,7 +1916,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {b9740be3924972fd}N		b9740be3924972fd	1	37	37	-	2	74		2	constructor_championship_reward…, constructor_championship_reward…, constructor_championship_reward…, constructor_championship_reward…		unknown	
 {ba0d6c1c925f8624}N		ba0d6c1c925f8624	1	6	6	-	2	12		2	value_resource_points_positive_…, value_resource_points_positive_…, value_resource_points_positive_…, value_resource_points_negative_…		unknown	
 {baca6a0a6a061c0e}N		baca6a0a6a061c0e	1	2	2	-	10	20		10	Ch5_Hub2_Call1, Ch5_Hub2_Call2		unknown	
-{bce97ca0969fa516}N		bce97ca0969fa516	1	2	2	-	2	4		2	distance_driven_in_weekend, distance_driven_in_career		unknown	
 {be8d065431dfd6f2}N		be8d065431dfd6f2	1	19	19	-	9	171		9	Ch13_hub2_1, Ch13_hub2_2, Ch13_hub2_3, Ch13_hub2_4		unknown	
 {bee883dc90896f96}N		bee883dc90896f96	1	2	2	-	3	6		3	TG_CH4_1, APCD_CH4_1		unknown	
 {bf9131a52ea37bf3}N		bf9131a52ea37bf3	1	5	5	-	10	50		10	Ch5_Hub1_Call1, Ch5_Hub1_Call2, Ch5_Hub1_Call3, Ch5_Hub1_Call4		unknown	
@@ -1928,14 +1938,11 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {c650929dc859e474}N		c650929dc859e474	1	2	2	-	2	6		2	first_win, first_entry		unknown	
 {c650929dc859e474}N.date_time_N	date_time		2	2	1	1	8	16		8	date, date	Rows of date time under {c650929dc859e474}n	inferred	name
 {c74e4926b5a44172}N		c74e4926b5a44172	1	2	2	-	9	18		9	StoryRatingPerformanceConversion, StoryRatingReputationConversion		unknown	
-{c783d78ac37f876a}N		c783d78ac37f876a	1	2	2	-	3	6		3	game_value_my_team_facility_eff…, game_value_my_team_facility_max…		unknown	
 {c7886981f0501d02}N		c7886981f0501d02	1	2	2	-	2	4		1	game_value_supported_vehicle_dr…, game_value_supported_vehicle_xm…		unknown	
 {c870455cd4cbc084}N		c870455cd4cbc084	1	6	6	-	2	12		2	value_cash_positive_small, value_cash_positive_medium, value_cash_positive_large, value_cash_negative_small		unknown	
-{c8f4b52af29d96a6}N		c8f4b52af29d96a6	1	2	2	-	2	4		2	bank_balance_team, bank_balance_driver		unknown	
 {c9fac4bea841ee61}N		c9fac4bea841ee61	1	24	24	-	9	216		9	Ch9_hub1_1, Ch9_hub1_2, Ch9_hub1_3, Ch9_hub1_4		unknown	
 {cbbcee9b065eaa55}.overtake_N	overtake	9911cbcd408765bd	1	3	3	3	3	9		3	low_level, high_level, Extreme level	Rows of overtake	inferred	name
 {cc82a570f2816908}N		cc82a570f2816908	1	2	2	-	17	34		17	upgrade25_lvl4, upgrade46_lvl1		unknown	
-{cc9975fbddb86d2c}N		cc9975fbddb86d2c	1	4	4	-	3	12		3	game_value_season_podium_finish…, game_value_season_podium_finish…, game_value_weekend_team_podium_…, game_value_weekend_podium_finis…		unknown	
 {cd4d7be39fce76b5}N		cd4d7be39fce76b5	1	11	11	-	13	143		13	Challenge_Career_Clean_Laps_In_…, Challenge_Career_Clean_Overtakes, Challenge_Career_Major_Warnings…, Challenge_Career_Minor_Warnings…		unknown	
 {cdfd89ce03a95daf}N		cdfd89ce03a95daf	1	5	5	-	2	10		2	challenge_career_time_delta_0.5, challenge_career_time_delta_1.0, challenge_career_time_delta_1.5, challenge_career_time_delta_2.0		unknown	
 {cec7a76196181ac1}.DriverSwitch_N	DriverSwitch	cc63bcf23978cc08	1	8	8	8	5	40		5	Ch7_start, Ch10_driver_select, Ch11_driver_select, Ch12_start	Rows of driver switch	inferred	name
@@ -1971,7 +1978,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {e55988632d394303}N		e55988632d394303	1	19	19	-	9	171		9	Ch1_hub1_1, Ch1_hub1_2, Ch1_hub1_3, Ch1_hub1_4		unknown	
 {e6d49fc2d2187380}.Round_Reference_N	Round_Reference	d2e031eac7a0fe49	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {e814916c2def3d84}N		e814916c2def3d84	1	4	4	-	3	12		3	IAFC_CH8_2, IAFC_CH8_1, TF_CH8_2, TF_CH8_1		unknown	
-{e819c534d7c37cf4}N		e819c534d7c37cf4	1	11	11	-	9	99		9	CASH_UP_SMALL, CASH_UP_MEDIUM, CASH_UP_LARGE, CASH_DOWN_LARGE		unknown	
 {e870fa8e5fc8ce46}.DriverSwitch_N	DriverSwitch	c1ed93edc013e763	1	6	6	6	5	30		5	Ch1_driver_select, Ch2_start, Ch2_midrace, Ch4_midrace	Rows of driver switch	inferred	name
 {e915fcd77152a6dc}N		e915fcd77152a6dc	1	4	4	-	17	68		10	Ch10_1, Ch10_2, Ch10_3, Ch10_4		unknown	
 {e938c8a7d8a1e402}N		e938c8a7d8a1e402	1	248	248	-	8	1984		8	OutcomeModifierMyTeamReward_Mor…, OutcomeModifierMyTeamReward_Mor…, OutcomeModifierMyTeamReward_Mor…, OutcomeModifierMyTeamReward_Mor…		unknown	
@@ -1992,7 +1998,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {f0db51505b093aba}N		f0db51505b093aba	1	2	2	-	2	4		2	ai, human		unknown	
 {f10782d42ec72e48}N		f10782d42ec72e48	1	70	70	-	7	490		7	ConeCheckPoint_0, ConeCheckPoint_1, ConeCheckPoint_2, ConeCheckPoint_3		unknown	
 {f1654ee382388d0c}N		f1654ee382388d0c	1	6	6	-	7	42		7	OutcomeModifierCashPositiveLarge, OutcomeModifierCashPositiveMedi…, OutcomeModifierCashPositiveSmall, OutcomeModifierCashNegativeSmall		unknown	
-{f1825d1677ac11cf}N		f1825d1677ac11cf	1	90	90	-	7	630		6	morale_change_since_weekend_beg…, morale_change_since_weekend_beg…, morale_change_since_weekend_beg…, morale_change_since_weekend_beg…		unknown	
 {f208b36e3424abda}N		f208b36e3424abda	1	2	2	-	2	6		2	first_win, first_entry		unknown	
 {f208b36e3424abda}N.date_time_N	date_time		2	2	1	1	8	16		8	date, date	Rows of date time under {f208b36e3424abda}n	inferred	name
 {f212525721270cc0}N		f212525721270cc0	1	6	6	-	17	102		10	Ch12_5, Ch12_6, Ch12_1, Ch12_2		unknown	
@@ -2004,7 +2009,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {f4d39de568bc6b1d}N		f4d39de568bc6b1d	1	59	59	-	7	413		7	ConeCheckPoint_0, ConeCheckPoint_1, ConeCheckPoint_2, ConeCheckPoint_3		unknown	
 {f51b1f852084ab20}N		f51b1f852084ab20	1	12	12	-	4	48		4	player_had_engine_fault_lastrac…, player_had_ersglitch_fault_last…, player_had_ers_fault_lastrace_s…, player_had_ers_fault_lastrace_m…		unknown	
 {f55c8c32564dad90}N		f55c8c32564dad90	1	48	48	-	7	336		7	ConeCheckPoint_0, ConeCheckPoint_1, ConeCheckPoint_2, ConeCheckPoint_3		unknown	
-{f61d6cc14845d94e}N		f61d6cc14845d94e	1	3	3	-	2	6		2	session_type_race, session_type_practice, session_type_qualifying		unknown	
 {f6747680766c2104}N		f6747680766c2104	1	4	4	-	2	8		2	half_fade, full_fade, bevelled, none		unknown	
 {f6d2e7ae5501e853}.Round_Reference_N	Round_Reference	e84689d31b24231c	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {f6d888d3ed61e26c}N		f6d888d3ed61e26c	1	38	38	-	9	342		9	Ch11_hub1_1_Aiden, Ch11_hub1_2_Aiden, Ch11_hub1_3_Aiden, Ch11_hub1_4_Aiden		unknown	
@@ -2013,7 +2017,6 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {f8fa836636e9e042}.DriverAvailableFromTeamSetup_N	DriverAvailableFromTeamSetup	ea6b725435a277e6	1	16	16	16	2	32	driver	2	michael_schumacher , jacques_villeneuve, jenson_button, felipe_massa	Rows of driver available from team setup	inferred	name
 {f95b0374b47d7c6d}N		f95b0374b47d7c6d	1	17	17	-	9	153		9	Ch5_hub1_1, Ch5_hub1_2, Ch5_hub1_3, Ch5_hub1_4		unknown	
 {f95f8e4dd23c63de}.resident_asset_group_N	resident_asset_group	6b4ab02aa62591d8	1	10	10	10	2	20		2	ground_cover, ffb, vfx_shared, vfx_rainfall	Rows of resident asset group	inferred	name
-{f9ce6e40bd20f280}N		f9ce6e40bd20f280	1	5	5	-	3	15		3	game_value_position_butler, game_value_position_mayer, game_value_position_jackson, game_value_position_butler_prev…		unknown	
 {fb2a804661123537}.Round_Reference_N	Round_Reference	0943bc0c697abca0	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {fb582daa6bef3fee}N		fb582daa6bef3fee	1	3	3	-	17	51		17	upgrade02_lvl2, upgrade07_lvl1, upgrade03		unknown	
 {fb63660ec72deece}N		fb63660ec72deece	1	6	6	-	17	102		10	Ch4_1, Ch4_2, Ch4_3, Ch4_4		unknown	
@@ -2021,7 +2024,5 @@ weather.session_weather_data.session_weather_data_N.full_weather_sample_list.ses
 {fbf28eed8f7a8598}N		fbf28eed8f7a8598	1	8	8	-	3	24		2	game_value_constructor_rival_wi…, game_value_constructor_rival_lo…, game_value_championship_rival_l…, game_value_rating_rival_losing_…		unknown	
 {fdd29c167b4f9a90}N		fdd29c167b4f9a90	1	4	4	-	4	16		4	ADJUST_FACILITY_ENGINE_PLUS_ONE, ADJUST_FACILITY_CHASSIS_PLUS_ONE, ADJUST_FACILITY_DURABILITY_PLUS…, ADJUST_FACILITY_AERO_PLUS_ONE		unknown	
 {fe185116faea4593}N		fe185116faea4593	1	20	20	-	9	180		9	Ch8_hub1_1, Ch8_hub1_2, Ch8_hub1_3, Ch8_hub1_4		unknown	
-{fea029c4de6e60da}N		fea029c4de6e60da	1	2	2	-	2	4		2	laps_driven_until_end_weekend, laps_driven_until_end_career		unknown	
 {ff0197462036dbdb}.Round_Reference_N	Round_Reference	ee2faeeff2724854	1	3	3	3	3	9		3	Easy, Medium, Hard	Rows of round reference	inferred	name
 {ffd8cf98ec06ba08}N		ffd8cf98ec06ba08	1	20	20	-	3	60		3	Pre Hub Entered Ch 1, Pre Hub Entered Ch 3, Pre Hub Completed Ch 3, Pre Hub Entered Ch 4		unknown	
-{fff24ed7f6f0ecae}N		fff24ed7f6f0ecae	1	2	2	-	3	6		2	game_value_sprint_weekend_format, game_value_default_weekend_form…		unknown	

@@ -29,6 +29,18 @@
   }
  },
  "hints": {
+  "track.guard.shot_last": {
+   "match": "0x142220609",
+   "target": "0x14222060e"
+  },
+  "track.guard.shot_last_again": {
+   "match": "0x142220625",
+   "target": "0x14222062d"
+  },
+  "track.guard.shot_tail": {
+   "match": "0x142221901",
+   "target": "0x142221901"
+  },
   "ue.find_function_checked": {
    "match": "0x142686780",
    "target": "0x142686780"
@@ -152,6 +164,10 @@
   "race.practice.dice": {
    "match": "0x14231013e",
    "target": "0x14231013e"
+  },
+  "race.setup.pit_lane": {
+   "match": "0x142330540",
+   "target": "0x142330540"
   },
   "race.time_scale_push": {
    "match": "0x1422c0720",
@@ -332,9 +348,95 @@
   "career.save_to_memory": {
    "match": "0x144256092",
    "target": "0x144255fd0"
+  },
+  "race.puppet.knowledge": {
+   "match": "0x1422991f0",
+   "target": "0x1422991f0"
+  },
+  "race.puppet.knowledge_parts": {
+   "match": "0x14228dc60",
+   "target": "0x14228dc60"
+  },
+  "race.puppet.knowledge_driver": {
+   "match": "0x142283e4e",
+   "target": "0x142283e4e"
+  },
+  "race.puppet.knowledge_kept": {
+   "match": "0x142305440",
+   "target": "0x142305440"
+  },
+  "race.puppet.knowledge_confidence": {
+   "match": "0x142298c25",
+   "target": "0x142298c25"
+  },
+  "race.puppet.events": {
+   "match": "0x1422ea800",
+   "target": "0x1422ea800"
+  },
+  "race.puppet.events_level": {
+   "match": "0x14228c67e",
+   "target": "0x14228c67e"
+  },
+  "race.puppet.replay_play": {
+   "match": "0x151e7e940",
+   "target": "0x151e7e940"
+  },
+  "race.puppet.laps": {
+   "match": "0x142310900",
+   "target": "0x142310900"
+  },
+  "race.puppet.laps_values": {
+   "match": "0x14232ecd7",
+   "target": "0x14232ecd7"
+  },
+  "race.puppet.laps_rows": {
+   "match": "0x14232d9aa",
+   "target": "0x14232d9aa"
+  },
+  "race.puppet.laps_row": {
+   "match": "0x14231dba3",
+   "target": "0x14231dba3"
+  },
+  "race.puppet.laps_fuel": {
+   "match": "0x14228bda0",
+   "target": "0x14228bda0"
+  },
+  "race.puppet.laps_fuel_tables": {
+   "match": "0x1422af6b0",
+   "target": "0x1422af6b0"
+  },
+  "race.puppet.stint": {
+   "match": "0x14232fbd8",
+   "target": "0x14226c180"
+  },
+  "race.puppet.stint_plan": {
+   "match": "0x14232fba5",
+   "target": "0x14224c330"
+  },
+  "race.puppet.stint_count": {
+   "match": "0x14225ff6f",
+   "target": "0x14225ff6f"
+  },
+  "race.puppet.stint_max": {
+   "match": "0x14225fe0b",
+   "target": "0x14225fe0b"
+  },
+  "race.puppet.stint_slot": {
+   "match": "0x14225b940",
+   "target": "0x14225b940"
+  },
+  "race.puppet.stops": {
+   "match": "0x14233bb14",
+   "target": "0x14233bb14"
+  },
+  "career.table_notice": {
+   "match": "0x141f47bcd",
+   "target": "0x141f2d980"
   }
  },
  "unresolvable": {
+  "race.practice.assign": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.practice.seat": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
   "game.db.get_day": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
   "game.db.owner_thread": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
   "game.player.cache": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
@@ -425,12 +527,17 @@
   "race.puppet.best_laps": "not ported to this Epic build: race.puppet is not available on it",
   "race.puppet.best_lap_order": "not ported to this Epic build: race.puppet is not available on it",
   "race.puppet.laps_grow": "not ported to this Epic build: race.puppet is not available on it",
-  "race.puppet.rate": "not ported to this Epic build: race.puppet is not available on it"
+  "race.puppet.rate": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.laps_screens": "the screens and the fuel tables are elsewhere in this build's sim, so the pattern does not match",
+  "race.puppet.laps_sim": "the screens and the fuel tables are elsewhere in this build's sim, so the pattern does not match",
+  "race.setup.ready": "its bytes are not in this Epic build",
+  "race.setup.times": "its bytes are not in this Epic build"
  },
  "capabilities": {
   "game": true,
   "career.live": false,
   "career.import_file": false,
+  "career.import_in_place": false,
   "career.humans": true,
   "career.looks": true,
   "race.rules": true,
@@ -450,6 +557,12 @@
   "string.guard": false,
   "race.puppet.writes": false,
   "race.control.no_pause": false,
-  "race.control.practice_drivers": false
+  "race.control.practice_drivers": false,
+  "race.control.line_up": false,
+  "race.puppet.knowledge": false,
+  "race.puppet.events": false,
+  "race.puppet.replays": false,
+  "race.control.session_setup": false,
+  "race.puppet.laps": false
  }
 }

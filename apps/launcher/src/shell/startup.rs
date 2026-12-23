@@ -67,6 +67,60 @@ pub(crate) struct Background {
 }
 
 impl Shell {
+    /// Opens the page `page` names, as `--open=` and a second start of the launcher do.
+    pub(crate) fn open_asked(&mut self, page: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match page {
+            "saves" => self.open_page(Page::Careers, cx),
+            "shaders" => self.open_page(Page::Shaders, cx),
+            "addons" => self.open_page(Page::Addons, cx),
+            "online" => {
+                let page = self.tab_home(crate::shell::tabs::Tab::Multiplayer);
+                self.open_page(page, cx);
+            }
+            "friends" => self.open_page(Page::Friends, cx),
+            "login" => self.open_login_sheet(cx),
+            "multiplayer" => self.open_page(Page::Multiplayer, cx),
+            "coop" => self.open_page(Page::Coop, cx),
+            "time-trial" | "timetrial" => self.open_page(Page::Online, cx),
+            "browser" => self.open_page(Page::Browser, cx),
+            "modpacks" => self.open_page(Page::Modpacks, cx),
+            "levels" => self.open_page(Page::Levels, cx),
+            "db-editor" => self.open_page(Page::SaveEditor, cx),
+            link if link == "account" || link.starts_with("settings") => {
+                crate::features::settings::open_link(self, link, cx)
+            }
+            "donate" | "store" | "support" => self.open_page(Page::Store, cx),
+            "moderation" => self.open_page(Page::Moderation, cx),
+            "reports" => {
+                self.open_page(Page::Moderation, cx);
+                self.tt.view = crate::features::time_trial::View::Reports;
+            }
+            "profile" => self.open_profile_outside(None, cx),
+            page if page.starts_with("join:") => {
+                self.join_link(page.trim_start_matches("join:").to_owned(), window, cx);
+            }
+            page if page.starts_with("host:") => {
+                self.room_host_again(page.trim_start_matches("host:").to_owned(), window, cx);
+            }
+            page if page.starts_with("profile:") => {
+                self.open_profile_outside(Some(page.trim_start_matches("profile:").to_owned()), cx);
+            }
+            page if page.starts_with("addon:") => self.open_addon_link(&page["addon:".len()..], cx),
+            page if page.starts_with("section:") => {
+                let section = page.trim_start_matches("section:");
+                if let Some(i) = self
+                    .library
+                    .sections
+                    .iter()
+                    .position(|s| format!("{}/{}", s.addon, s.spec.id) == section)
+                {
+                    self.open_page(Page::Section(i), cx);
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn new(
         prepared: Prepared,
         discord_presence: crate::services::discord_presence::Presence,
@@ -211,52 +265,8 @@ impl Shell {
         shell.rediscover_games(cx);
         shell.settle_career_notice();
         shell.look_for_unloadable(cx);
-        match asked_page().as_deref() {
-            Some("saves") => shell.open_page(Page::Careers, cx),
-            Some("shaders") => shell.open_page(Page::Shaders, cx),
-            Some("addons") => shell.open_page(Page::Addons, cx),
-            Some("online") => {
-                let page = shell.tab_home(crate::shell::tabs::Tab::Multiplayer);
-                shell.open_page(page, cx);
-            }
-            Some("friends") => shell.open_page(Page::Friends, cx),
-            Some("login") => shell.open_login_sheet(cx),
-            Some("multiplayer") => shell.open_page(Page::Multiplayer, cx),
-            Some("coop") => shell.open_page(Page::Coop, cx),
-            Some("time-trial" | "timetrial") => shell.open_page(Page::Online, cx),
-            Some("browser") => shell.open_page(Page::Browser, cx),
-            Some("modpacks") => shell.open_page(Page::Modpacks, cx),
-            Some("levels") => shell.open_page(Page::Levels, cx),
-            Some("db-editor") => shell.open_page(Page::SaveEditor, cx),
-            Some(link) if link == "account" || link.starts_with("settings") => {
-                crate::features::settings::open_link(&mut shell, link, cx)
-            }
-            Some("donate" | "store" | "support") => shell.open_page(Page::Store, cx),
-            Some("moderation") => shell.open_page(Page::Moderation, cx),
-            Some("reports") => {
-                shell.open_page(Page::Moderation, cx);
-                shell.tt.view = crate::features::time_trial::View::Reports;
-            }
-            Some("profile") => shell.open_profile_outside(None, cx),
-            Some(page) if page.starts_with("join:") => {
-                shell.join_link(page.trim_start_matches("join:").to_owned(), window, cx);
-            }
-            Some(page) if page.starts_with("profile:") => {
-                shell.open_profile_outside(Some(page.trim_start_matches("profile:").to_owned()), cx);
-            }
-            Some(page) if page.starts_with("addon:") => shell.open_addon_link(&page["addon:".len()..], cx),
-            Some(page) if page.starts_with("section:") => {
-                let section = page.trim_start_matches("section:");
-                if let Some(i) = shell
-                    .library
-                    .sections
-                    .iter()
-                    .position(|s| format!("{}/{}", s.addon, s.spec.id) == section)
-                {
-                    shell.open_page(Page::Section(i), cx);
-                }
-            }
-            _ => {}
+        if let Some(page) = asked_page() {
+            shell.open_asked(&page, window, cx);
         }
         shell.rooms.preview_dialog();
         if cfg!(debug_assertions) && std::env::var_os("SWOFTY_FAKE_NOTICES").is_some() {
@@ -326,6 +336,13 @@ impl Shell {
         Browser::fetch_catalog(&mut shell, cx);
         shell.db_profile_changed(cx);
         Self::warn_if_elevated(window, cx);
+        // The window takes the shell with it when it closes, which can be before the app says that it quits.
+        cx.on_release(|s, _| s.rooms_at_end()).detach();
+        cx.on_app_quit(|s, _| {
+            s.rooms_at_end();
+            async {}
+        })
+        .detach();
         shell
     }
 
@@ -355,7 +372,10 @@ impl Shell {
                                 .await;
                         }
                         let downloads = weak.update(cx, |s, _| s.download_pending()).unwrap_or(0);
-                        if downloads == 0 {
+                        let playing = weak
+                            .update(cx, |s, _| s.playing_in_room().is_some())
+                            .unwrap_or(false);
+                        if downloads == 0 && !playing {
                             handle.update(cx, |_, window, _| window.remove_window()).ok();
                         }
                         writing.set(false);
@@ -365,26 +385,35 @@ impl Shell {
                 return false;
             }
             let pending = shell.update(cx, |s, _| s.download_pending()).unwrap_or(0);
-            if pending == 0 {
+            let playing = shell.update(cx, |s, _| s.playing_in_room()).unwrap_or(None);
+            if pending == 0 && playing.is_none() {
                 return true;
             }
             if confirming.replace(true) {
                 return false;
             }
+            let downloads = tr("Exiting interrupts active downloads and discards queued jobs.");
+            let (title, detail) = match playing {
+                Some(room) if pending > 0 => (room.title(), format!("{} {downloads}", room.line())),
+                Some(room) => (room.title(), room.line().to_owned()),
+                None => (tr("Downloads are still in progress"), downloads.to_owned()),
+            };
             let answer = window.prompt(
                 PromptLevel::Warning,
-                tr("Downloads are still in progress"),
-                Some(tr(
-                    "Exiting interrupts active downloads and discards queued jobs.",
-                )),
+                title,
+                Some(&detail),
                 &[tr("Keep launcher open"), tr("Exit anyway")],
                 cx,
             );
             let handle = window.window_handle();
             let confirming = confirming.clone();
+            let shell = shell.clone();
             cx.spawn(async move |cx| {
                 if answer.await.ok() == Some(1) {
-                    crate::app::app_log::note(&format!("closing with {pending} download(s) unfinished"));
+                    crate::app::app_log::note(&format!(
+                        "closing with {pending} download(s) unfinished, playing in {playing:?}"
+                    ));
+                    shell.update(cx, |s, _| s.close_played_room()).ok();
                     handle.update(cx, |_, window, _| window.remove_window()).ok();
                 }
                 confirming.set(false);
@@ -569,7 +598,7 @@ impl Shell {
 
 /// The page this start asks to open: `SWOFTY_LAUNCHER_OPEN_PAGE`, else an `--open=<page>` argument (which
 /// the copy restarted as administrator gets, to keep the room the player was in).
-fn asked_page() -> Option<String> {
+pub(crate) fn asked_page() -> Option<String> {
     std::env::var("SWOFTY_LAUNCHER_OPEN_PAGE")
         .ok()
         .filter(|p| !p.is_empty())

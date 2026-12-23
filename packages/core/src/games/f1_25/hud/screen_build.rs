@@ -395,7 +395,8 @@ pub fn control_group(
     hud_root: &Node,
 ) -> Result<(Node, Known)> {
     let sw = template::resolve(show, Usage::Visible, "show")?;
-    let host = facts.host_name(pfx);
+    let host = facts.host_path(pfx);
+    let host: Vec<&str> = host.iter().map(String::as_str).collect();
     let base = format!("{}.{pfx}_ctl", facts.parent_ui);
     let plan = &template::with_clock_output(plan);
     let mut known = Vec::new();
@@ -450,12 +451,12 @@ pub fn control_group(
     kids.push(node::group_node(
         "host_n",
         vec![("visible", node::bool_prop(false, Some(&sw.db), sw.negate))],
-        &[&host],
+        &host,
         inner,
     ));
     if let Some(x) = &facts.extra_hide {
         known.push((x.db.clone(), *b"bool"));
-        let mut chain = vec![host.as_str()];
+        let mut chain = host.clone();
         chain.extend(x.layout.iter().map(String::as_str));
         kids.push(node::group_node(
             "extra_hide",
@@ -1444,6 +1445,38 @@ mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    #[test]
+    fn the_host_is_bound_in_the_scene_that_holds_its_instance() {
+        for facts in [screens::standings(), screens::replay(), screens::spectator()] {
+            let (grp, _) = control_group(
+                &facts,
+                &Bind::leaf("view_model_data.hud_tt_show"),
+                &[],
+                &plan("tt"),
+                "tt",
+                &fake_template(),
+            )
+            .unwrap();
+            let kids = grp.slot(node::CHILDREN).unwrap();
+            let host = kids.iter().find(|k| k.name() == "host_n").unwrap();
+            let path = layout_of(host).remove(0);
+            let wraps = facts.mask_wraps();
+            let board = wraps.iter().position(|w| w.2 == facts.instance.scene).unwrap();
+            let (at, chain) = (wraps[board].0, &facts.masks[board]);
+            assert_eq!(path.last().unwrap(), "tt_host");
+            assert_eq!(
+                path[..path.len() - 1],
+                chain[..at],
+                "{}: the board and the host are in one scene, so one path leads to both",
+                facts.key
+            );
+        }
+        assert_eq!(
+            screens::spectator().host_path("tt"),
+            ["spectator_mode_2", "driver_position_table", "tt_host"]
+        );
     }
 
     #[test]

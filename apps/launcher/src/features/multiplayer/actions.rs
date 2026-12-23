@@ -8,8 +8,8 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::*;
 use swofty_core::catalog;
-use swofty_core::online::multiplayer::client::{self as diag, Session, Setup};
-use swofty_core::online::multiplayer::matching;
+use swofty_core::online::multiplayer::client::{self as diag, Session, Setup, cant_host_again};
+use swofty_core::online::multiplayer::matching::{self, RoomCheck};
 use swofty_i18n::{tr, trf};
 
 use super::career::{Pick, coop_room_name, delete_question, delete_warning};
@@ -35,6 +35,7 @@ impl Shell {
                 cx.background_executor().timer(TICK).await;
                 let ticked = this.update_in(cx, |shell, window, cx| {
                     Multiplayer::tick(shell, window, cx);
+                    shell.follow_kept_room(window, cx);
                     shell.follow_room(cx);
                     shell.publish_tool_lobbies();
                 });
@@ -51,8 +52,15 @@ impl Shell {
             return;
         }
         self.rooms.notice = None;
+        // The list may have got the player's own room while they were asked about the restart.
+        let start = self.own_start(start);
         Multiplayer::start(self, start, cx);
         self.rooms.home = self.rooms.starting.is_some().then(|| self.asked_home());
+    }
+
+    fn own_start(&self, start: Start) -> Start {
+        let me = self.account.session.as_ref().and_then(|s| s.id.as_deref());
+        own_room(start, me, &self.rooms.lobby.rooms)
     }
 
     /// The Online page a room that is being opened is expected under, until the room says what it is: the one
@@ -84,9 +92,21 @@ impl Shell {
     }
 
     pub(super) fn room_play(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
+        self.room_open_start(start, false, window, cx);
+    }
+
+    /// Opens a room. An open F1 25 restarts for it, which the player is asked about unless they were `told`.
+    pub(super) fn room_open_start(
+        &mut self,
+        start: Start,
+        told: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.rooms.busy() {
             return;
         }
+        let start = self.own_start(start);
         self.rooms.from_coop = self.navigation.page == Page::Coop;
         if self.rooms.demo && self.account.session.is_none() {
             self.rooms.home = Some(self.asked_home());
@@ -104,16 +124,13 @@ impl Shell {
             };
             let open = match &start {
                 Start::Join(code) => format!("join:{code}"),
+                Start::Return(code) => format!("host:{code}"),
                 Start::Create(_) => list.to_owned(),
             };
             self.show_admin_needed(&install, Some(open), window, cx);
             return;
         }
-        let dir = self.game.install.as_ref().map(|i| i.dir.clone());
-        let running = dir
-            .as_ref()
-            .is_some_and(|d| self.game.processes.iter().any(|g| g.is_in(d)));
-        if !running {
+        if told || !self.room_game_runs() {
             self.room_begin(start, window, cx);
             return;
         }
@@ -171,8 +188,7 @@ impl Shell {
     }
 
     pub(super) fn room_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let unlisted = self.rooms.unlisted.as_ref().is_none_or(|u| !u.is_empty());
-        if self.rooms.public && unlisted {
+        if create_check(self.rooms.public, self.rooms.check.as_ref()) != CreateCheck::Ready {
             return;
         }
         let typed = self.rooms.name.read(cx).value().trim().to_owned();
@@ -245,6 +261,7 @@ impl Shell {
             return;
         }
         self.rooms.dialog = Some(RoomDialog::Create);
+        self.ask_room_software();
         self.rooms.error = None;
         if self.rooms.name.read(cx).value().is_empty() {
             let name = self.room_default_name();
@@ -282,26 +299,35 @@ impl Shell {
         });
     }
 
-    /// Reads which addons on in this profile aren't the Addon Browser's, off the UI thread, for the create popup.
+    /// Reads which addons on in this profile a room can't use, off the UI thread, for the create popup.
     fn room_check_unlisted(&mut self, cx: &mut Context<Self>) {
         let previewed = std::env::var(super::preview::UNLISTED_ENV).ok();
         if let Some(names) = super::preview::unlisted(cfg!(debug_assertions), previewed.as_deref()) {
-            self.rooms.unlisted = Some(names);
+            self.rooms.check = Some(RoomCheck {
+                unlisted: names,
+                barred: Vec::new(),
+                listing: true,
+            });
             return;
         }
-        self.rooms.unlisted = None;
+        self.rooms.check = None;
         let (store, profile) = (self.store.clone(), self.library.profile.name.clone());
         cx.spawn(async move |this, cx| {
-            let names = cx
+            let check = cx
                 .background_executor()
-                .spawn(async move { matching::unlisted_on(&store, &profile) })
+                .spawn(async move {
+                    matching::room_check(&store, &profile, || matching::listing_now(&store.root))
+                })
                 .await
                 .unwrap_or_else(|e| {
-                    eprintln!("swofty-launcher: couldn't check this profile's addons for a public room: {e}");
-                    Vec::new()
+                    eprintln!("swofty-launcher: couldn't check this profile's addons for a room: {e}");
+                    RoomCheck {
+                        listing: true,
+                        ..RoomCheck::default()
+                    }
                 });
             this.update(cx, |s, cx| {
-                s.rooms.unlisted = Some(names);
+                s.rooms.check = Some(check);
                 cx.notify();
             })
             .ok();
@@ -314,6 +340,7 @@ impl Shell {
             return;
         }
         self.rooms.dialog = Some(RoomDialog::Code);
+        self.ask_room_software();
         self.rooms.error = None;
         window.focus(&self.rooms.code.focus_handle(cx), cx);
         cx.notify();
@@ -351,6 +378,13 @@ impl Shell {
         self.room_play(Start::Join(code), window, cx);
     }
 
+    /// Takes a host whose launcher started again back into their room.
+    pub(crate) fn room_host_again(&mut self, code: String, window: &mut Window, cx: &mut Context<Self>) {
+        super::kept_room::answered();
+        self.open_page(Page::Multiplayer, cx);
+        self.room_play(Start::Return(code), window, cx);
+    }
+
     pub(crate) fn room_leave(&mut self, cx: &mut Context<Self>) {
         if Multiplayer::leave_and_close(self, cx) {
             cx.notify();
@@ -376,6 +410,7 @@ impl Shell {
     /// Opens the join popup for the open room with `code`.
     pub(super) fn room_open(&mut self, code: String, cx: &mut Context<Self>) {
         self.rooms.dialog = Some(RoomDialog::Join(code));
+        self.ask_room_software();
         self.rooms.error = None;
         self.rooms.dialog_scroll = ScrollHandle::new();
         cx.notify();
@@ -632,15 +667,16 @@ impl Multiplayer {
                 .find(|r| r.code == *code)
                 .and_then(|r| r.addons.as_ref())
                 .and_then(matching::listed_addons),
-            Start::Create(_) => None,
+            Start::Create(_) | Start::Return(_) => None,
         };
         m.load_again();
         m.starting = Some(starting(&start));
         m.error = None;
         m.careers.asks(match &start {
             Start::Create(settings) => Some(settings),
-            Start::Join(_) => None,
+            Start::Join(_) | Start::Return(_) => None,
         });
+        let returns = matches!(start, Start::Return(_));
         let played = Played::default();
         m.played = played.clone();
         let account = swofty_core::tools::online::binding(&token);
@@ -676,6 +712,7 @@ impl Multiplayer {
                     match start {
                         Start::Create(settings) => Session::create(setup, &settings),
                         Start::Join(code) => Session::join(setup, &code),
+                        Start::Return(code) => Session::host_again(setup, &code),
                     }
                 })
                 .await;
@@ -688,10 +725,13 @@ impl Multiplayer {
                         m.careers.saw(&state);
                         m.state = Some(state);
                         m.session = Some(session);
+                        m.returning = returns.then(Instant::now);
                         m.session_account = Some(account);
                         m.dialog = None;
                         m.away = false;
                     }
+                    // A room its host can't go back to closes on the server.
+                    Err(e) if cant_host_again(&e) => m.room_is_gone(),
                     Err(e) => m.error = Some(e),
                 }
                 cx.notify();
@@ -745,6 +785,7 @@ impl Multiplayer {
             || session_ended(needs.store),
             Instant::now(),
         );
+        changed |= m.end_return(Instant::now());
         if m.leaving && m.session.as_ref().is_none_or(Session::is_finished) {
             m.finish_leaving();
             changed = true;
@@ -761,6 +802,9 @@ impl Multiplayer {
             m.visible = true;
             m.lobby.refresh();
             m.careers.refresh();
+            if let Some(token) = needs.token {
+                diag::NEWER.ask_now(token);
+            }
         }
         changed |= swofty_core::online::modules::progress(diag::MODULE).is_some();
         let refused = refusal(m.refused.clone(), diag::is_loaded(), diag::unavailable());
@@ -779,6 +823,7 @@ impl Multiplayer {
                 fix::patch(&mut state, &fix);
             }
             fix::hide_unbuilt_mismatch(&mut state);
+            fix::note_left_off(&mut state, &m.fix.left_off);
             if m.state.as_ref() != Some(&state) {
                 m.careers.saw(&state);
                 m.state = Some(state);
@@ -786,11 +831,7 @@ impl Multiplayer {
             }
         }
         changed |= m.back_to_careers();
-        let outdated = m
-            .state
-            .as_ref()
-            .is_some_and(|s| s.members.iter().any(|p| p.me && p.outdated));
-        if let Some(token) = needs.token.filter(|_| outdated && m.session.is_some()) {
+        if let Some(token) = needs.token {
             diag::NEWER.ask(token);
         }
         let newer = diag::NEWER.newer();
@@ -909,7 +950,12 @@ impl Multiplayer {
                     return;
                 }
                 let result = match result {
-                    Ok((local, lines)) => {
+                    Ok(fix::Built {
+                        local,
+                        lines,
+                        left_off,
+                    }) => {
+                        m.fix.left_off = left_off;
                         if career {
                             diag::line("launcher: the career profile has the career's addons");
                             m.played.career();

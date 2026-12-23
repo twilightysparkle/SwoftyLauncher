@@ -11,6 +11,7 @@
 
 #include "arm.hpp"
 #include "capabilities.hpp"
+#include "clock.hpp"
 #include "conflicts.hpp"
 #include "core.hpp"
 #include "log.hpp"
@@ -298,10 +299,14 @@ static void table()
 {
     using namespace f1m;
     const auto &defs = capability_defs();
-    expect(defs.size() == 23, "twenty-three capabilities (std-native 1.0, career.import_file, race.control.no_pause, "
-                              "race.control.practice_drivers, race.puppet.writes, track.ai_base, "
-                              "career.looks, career.guard, track.guard, "
-                              "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock and string.guard)");
+    expect(defs.size() == 30,
+           "thirty capabilities (std-native 1.0, career.import_file, career.import_in_place, race.control.no_pause, "
+           "race.control.practice_drivers, race.control.line_up, race.control.session_setup, race.puppet.writes, "
+           "race.puppet.knowledge, race.puppet.events, "
+           "race.puppet.replays, race.puppet.laps, "
+           "track.ai_base, "
+           "career.looks, career.guard, track.guard, "
+           "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock and string.guard)");
     auto *slots = capability_def("track.slots");
     expect(slots && !slots->needs_grant("list") && slots->rows.size() == 1 && slots->rows[0] == "track.slots.enum_params",
            "track.slots: no grant, its one row and none of the game's");
@@ -339,6 +344,11 @@ static void table()
            "armed with every row resolved: ok");
     expect(has(t.status("race.puppet").reason, "not armed"), "a capability no addon asked for is not armed");
     expect(has(t.status("nope").reason, "unknown capability"), "an unknown name is unavailable");
+    in.held["race.read"] = "held back";
+    t.compute(in);
+    expect(t.status("race.read").reason == "held back" && t.status("career.live").ok(),
+           "a held one stays off with every row resolved, and it alone");
+    in.held.clear();
     in.row_missing = [](const std::string &row) { return row == "ue.guobjectarray" ? std::string() : std::string("x"); };
     t.compute(in);
     expect(t.status("race.read").reason == "ue.name_pool", "the first row that does not resolve is the reason");
@@ -602,6 +612,19 @@ static void serve_text(const char *, const char *, SwoftyF1mDoneFn done, void *c
     done(SwoftyF1mStatus{SWOFTY_F1M_FAILED, "nope"}, "plain words", 11, call);
 }
 
+// ui-orders.test.mjs has the page's side of the same press.
+static void order_events()
+{
+    using namespace f1m;
+    using ws_client::json;
+    const auto press = json("{\"car\": 4, \"command\": \"setup_submit\", \"args\": {}, \"at\": 1766450000123}");
+    const auto said = json(order_event(4, "car_setup", "{\"fuel\":12.5}", press["at"]));
+    expect(said["car"].as_int() == 4 && said["command"].as_string() == "car_setup" && said["args"]["fuel"].as_double() == 12.5,
+           "a confirmed set-up leaves as the car_setup that says all of it");
+    expect(said["at"].is_int() && said["at"].as_int() == 1766450000123, "with the time of its press");
+    expect(!json(order_event(4, "car_setup", "{}", press["none"])).find("at"), "and none where the page gave none");
+}
+
 static void core_start()
 {
     using namespace f1m;
@@ -620,6 +643,29 @@ static void core_start()
         expect(has(lines, "build: unknown") && has(lines, "capability race.read: unavailable: build"),
                "the log says the build is unknown and each capability's status");
         expect(has(c.hello_json(), "\"build\":\"unknown\""), "the hello says the build is unknown");
+        c.stop();
+        f1m::log().close();
+    }
+    for (const char *replays : {"", "0", "off"}) {
+        Game g(STEAM);
+        check::write(g.env.native_dir / "arm.json",
+                     arm_json("[\"race.control\", \"race.puppet\"]", "{\"swofty.mp\": [\"race.control\", \"race.puppet\"]}"));
+        g.env.replays_env = g.env.messages_env = replays;
+        Core c;
+        c.start(g.env);
+        swofty::json::Error err;
+        const swofty::json::Value hello = swofty::json::parse(c.hello_json(), &err);
+        expect(err.ok() && hello["capabilities"]["race.control"].as_string() == "unavailable: ue.guobjectarray" &&
+                   hello["capabilities"]["race.control.session_setup"].as_string() ==
+                       "unavailable: not proven in a race weekend yet",
+               "no room is told that another player's car can be set up between runs");
+        for (const char *kept : {"race.puppet.knowledge", "race.puppet.laps"})
+            expect(hello["capabilities"][kept].as_string() == "unavailable: it would stay in a career a guest saves",
+                   "nor that a guest's game takes what its save would keep");
+        expect(hello["capabilities"]["race.puppet.replays"].as_string() ==
+                   (*replays ? "unavailable: SWOFTY_F1M_REPLAYS turns it off" : "unavailable: ue.guobjectarray"),
+               "the environment turns the shared replays off");
+        expect(has(check::read(c.log_path()), "SWOFTY_F1M_MESSAGES") == (*replays != 0), "and the messages, and the log says so");
         c.stop();
         f1m::log().close();
     }
@@ -665,6 +711,7 @@ static void core_start()
         expect(hello["import_args"].size() == 2 && hello["import_args"][0].as_string() == "career" &&
                    hello["import_args"][1].as_string() == "own",
                "the hello lists what the imports take besides the image");
+        expect(hello["stands"].as_bool(), "the hello tells that a guest can stop with the host's session");
         expect(hello["track_slots"].is_array() && hello["track_slots"].size() == 0,
                "the hello lists no track names while track.slots is not ok");
 
@@ -764,8 +811,10 @@ static void core_start()
         Core e;
         e.start(g.env);
         expect(e.status("race.read").reason == "ue.game_engine_tick", "while the tick row is retried it is the reason");
-        for (int i = 0; i < 100 && !has(e.status("race.read").reason, "UE4SS"); i++)
+        for (int i = 0; i < 100 && !has(e.status("race.read").reason, "UE4SS"); i++) {
+            check::pass_time(g.env.retry_interval_ms);
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
         expect(has(e.status("race.read").reason, "conflicting mod UE4SS"), "when the retries give up it names UE4SS");
         e.stop();
         f1m::log().close();
@@ -831,6 +880,9 @@ static void relay()
     auto a = call(page, 2, "swofty.mp", "", "local_command", "{\"car\": 1, \"command\": \"pace\", \"args\": {\"value\": 2}}");
     expect(a["status"].as_string() == "unavailable" && a["reason"].as_string() == "ue.guobjectarray",
            "local_command is a core method that answers race.control's status");
+    a = call(page, 2, "swofty.mp", "", "local_command",
+             "{\"car\": null, \"command\": \"car_driver\", \"args\": {\"seat\": 1, \"driver\": 11}}");
+    expect(a["status"].as_string() == "unavailable", "and so does the player's pick of a driver, which names a seat and no car");
     a = call(page, 8, "swofty.mp", "race.control", "frame_limit", "{\"on\": true}");
     expect(a["status"].as_string() == "unavailable", "frame_limit answers race.control's status");
     a = call(page, 2, "swofty.core", "", "screen", "{\"id\": \"hub\"}");
@@ -947,6 +999,7 @@ static void abi_tables()
 
 int main()
 {
+    f1m::set_clock(check::test_time);
     statuses();
     arm_files();
     twin_builds();
@@ -958,6 +1011,7 @@ int main()
     queue();
     websocket();
     conflicts();
+    order_events();
     core_start();
     relay();
     abi_tables();

@@ -6,7 +6,11 @@
 
 #include "core/registry/older.hpp"
 #include "core/registry/table.hpp"
+#include "core/runtime/settings.hpp"
+#include "core/frontend/setting_graph.hpp"
 #include "swofty_api.h"
+
+extern "C" const SwoftySettingGraphs *SwoftyCoreSettingGraphs(uint32_t version);
 
 #include <atomic>
 #include <chrono>
@@ -20,12 +24,6 @@
 namespace reg = swofty_core::registry;
 namespace older = swofty_core::registry::older;
 using namespace std::chrono_literals;
-
-void settings_attach(SwoftyApi *a, const std::wstring &dir);
-bool settings_addon_on(const char *id);
-int settings_get(const char *id, uint32_t type, SwoftySettingValue *out);
-int settings_watch(const char *id, SwoftySettingFn fn, void *user);
-bool settings_command(uint32_t hash);
 
 namespace {
 
@@ -160,9 +158,12 @@ int main()
     CreateDirectoryW((dir + L"a\\b").c_str(), nullptr);
     std::string dll(name.begin(), name.end());
     std::string doc = R"({"schema": 1, "profile": "memo", "addons": [{"id": "ex.memo", "dlls": [")" + dll + R"("], "options": [
-        {"id": "days", "type": "choice", "current": 0, "states": [
+        {"id": "days", "type": "choice", "graph":{"id":"days","label":"Days","x":"percent"}, "current": 0, "states": [
             {"value": "short", "text": "Short", "command": "memo_days_short"},
             {"value": "long", "text": "Long", "command": "memo_days_long"}]},
+        {"id": "shift", "type": "keybind", "current": 0, "states": [
+            {"value": "none", "text": "Unassigned", "command": "memo_shift_none"},
+            {"value": "wheel.up", "text": "Wheel up", "command": "memo_shift_up"}]},
         {"id": "on", "type": "toggle", "current": 1, "states": [
             {"value": false, "text": "OFF", "command": "memo_on_off"},
             {"value": true, "text": "ON", "command": "memo_on_on"}]}]},
@@ -175,6 +176,20 @@ int main()
     SwoftyApi api{};
     api.log = test_log;
     settings_attach(&api, dir + L"a\\b\\");
+    check(frontend::graphs::wanted.load(), "graphs arm the preview when their owning addon is enabled");
+    const auto *graphs = SwoftyCoreSettingGraphs(SWOFTY_SETTING_GRAPHS_VERSION);
+    check(graphs && graphs->size == sizeof(*graphs) && !SwoftyCoreSettingGraphs(2), "graph table version negotiation");
+    SwoftySettingGraphRequest req{};
+    req.size = sizeof(req);
+    auto &preview = frontend::graphs::preview();
+    preview.select(&api, "another.addon", {"days", "Days"}, 1);
+    check(!graphs->request(&req), "the caller module cannot query another addon's graph");
+    preview.select(&api, "ex.memo", {"days", "Days"}, 1);
+    float line[]{0, 1};
+    check(graphs->request(&req) && std::string(req.id) == "days" && graphs->publish(req.ticket, 100, line, 2),
+          "the owning module publishes samples");
+    check(preview.snapshot(GetTickCount64()).has_value(), "samples reach the renderer");
+    preview.close(&api);
     reg::Store &st = reg::store();
     st.declare("test.block", swofty::json::parse(R"({"x-registry":"test.block","type":"object"})"));
     st.add_base("test.block", "b", swofty::json::parse(R"({"n":0})"));
@@ -292,6 +307,10 @@ int main()
     check(addons_api->on("swofty.pirelli-rainbow-tyres") == 1 && addons_api->on("swofty.disabled-pack") == 0,
           "next-launch enable requests do not alter current-session addon state");
 
+    check(settings_get("shift", SWOFTY_SETTING_CHOICE, &v) && std::string(v.choice) == "none", "keybind default");
+    check(settings_command(djb2("memo_shift_up")) && settings_get("shift", SWOFTY_SETTING_CHOICE, &v) &&
+              std::string(v.choice) == "wheel.up",
+          "keybind value is exposed to the plugin");
     std::printf("%s\n", failures ? "settings_get test: FAILED" : "settings_get test: passed");
     return failures ? 1 : 0;
 }

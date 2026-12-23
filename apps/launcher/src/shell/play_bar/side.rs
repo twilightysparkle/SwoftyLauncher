@@ -195,7 +195,7 @@ impl Shell {
             SideState::Stopping => line(row, p.warning, tr("Closing the game…").to_owned()),
             SideState::Starting => {
                 let text = match side.stage() {
-                    Some(stage) => tr(stage).to_owned(),
+                    Some(stage) => stage,
                     None if self.prefs.use_profiles => {
                         trf!("Starting with profile {name}…", name = side.library.profile.name)
                     }

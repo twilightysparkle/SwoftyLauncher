@@ -9,7 +9,7 @@ import { createStage } from "./ui-rules-stage.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mp = path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
 const NAMES = { Cancel: "UI_Cancel", Select: "UI_Select", Thumb_Right_Press: "R3" };
-const BOX = "project/modules/DialogsModule/components/HorizontalDialogBox";
+const BOX = "project/modules/dialogsModule/components/HorizontalDialogBox";
 
 async function world({ room = "paused-player", screen, change, answer = { ok: true }, box = true } = {}) {
     const doc = JSON.parse(fs.readFileSync(path.join(here, "rooms", room + ".json"), "utf8"));
@@ -67,7 +67,7 @@ async function world({ room = "paused-player", screen, change, answer = { ok: tr
     };
 }
 
-for (const screen of ["hub", "other", "weekend"])
+for (const screen of ["hub", "other"])
     test("the host can go on without a paused player on the screen " + screen + ", after a second yes", async () => {
         const w = await world({ screen });
         await w.stage.run(3000);
@@ -88,6 +88,23 @@ for (const screen of ["hub", "other", "weekend"])
         assert.deepEqual(w.stage.left(), w.before);
     });
 
+test("the race view never has the button, the question or its key, whoever the room waits for", async () => {
+    for (const room of fs.readdirSync(path.join(here, "rooms")).map((f) => f.replace(".json", ""))) {
+        const w = await world({ room, screen: "weekend" });
+        await w.stage.run(6000);
+        assert.deepEqual([w.button(), w.box(), await w.press("R3")], ["", "", [false, false]], room);
+    }
+    const w = await world({ screen: "other" });
+    await w.stage.run(5000);
+    await w.open();
+    w.stage.go("weekend");
+    await w.stage.run(300);
+    assert.deepEqual([w.button(), w.box()], ["", ""], "a question that is open closes when the race view comes");
+    w.stage.go("other");
+    await w.stage.run(300);
+    assert.deepEqual([w.button(), w.box()], ["Go on without Sky", ""], "and doesn't come back by itself");
+});
+
 test("a controller opens the question, and the game doesn't get that press", async () => {
     const w = await world();
     await w.stage.run(5000);
@@ -97,6 +114,19 @@ test("a controller opens the question, and the game doesn't get that press", asy
     assert.deepEqual(await w.press("UI_Select"), [false, false], "the message box answers to its own buttons");
     w.undo();
     assert.equal(w.blockers.size, 0);
+});
+
+test("the chat covers the page, so the button waits until it is closed", async () => {
+    const w = await world({ screen: "hub" });
+    await w.stage.run(5000);
+    const panel = w.stage.document.createElement("div");
+    panel.className = "mp-chat-panel";
+    w.stage.document.body.appendChild(panel);
+    await w.stage.run(300);
+    assert.deepEqual([w.button(), await w.press("R3")], ["", [false, false]]);
+    w.stage.document.body.removeChild(panel);
+    await w.stage.run(300);
+    assert.equal(w.button(), "Go on without Sky");
 });
 
 test("without the game's message box there is no button", async () => {
@@ -135,15 +165,21 @@ test("a refusal is said in the button", async () => {
 test("who the host can go on without", async () => {
     const { model } = (await world()).module;
     const live = (more) => ({ live: Object.assign({ me: "h", members: [
-        { id: "h", name: "Ari", host: true, connected: true }, { id: "b", name: "Jo", connected: true },
+        { id: "h", name: "Ari", host: true, connected: true, ready: true }, { id: "b", name: "Jo", connected: true },
         { id: "c", name: "Kim", connected: false }, { id: "s", name: "Eve", connected: true, spectator: true }] }, more) });
     const who = (more) => { const w = model.waitsFor(live(more)); return w ? [w.why, w.ids.join()] : null; };
-    const day = (more) => ({ day: Object.assign({ waiting_for: ["h", "b", "c", "s"], can_advance_without: true, advancing: false }, more) });
+    const day = (more) => ({ day: Object.assign({ waiting_for: ["b", "c", "s"], can_advance_without: true, advancing: false }, more) });
     assert.deepEqual(who(day()), ["day", "b,c"]);
     assert.equal(who(day({ can_advance_without: false })), null, "the room doesn't allow it yet");
     assert.equal(who(day({ advancing: true })), null);
     assert.deepEqual(who(Object.assign(day(), { paused: { member: "c" } })), ["paused", "c"], "a pause comes before the day");
-    assert.equal(who({ paused: { member: "h" } }), null, "not without the host's own game");
+    assert.equal(who(day({ waiting_for: ["h", "b"] })), null, "the host isn't ready either");
+    assert.equal(who(Object.assign(day({ waiting_for: ["h", "c"] }), { paused: { member: "c" } })), null);
+    assert.equal(who({ paused: { member: "c" } }), null, "no day waits");
+    for (const race of [{ in_session: true, session: "Practice 1" }, { in_session: false }])
+        for (const paused of [null, { member: "c" }])
+            assert.equal(who(Object.assign(day(), { race, paused })), null, "a race weekend waits for nobody but at a session start");
+    assert.equal(who(Object.assign(day(), { paused: { member: "h" } })), null, "not without the host's own game");
     assert.deepEqual(who({ paused: { member: "c" }, race: { gate: { can_start_without: ["b"] } } }), ["start", "b,c"], "one answer for the start and the pause");
     assert.equal(who({ paused: { member: "c" }, race: { gate: { can_start_without: [] } } }), null);
     assert.equal(who(Object.assign(day(), { me: "b" })), null, "guests can't");
@@ -153,6 +189,23 @@ test("who the host can go on without", async () => {
     assert.equal(say(day()).label, "Go on without 2 players");
     assert.match(say(day()).text, /^Jo and Kim aren't ready yet\./);
     assert.match(say(day({ waiting_for: ["c"] })).text, /^Kim is away\./);
+    assert.match(say(day()).text, /The day moves on without them\. What they changed since the last day isn't included\.$/);
     assert.equal(say({ race: { gate: { can_start_without: ["b"] } } }).label, "Start without Jo");
     assert.equal(say({ race: { gate: { can_start_without: ["b"], why: "Jo's car is missing a part" } } }).text, "Jo's car is missing a part. The session starts without them.");
+    const parts = [{ member: "b", car: 1, part: "FrontWing", why: "destroyed" }, { member: "b", car: 2, part: "FrontWing", why: "destroyed" }];
+    const start = (without, more) => ({ race: { gate: { can_start_without: without, parts: parts.concat(more || []), why: "Jo's car has a destroyed part" } } });
+    assert.match(say(start(["b"])).text, /^Jo's car has a destroyed part\. The/);
+    assert.match(say(start(["c"])).text, /^Kim is away\./, "another player's parts are not the reason");
+    assert.equal(who(start(["b"], [{ member: "h", car: 1, part: "FrontWing", why: "missing" }])), null, "the host's own car holds the start too");
+});
+
+test("no button in a running practice while the room still lists who the next day waits for", async () => {
+    const w = await world({ room: "practice", screen: "weekend", change: (live) => {
+        live.day.waiting_for = live.members.filter((m) => !m.spectator).map((m) => m.id);
+        live.day.can_advance_without = true;
+        live.members.forEach((m) => { m.ready = false; });
+    } });
+    await w.stage.run(40000);
+    assert.equal(w.button(), "");
+    assert.deepEqual(await w.press("R3"), [false, false], "the game keeps the stick");
 });

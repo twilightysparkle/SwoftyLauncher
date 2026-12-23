@@ -151,6 +151,159 @@ fn session_file_lists_built_maps_in_order() {
 }
 
 #[test]
+fn an_action_has_no_setting_or_template_value() {
+    let mut m = manifest();
+    m.options.insert(
+        1,
+        serde_json::from_str(r#"{"id":"calibrate","type":"action","binds":"native","in_session":true}"#)
+            .unwrap(),
+    );
+    m.validate().unwrap();
+    let mut p = Profile::new("one");
+    p.set_enabled(&m.id, true).unwrap();
+    let before = serde_json::to_value(&p).unwrap();
+    for bad in [Value::Null, true.into(), 0.into(), "run".into()] {
+        assert!(p.set_option(&m, "calibrate", bad).is_err());
+    }
+    let installed = BTreeMap::from([(m.id.clone(), m.clone())]);
+    let settings = SessionSettings::build(&p, &installed, None).unwrap();
+    let rows = &settings.addons[0].options;
+    assert_eq!(rows[1].id, "calibrate");
+    assert!(rows[1].states.is_empty());
+    assert_eq!(rows[2].id, "audi");
+    assert_eq!(before, serde_json::to_value(&p).unwrap());
+    assert!(render_text("{{calibrate}}", &m, &p, &OnAddons::default()).is_err());
+}
+
+#[test]
+fn map_rows_only_shift_the_home_page_after_linking_the_build() {
+    let mut m = manifest();
+    m.options = serde_json::from_value(serde_json::json!([
+        {"id":"enabled","type":"toggle","default":true,"binds":"native","in_session":true},
+        {"id":"level","type":"toggle","default":true,"binds":"native","in_session":true,
+         "visible_when":{"option":"enabled","equals":true}}
+    ]))
+    .unwrap();
+    m.validate().unwrap();
+    let mut profile = Profile::new("x");
+    profile.set_enabled(&m.id, true).unwrap();
+    let id = m.id.clone();
+    let mut s = SessionSettings::build(&profile, &BTreeMap::from([(id.clone(), m)]), None).unwrap();
+    let exported = s.addons[0].option_pages.clone().unwrap();
+    assert_eq!(exported.home, exported.pause);
+    assert_eq!(exported.home[1].option, Some(1));
+    let package = TrackPackage::parse(
+        br#"{"track_code":"okayama","erp":"okayama.erp","activation":{"copy_from_track":"melbourne"}}"#,
+    )
+    .unwrap();
+    s.set_maps(std::iter::once((&package, id.as_str())));
+    let built = s.addons[0].option_pages.as_ref().unwrap();
+    assert_eq!(built.home[0].option, None);
+    assert_eq!(built.home[1..], exported.home);
+    assert_eq!(built.pause, exported.pause);
+}
+
+#[test]
+fn visible_when_filters_rows_without_touching_profile_or_session_values() {
+    let mut m = manifest();
+    m.options = serde_json::from_value(serde_json::json!([
+        {"id":"master","type":"toggle","default":false,"binds":"native","hidden":true},
+        {"id":"auto_center","type":"toggle","default":true,"binds":"native","in_session":true,
+         "visible_when":{"option":"master","equals":true}},
+        {"id":"center_speed","type":"slider","default":100,"min":5,"max":500,"step":5,
+         "binds":"native","in_session":true,"visible_when":{"option":"auto_center","not_equals":false}}
+    ]))
+    .unwrap();
+    m.validate().unwrap();
+    let mut p = Profile::new("x");
+    p.set_enabled(&m.id, true).unwrap();
+    let on = OnAddons::default();
+    let rows = |p: &Profile| {
+        on.visible_options(p, &m)
+            .into_iter()
+            .map(|o| o.id.as_str())
+            .collect::<Vec<_>>()
+    };
+    // A hidden flag keeps the source out of the game's page, but the launcher still offers it.
+    assert_eq!(rows(&p), ["master"]);
+    p.set_option(&m, "master", true.into()).unwrap();
+    assert_eq!(rows(&p), ["master", "auto_center", "center_speed"]);
+    p.set_option(&m, "center_speed", 150.into()).unwrap();
+    p.set_option(&m, "auto_center", false.into()).unwrap();
+    assert_eq!(rows(&p), ["master", "auto_center"]);
+    assert_eq!(p.option(&m, &m.options[2]), 150);
+    let settings = SessionSettings::build(&p, &BTreeMap::from([(m.id.clone(), m.clone())]), None).unwrap();
+    let opts = &settings.addons[0].options;
+    assert_eq!(opts.len(), 3);
+    assert_eq!(opts[2].current, 29);
+    assert!(!opts[2].hidden);
+    let pages = serde_json::to_value(&settings.addons[0].option_pages).unwrap();
+    assert_eq!(
+        pages["home"],
+        serde_json::json!([
+            {"option":1,"heading":false}, {"option":2,"heading":false}
+        ])
+    );
+    assert_eq!(pages["home"], pages["pause"]);
+    let wire = serde_json::to_value(opts).unwrap();
+    assert!(wire[0].get("visible_when").is_none());
+    assert_eq!(
+        wire[2]["visible_when"],
+        serde_json::json!([
+            {"source":1,"state":0,"negate":true},
+            {"source":0,"state":1,"negate":false}
+        ])
+    );
+    p.set_option(&m, "auto_center", true.into()).unwrap();
+    assert_eq!(rows(&p).last(), Some(&"center_speed"));
+    assert_eq!(p.option(&m, &m.options[2]), 150);
+    let mut off = on;
+    off.force_off(&m.id, "master");
+    assert_eq!(off.visible_options(&p, &m).len(), 1);
+    assert_eq!(p.option(&m, &m.options[0]), true);
+    m.options[0].visible_when = serde_json::from_str("false").unwrap();
+    m.options[0].hidden = false;
+    m.options[0].in_session = true;
+    m.validate().unwrap();
+    assert_eq!(OnAddons::default().visible_options(&p, &m).len(), 2);
+    let settings = SessionSettings::build(&p, &BTreeMap::from([(m.id.clone(), m)]), None).unwrap();
+    let source = &settings.addons[0].options[0];
+    assert!(source.hidden && source.in_session);
+    assert_eq!(source.current, 1);
+}
+
+#[test]
+fn keybind_conflicts_are_per_addon_and_keep_both_values_until_the_player_decides() {
+    let mut m = manifest();
+    m.options=serde_json::from_value(serde_json::json!([
+        {"id":"up","type":"keybind","default":"wheel.up","binds":"native","in_session":true},
+        {"id":"down","type":"keybind","default":"wheel.down","binds":"native","in_session":true},
+        {"id":"gas","type":"keybind","default":"none","binds":"native","in_session":true},
+        {"id":"time","type":"slider","default":10,"min":0,"max":100,"step":1,"binds":"native","in_session":true,
+         "visible_when":{"option":"gas","not_equals":"none"}}
+    ])).unwrap();
+    m.validate().unwrap();
+    let mut p = Profile::new("one");
+    p.set_enabled(&m.id, true).unwrap();
+    let on = OnAddons::default();
+    assert_eq!(on.visible_options(&p, &m).len(), 3);
+    assert_eq!(
+        p.binding_conflict(&m, "gas", &"wheel.up".into()).unwrap().id,
+        "up"
+    );
+    assert!(p.binding_conflict(&m, "up", &"none".into()).is_none());
+    assert!(p.set_option(&m, "gas", "key.012".into()).is_err());
+    p.set_option(&m, "gas", "pad.rt".into()).unwrap();
+    assert_eq!(on.visible_options(&p, &m).len(), 4);
+    let settings = SessionSettings::build(&p, &BTreeMap::from([(m.id.clone(), m.clone())]), None).unwrap();
+    let gas = &settings.addons[0].options[2];
+    assert_eq!(gas.states[gas.current].value, "pad.rt");
+    assert_eq!(p.option(&m, &m.options[0]), "wheel.up");
+    p.set_option(&m, "gas", "none".into()).unwrap();
+    assert_eq!(on.visible_options(&p, &m).len(), 3);
+}
+
+#[test]
 fn sections_only_change_display_order() {
     let mut addons = installed();
     let options = &mut addons.get_mut("a.grid").unwrap().options;

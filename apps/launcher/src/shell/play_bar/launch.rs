@@ -86,7 +86,7 @@ impl Shell {
 
     /// The line under the game's name: the copy's store, or what Play is doing.
     fn launch_line(&self, p: Palette) -> (String, Hsla) {
-        let quiet = p.text_placeholder;
+        let quiet = p.text_muted;
         if let Some(side) = self.games.side() {
             let (text, colour) = match side.state() {
                 SideState::Running => (tr("Running"), p.success),
@@ -138,10 +138,10 @@ impl Shell {
             .gap(px(11.))
             .pl(px(6.))
             .pr(px(if name { 12. } else { 8. }))
-            .rounded_l(px(10.))
+            .rounded(px(10.))
             .cursor_pointer()
             .hover(move |s| s.bg(p.hover))
-            .when(open, |d| d.bg(p.hover))
+            .bg(if open { p.hover } else { p.elevated })
             .child(art(self.art_of(game), 40., p))
             .when(name, |d| {
                 d.child(
@@ -167,7 +167,7 @@ impl Shell {
                         ),
                 )
             })
-            .when(!name && tone != p.text_placeholder, |d| {
+            .when(!name && tone != p.text_muted, |d| {
                 d.child(
                     div()
                         .absolute()
@@ -176,7 +176,7 @@ impl Shell {
                         .size(px(9.))
                         .rounded_full()
                         .border_2()
-                        .border_color(p.surface)
+                        .border_color(p.elevated)
                         .bg(tone),
                 )
             })
@@ -201,8 +201,7 @@ impl Shell {
             .occlude()
             .h(px(52.))
             .flex_shrink_0()
-            .rounded(px(10.))
-            .bg(p.surface)
+            .gap(px(6.))
             .child(current)
             .child(self.play_button(p, cx))
             .child(self.tours.target(crate::shell::topbar::ANCHOR_GAME))

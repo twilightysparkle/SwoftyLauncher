@@ -170,6 +170,7 @@ impl Social {
             cx.observe_window_activation(window, |this: &mut Shell, window, cx| {
                 this.social.focused = window.is_window_active();
                 if this.social.focused {
+                    this.social_read_open(cx);
                     this.social_input(cx);
                 }
             }),

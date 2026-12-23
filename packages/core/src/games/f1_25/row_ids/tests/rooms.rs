@@ -22,6 +22,7 @@ fn host(ferrari: i64) -> Overrides {
             "season".to_owned(),
             BTreeMap::from([("laps".to_owned(), serde_json::json!(5))]),
         )]),
+        career: false,
     }
 }
 

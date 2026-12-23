@@ -35,9 +35,12 @@ int main(int argc, char **argv)
     for (const auto &[name, why] : changed) {
         const auto d = same(base, image(name));
         expect(!d.same && d.why == why, std::string(name) + ": one change is a difference: " + d.why);
+        expect(d.read && d.tables.size() == 1 && has(d.why, "table " + d.tables[0]),
+               std::string(name) + ": and its table is named");
     }
     for (const std::string &bad : {std::string(), std::string("SQLite format 3"), std::string(4096, 'x')}) {
-        expect(!same(base, bad).same, "what is not a database is not the same career");
+        const auto d = same(base, bad);
+        expect(!d.same && !d.read && d.tables.empty(), "what is not a database is not the same career, and names no table");
         expect(!f1m::compare_tables(bad, bad).same, "nor the same as itself");
     }
     const auto began = std::chrono::steady_clock::now();

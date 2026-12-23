@@ -8,6 +8,7 @@
 #include "core/render/postfx/list_placement.hpp"
 #include "core/render/postfx/pass_recorder.hpp"
 #include "core/render/postfx/stock_lens_logic.hpp"
+#include "core/render/postfx/menu_hold_logic.hpp"
 #include "core/render/postfx/report.hpp"
 #include "core/render/postfx/resource_watch.hpp"
 #include "core/render/postfx/rules.hpp"
@@ -43,6 +44,7 @@ public:
     ClipRecorder clip;
     DepthCopy depth_copy;
     RuleDriver rules;
+    MenuHold menu_hold;
 
     bool killed = false, broken = false;
     std::wstring off_file, trace_file, swofty_root_dir;
@@ -61,12 +63,14 @@ public:
     void retire(std::vector<IUnknown *> objects);
     void on_present(IDXGISwapChain3 *sc, const d3d12::Swapchain *known, void *caller);
     void game_frame(const void *was, ULONGLONG now);
+    bool on_menu_screen();
+    void list_without_place(ULONGLONG now);
     void flow_frame(double, void *);
 
 private:
     void subscribe_rule_events();
     void check_trace_file(ULONGLONG now);
-    void note_idle();
+    void note_idle(ULONGLONG now);
     void end_frame(ULONGLONG now);
     void tick(ULONGLONG now);
     void poll_broken_stock_lens(ULONGLONG now);

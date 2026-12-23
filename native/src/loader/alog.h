@@ -11,6 +11,8 @@
    drain back until it commits), so no line is dropped and each thread's lines keep their order.
    alog_flush() writes everything queued before it returns (crash lines call it), and
    alog_flush_at_exit() drains without waiting on a writer thread the process already killed.
+   Lines take the local time from an offset the writer keeps: under Wine the system's own conversion holds a lock,
+   which a thread killed inside it never gives back, so a line formatted at exit must not call it.
    alog_run() has the writer run a job on its own stack before a drain (the crash lines of a thread
    with too little stack left to format them). */
 
@@ -20,6 +22,7 @@
 #define ALOG_BATCH (64u * 1024u)
 #define ALOG_PERIOD_MS 50u
 #define ALOG_FLUSH_WAIT_MS 250u
+#define ALOG_ZONE_PERIOD_MS 60000u
 
 typedef struct {
     unsigned long long seq;
@@ -50,12 +53,26 @@ typedef struct {
 } Alog;
 
 static Alog alog_state;
+static long long alog_zone; /* local time minus UTC, in 100 ns */
+
+static void alog_zone_refresh(void)
+{
+    FILETIME utc, local;
+    GetSystemTimeAsFileTime(&utc);
+    if (FileTimeToLocalFileTime(&utc, &local))
+        __atomic_store_n(&alog_zone,
+                         (long long)(((unsigned long long)local.dwHighDateTime << 32 | local.dwLowDateTime) -
+                                     ((unsigned long long)utc.dwHighDateTime << 32 | utc.dwLowDateTime)),
+                         __ATOMIC_RELAXED);
+}
 
 static int alog_format_line(char *out, const char *body, unsigned int n, const FILETIME *utc, DWORD tid)
 {
-    FILETIME local;
+    unsigned long long ticks = ((unsigned long long)utc->dwHighDateTime << 32 | utc->dwLowDateTime) +
+                               (unsigned long long)__atomic_load_n(&alog_zone, __ATOMIC_RELAXED);
+    FILETIME local = {(DWORD)ticks, (DWORD)(ticks >> 32)};
     SYSTEMTIME t;
-    if (!FileTimeToLocalFileTime(utc, &local) || !FileTimeToSystemTime(&local, &t))
+    if (!FileTimeToSystemTime(&local, &t))
         memset(&t, 0, sizeof t);
     int k = snprintf(out, ALOG_LINE, "%04u-%02u-%02u %02u:%02u:%02u.%03u [%5lu] ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute,
                      t.wSecond, t.wMilliseconds, tid);
@@ -101,9 +118,14 @@ static unsigned int alog_drain_locked(Alog *a)
 static DWORD WINAPI alog_writer(LPVOID p)
 {
     Alog *a = (Alog *)p;
+    DWORD zone_at = GetTickCount();
     while (!__atomic_load_n(&a->stop, __ATOMIC_ACQUIRE)) {
         WaitForSingleObject(a->wake, ALOG_PERIOD_MS);
         __atomic_store_n(&a->woken, 0, __ATOMIC_RELEASE);
+        if (GetTickCount() - zone_at >= ALOG_ZONE_PERIOD_MS) {
+            alog_zone_refresh();
+            zone_at = GetTickCount();
+        }
         void (*job)(void) = __atomic_load_n(&a->job, __ATOMIC_ACQUIRE);
         if (job)
             job();
@@ -123,6 +145,7 @@ static int alog_start(HANDLE file)
     Alog *a = &alog_state;
     if (a->live || file == INVALID_HANDLE_VALUE)
         return 0;
+    alog_zone_refresh();
     a->slots = (AlogSlot *)VirtualAlloc(NULL, sizeof(AlogSlot) * ALOG_SLOTS, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!a->slots)
         return 0;

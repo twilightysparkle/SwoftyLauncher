@@ -259,6 +259,29 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         return ask("/pending").then((p) => (p && typeof p === "object" ? p : null));
     }
 
+    const PENDING_WAIT_MS = 30000;
+
+    // The launcher answers one request at a time, so while it writes a season into a save it answers nothing else. Tells
+    // that silence from "nothing pending" and asks again: null is nothing, undefined is no answer in all that time.
+    // `silent` is called after the first question without an answer.
+    function pendingAnswer(silent) {
+        if (!bridge)
+            return Promise.resolve(null);
+        const until = Date.now() + PENDING_WAIT_MS;
+        const attempt = () => http.request("GET", bridge + "/pending", undefined, LOOKUP_TIMEOUT_MS).then((reply) => reply.status === 200 ? { p: reply.json && typeof reply.json === "object" ? reply.json : null } : null, () => null).then((answer) => {
+            if (answer)
+                return answer.p;
+            if (silent)
+                silent();
+            if (Date.now() >= until) {
+                log.core.warn("career bridge /pending gave no answer in " + PENDING_WAIT_MS / 1000 + " s, so no season start is taken to be waiting");
+                return undefined;
+            }
+            return pause(1000).then(attempt);
+        });
+        return attempt();
+    }
+
     function pendingPut(state) {
         if (!bridge)
             return Promise.resolve(null);
@@ -447,7 +470,79 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     }
 
     function isFlowing() {
-        return flowing;
+        return flowing || isWaiting();
+    }
+
+    const START_WAIT_MS = 30000;
+    const START_STAGES = ["quit", "start", "born-quit", "born-start"];
+
+    let startAsk = null;
+    let askingStart = false;
+    let startHeard = Promise.resolve();
+    let waiting = null;
+    let loadSent = 0;
+    let opening = false;
+
+    // Something else opens a career from this page. A season start the launcher tells of only after that stays with the
+    // launcher: the save it writes may be the one being read, and the career's hub goes back for it once.
+    function opensCareer() {
+        opening = true;
+    }
+
+    function isOpening() {
+        return opening;
+    }
+
+    function isWaiting() {
+        return !!waiting && Date.now() < waiting.until;
+    }
+
+    // Asks the launcher once per page whether a season start goes on at this main menu. Until runStart takes it over, or
+    // stopWaiting gives it up, it counts as flowing, so nothing else opens the save it is still writing. A launcher that
+    // is silent is asked on, but holds the menu only for the first question.
+    function waitingStart() {
+        if (!startAsk) {
+            askingStart = true;
+            let heard = null;
+            startHeard = new Promise((resolve) => { heard = () => { askingStart = false; resolve(); }; });
+            startAsk = pendingAnswer(heard).then((p) => {
+                const type = p && p.career ? find(p.career) : null;
+                if (!opening && type && !type.stock && START_STAGES.indexOf(p.stage) >= 0)
+                    waiting = { type, until: Date.now() + START_WAIT_MS };
+                heard();
+                return p;
+            });
+        }
+        return startAsk;
+    }
+
+    function stopWaiting() {
+        waiting = null;
+    }
+
+    // Gives a start up that this page can't run, so whoever waits for a room's new career hears of it.
+    function dropStart(why) {
+        stopWaiting();
+        return waitingStart().then((p) => {
+            stopWaiting();
+            return p && (p.stage === BORN_QUIT || p.stage === BORN_START) ? bornFailed({ id: p.career }, p.team, p.slot, why) : null;
+        });
+    }
+
+    // "clear", "running" while a season start owns the menu, or "unknown" while the launcher is still being asked.
+    function startState() {
+        if (isFlowing() || (loadSent && Date.now() - loadSent < LOAD_QUIET_MS))
+            return "running";
+        return askingStart ? "unknown" : "clear";
+    }
+
+    function startClear(what) {
+        return startHeard.then(() => {
+            if (startState() !== "running")
+                return true;
+            log.core.warn("career start: " + what + " came while the season is being put in, it is not passed on");
+            return false;
+        });
     }
 
     function isBypassing() {
@@ -770,14 +865,56 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         return attempt(1);
     }
 
+    function seasonFailed(why) {
+        const failure = new Error(why);
+        failure.step = "season";
+        finishCreated(null, failure);
+        return pendingPut(null).then(() => null);
+    }
+
+    const SEASON_WAIT_MS = 20000;
+
+    function waitSeason(type, slot) {
+        const until = Date.now() + SEASON_WAIT_MS;
+        const look = () => ask("/of?slot=" + encodeURIComponent(slot)).then((of) => {
+            if (of && of.career === type.id)
+                return true;
+            return Date.now() > until ? false : pause(1000).then(look);
+        });
+        return look();
+    }
+
+    // The hub opened while the season start was still at the main menu: the career in the game is the one from before the
+    // season, and the save on disk is the season's or about to be. It is left unsaved, and the start goes on at the main
+    // menu once more. `why` in the kept stage marks that second try.
+    function seasonMissed(p) {
+        const type = p.career ? find(p.career) : null;
+        const slot = typeof p.slot === "string" ? p.slot : null;
+        if (!type || type.stock || !slot)
+            return seasonFailed("the season career lost its slot or type on the way to the hub");
+        const why = "the career is saved in " + slot + ", but it opened without its " + type.year + " season";
+        if (p.why) {
+            log.core.error("career created: " + why + " again");
+            return seasonFailed(why);
+        }
+        log.core.warn("career created: " + why + ", going back to the main menu to load it once more");
+        const team = typeof p.team === "number" ? p.team : null;
+        const since = typeof p.since === "number" ? p.since : null;
+        return pendingPut({ career: type.id, team, slot, stage: BORN_START, since, why })
+            .then(() => Promise.all([modules(), p.stage === BORN_START ? waitSeason(type, slot) : false]))
+            .then(([M, ready]) => {
+                if (!ready)
+                    log.core.warn("career created: " + slot + " still isn't the season, the main menu puts it in");
+                finishCreated({ slot, career: type.id, seasoned: false });
+                settleThenQuit(M, slot);
+                return { slot };
+            });
+    }
+
     function finishSeasoned(p) {
         const type = p.career ? find(p.career) : null;
         const slot = typeof p.slot === "string" ? p.slot : null;
-        const fail = (why) => {
-            const failure = new Error(why);
-            finishCreated(null, failure);
-            return pendingPut(null).then(() => null);
-        };
+        const fail = seasonFailed;
         if (!type || type.stock || !slot)
             return fail("the season career lost its slot or type on the way to the hub");
         log.core.info("career created: " + type.id + " loaded from " + slot + ", checking the season");
@@ -792,12 +929,14 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     function seasonFlow() {
         if (!bridge)
             return Promise.resolve({ state: "none" });
-        return pendingGet().then((p) => {
+        return pendingAnswer().then((p) => {
+            if (p === undefined)
+                throw new Error("the launcher didn't say whether a season is still being put in");
             const stage = p && typeof p.stage === "string" ? p.stage : "";
             if (stage.indexOf("born-") !== 0)
                 return { state: "none" };
             if (stage !== BORN_FAILED)
-                return { state: "running", stage };
+                return { state: "running", stage, ended: new Promise((resolve) => bornEnds.push((end) => resolve(pendingPut(null).then(() => end)))) };
             return pendingPut(null).then(() => ({ state: "failed", why: String(p.why || "the season could not be applied") }));
         });
     }
@@ -940,9 +1079,11 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         endCreateWait();
         if (ui && ui.overlay)
             ui.overlay(null);
-        return pendingGet().then((p) => {
+        return pendingAnswer().then((p) => {
             if (p && (p.stage === BORN_LOAD || p.stage === BORN_LOADED))
                 return finishSeasoned(p);
+            if (p && (p.stage === BORN_QUIT || p.stage === BORN_START))
+                return seasonMissed(p);
             if (!p || p.stage !== "created") {
                 finishCreated({ slot: null });
                 return null;
@@ -1021,6 +1162,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         const show = o.show !== false;
         const flow = { slot: o.slot === undefined ? null : o.slot };
         const stages = o.born ? BORN_STEPS : STEPS;
+        const again = o.born && o.why ? String(o.why) : null;
         const steps = [
             ["Returning to the main menu", (M) => Promise.resolve(calls.quitToMenu ? calls.quitToMenu(type) : quitToMenu(M)).then(() => settleBeforeStart(flow.slot))],
             ["Building the " + type.year + " season", () => {
@@ -1032,12 +1174,17 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                 if (!flow.slot)
                     throw new Error("no save is named for the season career, so none is loaded");
                 set(type.id, true);
-                return applyLooks(type).then(() => sendRaw(M, "LoadGame", flow.slot));
+                return applyLooks(type).then(() => {
+                    loadSent = Date.now();
+                    sendRaw(M, "LoadGame", flow.slot);
+                });
             }],
         ];
         const first = o.from || 0;
         let failedAt = -1;
         flowing = true;
+        stopWaiting();
+        loadSent = 0;
         hubReached = false;
         endCreateWait();
         set(type.id, true);
@@ -1049,7 +1196,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             chain = chain.then((M) => {
                 overlay(show, { step: s[0] });
                 log.core.info("career start: " + s[0]);
-                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: stages[i], since: typeof o.since === "number" ? o.since : null }).then(() => s[1](M)).then(() => M, (e) => {
+                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: stages[i], since: typeof o.since === "number" ? o.since : null, why: again }).then(() => s[1](M)).then(() => M, (e) => {
                     failedAt = i;
                     throw e;
                 });
@@ -1066,7 +1213,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         }, (e) => {
             log.core.error("career start failed", e);
             flowing = false;
-            if (failedAt === 1 && show && ui && ui.notice) {
+            loadSent = 0;
+            if (failedAt === 1 && show && !o.born && ui && ui.notice) {
                 overlay(show, null);
                 log.core.warn("career start: /start failed, the stage stays saved and the player is offered retry, resume or removing the stock save");
                 startFailed(type, o, flow, e);
@@ -1074,8 +1222,20 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             }
             overlay(show, { error: String((e && e.message) || e) });
             if (o.born)
-                return pendingPut({ career: type.id, team: o.team === undefined ? null : o.team, slot: flow.slot, stage: BORN_FAILED, why: String((e && e.message) || e) }).then(() => { throw e; });
+                return bornFailed(type, o.team, flow.slot, String((e && e.message) || e)).then(() => { throw e; });
             return pendingPut(null).then(() => { throw e; });
+        });
+    }
+
+    let bornEnds = [];
+
+    function bornFailed(type, team, slot, why) {
+        return pendingPut({ career: type.id, team: team === undefined ? null : team, slot, stage: BORN_FAILED, why }).then((kept) => {
+            const waiters = bornEnds;
+            bornEnds = [];
+            for (const w of waiters)
+                w({ state: "failed", why });
+            return kept;
         });
     }
 
@@ -1131,6 +1291,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             return Promise.reject(new Error("unknown career type " + o.type));
         if (flowing)
             return Promise.reject(new Error("a career is already being started"));
+        opensCareer();
         hubReached = false;
         endCreateWait();
         const season = type && !type.stock ? type : null;
@@ -1171,7 +1332,12 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     function load(slot, opts) {
         const show = !opts || opts.show !== false;
         const named = slot === undefined || slot === null ? null : String(slot);
-        return modules().then((M) => {
+        return startClear(named === null ? "ContinueGame" : "LoadGame " + named).then((clear) => {
+            if (!clear)
+                throw new Error("the season is still being put into the new career");
+            opensCareer();
+            return modules();
+        }).then((M) => {
             quiet.hold("career load", LOAD_QUIET_MS);
             const wait = new Promise((resolve) => setTimeout(() => resolve(true), LOAD_WAIT_MS));
             return Promise.race([prepareLoad(named), wait]).then((ok) => {
@@ -1195,6 +1361,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                 else
                     go();
             }).catch((e) => {
+                opening = false;
                 quiet.release("career load");
                 throw e;
             });
@@ -1249,6 +1416,15 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     exports.setCalls = setCalls;
     exports.isFlowing = isFlowing;
     exports.isBypassing = isBypassing;
+    exports.waitingStart = waitingStart;
+    exports.stopWaiting = stopWaiting;
+    exports.dropStart = dropStart;
+    exports.opensCareer = opensCareer;
+    exports.isOpening = isOpening;
+    exports.START_STAGES = START_STAGES;
+    exports.startState = startState;
+    exports.startClear = startClear;
+    exports.bornFailed = bornFailed;
     exports.runStart = runStart;
     exports.retryStart = retryStart;
     exports.resumeStage = resumeStage;

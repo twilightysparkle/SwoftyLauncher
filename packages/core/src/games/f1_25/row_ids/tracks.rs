@@ -79,6 +79,7 @@ impl Store {
                         && (0..=TRACK_STAT_MAX).contains(*id)
                         && !held(**id)
                         && !self.claimed.contains(*k)
+                        && !self.career_left_out.contains(*k)
                         && !self.building.contains(addon_of(k))
                 })
                 .map(|(id, k)| (*id, k.clone()))

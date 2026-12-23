@@ -1,0 +1,110 @@
+{
+ "schema": 1,
+ "name": "site_FeInput_XInput_PollResult",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x143a9e79f",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "fe_input",
+  "evidence": "decomp:re/decomp/143a9e770.c;xref:0x143a9e79a,0x143aad3cb",
+  "notes": "After FeInput_XInput_PollState's XInputGetState call (the exe's only one): eax = result, rsi = the object, user index at rsi+8, XINPUT_STATE at rsi+0xc."
+ },
+ "signature": {
+  "id": "fe_input.x_input_poll_result",
+  "section": ".xtls",
+  "pattern": "E8 ?? ?? ?? ?? 89 44 24 2C 8B 74 24 2C",
+  "match": "0x143a9e79a",
+  "anchor": "0x5",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x143a9e79f",
+  "kind": "mid",
+  "expect": "89 44 24 2C 8B 74 24 2C",
+  "names": [
+   "site_FeInput_XInput_PollResult"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-23",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-23",
+   "verifier": "native-guards-padfocus-blind",
+   "kind": "global",
+   "item": "0x143a9e79f",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "xref:0x143a9e79a,0x14537f2b0,0x143aad3cb,0x143aadc6e;decomp:disasm 0x143a9e770-0x143a9e7b4,0x143aad2b0-0x143aad623,0x143aadad0-0x143aadcf7",
+   "notes": "V120015 rax=XInputGetState result, rsi=pad slot, +8 user index, +0xc XINPUT_STATE; getter 0x143aadad0 reads it (slot+0x10..0x1b) and slot copy 0x143aadde0 takes it; no branch into the 8 bytes; one static XInputGetState site (ord2 thunk), the GetProcAddress loaders take only GetCapabilities/SetState; state is edited in place after the call, thread safety not proven"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143a9e79a",
+    "target": "0x143a9e79f"
+   },
+   "sigcheck": "passed",
+   "digest": "74c661c86ad1b51daa3b064317e801a0aa85e0fea84a64f181070b757c31e8fc"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143aa0d6a",
+    "target": "0x143aa0d6f"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "97b96fe1f09bed6542f3f084ae3ad289ede2d6f7bf81e9792d8f2daa855eaac6"
+  },
+  {
+   "by": "native-guards-padfocus-blind",
+   "date": "2026-12-23",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143a9e79a",
+    "target": "0x143a9e79f"
+   },
+   "sigcheck": "passed",
+   "digest": "74c661c86ad1b51daa3b064317e801a0aa85e0fea84a64f181070b757c31e8fc"
+  }
+ ]
+}

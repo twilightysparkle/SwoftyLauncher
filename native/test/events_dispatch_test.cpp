@@ -65,6 +65,40 @@ int main()
 {
     {
         Dispatcher d;
+        int own = 0, other = 0;
+        uint32_t first = 0, second = 0;
+        auto on_action = [](const SwoftyEvent *event, void *user) {
+            const auto *a = static_cast<const SwoftyAddonAction *>(event->data);
+            expect(std::string(event->name) == "addon.action" && a && a->size == sizeof(*a) && event->frame == 1 &&
+                       std::string(a->addon_id) == "a.grid" && std::string(a->action_id) == "reset" && a->in_session == 1,
+                   "the button carries only the owning addon, id and menu on the flow thread");
+            ++*static_cast<int *>(user);
+        };
+        auto event = SWOFTY_EVENT_ADDON_ACTION;
+        expect(d.subscribe(1, event, on_action, &own, &first) == SWOFTY_ASSET_INVALID, "anonymous actions cannot subscribe");
+        expect(d.subscribe(1, event, on_action, &own, &first, nullptr, "a.grid") == SWOFTY_ASSET_OK, "owned action subscribed");
+        d.subscribe(2, event, on_action, &other, &second, nullptr, "b.grid");
+        expect(!d.queue_action("a.grid", "reset", true), "no queue before a flow tick is available");
+        d.arm(true);
+        expect(!d.queue_action("c.grid", "reset", true), "no listener means unavailable");
+        expect(!d.fire(event, 0, 0, nullptr, 0), "actions cannot be broadcast");
+        expect(d.queue_action("a.grid", "reset", true) && own == 0, "button waits for the flow thread");
+        d.tick(0.1);
+        expect(own == 1 && other == 0, "another addon with the same button id is untouched");
+        d.queue_action("a.grid", "reset", false);
+        d.unsubscribe(first);
+        d.subscribe(3, event, on_action, &own, &first, nullptr, "a.grid");
+        d.tick(0.2);
+        expect(own == 1, "late subscribers cannot inherit a click");
+        for (int i = 0; i < 16; ++i)
+            expect(d.queue_action("a.grid", "reset", false), "queue accepts up to sixteen clicks");
+        expect(!d.queue_action("a.grid", "reset", false), "queue is bounded");
+        d.drop_owner(3);
+        d.tick(0.3);
+        expect(own == 1 && other == 0, "queued clicks cannot outlive a plugin");
+    }
+    {
+        Dispatcher d;
         uint32_t a = 0, b = 0;
         expect(!d.garage_listened(), "idle parked-car updates have no listeners");
         d.subscribe(1, SWOFTY_EVENT_GARAGE_PARKED_CAR, on_event, nullptr, &a);

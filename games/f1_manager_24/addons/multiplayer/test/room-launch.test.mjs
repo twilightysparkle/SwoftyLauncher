@@ -302,6 +302,31 @@ test("a season flow that failed is reported as failed at season", async () => {
     assert.deepEqual(plain(calls.posts), [["/room/failed", { step: "season", why: "no hub" }]]);
 });
 
+test("a season flow that fails while the menu is open is reported as failed at season", async () => {
+    let end = null;
+    const { launch, calls } = rig(season, {
+        api: () => ({
+            newCareer: () => { throw new Error("must not run again"); },
+            seasonFlow: () => Promise.resolve({ state: "running", stage: "born-start", ended: new Promise((r) => { end = r; }) }),
+            load: () => Promise.resolve(),
+        }),
+    });
+    assert.equal(await launch.run(), "resuming");
+    assert.deepEqual(plain(calls.posts), []);
+    end({ state: "failed", why: "no build" });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(plain(calls.posts), [["/room/failed", { step: "season", why: "no build" }]]);
+});
+
+test("at the hub a career that opened without its season fails at season, not at save", async () => {
+    const { launch, calls, state } = rig(season, {
+        api: () => ({ created: () => Promise.reject(Object.assign(new Error("it opened without its 2014 season"), { step: "season" })) }),
+    });
+    state.menu = false;
+    assert.equal(await launch.resume(), "failed");
+    assert.deepEqual(plain(calls.posts), [["/room/failed", { step: "season", why: "it opened without its 2014 season" }]]);
+});
+
 test("a season create on a std that can't make seasons fails at create", async () => {
     const { launch, calls } = rig(season, { api: () => ({ newCareer: () => Promise.resolve({}), load: () => Promise.resolve() }) });
     assert.equal(await launch.run(), "failed");
@@ -364,4 +389,61 @@ test("the launch state follows a start and tells who listens", async () => {
     assert.equal(launch.info().state, "pending");
     await launch.run();
     assert.deepEqual(seen, ["opening", "loaded"]);
+});
+
+// The page's own wiring, with the launcher and the game's screens played.
+async function wired(view, screen) {
+    const posts = [], loads = [], heard = [], timers = new Map();
+    let factory = null, serial = 0;
+    class XMLHttpRequest {
+        open(method, url) { this.method = method; this.path = url.replace("http://launcher", ""); }
+        send(body) {
+            if (this.method === "POST" && this.path !== "/room/trace")
+                posts.push([this.path, JSON.parse(body)]);
+            this.status = 200;
+            this.responseText = JSON.stringify(this.path === "/room/launch" ? { action: "load", slot: "save7" } : { ok: true });
+            Promise.resolve().then(() => this.onload());
+        }
+    }
+    vm.runInNewContext(source, {
+        define: (_deps, f) => { factory = f; }, Promise, XMLHttpRequest,
+        setTimeout: (fn, ms) => { timers.set(++serial, { fn, ms }); return serial; }, clearTimeout: (id) => timers.delete(id),
+    });
+    const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
+    const at = { view, current: screen, is: (id) => at.current === id };
+    factory().wire({
+        options: { bridge: "http://launcher" }, screen: at, log: { info() {}, error(e) { throw new Error(e); } },
+        events: { on: (_n, fn) => { heard.push(fn); return { remove() { heard.splice(heard.indexOf(fn), 1); } }; } },
+        career: { newCareer: () => Promise.resolve({}), loadGame: (slot) => { loads.push(slot); return Promise.resolve(); } },
+    });
+    await settle();
+    return {
+        posts, loads,
+        async go(id) { at.current = id; heard.slice().forEach((fn) => fn({ id, view })); await settle(); },
+        async pass(ms) { const due = [...timers].filter(([, t]) => t.ms <= ms); due.forEach(([id, t]) => { timers.delete(id); t.fn(); }); await settle(); },
+    };
+}
+
+test("the career's empty home over the main menu is no opened career, and the save is still loaded", async () => {
+    const w = await wired("Frontend", "mainmenu");
+    await w.go("hub");
+    assert.deepEqual(plain(w.posts), []);
+    await w.go("mainmenu");
+    await w.pass(1500);
+    assert.equal(w.loads.length, 1);
+    await w.go("hub");
+    assert.deepEqual(plain(w.posts), [], "a home on the menu's page does not end the wait for the career");
+});
+
+test("a page that comes up with the empty home on it reports nothing either", async () => {
+    const w = await wired("Frontend", "hub");
+    assert.deepEqual(plain(w.posts), []);
+});
+
+test("the career's own page reports the load, whether its home is up already or comes later", async () => {
+    assert.deepEqual(plain((await wired("TeamManagement", "hub")).posts), [["/room/loaded", { slot: "save7" }]]);
+    const late = await wired("TeamManagement", "other");
+    assert.deepEqual(plain(late.posts), []);
+    await late.go("hub");
+    assert.deepEqual(plain(late.posts), [["/room/loaded", { slot: "save7" }]]);
 });

@@ -39,7 +39,7 @@ pub fn render_ops(doc: &mut Value, m: &AddonManifest, profile: &Profile, on: &On
     let option = |id: &str| {
         m.options
             .iter()
-            .find(|o| o.id == id)
+            .find(|o| o.id == id && o.kind != crate::manifest::OptionType::Action)
             .ok_or_else(|| fail(format!("unknown option {id}")))
     };
     let holds = |when: Value| when_holds(&when, m, profile, on);
@@ -78,7 +78,7 @@ pub fn render_text(text: &str, m: &AddonManifest, profile: &Profile, on: &OnAddo
         let o = m
             .options
             .iter()
-            .find(|o| o.id == id)
+            .find(|o| o.id == id && o.kind != crate::manifest::OptionType::Action)
             .ok_or_else(|| Error::Resolve(format!("{}: unknown option {id}", m.id)))?;
         Ok(o.placeholder(&on.value(profile, m, o)))
     })?;

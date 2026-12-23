@@ -122,6 +122,11 @@ pub struct Instance {
     pub clone: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub under: Option<String>,
+    /// The `eXRef` elements a layout path walks from the parent node's scene to the instance scene; none
+    /// when the instance is in the parent's own scene. The game finds an element only in the scene a
+    /// path has reached, so without these steps nothing in the host is bound.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<String>,
     pub at: At,
     #[serde(default = "one")]
     pub scale: f64,
@@ -219,6 +224,7 @@ pub fn standings() -> ScreenFacts {
             scene: s(STACKED),
             clone: s(STACKED_CAP_REF),
             under: None,
+            via: vec![],
             at: At::Point([0.0, 0.0]),
             scale: 1.0,
             retarget: false,
@@ -251,6 +257,7 @@ pub fn replay() -> ScreenFacts {
             scene: s(REPLAY_SCENE),
             clone: s(REPLAY_TABLE),
             under: Some(s(REPLAY_GROUP)),
+            via: vec![],
             at: At::Of(s(REPLAY_HEADER)),
             scale: REPLAY_SCALE,
             retarget: true,
@@ -291,6 +298,7 @@ pub fn spectator() -> ScreenFacts {
             scene: s(SPECT_TABLE),
             clone: s(SPECT_CAP_SRC),
             under: None,
+            via: strs(&[SPECT_PREFIX, SPECT_TABLE_EL]),
             at: At::Offset {
                 scene: s(SPECT_SCREEN),
                 a: s(SPECT_HEADER_EL),
@@ -427,6 +435,13 @@ impl ScreenFacts {
     /// The host instance's element name for a record.
     pub fn host_name(&self, pfx: &str) -> String {
         format!("{pfx}_host")
+    }
+
+    /// The layout path of a record's host instance from the parent node's scene.
+    pub fn host_path(&self, pfx: &str) -> Vec<String> {
+        let mut path = self.instance.via.clone();
+        path.push(self.host_name(pfx));
+        path
     }
 }
 

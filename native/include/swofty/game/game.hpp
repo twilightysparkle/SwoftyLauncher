@@ -1322,6 +1322,8 @@ using Game_SaveSlotManager_Deserialise_t = int(void *iface, void *bag, void *ctx
 inline constexpr fn<"Game_SaveSlotManager_Deserialise", Game_SaveSlotManager_Deserialise_t> Game_SaveSlotManager_Deserialise{}; // L2 experimental
 using Game_SaveSlotManager_SelectSlot_t = int(void *manager, uint64_t slot_id, bool force, uint32_t a4);
 inline constexpr fn<"Game_SaveSlotManager_SelectSlot", Game_SaveSlotManager_SelectSlot_t> Game_SaveSlotManager_SelectSlot{}; // L2 experimental
+using Game_ScePad_ReadData_t = uint32_t(int handle, void *out);
+inline constexpr fn<"Game_ScePad_ReadData", Game_ScePad_ReadData_t> Game_ScePad_ReadData{}; // L2 experimental
 using Game_Scenarios_FindByName_t = void *(const char *name);
 inline constexpr fn<"Game_Scenarios_FindByName", Game_Scenarios_FindByName_t> Game_Scenarios_FindByName{}; // L2 experimental
 inline constexpr address<"Game_SceneManagerSpawn_MergeScene"> Game_SceneManagerSpawn_MergeScene{}; // L2 experimental

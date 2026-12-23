@@ -42,11 +42,15 @@ public:
     void trace_next(unsigned frames) { trace_left = frames; }
     // Why the frame that closes went without the passes, counted, and one line when they stop and when they run
     // again (ONOFF_LINES a count line at most; the count line says how many were left out).
-    void note_idle(bool killed, bool shaders_off, bool hud_reads, unsigned frame_count, const std::string &toggle_key);
+    void note_idle(bool killed, bool shaders_off, bool hud_reads, bool held, unsigned frame_count, const std::string &toggle_key);
+    // A hold's two lines, out of the same ONOFF_LINES a count line.
+    void hold_began(unsigned frame_count);
+    void hold_ended(unsigned began, unsigned frame_count, bool left_menu);
     void log_trace(unsigned frame_count, bool fg_on);
     void stat_line(ULONGLONG now, bool game_frames, bool have_passes, unsigned ran_total);
 
 private:
+    bool take_line();
     unsigned stat_lines = 0, onoff_lines = 0;
     ULONGLONG stat_at = 0, stat_from = 0;
     OnOff onoff;

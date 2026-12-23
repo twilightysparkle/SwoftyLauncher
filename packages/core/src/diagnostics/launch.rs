@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::close_fault::CloseWatch;
 use crate::diagnostics::quarantine::ATTACHED;
-use crate::platform::app_control::Block;
+use crate::platform::app_control::{Block, SMART_APP_CONTROL_OFF};
 use crate::{Result, io_err, read_json, write_json};
 
 /// A clean exit this soon after the start, before the window, is a launch
@@ -60,6 +60,13 @@ pub enum Cause {
         data: PathBuf,
         /// Whether EA's own file was in the folder after the roll-back.
         restored: bool,
+    },
+    /// The EA app could not start offline play's file, which is in the folder,
+    /// and nothing on record names what refused it.
+    StartRefused {
+        program: PathBuf,
+        /// Whether Smart App Control was on.
+        smart_app_control: bool,
     },
     /// An EA app repair replaced offline play's file, so the game started
     /// without mods; the session put the file back.
@@ -115,6 +122,11 @@ impl Failure {
             Cause::ClosedEarly { .. } => "F1 25 closed as it started",
             Cause::Blocked(b) => b.title(),
             Cause::Removed { .. } => "Your antivirus may have removed a Swofty program",
+            Cause::StartRefused {
+                smart_app_control: true,
+                ..
+            } => "Windows may have blocked a Swofty program",
+            Cause::StartRefused { .. } => "Windows did not start F1 25",
             Cause::EaRepaired => "The EA app repaired F1 25",
             Cause::RunAsAdmin(_) => crate::platform::run_as_admin::RunAsAdmin::TITLE,
             Cause::Failed { .. } => "The launch through Steam failed",
@@ -134,6 +146,11 @@ impl Failure {
                 "offline play's file disappeared from the F1 25 folder, most likely removed by an antivirus"
                     .into()
             }
+            Cause::StartRefused {
+                smart_app_control: true,
+                ..
+            } => "Smart App Control is on and most likely blocked F1 25's launch file".into(),
+            Cause::StartRefused { .. } => "Windows did not let the EA app start F1 25's launch file".into(),
             Cause::EaRepaired => {
                 "the EA app's repair replaced offline play's file, so F1 25 started without mods".into()
             }
@@ -171,6 +188,10 @@ impl Failure {
                 data,
                 restored,
             } => removed_text(program, data, *restored, cfg!(windows)),
+            Cause::StartRefused {
+                program,
+                smart_app_control,
+            } => refused_start_text(program, *smart_app_control),
             Cause::EaRepaired => {
                 "The EA app's repair replaced offline play's file in the F1 25 folder, so F1 25 \
                  started without mods. The launcher put the file back. Close F1 25, then press Play in the \
@@ -220,6 +241,21 @@ fn removed_text(program: &Path, data: &Path, restored: bool, windows: bool) -> S
          the most likely cause. An EA app repair or update, or a cleanup or security program, can also remove it. \
          {allow}{damaged}"
     )
+}
+
+fn refused_start_text(program: &Path, smart_app_control: bool) -> String {
+    let path = program.to_string_lossy();
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(&path);
+    let what =
+        format!("Windows did not let the EA app start F1 25's launch file ({name}), so the launch stopped.");
+    if smart_app_control {
+        format!("{what} Smart App Control is on and most likely blocked it. {SMART_APP_CONTROL_OFF}")
+    } else {
+        format!(
+            "{what} Look at Windows Security > Virus & threat protection > Protection history, or your \
+             antivirus's history, for a blocked file, then press Play again."
+        )
+    }
 }
 
 /// What the session's loader.log shows about the game's start and end.
@@ -536,6 +572,30 @@ mod tests {
         let text = removed_text(program, data, true, false);
         assert!(!text.contains("Windows"), "{text}");
         assert!(text.contains(r"Y:\Swofty"), "{text}");
+    }
+
+    #[test]
+    fn a_refused_start_claims_no_more_than_what_is_known() {
+        let program = PathBuf::from(r"W:\F1 25\EAAntiCheat.GameServiceLauncher.exe");
+        let refused = |smart_app_control| {
+            Failure::new(Cause::StartRefused {
+                program: program.clone(),
+                smart_app_control,
+            })
+        };
+        let text = refused(false).text();
+        assert!(
+            text.starts_with(
+                "Windows did not let the EA app start F1 25's launch file (EAAntiCheat.GameServiceLauncher.exe)"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("Protection history"), "{text}");
+        assert!(!text.contains("Smart App Control"), "{text}");
+        assert!(!text.contains("off"), "{text}");
+        let text = refused(true).text();
+        assert!(text.contains("is on and most likely blocked it"), "{text}");
+        assert!(text.contains("Smart App Control settings"), "{text}");
     }
 
     #[test]

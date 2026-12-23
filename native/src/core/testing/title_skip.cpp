@@ -1,6 +1,8 @@
 #include "core/testing/title_skip.hpp"
 
+#include "core/runtime/hook_errors.hpp"
 #include "core/runtime/runtime.hpp"
+#include "core/testing/title_login_logic.hpp"
 #include "core/testing/virtual_pad.hpp"
 
 #include <safetyhook.hpp>
@@ -68,8 +70,47 @@ std::atomic<bool> title_wanted{false}, title_engaged{false}, title_set{false};
 std::atomic<uint32_t> title_view{0};
 std::string title_why = "not set up";
 
-// In game the title's view only comes up after a press, so the sync point alone never passes it: while the
-// title is wanted and has not engaged 3 s after that, the virtual pad holds a for 250 ms and lets go for
+// The title's view only comes up once a player signed in, which a key press starts: the title's key listener (UIKL
+// splash.start_key_listener, any_key) raises its event `pressed`, whose signals start the login flow on splash.Player,
+// stop the video's timer and switch the listener off. The listener looks for that key in its update
+// (Vm_UiControllerPrompt_Update 0x14422f530), which the UI only runs while it takes keys: it takes the first key or
+// button that is down on any device, and nothing while that is the same one as last time. So a press of the pad gets
+// lost when the game does not read the pad, when another device comes first, and while the video plays.
+// The core raises the same event from the same update instead, with the arguments the game's own sign-in without a key
+// uses (player 0, controller -1), and the profile then loads as after a press. All 511 instructions of the update and
+// all 106 of the raise are the same on Steam 26566308 and on both EA App builds (re/tools/sigport.py --compare).
+const runtime::Sig SIG_LISTENER_UPDATE{"vm.ui_controller_prompt_update",
+                                       "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 18 01 00 00 4C 89 C6", 0x422f530};
+const runtime::Sig SIG_RAISE_EVENT{"vm.raise_node_event_with_arg_pairs",
+                                   "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 38 4C 89 4C 24 28 48 89 54 24 30 48 8B 69 30",
+                                   0x4204f70};
+
+// Ids are the djb2 of the node's path and of the event's name.
+constexpr size_t NODE_ID = 0x10;
+constexpr uint32_t START_KEY_LISTENER = 0x4ee085f9, EVENT_PRESSED = 0xc28afa9b;
+
+using ListenerUpdate_t = void(void *el, void *input, int *range);
+using RaiseEvent_t = void(void *el, const uint32_t *event, const char *key1, const void *value1, const char *key2,
+                          const void *value2);
+
+safetyhook::InlineHook h_listener;
+uintptr_t raise_event = 0;
+runtime::title::Login login;
+bool login_hooked = false;
+
+void listener_detour(void *el, void *input, int *range)
+{
+    h_listener.call<void>(el, input, range);
+    if (*reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(el) + NODE_ID) != START_KEY_LISTENER || !title_wanted.load() ||
+        title_engaged.load() || title_view.load() != 2 || runtime::pad::gate().blocked() || !login.listening(GetTickCount64()))
+        return;
+    const uint32_t event = EVENT_PRESSED, player = 0;
+    const int32_t controller = -1;
+    reinterpret_cast<RaiseEvent_t *>(raise_event)(el, &event, "player_index", &player, "controller_uid", &controller);
+    swofty::log("[title] signing the player in through the title's own key listener (try %d)", login.tries());
+}
+
+// While the title is wanted and signing in did nothing, or could not, the virtual pad holds a for 250 ms and lets go for
 // 1750 ms, until the title engages.
 std::atomic<uint64_t> press_after{3000};
 std::atomic<uint64_t> wanted_at{0};
@@ -80,10 +121,16 @@ void press_tick()
     uint64_t now = GetTickCount64(), since = wanted_at.load();
     if (!since || now - since < press_after.load() || !runtime::pad::why().empty())
         return;
+    if (login_hooked && !login.pad_due(now)) {
+        presser.stop(runtime::pad::gate());
+        return;
+    }
     int before = presser.count();
     presser.tick(now, runtime::pad::gate(), runtime::pad::A);
     if (!before && presser.count())
-        swofty::log("[title] pressing the virtual pad's a for the player until the title passes");
+        swofty::log("[title] pressing the virtual pad's a for the player: %d sign-in(s) through the title's key listener, "
+                    "which updated %llu time(s); the game is %s",
+                    login.tries(), (unsigned long long)login.updates(), runtime::game_in_front() ? "in front" : "not in front");
 }
 
 uint8_t *addr_of(uintptr_t a) { return reinterpret_cast<uint8_t *>(a); }
@@ -130,6 +177,10 @@ constexpr bp::Gate SIGNIN_WRITE{"SWOFTY_DIRECT_SIGNIN", &SIGNIN_STATE};
 constexpr bp::Proof STATE_INTRO{"StateIntro's state layout (+0xcd0, +0xef3, +0xef4)",
                                 bp::proofs::VERIFIED_LAYOUT.builds | bp::bit(bp::Build::ea_1_0_145)};
 constexpr bp::Gate TITLE_HELPER{"the title helper", &STATE_INTRO};
+
+constexpr bp::Proof LISTENER{"the title's key listener (id at +0x10) and the event it raises",
+                             bp::proofs::VERIFIED_LAYOUT.builds | bp::bit(bp::Build::ea_1_0_145)};
+constexpr bp::Gate TITLE_LOGIN{"signing in at the title", &LISTENER};
 
 uint8_t *player_manager(uint8_t *state)
 {
@@ -226,11 +277,40 @@ uint32_t *intro_detour(void *state, uint32_t *link)
     if (st[INTRO_ENGAGED] && !title_engaged.exchange(true)) {
         if (presser.count())
             runtime::pad::release();
-        swofty::log("[title] engaged (StateIntro+0xef4 set by the title's request callback) after %d press(es) of "
-                    "the virtual pad's a; the front end comes next",
-                    presser.count());
+        swofty::log("[title] engaged (StateIntro+0xef4 set by the title's request callback) after %d sign-in(s) through the "
+                    "title's key listener and %d press(es) of the virtual pad's a; the front end comes next",
+                    login.tries(), presser.count());
     }
     return r;
+}
+
+void login_setup()
+{
+    char env[8] = {};
+    if (GetEnvironmentVariableA("SWOFTY_TITLE_LOGIN", env, sizeof env) && env[0] == '0') {
+        swofty::log("[title] SWOFTY_TITLE_LOGIN=0: only the virtual pad presses the title");
+        return;
+    }
+    uintptr_t update = runtime::find(SIG_LISTENER_UPDATE, "title", "title");
+    raise_event = runtime::find(SIG_RAISE_EVENT, "title", "title");
+    if (!runtime::proven(TITLE_LOGIN) || !update || !raise_event) {
+        swofty::log("[title] the title's key listener is not known on this build; only the virtual pad presses the title");
+        return;
+    }
+    auto h = safetyhook::InlineHook::create(addr_of(update), reinterpret_cast<void *>(listener_detour),
+                                            safetyhook::InlineHook::StartDisabled);
+    if (!h) {
+        swofty::log("[title] hooking the title's key listener failed: %s; only the virtual pad presses the title",
+                    runtime::hook_error(h.error()).c_str());
+        return;
+    }
+    h_listener = std::move(*h);
+    if (auto on = h_listener.enable(); !on) {
+        swofty::log("[title] hooking the title's key listener failed: %s; only the virtual pad presses the title",
+                    runtime::hook_error(on.error()).c_str());
+        return;
+    }
+    login_hooked = true;
 }
 
 void title_setup()
@@ -262,6 +342,7 @@ void title_setup()
     }
     h_intro = std::move(*h);
     title_why.clear();
+    login_setup();
 }
 
 }

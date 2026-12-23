@@ -45,6 +45,8 @@ pub(crate) struct Conversation {
     pub(crate) more: bool,
     /// The newest of your messages they have read.
     pub(crate) read_up_to: Option<String>,
+    /// The newest of their messages the server was told you have read.
+    pub(crate) told_read: Option<String>,
     pub(crate) pending: Vec<Pending>,
     pub(crate) loading: bool,
     pub(crate) loaded: bool,
@@ -87,10 +89,6 @@ impl Conversation {
     /// The oldest message held, for asking for the page before it.
     pub(crate) fn oldest(&self) -> Option<&str> {
         self.messages.first().map(|m| m.id.as_str())
-    }
-
-    pub(crate) fn newest(&self) -> Option<&Message> {
-        self.messages.last()
     }
 
     /// Your last message, when they have read it.
@@ -206,16 +204,27 @@ impl Data {
         self.conversations.entry(id.to_owned()).or_default()
     }
 
-    /// Marks the conversation with `id` read on this side; the newest message's id when there was anything
-    /// unread to tell the server about.
+    /// Marks the conversation with `id` read on this side; their newest message's id when the server was not told of
+    /// it yet. A conversation whose messages are still loading has none, so this is asked again once they are there.
     pub(crate) fn read(&mut self, id: &str) -> Option<String> {
         let friend = self.friends.iter_mut().find(|f| f.user.id == id)?;
-        if friend.unread == 0 {
+        friend.unread = 0;
+        let c = self.conversations.get_mut(id)?;
+        let newest = c.messages.iter().rev().find(|m| m.from == id)?.id.clone();
+        if c.told_read.as_ref().is_some_and(|told| *told >= newest) {
             return None;
         }
-        friend.unread = 0;
-        let newest = self.conversations.get(id)?.newest()?;
-        Some(newest.id.clone())
+        c.told_read = Some(newest.clone());
+        Some(newest)
+    }
+
+    /// The server did not take that `up_to` was read, so it is told again.
+    pub(crate) fn read_failed(&mut self, id: &str, up_to: &str) {
+        if let Some(c) = self.conversations.get_mut(id)
+            && c.told_read.as_deref() == Some(up_to)
+        {
+            c.told_read = None;
+        }
     }
 
     /// Accepting a request locally: the person moves from the requests into the friends.

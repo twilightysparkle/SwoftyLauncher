@@ -289,7 +289,8 @@ fn face_keys(face: &Face) -> Vec<String> {
             "{}{look}{}{:03}",
             if *female { 'f' } else { 'm' },
             if *older { 'a' } else { 'y' },
-            index + 1
+            // The game's list of the older women of group 0 has no eighth picture: the ninth follows the seventh.
+            index + 1 + i64::from(*female && *look == 0 && *older && *index >= 7)
         )],
     }
 }
@@ -468,6 +469,12 @@ impl Art {
             picture = crop_head(picture);
         }
         Ok(shrink(picture, side))
+    }
+
+    /// The picture of `face` as a PNG file's bytes, if the copy has one.
+    pub fn face_png(&self, face: &Face) -> Option<Vec<u8>> {
+        let (kind, key) = self.face(face)?;
+        png(&self.picture(kind, &key, FACE_SIDE).ok()?).ok()
     }
 
     /// Every picture of `wanted` the copy has, as PNG files' bytes; each texture is decoded once.
@@ -898,6 +905,24 @@ mod tests {
         let head = crop_head(frame);
         assert_eq!((head.width, head.height), (2, 2));
         assert!(head.rgba.chunks_exact(4).all(|p| p[3] == 255));
+    }
+
+    #[test]
+    fn a_made_up_face_is_the_picture_at_its_place_in_the_games_list() {
+        let key = |female, look, older, index| {
+            face_keys(&Face::Generated {
+                female,
+                look,
+                older,
+                index,
+            })
+        };
+        assert_eq!(key(false, 0, true, 7), ["m0a008"]);
+        assert_eq!(key(true, 0, false, 7), ["f0y008"]);
+        assert_eq!(key(true, 1, true, 7), ["f1a008"]);
+        assert_eq!(key(true, 0, true, 6), ["f0a007"]);
+        assert_eq!(key(true, 0, true, 7), ["f0a009"], "the game has no eighth one");
+        assert_eq!(key(true, 0, true, 8), ["f0a010"]);
     }
 
     #[test]

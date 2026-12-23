@@ -42,6 +42,15 @@ pub(crate) struct Run {
     pub(crate) usage: Option<usage::Session>,
 }
 
+/// What a start waits on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Stage {
+    /// A step of the start, by its English text.
+    Step(&'static str),
+    /// The launchers of other players in the room, as the player reads it.
+    Launchers(String),
+}
+
 /// How the last session of a game ended.
 #[derive(Clone)]
 pub(crate) struct Ended {
@@ -140,7 +149,7 @@ pub(crate) struct Side {
     pub(crate) run: Option<Run>,
     pub(crate) starting: bool,
     /// What a start waits on now, such as Steam starting the game; set off the UI thread.
-    pub(crate) stage: Arc<Mutex<Option<&'static str>>>,
+    pub(crate) stage: Arc<Mutex<Option<Stage>>>,
     pub(crate) notice: Option<String>,
     pub(crate) ended: Option<Ended>,
     /// The change Play made on this computer for the copy, which Settings can take back.
@@ -357,8 +366,19 @@ impl Side {
     }
 
     /// What a start waits on now, while one does.
-    pub(crate) fn stage(&self) -> Option<&'static str> {
-        self.stage.lock().ok().and_then(|s| *s)
+    pub(crate) fn stage(&self) -> Option<String> {
+        self.stage.lock().ok()?.as_ref().map(|stage| match stage {
+            Stage::Step(text) => tr(text).to_owned(),
+            Stage::Launchers(text) => text.clone(),
+        })
+    }
+
+    /// The other players' launchers a room's start waits for now, as the player reads it.
+    pub(crate) fn launchers_waited(&self) -> Option<String> {
+        match self.stage.lock().ok()?.as_ref()? {
+            Stage::Launchers(text) if self.starting => Some(text.clone()),
+            _ => None,
+        }
     }
 
     /// Takes a finished run: the files it placed are taken out, its usage report is ended off the UI thread and
@@ -1357,7 +1377,7 @@ impl Shell {
         let asked = opening.clone();
         let pressed = SystemTime::now();
         cx.spawn_in(window, async move |this, cx| {
-            let (started, report, room, fixed, warned, asks) = cx
+            let (started, report, room, fixed, warned, asks, waits) = cx
                 .background_executor()
                 .spawn(async move {
                     let mut warned: Vec<String> = Vec::new();
@@ -1369,7 +1389,7 @@ impl Shell {
                         }
                         ClientNote::Stage(text) => {
                             if let Ok(mut s) = stage.lock() {
-                                *s = Some(text);
+                                *s = Some(Stage::Step(text));
                             }
                         }
                         ClientNote::RunAsAdmin(program) => crate::app::app_log::note(&format!(
@@ -1386,6 +1406,11 @@ impl Shell {
                                 &copy,
                                 intent.as_ref(),
                                 token.as_deref(),
+                                |text| {
+                                    if let Ok(mut s) = stage.lock() {
+                                        *s = text.map(Stage::Launchers);
+                                    }
+                                },
                             ),
                             false => Ok(()),
                         },
@@ -1394,6 +1419,7 @@ impl Shell {
                     for line in fixes.iter().flat_map(|fix| &fix.log) {
                         crate::app::app_log::note(&format!("play: {name}: {line}"));
                     }
+                    let waits = matches!(&ready, Err(e) if e.waits);
                     let fixed: Vec<_> = fixes.into_iter().flat_map(fix_notices).collect();
                     for (_, line) in &fixed {
                         crate::app::app_log::note(&format!("play: {name}: {line}"));
@@ -1405,11 +1431,13 @@ impl Shell {
                             asks.seasons = careers.warnings;
                         }
                     }
-                    let started = ready.map_err(swofty_core::Error::Other).and_then(|()| {
-                        start_game(
-                            launch, &root, &copy, opening, set_up, accepted, &mut asks, how, &mut note,
-                        )
-                    });
+                    let started = ready
+                        .map_err(|e| swofty_core::Error::Other(e.why))
+                        .and_then(|()| {
+                            start_game(
+                                launch, &root, &copy, opening, set_up, accepted, &mut asks, how, &mut note,
+                            )
+                        });
                     let report = match &started {
                         Ok(Begun::Started(_)) => usage::Session::start(&root, game, &copy, None),
                         _ => None,
@@ -1425,7 +1453,7 @@ impl Shell {
                     if let Ok(mut s) = stage.lock() {
                         *s = None;
                     }
-                    (started, report, room, fixed, warned, asks)
+                    (started, report, room, fixed, warned, asks, waits)
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
@@ -1480,6 +1508,7 @@ impl Shell {
                         this.reload_side(cx);
                         this.ask_seasons(asked, asks.key, accepted, found, window, cx);
                     }
+                    Err(e) if waits => window.notify(Notification::info(e.to_string()), cx),
                     Err(e) => {
                         crate::app::app_log::action(&format!("start {name}")).failed(&e);
                         side.gave_up = side.gave_up.or(Some(pressed));
@@ -2092,12 +2121,12 @@ fn start_game(
 
 /// Repairs the careers, then gets the room ready, then repairs what that put into a slot. The room writes down the
 /// autosave as it finds it and puts that one back after the session, so the first repair comes before it.
-fn repair_around_room<F>(
+fn repair_around_room<F, E>(
     room: bool,
     repair: impl FnOnce() -> F,
-    ready: impl FnOnce() -> Result<(), String>,
+    ready: impl FnOnce() -> Result<(), E>,
     placed: impl FnOnce() -> F,
-) -> (Vec<F>, Result<(), String>) {
+) -> (Vec<F>, Result<(), E>) {
     let mut fixes = vec![repair()];
     let ready = ready();
     if room {
@@ -2495,7 +2524,7 @@ mod tests {
                 || step("repair"),
                 || {
                     step("room");
-                    Err("refused".into())
+                    Err("refused")
                 },
                 || step("placed"),
             );

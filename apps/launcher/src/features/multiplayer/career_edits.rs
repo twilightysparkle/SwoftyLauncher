@@ -152,12 +152,24 @@ struct LocalCareer {
     tracks: LocalTracks,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct LocalTracks {
     picks: Vec<TrackPick>,
     no_modded: Option<&'static str>,
     in_game: Vec<String>,
     wrong: Vec<String>,
+}
+
+impl LocalTracks {
+    /// These tracks while the room server doesn't have the ids the career's modded ones keep: the partner's PC may
+    /// give them others.
+    fn without_modded(mut self) -> Self {
+        self.picks.retain(|t| !t.modded);
+        self.no_modded = Some(tr(
+            "Modded tracks aren't offered yet: the player who started this career has to host it once with its current addons, so its tracks have the same numbers on both PCs.",
+        ));
+        self
+    }
 }
 
 fn season_of(report: &CareerReport) -> Vec<String> {
@@ -200,13 +212,17 @@ fn read_tracks(
 ) -> Result<LocalTracks, &'static str> {
     let game = Game::locate(data, dir)
         .map_err(|_| tr("Modded tracks aren't offered: the game folder couldn't be read."))?;
-    let set = diag::career_set(token, career_id).map_err(|e| {
+    let (set, fixed) = diag::career_addons(token, career_id).map_err(|e| {
         diag::line(format!(
             "launcher: couldn't read career {career_id}'s addons: {e}"
         ));
         tr("Modded tracks aren't offered now: the career's addons couldn't be read. Try again in a moment.")
     })?;
-    tracks_for(data, &game, set, report)
+    let tracks = tracks_for(data, &game, set, report)?;
+    Ok(match fixed {
+        Some(false) => tracks.without_modded(),
+        _ => tracks,
+    })
 }
 
 /// The tracks a career with the addons in `set` can race by its game's `report` and the build on this PC.
@@ -1341,6 +1357,9 @@ mod tests {
             .collect();
         assert_eq!(picks, [("rw_suzuka", 13, false), ("rw_okayama", 43, true)]);
         assert_eq!(right.no_modded, None);
+        let unfixed = right.clone().without_modded();
+        assert!(unfixed.picks.iter().all(|t| !t.modded) && !unfixed.picks.is_empty());
+        assert!(unfixed.no_modded.is_some());
         assert!(right.in_game.is_empty());
         assert_eq!(right.wrong, ["rw_sepang"], "no track of this build has its id");
 

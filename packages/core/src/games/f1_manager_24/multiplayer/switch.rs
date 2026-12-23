@@ -28,6 +28,7 @@ pub trait Rooms {
 pub struct Signed<'a> {
     pub client: &'a Client,
     pub token: &'a str,
+    pub user: &'a str,
     pub here: &'a Here,
 }
 
@@ -41,7 +42,7 @@ impl Rooms for Signed<'_> {
     }
 
     fn look(&self, code: &str) -> Result<Look, String> {
-        self.client.look(self.token, self.here, code)
+        self.client.look(self.token, self.user, self.here, code)
     }
 
     fn leave(&self) -> Result<Option<LastDays>, String> {

@@ -1,0 +1,3 @@
+.f1m-back { display: flex; flex-direction: column; align-items: center; margin-top: 0.6vh; }
+.f1m-back-do { display: flex; flex-direction: row; align-items: center; pointer-events: auto; }
+.f1m-back-key { flex-shrink: 0; margin-right: 0.8vh; }

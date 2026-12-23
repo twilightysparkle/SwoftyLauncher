@@ -179,6 +179,8 @@ core/guards/engine/reflect_delay_guard.cpp: const swofty_core::guards::MidHookSp
 core/guards/session/results_points_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_STORE
 core/guards/session/grid_reveal_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_TEAM
 core/guards/session/track_probe_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ENTRY
+core/guards/cars/audio_cue_route_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ROUTE
+core/guards/cars/tyre_compounds_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_build, at, S_BUILD.what, reinterpret_cast<void *>(&build)); => inline sig S_BUILD
 core/guards/session/compound_notice_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_MODE
 core/guards/career/leverage_event_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_KEY_TEST
 core/guards/ai/ai_ers_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_READ
@@ -194,6 +196,8 @@ core/guards/session/empty_stints_guard.cpp: runtime::loader::Installed r = runti
 core/guards/session/race_strategy_plan_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot, at, what, fn); => via
 core/guards/session/race_strategy_plan_guard.cpp: if (arm(h_plan, plan, S_PLAN.what, plan_loaded) && arm(h_age, age_at, S_AGE.what, age_store) && => mid sig S_PLAN S_AGE S_WEAR
 core/guards/session/race_strategy_plan_guard.cpp: arm(h_wear, wear_at, S_WEAR.what, wear_store)) { => via
+core/guards/session/race_strategy_plan_guard.cpp: runtime::loader::install(h_weekend, weekend, S_WEEKEND.what, reinterpret_cast<void *>(&weekend_start)); => inline sig S_WEEKEND
+core/guards/session/race_strategy_plan_guard.cpp: runtime::loader::install(h_restore, restoring, S_RESTORE.what, reinterpret_cast<void *>(&restore)); => inline sig S_RESTORE
 core/guards/career/activity_resume_guard.cpp: if (arm(h_first, S_FIRST, first) && arm(h_second, S_SECOND, second)) => mid sig S_FIRST S_SECOND
 core/guards/career/calendar_track_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_CALENDAR_FILLED
 core/guards/tracks/track_list_guard.cpp: const guards::MidHookSpec weekend_spec{ => mid sig S_CURRENT_WEEKEND_STATE
@@ -241,6 +245,11 @@ core/guards/frontend/mfd_pip_guard.cpp: auto first = runtime::loader::install(h_
 core/guards/frontend/mfd_pip_guard.cpp: auto second = runtime::loader::install(h_leave, count + pip::LEAVE_HOOK_AT, S_COUNT_CHANGED.what, in_rcx); => mid sig S_COUNT_CHANGED
 core/guards/frontend/mfd_pip_guard.cpp: auto third = runtime::loader::install(h_page, page + pip::PAGE_HOOK_AT, S_PAGE_CHANGED.what, in_rdi); => mid sig S_PAGE_CHANGED
 core/guards/session/option_condition_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_KIND
+core/guards/session/overtake_log_guard.cpp: runtime::loader::Installed r = install(h_frame, frame_at, S_FRAME.what, reinterpret_cast<void *>(&write_frame)); => inline sig S_FRAME
+core/guards/session/overtake_log_guard.cpp: r = install(h_keyframe, keyframe_at, S_KEYFRAME.what, reinterpret_cast<void *>(&write_keyframe)); => inline sig S_KEYFRAME
+core/guards/session/overtake_log_guard.cpp: r = install(h_frame_buffer, frame_buffer_at, S_FRAME_BUFFER.what, before_frame); => mid sig S_FRAME_BUFFER
+core/guards/session/overtake_log_guard.cpp: r = install(h_before, before_at, S_BEFORE.what, before_keyframe); => mid sig S_BEFORE
+core/guards/session/overtake_log_guard.cpp: r = install(h_after, after_at, S_AFTER.what, after_keyframe); => mid sig S_AFTER
 core/guards/session/replay_grid_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot_hook, at, s.what, fn); => via
 core/guards/session/replay_grid_guard.cpp: runtime::loader::install(h_reset, at, S_RESET_READ.what, reinterpret_cast<void *>(&reset_read)); => inline sig S_RESET_READ
 core/guards/session/replay_grid_guard.cpp: if (arm_read(h_full, S_FULL, full_at, read_full) && arm_read(h_delta, S_DELTA, delta_at, read_delta)) => mid sig S_FULL S_DELTA
@@ -384,6 +393,7 @@ core/testing/direct_start.cpp: auto h = safetyhook::InlineHook::create(reinterpr
 core/testing/direct_start.cpp: auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(ftue_exit_detour)); => inline sig SIG_FTUE_EXIT
 core/testing/direct_start_tt.cpp: auto h = safetyhook::InlineHook::create(ptr<void>(game().current_track), reinterpret_cast<void *>(track_detour)); => inline sig SIG_CURRENT_TRACK
 core/testing/title_skip.cpp: auto h = safetyhook::InlineHook::create(addr_of(ga.intro_update), reinterpret_cast<void *>(intro_detour)); => inline sig SIG_INTRO_UPDATE
+core/testing/title_skip.cpp: auto h = safetyhook::InlineHook::create(addr_of(update), reinterpret_cast<void *>(listener_detour), => inline sig SIG_LISTENER_UPDATE
 core/testing/virtual_pad.cpp: auto g = safetyhook::InlineHook::create(get, reinterpret_cast<void *>(x_get_state)); => outside xinput
 core/testing/virtual_pad.cpp: auto c = safetyhook::InlineHook::create(caps, reinterpret_cast<void *>(x_get_caps)); => outside xinput
 loader/version.c: if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) => import USER32.dll!RegisterClassExW USER32.dll!CreateWindowExW KERNEL32.dll!CreateMutexW

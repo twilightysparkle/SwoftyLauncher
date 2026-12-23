@@ -19,7 +19,8 @@ import sites  # noqa: E402
 # A room's live race weekends.
 LIVE_WEEKENDS = 'race.puppet.writes'
 # What the core reports beside a capability an addon asks for, and no addon names itself.
-REPORTED = {'race.control.no_pause', 'race.control.practice_drivers', LIVE_WEEKENDS}
+REPORTED = {'race.control.no_pause', 'race.control.practice_drivers', 'race.control.line_up', 'race.control.session_setup',
+            'race.puppet.knowledge', 'race.puppet.events', 'race.puppet.replays', 'race.puppet.laps', LIVE_WEEKENDS}
 
 
 def rust_string(text):
