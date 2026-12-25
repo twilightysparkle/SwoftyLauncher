@@ -19,6 +19,9 @@ pub const MAX_UPGRADE_TYPES: usize = 32;
 /// The most `track_data.track_layers` rows, besides the launcher's own, a set of season packs loaded with in game;
 /// one more crashed (one test, cause not proven).
 pub const MAX_TRACK_LAYERS: usize = 14;
+/// The driver body types the game has shared skinning buffers for: `Game_InCarDriverActor_SetVehicleComponent` takes
+/// a head's body type as the index into static arrays of 2, with no bound check.
+pub const MAX_BODY_TYPES: usize = 2;
 /// The setup screen's tabs, by the game's slot.
 pub const SETUP_TABS: [&str; 8] = [
     "fuel_load",
@@ -38,6 +41,8 @@ const LISTS: &str = "entrants.entrant_lists";
 const LIST: &str = "entrant_list";
 const LAYERS: &str = "track_data.track_layers";
 const LAYER: &str = "TrackLayer";
+const BODY_TYPES: &str = "entrants.animation.driver_body_types";
+const BODY_TYPE: &str = "driver_body_type";
 const UPGRADE_COUNT: &str = "._upgrade_type_metadata_instancecount_";
 const UPGRADE_ROW: &str = ".upgrade_type_metadata_";
 const UPGRADE_FIRST: &str = ".upgrade_type_metadata_0._metadata_";
@@ -214,6 +219,27 @@ pub fn track_layers(db: &Gvdb, owner: Owner, name: Name) -> Option<String> {
          it loads, turn some of these addons off or have them share one track layer.",
         adders(&by),
         MAX_TRACK_LAYERS + 1,
+    ))
+}
+
+/// `entrants.animation.driver_body_types` past the 2 the game has shared skinning buffers for.
+pub fn body_types(db: &Gvdb, owner: Owner, name: Name) -> Option<String> {
+    let rows = db.instance_count(BODY_TYPES, BODY_TYPE).unwrap_or(0);
+    let added: Vec<String> = (0..rows)
+        .filter_map(|i| owner(meta_key(&format!("{BODY_TYPES}.{BODY_TYPE}_{i}"))))
+        .collect();
+    if rows <= MAX_BODY_TYPES || added.is_empty() {
+        return None;
+    }
+    let game = rows - added.len();
+    let by = count_by_name(added, name);
+    Some(format!(
+        "database: {BODY_TYPES} has {rows} rows ({game} the game's; {}), and F1 25 has shared buffers for \
+         {MAX_BODY_TYPES} body types: it takes the body type of a driver's head as the index without a check, so \
+         drivers with a third type overwrite a buffer's address, and the game can crash in its ACTOR_BULK heap as a \
+         race loads or closes. Give the heads the game's own generic_male or generic_female body type. The cause is \
+         read from the game's code and fits the crash reports; no run has confirmed the fix on its own yet.",
+        adders(&by),
     ))
 }
 
@@ -403,6 +429,44 @@ mod tests {
         let db = with_layers(&refs);
         let owner = |_: u64| -> Option<String> { None };
         assert_eq!(track_layers(&db, &owner, &display), None);
+    }
+
+    fn with_body_types(labels: &[&str]) -> Gvdb {
+        let mut r = Vec::new();
+        add(
+            &mut r,
+            &instance_count_path(BODY_TYPES, BODY_TYPE),
+            0,
+            &labels.len().to_string(),
+        );
+        for (i, l) in labels.iter().enumerate() {
+            add(&mut r, &format!("{BODY_TYPES}.{BODY_TYPE}_{i}._metadata_"), 2, l);
+        }
+        Gvdb::new(r)
+    }
+
+    fn body_owner(key: u64, db: &Gvdb) -> Option<String> {
+        let label = db.records.iter().find(|r| r.key == key)?.text().into_owned();
+        label.strip_prefix("era_").map(|y| format!("season.{y}"))
+    }
+
+    #[test]
+    fn the_games_two_body_types_pass() {
+        let db = with_body_types(&["generic_male", "generic_female"]);
+        let owner = |k: u64| body_owner(k, &db);
+        assert_eq!(body_types(&db, &owner, &display), None);
+    }
+
+    #[test]
+    fn a_third_body_type_names_its_addon_and_the_crash() {
+        let db = with_body_types(&["generic_male", "generic_female", "era_1950", "era_1951"]);
+        let owner = |k: u64| body_owner(k, &db);
+        let found = body_types(&db, &owner, &display).unwrap();
+        assert!(found.starts_with(
+            "database: entrants.animation.driver_body_types has 4 rows (2 the game's; Season 1950 adds 1, \
+             Season 1951 adds 1), and F1 25 has shared buffers for 2 body types"
+        ));
+        assert!(found.contains("ACTOR_BULK"));
     }
 
     const TREE: u64 = 0x01ec_a448_4267_ca0c;

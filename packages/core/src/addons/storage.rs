@@ -172,6 +172,24 @@ pub(crate) fn set_aside_loader(data: &Path, game: &Path, root: &Path) -> Result<
     Ok(moved)
 }
 
+/// Move the game file at the game path `at` to a folder of its own under the set-aside folder, or drop it
+/// when a file set aside there earlier holds the same bytes. Returns where it went.
+pub(crate) fn set_aside_file(data: &Path, game: &Path, at: &str) -> Result<Option<PathBuf>> {
+    let all = crate::game_folder::recovery::set_aside_dir(data);
+    let from = game.join(at);
+    if all.is_dir() && !copies(&all, Path::new(""), at, &from)?.is_empty() {
+        remove_file(&from)?;
+        return Ok(None);
+    }
+    let mut stamp = crate::updates::release::now_secs();
+    while all.join(stamp.to_string()).join(at).exists() {
+        stamp += 1;
+    }
+    let to = all.join(stamp.to_string()).join(at);
+    move_over(&from, &to)?;
+    Ok(Some(to))
+}
+
 fn same_content(a: &Path, b: &Path) -> Result<bool> {
     let len = |p: &Path| std::fs::metadata(p).map(|m| m.len()).map_err(io_err(p));
     Ok(len(a)? == len(b)? && std::fs::read(a).map_err(io_err(a))? == std::fs::read(b).map_err(io_err(b))?)

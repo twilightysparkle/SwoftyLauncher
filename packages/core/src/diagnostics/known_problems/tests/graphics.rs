@@ -551,3 +551,42 @@ fn an_old_stream_descriptor_is_only_a_possible_cause() {
     assert!(d.what.contains("very likely the cause"), "{}", d.what);
     assert!(d.what.contains("helmets/helmet.erp"), "{}", d.what);
 }
+
+const TWO_FRAME_GENERATIONS: &str = "\
+2026-12-20 20:44:20.000 [19640] [overlay] at start the game's hardware settings (hardware_settings_config.xml) have frame generation on (frame_gen mode 3, multi_frame_gen 0); drawing before frame generation is on
+2026-12-20 20:44:25.842 [19640] [crash] #1 first-chance (the game may still handle it) ACCESS_VIOLATION (0xc0000005) on thread 19640, 7 s after load, at sl.common.dll+0x555ca
+2026-12-20 20:44:25.842 [19640] [crash]   reading 0x0
+2026-12-20 20:44:25.843 [19640] [crash]   stack:
+2026-12-20 20:44:25.843 [19640] [crash]   #0  sl.common.dll+0x555ca
+2026-12-20 20:44:25.843 [19640] [crash]   #1  sl.dlss_g.dll+0x23f4f
+2026-12-20 20:44:25.844 [19640] [crash]   #2  sl.interposer.dll+0x25462
+2026-12-20 20:44:25.844 [19640] [crash]   #3  DiscordHook64.dll+0x203f7
+2026-12-20 20:44:25.844 [19640] [crash]   #4  NvPresent64.dll+0x38912
+2026-12-20 20:44:25.844 [19640] [crash]   #5  F1_25.exe+0x39cbf2e
+2026-12-20 20:44:26.360 [19640] [crash] unhandled ACCESS_VIOLATION (0xc0000005) at sl.common.dll+0x555ca reached the top-level filter; passing it to the game's filter
+";
+
+#[test]
+fn a_crash_with_smooth_motion_and_frame_generation_on_names_both() {
+    let later = TWO_FRAME_GENERATIONS.replace("at start the game's", "the game's");
+    assert_eq!(
+        diagnose(&ev(&later, &["F1_25.exe"])).unwrap().id,
+        "two_frame_generations"
+    );
+    let d = diagnose(&ev(TWO_FRAME_GENERATIONS, &["F1_25.exe"])).unwrap();
+    assert_eq!(d.id, "two_frame_generations");
+    assert!(d.title.contains("probably"), "{}", d.title);
+    assert!(d.steps[0].starts_with("Turn off one of the two"), "{:?}", d.steps);
+}
+
+#[test]
+fn two_frame_generations_need_both_to_be_on() {
+    for log in [
+        TWO_FRAME_GENERATIONS.replace("NvPresent64.dll", "dxgi.dll"),
+        TWO_FRAME_GENERATIONS.replace("have frame generation on", "have frame generation off"),
+        TWO_FRAME_GENERATIONS.replace("sl.common.dll", "F1_25.exe"),
+    ] {
+        let id = diagnose(&ev(&log, &["F1_25.exe"])).map(|d| d.id);
+        assert_ne!(id, Some("two_frame_generations"), "{log}");
+    }
+}

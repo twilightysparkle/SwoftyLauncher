@@ -1,7 +1,7 @@
 use crate::dialogs::game_edited::Edited;
 use crate::features::multiplayer::RoomLaunch;
 use crate::services::game::{self, Install, Launch, Owner, Probe};
-use crate::services::play_checks;
+use crate::services::play_checks::{self, damaged_files};
 use crate::shell::notices::{Notification, Notify};
 use gpui_kit::*;
 use std::path::PathBuf;
@@ -612,20 +612,33 @@ impl Shell {
     fn damaged_notification(&self, d: &Damaged, room: bool, cx: &mut Context<Self>) -> Notification {
         let keep = room.then(|| d.version.clone());
         let offered = self.browser.offers(&d.id, keep.as_ref());
-        let body = if offered {
-            trf!(
+        let gone = d.program_missing();
+        let body = match (gone, offered) {
+            (Some(path), true) => trf!(
+                "{path} is gone, most likely removed by an antivirus. Restore it from the antivirus's quarantine and allow the folder {folder}. If it isn't in quarantine, allow the folder first, then reinstall {name}.",
+                path = path,
+                folder = d.dir.display(),
+                name = d.name
+            ),
+            (Some(path), false) => trf!(
+                "{path} is gone, most likely removed by an antivirus. Restore it from the antivirus's quarantine and allow the folder {folder}, then press Play.",
+                path = path,
+                folder = d.dir.display()
+            ),
+            (None, true) => trf!(
                 "{files}. Reinstall it to put its files back.",
-                files = d.summary()
-            )
-        } else {
-            trf!(
+                files = damaged_files(d)
+            ),
+            (None, false) => trf!(
                 "{files}. Install it again from the file you installed it from.",
-                files = d.summary()
-            )
+                files = damaged_files(d)
+            ),
         };
-        let note = Notification::error(body)
-            .title(trf!("{name} is damaged", name = d.name))
-            .autohide(false);
+        let title = match gone {
+            Some(_) => trf!("{name} is missing its program", name = d.name),
+            None => trf!("{name} is damaged", name = d.name),
+        };
+        let note = Notification::error(body).title(title).autohide(false);
         if !offered {
             return note;
         }

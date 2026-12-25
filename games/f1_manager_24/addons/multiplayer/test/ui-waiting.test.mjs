@@ -1021,6 +1021,27 @@ test("each of those lines is there in every language of the game, and fits the b
         }
 });
 
+test("a start that doesn't count is said on the start button, until it is pressed again", () => {
+    const at = (more) => ({ ...AT, reads: () => true, ...more });
+    const lost = { race: { ...RACE, start_lost: true } };
+    const open = gate(["a"], { ready: false });
+    open.race.start_lost = true;
+    for (const l of [lost, open]) {
+        const said = plain(model.button(state("a", l), at()));
+        assert.match(said.label, /^I'm ready/);
+        assert.equal(said.subLabel, "[F1M_PRESS_AGAIN]");
+        assert.notEqual(plain(model.button(state("a", l), at({ kept: true }))).subLabel, "[F1M_PRESS_AGAIN]");
+        assert.notEqual(plain(model.button(state("a", l), at({ reads: () => false }))).subLabel, "[F1M_PRESS_AGAIN]", "a game without the text");
+    }
+    assert.notEqual(plain(model.button(state("a", {}), at())).subLabel, "[F1M_PRESS_AGAIN]");
+    const { records } = JSON.parse(fs.readFileSync(path.join(here, "../registry/multiplayer.json"), "utf8"));
+    const schema = JSON.parse(fs.readFileSync(path.join(here, "../../../std/schemas/string.json"), "utf8"));
+    const { data } = records.find((r) => r.registry === "string" && r.key === "F1M_PRESS_AGAIN");
+    assert.deepEqual(Object.keys(data).sort(), Object.keys(schema.properties).filter((l) => l !== "when" && l !== "es-MX").sort());
+    for (const [language, text] of Object.entries(data))
+        assert.ok(Words.width(text) <= Words.ROW, `${language}: ${Words.width(text)}`);
+});
+
 const CHOICE = (by, more) => ({ members: [JO, ARI], race: { ...NEW, session_ready: false, chooses: true, choice: { id: 3, stage: 5, to: null, by, asked: ["h", "a"], decided: null, go: false, ...more } } });
 
 test("the host wants to simulate: the guest agrees with the same button and can take it back", () => {

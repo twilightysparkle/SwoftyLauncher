@@ -1152,6 +1152,47 @@ fn the_vr_choice_follows_its_profile() {
 }
 
 #[test]
+fn a_renamed_profile_stays_tied_to_its_shared_link_and_a_copy_does_not() {
+    let root = tmp("rename-share");
+    let store = Store::new(&root);
+    store.create_profile("grid", None).unwrap();
+    let link = profile::ShareLink {
+        code: "k3Jd9xQa".into(),
+        mine: true,
+        title: "Grid".into(),
+    };
+    store
+        .update_profile("grid", |p| {
+            p.share = Some(link.clone());
+            Ok(())
+        })
+        .unwrap();
+    store.rename_profile("grid", "race").unwrap();
+    assert_eq!(store.profile("race").unwrap().share, Some(link));
+    store.create_profile("copy", Some("race")).unwrap();
+    assert_eq!(store.profile("copy").unwrap().share, None);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_new_profile_is_taken_back_only_when_no_careers_are_saved_under_its_name() {
+    let root = tmp("new-profile-back");
+    let store = Store::new(&root);
+    store.create_profile("grid", None).unwrap();
+    store.create_profile("shared", None).unwrap();
+    assert!(store.delete_new_profile("shared").unwrap());
+    assert!(!store.profile_names().unwrap().contains(&"shared".to_owned()));
+    let saves = store.saves_dir("old");
+    std::fs::create_dir_all(&saves).unwrap();
+    std::fs::write(saves.join("career.sav"), "x").unwrap();
+    store.create_profile("old", None).unwrap();
+    assert!(!store.delete_new_profile("old").unwrap());
+    assert!(store.profile_names().unwrap().contains(&"old".to_owned()));
+    assert!(saves.join("career.sav").is_file());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn a_renamed_profile_keeps_its_vault_careers_and_import_record() {
     let root = tmp("rename-vault");
     let store = Store::new(&root);

@@ -35,6 +35,8 @@ inline constexpr uintptr_t STRATEGY = 0xa0d438, STRATEGISTS = 0x130, AI_CAR = 0x
 inline constexpr uint8_t PLAYER_DECIDES = 0, GAME_DECIDES = 2;
 // PitLaneReason: PitStop 0 .. QualifyingSetup 8.
 inline constexpr uintptr_t MAX_PIT_REASON = 8;
+// The handlers' own: the sim's clock at the last reply a driver gave to an order. The row race.cmd.driver_reply pins it.
+inline constexpr uintptr_t LAST_REPLY = 0x80;
 
 uintptr_t block(uintptr_t sim, unsigned car);
 // Whether the car is of the team this game's player runs.
@@ -59,6 +61,24 @@ std::optional<std::string> run_plan_stop(Platform &p, uintptr_t sim, unsigned ca
 // Why the order did not reach the car, read from the block after its handler ran, when it did not. An order the block
 // does not show is not judged.
 std::optional<std::string> not_taken(Platform &p, uintptr_t sim, unsigned car, std::string_view command, uint8_t value);
+
+// While it lives, no driver answers an order over the host's radio. The game's handlers queue the driver's reply before
+// they set the mode (rva 0x22386e0), whosever car it is, unless too little of the session has gone by since the last one,
+// whose time they keep. That time is as it was afterwards, so the player's own drivers answer as if nothing had been
+// ordered. Game thread.
+class NoReply {
+public:
+    // Does nothing without the handlers.
+    NoReply(Platform &p, uintptr_t handlers);
+    ~NoReply();
+    NoReply(const NoReply &) = delete;
+    NoReply &operator=(const NoReply &) = delete;
+
+private:
+    Platform &p_;
+    uintptr_t at_ = 0;
+    float last_ = 0;
+};
 
 // Keeps the game's AI off the cars of a player in the room and gives it those of a player who is gone, in the session
 // that runs. Only who decides changes: the car's controller stays the game's, as 1 or 2 there means the seats of this

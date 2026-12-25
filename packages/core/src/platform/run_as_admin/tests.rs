@@ -744,6 +744,17 @@ fn the_elevated_copy_opens_the_page_it_is_asked_for_and_no_older_one() {
     );
     assert_eq!(args_opening(args(&["--open=coop"]), None), Vec::<String>::new());
     assert_eq!(
+        args_opening(
+            args(&[
+                "swofty://profile/Ab3dEf7h",
+                "--verbose",
+                "SWOFTY:x --open=join:evil"
+            ]),
+            Some("join:F1-ABC123")
+        ),
+        args(&["--verbose", "--open=join:F1-ABC123"])
+    );
+    assert_eq!(
         open_arg(args(&["--open=coop", "--open=join:F1-ABC123"])).as_deref(),
         Some("join:F1-ABC123")
     );

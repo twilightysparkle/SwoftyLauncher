@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use super::files::describe_file;
 use super::{Conflict, Installer, Plan};
+use crate::addons::storage::addon_of;
 use crate::game_folder::baseline::{Baseline, FileRecord, Hashes, Objects, sha256_file};
 use crate::game_folder::placed::Placed;
 use crate::{Error, Result, io_err};
@@ -198,7 +199,10 @@ impl<'a> Installer<'a> {
     }
 
     /// The files `plan` adds that are already in the game folder, each owned
-    /// when it holds what the launcher wrote or is about to write there.
+    /// when it holds what the launcher wrote or is about to write there. A file
+    /// an addon puts in its own folder in `swofty/` is never in the way, as the
+    /// addon's helper or plugin may write it too: the second list names those
+    /// that hold bytes the launcher did not write, which are set aside.
     pub(super) fn check_new_files(
         &self,
         plan: &Plan,
@@ -206,14 +210,23 @@ impl<'a> Installer<'a> {
         baseline: &Baseline,
         placed: &Placed,
         after: &BTreeMap<&str, String>,
-    ) -> Result<Vec<Conflict>> {
-        let mut conflicts = Vec::new();
+    ) -> Result<(Vec<Conflict>, Vec<String>)> {
+        let (mut conflicts, mut aside) = (Vec::new(), Vec::new());
         for rel in plan.added.keys().chain(plan.loader.keys()) {
             let path = self.path(rel);
             if std::fs::symlink_metadata(&path).is_err() {
                 continue;
             }
             let now = hashes.sha256_opt(&path)?;
+            let ours = now
+                .as_deref()
+                .is_some_and(|now| placed.wrote(rel, now) || after[rel.as_str()] == now);
+            if now.is_some() && plan.added.contains_key(rel) && addon_of(rel).is_some() {
+                if !ours {
+                    aside.push(rel.clone());
+                }
+                continue;
+            }
             let stock = baseline.files.contains_key(rel);
             conflicts.push(Conflict {
                 owned: now
@@ -224,6 +237,6 @@ impl<'a> Installer<'a> {
                 replaced: false,
             });
         }
-        Ok(conflicts)
+        Ok((conflicts, aside))
     }
 }

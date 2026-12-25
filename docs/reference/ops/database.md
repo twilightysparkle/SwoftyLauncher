@@ -247,6 +247,11 @@ Some game structures have a fixed size that one addon stays inside but several a
   ```text
   warning: database: track_data.track_layers has 15 rows besides the launcher's own (11 the game's; Season 1950 adds 1, Season 1951 adds 1, Season 1952 adds 1, Season 1953 adds 1). Season packs that each add their own track layer loaded in game with 14 such rows and crashed loading a race with 15; the layers are the likely cause, not a proven one. If a race crashes while it loads, turn some of these addons off or have them share one track layer.
   ```
+- **Driver body types.** The game has two, `generic_male` and `generic_female`, and shared buffers for exactly two. It takes the body type of a driver's head as the index into them without a check, so drivers with a third type overwrite other data. In our tests with such a season addon 14 of 39 race loads ended in a crash, 3 as the race loaded and 11 as it closed, and none of 15 with the game's own type. The season packages in those tests differed in more than the body type, so the cause rests on the game's code:
+
+  ```text
+  warning: database: entrants.animation.driver_body_types has 3 rows (2 the game's; Season 1950 adds 1), and F1 25 has shared buffers for 2 body types: it takes the body type of a driver's head as the index without a check, so drivers with a third type overwrite a buffer's address, and the game can crash in its ACTOR_BULK heap as a race loads or closes. Give the heads the game's own generic_male or generic_female body type. The cause is read from the game's code and fits the crash reports; no run has confirmed the fix on its own yet.
+  ```
 
 A row's addon is the one whose `add-row` added it, else the last addon to write its `_metadata_`. The build doesn't check how many setup modes match a game mode: an era tile press collected them in a 256-byte stack buffer that held 9, and the in-game core now grows that list on the heap. [Setup layouts](/reference/std/setup-layout#tabs-without-a-section) that leave a tab empty get their own warning.
 

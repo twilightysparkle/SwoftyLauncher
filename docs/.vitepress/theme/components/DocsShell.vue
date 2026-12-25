@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useData, useRoute, withBase } from "vitepress";
 import { VPNavBarSearch, VPSocialLink } from "vitepress/theme-without-fonts";
 import Icon from "./Icon.vue";
+import SiteHeader from "../site/SiteHeader.vue";
 import NavItem from "./NavItem.vue";
 import type { DocsThemeConfig, NavItem as Item } from "../types";
 import { useGame } from "../games";
@@ -68,23 +69,6 @@ function parts(text: string) {
   ];
 }
 
-const themes = [
-  { id: "dark", icon: "moon", label: "Dark theme" },
-  { id: "peach", icon: "feather", label: "Peach theme" },
-  { id: "ocean", icon: "umbrella", label: "Ocean theme" },
-];
-const current = ref("peach");
-
-function pick(id: string) {
-  const root = document.documentElement;
-  for (const t of themes) root.classList.remove(`flash-theme-${t.id}`);
-  root.classList.add(`flash-theme-${id}`);
-  current.value = id;
-  try {
-    localStorage.setItem("f1mm-docs-theme", id);
-  } catch {}
-}
-
 const sidebarClosed = ref(false);
 
 function toggleSidebar() {
@@ -97,8 +81,6 @@ function toggleSidebar() {
 
 onMounted(() => {
   sidebarClosed.value = document.documentElement.classList.contains("flash-sidebar-closed");
-  const found = themes.find((t) => document.documentElement.classList.contains(`flash-theme-${t.id}`));
-  if (found) current.value = found.id;
   syncHash();
   window.addEventListener("hashchange", syncHash);
 });
@@ -107,6 +89,7 @@ onUnmounted(() => window.removeEventListener("hashchange", syncHash));
 </script>
 
 <template>
+  <SiteHeader />
   <div class="flash-docs" :class="{ 'menu-open': menuOpen, wide: frontmatter.wide }">
     <a class="skip-link" href="#flash-main">Skip to content</a>
 
@@ -210,14 +193,6 @@ onUnmounted(() => window.removeEventListener("hashchange", syncHash));
     <div class="overlay actions">
       <a
         class="publish"
-        href="https://publish.f1.swofty.net"
-        aria-label="Publishing"
-        title="Publish addons"
-      >
-        <Icon name="upload" /><span>Publishing</span>
-      </a>
-      <a
-        class="publish"
         :class="{ selected: samePage('/dmca', route.path) }"
         :href="to('/dmca')"
         aria-label="DMCA"
@@ -228,19 +203,5 @@ onUnmounted(() => window.removeEventListener("hashchange", syncHash));
       <VPNavBarSearch />
     </div>
 
-    <div class="overlay theme" role="group" aria-label="Theme">
-      <button
-        v-for="t in themes"
-        :key="t.id"
-        type="button"
-        :class="{ selected: current === t.id }"
-        :aria-pressed="current === t.id"
-        :aria-label="t.label"
-        :title="t.label"
-        @click="pick(t.id)"
-      >
-        <Icon :name="t.icon" />
-      </button>
-    </div>
   </div>
 </template>

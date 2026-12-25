@@ -112,6 +112,21 @@ std::optional<std::string> run_plan_stop(Platform &p, uintptr_t sim, unsigned ca
     return std::nullopt;
 }
 
+// Later than any session's clock, so the time since then is never enough for a reply.
+constexpr float NEVER = 1e9f;
+
+NoReply::NoReply(Platform &p, uintptr_t handlers) : p_(p)
+{
+    if (handlers && p_.get(handlers + LAST_REPLY, &last_) && p_.put(handlers + LAST_REPLY, NEVER))
+        at_ = handlers + LAST_REPLY;
+}
+
+NoReply::~NoReply()
+{
+    if (at_)
+        p_.put(at_, last_);
+}
+
 std::optional<std::string> not_taken(Platform &p, uintptr_t sim, unsigned car, std::string_view command, uint8_t value)
 {
     uintptr_t at = 0;

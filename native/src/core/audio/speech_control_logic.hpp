@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Speech control (std lib speech, swofty/systems/speech.hpp): the mutes an addon holds on the game's voice lines, the
@@ -351,10 +352,42 @@ template <class Rd> bool item_of(Rd &&rd, uintptr_t speech, const Part &p, uint6
     return rd(variants(rd, record).begin + size_t(variant) * VARIANT_STRIDE, item);
 }
 
+// The item table read ROWS items at a time: the engineer's first radio item is over 12,000 items in, and asking whether
+// each field can be read held the game up for 2.9 seconds. copy(address, void *, bytes) copies all the bytes or answers
+// false; a block it refuses is read item by item.
+template <class Copy> class ItemRows {
+public:
+    static constexpr uint64_t ROWS = 512;
+
+    explicit ItemRows(Copy copy) : copy_(std::move(copy)) {}
+
+    const uint8_t *operator()(uintptr_t table, uint64_t item, uint64_t count)
+    {
+        if (table != table_ || item < first_ || item >= first_ + held_) {
+            table_ = table;
+            first_ = item;
+            held_ = item < count ? (count - item < ROWS ? count - item : ROWS) : 0;
+            data_.resize(size_t(ROWS * ITEM_STRIDE));
+            uintptr_t at = table + uintptr_t(item) * ITEM_STRIDE;
+            if (held_ && !copy_(at, data_.data(), size_t(held_ * ITEM_STRIDE)))
+                held_ = copy_(at, data_.data(), size_t(ITEM_STRIDE)) ? 1 : 0;
+            if (!held_)
+                return nullptr;
+        }
+        return data_.data() + size_t(item - first_) * ITEM_STRIDE;
+    }
+
+private:
+    Copy copy_;
+    std::vector<uint8_t> data_;
+    uintptr_t table_ = 0;
+    uint64_t first_ = 0, held_ = 0;
+};
+
 // The first item of a speaker and category in the item table (an engineer's radio voice for a carrier line), scanning
-// at most MAX_ITEM_SCAN items; false when there is none.
-template <class Rd, class Str>
-bool find_item(Rd &&rd, Str &&str, uintptr_t speech, std::string_view speaker, uint8_t category, uint64_t &out)
+// at most MAX_ITEM_SCAN items; false when there is none. rows(table, item, count) is the item's bytes, or null.
+template <class Rd, class Rows, class Str>
+bool find_item(Rd &&rd, Rows &&rows, Str &&str, uintptr_t speech, std::string_view speaker, uint8_t category, uint64_t &out)
 {
     uintptr_t table = 0;
     uint32_t count = 0;
@@ -363,9 +396,12 @@ bool find_item(Rd &&rd, Str &&str, uintptr_t speech, std::string_view speaker, u
     uintptr_t last_record = 0;
     bool last_match = false;
     for (uint64_t i = 0; i < count && i < MAX_ITEM_SCAN; i++) {
-        uintptr_t at = table + uintptr_t(i) * ITEM_STRIDE, record = 0, name = 0;
-        uint8_t cat = 0;
-        if (!rd(at + ITEM_CATEGORY, cat) || cat != category || !rd(at + ITEM_SPEAKER, record) || !record)
+        const uint8_t *row = rows(table, i, count);
+        if (!row || row[ITEM_CATEGORY] != category)
+            continue;
+        uintptr_t record = 0, name = 0;
+        std::memcpy(&record, row + ITEM_SPEAKER, sizeof record);
+        if (!record)
             continue;
         if (record != last_record) {
             std::string n;

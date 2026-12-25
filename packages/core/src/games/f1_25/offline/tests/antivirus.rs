@@ -4,10 +4,14 @@ use super::*;
 fn antivirus_codes_get_the_plain_message() {
     assert!(virus_code(225) && virus_code(226));
     assert!(!virus_code(5) && !virus_code(32));
-    assert!(ANTIVIRUS.contains("antivirus") && ANTIVIRUS.contains("SWOFTY_DATA_DIR"));
-    assert!(!ANTIVIRUS.contains("os error"));
+    let data = Path::new(r"D:\Swofty Mods");
+    let text = antivirus_text(data);
+    assert!(text.contains(r"(D:\Swofty Mods)"), "{text}");
+    assert!(text.contains("antivirus") && !text.contains("os error"), "{text}");
     let e = std::io::Error::from_raw_os_error(225);
     assert_eq!(virus_blocked(&e), cfg!(windows));
+    let told = av_error(data, io_err("stub")(e)).to_string();
+    assert_eq!(told.contains(&text), cfg!(windows), "{told}");
     assert!(!virus_blocked(&std::io::Error::from_raw_os_error(5)));
 }
 

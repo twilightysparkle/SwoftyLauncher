@@ -181,6 +181,7 @@ core/guards/engine/reflect_delay_guard.cpp: const swofty_core::guards::MidHookSp
 core/guards/session/results_points_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_STORE
 core/guards/session/grid_reveal_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_TEAM
 core/guards/session/track_probe_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ENTRY
+core/guards/engine/phys_freed_body_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_QUEUE
 core/guards/session/pit_route_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ROUTE
 core/guards/cars/audio_cue_route_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ROUTE
 core/guards/cars/tyre_compounds_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_build, at, S_BUILD.what, reinterpret_cast<void *>(&build)); => inline sig S_BUILD
@@ -264,6 +265,11 @@ core/guards/session/overtake_log_guard.cpp: r = install(h_before, before_at, S_B
 core/guards/session/overtake_log_guard.cpp: r = install(h_after, after_at, S_AFTER.what, after_keyframe); => mid sig S_AFTER
 core/guards/session/replay_grid_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot_hook, at, s.what, fn); => via
 core/guards/session/replay_grid_guard.cpp: runtime::loader::install(h_reset, at, S_RESET_READ.what, reinterpret_cast<void *>(&reset_read)); => inline sig S_RESET_READ
+core/guards/session/replay_grid_guard.cpp: bool armed = arm_read(h_keyframe, S_KEYFRAME, keyframe_at, read_keyframe); => mid sig S_KEYFRAME
+core/guards/session/replay_grid_guard.cpp: armed = armed && arm_read(h_from_current, S_FROM_CURRENT, from_current_at, read_delta_bytes); => mid sig S_FROM_CURRENT
+core/guards/session/replay_grid_guard.cpp: armed = armed && arm_read(h_from_previous, S_FROM_PREVIOUS, from_previous_at, read_delta_bytes); => mid sig S_FROM_PREVIOUS
+core/guards/session/replay_grid_guard.cpp: armed = armed && arm_read(h_into_previous, S_INTO_PREVIOUS, into_previous_at, read_delta_bytes); => mid sig S_INTO_PREVIOUS
+core/guards/session/replay_grid_guard.cpp: armed = armed && arm_read(h_into_current, S_INTO_CURRENT, into_current_at, read_delta_bytes); => mid sig S_INTO_CURRENT
 core/guards/session/replay_grid_guard.cpp: if (arm_read(h_full, S_FULL, full_at, read_full) && arm_read(h_delta, S_DELTA, delta_at, read_delta)) => mid sig S_FULL S_DELTA
 core/guards/session/replay_grid_guard.cpp: if (arm_read(h_spin, S_SPIN, spin_at, spin_angle) && arm_read(h_drawn, S_DRAWN, drawn_at, drawn_angle)) => mid sig S_SPIN S_DRAWN
 core/guards/session/teammate_pairs_guard.cpp: const guards::MidHookSpec spec{ => mid sig S_SORT

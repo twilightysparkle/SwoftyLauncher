@@ -21,6 +21,46 @@ template <class Pass> inline void disable_effect(std::vector<Pass> &passes, Pass
                 p.off = true;
 }
 
+// Where a pass went over its GPU budget. Times read on a menu screen say little about the track: the graphics card may
+// run at a lower clock there.
+enum class OverBudget : uint8_t { NO, IN_MENU, ON_TRACK };
+
+template <class Pass> inline void restart_times(Pass &p)
+{
+    p.ms_sum = p.ms_peak = 0;
+    p.ms_frames = p.over = 0;
+}
+
+template <class Pass> inline void trip_budget(std::vector<Pass> &passes, Pass &failed, bool menu)
+{
+    disable_effect(passes, failed);
+    for (auto &p : passes)
+        if (&p == &failed || (failed.inst >= 0 && p.inst == failed.inst))
+            p.over_budget = menu ? OverBudget::IN_MENU : OverBudget::ON_TRACK;
+}
+
+// Passes the budget switched off run and are timed again. One that is off for another reason stays off.
+template <class Pass, class Which> inline size_t rearm_budget(std::vector<Pass> &passes, Which which)
+{
+    size_t rearmed = 0;
+    for (auto &p : passes)
+        if (p.over_budget != OverBudget::NO && which(p)) {
+            p.over_budget = OverBudget::NO;
+            p.off = false;
+            restart_times(p);
+            rearmed++;
+        }
+    return rearmed;
+}
+
+// The menus were left: no time read there counts on the track.
+template <class Pass> inline size_t leave_menu(std::vector<Pass> &passes)
+{
+    for (auto &p : passes)
+        restart_times(p);
+    return rearm_budget(passes, [](const Pass &p) { return p.over_budget == OverBudget::IN_MENU; });
+}
+
 inline constexpr int IN_NONE = -1, IN_ORIGINAL = -2, IN_PREVIOUS = -3;
 inline constexpr size_t MAX_INPUTS = 8, SLOTS = 32;
 

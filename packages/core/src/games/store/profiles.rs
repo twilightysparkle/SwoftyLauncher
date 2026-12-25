@@ -30,6 +30,23 @@ struct Active {
     active: String,
 }
 
+/// Where `id` goes among the addons on, `on`, as the profile `p` orders them: after the last of them `p` lists
+/// before `id`, else before the first it lists after it, else last.
+fn place(p: &Profile, on: &[String], id: &str) -> usize {
+    let order: Vec<&str> = p.addons.iter().map(|a| a.id.as_str()).collect();
+    let Some(me) = order.iter().position(|o| *o == id) else {
+        return on.len();
+    };
+    let (before, after) = (&order[..me], &order[me + 1..]);
+    match on.iter().rposition(|o| before.contains(&o.as_str())) {
+        Some(last) => last + 1,
+        None => on
+            .iter()
+            .position(|o| after.contains(&o.as_str()))
+            .unwrap_or(on.len()),
+    }
+}
+
 /// A profile with nothing in it, named `name`.
 fn empty(name: &str) -> Profile {
     Profile {
@@ -158,7 +175,13 @@ impl<M> Store<M> {
                 saved.addons.push(on(id));
             }
         }
-        saved.options = self.live_options();
+        let installed = self.installed_ids();
+        let waiting = std::mem::take(&mut saved.options)
+            .into_iter()
+            .filter(|(id, _)| !installed.contains(id));
+        let mut options = self.live_options();
+        options.extend(waiting);
+        saved.options = options;
         saved
     }
 
@@ -231,25 +254,83 @@ impl<M> Store<M> {
         }
         self.save_enabled(self.installed_of(&next))?;
         if !next.is_vanilla() {
-            let _held = options_lock();
-            for id in self.installed_ids() {
-                let path = self.addon_data_dir(&id).join(OPTIONS_FILE);
-                match next.options.get(&id).filter(|o| !o.is_empty()) {
-                    Some(values) => {
-                        let values: Map<String, Value> = values.clone().into_iter().collect();
-                        if let Some(dir) = path.parent() {
-                            std::fs::create_dir_all(dir).map_err(io_err(dir))?;
-                        }
-                        crate::write_json_shared(&path, &Value::Object(values))?;
-                    }
-                    None => match std::fs::remove_file(&path) {
-                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io_err(&path)(e)),
-                        _ => {}
-                    },
-                }
-            }
+            self.write_options(&next)?;
         }
         self.write_active(to)
+    }
+
+    /// Writes `p`'s option values into the live files of the installed addons, and takes out the files of the
+    /// addons it sets none for.
+    fn write_options(&self, p: &Profile) -> Result<()> {
+        let _held = options_lock();
+        for id in self.installed_ids() {
+            let path = self.addon_data_dir(&id).join(OPTIONS_FILE);
+            match p.options.get(&id).filter(|o| !o.is_empty()) {
+                Some(values) => {
+                    let values: Map<String, Value> = values.clone().into_iter().collect();
+                    if let Some(dir) = path.parent() {
+                        std::fs::create_dir_all(dir).map_err(io_err(dir))?;
+                    }
+                    crate::write_json_shared(&path, &Value::Object(values))?;
+                }
+                None => match std::fs::remove_file(&path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io_err(&path)(e)),
+                    _ => {}
+                },
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes all of `p`, active or not: its file, and for the active profile the live files too, its option values
+    /// included. A profile not active is only its file, so it may list addons not installed yet; they follow it into
+    /// the live files as they install ([`Self::turn_on_installed`]).
+    pub fn replace_profile(&self, p: &Profile) -> Result<()> {
+        if p.is_vanilla() {
+            return Err(Error::Other(format!(
+                "{VANILLA} is built in and cannot be changed"
+            )));
+        }
+        let mut p = p.clone();
+        p.addons.retain(|a| a.id != swofty_addon::CORE_ID);
+        crate::write_json(&self.profile_path(&p.name), &p)?;
+        if p.name != self.active_profile() {
+            return Ok(());
+        }
+        self.save_enabled(self.installed_of(&p))?;
+        self.write_options(&p)
+    }
+
+    /// Turns on `id`, just installed, in the live files: where the active profile lists it, after the addons it has
+    /// before it, else last; with the option values the profile keeps for it while it has none of its own.
+    pub(super) fn turn_on_installed(&self, id: &str) -> Result<()> {
+        // Read without making the default profile, which a store gets at its first look at its profiles.
+        let saved = crate::read_json::<Active>(&self.active_path())
+            .ok()
+            .and_then(|a| self.saved_profile(&a.active).ok());
+        if let Some(values) = saved
+            .as_ref()
+            .and_then(|p| p.options.get(id))
+            .filter(|o| !o.is_empty())
+        {
+            let path = self.addon_data_dir(id).join(OPTIONS_FILE);
+            let _held = options_lock();
+            if !path.exists() {
+                let values: Map<String, Value> = values.clone().into_iter().collect();
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir).map_err(io_err(dir))?;
+                }
+                crate::write_json_shared(&path, &Value::Object(values))?;
+            }
+        }
+        let _held = super::enabled_lock();
+        let mut ids = self.enabled();
+        if ids.iter().any(|i| i == id) {
+            return Ok(());
+        }
+        let at = saved.map_or(ids.len(), |p| place(&p, &ids, id));
+        ids.insert(at, id.to_owned());
+        self.save_enabled(ids)
     }
 
     /// Makes the room profile `name` ([`crate::online::multiplayer::matching::is_room_profile`], kept out of the
@@ -327,6 +408,7 @@ impl<M> Store<M> {
             None => empty(name),
         };
         p.name = name.to_owned();
+        p.share = None;
         if p.is_vanilla() {
             p = empty(name);
         }

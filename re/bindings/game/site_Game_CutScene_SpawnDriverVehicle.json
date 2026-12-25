@@ -1,0 +1,112 @@
+{
+ "schema": 1,
+ "name": "site_Game_CutScene_SpawnDriverVehicle",
+ "table": "globals",
+ "author": "cutscene-car",
+ "row": {
+  "addr": "0x14023e5dc",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own capstone disasm 0x14023e540-0x14023e711;xref:0x14023e5d7,0x14023e5dc",
+  "notes": "mov r12,rax right after call Sess_ResolveEntityHandle (0x14023e5d7) in Game_CutSceneScript_SpawnDynamicDriverActor. rax = the vehicle record of the actor's handle (rsi+0x1b2: kind byte, stat id u16 at +2), 0 when the entrants system has none; rsi = the actor (driver ref +0x198, character ref +0x19c, team ref +0x31a). r12 goes on unchecked as the spawn call's fifth argument."
+ },
+ "signature": {
+  "id": "game.cut_scene_spawn_driver_vehicle",
+  "section": ".xtls",
+  "pattern": "49 89 C4 48 8B 05 ?? ?? ?? ?? 48 8B 88 90 02 00 00",
+  "match": "0x14023e5dc",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14023e5dc",
+  "kind": "mid",
+  "expect": "49 89 C4",
+  "names": [
+   "site_Game_CutScene_SpawnDriverVehicle"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-26",
+    "by": "cutscene-car",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/cutscene_car_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-26",
+   "verifier": "review-a465",
+   "kind": "global",
+   "item": "site_Game_CutScene_SpawnDriverVehicle",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own objdump 0x14023e540-0x14023e711,0x1402474e0-0x1402481d7;xref:0x14023e5d7,0x14023e6e2,0x14023e6f8,0x1402480b4,0x1402481c3,0x1402481d2",
+   "notes": "gh:review-a465 Second derivation from the exe by an agent (id a465557b8879201bb), same GitHub account as the author; traced on both 1.0.141 (this proof) and Steam 1.0.145 (46009bd3). rax after the lookup of rsi+0x1b2 goes to r12, then [rsp+0x20] of the call at 0x14023e6f8, is loaded back at 0x1402480b4 ([rsp+0x590]) and passed as rdx at 0x1402481d2; no null check on the way."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cutscene-car",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14023e5dc",
+    "target": "0x14023e5dc"
+   },
+   "sigcheck": "passed",
+   "digest": "8e9dc0d335bf50b24fd82bcf0b7181329d3ab8fe20768831f70e71be494cdd81"
+  },
+  {
+   "by": "cutscene-car",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14023e5dc",
+    "target": "0x14023e5dc"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "3dd645057ef7af9489e504eee5fd8205dda535d60ba0e9d1d11430d21f9c3284"
+  },
+  {
+   "by": "review-a465",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14023e5dc",
+    "target": "0x14023e5dc"
+   },
+   "sigcheck": "passed",
+   "digest": "8e9dc0d335bf50b24fd82bcf0b7181329d3ab8fe20768831f70e71be494cdd81"
+  }
+ ]
+}

@@ -15,7 +15,7 @@ use swofty_core::online::multiplayer::types::{
 
 use super::career_edits::CareerEditor;
 use super::career_set::{
-    Checked, NewCareer, Offered, Owns, Rnd, Seasons, SetChange, SetOffer, companion_label, season_label,
+    Checked, Lost, NewCareer, Offered, Owns, Rnd, Seasons, SetChange, SetOffer, companion_label, season_label,
 };
 use super::model::{Mark, OwnFix};
 use super::state::RoomDialog;
@@ -51,8 +51,10 @@ pub(super) const DIALOGS: &[&str] = &[
     "progressive-missing",
     "verdict",
     "verdict-blocked",
+    "verdict-settings",
     "update",
     "update-first",
+    "update-reset",
     "update-refused",
 ];
 
@@ -112,6 +114,11 @@ fn conflicting(id: &str, name: &str, other: &str) -> AddonManifest {
         "version": "1.0.0",
         "author": "swofty",
         "conflicts": [{ "id": other }],
+        "options": [
+            { "id": "gap", "type": "slider", "label": "Gap to the car ahead", "min": 1, "max": 10, "step": 1,
+              "default": 3, "binds": "native" },
+            { "id": "radio", "type": "toggle", "label": "Radio calls", "default": true, "binds": "native" },
+        ],
     });
     AddonManifest::parse(&text.to_string()).expect("a valid manifest")
 }
@@ -158,6 +165,7 @@ fn offered(owns: Owns) -> Offered {
         needed,
         extras,
         manifests: vec![conflicting("x.pitwall", "Pit Wall", "swofty.coop-instant-drive")],
+        values: Default::default(),
     }
 }
 
@@ -255,8 +263,9 @@ pub(super) fn career_dialog(
             }
             RoomDialog::NewCareer
         }
-        "verdict" | "verdict-blocked" => {
+        "verdict" | "verdict-blocked" | "verdict-settings" => {
             let blocked = name.trim() == "verdict-blocked";
+            let settings = name.trim() == "verdict-settings";
             new.kind = if blocked {
                 CareerKind::F12026
             } else {
@@ -264,15 +273,23 @@ pub(super) fn career_dialog(
             };
             new.single = true;
             new.year = Some(2012);
-            new.offered = Some(Ok(offered(Owns::Yes)));
+            let mut offer = offered(Owns::Yes);
+            let mut said = verdict(new.kind, blocked);
+            if settings {
+                let own = [("gap".to_owned(), json!(5)), ("radio".to_owned(), json!(false))];
+                offer.values.insert("x.pitwall".to_owned(), own.into());
+                new.extras.insert("x.pitwall".into());
+                said.uses.push(entry("x.pitwall", "Pit Wall", "1.0.0", None, &[]));
+            }
+            new.offered = Some(Ok(offer));
             new.checked = Some(Ok(Checked {
                 kind: new.kind,
                 candidates: new.candidates().unwrap_or_default(),
-                verdict: verdict(new.kind, blocked),
+                verdict: said,
             }));
             RoomDialog::NewCareer
         }
-        "update" | "update-first" | "update-refused" => {
+        "update" | "update-first" | "update-refused" | "update-reset" => {
             change.career_id = if name.trim() == "update-first" {
                 "4398".into()
             } else {
@@ -297,6 +314,15 @@ pub(super) fn career_dialog(
                 candidates,
                 update,
                 more: vec![track("x.okayama", "Okayama"), track("x.sepang", "Sepang")],
+                lost: if name.trim() == "update-reset" {
+                    Lost {
+                        reset: vec!["Pit Wall".into()],
+                        missing: vec!["Race Start".into()],
+                        refused: vec!["Short Qualifying".into()],
+                    }
+                } else {
+                    Lost::default()
+                },
             }));
             change.added.insert("x.sepang".into());
             if name.trim() == "update-refused" {

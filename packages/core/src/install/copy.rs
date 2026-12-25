@@ -249,6 +249,10 @@ impl<'a> Installer<'a> {
             // the antivirus report instead of a bare copy error here.
             Op::CreateFile => {
                 let src = sources[e.path.as_str()];
+                // Only an addon's own file in `swofty/` that the launcher wrote or is about to write gets past the checks.
+                if super::in_loader_dir(&e.path) && path.is_file() {
+                    crate::with_retry(path, || crate::remove_placed(path))?;
+                }
                 if linker.link(&e.path, src, path, false) {
                     hashes.wrote(src, e.after.as_deref().expect("a placed file has after"));
                     Put::Linked

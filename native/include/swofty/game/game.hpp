@@ -1582,6 +1582,7 @@ inline constexpr data<"g_Game_TrackLength", float> g_Game_TrackLength{}; // L2 e
 inline constexpr data<"g_Game_VehicleRecordManager", void *> g_Game_VehicleRecordManager{}; // L2 experimental
 inline constexpr data<"g_Game_VehicleStateRoot", void *> g_Game_VehicleStateRoot{}; // L2 experimental
 inline constexpr data<"g_Game_VehicleSystem", void *> g_Game_VehicleSystem{}; // L2 experimental
+inline constexpr data<"g_Game_Vfx_FloatParams", float *> g_Game_Vfx_FloatParams{}; // L2 experimental
 inline constexpr data<"g_Game_WeatherSurfaceState", void*> g_Game_WeatherSurfaceState{}; // L2 experimental
 inline constexpr data<"k_Game_CustomTrackListComponentDesc", uint8_t[32]> k_Game_CustomTrackListComponentDesc{}; // L2 experimental
 inline constexpr data<"k_Game_TrackListComponentDesc", void *> k_Game_TrackListComponentDesc{}; // L2 experimental, TrackListComponent
@@ -1607,6 +1608,9 @@ inline constexpr site<"site_Game_CareerWizardTeamIcons_Command"> site_Game_Caree
 inline constexpr site<"site_Game_CareerWizard_BackRoute"> site_Game_CareerWizard_BackRoute{}; // L2 experimental
 inline constexpr site<"site_Game_ChampionshipMode_ParticipantOrder"> site_Game_ChampionshipMode_ParticipantOrder{}; // L2 experimental
 inline constexpr site<"site_Game_CrewWorkingOnCar_TeamRecord"> site_Game_CrewWorkingOnCar_TeamRecord{}; // L2 experimental
+inline constexpr site<"site_Game_CutScene_PartOptions_Return"> site_Game_CutScene_PartOptions_Return{}; // L2 experimental
+inline constexpr site<"site_Game_CutScene_PartOptions_VehicleRead"> site_Game_CutScene_PartOptions_VehicleRead{}; // L2 experimental
+inline constexpr site<"site_Game_CutScene_SpawnDriverVehicle"> site_Game_CutScene_SpawnDriverVehicle{}; // L2 experimental
 inline constexpr site<"site_Game_CutsceneAt354530_TeamRecord"> site_Game_CutsceneAt354530_TeamRecord{}; // L2 experimental
 inline constexpr site<"site_Game_DriverGettingReady01_TeamRecord"> site_Game_DriverGettingReady01_TeamRecord{}; // L2 experimental
 inline constexpr site<"site_Game_DriverGettingWeighed01_TeamRecordA"> site_Game_DriverGettingWeighed01_TeamRecordA{}; // L2 experimental

@@ -592,7 +592,7 @@ fn season_limits(
     planner: &crate::planner::Planner<'_>,
     run: Run,
 ) -> Vec<String> {
-    use crate::game_db::season_limits::{setup_mode_lists, track_layers, upgrade_types};
+    use crate::game_db::season_limits::{body_types, setup_mode_lists, track_layers, upgrade_types};
     let added: HashMap<u64, &str> = copies
         .iter()
         .map(|c| {
@@ -613,6 +613,7 @@ fn season_limits(
     let mut out = setup_mode_lists(db, shipped, &owner, &name);
     out.extend(upgrade_types(db, shipped, &owner, &name));
     out.extend(track_layers(db, &owner, &name));
+    out.extend(body_types(db, &owner, &name));
     out
 }
 

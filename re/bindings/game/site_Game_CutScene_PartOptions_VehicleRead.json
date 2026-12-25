@@ -1,0 +1,112 @@
+{
+ "schema": 1,
+ "name": "site_Game_CutScene_PartOptions_VehicleRead",
+ "table": "globals",
+ "author": "cutscene-car",
+ "row": {
+  "addr": "0x14024256e",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own capstone disasm 0x140241c80-0x140242d33;xref:0x1402423ab,0x140242569,0x14024256e",
+  "notes": "mov edx,[rax] in Game_CutSceneScript_ApplyDriverPartOptions: rax = the vehicle record the function got as its second argument (kept at rsp+0x40 from 0x1402423ab), whose first dword is its handle. Not checked: a null vehicle faults here."
+ },
+ "signature": {
+  "id": "game.cut_scene_part_options_vehicle_read",
+  "section": ".xtls",
+  "pattern": "8B 10 E8 ?? ?? ?? ?? 48 8B 4C 24 30",
+  "match": "0x14024256e",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14024256e",
+  "kind": "mid",
+  "expect": "8B 10 E8 4B 83 FE FF",
+  "names": [
+   "site_Game_CutScene_PartOptions_VehicleRead"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-26",
+    "by": "cutscene-car",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/cutscene_car_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-26",
+   "verifier": "review-a465",
+   "kind": "global",
+   "item": "site_Game_CutScene_PartOptions_VehicleRead",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own objdump 0x140241c80-0x140242d33;xref:0x140241c95,0x1402423ab,0x140242569,0x14024256e,0x1402481d2",
+   "notes": "gh:review-a465 Second derivation from the exe by an agent (id a465557b8879201bb), same GitHub account as the author; traced on both 1.0.141 (this proof) and Steam 1.0.145 (46009bd3). rdi = rdx (second argument) is kept at [rsp+0x40] and read back into rax right before this instruction, with no null check; rsp does not change after the prologue. No jump lands on the seven bytes behind the site (seen on 1.0.145)."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cutscene-car",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14024256e",
+    "target": "0x14024256e"
+   },
+   "sigcheck": "passed",
+   "digest": "e5b1670d3b03fbe111ef93d1f2fac24165910f98cd9cd4a9863da2a7c6eb8515"
+  },
+  {
+   "by": "cutscene-car",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14024256e",
+    "target": "0x14024256e"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "aba848412958cd0b00feb927b25bc1f14896f2701b5be220c0574af07a644a2c"
+  },
+  {
+   "by": "review-a465",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14024256e",
+    "target": "0x14024256e"
+   },
+   "sigcheck": "passed",
+   "digest": "e5b1670d3b03fbe111ef93d1f2fac24165910f98cd9cd4a9863da2a7c6eb8515"
+  }
+ ]
+}

@@ -2300,6 +2300,8 @@ Status Live::command(int32_t car, std::string_view name, std::string_view args, 
             auto u = static_cast<uintptr_t>(car);
             const auto &r = params.rest;
             uintptr_t fn = row(c->row);
+            const bool silent = resolved("race.cmd.driver_reply") && !orders::own_car(*p_, s, u_car);
+            const orders::NoReply quiet(*p_, silent ? handlers : 0);
             if (params.fuel)
                 ran = p_->call_float3(fn, handlers, u, *params.fuel, r[0], &ret);
             else if (params.count == 4)

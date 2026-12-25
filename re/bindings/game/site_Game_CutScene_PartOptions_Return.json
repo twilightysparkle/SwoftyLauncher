@@ -1,0 +1,112 @@
+{
+ "schema": 1,
+ "name": "site_Game_CutScene_PartOptions_Return",
+ "table": "globals",
+ "author": "cutscene-car",
+ "row": {
+  "addr": "0x140242d1e",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own capstone disasm 0x140241c80-0x140242d33;xref:0x1402423a5,0x140242d1e",
+  "notes": "The function's one epilogue: mov rax,[rsp+0x30] (the model it was given), add rsp,0x68, eight pops, ret. The function's own no-model path (je at 0x1402423a5) goes here; the frame is the same from the prologue on."
+ },
+ "signature": {
+  "id": "game.cut_scene_part_options_return",
+  "section": ".xtls",
+  "pattern": "48 8B 44 24 30 48 83 C4 68 5B 5D 5F",
+  "match": "0x140242d1e",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140242d1e",
+  "kind": "mid",
+  "expect": "48 8B 44 24 30",
+  "names": [
+   "site_Game_CutScene_PartOptions_Return"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-26",
+    "by": "cutscene-car",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/cutscene_car_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-26",
+   "verifier": "review-a465",
+   "kind": "global",
+   "item": "site_Game_CutScene_PartOptions_Return",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own objdump 0x140241c80-0x140242d33;xref:0x1402423a5,0x140242590,0x1402425d6,0x140242d1e",
+   "notes": "gh:review-a465 Second derivation from the exe by an agent (id a465557b8879201bb), same GitHub account as the author; traced on both 1.0.141 (this proof) and Steam 1.0.145 (46009bd3). The only epilogue: rax from [rsp+0x30] (third argument), add rsp,0x68 and eight pops match the prologue. The function itself jumps here for no model, an empty part list and the end of the loop."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cutscene-car",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140242d1e",
+    "target": "0x140242d1e"
+   },
+   "sigcheck": "passed",
+   "digest": "e191e1af6774020d059f18c35b8aef521033a9d26c6a8a7b0ac2d70b0a6e2652"
+  },
+  {
+   "by": "cutscene-car",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140242d1e",
+    "target": "0x140242d1e"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "514206c53e39c616f88e84ae5586d9f01c01bd1f237415a547ccb3d675186988"
+  },
+  {
+   "by": "review-a465",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140242d1e",
+    "target": "0x140242d1e"
+   },
+   "sigcheck": "passed",
+   "digest": "e191e1af6774020d059f18c35b8aef521033a9d26c6a8a7b0ac2d70b0a6e2652"
+  }
+ ]
+}

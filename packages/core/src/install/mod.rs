@@ -10,6 +10,13 @@ pub const LOADER_DIR: &str = "swofty";
 pub const OVERRIDE_HEADER: &str = "[Software\\\\Wine\\\\AppDefaults\\\\F1_25.exe\\\\DllOverrides]";
 const OVERRIDE_VALUE: &str = "\"version\"=\"native,builtin\"";
 
+/// Whether the game path `rel` is in the launcher's own folder, in any case and with either slash. The game
+/// ships nothing there, so no file in it is ever an original.
+pub fn in_loader_dir(rel: &str) -> bool {
+    let mut parts = rel.split(['/', '\\']).filter(|p| !matches!(*p, "" | "."));
+    parts.next().is_some_and(|p| p.eq_ignore_ascii_case(LOADER_DIR)) && parts.all(|p| p != "..")
+}
+
 #[derive(Debug, Clone)]
 pub struct Game {
     pub dir: PathBuf,

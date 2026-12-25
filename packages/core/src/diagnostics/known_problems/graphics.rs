@@ -176,12 +176,13 @@ pub(super) fn driver_steps() -> Vec<String> {
 pub(super) const CAR_PACK_RESOURCES: usize = 1000;
 
 /// Whether the game's graphics settings had frame generation on, as Swofty's
-/// overlay last read them.
+/// overlay last read them. A crash as the graphics start leaves only the line
+/// from "at start".
 pub(super) fn frame_gen_on(loader: &str) -> bool {
     loader
         .lines()
         .rev()
-        .find(|l| l.contains("[overlay] the game's hardware settings"))
+        .find(|l| l.contains("[overlay] ") && l.contains("the game's hardware settings"))
         .is_some_and(|l| l.contains("have frame generation on"))
 }
 
@@ -516,6 +517,33 @@ pub(super) fn driver_crash(c: &Crash) -> Option<Diagnosis> {
         title: format!("F1 25 crashed inside your {vendor} graphics driver"),
         what: format!("The crash happened in {module}, part of the {vendor} graphics driver."),
         steps: driver_steps(),
+    })
+}
+
+/// The start of the name of the library behind NVIDIA Smooth Motion.
+pub(super) const SMOOTH_MOTION: &str = "nvpresent";
+
+/// The crash in Streamline as the game starts its graphics with NVIDIA Smooth Motion and its own frame generation
+/// both on: Smooth Motion's library and DLSS Frame Generation's are both on the stack.
+pub(super) fn two_frame_generations(c: &Crash) -> Option<Diagnosis> {
+    let f = &c.fatal;
+    let on_stack = |prefix: &str| f.stack.iter().any(|m| m.starts_with(prefix));
+    let streamline = f.module.as_deref().is_some_and(|m| m.starts_with("sl."));
+    if !(streamline && on_stack(SMOOTH_MOTION) && on_stack("sl.dlss_g") && frame_gen_on(&c.evidence.loader)) {
+        return None;
+    }
+    Some(Diagnosis {
+        id: "two_frame_generations",
+        title: "F1 25 probably crashed because two kinds of frame generation were on".to_owned(),
+        what: "NVIDIA Smooth Motion and F1 25's own Frame Generation were both on, and F1 25 crashed in their code. \
+               In the crashes like this that we have seen, F1 25 closed each time it started."
+            .to_owned(),
+        steps: vec![
+            "Turn off one of the two: Smooth Motion for F1 25 in the NVIDIA app, or Frame Generation in F1 25's \
+             graphics settings. F1 25 may close before you reach its settings, so try Smooth Motion first."
+                .to_owned(),
+            "Press Play again.".to_owned(),
+        ],
     })
 }
 

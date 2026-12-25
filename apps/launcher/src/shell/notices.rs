@@ -264,6 +264,11 @@ impl Notices {
         self.toasts.retain(|t| t.id != id);
     }
 
+    /// Whether a notice or a toast is over the page at `now`.
+    pub(crate) fn any_up(&self, now: Instant) -> bool {
+        !self.popups(now).is_empty() || !self.toasts(now).is_empty()
+    }
+
     pub(crate) fn popups(&self, now: Instant) -> Vec<&Entry> {
         self.entries
             .iter()
@@ -410,6 +415,24 @@ mod tests {
         assert_ne!(a, b);
         n.dismiss_popups();
         assert!(n.toasts(t).is_empty());
+    }
+
+    #[test]
+    fn something_is_up_until_the_last_notice_and_toast_are_gone() {
+        let mut n = Notices::default();
+        let t = Instant::now();
+        assert!(!n.any_up(t));
+        n.add(note("quick"), t);
+        assert!(n.any_up(t));
+        assert!(!n.any_up(t + POPUP_FOR));
+        n.add_toast(Toast::new(ToastKind::FriendOnline, "Leo", "is online"), t);
+        assert!(n.any_up(t + Duration::from_secs(3)));
+        assert!(!n.any_up(t + POPUP_FOR));
+        let failed = n.add(Notification::error("Could not install".to_owned()), t);
+        let later = t + POPUP_FOR * 100;
+        assert!(n.any_up(later), "a failure stays until it is dismissed");
+        n.dismiss_popup(failed);
+        assert!(!n.any_up(later));
     }
 
     #[test]

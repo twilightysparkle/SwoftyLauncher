@@ -141,3 +141,17 @@ test("the colour a slot has now is its newest record's, and none without one", (
     first.remove();
     assert.strictEqual(colours.primary(2), null);
 });
+
+test("a season's team list colours a slot without a colour record of its own", () => {
+    const colours = load();
+    const stock = { 1: "#E8002D", 8: "#6692FF", 9: "#52E252" };
+    const season = { id: "s/2026", addon: "s", key: "2026", teams: [
+        { team: 1, colour: "#e8002d" }, { team: 8, colour: "#112233" }, { team: 9, colour: "#c00a26" }, { team: 9 }, { team: 32, colour: "#445566" }, null] };
+    const own = { key: "team.8", addon: "s", when: { career: "2026" }, data: { primary: "#111111" } };
+    const other = { key: "team.9", addon: "x", when: { career: "2026" }, data: { primary: "#222222" } };
+    const made = colours.fromCareers([{ id: "stock", key: "stock" }, season], [own, other], stock);
+    assert.deepStrictEqual(made, [{ id: "s/2026#team.9", addon: "s", key: "team.9", when: { career: "s/2026" },
+        data: { primary: "#C00A26", fanfare1: "#C00A26", fanfare2: "#FFFFFF" } }]);
+    const named = { key: "team.9", addon: "x", when: { career: ["s/2026"] }, data: { primary: "#222222" } };
+    assert.deepStrictEqual(colours.fromCareers([season], [own, named], stock), []);
+});

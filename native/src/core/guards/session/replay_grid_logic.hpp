@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 namespace runtime::replay_grid {
@@ -64,6 +65,38 @@ inline int grown_class(const HolderClass *t, int n, int from, uint64_t state)
 
 inline int grown_class(int from, uint64_t state) { return grown_class(CLASSES, CLASS_COUNT, from, state); }
 
+struct Moved {
+    HolderClass from{}, to{};
+    uintptr_t was = 0, now = 0;
+};
+
+inline uint64_t &frame_slot(uint8_t *frame, uint32_t off) { return *reinterpret_cast<uint64_t *>(frame + off); }
+
+inline uint64_t capacity_of(uint64_t raw) { return raw & 0xffffffffull; }
+
+// Moves a holder of class `m.from` at `m.was` into the zeroed block `m.now` of class `m.to`: its header and both buffers, the
+// registry slot, and what the recorder or the reader keeps of it in its frame (both keep it in the same slots).
+inline void move_holder(uint8_t *frame, uint64_t &registry_slot, const Moved &m, uintptr_t image)
+{
+    auto *src = reinterpret_cast<const uint8_t *>(m.was);
+    auto *fresh = reinterpret_cast<uint8_t *>(m.now);
+    memset(fresh, 0, HEADER + 2 * size_t(m.to.buf));
+    memcpy(fresh, src, HEADER);
+    frame_slot(fresh, 0) = image + m.to.vtable_rva;
+    memcpy(fresh + HEADER, src + HEADER, m.from.buf);
+    memcpy(fresh + HEADER + m.to.buf, src + HEADER + m.from.buf, m.from.buf);
+    registry_slot = m.now;
+    frame_slot(frame, HOLDER) = m.now;
+    for (uint32_t off : HEADER_SLOTS)
+        if (frame_slot(frame, off) >= m.was && frame_slot(frame, off) < m.was + HEADER)
+            frame_slot(frame, off) += m.now - m.was;
+    frame_slot(frame, CUR_SLOT) = m.now + HEADER;
+    frame_slot(frame, PREV_SLOT) = m.now + HEADER + m.to.buf;
+    for (uint32_t off : CAP_SLOTS)
+        if (capacity_of(frame_slot(frame, off)) == m.from.cap)
+            frame_slot(frame, off) = m.to.cap;
+}
+
 inline bool skips_read(uint32_t stored_size, bool recorded_as_nothing) { return stored_size == 0 && recorded_as_nothing; }
 
 class Emptied {
@@ -101,8 +134,6 @@ public:
 };
 
 inline std::atomic<int64_t> session_vehicles{-1};
-
-inline uint64_t capacity_of(uint64_t raw) { return raw & 0xffffffffull; }
 
 inline bool guards(int64_t cars) { return cars < 0 || cars > STOCK_GRID_MAX; }
 

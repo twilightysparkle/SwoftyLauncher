@@ -3053,6 +3053,50 @@ fn a_switch_keeps_the_live_files_in_the_profile_left_and_writes_the_next_ones() 
 }
 
 #[test]
+fn a_profile_written_whole_keeps_the_order_and_options_of_addons_that_install_later() {
+    let t = Tree::new("profiles-replace");
+    let data = t.0.join("data");
+    let store = addons::Store::new(&data);
+    let install = |id: &str| {
+        store
+            .install_folder(&ui_addon(&t, &format!("src/{id}"), id, "f1_manager_24"), None)
+            .unwrap();
+    };
+    install("a.one");
+    install("a.three");
+    let size = |n: i32| std::collections::BTreeMap::from([("size".to_owned(), serde_json::json!(n))]);
+
+    store.create_profile("shared", None).unwrap();
+    let mut p = store.profile("shared").unwrap();
+    for id in ["a.one", "a.two", "a.three"] {
+        p.add_addon(id).unwrap();
+        p.set_enabled(id, true).unwrap();
+    }
+    p.options.insert("a.one".into(), size(2));
+    p.options.insert("a.two".into(), size(7));
+    store.replace_profile(&p).unwrap();
+    assert_eq!(store.active_profile(), "default");
+    assert_eq!(store.enabled(), ["a.one", "a.three"]);
+    assert_eq!(options_of(&data, "a.one"), None);
+
+    store.switch_profile("shared").unwrap();
+    assert_eq!(store.enabled(), ["a.one", "a.three"]);
+    assert_eq!(options_of(&data, "a.one").unwrap()["size"], 2);
+    assert_eq!(store.profile("shared").unwrap().options["a.two"]["size"], 7);
+
+    install("a.two");
+    assert_eq!(store.enabled(), ["a.one", "a.two", "a.three"]);
+    assert_eq!(options_of(&data, "a.two").unwrap()["size"], 7);
+
+    let mut again = store.profile("shared").unwrap();
+    again.options.insert("a.three".into(), size(5));
+    again.options.remove("a.one");
+    store.replace_profile(&again).unwrap();
+    assert_eq!(options_of(&data, "a.three").unwrap()["size"], 5);
+    assert_eq!(options_of(&data, "a.one"), None);
+}
+
+#[test]
 fn profiles_are_renamed_and_deleted_as_f1_25_s_are() {
     let t = Tree::new("profiles-names");
     let data = t.0.join("data");

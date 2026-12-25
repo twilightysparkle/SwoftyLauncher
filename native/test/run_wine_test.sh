@@ -711,11 +711,13 @@ check "crash reports armed with a minidump" '\[crash\] crash reports: .*crash-<t
 check "Ne heap error reporting hooked by the pattern" '\[crash\] Ne_ReportMemoryError at base\+0x[0-9a-f]+ hooked'
 }
 case_crash() {
-for mode in crash exit heap abort overflow; do
+for mode in crash crash_patched crash_code_off exit heap abort overflow; do
     echo "==== $mode"
     code=0
     rm -f "$SW"/crash-*.txt "$SW"/crash-*.dmp
-    game_run -t $([[ $mode == heap || $mode == abort ]] && echo 30 || echo 120) "$OUT/game/F1_25.exe" $mode >/dev/null 2>&1 || code=$?
+    off=
+    [[ $mode == crash_code_off ]] && off=0
+    SWOFTY_CRASH_CODE=$off game_run -t $([[ $mode == heap || $mode == abort ]] && echo 30 || echo 120) "$OUT/game/F1_25.exe" ${mode/_code_off/} >/dev/null 2>&1 || code=$?
     grep -F '[crash]' "$LOG"
     if [[ $mode == crash ]]; then
         check "crash: first-chance fault with module, section and KB name" '\[crash\] #1 first-chance .*ACCESS_VIOLATION .* at F1_25\.exe\+0x[0-9a-f]+ \.text Fake_Crash_Here\+0x'
@@ -723,8 +725,30 @@ for mode in crash exit heap abort overflow; do
         check "crash: unhandled line" '\[crash\] unhandled ACCESS_VIOLATION .*Fake_Crash_Here'
         check "crash: stack walks past the faulting frame" '\[crash\]   #1 .*F1_25\.exe\+0x'
         check "crash: a report with a minidump is written" '\[crash\] crash report .*crash-.*\.txt: unhandled ACCESS_VIOLATION.*minidump crash-.*\.dmp'
-        parse_report "Fake_Crash_Here" "Fake_Crash_Here,writing 0x10" || status=1
+        parse_report "Fake_Crash_Here" "Fake_Crash_Here,writing 0x10,== Game code at the fault and on the stack,  at rip: F1_25.exe+0x,  stack #1: F1_25.exe+0x,matches the file on disk: yes (" || status=1
         [[ $code != 0 ]] && echo "ok  : crash: process ended with $code" || { echo "FAIL: crash: process exited 0"; status=1; }
+    elif [[ $mode == crash_patched ]]; then
+        parse_report "unhandled ACCESS_VIOLATION" "writing 0x10,  at rip: F1_25.exe+0x,  called last before it: F1_25.exe+0x,matches the file on disk: yes (,matches the file on disk: no (1 of ,      file   base+0x,      memory base+0x" || status=1
+        if grep -qF 'cut short' "$SW"/crash-*.txt; then echo "FAIL: crash_patched: a section is cut short"; status=1; else echo "ok  : crash_patched: no section is cut short"; fi
+        python3 - "$SW"/crash-*.txt <<'PY' || status=1
+import re, sys
+text = open(sys.argv[1], encoding='utf-8', errors='replace').read().split('== Game code at the fault and on the stack')[1]
+parts = re.split(r'\n  (?=\S)', text)
+rip = next(p for p in parts if p.startswith('at rip:'))
+last = next(p for p in parts if p.startswith('called last before it:'))
+row = lambda kind: re.search(rf'{kind} +base\+0x[0-9a-f]+ ((?: [0-9a-f]{{2}})+)', last).group(1).split()
+diff = [(a, b) for a, b in zip(row('file'), row('memory')) if a != b]
+bad = 0
+for ok, what in ((': yes (' in rip, 'the function at rip matches the file'),
+                 (': no (1 of ' in last, 'the patched function called last does not'),
+                 (diff == [('44', '45')], f'the changed byte is shown from the file and from memory {diff}')):
+    print(f'{"ok  " if ok else "FAIL"}: crash_patched: {what}')
+    bad += not ok
+sys.exit(bad != 0)
+PY
+    elif [[ $mode == crash_code_off ]]; then
+        parse_report "Fake_Crash_Here" "Fake_Crash_Here,writing 0x10" || status=1
+        if grep -qF '== Game code' "$SW"/crash-*.txt; then echo "FAIL: crash_code_off: SWOFTY_CRASH_CODE=0 leaves the section in"; status=1; else echo "ok  : crash_code_off: SWOFTY_CRASH_CODE=0 leaves the section out"; fi
     elif [[ $mode == exit ]]; then
         check "exit: ExitProcess(255) with the caller's stack" '\[crash\] ExitProcess\(255\) .*caller stack'
         check "exit: caller frame in the exe" '\[crash\]   #0 .*F1_25\.exe\+0x'
@@ -1085,6 +1109,23 @@ for guard in on off; do
         grep -q 'replay grid: the recorder would copy 0x3000 bytes' "$OUT/replay_grid.out" && echo "ok  : replay grid off: the recorder copies the whole state, as the game does" ||
             { echo "FAIL: replay grid off: the state was changed"; status=1; }
         count "replay grid off: nothing is logged about a skipped state" 0 '\[replay\] session has'
+    fi
+done
+for guard in on off; do
+    echo "==== stored_read ($guard)"
+    code=0
+    SWOFTY_REPLAY_READ_GROW=$([[ $guard == off ]] && echo 0) game_run "$OUT/game/F1_25.exe" stored_read >"$OUT/stored_read.out" 2>&1 || code=$?
+    grep -E '\[replay\] (stored state guard|the replay being read)' "$LOG" || true
+    if [[ $guard == on ]]; then
+        once "stored state on: the guard is armed" '\[replay\] stored state guard armed'
+        once "stored state on: the larger holder is logged" '\[replay\] the replay being read holds 2304 bytes of state for PitStopMG and its holder has room for 1152, so the holder grew to 8192'
+        grep -q 'stored state: the next block is intact' "$OUT/stored_read.out" && echo "ok  : stored state on: the next heap block keeps its bytes" ||
+            { echo "FAIL: stored state on: the next heap block was written over"; status=1; }
+    else
+        once "stored state off: the guard is off" '\[replay\] stored state guard off \(SWOFTY_REPLAY_READ_GROW=0\)'
+        grep -q 'stored state: the next block is overrun' "$OUT/stored_read.out" && echo "ok  : stored state off: the copy runs over the next heap block, as the game's does" ||
+            { echo "FAIL: stored state off: the copy was changed"; status=1; }
+        count "stored state off: nothing is logged about a stored state" 0 '\[replay\] the replay being read'
     fi
 done
 }

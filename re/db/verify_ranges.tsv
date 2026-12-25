@@ -26,3 +26,4 @@ first	last	owner	granted	notes
 286000	286999	gt3-vg	2026-12-10	the gt3 blind verifier (gt3-v1) on the team select groups branch (feat/team-select-groups)
 287000	287999	gt3-vh	2026-12-10	the gt3 blind verifier (gt3-v1) on the humans first branch (feat/humans-first)
 288000	288999	bigrid-blind	2026-12-22	the blind verifier of the big grid guard and grid rundown logo sites
+289000	289999	saved-race-blind	2026-12-25	the blind verifier of the saved race log hooks

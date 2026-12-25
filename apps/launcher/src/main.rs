@@ -37,6 +37,11 @@ fn main() {
     for line in swofty_core::data::relocate::take_log() {
         app_log::note(&line);
     }
+    std::thread::spawn(|| match swofty_core::platform::links::register_current() {
+        Ok(Some(done)) => app_log::note(&done),
+        Ok(None) => {}
+        Err(e) => app_log::note(&format!("couldn't register swofty:// links: {e}")),
+    });
     app_log::step("starting the app runtime");
     let app = gpui_kit::application().with_assets(gpui_kit::assets::AllAssets);
     let prepared = app.background_executor().spawn(async { shell::Prepared::load() });

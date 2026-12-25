@@ -1,4 +1,4 @@
-.lp {
+:root {
   --lp-band-wine: #7f213a;
   --lp-band-raspberry: #ad2f4f;
   --lp-band-red: #d5404a;
@@ -23,12 +23,52 @@
   --lp-text-dim: #d9d0de;
   --lp-footer-ink: #0d0d0d;
   --lp-code-bg: #0c0811;
+}
 
+.flash-theme-ocean {
+  --lp-band-wine: #14204f;
+  --lp-band-raspberry: #1f3f86;
+  --lp-band-red: #2a63b0;
+  --lp-band-coral: #3d92cf;
+  --lp-band-peach: #6cc4dc;
+  --lp-band-cream: #a9e6e4;
+  --lp-band-dusk: #232b57;
+  --lp-plum-top: #1b1f3d;
+  --lp-plum: #1f2446;
+  --lp-plum-deep: #10132a;
+  --lp-plum-line: rgba(122, 142, 220, 0.45);
+  --lp-card: rgba(12, 16, 38, 0.62);
+  --lp-ink: #070d22;
+  --lp-glow: #0d2a5c;
+  --lp-coral: #7adff8;
+  --lp-coral-pale: #e6f8fd;
+  --lp-rose: #a3b8f5;
+  --lp-gold: #a9e6e4;
+}
+
+.flash-theme-dark {
+  --lp-band-wine: #161616;
+  --lp-band-raspberry: #232323;
+  --lp-band-red: #323232;
+  --lp-band-coral: #474747;
+  --lp-band-peach: #6b6b6b;
+  --lp-band-cream: #a3a3a3;
+  --lp-band-dusk: #2a2a2a;
+  --lp-plum-top: #1e1e1e;
+  --lp-plum: #1c1c1c;
+  --lp-plum-deep: #111;
+  --lp-plum-line: rgba(255, 255, 255, 0.24);
+  --lp-card: rgba(0, 0, 0, 0.4);
+  --lp-ink: #0b0b0b;
+  --lp-glow: #000;
+}
+
+.lp {
   position: relative;
   min-height: 100vh;
   overflow-x: clip;
   color: var(--lp-text);
-  background: linear-gradient(180deg, var(--lp-plum-top) 0, var(--lp-plum) 35%, #2b1c3c 70%, var(--lp-plum-deep) 100%);
+  background: linear-gradient(180deg, var(--lp-plum-top) 0, var(--lp-plum) 70%, var(--lp-plum-deep) 100%);
   font-family: "Poppins", ui-sans-serif, system-ui, sans-serif;
   font-size: 1rem;
   line-height: 1.5;
@@ -261,7 +301,7 @@
   gap: 0.25rem;
   padding: 0.25rem;
   border-radius: 9999px;
-  background: rgba(22, 5, 3, 0.9);
+  background: color-mix(in srgb, var(--lp-ink) 90%, transparent);
   text-shadow: none;
 }
 
@@ -302,7 +342,7 @@
   margin: 0.25rem 0 0;
   padding: 0.4rem 0.9rem;
   border-radius: 6px;
-  background: rgba(22, 5, 3, 0.9);
+  background: color-mix(in srgb, var(--lp-ink) 90%, transparent);
   color: var(--lp-coral-pale);
   font-size: 0.95rem;
 }

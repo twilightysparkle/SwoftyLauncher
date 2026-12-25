@@ -603,6 +603,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
         follow,
     });
 
+    exports.TEAM_HEX = TEAM_HEX;
     exports.FLAGS = FLAGS;
     exports.KINDS = KINDS;
     exports.TYRES = TYRES;

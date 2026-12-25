@@ -15,7 +15,7 @@ use swofty_core::updates::updater::Phase;
 use swofty_i18n::tr;
 
 use crate::shell::games::SideState;
-use crate::shell::notices::{Notification, Notify};
+use crate::shell::notices::{Notices, Notification, Notify};
 use crate::shell::{PlayState, Shell};
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
@@ -198,7 +198,7 @@ impl Shell {
         self.tours.watching
     }
 
-    /// Nothing is over the window and no game is starting: no onboarding, dialog, popup, update or launch.
+    /// Nothing is over the window and no game is starting: no onboarding, dialog, notice, update or launch.
     pub(crate) fn tour_moment(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let launching = match self.games.side() {
             Some(side) => matches!(side.state(), SideState::Starting | SideState::Stopping),
@@ -217,6 +217,7 @@ impl Shell {
             && self.overlays.progress.is_none()
             && !matches!(self.updates.phase, Phase::Installing | Phase::Restarting)
             && !launching
+            && !cx.global::<Notices>().any_up(Instant::now())
             && !self.ads_covered(window, cx)
     }
 

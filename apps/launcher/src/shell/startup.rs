@@ -106,6 +106,16 @@ impl Shell {
                 self.open_profile_outside(Some(page.trim_start_matches("profile:").to_owned()), cx);
             }
             page if page.starts_with("addon:") => self.open_addon_link(&page["addon:".len()..], cx),
+            page if page.starts_with("share:") => self.open_share(&page["share:".len()..], window, cx),
+            page if page.starts_with("game-addon:") => {
+                let rest = &page["game-addon:".len()..];
+                if let Some((game, id)) = rest.split_once(':')
+                    && let Some(game) = swofty_core::game::GameId::parse(game)
+                {
+                    let id = id.to_owned();
+                    self.show_game_then(game, window, cx, move |s, _, cx| s.open_addon_link(&id, cx));
+                }
+            }
             page if page.starts_with("section:") => {
                 let section = page.trim_start_matches("section:");
                 if let Some(i) = self
@@ -598,10 +608,18 @@ impl Shell {
 }
 
 /// The page this start asks to open: `SWOFTY_LAUNCHER_OPEN_PAGE`, else an `--open=<page>` argument (which
-/// the copy restarted as administrator gets, to keep the room the player was in).
+/// the copy restarted as administrator gets, to keep the room the player was in), else a `swofty://` link.
 pub(crate) fn asked_page() -> Option<String> {
-    std::env::var("SWOFTY_LAUNCHER_OPEN_PAGE")
+    if let Some(page) = std::env::var("SWOFTY_LAUNCHER_OPEN_PAGE")
         .ok()
         .filter(|p| !p.is_empty())
-        .or_else(|| swofty_core::platform::run_as_admin::open_arg(std::env::args().skip(1)))
+    {
+        return Some(page);
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // A link's start takes only the link's page: an `--open=` beside it came from the link's own text.
+    if swofty_core::catalog::shares::has_link(&args) {
+        return swofty_core::catalog::shares::link_arg(args);
+    }
+    swofty_core::platform::run_as_admin::open_arg(args)
 }

@@ -219,7 +219,11 @@ void Pipeline::poll_broken_stock_lens(ULONGLONG now)
 void Pipeline::tick(ULONGLONG now)
 {
     check_requests();
-    config.poll_toggles(menu_hold.holds(on_menu_screen(), now));
+    const bool menu = on_menu_screen();
+    if (was_menu && !menu)
+        config.menus_left();
+    was_menu = menu;
+    config.poll_toggles(menu_hold.holds(menu, now));
     config.check_active(files);
     rules.live_frame(now, files);
     rules.frame(frontend::view::current(), now, config.active, config.plan, config.passes);

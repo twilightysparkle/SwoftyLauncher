@@ -82,7 +82,8 @@ pub(crate) struct Ui {
 /// The social side of the launcher for whoever is signed in.
 pub(crate) struct Social {
     pub(crate) data: Data,
-    dismissed_notifications: HashSet<String>,
+    /// The newest notification this account cleared; the server's ids sort by age.
+    cleared_up_to: Option<String>,
     pub(crate) load: Load,
     /// Debug builds with `SWOFTY_SOCIAL_MOCK=1`: made-up data and actions that only change it locally;
     /// `SWOFTY_SOCIAL_MOCK=offline` acts as if the server had no social API.
@@ -177,7 +178,7 @@ impl Social {
         ];
         Self {
             data: Data::default(),
-            dismissed_notifications: HashSet::new(),
+            cleared_up_to: None,
             load: Load::Off,
             mock: cfg!(debug_assertions) && std::env::var_os("SWOFTY_SOCIAL_MOCK").is_some_and(|v| v != "0"),
             token: None,
@@ -273,15 +274,29 @@ impl Social {
         self.data
             .notifications
             .iter()
-            .filter(|notice| !self.dismissed_notifications.contains(&notice.id))
+            .filter(|notice| state::after_cleared(&notice.id, self.cleared_up_to.as_deref()))
             .cloned()
             .collect()
     }
 
-    /// Dismiss the current list for this sign-in, including when it is refreshed by the server.
-    pub(crate) fn clear_notifications(&mut self) {
-        self.dismissed_notifications
-            .extend(self.data.notifications.iter().map(|n| n.id.clone()));
+    /// Hides the current list for good and marks it read; `store` remembers it for this account.
+    pub(crate) fn clear_notifications(&mut self, store: &swofty_core::store::Store, cx: &mut Context<Shell>) {
+        let Some(newest) = self.data.notifications.iter().map(|n| n.id.clone()).max() else {
+            return;
+        };
+        if !state::after_cleared(&newest, self.cleared_up_to.as_deref()) {
+            return;
+        }
+        self.cleared_up_to = Some(newest.clone());
+        self.mark_all_read(cx);
+        let Some(me) = self.data.me.as_ref().filter(|_| !self.mock) else {
+            return;
+        };
+        let mut config = store.config();
+        config.notices_cleared.insert(me.user.id.clone(), newest);
+        if let Err(e) = store.save_config(&config) {
+            crate::app::app_log::action("save settings").failed(&e);
+        }
     }
 
     pub(crate) fn accept_request(&mut self, id: &str, cx: &mut Context<Shell>) {

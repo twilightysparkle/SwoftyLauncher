@@ -334,3 +334,46 @@ fn the_amd_note_follows_the_card_the_game_renders_on() {
     assert!(!noted(&both, PLENTY));
     assert!(noted(AMD_CARD, PLENTY));
 }
+
+const SMOOTH_MOTION_WAIT: &str = "\
+      #0 ntdll.dll+0x16a064 .text fn +0x16a050+0x14
+      #1 ntdll.dll+0x618ee .text fn +0x61710+0x1de
+      #2 KERNELBASE.dll+0x1ae38 .text fn +0x1ae00+0x38
+      #3 NvPresent64.dll+0x1431f9 .text fn +0x1431e0+0x19
+";
+const PACER_STOPPED: &str = "  thread 27024, priority 15 \"nvp.pacer_0\"
+      #0 win32u.dll+0x1da4 .text fn +0x1d90+0x14
+      #1 USER32.dll+0x47511 .text fn +0x474bc+0x55
+      #2 dxgi.dll+0x366ad .text fn +0x3628c+0x421
+";
+const PACER_IDLE: &str = "  thread 27024, priority 15 \"nvp.pacer_0\"
+      #0 ntdll.dll+0x16a064 .text fn +0x16a050+0x14
+      #1 NvPresent64.dll+0x1431f9 .text fn +0x1431e0+0x19
+";
+
+fn frozen_with_pacer(main: &str, pacer: &str) -> Evidence {
+    let mut e = ev(&format!("{NVIDIA_CARD}{PLENTY}{WATCHDOG}"), &["F1_25.exe"]);
+    e.report = Some(threads(main, JOB_WAIT).replace("  thread 9000", &format!("{pacer}  thread 9000")));
+    e
+}
+
+#[test]
+fn the_hang_watchdog_names_a_freeze_with_smooth_motion() {
+    let d = diagnose(&frozen_with_pacer(SMOOTH_MOTION_WAIT, PACER_STOPPED)).unwrap();
+    assert_eq!(d.id, "hang_smooth_motion");
+    assert!(d.title.contains("probably"), "{}", d.title);
+    assert!(d.steps[0].starts_with("Turn off Smooth Motion"), "{:?}", d.steps);
+}
+
+#[test]
+fn smooth_motion_in_the_process_alone_is_not_the_freeze() {
+    for (main, pacer) in [
+        (SMOOTH_MOTION_WAIT, PACER_IDLE),
+        (SMOOTH_MOTION_WAIT, ""),
+        (JOB_WAIT, PACER_STOPPED),
+        (JOB_WAIT, PACER_IDLE),
+    ] {
+        let d = diagnose(&frozen_with_pacer(main, pacer)).unwrap();
+        assert_eq!(d.id, "hang_watchdog", "{main}{pacer}");
+    }
+}

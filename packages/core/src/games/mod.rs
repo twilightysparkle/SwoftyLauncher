@@ -946,6 +946,8 @@ pub trait Addons: Sync {
     fn profile(&self, root: &Path, name: &str) -> crate::Result<crate::profile::Profile>;
     /// Writes the active profile's load order and the addons it has on.
     fn save_profile(&self, root: &Path, p: &crate::profile::Profile) -> crate::Result<()>;
+    /// Writes all of the profile `p`, active or not, its option values included.
+    fn replace_profile(&self, root: &Path, p: &crate::profile::Profile) -> crate::Result<()>;
     /// Makes `to` the active profile; the game's files follow at the next apply.
     fn switch_profile(&self, root: &Path, to: &str) -> crate::Result<()>;
     /// Makes the profile `name`, a copy of `from` or with no addon on.

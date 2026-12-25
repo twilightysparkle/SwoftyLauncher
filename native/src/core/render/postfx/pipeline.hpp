@@ -46,6 +46,7 @@ public:
     DepthCopy depth_copy;
     RuleDriver rules;
     MenuHold menu_hold;
+    bool was_menu = false;
 
     bool killed = false, broken = false;
     FileWatch files;

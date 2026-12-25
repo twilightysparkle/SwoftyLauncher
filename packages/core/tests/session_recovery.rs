@@ -346,6 +346,24 @@ fn a_restore_pressed_while_play_checks_the_game_files_waits_for_it_then_restores
 }
 
 #[test]
+fn a_restore_gets_a_lock_let_go_between_its_try_and_its_look_at_what_holds_it() {
+    let f = Fixture::new("restore-last-try");
+    let held = std::cell::RefCell::new(SessionLock::try_acquire(&f.data).unwrap());
+    assert!(held.borrow().is_some());
+    // The wait asks for the game right after it found the lock held and no build at work.
+    let let_go = || {
+        held.borrow_mut().take();
+        false
+    };
+    recovery::wait_for_lock(&f.data, recovery::Wait::NONE, &let_go).unwrap();
+    assert!(held.borrow().is_none());
+
+    let _held = SessionLock::try_acquire(&f.data).unwrap().unwrap();
+    let err = recovery::wait_for_lock(&f.data, recovery::Wait::NONE, &|| false).unwrap_err();
+    assert_eq!(err.to_string(), recovery::SESSION_HELD);
+}
+
+#[test]
 fn a_restore_that_outwaits_its_limit_names_the_build_still_running() {
     let f = Fixture::new("restore-names-build");
     let _wrapper = SessionLock::try_acquire(&f.data).unwrap().unwrap();

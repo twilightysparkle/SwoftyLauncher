@@ -5,7 +5,7 @@ use crate::game_folder::baseline::{sha256_bytes, sha256_file};
 use crate::updates::transfer;
 use crate::{Error, Result, io_err, with_retry};
 
-use super::{ANTIVIRUS, EXTENSION_VERSION, REQUIRED, av_error, base_url, extension_dir, pin, virus_blocked};
+use super::{EXTENSION_VERSION, REQUIRED, av_error, base_url, extension_dir, pin};
 
 /// Verified artifact paths inside the extension directory.
 #[derive(Debug, Clone)]
@@ -24,11 +24,7 @@ pub(super) const RUNNERS: [&str; 2] = ["f1op-prelaunch.exe", "f1op-probe.exe"];
 pub(super) const RUNNERS: [&str; 2] = ["f1op-prelaunch-linux-x86_64", "f1op-probe-linux-x86_64"];
 
 fn verify_digest(path: &Path, name: &str, want: &str) -> Result<()> {
-    let have = sha256_file(path).map_err(|e| match e {
-        Error::Io { source, .. } if virus_blocked(&source) => Error::Other(ANTIVIRUS.to_owned()),
-        e => e,
-    })?;
-    match_digest(name, &have, want)
+    match_digest(name, &sha256_file(path)?, want)
 }
 
 fn match_digest(name: &str, have: &str, want: &str) -> Result<()> {
@@ -84,7 +80,7 @@ pub fn artifacts(data: &Path) -> Result<Artifacts> {
                 path.display()
             )));
         }
-        verify_file(&path, name)?;
+        verify_file(&path, name).map_err(|e| av_error(data, e))?;
     }
     let [prelaunch, probe] = RUNNERS;
     let out = Artifacts {
@@ -170,7 +166,7 @@ pub(super) fn install_files(data: &Path, src: &Path, files: &[(&str, &str)]) -> 
             std::fs::copy(&from, &to).map(|_| ()).map_err(io_err(&to))
         })
         .and_then(|()| commit(data, &staging, files))
-        .map_err(av_error);
+        .map_err(|e| av_error(data, e));
     std::fs::remove_dir_all(&staging).ok();
     done
 }
@@ -229,7 +225,7 @@ pub(super) fn fetch_release(
             keep(&to, &body)
         })
         .and_then(|()| install_files(data, &dir, files))
-        .map_err(av_error)?;
+        .map_err(|e| av_error(data, e))?;
     std::fs::remove_dir_all(&dir).ok();
     Ok(())
 }

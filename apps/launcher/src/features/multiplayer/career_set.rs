@@ -8,11 +8,12 @@ use std::ops::RangeInclusive;
 use std::path::Path;
 
 use serde_json::{Value, json};
+use swofty_core::addons::files::{SinceInstall, since_install};
 use swofty_core::catalog::{self, Addon};
 use swofty_core::install::Game;
 use swofty_core::manifest::{AddonManifest, Category};
 use swofty_core::online::multiplayer::client as diag;
-use swofty_core::online::multiplayer::matching::{self, Own};
+use swofty_core::online::multiplayer::matching::{self, CareerOptions, Own};
 use swofty_core::online::multiplayer::types::{
     COOP_EDITOR_ADDON, Career, CareerKind, PACKLESS_FROM, PROGRESSIVE_ADDON, SetCandidate, SetEntry,
     SetUpdate, SetVerdict, companion_addon, load_rank, progressive_season, season_addon, season_addons,
@@ -151,7 +152,12 @@ pub(crate) struct Offered {
     /// The manifests of the `needed` addons installed here as the career takes them, for the conflicts they declare.
     /// The Addon Browser's listing doesn't have an addon's conflicts.
     pub(crate) manifests: Vec<AddonManifest>,
+    /// The option values of those `manifests` in the profile the player has on, by addon id.
+    pub(crate) values: Values,
 }
+
+/// Option values by addon id, then by option id.
+type Values = BTreeMap<String, BTreeMap<String, Value>>;
 
 const SEASON_NAME: &str = "SWOFTY";
 const COMPANION_NAME: &str = "Real Liveries";
@@ -325,7 +331,59 @@ impl NewCareer {
         {
             return None;
         }
-        matching::career_candidates(&self.set_ids(), |id| offered.needed.get(id).cloned()).ok()
+        let mut set =
+            matching::career_candidates(&self.set_ids(), |id| offered.needed.get(id).cloned()).ok()?;
+        for c in &mut set {
+            c.options = self.options(&c.id).and_then(|(_, o)| o.values);
+        }
+        Some(set)
+    }
+
+    /// What the career takes of the player's own option values for the addon `id`, with its manifest. `None` when
+    /// the player doesn't have the copy the career takes.
+    fn options(&self, id: &str) -> Option<(&AddonManifest, CareerOptions)> {
+        let offered = self.offer()?;
+        let m = offered.manifests.iter().find(|m| m.id == id)?;
+        let given = offered.values.get(id)?;
+        let options = matching::career_options(m, given, self.kind, self.setup().as_ref());
+        Some((m, options))
+    }
+
+    /// The player's own settings that go into the career with the set in `checked`, a line for each.
+    pub(crate) fn settings(&self, checked: &Checked) -> Vec<String> {
+        checked
+            .candidates
+            .iter()
+            .filter(|c| c.options.is_some() && checked.verdict.uses.iter().any(|e| e.id == c.id))
+            .filter_map(|c| self.options(&c.id))
+            .flat_map(|(m, options)| {
+                let name = m.name.clone();
+                options.changed.into_iter().map(move |(o, v)| {
+                    let label = o.label.as_deref().unwrap_or(&o.id);
+                    format!("{name} \u{00b7} {label}: {}", o.text(&v))
+                })
+            })
+            .collect()
+    }
+
+    /// Tells the log through `note` which of the player's own option values the career takes, and why one stays at
+    /// its default.
+    pub(crate) fn settings_log(&self, mut note: impl FnMut(String)) {
+        for (m, options) in self.set_ids().iter().filter_map(|id| self.options(id)) {
+            let ids: Vec<&str> = options.changed.iter().map(|(o, _)| o.id.as_str()).collect();
+            if !ids.is_empty() {
+                let ids = ids.join(", ");
+                note(format!(
+                    "launcher: the new career takes {ids} of {} from this profile",
+                    m.id
+                ));
+            }
+            for why in &options.refused {
+                note(format!(
+                    "launcher: a new career's setting stays at its default: {why}"
+                ));
+            }
+        }
     }
 
     /// Why Create can't go ahead with the verdict shown: the room server left out an addon the career uses.
@@ -412,6 +470,18 @@ pub(crate) struct SetOffer {
     /// The tracks the career doesn't have that it could take, by name. Empty unless the room server gives a track
     /// that joins later the same id on both PCs.
     pub(crate) more: Vec<SetCandidate>,
+    pub(crate) lost: Lost,
+}
+
+/// The addons, by name, whose settings the career can't take along in an update.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Lost {
+    /// Installed here in another version than the career moves to: their settings go back to their defaults.
+    pub(crate) reset: Vec<String>,
+    /// Not installed here: any settings they have go back to their defaults.
+    pub(crate) missing: Vec<String>,
+    /// The version the career moves to doesn't take some of their settings any more.
+    pub(crate) refused: Vec<String>,
 }
 
 impl SetOffer {
@@ -583,8 +653,8 @@ fn extra(addon: &Addon, marked: &BTreeSet<String>, launcher: &semver::Version) -
 
 /// Reads what the New career popup offers, off the UI thread: whether the game owns the F1 2026 content, what
 /// Progressive offers, and every addon a career can use, as the Addon Browser and the career rooms' list offer
-/// them. The player's profiles play no part.
-pub(crate) fn read_offer(store: &Store, dir: &Path, token: &str) -> Result<Offered, String> {
+/// them. Of the player's `profile` it takes only the option values of the addons installed as the career takes them.
+pub(crate) fn read_offer(store: &Store, profile: &str, dir: &Path, token: &str) -> Result<Offered, String> {
     let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
     let own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
     let (listed, marked) = listed_for_rooms(store, token);
@@ -632,23 +702,135 @@ pub(crate) fn read_offer(store: &Store, dir: &Path, token: &str) -> Result<Offer
     for c in &extras {
         needed.insert(c.id.clone(), c.clone());
     }
-    let taken = |c: &SetCandidate| {
-        let from = own.have.get(&c.id).and_then(|h| h.from.as_deref());
-        from.zip(c.registry.as_deref())
-            .is_some_and(|(from, listed)| from.trim().eq_ignore_ascii_case(listed))
-    };
-    let manifests = needed
+    let manifests: Vec<AddonManifest> = needed
         .values()
-        .filter(|c| taken(c))
+        .filter(|c| is_copy(&own, c))
         .filter_map(|c| all.remove(&c.id))
         .collect();
+    let values = store
+        .profile(profile)
+        .inspect_err(|e| {
+            diag::line(format!(
+                "launcher: a new career starts without this profile's settings: {e}"
+            ))
+        })
+        .map(|p| {
+            values_for(p.options, &needed, &manifests, |id| {
+                since_install(&store.addon_dir(id))
+            })
+        })
+        .unwrap_or_default();
     Ok(Offered {
         owns: Owns::read(&store.root, dir),
         seasons,
         needed,
         extras,
         manifests,
+        values,
     })
+}
+
+/// Whether the installed copy of `c`'s addon is the Addon Browser download `c` names.
+fn is_copy(own: &Own, c: &SetCandidate) -> bool {
+    let from = own.have.get(&c.id).and_then(|h| h.from.as_deref());
+    from.zip(c.registry.as_deref())
+        .is_some_and(|(from, listed)| from.trim().eq_ignore_ascii_case(listed))
+}
+
+/// The part of a profile's option values a career can take: those of the `needed` addons installed as the career
+/// takes them (`manifests`) whose files nobody `changed` since. Any other addon starts at its defaults.
+pub(super) fn values_for(
+    options: Values,
+    needed: &BTreeMap<String, SetCandidate>,
+    manifests: &[AddonManifest],
+    changed: impl Fn(&str) -> SinceInstall,
+) -> Values {
+    options
+        .into_iter()
+        .filter(|(id, values)| !values.is_empty() && needed.contains_key(id))
+        .filter(|(id, _)| {
+            let why = if manifests.iter().all(|m| m.id != *id) {
+                "the career takes another copy than the installed one"
+            } else if changed(id) == SinceInstall::Changed {
+                "its files were changed after the install"
+            } else {
+                return true;
+            };
+            diag::line(format!(
+                "launcher: {id} would start a new career at its defaults: {why}"
+            ));
+            false
+        })
+        .collect()
+}
+
+/// Puts the option values the career `had` into `set`, its candidates for an update, so an update never changes a
+/// setting the career was started with. A new version's values are checked with the installed copy (`installed`,
+/// `own`). Answers the addons whose settings can't come along.
+pub(super) fn keep_options(
+    set: &mut [SetCandidate],
+    had: &[SetCandidate],
+    (kind, setup): (CareerKind, Option<&Value>),
+    installed: &BTreeMap<String, AddonManifest>,
+    own: &Own,
+) -> Lost {
+    let mut lost = Lost::default();
+    for c in set {
+        let Some(before) = had.iter().find(|h| h.id == c.id) else {
+            continue;
+        };
+        let Some(given) = before.options.as_ref().filter(|o| !o.is_empty()) else {
+            continue;
+        };
+        if before.version == c.version && before.registry == c.registry {
+            c.options = Some(given.clone());
+            continue;
+        }
+        let Some(m) = installed.get(&c.id) else {
+            diag::line(format!(
+                "launcher: {} takes its defaults in the career's new set",
+                c.id
+            ));
+            lost.missing.push(c.name.clone());
+            continue;
+        };
+        let kept = matching::career_options(m, given, kind, setup);
+        for why in &kept.refused {
+            diag::line(format!(
+                "launcher: a career's setting goes back to its default: {why}"
+            ));
+        }
+        if is_copy(own, c) {
+            c.options = kept.values;
+            if !kept.refused.is_empty() {
+                lost.refused.push(c.name.clone());
+            }
+        } else if !kept.changed.is_empty() || !kept.refused.is_empty() {
+            lost.reset.push(c.name.clone());
+        }
+    }
+    lost
+}
+
+/// The addons whose option values in `own`, a profile's, aren't the ones the career recorded in `had`. The career
+/// keeps its own: this is only for the log.
+pub(super) fn other_settings(
+    had: &[SetCandidate],
+    own: &Values,
+    (kind, setup): (CareerKind, Option<&Value>),
+    installed: &BTreeMap<String, AddonManifest>,
+) -> Vec<String> {
+    let none = BTreeMap::new();
+    had.iter()
+        .filter(|c| {
+            let recorded = c.options.as_ref().filter(|o| !o.is_empty());
+            recorded.zip(installed.get(&c.id)).is_some_and(|(recorded, m)| {
+                let counted = |given| matching::career_options(m, given, kind, setup).values;
+                counted(recorded) != counted(own.get(&c.id).unwrap_or(&none))
+            })
+        })
+        .map(|c| c.id.clone())
+        .collect()
 }
 
 /// The set the saved career `career_id` of `kind` with `setup` gets from Update addons, off the UI thread: the
@@ -656,6 +838,7 @@ pub(crate) fn read_offer(store: &Store, dir: &Path, token: &str) -> Result<Offer
 /// each season addon it has had (a career never loses one), with the room server's dry-run verdict on it.
 pub(crate) fn update_from_career(
     store: &Store,
+    profile: &str,
     token: &str,
     career_id: &str,
     kind: CareerKind,
@@ -669,9 +852,25 @@ pub(crate) fn update_from_career(
         .then(|| career_season(token, career_id))
         .flatten();
     let mut ids = kind.set_addons_at(setup, now);
-    let make =
-        |ids: &[String]| matching::career_candidates(ids, offer).map_err(|missing| needs_text(&missing));
-    let offered = |candidates: Vec<SetCandidate>, update: SetUpdate| {
+    let set = diag::career_set(token, career_id)?.unwrap_or_default();
+    let installed = store.addons().map_err(|e| e.to_string())?;
+    let own = Own::read(store, None).map_err(|e| e.to_string())?;
+    let other = store
+        .profile(profile)
+        .map(|p| other_settings(&set, &p.options, (kind, setup), &installed))
+        .unwrap_or_default();
+    if !other.is_empty() {
+        diag::line(format!(
+            "launcher: the career keeps its own settings, which aren't this profile's: {}",
+            other.join(", ")
+        ));
+    }
+    let make = |ids: &[String]| {
+        let mut made = matching::career_candidates(ids, offer).map_err(|missing| needs_text(&missing))?;
+        let lost = keep_options(&mut made, &set, (kind, setup), &installed, &own);
+        Ok::<_, String>((made, lost))
+    };
+    let offered = |(candidates, lost): (Vec<SetCandidate>, Lost), update: SetUpdate| {
         let mut more: Vec<SetCandidate> = listed
             .iter()
             .filter(|_| update.later_ids == Some(true))
@@ -684,10 +883,11 @@ pub(crate) fn update_from_career(
             candidates,
             update,
             more,
+            lost,
         }
     };
-    let candidates = make(&ids)?;
-    let first = diag::update_set(token, career_id, &candidates, true)?;
+    let made = make(&ids)?;
+    let first = diag::update_set(token, career_id, &made.0, true)?;
     let kept: Vec<String> = first
         .dropped
         .iter()
@@ -695,14 +895,13 @@ pub(crate) fn update_from_career(
         .cloned()
         .collect();
     if kept.is_empty() {
-        return Ok(offered(candidates, first));
+        return Ok(offered(made, first));
     }
-    let set = diag::career_set(token, career_id)?.unwrap_or_default();
     ids.extend(in_set_order(kept, &set));
     ids.sort_by_key(|id| load_rank(id));
-    let candidates = make(&ids)?;
-    let update = diag::update_set(token, career_id, &candidates, true)?;
-    Ok(offered(candidates, update))
+    let made = make(&ids)?;
+    let update = diag::update_set(token, career_id, &made.0, true)?;
+    Ok(offered(made, update))
 }
 
 /// `kept`, the ids a career keeps from its `set`, in the order the set has them, so an update never changes which of

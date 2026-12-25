@@ -648,3 +648,28 @@ body {
   margin-top: 1rem;
   filter: drop-shadow(0 0.25rem 0.5rem var(--flash-shadow));
 }
+
+/* Under the site bar, which carries the logo and the theme switch */
+
+.flash-docs {
+  min-height: calc(100vh - var(--sw-bar));
+}
+
+.flash-docs > nav {
+  top: var(--sw-bar);
+  height: calc(100vh - var(--sw-bar));
+}
+
+.flash-docs > .overlay {
+  top: calc(var(--sw-bar) + 1rem);
+}
+
+.flash-docs > .overlay.actions {
+  right: 1rem;
+}
+
+@media (max-width: 799px) {
+  .flash-docs > nav {
+    inset: var(--sw-bar) 0 0;
+  }
+}

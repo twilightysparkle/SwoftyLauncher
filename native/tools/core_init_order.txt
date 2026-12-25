@@ -11,6 +11,7 @@
 # reads it, under each unit's rank; the build fails unless it is the order of the mixins and on-load sections. After
 # an intended change, copy native/build/init-order.txt here.
 init
+  src/core/guards/engine/phys_freed_body_guard.cpp
   src/core/guards/cars/audio_cue_route_guard.cpp
   src/core/guards/session/pit_route_guard.cpp
   src/core/guards/cars/tyre_compounds_guard.cpp
@@ -36,6 +37,8 @@ init
   src/core/guards/ai/ai_vehicle_slots_guard.cpp
   src/core/frontend/showroom_tiles.cpp
   src/core/audio/radio.cpp
+  src/core/guards/career/cutscene_car_guard.cpp
+  src/core/guards/engine/particle_life_guard.cpp
   src/core/guards/engine/param_studio_slots_guard.cpp
   src/core/guards/tracks/track_space_gap_guard.cpp
   src/core/guards/tracks/trackinfo_count_guard.cpp
@@ -484,6 +487,8 @@ exit
   src/core/guards/tracks/trackinfo_count_guard.cpp
   src/core/guards/tracks/track_space_gap_guard.cpp
   src/core/guards/engine/param_studio_slots_guard.cpp
+  src/core/guards/engine/particle_life_guard.cpp
+  src/core/guards/career/cutscene_car_guard.cpp
   src/core/audio/radio.cpp
   src/core/frontend/showroom_tiles.cpp
   src/core/guards/ai/ai_vehicle_slots_guard.cpp
@@ -509,7 +514,9 @@ exit
   src/core/guards/cars/tyre_compounds_guard.cpp
   src/core/guards/session/pit_route_guard.cpp
   src/core/guards/cars/audio_cue_route_guard.cpp
+  src/core/guards/engine/phys_freed_body_guard.cpp
 mixins
+  src/core/guards/engine/phys_freed_body_guard.cpp  SWOFTY_MID_HOOK_GUARD(phys_freed_body)
   src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route)
   src/core/guards/session/pit_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(pit_route)
   src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds)
@@ -560,6 +567,7 @@ mixins
   src/core/frontend/home_tiles.cpp  SWOFTY_WRAP(FeHome_Handle_Command)
   src/core/frontend/home_tiles.cpp  SWOFTY_ON_LOAD
 on-load
+  src/core/guards/engine/phys_freed_body_guard.cpp  SWOFTY_MID_HOOK_GUARD(phys_freed_body), arms phys_freed_body
   src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route), arms audio_cue_route
   src/core/guards/session/pit_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(pit_route), arms pit_route
   src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds), arms tyre_compounds
@@ -611,6 +619,7 @@ bindings
   src/core/assets/entitlements.cpp
   src/core/frontend/home_tiles.cpp
 explicit
+  phys_freed_body  src/core/guards/engine/phys_freed_body_guard.cpp  SWOFTY_MID_HOOK_GUARD(phys_freed_body), arms phys_freed_body
   audio_cue_route  src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route), arms audio_cue_route
   pit_route  src/core/guards/session/pit_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(pit_route), arms pit_route
   tyre_compounds  src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds), arms tyre_compounds

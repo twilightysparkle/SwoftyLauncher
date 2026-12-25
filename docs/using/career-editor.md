@@ -28,7 +28,7 @@ Load a career and go to Team HQ. The **Career Editor** page shows the game, the 
 
 ## Calendar
 
-**Season** lists the calendar with each round's track and country, and changes rounds after the current one that haven't started: move a round or replace its track. **Move a round** shows what the move does before you apply it, such as "Suzuka becomes round 9, Monaco moves to round 10". With Swofty Launcher 1.0.12 or later, **Add a round** and **Replace track** list every Grand Prix track in your profile's last build, in three groups:
+**Season** lists the calendar with each round's track and country, and changes rounds after the current one that haven't started: move, add or remove a round, or replace its track. **Move a round** shows what the move does before you apply it, such as "Suzuka becomes round 9, Monaco moves to round 10". With Swofty Launcher 1.0.12 or later, **Add a round** and **Replace track** list every Grand Prix track in your profile's last build, in three groups:
 
 | Group | Tracks |
 |---|---|
@@ -38,7 +38,9 @@ Load a career and go to Team HQ. The **Career Editor** page shows the game, the 
 
 To race a modded track, import its zip with the [Simplified Importer](/using/mods), turn it on in the profile and press **Play** to build; it then shows under **Modded tracks**. A track already on this season's calendar isn't listed again. A track turned on after the last build appears once the profile builds again; **Play** builds it. Under the forms, the page names each track it doesn't offer and why, such as a track whose mod is off. An older launcher lists only tracks this championship already has.
 
-The number of rounds stays as the season started. The game keeps its own list of race weekends for the season, set by the season length, and the career moves through those dates; the season ends after its last race weekend. **Add a round** and **Remove a round** are open only on a season whose round count no longer matches that list.
+The calendar in Team HQ can keep showing the old track after a change. The game rebuilds those tiles from its own list of dates each time the career loads, so a tile can name the track that used to be on that date. The weekend itself runs on the track **Season** shows.
+
+**Add a round** and **Remove a round** change the length of the running season, from 1 to 24 rounds. Both work only on rounds after the current one that haven't started. The game keeps its own list of race weekends, and the career moves through those dates, so the editor adds or removes a race date together with the round. If the game doesn't take the change, or removing the round would end the season at once, the editor changes nothing and says why. Save the career afterwards. Keep Career Mode Editor on for the rest of that season. The save doesn't hold the changed race dates; the editor sets them again each time the career loads. Without it, the season can crash after its last round or never finish.
 
 A season edited with Career Mode Editor 0.3.4 or older can have more or fewer rounds than race weekends. After its last round the game then goes to a race weekend that no longer exists and crashes, or the season can't finish. **Season** then shows **Round count** with **Repair the round count**:
 

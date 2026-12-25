@@ -2,19 +2,19 @@
 import { computed } from "vue";
 import { useData } from "vitepress";
 import Icon from "./Icon.vue";
+import SiteFooter from "../site/SiteFooter.vue";
+import SiteHeader from "../site/SiteHeader.vue";
 import DownloadButton from "./DownloadButton.vue";
 import { useGame } from "../games";
 import { useLinks } from "../links";
-import { type Band, footBands, paths } from "../waves";
+import { type Band, paths } from "../waves";
 
-const { frontmatter: fm, theme } = useData();
+const { frontmatter: fm } = useData();
 const { to, asset, rel } = useLinks();
 const { games, game } = useGame();
 
-const repo = computed(() => theme.value.repo as string);
 const hero = computed(() => fm.value.hero ?? {});
 const shots = computed(() => fm.value.screenshots ?? {});
-const year = new Date().getFullYear();
 
 const heroBands: Band[] = [
   { color: "var(--lp-band-raspberry)", at: 90, amp: 22, waves: 1.1, phase: 0.6 },
@@ -27,23 +27,13 @@ const heroBands: Band[] = [
 ];
 
 const heroPaths = paths(heroBands, 1440, 900);
-const footPaths = paths(footBands, 1440, 420);
 </script>
 
 <template>
-  <div class="lp" :class="{ 'lp--no-shot': !shots.hero }">
+  <div class="sw lp" :class="{ 'lp--no-shot': !shots.hero }">
     <a class="lp-skip" href="#lp-main">Skip to content</a>
 
-    <nav class="lp-nav" aria-label="Site">
-      <a class="lp-btn lp-btn--ink" :href="to(game.landing)" aria-current="page"><Icon name="home" /><span>Home</span></a>
-      <a class="lp-btn lp-btn--ink" :href="to(hero.docs)"><Icon name="book" /><span>Docs</span></a>
-      <a class="lp-btn lp-btn--ink" href="https://publish.f1.swofty.net" aria-label="Publishing">
-        <Icon name="upload" /><span class="lp-nav-label">Publishing</span>
-      </a>
-      <a class="lp-btn lp-btn--ink" :href="to('/dmca')" aria-label="DMCA" title="Report a copyright infringement">
-        <Icon name="scale" /><span class="lp-nav-label">DMCA</span>
-      </a>
-    </nav>
+    <SiteHeader />
 
     <header class="lp-hero">
       <svg class="lp-waves" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
@@ -93,7 +83,7 @@ const footPaths = paths(footBands, 1440, 420);
         <template v-for="(item, i) in fm.links" :key="item.text">
           <span v-if="i > 0" class="lp-dot" aria-hidden="true" />
           <a :href="to(item.link)" :rel="rel(item.link)">
-            <span v-if="item.icon === 'github'" class="vpi-social-github lp-gh" />
+            <Icon v-if="item.icon === 'github'" name="github" />
             <Icon v-else :name="item.icon" />
             <span>{{ item.text }}</span>
           </a>
@@ -185,7 +175,7 @@ const footPaths = paths(footBands, 1440, 420);
         <p v-html="fm.cta.text" />
         <div class="lp-row">
           <a v-for="a in fm.cta.actions" :key="a.text" class="lp-btn lp-btn--coral" :href="to(a.link)" :rel="rel(a.link)">
-            <span v-if="a.icon === 'github'" class="vpi-social-github lp-gh" />
+            <Icon v-if="a.icon === 'github'" name="github" />
             <Icon v-else :name="a.icon" />
             <span>{{ a.text }}</span>
           </a>
@@ -193,32 +183,6 @@ const footPaths = paths(footBands, 1440, 420);
       </section>
     </main>
 
-    <footer class="lp-footer">
-      <svg class="lp-waves" viewBox="0 0 1440 420" preserveAspectRatio="none" aria-hidden="true">
-        <path v-for="p in footPaths" :key="p.d" :d="p.d" :fill="p.color" />
-      </svg>
-      <div class="lp-footer-inner">
-        <div class="lp-linkrow">
-          <a :href="to(game.docs)"><Icon name="book" /><span>Documentation</span></a>
-          <span class="lp-dot" aria-hidden="true" />
-          <a :href="repo" rel="noopener"><span class="vpi-social-github lp-gh" /><span>Source Code</span></a>
-          <span class="lp-dot" aria-hidden="true" />
-          <a :href="`${repo}/releases`" rel="noopener"><Icon name="tag" /><span>Releases</span></a>
-          <span class="lp-dot" aria-hidden="true" />
-          <a :href="`${repo}/blob/main/LICENSE`" rel="noopener"><Icon name="scale" /><span>Licence</span></a>
-        </div>
-        <p>Released under the PolyForm Noncommercial 1.0.0 licence. The SDK and the addon template are MIT.</p>
-        <p>{{ game.disclaimer }}</p>
-        <p class="lp-credit">
-          Styled after <a href="https://geode-sdk.org/" rel="noopener">Geode</a>. The docs reuse CSS from the
-          <a href="https://github.com/geode-sdk/docs" rel="noopener">Geode docs</a> under the MIT licence; see
-          <a :href="`${repo}/blob/main/THIRD_PARTY.md`" rel="noopener">THIRD_PARTY.md</a>.
-        </p>
-        <p>
-          <a :href="to('/terms')">Terms of Service</a> and <a :href="to('/privacy')">Privacy Policy</a>
-        </p>
-        <p class="lp-copyright">&copy; {{ year }} Swofty</p>
-      </div>
-    </footer>
+    <SiteFooter />
   </div>
 </template>

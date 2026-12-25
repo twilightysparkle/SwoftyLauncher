@@ -44,6 +44,31 @@ impl GameStore {
         }
     }
 
+    pub(crate) fn profile(&self, name: &str) -> swofty_core::Result<Profile> {
+        match self {
+            Self::F1(store) => store.profile(name),
+            Self::Side { addons, root } => addons.profile(root, name),
+        }
+    }
+
+    /// Changes the profile `name` with `f` and writes all of it, active or not: a side game saves only its active
+    /// profile's load order with [`Self::update_profile`], and keeps the active one's option values in the live files.
+    pub(crate) fn replace_profile<T>(
+        &self,
+        name: &str,
+        f: impl FnOnce(&mut Profile) -> swofty_core::Result<T>,
+    ) -> swofty_core::Result<T> {
+        match self {
+            Self::F1(store) => store.update_profile(name, f),
+            Self::Side { addons, root } => {
+                let mut p = addons.profile(root, name)?;
+                let out = f(&mut p)?;
+                addons.replace_profile(root, &p)?;
+                Ok(out)
+            }
+        }
+    }
+
     /// Changes the profile `name` with `f` and saves it.
     pub(crate) fn update_profile<T>(
         &self,
@@ -87,6 +112,14 @@ impl GameStore {
         match self {
             Self::F1(store) => store.plan_profile_deletion(name),
             Self::Side { addons, root } => addons.plan_profile_deletion(root, name),
+        }
+    }
+
+    /// Deletes the profile `name` made a moment ago, unless careers are saved under its name. Whether it was deleted.
+    pub(crate) fn delete_new_profile(&self, name: &str) -> swofty_core::Result<bool> {
+        match self {
+            Self::F1(store) => store.delete_new_profile(name),
+            Self::Side { addons, root } => addons.delete_profile(root, name).map(|_| true),
         }
     }
 

@@ -1,7 +1,7 @@
 #[cfg(target_os = "linux")]
 use std::process::Command;
 
-use super::antivirus::{STUB, virus_code};
+use super::antivirus::{STUB, antivirus_text, virus_blocked, virus_code};
 use super::consent::consent_path;
 use super::exec::exec_mode_in;
 #[cfg(target_os = "linux")]

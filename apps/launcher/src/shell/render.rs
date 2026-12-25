@@ -28,6 +28,7 @@ impl Render for Shell {
         let started = Instant::now();
         self.painted = Instant::now();
         let p = palette(cx);
+        self.show_waiting_notices(window, cx);
         if let Some(wizard) = self.onboarding_view(p, cx) {
             self.ads.begin(false);
             return wizard
@@ -84,18 +85,6 @@ impl Render for Shell {
         self.db_pending_tab(window, cx);
         if self.navigation.page == Page::Database {
             self.sync_db(window, cx);
-        }
-        for note in std::mem::take(&mut self.db.toasts) {
-            window.notify(note, cx);
-        }
-        for note in std::mem::take(&mut self.browser.toasts) {
-            window.notify(note, cx);
-        }
-        for note in std::mem::take(&mut self.addons.toasts) {
-            window.notify(note, cx);
-        }
-        for note in std::mem::take(&mut self.account.toasts) {
-            window.notify(note, cx);
         }
         let own_store = self.games.side().is_some();
         let content = match self.navigation.page {
@@ -239,5 +228,40 @@ impl Render for Shell {
             .children(self.ads.sweep());
         self.note_slow("render", page, started);
         tree
+    }
+}
+
+impl Shell {
+    /// Shows the notices left by work without a window, over whichever page is up: an addon that couldn't be
+    /// installed from a shared profile's link has to say so on the welcome page too.
+    fn show_waiting_notices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let waiting = [
+            &mut self.db.toasts,
+            &mut self.browser.toasts,
+            &mut self.addons.toasts,
+            &mut self.account.toasts,
+        ];
+        for note in waiting.into_iter().flat_map(std::mem::take) {
+            window.notify(note, cx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The whole window can't be drawn in a test, so this reads the order in `render`.
+    #[test]
+    fn waiting_notices_are_shown_over_the_pages_that_replace_the_window() {
+        let source = include_str!("render.rs");
+        let render = source.split("fn render(").nth(1).unwrap();
+        let render = render.split("\n    }\n").next().unwrap();
+        let shown = render.find("self.show_waiting_notices(").unwrap();
+        for page in ["self.onboarding_view(", "self.found_data_view("] {
+            let view = render.find(page).unwrap();
+            assert!(shown < view, "{page} comes before the notices");
+            let early = render[view..].split("return ").nth(1).unwrap();
+            let early = early.split(';').next().unwrap();
+            assert!(early.contains(".popup_layer("), "{page} shows no notices");
+        }
     }
 }

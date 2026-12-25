@@ -56,7 +56,7 @@ fn icon_dir(root: &Path) -> std::path::PathBuf {
 
 /// The order to queue `missing` in: an addon after the others of the modpack it requires, so each download is
 /// its own job and nothing is fetched twice.
-fn queue_order(missing: &[String], catalog: &[Addon]) -> Vec<String> {
+pub(crate) fn queue_order(missing: &[String], catalog: &[Addon]) -> Vec<String> {
     let launcher = current_version();
     let needs = |id: &str| -> BTreeSet<String> {
         catalog

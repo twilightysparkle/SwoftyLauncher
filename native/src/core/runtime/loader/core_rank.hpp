@@ -14,6 +14,7 @@
 namespace runtime::loader {
 
 enum class CoreRank : uint8_t {
+    phys_freed_body,
     audio_cue_route,
     pit_route,
     tyre_compounds,

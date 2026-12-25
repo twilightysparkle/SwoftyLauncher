@@ -49,6 +49,7 @@ src/core/diagnostics/crash/fatal_paths.cpp
 src/core/diagnostics/crash/report_sections.cpp
 src/core/diagnostics/crash/report_memory.cpp
 src/core/diagnostics/crash/report_process.cpp
+src/core/diagnostics/crash/report_code.cpp
 src/core/diagnostics/crash/report_writer.cpp
 src/core/diagnostics/crash/minidump.cpp
 src/core/diagnostics/crash/stall_report.cpp
@@ -289,6 +290,8 @@ src/core/guards/session/humans_first_guard.cpp
 src/core/guards/tracks/trackinfo_count_guard.cpp
 src/core/guards/tracks/track_space_gap_guard.cpp
 src/core/guards/engine/param_studio_slots_guard.cpp
+src/core/guards/engine/particle_life_guard.cpp
+src/core/guards/career/cutscene_car_guard.cpp
 src/core/audio/radio.cpp
 src/core/frontend/showroom_tiles.cpp
 src/core/guards/ai/ai_vehicle_slots_guard.cpp
@@ -325,3 +328,4 @@ src/core/guards/overlay/pad_focus_guard.cpp
 src/core/guards/cars/tyre_compounds_guard.cpp
 src/core/guards/session/pit_route_guard.cpp
 src/core/guards/cars/audio_cue_route_guard.cpp
+src/core/guards/engine/phys_freed_body_guard.cpp

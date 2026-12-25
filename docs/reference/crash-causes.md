@@ -46,6 +46,7 @@ To find a reference without a row, compare the built database with the stock one
 |---|---|---|---|---|
 | `+0x3a3deb2`, `+0x3a3b8e2`, writing `0x12f0` | The animation sampler, as the grid loads | A driver with a suit made for one body model and a head made for another, such as a stock head in a season's own suit | Give every driver a head with the suit's body, placeholders and reserves included | Fixed |
 | `+0x1f71f5` on both builds, reading `0x2` | `Game_PitCrewActor_EvaluatePose`, in a new career's driver list | A driver whose look isn't in the kit of the team he drives for (`official_driver_customisations` of its `team_customisation` row), so the game dresses him in the team's stock suit, which lacks the season's body. A driver of a team with no `team_customisation` row was shown without a crash | List every driver's look in the kit of his own team. The next build with that change passed the driver list in game; it also had a newer base | Suspected |
+| `+0x3967676`, `+0x3964707` (Steam 1.0.145), both the heap code, with `ACTOR_BULK` in the report. Not on every load | As a race loads, or only as it closes | A `driver_body_types` row of the addon's own that the drivers' heads use. The game has shared buffers for two body types and takes the head's body type as the index without a check. A third type overwrites a buffer's address, and the game then clears past the buffer's end | Give every head `generic_male` or `generic_female` in `body_type`. The build [warns](/reference/ops/database#limits-the-build-warns-about) about a third row | Read |
 
 ## Tracks
 
@@ -64,7 +65,7 @@ To find a reference without a row, compare the built database with the stock one
 |---|---|---|---|
 | `0xDEADDEAD` in `Ne_FatalAbort`, as the weather changes | Render flags of models near the car (the rain mask) changed while the game switched to rain | Don't change a model's render flags around a weather change | Suspected |
 | A write with the box index `0x7fffffff`, right after a car wants to leave the garage | A car without a garage box, the third of a team, sent through the garage drive-out | Leave a car whose box is -1 on the grid | Read |
-| `+0x3c385b1`, `+0x3c35fe1` in `Render_View_CullInstancesFrustum`, minutes into a session | `maxStaticInstances` and `maxPVSRenderInstances` raised without the game's own buffers | Place fewer instances instead | Suspected |
+| `+0x3c385b1`, `+0x3c35fe1` in `Render_View_CullInstancesFrustum`, minutes into a session | Not known. It came with `maxStaticInstances` and `maxPVSRenderInstances` raised to 60,000, on a track with only 10,545 objects | Leave both settings alone. [Known limits](/reference/known-limits#rendering) has the numbers | Suspected |
 
 ## Handled by Swofty's core
 

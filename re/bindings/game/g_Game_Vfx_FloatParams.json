@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "name": "g_Game_Vfx_FloatParams",
+ "table": "globals",
+ "author": "particle-life",
+ "row": {
+  "addr": "0x1460fb6f0",
+  "type": "float *",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own objdump 0x143381a90-0x143381ac4;xref:0x14338e87d,0x143381a9b",
+  "notes": "Begin pointer of the vfx float parameter vector (end at +0x8, capacity end at +0x10). 0x143381a90 copies the car vfx values into it; the particle emitters read it by group base + instance * stride + parameter."
+ },
+ "signature": {
+  "id": "game.vfx_float_params",
+  "section": ".xtls",
+  "pattern": "48 8B 05 ?? ?? ?? ?? 45 01 C8 41 83 C0 0C",
+  "match": "0x14338e87d",
+  "anchor": "0x3",
+  "resolve": {
+   "kind": "riprel",
+   "insn": "0x0",
+   "len": 7
+  },
+  "target": "0x1460fb6f0",
+  "kind": "data",
+  "names": [
+   "g_Game_Vfx_FloatParams"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-25",
+    "by": "particle-life",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/engine/particle_life_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-25",
+   "verifier": "review-vfx",
+   "kind": "global",
+   "item": "g_Game_Vfx_FloatParams",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own objdump 0x143381a90-0x143381ac3,0x143381ad0-0x143381af4,0x1434b1ee9-0x1434b22cb;xref:0x143381a9b,0x1434b2071,0x1433830bb",
+   "notes": "gh:review-vfx Second derivation from the exe by an agent, same GitHub account as the author. The setter 0x143381a90(self, first, count, src) copies count*4 bytes to begin+first*4 when (end-begin)>>2 >= first+count; 0x143381ad0 returns &begin[i]. 0x1434b1910 clears, regrows and refills it with 0.0f (begin/end/cap stores 0x1434b2071/78/83). Read as floats, e.g. vmovss at 0x14338cc3a."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "particle-life",
+   "date": "2026-12-25",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14338e87d",
+    "target": "0x1460fb6f0"
+   },
+   "sigcheck": "passed",
+   "digest": "c49eb9c5078d40c7f3367350f0fd7cef4de2b1a313ebfb3d5109c88b75d3b3d1"
+  },
+  {
+   "by": "particle-life",
+   "date": "2026-12-25",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143390dfd",
+    "target": "0x1460fd6f0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "a29ac7a8417e89c95177be5deebd65e9c1ed76a034cb6282465dcc60474ba9f2"
+  },
+  {
+   "by": "review-vfx",
+   "date": "2026-12-25",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14338e87d",
+    "target": "0x1460fb6f0"
+   },
+   "sigcheck": "skipped (pefile is not installed; re/tools/py has it)",
+   "digest": "c49eb9c5078d40c7f3367350f0fd7cef4de2b1a313ebfb3d5109c88b75d3b3d1"
+  }
+ ]
+}

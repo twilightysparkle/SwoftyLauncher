@@ -346,6 +346,20 @@ fn config_remembers_vr_per_profile() {
 }
 
 #[test]
+fn config_remembers_cleared_notices_per_account() {
+    let mut config = Config::default();
+    assert!(
+        !serde_json::to_string(&config)
+            .unwrap()
+            .contains("notices_cleared")
+    );
+    config.notices_cleared.insert("u_1".into(), "n_5".into());
+    let back: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+    assert_eq!(back.notices_cleared["u_1"], "n_5");
+    assert!(!back.notices_cleared.contains_key("u_2"));
+}
+
+#[test]
 fn config_remembers_dismissed_career_notices_per_profile() {
     let mut config = Config::default();
     assert!(

@@ -452,6 +452,7 @@
  },
  "unresolvable": {
   "career.slots.autosave_request": "not looked for on this Epic build yet: the row came after its port",
+  "race.cmd.driver_reply": "not ported to this Epic build: race.control is not available on it",
   "race.practice.assign": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
   "race.practice.seat": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
   "game.db.get_day": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",

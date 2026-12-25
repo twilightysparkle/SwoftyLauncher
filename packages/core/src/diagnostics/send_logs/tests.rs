@@ -415,6 +415,48 @@ fn secret_names_and_webhook_values() {
 }
 
 #[test]
+fn a_secret_spanning_lines_is_hidden_whole_and_the_next_variable_survives() {
+    let pem =
+        "-----BEGIN PRIVATE KEY-----\nMIIEaaaa\nNAME=looks/like+one\nQUJD=\n-----END PRIVATE KEY-----\n";
+    for (old, want) in [
+        (
+            format!("HOME=/home/player\nDEPLOY_KEY={pem}PATH=/usr/bin\n"),
+            "HOME=/home/player\nDEPLOY_KEY=[redacted]\nPATH=/usr/bin\n",
+        ),
+        (
+            format!("PATH=/usr/bin\nSSH_KEY={pem}"),
+            "PATH=/usr/bin\nSSH_KEY=[redacted]\n",
+        ),
+        (
+            format!("DEPLOY={pem}PATH=/usr/bin\n"),
+            "DEPLOY=[redacted]\nPATH=/usr/bin\n",
+        ),
+        (
+            format!("DEPLOY=first\n{pem}PATH=/usr/bin\n"),
+            "DEPLOY=first\n[redacted]\nPATH=/usr/bin\n",
+        ),
+        (
+            "A_KEY=QUJD\nREVG\nR0g=\nSUo==\nProgramFiles(x86)=C:\\x\n".to_owned(),
+            "A_KEY=[redacted]\nProgramFiles(x86)=C:\\x\n",
+        ),
+        (
+            "A_KEY=QUJD\nREVG\nB_TOKEN=x\ny\n".to_owned(),
+            "A_KEY=[redacted]\nB_TOKEN=[redacted]\n",
+        ),
+    ] {
+        assert_eq!(redact_env(&old), want);
+        assert_eq!(redact_env(&old.replace('\n', "\r\n")), want.replace('\n', "\r\n"));
+        assert_eq!(redact_env(want), want);
+    }
+}
+
+#[test]
+fn variables_without_a_secret_and_already_redacted_ones_stay_as_they_are() {
+    let text = "A=1\nEMPTY=\nLINES=one\ntwo\n  three=\nX_TOKEN=[redacted]\nY=\nZ=2";
+    assert_eq!(redact_env(text), text);
+}
+
+#[test]
 fn caps_big_files_and_the_whole_bundle() {
     let root = tmp("caps");
     let (store, game) = fake_data(&root);

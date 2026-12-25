@@ -48,8 +48,14 @@ impl Placed {
     /// aside by [`load_json`]): without it a leftover file is not proven to be
     /// the launcher's, so it is reported as a conflict instead of cleared.
     pub fn load(data: &Path) -> Result<Self> {
-        match load_json(&Self::path(data))? {
-            Loaded::Found(p) => Ok(p),
+        match load_json::<Self>(&Self::path(data))? {
+            Loaded::Found(mut p) => {
+                // No file in `swofty/` replaces a game file, whatever an earlier launcher recorded.
+                for f in p.files.values_mut() {
+                    f.replaced &= !crate::install::in_loader_dir(&f.path);
+                }
+                Ok(p)
+            }
             Loaded::Missing | Loaded::Damaged(_) => Ok(Self {
                 schema_version: 1,
                 ..Self::default()

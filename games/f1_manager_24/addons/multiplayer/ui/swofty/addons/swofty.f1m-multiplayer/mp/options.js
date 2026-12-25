@@ -583,5 +583,5 @@ define(["./kit", "./native", "./waiting", "./words"], function (Kit, Native, Wai
         };
     }
 
-    return { id: "options", model: { scene: scene, hostVote: hostVote, reaches: reaches, pickState: pickState, chosen: chosen, wordOf: wordOf, joins: joins, complete: complete }, mount: mount };
+    return { id: "options", model: { scene: scene, hostVote: hostVote, reaches: reaches, pickState: pickState, chosen: chosen, wordOf: wordOf, joins: joins, complete: complete, asks: asks }, mount: mount };
 });

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use swofty_core::diagnostics::send_logs::redact_env;
 use swofty_core::install::Game;
 use swofty_core::online::multiplayer::client::parse_launch_env;
 use swofty_core::session::{Config, LaunchRequest, RUNTIME_LIBS_DIR, is_compat_layer};
@@ -40,7 +41,7 @@ pub(super) fn game_link(store: &Store, game: &Path) -> Result<PathBuf> {
     Ok(link)
 }
 
-/// The game's environment, also listed in the session's env.txt.
+/// The game's environment, also listed in the session's env.txt with its secrets hidden.
 pub(super) fn game_env(
     store: &Store,
     config: &Config,
@@ -81,9 +82,18 @@ pub(super) fn game_env(
     if proton && placed_loader {
         name_version_override(&mut env, g);
     }
-    let listed: String = env.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
-    std::fs::write(dir.join("env.txt"), listed)?;
+    std::fs::write(dir.join("env.txt"), listed(&env))?;
     Ok(env)
+}
+
+/// One line for each variable, so that a value of several lines is hidden or kept whole.
+fn listed(env: &BTreeMap<String, String>) -> String {
+    env.iter()
+        .map(|(k, v)| {
+            let v = v.replace('\r', "\\r").replace('\n', "\\n");
+            redact_env(&format!("{k}={v}\n"))
+        })
+        .collect()
 }
 
 /// The game gets a curated environment: Proton's steam helper packs it

@@ -9,6 +9,7 @@ pub mod pending;
 pub mod publishers;
 pub mod requires;
 pub mod search;
+pub mod shares;
 pub mod source;
 pub mod stars;
 pub mod withdrawn;

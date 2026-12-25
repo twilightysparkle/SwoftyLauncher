@@ -9,7 +9,7 @@
   "subsystem": "core",
   "proto": "-",
   "evidence": "decomp:re/decomp/140311ac0.c;xref:0x14014cbcf,0x1401713ef",
-  "notes": "Critical-section guarded bitset allocator: scans for first free bit starting at +0x20, sets it, returns index; fatal abort when full. Callers Render_Gfx2Device_Initialise, Render_Gfx2Buffer_Construct (descriptor/slot index allocation). Hypothesis on use."
+  "notes": "Critical-section guarded bitset allocator: scans for first free bit starting at +0x20, sets it, returns index; fatal abort when full. Callers Render_Gfx2Device_Initialise, Render_Gfx2Buffer_Construct (descriptor/slot index allocation). Hypothesis on use. The abort needs the byte +0x58 = 0; with it set a full allocator returns 0xffffffff instead."
  },
  "signature": {
   "id": "core.bit_allocator_alloc_bit",

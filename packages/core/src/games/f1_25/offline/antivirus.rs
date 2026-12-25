@@ -5,14 +5,19 @@ use crate::platform::app_control::Block;
 
 use super::{EAC_EXE, REQUIRED, extension_dir};
 
-pub(super) const ANTIVIRUS: &str = "an antivirus removed or blocked Swofty's offline play file. Add an exclusion for the \
-     Swofty data folder (%LOCALAPPDATA%\\Swofty, or SWOFTY_DATA_DIR) and the F1 25 folder, restore the file \
-     from the antivirus's quarantine, then press Play";
+/// Names the data folder in use, as a player can have moved it.
+pub(super) fn antivirus_text(data: &Path) -> String {
+    format!(
+        "an antivirus removed or blocked Swofty's offline play file. Add an exclusion for the Swofty data folder \
+         ({}) and the F1 25 folder, then press Play. The launcher downloads the file again",
+        data.display()
+    )
+}
 
-pub(super) fn av_error(e: Error) -> Error {
+pub(super) fn av_error(data: &Path, e: Error) -> Error {
     match e {
         Error::Io { source, .. } if virus_blocked(&source) => {
-            Error::Other(format!("offline play: {ANTIVIRUS}"))
+            Error::Other(format!("offline play: {}", antivirus_text(data)))
         }
         e => e,
     }

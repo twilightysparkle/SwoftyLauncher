@@ -5,7 +5,7 @@ description: What Swofty Launcher and its websites collect and how it is used.
 
 # Privacy Policy
 
-Last updated: 23 December 2026
+Last updated: 25 December 2026
 
 This policy explains what Swofty Launcher and its websites collect and how it is used. The launcher is provided by Swofty.
 
@@ -31,6 +31,7 @@ We use this to count active installs, see which versions are in use, see which a
 - **Logs.** If you press Send Logs, the launcher sends its log files, the name you enter and your description of the problem, so that we can diagnose it.
 - **Accounts and leaderboards.** If you sign in to the launcher, we store your account name and the laps and replays you submit, and show them on public leaderboards.
 - **Addon publishing.** If you publish an addon, we store your publisher account details and the addon you upload.
+- **Shared profiles.** If you share a profile, we store it with your account: its title, which Addon Browser addons it turns on and in which order, their versions and settings, the settings of the built-in addons and its shader. Anyone with the link can see it and your account name. When someone adds a shared profile, we store a keyed hash of their IP address, only to count each address once, and nothing else about them. When you stop sharing, the profile and those hashes are deleted, and only the link's code is kept so it is never reused. A shared profile we take down for breaking the rules is kept so that we can review it.
 
 ## 3. Advertising
 
@@ -49,7 +50,7 @@ Where the law requires consent for personalised advertising, you are asked befor
 
 ## 5. Keeping and deleting data
 
-Usage reports are kept in aggregate form for statistics. You can ask for data linked to your launcher account, logs you sent or addons you published to be deleted.
+Usage reports are kept in aggregate form for statistics. You can ask for data linked to your launcher account, logs you sent, addons you published or profiles you shared to be deleted.
 
 ## 6. Children
 

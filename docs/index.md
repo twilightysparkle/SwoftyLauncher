@@ -90,7 +90,7 @@ addons:
   text: Whole seasons, new cars, community tracks, careers, AI and physics overhauls and broadcast graphics, downloaded <em>{downloads}</em> times. Every one installs from the launcher in one click.
   actions:
     - { icon: compass, text: How Discover works, link: /using/addon-browser, style: solid }
-    - { icon: upload, text: Publish your own, link: "https://publish.f1.swofty.net", style: outline }
+    - { icon: upload, text: Publish your own, link: /publish/, style: outline }
 
 games:
   eyebrow: Games
@@ -223,7 +223,7 @@ creators:
     - Per-addon download and player stats on the publishing site
   actions:
     - { icon: book, text: Modding docs, link: /reference/, style: solid }
-    - { icon: upload, text: Publish an addon, link: "https://publish.f1.swofty.net", style: outline }
+    - { icon: upload, text: Publish an addon, link: /publish/, style: outline }
     - { icon: code, text: Game API, link: /reference/game/, style: outline }
 
 platforms:

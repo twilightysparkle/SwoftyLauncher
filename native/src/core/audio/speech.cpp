@@ -866,7 +866,11 @@ static bool find_carrier(uintptr_t speech, uint64_t &item)
     std::lock_guard<std::mutex> g(carrier_lock);
     if (carrier_speech != speech) {
         carrier_speech = speech;
-        carrier_found = sc::find_item(guarded(), rd_str, speech, CARRY_SPEAKER, sc::CATEGORY_RADIO, carrier_item);
+        sc::ItemRows rows([](uintptr_t at, void *to, size_t n) {
+            SIZE_T got = 0;
+            return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(at), to, n, &got) && got == n;
+        });
+        carrier_found = sc::find_item(guarded(), rows, rd_str, speech, CARRY_SPEAKER, sc::CATEGORY_RADIO, carrier_item);
         if (carrier_found)
             swofty::log("[speech] radio lines through the game's engineer are carried by item %llu (%s, radio)",
                         (unsigned long long)carrier_item, CARRY_SPEAKER);

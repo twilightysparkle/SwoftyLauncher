@@ -130,7 +130,8 @@ impl Saved {
 
     // The game folder decides whether a file is replaced or added, so a saved
     // plan only holds while each file it adds is still absent and each file it
-    // replaces is still a game file.
+    // replaces is still a game file. A file it adds in `swofty/` may be there:
+    // an addon's helper writes it, and the install compares its bytes.
     fn unusable(&self, store: &Store, game: &Game, retained: bool) -> Option<String> {
         for (p, len) in &self.sizes {
             match std::fs::metadata(p) {
@@ -160,11 +161,11 @@ impl Saved {
         if let Some(p) = self.loader.values().find(|p| !p.is_file()) {
             return Some(format!("{} is gone", p.display()));
         }
-        if let Some(rel) = self
-            .added
-            .keys()
-            .find(|rel| !retained && std::fs::symlink_metadata(game.dir.join(rel)).is_ok())
-        {
+        if let Some(rel) = self.added.keys().find(|rel| {
+            !retained
+                && !crate::install::in_loader_dir(rel)
+                && std::fs::symlink_metadata(game.dir.join(rel)).is_ok()
+        }) {
             return Some(format!("{rel} is already in the game folder"));
         }
         let Ok(baseline) = Baseline::load_or_new(&store.root, &game.identity) else {
@@ -172,7 +173,10 @@ impl Saved {
         };
         self.data
             .keys()
-            .find(|rel| !baseline.files.contains_key(*rel) && !game.dir.join(rel).is_file())
+            .find(|rel| {
+                crate::install::in_loader_dir(rel)
+                    || (!baseline.files.contains_key(*rel) && !game.dir.join(rel).is_file())
+            })
             .map(|rel| format!("{rel} is not a game file"))
     }
 

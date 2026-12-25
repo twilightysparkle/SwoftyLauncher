@@ -293,15 +293,7 @@ pub fn fingerprint(
             detail,
             stat_ids: stat_ids_of(&registry_ids, &m.id),
         });
-        let values: BTreeMap<String, Value> = m
-            .options
-            .iter()
-            .filter(|o| o.multiplayer != Some(Multiplayer::Cosmetic))
-            .map(|o| {
-                let v = profile.option(m, o);
-                (o.id.clone(), o.normalise(&v).unwrap_or(v))
-            })
-            .collect();
+        let values = counted_options(m, profile);
         if !values.is_empty() {
             options.insert(m.id.clone(), values);
         }
@@ -314,6 +306,18 @@ pub fn fingerprint(
         options,
         None,
     ))
+}
+
+/// Every option value of `m` the match counts, as `profile` has it.
+pub(super) fn counted_options(m: &AddonManifest, profile: &Profile) -> BTreeMap<String, Value> {
+    m.options
+        .iter()
+        .filter(|o| o.multiplayer != Some(Multiplayer::Cosmetic))
+        .map(|o| {
+            let v = profile.option(m, o);
+            (o.id.clone(), o.normalise(&v).unwrap_or(v))
+        })
+        .collect()
 }
 
 fn changes_data(m: &AddonManifest) -> bool {

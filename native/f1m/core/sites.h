@@ -60,6 +60,7 @@ static const SwoftyF1mRowOverride SWOFTY_F1M_B0_OVERRIDES[] = {
 };
 static const SwoftyF1mRowMiss SWOFTY_F1M_B0_MISSES[] = {
     {"career.slots.autosave_request", "not looked for on this Epic build yet: the row came after its port"},
+    {"race.cmd.driver_reply", "not ported to this Epic build: race.control is not available on it"},
     {"race.practice.assign", "not ported to this Epic build: the row came with the multiplayer capabilities after its port"},
     {"race.practice.seat", "not ported to this Epic build: the row came with the multiplayer capabilities after its port"},
     {"game.db.get_day", "not ported to this Epic build: the row came with the multiplayer capabilities after its port"},
@@ -214,7 +215,7 @@ static const SwoftyF1mRowMiss SWOFTY_F1M_B2_MISSES[] = {
 };
 
 static const SwoftyF1mKnownBuild SWOFTY_F1M_KNOWN_BUILDS[] = {
-    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "Epic 1.10.0", SWOFTY_F1M_B0_SECTIONS, 2, SWOFTY_F1M_B0_OVERRIDES, 2, SWOFTY_F1M_B0_MISSES, 108, 0u, 1732564587u},
+    {"e1bee7f15ce20895ef060ea8b3646d68981f832ad33b80b45a30924f332e38c1", "Epic 1.10.0", SWOFTY_F1M_B0_SECTIONS, 2, SWOFTY_F1M_B0_OVERRIDES, 2, SWOFTY_F1M_B0_MISSES, 109, 0u, 1732564587u},
     {"e3dd88bd39aaca8a54edf2c082cf617dee889e7cfa2c7379dd708da2a9c341f7", "Epic 1.11.0", SWOFTY_F1M_B1_SECTIONS, 2, SWOFTY_F1M_B1_OVERRIDES, 24, SWOFTY_F1M_B1_MISSES, 0, 0u, 1739472822u},
     {"1198feb7b1f39653fe51f04c9b0acb4d125a67d0e8ba6bda1fa353b3368ab356", "Steam 1.11.0", SWOFTY_F1M_B2_SECTIONS, 0, SWOFTY_F1M_B2_OVERRIDES, 0, SWOFTY_F1M_B2_MISSES, 0, 561684480u, 1739474423u},
 };
@@ -305,6 +306,7 @@ static const SwoftyF1mSiteRow SWOFTY_F1M_SITE_ROWS[] = {
     {"career.flow.mail_read", "func_start", ".udata", "48 89 54 24 10 57 48 83 EC 40 48 8B 41 40", 0, 0, 0, 0, NULL, 0},
     {"career.flow.mail_mark_all_read", "func_start", ".udata", "40 57 48 83 EC 30 48 8B 79 30 48 8D 15", 0, 0, 0, 0, NULL, 0},
     {"career.flow.close_fanfare", "func_start", ".udata", "E9 ?? ?? ?? ?? B7 E9 26 A4 A5 00 A7 33", 0, 0, 0, 0, NULL, 1},
+    {"race.cmd.driver_reply", "func_start", ".udata", "48 83 EC 38 4C 8B 49 40 49 83 B9 80 01 00 00 00 0F 84 C7 00 00 00 F3 0F 10 89 80 00 00 00 0F 57 C0 0F 2F C8 76 1B 49 8B 81 A8 01 00 00 0F 28 C3 F3 0F 5C C1 0F 2F 80 C0 01 00 00", 0, 0, 0, 0, NULL, 0},
     {"race.cmd.comms_response", "func_start", ".udata", "48 89 5C 24 08 48 89 74 24 18 48 89 7C 24 20 88 54 24 10 41 56", 0, 0, 0, 0, NULL, 0},
     {"career.new.custom_team_setup", "func_start", ".udata", "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8D AC 24 C0 F2 FF FF", 0, 0, 0, 0, NULL, 0},
     {"career.new.custom_team_loadout", "func_start", ".udata", "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 F8 FF FF", 0, 0, 0, 0, NULL, 0},

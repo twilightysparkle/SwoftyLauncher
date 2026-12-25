@@ -3496,6 +3496,38 @@ static void guest_orders()
     };
     expect(give(2, "strategy", "{\"value\": 1}").code == Code::refused && !plan,
            "another player's plan is not the host's game's to switch");
+    // As the game's own handlers: the reply first, if enough of the session went by since the last, then the mode.
+    float replied = 0;
+    unsigned replies = 0;
+    const auto last_reply = [&] {
+        float v = 0;
+        std::memcpy(&v, handlers.data() + orders::LAST_REPLY, sizeof v);
+        return v;
+    };
+    for (const auto &[row, at_value] :
+         {std::pair{"race.cmd.pace", 0x3}, {"race.cmd.lift_coast", 0x1}, {"race.cmd.ers", 0x5}, {"race.cmd.attack", 0x7}})
+        p.fns[at(rows, row)] = [&, value = uintptr_t(at_value)](uintptr_t, uintptr_t car, uintptr_t v) {
+            const float now = 500, last = last_reply();
+            if (!(last > 0) || now - last >= 5) {
+                std::memcpy(handlers.data() + orders::LAST_REPLY, &now, sizeof now);
+                replied = float(car);
+                replies++;
+            }
+            order(static_cast<unsigned>(car), value - 1) = 1;
+            order(static_cast<unsigned>(car), value) = uint8_t(v);
+            return uintptr_t(0);
+        };
+    for (const float before : {0.0f, 400.0f, 498.0f}) {
+        std::memcpy(handlers.data() + orders::LAST_REPLY, &before, sizeof before);
+        for (const char *name : {"pace", "lift_coast", "ers", "attack"})
+            expect(give(2, name, "{\"value\": 1}").ok() && !replies && last_reply() == before,
+                   "another player's order is taken without a word on the host's radio");
+    }
+    expect(give(1, "pace", "{\"value\": 1}").ok() && !replies, "the host's own driver keeps the game's pause between replies");
+    const float long_ago = 400;
+    std::memcpy(handlers.data() + orders::LAST_REPLY, &long_ago, sizeof long_ago);
+    expect(give(1, "pace", "{\"value\": 2}").ok() && replies == 1 && replied == 1 && last_reply() == 500,
+           "and answers as ever, whatever another player just ordered");
     expect(give(1, "strategy", "{\"value\": 1}").ok() && plan, "the player's own is");
 
     expect(give(2, "tyre_select", "{\"value\": 4}").code == Code::refused &&

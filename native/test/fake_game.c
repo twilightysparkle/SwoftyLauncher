@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <math.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -3080,6 +3081,302 @@ static void test_replay_grid(void)
            "replay grid: another recordable's empty state is still applied");
 }
 
+// Ne_ReplayRecordable_ReadFrom's copies of a stored state (Steam 0x1445d07c7, 0x1445d093e, 0x1445d0b75, 0x1445d10a7 and
+// 0x1445d1344) and the game's own way past one (0x1445d0d2a), with the game's bytes at each. The frame is copied in from the
+// request and back, so a test sees what the reader has at the end. A keyframe reads the previous state into the holder and then
+// copies the current one from the scratch buffer; the delta modes read the delta to r12 and expand it. Returns 1 when the state
+// was read and 2 when it was left out. Core's stored state guard gives the holder more room at the first five.
+struct stored_read {
+    uint8_t frame[0x128];
+    uint64_t stream, size, frame_id, delta, mode, result;
+};
+_Static_assert(offsetof(struct stored_read, stream) == 0x128, "the asm reads the request at these offsets");
+#define STORED_READ_DELTA "0x48,0x89,0xF1,0x4C,0x89,0xE2,0x4D,0x89,0xF8,"
+__asm__(".section .xtls,\"xr\"\n"
+        ".globl fake_stored_read\n"
+        ".def fake_stored_read; .scl 2; .type 32; .endef\n"
+        ".seh_proc fake_stored_read\n"
+        "fake_stored_read:\n"
+        "push %r15\n.seh_pushreg %r15\n"
+        "push %r14\n.seh_pushreg %r14\n"
+        "push %r13\n.seh_pushreg %r13\n"
+        "push %r12\n.seh_pushreg %r12\n"
+        "push %rsi\n.seh_pushreg %rsi\n"
+        "push %rdi\n.seh_pushreg %rdi\n"
+        "push %rbp\n.seh_pushreg %rbp\n"
+        "push %rbx\n.seh_pushreg %rbx\n"
+        "sub $0x128,%rsp\n.seh_stackalloc 0x128\n"
+        ".seh_endprologue\n"
+        "mov %rcx,%r13\n"
+        "mov %rcx,%rsi\n"
+        "mov %rsp,%rdi\n"
+        "mov $0x25,%ecx\n"
+        "rep movsq\n"
+        "mov 0x128(%r13),%rsi\n"
+        "mov 0x130(%r13),%r15\n"
+        "mov 0x138(%r13),%r14\n"
+        "mov 0x140(%r13),%r12\n"
+        "mov 0x148(%r13),%rax\n"
+        "xor %ebp,%ebp\n"
+        "xor %ebx,%ebx\n"
+        "test %eax,%eax\n"
+        "jz .Lsrkey\n"
+        "mov 0xa0(%rsp),%r14\n"
+        "mov 0xc0(%rsp),%rbp\n"
+        "cmp $1,%eax\n"
+        "je .Lsrfromcur\n"
+        "mov 0xe8(%rsp),%rbp\n"
+        "cmp $2,%eax\n"
+        "je .Lsrfromprev\n"
+        "mov 0xc0(%rsp),%r14\n"
+        "cmp $3,%eax\n"
+        "je .Lsrintoprev\n"
+        "jmp .Lsrintocur\n"
+        ".Lsrkey:\n"
+        ".byte 0x44,0x0F,0xB7,0x44,0x24,0x6C,0x48,0x8B,0x84,0x24,0xF0,0x00,0x00,0x00,0x4C,0x89,0x00,0x4D,0x85,0xC0,0x74,0x14\n"
+        ".byte 0x48,0x8B,0x94,0x24,0xE8,0x00,0x00,0x00,0x48,0x8B,0x06,0x48,0x89,0xF1,0x41,0x89,0xE9,0xFF,0x50,0x10\n"
+        "mov %r15,%r8\n"
+        "jmp .Lsrcopy\n"
+        ".Lsrfromcur:\n"
+        "mov (%rsi),%rax\n"
+        ".byte " STORED_READ_DELTA "0x45,0x31,0xC9,0xFF,0x50,0x10,0x4D,0x85,0xFF,0x0F,0x84\n"
+        ".long .Lsrread - . - 4\n"
+        ".byte 0x41,0x8D,0x47,0xFD,0x89,0x84,0x24,0x8C,0x00,0x00,0x00,0x41,0x8D,0x47,0xFD,0x89,0x44,0x24,0x70\n"
+        "jmp .Lsrforward\n"
+        ".Lsrfromprev:\n"
+        "mov (%rsi),%rax\n"
+        ".byte " STORED_READ_DELTA "0x45,0x31,0xC9,0xFF,0x50,0x10,0x4D,0x85,0xFF,0x0F,0x84\n"
+        ".long .Lsrread - . - 4\n"
+        ".byte 0x41,0x8D,0x47,0xFD,0x89,0x84,0x24,0x8C,0x00,0x00,0x00,0x41,0x8D,0x47,0xFD,0x89,0x44,0x24,0x78\n"
+        ".Lsrforward:\n"
+        "mov %r14,%rcx\n"
+        "mov %rbp,%rdx\n"
+        "mov %r12,%r8\n"
+        "mov %r15,%r9\n"
+        "call fake_expand_delta\n"
+        "mov %rax,%r8\n"
+        ".Lsrcopy:\n"
+        "mov 0xc0(%rsp),%rcx\n"
+        "mov 0xa0(%rsp),%rdx\n"
+        "call memcpy\n"
+        "jmp .Lsrread\n"
+        ".Lsrintoprev:\n"
+        "mov (%rsi),%rax\n"
+        ".byte " STORED_READ_DELTA "0x41,0xB9,0x01,0x00,0x00,0x00,0xFF,0x50,0x10,0x45,0x85,0xFF,0x0F,0x84\n"
+        ".long .Lsrread - . - 4\n"
+        ".byte 0x41,0x8D,0x47,0xFD,0x89,0x44,0x24,0x64,0x31,0xFF,0x45,0x31,0xED\n"
+        "mov %rbp,%rcx\n"
+        "mov %r14,%rdx\n"
+        "jmp .Lsrback\n"
+        ".Lsrintocur:\n"
+        "mov (%rsi),%rax\n"
+        ".byte " STORED_READ_DELTA "0x41,0xB9,0x01,0x00,0x00,0x00,0xFF,0x50,0x10,0x4D,0x85,0xFF,0x0F,0x84\n"
+        ".long .Lsrread - . - 4\n"
+        ".byte 0x41,0x8D,0x47,0xFD,0x89,0x44,0x24,0x70,0x41,0x8D,0x47,0xFD,0x89,0x44,0x24,0x64,0x31,0xFF,0x45,0x31,0xED\n"
+        "mov %r14,%rcx\n"
+        "mov %rbp,%rdx\n"
+        ".Lsrback:\n"
+        "mov %r12,%r8\n"
+        "mov %r15,%r9\n"
+        "call fake_expand_delta\n"
+        "jmp .Lsrread\n"
+        ".byte 0x45,0x89,0xF8,0x48,0x8B,0x06\n"
+        "lea fake_replay_discard(%rip),%rdx\n"
+        ".byte 0x48,0x89,0xF1,0x41,0x89,0xE9,0xFF,0x50,0x10\n"
+        ".byte 0x48,0x8B,0x84,0x24,0xD0,0x00,0x00,0x00,0x8B,0x00,0x89,0x84,0x24,0xA8,0x00,0x00,0x00,0xE9\n"
+        ".long .Lsrleft - . - 4\n"
+        ".Lsrread:\n"
+        "mov $1,%eax\n"
+        "jmp .Lsrend\n"
+        ".Lsrleft:\n"
+        "mov $2,%eax\n"
+        ".Lsrend:\n"
+        "mov 0x30(%rsp),%rdi\n"
+        "mov %rbx,0x150(%rdi)\n"
+        "mov %rsp,%rsi\n"
+        "mov $0x25,%ecx\n"
+        "rep movsq\n"
+        "add $0x128,%rsp\n"
+        "pop %rbx\npop %rbp\npop %rdi\npop %rsi\npop %r12\npop %r13\npop %r14\npop %r15\n"
+        "ret\n"
+        ".seh_endproc\n"
+        ".section .drectve\n"
+        ".ascii \" -export:fake_stored_read\"\n"
+        ".text\n");
+uint64_t fake_stored_read(struct stored_read *request);
+
+uint8_t fake_replay_discard[0x10080];
+
+uint64_t fake_expand_delta(uint8_t *to, const uint8_t *from, const uint8_t *delta, uint64_t size)
+{
+    uint64_t at = 0, i = 0;
+    while (i < size) {
+        for (uint8_t n = delta[i++]; n; n--, at++)
+            to[at] = from[at];
+        if (i >= size)
+            break;
+        for (uint8_t n = delta[i++]; n && i < size; n--, at++)
+            to[at] = (uint8_t)(from[at] + delta[i++]);
+    }
+    return at;
+}
+
+// Five holder classes, vtable slots 2 to 4 as the game has them: the capacity, the current buffer and the previous one.
+#define HOLDER_CLASS(name, cap, buf)                                                                                             \
+    ".globl " name "\n.balign 8\n" name ":\n.quad .Lhc" name ", .Lhc" name ", .Lhc" name ", .Lhcur, .Lhp" name "\n"              \
+    ".text\n.Lhc" name ": mov $" cap ",%eax\nret\n.Lhp" name ": .byte 0x48,0x8D,0x81\n.long 0x80+" buf "\nret\n"                 \
+    ".section .rdata,\"dr\"\n"
+__asm__(".text\n.Lhcur: .byte 0x48,0x8D,0x81,0x80,0,0,0,0xC3\n"
+        ".section .rdata,\"dr\"\n" HOLDER_CLASS("fake_holder_400", "0x400", "0x480")
+            HOLDER_CLASS("fake_holder_800", "0x800", "0x880") HOLDER_CLASS("fake_holder_1000", "0x1000", "0x1080")
+                HOLDER_CLASS("fake_holder_2000", "0x2000", "0x2080")
+                    HOLDER_CLASS("fake_holder_ffff", "0xffff", "0x10080") ".text\n");
+extern const uintptr_t fake_holder_400[5];
+
+struct stored_stream {
+    const uintptr_t *vt;
+    const uint8_t *data;
+    uint64_t at, size;
+};
+
+static uint64_t stored_stream_read(struct stored_stream *s, void *to, uint64_t size, uint32_t back)
+{
+    (void)back;
+    if (size > s->size - s->at)
+        return 1;
+    memcpy(to, s->data + s->at, size);
+    s->at += size;
+    return 0;
+}
+
+static int holder_alloc_fails;
+
+static void *holder_alloc(void *self, uint64_t size, uint64_t align)
+{
+    (void)self, (void)align;
+    return holder_alloc_fails ? 0 : malloc(size);
+}
+
+static const uintptr_t stored_stream_vt[3] = {0, 0, (uintptr_t)&stored_stream_read};
+static const uintptr_t holder_alloc_vt[4] = {(uintptr_t)&holder_alloc, (uintptr_t)&holder_alloc, 0, (uintptr_t)&holder_alloc};
+static const uintptr_t *holder_alloc_obj = holder_alloc_vt;
+
+enum { STORED_ROOM = 0x480, STORED_HOLDER = 0x80 + 2 * STORED_ROOM, STORED_NEXT = 0x4000 };
+static struct {
+    uint64_t holder[STORED_HOLDER / 8], next[STORED_NEXT / 8];
+} stored_heap;
+static uint8_t stored_scratch[0x10100], stored_delta[0x10000], stored_data[0x20000];
+static struct stored_read stored;
+static uint8_t stored_entry[0x688];
+
+static uint64_t *stored_slot(uint32_t off) { return (uint64_t *)(stored.frame + off); }
+
+// Reads a state of `size` bytes in `mode`, a keyframe with the previous state of `previous` bytes, from a stream that holds it and
+// 16 bytes more; `size` is the delta's length in the delta modes, whose bytes the caller put into stored_data.
+static uint64_t read_stored(uint32_t mode, uint32_t size, uint32_t previous)
+{
+    memset(stored_heap.holder, 0x11, sizeof stored_heap.holder);
+    memset(stored_heap.next, 0x5a, sizeof stored_heap.next);
+    memset(&stored, 0, sizeof stored);
+    memset(stored_scratch, 0x86, sizeof stored_scratch);
+    const uint64_t holder = (uint64_t)stored_heap.holder;
+    stored_heap.holder[0] = (uint64_t)fake_holder_400;
+    *(const char **)(stored_entry + 8) = "PitStopMG";
+    *(uint64_t *)(stored_entry + 0x18) = (uint64_t)&holder_alloc_obj;
+    *(uint64_t *)(stored_entry + 0x20) = holder;
+    struct stored_stream stream = {stored_stream_vt, stored_data, 0, (mode ? size : previous) + 16};
+    *stored_slot(0x30) = (uint64_t)&stored;
+    *stored_slot(0x68) = 1 | (uint64_t)previous << 32;
+    *stored_slot(0xa0) = (uint64_t)stored_scratch;
+    *stored_slot(0xc0) = holder + 0x80;
+    *stored_slot(0xe8) = holder + 0x80 + STORED_ROOM;
+    *stored_slot(0xc8) = *stored_slot(0x108) = 0x400;
+    *stored_slot(0xb8) = holder + 0x1c;
+    *stored_slot(0xd0) = holder + 0x20;
+    *stored_slot(0xd8) = holder + 0x48;
+    *stored_slot(0xe0) = holder + 0x28;
+    *stored_slot(0xf0) = holder + 0x30;
+    *stored_slot(0xf8) = holder + 0x38;
+    *stored_slot(0x100) = holder + 0x40;
+    *stored_slot(0x118) = holder;
+    *stored_slot(0x120) = (uint64_t)stored_entry;
+    stored.stream = (uint64_t)&stream;
+    stored.size = size;
+    stored.delta = (uint64_t)stored_delta;
+    stored.mode = mode;
+    const uint64_t r = fake_stored_read(&stored);
+    return stream.at == stream.size - 16 ? r : 0;
+}
+
+static int next_block_intact(void)
+{
+    for (size_t i = 0; i < STORED_NEXT / 8; i++)
+        if (stored_heap.next[i] != 0x5a5a5a5a5a5a5a5aull)
+            return 0;
+    return 1;
+}
+
+static int holder_moved(void)
+{
+    const uint64_t now = *(uint64_t *)(stored_entry + 0x20);
+    return now != (uint64_t)stored_heap.holder && *stored_slot(0x118) == now && *stored_slot(0xc0) == now + 0x80;
+}
+
+static uint32_t unchanged_delta(uint32_t state)
+{
+    uint32_t n = 0;
+    for (; state > 255; state -= 255) {
+        stored_data[n++] = 255;
+        stored_data[n++] = 0;
+    }
+    stored_data[n++] = (uint8_t)state;
+    return n;
+}
+
+static void test_stored_read(void)
+{
+    memset(stored_data, 0x86, sizeof stored_data);
+    expect(read_stored(0, 0x400, 0x400) == 1 && !holder_moved() && next_block_intact(),
+           "stored state: a keyframe that fits is read into the holder the game made");
+    expect(read_stored(0, 0x900, 0x900) == 1 && next_block_intact(),
+           "stored state: a keyframe larger than its holder leaves the next block alone");
+    const uint8_t *now = (const uint8_t *)*(uint64_t *)(stored_entry + 0x20);
+    const uint64_t room = *stored_slot(0xe8) - *stored_slot(0xc0);
+    expect(holder_moved() && *stored_slot(0x108) == 0x2000 && *stored_slot(0xc8) == 0x2000 && room == 0x2080 &&
+               now[0x80 + 0x8ff] == 0x86 && now[0x80 + room + 0x8ff] == 0x86 && *(const uint64_t *)(now + 0x30) == 0x900,
+           "stored state: both its states are read whole into a larger holder and the capacity matches");
+    expect(read_stored(0, 0x900, 0x100) == 1 && holder_moved() && next_block_intact(),
+           "stored state: a current state larger than the holder is enough to get a larger one");
+    for (uint32_t mode = 1; mode <= 4; mode++) {
+        const uint32_t n = unchanged_delta(0x900);
+        expect(read_stored(mode, n, 0) == 1 && holder_moved() && next_block_intact(),
+               "stored state: a delta whose state is larger than its holder gets a larger one before it is expanded");
+    }
+    expect(read_stored(3, unchanged_delta(0x400), 0) == 1 && !holder_moved(), "stored state: a delta that fits is left alone");
+    for (uint32_t i = 0; i < 0x2000; i++)
+        stored_data[i] = i % 2 ? 0 : 255;
+    for (uint32_t mode = 1; mode <= 4; mode++)
+        expect(read_stored(mode, 0x2000, 0) == 2 && !holder_moved() && next_block_intact(),
+               "stored state: a damaged delta longer than any state is read past");
+    memset(stored_data, 0x86, sizeof stored_data);
+    holder_alloc_fails = 1;
+    expect(read_stored(0, 0x900, 0x900) == 2 && !holder_moved() && next_block_intact() && stored.result == 1,
+           "stored state: with no larger holder to be had the keyframe is read past whole and nothing is copied");
+    expect(read_stored(0, 0x900, 0) == 2 && next_block_intact(),
+           "stored state: a keyframe with no previous state is read past the same way");
+    expect(read_stored(3, unchanged_delta(0x900), 0) == 2 && next_block_intact(),
+           "stored state: with no larger holder to be had a delta is read past");
+    holder_alloc_fails = 0;
+}
+
+static void run_stored_read(void)
+{
+    memset(stored_data, 0x86, sizeof stored_data);
+    read_stored(0, 0x900, 0x900);
+    printf("      stored state: the next block is %s\n", next_block_intact() ? "intact" : "overrun");
+    fflush(stdout);
+}
+
 static void run_replay_grid(void)
 {
     SetErrorMode(SEM_NOGPFAULTERRORBOX);
@@ -3149,6 +3446,32 @@ __declspec(dllexport) __attribute__((noinline)) void fake_crash(volatile int *p)
 {
     *p = 1;
     printf("not reached\n");
+}
+
+// A function that faults right after a direct call, and the function it calls. Mode crash_patched changes a byte of the
+// called one first, as a hook would, so the report has a function that no longer matches the exe's file. The fault's rsp is
+// 48 bytes past a 64-byte boundary: Wine saves the CPU state below rsp, aligned to 64, and would else overwrite the call's
+// return address, which Windows leaves alone.
+void fake_called_last(void);
+void fake_crash_after_call(void);
+__asm__(".text\n.p2align 4\n.globl fake_called_last\n.seh_proc fake_called_last\nfake_called_last:\n"
+        "push %rbx\n.seh_pushreg %rbx\nsub $0x20, %rsp\n.seh_stackalloc 0x20\n.seh_endprologue\n"
+        "mov $0x11223344, %eax\nadd $0x20, %rsp\npop %rbx\nret\n.seh_endproc\n"
+        ".p2align 4\n.globl fake_crash_after_call\n.seh_proc fake_crash_after_call\nfake_crash_after_call:\n"
+        "push %rbp\n.seh_pushreg %rbp\nmov %rsp, %rbp\n.seh_setframe %rbp, 0\n.seh_endprologue\n"
+        "and $-64, %rsp\nsub $0x50, %rsp\n"
+        "call fake_called_last\nxor %ecx, %ecx\nmovl %eax, 0x10(%rcx)\nlea 0(%rbp), %rsp\npop %rbp\nret\n.seh_endproc\n");
+
+static void crash_patched(void)
+{
+    unsigned char *at = (unsigned char *)fake_called_last;
+    while (memcmp(at, "\x44\x33\x22\x11", 4))
+        at++;
+    DWORD old;
+    VirtualProtect(at, 1, PAGE_EXECUTE_READWRITE, &old);
+    *at = 0x45;
+    VirtualProtect(at, 1, old, &old);
+    fake_crash_after_call();
 }
 
 // Recurses until less than 24 KB of the thread's stack is left and raises a stack overflow there. A real one under
@@ -4003,6 +4326,7 @@ int main(int argc, char **argv)
         test_fe_tiles();
         test_ai_corner();
         test_replay_grid();
+        test_stored_read();
         test_garage_crew(1);
         test_pit_crew(1);
         test_garage_scene(1);
@@ -4037,6 +4361,10 @@ int main(int argc, char **argv)
         SetErrorMode(SEM_NOGPFAULTERRORBOX);
         fake_crash((volatile int *)0x10);
     }
+    if (main_argc > 1 && !strcmp(main_argv[1], "crash_patched")) {
+        SetErrorMode(SEM_NOGPFAULTERRORBOX);
+        crash_patched();
+    }
     if (main_argc > 1 && !strcmp(main_argv[1], "exit"))
         ExitProcess(255);
     if (main_argc > 1 && !strncmp(main_argv[1], "close", 5))
@@ -4067,6 +4395,8 @@ int main(int argc, char **argv)
         crash_ai_corner();
     if (main_argc > 1 && !strcmp(main_argv[1], "replay_grid"))
         run_replay_grid();
+    if (main_argc > 1 && !strcmp(main_argv[1], "stored_read"))
+        run_stored_read();
     if (main_argc > 1 && !strcmp(main_argv[1], "garage_crew")) {
         const char *off = getenv("SWOFTY_GARAGE_CREW_GUARD");
         test_garage_crew(!(off && *off));

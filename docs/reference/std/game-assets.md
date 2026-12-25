@@ -70,12 +70,14 @@ Every call returns a `swofty::game_assets::Result`: `ok`, `late`, `unavailable` 
 
 ## Where it reads
 
-A URI's package, `eaid://<package>/...`, names the folder `2025_asset_groups/<package>/` in the game folder. The first call for a package opens the index of every `.erp` archive in that folder and its subfolders and keeps which archive carries each URI, so later calls open one archive. The `ui_package` folder holds 3193 archives; indexing them took 0.5 to 0.7 s from a warm disk cache in the host test on Linux. An overlay archive the launcher layers on a game archive (the `resource_erps` of `swofty/assets.json`) wins over it.
+A URI's package, `eaid://<package>/...`, names the folder `2025_asset_groups/<package>/` in the game folder. The first call for a package opens the index of every `.erp` archive in that folder and its subfolders and keeps which archive carries each URI, so later calls open one archive. The `ui_package` folder holds 3193 archives; the core opens them on up to 8 threads, and on a slow disk that can still take seconds, so make the first call on a thread of your own rather than in a hook the game waits for. A `.font` read before the package is indexed opens only its `fonts_*.erp` archives. An overlay archive the launcher layers on a game archive (the `resource_erps` of `swofty/assets.json`) wins over it.
 
 ```cpp
 std::string font;
-ga::read("eaid://ui_package/art/fonts/formula1-tv-600_bold_web.font", font); // first call: indexes ui_package
-ga::read("eaid://ui_package/databases/overrides.uidb", font);              // one archive open
+std::string database, routes;
+ga::read("eaid://ui_package/art/fonts/formula1-tv-600_bold_web.font", font);    // the font archives alone
+ga::read("eaid://ui_package/databases/overrides.uidb", database);               // indexes ui_package
+ga::read("eaid://ui_package/routes/routes_career_customisation.uir", routes);   // one archive open
 ```
 
 ## available

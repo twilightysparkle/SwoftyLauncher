@@ -145,6 +145,11 @@ pub(crate) enum Arrived {
     FriendOnline(UserCard),
 }
 
+/// Whether the notification `id` is newer than the newest one the player cleared.
+pub(crate) fn after_cleared(id: &str, cleared: Option<&str>) -> bool {
+    cleared.is_none_or(|c| id > c)
+}
+
 impl Data {
     pub(crate) fn took_me(&mut self, me: Me) {
         self.me = Some(me.profile);

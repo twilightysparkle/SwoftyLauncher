@@ -50,6 +50,7 @@ struct RenderPass {
     const char *why = nullptr;
     double ms_sum = 0, ms_peak = 0;
     unsigned ms_frames = 0, over = 0;
+    OverBudget over_budget = OverBudget::NO;
     int inst = -1;
     std::string effect, label;
 };

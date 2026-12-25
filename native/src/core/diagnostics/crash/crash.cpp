@@ -176,6 +176,7 @@ void crash_attach(SwoftyApi *a, const std::wstring &dir)
     v[0] = 0;
     GetEnvironmentVariableA("SWOFTY_CRASH_DUMP", v, sizeof v);
     report_writer.dump_mode = !_stricmp(v, "full") ? DUMP_FULL : !_stricmp(v, "off") || !strcmp(v, "0") ? DUMP_OFF : DUMP_NORMAL;
+    open_exe_file();
     wchar_t sys[MAX_PATH];
     UINT n = GetSystemDirectoryW(sys, MAX_PATH);
     if (n && n < MAX_PATH - 16) {

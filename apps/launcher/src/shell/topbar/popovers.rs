@@ -400,7 +400,7 @@ impl Shell {
                                     .label(tr("Clear all"))
                                     .disabled(!has_history && social.is_empty())
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.social.clear_notifications();
+                                        this.social.clear_notifications(&this.store, cx);
                                         cx.update_global(|n: &mut crate::shell::notices::Notices, _| {
                                             n.clear()
                                         });

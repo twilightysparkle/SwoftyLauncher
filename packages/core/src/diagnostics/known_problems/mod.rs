@@ -242,6 +242,7 @@ const RULES: &[Rule] = &[
     |c| dll_blocked(c.evidence),
     |c| quit_fault(c.evidence).then(|| stuck_weekend(c.evidence).unwrap_or_else(quit_fault_diagnosis)),
     startup::slow_load,
+    graphics::two_frame_generations,
     hooks::crash_in_hook,
     startup::storage_startup,
     startup::packed_game_data,

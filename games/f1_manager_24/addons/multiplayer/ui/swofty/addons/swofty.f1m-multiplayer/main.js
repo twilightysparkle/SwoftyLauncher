@@ -4,6 +4,8 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
     var POLL_MS = 2000;
     var REDRAW_MS = 500;
     var XHR_LIMIT_MS = 15000;
+    // The room itself asks the player 15 s after its word.
+    var AGAIN_KEPT_MS = 10000;
     var PLUGIN = "swofty.mp";
     var client = null;
     var UI = null;
@@ -80,7 +82,9 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
                         pause: function (a) { return tell("pause", a); },
                         seasonSeen: function (a) { return tell("season_seen", a); },
                         strip: function (a) { return tell("strip", a); },
-                        popup: function (a) { return tell("popup", a); }
+                        popup: function (a) { return tell("popup", a); },
+                        again: function (part) { return client.takeAgain(part); },
+                        notAgain: function (a) { return client.notAgain(a); }
                     }, LAUNCH ? { openCareer: function (a) { return LAUNCH.open(a && a.slot); } } : {}),
                     log: warn,
                     load: function (id, ok, failed) { load([id], ok, failed); },
@@ -542,16 +546,77 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         self.socket.on("gate.hold", function (d) { gate.hold((d && d.reason) || "multiplayer").then(held, quiet); });
         self.socket.on("gate.release", function () { gate.release().then(held, quiet); });
         self.socket.on("gate.start", function () { gate.start().catch(function (e) { warn("the session start did not go through", e); }); });
-        self.socket.on("gate.drop", function () { gate.drop("the room").catch(quiet); });
+        self.socket.on("gate.drop", function () {
+            self.forgetAgain();
+            gate.drop("the room").catch(quiet);
+        });
+        self.socket.on("gate.again", function (d) { self.askAgain(d); });
         if (gate.onAlone)
             gate.onAlone(function () { self.goneAt = Date.now(); });
-        gate.onStartPressed(function (d) { self.socket.call("gate.start_pressed", d || {}); });
+        gate.onStartPressed(function (d) {
+            clearTimeout(self.againTimer);
+            self.againAsked = null;
+            self.socket.call("gate.start_pressed", Object.assign({}, d, self.again ? self.again.seen() : null));
+        });
         gate.onPreSession(function (d) { self.socket.call("gate.pre_session", { needs: (d && d.needs) || [] }); });
+    };
+
+    // Module again presses a start once more that a load took away. On a page that has just loaded the room's word can come
+    // before that module is there, so it is kept for it. Without the module the room hears so and asks the player.
+    Client.prototype.askAgain = function (asked) {
+        this.logAgain(this.again ? "asked, the page is ready for it" : "asked before the page was ready for it");
+        if (this.again)
+            return this.again.ask(asked);
+        var self = this;
+        if (this.againAsked) {
+            this.againAsked.asked = asked;
+            return;
+        }
+        this.againAsked = { at: Date.now(), asked: asked };
+        this.againTimer = setTimeout(function () {
+            self.againAsked = null;
+            self.logAgain("the page never got ready for it");
+            self.notAgain({ why: "unread" });
+        }, AGAIN_KEPT_MS);
+    };
+
+    Client.prototype.takeAgain = function (part) {
+        var self = this;
+        var kept = this.againAsked;
+        this.again = part;
+        clearTimeout(this.againTimer);
+        this.againAsked = null;
+        if (kept) {
+            this.logAgain("the page is ready for it " + (Date.now() - kept.at) + " ms after it was asked");
+            part.ask(kept.asked);
+        }
+        return function () {
+            if (self.again === part)
+                self.again = null;
+        };
+    };
+
+    Client.prototype.forgetAgain = function () {
+        clearTimeout(this.againTimer);
+        this.againAsked = null;
+        if (this.again)
+            this.again.drop();
+    };
+
+    Client.prototype.logAgain = function (text) {
+        if (this.std.log && this.std.log.info)
+            this.std.log.info("again: " + text);
+    };
+
+    Client.prototype.notAgain = function (body) {
+        return this.socket ? this.socket.call("gate.not_again", body) : Promise.resolve(null);
     };
 
     // The module says nothing to the gate when the room ends for this player, so a held session start is let go here.
     Client.prototype.leaveGate = function (doc) {
         var gone = (doc.room !== undefined && !doc.room) || (!!doc.link && doc.link.state === "closed");
+        if (gone)
+            this.forgetAgain();
         if (!gone || !this.gate || !this.gate.held)
             return;
         this.gate.release().then(null, function () { });

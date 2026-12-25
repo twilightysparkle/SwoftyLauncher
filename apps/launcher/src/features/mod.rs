@@ -20,6 +20,7 @@ pub(crate) mod save_editor;
 pub(crate) mod sections;
 pub(crate) mod settings;
 pub(crate) mod shaders;
+pub(crate) mod shares;
 pub(crate) mod social;
 pub(crate) mod store;
 pub(crate) mod time_trial;

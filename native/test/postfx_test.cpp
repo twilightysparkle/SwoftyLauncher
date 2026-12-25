@@ -286,6 +286,32 @@ int main()
         CHECK(passes[6].off && !passes[7].off && !passes[0].off && !passes[5].off);
     }
     {
+        // Over budget in the menus: the whole effect is timed afresh on the track. Over budget on the track, or off
+        // because its pipeline failed: leaving a menu changes nothing.
+        struct Pass {
+            int inst;
+            bool off = false;
+            double ms_sum = 0, ms_peak = 0;
+            unsigned ms_frames = 0, over = 0;
+            OverBudget over_budget = OverBudget::NO;
+        };
+        std::vector<Pass> passes = {{0}, {0}, {1}, {2}, {-1}, {-1}};
+        trip_budget(passes, passes[0], true);
+        trip_budget(passes, passes[2], false);
+        disable_effect(passes, passes[3]);
+        trip_budget(passes, passes[4], true);
+        CHECK(passes[0].off && passes[1].off && passes[2].off && passes[3].off && passes[4].off && !passes[5].off);
+        passes[5].over = 2;
+        CHECK(leave_menu(passes) == 3);
+        CHECK(!passes[0].off && !passes[1].off && passes[2].off && passes[3].off && !passes[4].off);
+        CHECK(passes[5].over == 0);
+        CHECK(leave_menu(passes) == 0);
+        // The key brings back what the track's budget took, and never the failed pipeline.
+        passes[2].over = 3;
+        CHECK(rearm_budget(passes, [](const Pass &p) { return p.inst >= 0; }) == 1);
+        CHECK(!passes[2].off && passes[2].over == 0 && passes[3].off);
+    }
+    {
         // The split step wins the race: the closing list records its step barrier before the picture's list is
         // submitted. Before the fix and after, the passes run in the closing list.
         BackPlace p;

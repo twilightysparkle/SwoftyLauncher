@@ -46,7 +46,7 @@ The key is the type's own name, such as `2021`; its id is `<addon id>/<key>`. A 
 | `art.background` | optional | A full-screen image behind the picker while the card is selected |
 | `tagline`, `description` | optional | Text on the picker card |
 | `facts` | optional | Up to 4 label and value pairs on the card |
-| `teams` | optional | The picker's team step: the stock slot `team` (1 to 10) the season's team races in, its `name`, `logo`, `colour` and `drivers`. Without it the picker shows the stock teams |
+| `teams` | optional | The picker's team step: the stock slot `team` (1 to 10) the season's team races in, its `name`, `logo`, `colour` and `drivers`. A `colour` other than the stock team's is also the team's colour in this career, unless the season has a [colour](/f1-manager-2024/registries/colour) record for the slot. Without it the picker shows the stock teams |
 
 Art and logos are looked up in `ui/swofty/addons/<id>/` first and beside `swofty.json` after it, and the launcher puts them in the generated pak. A file that is missing is a warning, and it is left out.
 

@@ -2257,6 +2257,32 @@
    "thunk_body": "0x153f2d2b0"
   },
   {
+   "id": "race.cmd.driver_reply",
+   "section": ".udata",
+   "pattern": "48 83 EC 38 4C 8B 49 40 49 83 B9 80 01 00 00 00 0F 84 C7 00 00 00 F3 0F 10 89 80 00 00 00 0F 57 C0 0F 2F C8 76 1B 49 8B 81 A8 01 00 00 0F 28 C3 F3 0F 5C C1 0F 2F 80 C0 01 00 00",
+   "match": "0x1422386e0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x1422386e0",
+   "kind": "func_start",
+   "names": [
+    "RaceGUIEvents_QueueDriverReply"
+   ],
+   "verified": [
+    {
+     "build": "1198feb7b1f39653",
+     "date": "2026-12-24",
+     "by": "f1m-guest-radio",
+     "how": "static"
+    }
+   ],
+   "used_by": [],
+   "capability": "race.control",
+   "match_count": 1
+  },
+  {
    "id": "race.cmd.comms_response",
    "section": ".udata",
    "pattern": "48 89 5C 24 08 48 89 74 24 18 48 89 7C 24 20 88 54 24 10 41 56",

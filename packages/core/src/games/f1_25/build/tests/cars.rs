@@ -190,7 +190,16 @@ fn put_targets_take_the_games_spelling_and_the_ers_pass_builds_on_the_addons_fil
         r#"{"op":"file.put","source":"f.bin","target":"Mixed_Case/New_File.bin"}"#,
         &[("f.bin", b"new".to_vec())],
     );
+    let config = "swofty/addons/t.helper/config.json";
+    install(
+        "t.helper",
+        &format!(r#"{{"op":"file.put","source":"c.json","target":"{config}"}}"#),
+        &[("c.json", b"{}".to_vec())],
+    );
+    std::fs::create_dir_all(game.dir.join(config).parent().unwrap()).unwrap();
+    std::fs::write(game.dir.join(config), "the helper's own copy").unwrap();
     let built = build(&store, "default", &game).unwrap();
+    assert!(built.plan.added.contains_key(config) && !built.plan.data.contains_key(config));
     assert_eq!(same(&built.plan), [team.to_owned()]);
     assert!(
         built

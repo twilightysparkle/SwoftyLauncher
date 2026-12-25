@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "name": "site_Ne_ReplayReadDeltaIntoCurrent",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1445ceaef",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "core",
+  "evidence": "decomp:own disasm 0x1445d0240-0x1445d17aa;xref:0x1445d1353,0x1445d1398",
+  "notes": "In Ne_ReplayRecordable_ReadFrom, right after a stored delta (r15 bytes, not 0) is read to r12 and before the loop that expands it with no check of the holder's size: back from the previous state (rbp) straight into the current buffer (r14). [rsp+0x118] = holder, [rsp+0x120] = registry entry (holder at +0x20, allocator at +0x18), [rsp+0xc0]/[rsp+0xe8] = its current and previous buffer, [rsp+0xc8]/[rsp+0x108] = its capacity. Used by native/src/core/guards/session/replay_grid_guard.cpp."
+ },
+ "signature": {
+  "id": "core.replay_read_delta_into_current",
+  "section": ".xtls",
+  "pattern": "41 8D 47 FD 89 44 24 70 41 8D 47 FD",
+  "match": "0x1445ceaef",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1445ceaef",
+  "kind": "mid",
+  "expect": "41 8D 47 FD 89 44 24 70",
+  "names": [
+   "site_Ne_ReplayReadDeltaIntoCurrent"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-26",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x1445d135f",
+  "made_on_target": "0x1445d135f",
+  "twin": "made on steam-26566308; the target 0x1445d135f is KB 0x1445ceaef: Ne_ReplayRecordable_ReadFrom (0x45d0240) and site_Ne_ReplayAfterRecord (0x45d3f82) on either side both sit 0x2870 above their KB addresses"
+ },
+ "verify": [],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1445d135f",
+    "target": "0x1445d135f"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "5498da4ac4a5e191f66e9e1c30733d467544c2afc87a09ec1f4c2b488386a057"
+  }
+ ]
+}

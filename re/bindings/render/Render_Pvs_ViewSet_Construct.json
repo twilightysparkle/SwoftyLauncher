@@ -9,7 +9,7 @@
   "subsystem": "render",
   "proto": "-",
   "evidence": "decomp:re/decomp/143c307c0.c;xref:0x140150745,0x14015530a,0x140155382,0x140155422,0x140155680,0x140155701",
-  "notes": "Constructor (vtable 0x1458bdb80 then 0x1458c55f0, CriticalSection) allocating parallel arrays from allocator param_2 with capacities param_5 and param_4 rounded up to 16. Game_Pvs_MaxPVSRenderInstances creates them with capacity 6000 / 0x740 and registers them by name ('default', 'GroundCoverDefaultGenerator') via vcall +0x48: render instance generators. Callers Game_Read_RendererGfxConfig 0x140150745, Game_Pvs_MaxPVSRenderInstances 0x14015530a. (lane owner review requested) Better name: Render_InstanceGenerator_Construct (bound record keeps its name)."
+  "notes": "Constructor (vtable 0x1458bdb80 then 0x1458c55f0, CriticalSection) allocating parallel arrays from allocator param_2 with capacities param_5 and param_4 rounded up to 16. Game_Pvs_MaxPVSRenderInstances creates them with capacity 6000 / 0x740 and registers them by name ('default', 'GroundCoverDefaultGenerator') via vcall +0x48: render instance generators. Callers Game_Read_RendererGfxConfig 0x140150745, Game_Pvs_MaxPVSRenderInstances 0x14015530a. (lane owner review requested) Better name: Render_InstanceGenerator_Construct (bound record keeps its name). The two capacities are reserves: the waiting lists grow 1.5x (Render_RenderListGen_RegisterEntry). Fixed are the two id tables filled with 0xffff: 0x4000 u16 at +0x108 (dynamic) and 0x6f54 u16 at +0x128 (static)."
  },
  "signature": {
   "id": "render.pvs_view_set_construct",

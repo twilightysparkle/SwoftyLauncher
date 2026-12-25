@@ -77,6 +77,9 @@
 [career] setup steps guard off: needs %s, which this build does not resolve
 [career] setup steps guard off: the code for a step with no label is not where %s was proven to have it
 
+[log career/cutscene_car_guard.cpp]
+[cutscene] %s is not loaded; its driver keeps the parts it was spawned with%s
+
 [log career/driver_head_miss_guard.cpp]
 [drivers] %s
 [drivers] head guard off (SWOFTY_DRIVER_HEAD_GUARD=%s)
@@ -306,8 +309,17 @@
 %s
 %s
 
+[log engine/particle_life_guard.cpp]
+[vfx] particle lifetime guard: %llu values, %llu runs in %.1f s, %.2f us each
+[vfx] %llu car value(s) for the particle effects are not a number (first at index %llu); they are read as 0, so their particles still expire%s
+
 [log engine/param_studio_slots_guard.cpp]
 [vfx] parameter studio: car id %u at table position %llu has no vehicle slot (the game keeps %u); its lights and flames are not queued%s
+
+[log engine/phys_freed_body_guard.cpp]
+[physics] freed body guard: body 0x%llx was freed but still in the moving list of world 0x%llx; taken out before the step moves it (list %u, next %u, first 0x%llx, last 0x%llx, %zu bodies before it and %zu after it kept, pool word 0x%llx, session kind %d; %llu since load, logged once per session)
+[physics] freed body guard: body 0x%llx in the moving list of world 0x%llx names another world; left as it is (logged once per session)
+[physics] freed body guard off: needs %s, which this build does not resolve
 
 [log engine/phys_list_guard.cpp]
 [physics] %s
@@ -604,6 +616,7 @@
 [replay] a recordable the recorder could not hold has no stored state; it keeps its current state instead of reading an empty one
 %s
 %s
+%s
 [replay] reset-to-garage read guard not hooked
 [replay] reset-to-garage read guard: the hook failed: %s
 [replay] reset-to-garage read guard armed: a replay with more car records than the session's component has items no longer crashes
@@ -611,6 +624,9 @@
 [replay] read guard: %s: the hook failed: %s
 [replay] wheel angle guard off: this build does not resolve its sites
 [replay] wheel angle guard armed: a broken wheel angle in a replay is set to 0 instead of looping forever
+[replay] stored state guard off (SWOFTY_REPLAY_READ_GROW=%s)
+[replay] stored state guard off: this build does not resolve its sites
+[replay] stored state guard armed: a stored state larger than its holder gets a larger holder before it is read
 [replay] read guard not hooked: %s%s
 [replay] read guard armed: a recordable with no stored state keeps its current state when a replay is read
 

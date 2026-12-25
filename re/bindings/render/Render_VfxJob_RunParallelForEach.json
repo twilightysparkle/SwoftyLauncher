@@ -1,0 +1,92 @@
+{
+ "schema": 1,
+ "name": "Render_VfxJob_RunParallelForEach",
+ "table": "functions",
+ "author": "particle-life",
+ "row": {
+  "addr": "0x143b30100",
+  "level": "L2",
+  "subsystem": "render",
+  "proto": "void Render_VfxJob_RunParallelForEach(void *ctx, void *jobs, const uint32_t *groups, uint32_t nGroups, float arg5, float arg6)",
+  "evidence": "decomp:re/decomp/143b30100.c;xref:0x14338718c",
+  "notes": "Function pointer (lea) in Game_Vfx_TyreKickup_Update. Jobs stride 0x48 (cost int +0x40, function object +0x38 whose vtable +0x10 gets (arg5,arg6); null -> Ne_Std_ThrowBadFunctionCall). Groups {cost,start,count}: cost<=100 kept, bigger ones split into chunks <100 (0x143b47ba0) and sorted (0x143b49630). With job system ctx+0x88 (flag +0xf0fe0): schedules chunks (vtable +0x10, Render_RfgSubmitJob_Execute, 'vfx job'), runs some itself, waits 'WAIT:parallelForEach'; else serial. [raised by engine-re with --force 2026-12-08 at user request (lane owner review requested)]"
+ },
+ "signature": {
+  "id": "render.vfx_job_run_parallel_for_each",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC C8 0C 00 00 C5 F8 29 BC 24 B0 0C 00 00",
+  "match": "0x143b30100",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x143b30100",
+  "kind": "func_start",
+  "names": [
+   "Render_VfxJob_RunParallelForEach"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-25",
+    "by": "particle-life",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/engine/particle_life_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "0x143b30100",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/143b30100.c;xref:0x14338718c",
+   "notes": "V14962 Strings 'vfx job','WAIT:parallelForEach'; groups jobs by weight, parallel dispatch; caller 143386e50"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "particle-life",
+   "date": "2026-12-25",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143b30100",
+    "target": "0x143b30100"
+   },
+   "sigcheck": "passed",
+   "digest": "31810b032bdeb33e374af53ad8b327b737a50912c0958e56857500811e8e0439"
+  },
+  {
+   "by": "particle-life",
+   "date": "2026-12-25",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143b326d0",
+    "target": "0x143b326d0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "25111fa7fa2aeea5348135f8b34e544cc1eed3b7f76a7927c2dc775e7b92331b"
+  }
+ ]
+}

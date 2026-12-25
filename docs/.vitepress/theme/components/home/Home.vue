@@ -6,20 +6,21 @@ import DownloadButton from "../DownloadButton.vue";
 import ScreenTour from "./ScreenTour.vue";
 import RoomMock from "./RoomMock.vue";
 import AddonWall from "./AddonWall.vue";
+import HomeTimeTrial from "./HomeTimeTrial.vue";
+import Pinned from "./Pinned.vue";
+import Showcase from "./Showcase.vue";
+import SiteFooter from "../../site/SiteFooter.vue";
+import SiteHeader from "../../site/SiteHeader.vue";
 import GameVisual from "./GameVisual.vue";
-import { useGame } from "../../games";
 import { useLinks } from "../../links";
-import { type Band, footBands, paths } from "../../waves";
+import { type Band, paths } from "../../waves";
 import { data } from "../../home.data";
 import { atLeast, short, whole } from "./format";
 
-const { frontmatter: fm, theme } = useData();
+const { frontmatter: fm } = useData();
 const { to, asset, rel } = useLinks();
-const { game } = useGame();
 
-const repo = computed(() => theme.value.repo as string);
 const hero = computed(() => fm.value.hero ?? {});
-const year = new Date().getFullYear();
 
 const heroBands: Band[] = [
   { color: "var(--lp-band-raspberry)", at: 70, amp: 24, waves: 1.05, phase: 0.9 },
@@ -31,7 +32,6 @@ const heroBands: Band[] = [
   { color: "var(--lp-plum-top)", at: 760, amp: 22, waves: 1.1, phase: 0.4 },
 ];
 const heroPaths = paths(heroBands, 1440, 900);
-const footPaths = paths(footBands, 1440, 420);
 
 const stats = computed(() => [
   { value: atLeast(data.players.day), label: "players a day", icon: "users" },
@@ -73,18 +73,10 @@ function text(s: string) {
 </script>
 
 <template>
-  <div class="lp hp">
+  <div class="sw lp hp">
     <a class="lp-skip" href="#hp-main">Skip to content</a>
 
-    <nav class="lp-nav hp-nav" aria-label="Site">
-      <a class="lp-btn lp-btn--ink" :href="to(game.landing)" aria-current="page"><Icon name="home" /><span>Home</span></a>
-      <a class="lp-btn lp-btn--ink" :href="to(hero.docs)"><Icon name="book" /><span>Docs</span></a>
-      <a class="lp-btn lp-btn--ink hp-nav-wide" href="#multiplayer"><Icon name="flag" /><span>Multiplayer</span></a>
-      <a class="lp-btn lp-btn--ink hp-nav-wide" href="#games"><Icon name="pad" /><span>Games</span></a>
-      <a class="lp-btn lp-btn--ink" href="https://publish.f1.swofty.net" aria-label="Publishing">
-        <Icon name="upload" /><span class="lp-nav-label">Publishing</span>
-      </a>
-    </nav>
+    <SiteHeader />
 
     <header class="hp-hero">
       <svg class="lp-waves" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
@@ -118,7 +110,7 @@ function text(s: string) {
 
         <p class="hp-lede" v-html="hero.text" />
 
-        <div class="lp-actions">
+        <div id="download" class="lp-actions">
           <DownloadButton v-bind="hero.download" />
           <a class="lp-btn lp-btn--ink lp-btn--big" :href="to(hero.docs)"><Icon name="book" /><span>Docs</span></a>
         </div>
@@ -138,7 +130,7 @@ function text(s: string) {
       <div class="lp-side lp-side--left" aria-hidden="true" />
       <div class="lp-side lp-side--right" aria-hidden="true" />
 
-      <ScreenTour :scenes="fm.showcase" />
+      <Showcase :scenes="fm.showcase" />
 
       <section class="hp-stats" aria-label="Swofty Launcher in numbers">
         <svg v-if="trend" class="hp-trend" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true">
@@ -171,7 +163,9 @@ function text(s: string) {
         </ol>
       </section>
 
-      <section id="multiplayer" class="hp-section hp-mp" aria-labelledby="hp-mp-title">
+      <HomeTimeTrial />
+
+      <section id="multiplayer" data-section="multiplayer" class="hp-section hp-mp" aria-labelledby="hp-mp-title">
         <div class="hp-mp-grid">
           <div class="hp-mp-copy">
             <p class="hp-eyebrow"><Icon name="flag" />{{ fm.multiplayer.eyebrow }}</p>
@@ -217,54 +211,34 @@ function text(s: string) {
 
       <AddonWall />
 
-      <section id="games" class="hp-section hp-games-section" aria-labelledby="hp-games-title">
+      <section id="games" data-section="games" class="hp-section hp-games-section" aria-labelledby="hp-games-title">
         <p class="hp-eyebrow hp-eyebrow--center"><Icon name="pad" />{{ fm.games.eyebrow }}</p>
         <h2 id="hp-games-title" class="hp-heading hp-heading--center" v-html="fm.games.title" />
 
-        <article
-          v-for="g in gameList"
-          :id="`game-${g.id}`"
-          :key="g.id"
-          class="hp-chapter"
-          :class="{ 'hp-chapter--soon': g.soon }"
-        >
-          <header class="hp-chapter-head">
-            <img class="hp-chapter-art" :src="asset(g.art)" alt="" width="256" height="256" loading="lazy" />
-            <div>
-              <h3>
-                {{ g.name }}
-                <span class="hp-status" :class="{ 'hp-status--soon': g.soon }">{{ g.status }}</span>
-              </h3>
-              <p>{{ text(g.summary) }}</p>
-            </div>
-            <a v-if="g.docs" class="lp-game-link" :href="to(g.docs)">{{ g.docsText }} <Icon name="arrow" /></a>
-          </header>
-          <div class="hp-chapter-body">
-            <ScreenTour
-              v-if="g.shots"
-              class="hp-showcase--inline"
-              :scenes="g.shots"
-              :label="`Screenshots of the ${g.name} DB Editor`"
-              tabs="DB Editor sections"
-              lazy
-            />
-            <GameVisual v-else :kind="g.visual" />
-            <ul class="hp-feats">
-              <li v-for="f in g.features" :key="f.title">
-                <component :is="f.link ? 'a' : 'div'" class="hp-feat" :href="f.link ? to(f.link) : undefined">
-                  <span class="hp-feat-icon"><Icon :name="f.icon" /></span>
-                  <span class="hp-feat-text">
-                    <strong>{{ f.title }}</strong>
-                    <span>{{ text(f.text) }}</span>
-                  </span>
-                </component>
-              </li>
-            </ul>
+        <Pinned v-slot="{ active }" class="pin--fold" :items="gameList" label="Games" anchor="game-">
+          <div class="gm-panels">
+            <article v-for="(g, i) in gameList" :key="g.id" class="gm" :class="{ 'is-on': i === active, 'is-past': i < active }">
+              <div class="gm-text">
+                <header class="gm-name"><img :src="asset(g.art)" alt="" width="256" height="256" loading="lazy" /><h3>{{ g.name }}</h3></header>
+                <p>{{ text(g.summary) }}</p>
+                <ul class="hp-feats">
+                  <li v-for="f in g.features" :key="f.title">
+                    <component :is="f.link ? 'a' : 'div'" class="hp-feat" :href="f.link ? to(f.link) : undefined">
+                      <span class="hp-feat-icon"><Icon :name="f.icon" /></span>
+                      <span class="hp-feat-text"><strong>{{ f.title }}</strong><span>{{ text(f.text) }}</span></span>
+                    </component>
+                  </li>
+                </ul>
+                <a v-if="g.docs" class="lp-btn lp-btn--coral" :href="to(g.docs)"><span>{{ g.docsText }}</span><Icon name="arrow" /></a>
+              </div>
+              <ScreenTour v-if="g.shots" class="hp-showcase--inline" :scenes="g.shots" :label="`Screenshots of the ${g.name} DB Editor`" tabs="DB Editor sections" lazy />
+              <GameVisual v-else :kind="g.visual" />
+            </article>
           </div>
-        </article>
+        </Pinned>
       </section>
 
-      <section class="hp-section hp-creators" aria-labelledby="hp-creators-title">
+      <section data-section="publish" class="hp-section hp-creators" aria-labelledby="hp-creators-title">
         <div class="hp-creators-copy">
           <p class="hp-eyebrow"><Icon name="code" />{{ fm.creators.eyebrow }}</p>
           <h2 id="hp-creators-title" class="hp-heading" v-html="fm.creators.title" />
@@ -307,34 +281,6 @@ function text(s: string) {
       </section>
     </main>
 
-    <footer class="lp-footer">
-      <svg class="lp-waves" viewBox="0 0 1440 420" preserveAspectRatio="none" aria-hidden="true">
-        <path v-for="p in footPaths" :key="p.d" :d="p.d" :fill="p.color" />
-      </svg>
-      <div class="lp-footer-inner">
-        <div class="lp-linkrow">
-          <a :href="to(game.docs)"><Icon name="book" /><span>Documentation</span></a>
-          <span class="lp-dot" aria-hidden="true" />
-          <a :href="repo" rel="noopener"><span class="vpi-social-github lp-gh" /><span>Source Code</span></a>
-          <span class="lp-dot" aria-hidden="true" />
-          <a :href="`${repo}/releases`" rel="noopener"><Icon name="tag" /><span>Releases</span></a>
-          <span class="lp-dot" aria-hidden="true" />
-          <a :href="to('/dmca')"><Icon name="scale" /><span>DMCA</span></a>
-          <span class="lp-dot" aria-hidden="true" />
-          <a :href="`${repo}/blob/main/LICENSE`" rel="noopener"><Icon name="scale" /><span>Licence</span></a>
-        </div>
-        <p>Released under the PolyForm Noncommercial 1.0.0 licence. The SDK and the addon template are MIT.</p>
-        <p>Not affiliated with Codemasters, Electronic Arts, Team17, Ghost Town Games, Frontier Developments or Formula 1.</p>
-        <p class="lp-credit">
-          Styled after <a href="https://geode-sdk.org/" rel="noopener">Geode</a>. The docs reuse CSS from the
-          <a href="https://github.com/geode-sdk/docs" rel="noopener">Geode docs</a> under the MIT licence; see
-          <a :href="`${repo}/blob/main/THIRD_PARTY.md`" rel="noopener">THIRD_PARTY.md</a>.
-        </p>
-        <p>
-          <a :href="to('/terms')">Terms of Service</a> and <a :href="to('/privacy')">Privacy Policy</a>
-        </p>
-        <p class="lp-copyright">&copy; {{ year }} Swofty</p>
-      </div>
-    </footer>
+    <SiteFooter />
   </div>
 </template>

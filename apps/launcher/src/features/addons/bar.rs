@@ -19,7 +19,7 @@ impl Shell {
     }
 
     /// A game is running or starting from this profile, so another can't be picked.
-    fn profile_locked(&self) -> bool {
+    pub(crate) fn profile_locked(&self) -> bool {
         self.games.side().is_none()
             && matches!(
                 self.play_state(),
@@ -154,8 +154,13 @@ impl Shell {
                 .child(div().flex_1().min_w_0().truncate().child(label))
         };
         let rule = || div().h(px(1.)).mx(px(4.)).my(px(6.)).bg(rgb(0x3d4354));
+        let shared = self.lib().profile.share.as_ref().is_some_and(|s| s.mine);
         let own = (!vanilla).then(|| {
             let (rename, copy) = (active.clone(), active.clone());
+            let share_label = match shared {
+                true => trf!("Update the link of {name}", name = active.clone()),
+                false => trf!("Share {name}", name = active.clone()),
+            };
             v_flex()
                 .child(
                     action(
@@ -178,6 +183,14 @@ impl Shell {
                         this.navigation.popover = None;
                         this.profile_prompt(Some(copy.clone()), false, window, cx);
                     })),
+                )
+                .child(
+                    action("profile-share", IconName::Link, share_label).on_click(cx.listener(
+                        move |this, _, window, cx| {
+                            this.navigation.popover = None;
+                            this.share_profile(window, cx);
+                        },
+                    )),
                 )
                 .when(deletable, |d| {
                     let delete = active.clone();

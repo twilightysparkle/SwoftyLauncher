@@ -88,6 +88,33 @@
     },
     {
       "registry": "string",
+      "key": "F1M_PRESS_AGAIN",
+      "data": {
+        "en": "Not counted, press again",
+        "de": "Zählte nicht, drück nochmal",
+        "es": "No contó, pulsa otra vez",
+        "fr": "Non pris en compte, réessayez",
+        "it": "Non vale, premi di nuovo",
+        "pt": "Não contou, pressione de novo",
+        "nl": "Telde niet, druk opnieuw",
+        "pl": "Nie liczy się, naciśnij znów",
+        "ru": "Не засчитано, нажмите ещё раз",
+        "tr": "Sayılmadı, tekrar bas",
+        "ja": "無効です。もう一度押してください",
+        "ko": "적용 안 됨, 다시 누르세요",
+        "zh-Hans": "未生效，请再按一次",
+        "zh-Hant": "未生效，請再按一次",
+        "sv": "Räknades inte, tryck igen",
+        "nb": "Telte ikke, trykk igjen",
+        "da": "Tæller ikke, tryk igen",
+        "fi": "Ei laskettu, paina uudelleen",
+        "th": "ไม่นับ กรุณากดอีกครั้ง",
+        "hu": "Érvénytelen, nyomd meg újra",
+        "cs": "Nezapočítáno, stiskni znovu"
+      }
+    },
+    {
+      "registry": "string",
       "key": "F1M_SIMULATES_ALL_5",
       "data": {
         "en": "Q2 and Q3 will be simulated",

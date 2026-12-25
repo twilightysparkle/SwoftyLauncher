@@ -58,8 +58,23 @@ pub struct Profile {
     /// added track.
     #[serde(default, skip_serializing_if = "CareerCalendar::is_empty")]
     pub calendar: CareerCalendar,
+    /// The shared profile link this profile was shared at or added from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share: Option<ShareLink>,
     #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unknown: BTreeMap<String, serde_json::Value>,
+}
+
+/// The code of a shared profile ([`crate::catalog::shares`]) a profile is tied to.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ShareLink {
+    pub code: String,
+    /// The player shared this profile and updates the link from it; otherwise they added it from the link.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mine: bool,
+    /// The link's title as it was last shared or added.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
 }
 
 /// The race weekends the changes to a career's calendar named, by the names the game gives them, the ones to keep
@@ -121,6 +136,7 @@ impl Profile {
             launcher_saves: true,
             shader: None,
             calendar: CareerCalendar::default(),
+            share: None,
             unknown: BTreeMap::new(),
         };
         p.normalise();
@@ -139,6 +155,7 @@ impl Profile {
             launcher_saves: true,
             shader: None,
             calendar: CareerCalendar::default(),
+            share: None,
             unknown: BTreeMap::new(),
         }
     }

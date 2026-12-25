@@ -35,6 +35,13 @@ constexpr const char *UNKNOWN_SOURCE = "?";
 
 constexpr uint32_t CMD_DISCARD = 0xbc8ddf10u, CMD_SAVE = 0x28166c05u;
 constexpr uintptr_t VM_DATA = 0x290;
+// The view model's root node (the parent of its bindings; the handle is at +8) and the customisation data's custom flag.
+// The editor's Back asks to save only when the root's editing_changes_made is true (the screen's
+// back_confirm_changes_check reads it; the game's own controls set it), and Save writes hud_customisation.xml only when
+// the flag is set, else it deletes the file (Reset to defaults clears it). Both checked on Steam 26566308: the
+// OnScreenActivated bindings take the parent from [vm+0x5b8]+8, and LeaveScreen's save tests byte [data+0x698].
+constexpr uintptr_t VM_ROOT = 0x5b8, DATA_CUSTOM = 0x698;
+constexpr const char *CHANGES_MADE = "editing_changes_made";
 constexpr uintptr_t DEFAULTS_MAP = 0x538;
 constexpr uintptr_t ELEMENT = 0xf0, ELEMENT_NAME = 0x8, ELEMENTS_BEGIN = 0x8, ELEMENTS_END = 0x10;
 constexpr uintptr_t NESTR_CHARS = 9;
@@ -124,6 +131,9 @@ struct Flow {
     bool hooked = false, ticking = false;
 
     bool was_open = false, loaded = false, dirty = false;
+    bool placed = false, changed = false, told_placed = false, placed_why_logged = false;
+    std::atomic<bool> activated_again{false};
+    std::atomic<int> custom_at_open{-1};
     ULONGLONG save_after = 0;
     Library lib, at_open;
     uint64_t lib_serial = 1;
@@ -260,6 +270,7 @@ void activated_hook(void *vm)
     want_sessions(fl);
     runtime::ui_slots_menu_opened();
     fl.activated.call<void>(vm);
+    fl.activated_again.store(true, std::memory_order_release);
 }
 
 void *command_hook(void *vm, void *msg)
@@ -279,6 +290,9 @@ void *command_hook(void *vm, void *msg)
         if (vm && swofty::mem::readable(reinterpret_cast<uintptr_t>(vm) + VM_DATA, sizeof(uintptr_t)))
             data = *reinterpret_cast<uintptr_t *>(reinterpret_cast<uintptr_t>(vm) + VM_DATA);
         unmask(fl, data, hash == CMD_SAVE ? "the editor saves" : "the editor discards");
+        int custom = fl.custom_at_open.load(std::memory_order_acquire);
+        if (hash == CMD_DISCARD && custom >= 0 && data && swofty::mem::readable(data + DATA_CUSTOM, 1))
+            *reinterpret_cast<uint8_t *>(data + DATA_CUSTOM) = uint8_t(custom);
     }
     return fl.command.call<void *>(vm, msg);
 }
@@ -374,10 +388,15 @@ bool read_place(const sl::Reader<Mem> &r, uintptr_t at, Place &p)
     return true;
 }
 
-bool write_place(uintptr_t at, const Place &p)
+// Writes a place into the live map; true when written. One that changes what was there marks the flow placed.
+bool write_place(Flow &fl, uintptr_t at, const Place &p)
 {
     if (!at || !swofty::mem::readable(at, sl::ENTRY))
         return false;
+    Mem m;
+    Place was;
+    if (!read_place(sl::Reader<Mem>{m}, at, was) || !same(was, p))
+        fl.placed = true;
     *reinterpret_cast<float *>(at + sl::E_X) = p.x;
     *reinterpret_cast<float *>(at + sl::E_Y) = p.y;
     *reinterpret_cast<uint8_t *>(at + sl::E_ENABLED) = p.enabled ? 1 : 0;
@@ -416,6 +435,46 @@ size_t apply_everywhere(Flow &fl, uintptr_t data)
     for (uintptr_t ctrl : ctrls)
         fl.apply(reinterpret_cast<void *>(ctrl), APPLY_ALL);
     return ctrls.size();
+}
+
+// Tells the game its HUD changed after the editor moved, resized, showed or removed an element, as the game's own
+// controls do, so Back asks to save and Save writes hud_customisation.xml. Without it a mouse edit lasted only until
+// the HUD reloaded the file. The custom flag goes up on every change (Reset to defaults lowers it; Discard puts back
+// the value from the editor's opening). editing_changes_made goes up once a visit, and again when the screen activates
+// anew after a change, which lowers it.
+void tell_placed(Flow &fl, uintptr_t data, bool placed_now)
+{
+    namespace g = swofty::game;
+    if (placed_now && swofty::mem::readable(data + DATA_CUSTOM, 1))
+        *reinterpret_cast<uint8_t *>(data + DATA_CUSTOM) = 1;
+    if (fl.told_placed)
+        return;
+    auto vm = reinterpret_cast<uintptr_t>(fl.vm.load(std::memory_order_acquire));
+    Mem m;
+    sl::Reader<Mem> r{m};
+    uintptr_t root = vm ? r.ptr(vm + VM_ROOT) : 0;
+    const char *why = !vm                                                        ? "no view model"
+                      : r.ptr(vm + VM_DATA) != data                              ? "the view model is stale"
+                      : !root                                                    ? "the view model has no root node"
+                      : !g::Vm_Set_Bool.address() || !g::g_Vm_Registry.address() ? "Vm_Set_Bool did not resolve"
+                                                                                 : nullptr;
+    if (!why) {
+        uint8_t yes = 1;
+        auto *handle =
+            static_cast<void **>(g::Vm_Set_Bool(*g::g_Vm_Registry, reinterpret_cast<void *>(root + 8), CHANGES_MADE, &yes, 1));
+        auto *empty = reinterpret_cast<void **>(swofty::api->resolve("k_Vm_EmptyNodeHandle"));
+        void *node = handle && handle != empty && swofty::mem::readable(handle, sizeof(void *)) ? *handle : nullptr;
+        if (!node || !swofty::mem::readable(node, NODE_FLAGS + 1) || (static_cast<uint8_t *>(node)[NODE_FLAGS] & 1))
+            why = "the game refused the write";
+    }
+    if (why) {
+        if (!fl.placed_why_logged)
+            swofty::log("[osd-editor] can't tell the game the HUD changed (%s); Back leaves without asking to save", why);
+        fl.placed_why_logged = true;
+        return;
+    }
+    fl.told_placed = true;
+    swofty::log("[osd-editor] told the game the HUD changed (%s): Back asks to save it", CHANGES_MADE);
 }
 
 void unmask(Flow &fl, uintptr_t data, const char *why)
@@ -555,7 +614,7 @@ bool recompose(Flow &fl, View &v, int p)
         auto &live = v.live_places[size_t(p)][comp];
         if (same(live, place))
             continue;
-        if (write_place(v.at[size_t(p)][comp], clamped(place))) {
+        if (write_place(fl, v.at[size_t(p)][comp], clamped(place))) {
             live = clamped(place);
             wrote = true;
         }
@@ -586,7 +645,7 @@ bool run(Flow &fl, View &v, const Cmd &c, int profile, uintptr_t ctrl, bool &wro
             apply(p, c.patch);
         }
         p = clamped(p);
-        if (!write_place(it->second, p))
+        if (!write_place(fl, it->second, p))
             return false;
         v.live_places[size_t(profile)][c.comp] = p;
         wrote = true;
@@ -945,6 +1004,9 @@ void frame(double, void *)
         }
         fl.at_open = fl.lib;
         fl.lib_serial++;
+        fl.placed = fl.changed = fl.told_placed = fl.placed_why_logged = false;
+        uint8_t custom = 0;
+        fl.custom_at_open.store(r.get(data + DATA_CUSTOM, custom) ? int(custom) : -1, std::memory_order_release);
         fl.pending.clear();
         fl.history.clear();
         size_t defaults = v.defs.size(), live = v.live.size();
@@ -1021,7 +1083,7 @@ void frame(double, void *)
                 Place p = v.live_places[size_t(profile)][pd.comp];
                 p.x += pd.ux - (b.x0 + b.x1) * 0.5f;
                 p.y += pd.uy - (b.y0 + b.y1) * 0.5f;
-                if (write_place(it->second, p)) {
+                if (write_place(fl, it->second, p)) {
                     v.live_places[size_t(profile)][pd.comp] = p;
                     wrote = true;
                 }
@@ -1043,6 +1105,14 @@ void frame(double, void *)
     }
     if (wrote && fl.apply)
         fl.apply(reinterpret_cast<void *>(ctrl), APPLY_ALL);
+    bool again = fl.activated_again.exchange(false, std::memory_order_acq_rel);
+    if (again && fl.changed)
+        fl.told_placed = false;
+    if (fl.placed || (again && fl.changed)) {
+        fl.changed = fl.changed || fl.placed;
+        tell_placed(fl, data, fl.placed);
+        fl.placed = false;
+    }
     if (profile >= 0) {
         settle();
         if (!same(edits_before, fl.lib.profiles[size_t(profile)].edits))

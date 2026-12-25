@@ -552,13 +552,19 @@ define(["./kit", "./motion", "./native", "./note", "./words", "./table"], functi
         return r.kept ? { label: r.isHost ? "Ready" : Words.forHost(r.host), subLabel: why, disabled: true } : { subLabel: why };
     }
 
+    // A start the player pressed that doesn't count: a text of the add-on's in the game's language, where the start button is.
+    var AGAIN = "[F1M_PRESS_AGAIN]";
+    function lostStart(r) {
+        return !r.kept && !!r.race && r.race.start_lost === true && (!r.ctx.reads || r.ctx.reads(AGAIN)) ? AGAIN : null;
+    }
+
     // On the set-up while a session start is open.
     function atStart(r, others, ctx) {
         if (iAmReady(r))
             return others.length ? { label: counted(r, "Ready"), subLabel: waitLine(r, others) + startsIn(r, others, ctx.left), ready: r.isHost ? undefined : false,
                 disabled: r.isHost || undefined } : null;
         var again = r.kept && !partsOf(r, r.me.id).length && !r.isHost;
-        return { label: counted(r, "I'm ready"), subLabel: r.hostName + " waits for you", ready: again ? true : undefined };
+        return { label: counted(r, "I'm ready"), subLabel: lostStart(r) || r.hostName + " waits for you", ready: again ? true : undefined };
     }
 
     function unable(r) {
@@ -624,7 +630,7 @@ define(["./kit", "./motion", "./native", "./note", "./words", "./table"], functi
         // The room says when a press counts. One that doesn't know has no such field.
         if (race.follow !== undefined && race.session_ready === null)
             return { label: Words.forHost(r.host), subLabel: cant || (r.host && r.host.step === "options" ? "Choosing: manage or simulate" : doing) || "Not ready for you yet", disabled: true };
-        return { label: counted(r, "I'm ready"), subLabel: cant || doing || "Then waits for " + r.hostName };
+        return { label: counted(r, "I'm ready"), subLabel: cant || lostStart(r) || doing || "Then waits for " + r.hostName };
     }
 
     // What the start lights compare from one change to the next.

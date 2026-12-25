@@ -17,7 +17,7 @@ struct Step {
     void (*run)(Request &);
 };
 
-constexpr LONG NSTEPS = 18, CLOSE_STEP = NSTEPS - 2, MAX_WRITER_FAULTS = 8;
+constexpr LONG NSTEPS = 19, CLOSE_STEP = NSTEPS - 2, DUMP_STEP = CLOSE_STEP - 2, MAX_WRITER_FAULTS = 8;
 
 /* The report is written one step at a time, so a fault in one step costs that step only: the writer
    notes it and goes on with the next (writer_resume). */
@@ -38,6 +38,11 @@ void read_addons(const std::wstring &path);
 void section_exception(const Request &r);
 void section_memory(const Request &r);
 void section_heap(const Request &r);
+
+// The section the last step before closing writes from report_code.cpp: the game's code at the fault and on the stack.
+// open_exe_file, at attach, opens the exe's file for it.
+void open_exe_file();
+void section_code(const Request &r);
 
 // The sections the steps write from report_process.cpp: the addons and modules, the threads and loader.log's end.
 void section_modules();

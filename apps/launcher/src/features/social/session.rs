@@ -178,7 +178,7 @@ impl Social {
         self.pump = None;
         self.token = None;
         self.data = Default::default();
-        self.dismissed_notifications.clear();
+        self.cleared_up_to = None;
         self.load = Load::Off;
         self.selected = None;
         self.set_away = false;
@@ -307,10 +307,12 @@ impl Shell {
     }
 
     fn social_fetched(&mut self, fetched: Fetched, cx: &mut Context<Self>) {
-        let start = presence::start_status(self.store.config().social_status);
+        let config = self.store.config();
+        let start = presence::start_status(config.social_status);
         let s = &mut self.social;
         match fetched.me {
             Ok(me) => {
+                s.cleared_up_to = config.notices_cleared.get(&me.profile.user.id).cloned();
                 s.data.took_me(me);
                 s.set_away = false;
                 if s.data.me.as_ref().and_then(|p| p.status) != Some(start) {

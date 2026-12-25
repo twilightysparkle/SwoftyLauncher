@@ -1,6 +1,7 @@
 #include "core/guards/session/overtake_log_guard.hpp"
 #include "core/guards/session/replay_angle_logic.hpp"
 #include "core/guards/session/replay_grid_logic.hpp"
+#include "core/guards/session/replay_read_logic.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/runtime.hpp"
@@ -70,7 +71,18 @@
 // Before each pair of loops, a held or replayed angle that is not finite or is past 10000 radians is set to 0; any
 // other angle reaches the game's code unchanged.
 //
-// SWOFTY_REPLAY_GRID_GUARD=0 turns it off.
+// A holder grown while recording is not grown when the replay is read into a new session: a race saved midway and continued
+// registers its recordables again, each with the holder a stock grid needs, and Ne_ReplayRecordable_ReadFrom copies the stored
+// state into it with no check. PitStopMG of a 26 car race is 6615 bytes and its holder takes 6144, so the copy ran over the
+// next holder, and the read of that one called a vtable made of floats: ACCESS_VIOLATION at Ne_ReplayRecordable_ReadFrom+0x1a8
+// on every Continue. The reader keeps the holder in the same frame slots as the recorder, so the same move applies, before the
+// first byte is copied: a keyframe's two lengths are known at one site, and a delta's state length is counted from the delta
+// before the loop that writes it, as two of the four loops write into the holder itself. The lengths are 16 bit, and a delta
+// that adds up to more is a damaged one. A state no holder takes is never cut, as a recordable reads per car records from it
+// and would run off its end; it is read past where the game leaves a state out itself, and the recordable keeps its current
+// state until the next one it can hold.
+//
+// SWOFTY_REPLAY_GRID_GUARD=0 turns it off; the reader's holders are SWOFTY_REPLAY_READ_GROW=0.
 
 namespace {
 
@@ -188,46 +200,32 @@ bool check_classes()
     return classes_ok;
 }
 
-uint64_t grow_holder(SwoftyContext *c, uint64_t state)
+// The holder of the entry in a frame of the recorder or of the reader, moved to a class that holds `state` bytes; the
+// capacity it has then, or 0 when nothing moved.
+uint64_t grow_holder(uint8_t *frame, uintptr_t entry, uint64_t state, runtime::replay_grid::Moved &m)
 {
     namespace rg = runtime::replay_grid;
-    uintptr_t old = slot(c, rg::HOLDER);
-    if (!swofty::mem::object_like(old) || !check_classes())
+    m.was = rg::frame_slot(frame, rg::HOLDER);
+    if (!swofty::mem::object_like(m.was) || !check_classes())
         return 0;
-    uintptr_t vt = *reinterpret_cast<uintptr_t *>(old), base_addr = swofty::api->module_base();
+    const uintptr_t image = swofty::api->module_base();
     const int n = int(classes.size());
-    int from = rg::class_of_rva(classes.data(), n, vt - base_addr), to = rg::grown_class(classes.data(), n, from, state);
+    const int from = rg::class_of_rva(classes.data(), n, *reinterpret_cast<uintptr_t *>(m.was) - image);
+    const int to = rg::grown_class(classes.data(), n, from, state);
     if (from < 0 || to < 0)
         return 0;
-    uintptr_t entry_slot = slot(c, rg::ENTRY_BASE) + slot(c, rg::ENTRY_INDEX) + 0x20, alloc = 0;
-    if (!runtime::readable(reinterpret_cast<void *>(entry_slot - 8), 16) || *reinterpret_cast<uintptr_t *>(entry_slot) != old ||
+    uintptr_t entry_slot = entry + 0x20, alloc = 0;
+    if (!runtime::readable(reinterpret_cast<void *>(entry_slot - 8), 16) || *reinterpret_cast<uintptr_t *>(entry_slot) != m.was ||
         !swofty::mem::read(entry_slot - 8, alloc) || !swofty::mem::object_like(alloc))
         return 0;
-    const rg::HolderClass a = classes[from], b = classes[to];
+    m.from = classes[from], m.to = classes[to];
     using Alloc = void *(*)(uintptr_t, uint64_t, uint64_t);
     auto alloc_fn = reinterpret_cast<Alloc>((*reinterpret_cast<uintptr_t **>(alloc))[3]);
-    auto *fresh = static_cast<uint8_t *>(alloc_fn(alloc, rg::HEADER + 2 * uint64_t(b.buf), 0x10));
-    if (!fresh)
+    m.now = reinterpret_cast<uintptr_t>(alloc_fn(alloc, rg::HEADER + 2 * uint64_t(m.to.buf), 0x10));
+    if (!m.now)
         return 0;
-    auto *src = reinterpret_cast<const uint8_t *>(old);
-    memset(fresh, 0, rg::HEADER + 2 * size_t(b.buf));
-    memcpy(fresh, src, rg::HEADER);
-    *reinterpret_cast<uintptr_t *>(fresh) = base_addr + b.vtable_rva;
-    memcpy(fresh + rg::HEADER, src + rg::HEADER, a.buf);
-    memcpy(fresh + rg::HEADER + b.buf, src + rg::HEADER + a.buf, a.buf);
-    uintptr_t now = reinterpret_cast<uintptr_t>(fresh);
-    *reinterpret_cast<uintptr_t *>(entry_slot) = now;
-    slot(c, rg::HOLDER) = now;
-    for (uint32_t off : rg::HEADER_SLOTS)
-        if (slot(c, off) >= old && slot(c, off) < old + rg::HEADER)
-            slot(c, off) += now - old;
-    slot(c, rg::CUR_SLOT) = now + rg::HEADER;
-    slot(c, rg::PREV_SLOT) = now + rg::HEADER + b.buf;
-    for (uint32_t off : rg::CAP_SLOTS)
-        if (rg::capacity_of(slot(c, off)) == a.cap)
-            slot(c, off) = b.cap;
-    c->r12 = now;
-    return b.cap;
+    rg::move_holder(frame, *reinterpret_cast<uint64_t *>(entry_slot), m, image);
+    return m.to.cap;
 }
 
 uintptr_t recordable_of_entry(SwoftyContext *c)
@@ -250,7 +248,10 @@ void after_record(SwoftyContext *c)
     if (!rg::outgrew(pos, base, limit))
         return;
     const uint64_t state = pos - base;
-    if (uint64_t grown = grow_holder(c, state)) {
+    rg::Moved moved;
+    if (uint64_t grown =
+            grow_holder(reinterpret_cast<uint8_t *>(c->rsp), slot(c, rg::ENTRY_BASE) + slot(c, rg::ENTRY_INDEX), state, moved)) {
+        c->r12 = moved.now;
         if (grown_tally.skipped.fetch_add(1, std::memory_order_relaxed) < 64) {
             std::string name = name_of(c->r13);
             swofty::log("%s",
@@ -310,6 +311,105 @@ void read_delta(safetyhook::Context &c)
     uintptr_t rec = 0;
     swofty::mem::read(c.rdi + 0x10, rec);
     read_apply(c, rec, delta_at + DELTA_SKIP);
+}
+
+// Ne_ReplayRecordable_ReadFrom's stored states. A keyframe is the current state, read into the scratch buffer, then the
+// previous state's 16 bit length at [rsp+0x6c] and its bytes, read into the holder; r15 and r8 have both lengths at the site.
+const runtime::Sig S_KEYFRAME{"site_Ne_ReplayReadKeyframe",
+                              "44 0F B7 44 24 6C 48 8B 84 24 F0 00 00 00 4C 89 00 4D 85 C0 74 14 48 8B 94 24 E8 00 00 00",
+                              0x45cdf5d,
+                              runtime::Sig::addr,
+                              0,
+                              6,
+                              0};
+// Its four delta loops, right after the delta (r15 bytes) is read to r12: forward from the current and from the previous
+// state, both into the scratch buffer, and back into the previous and into the current buffer. r14 and rbp have the buffers.
+const runtime::Sig S_FROM_CURRENT{"site_Ne_ReplayReadDeltaFromCurrent",
+                                  "48 89 F1 4C 89 E2 4D 89 F8 45 31 C9 FF 50 10 4D 85 FF 0F 84 ?? ?? ?? ?? 41 8D 47 FD 89 84 24 "
+                                  "8C 00 00 00 41 8D 47 FD 89 44 24 70",
+                                  0x45ce0e6,
+                                  runtime::Sig::addr,
+                                  0,
+                                  24,
+                                  0};
+const runtime::Sig S_FROM_PREVIOUS{"site_Ne_ReplayReadDeltaFromPrevious",
+                                   "48 89 F1 4C 89 E2 4D 89 F8 45 31 C9 FF 50 10 4D 85 FF 0F 84 ?? ?? ?? ?? 41 8D 47 FD 89 84 "
+                                   "24 8C 00 00 00 41 8D 47 FD 89 44 24 78",
+                                   0x45ce31d,
+                                   runtime::Sig::addr,
+                                   0,
+                                   24,
+                                   0};
+const runtime::Sig S_INTO_PREVIOUS{"site_Ne_ReplayReadDeltaIntoPrevious",
+                                   "48 89 F1 4C 89 E2 4D 89 F8 41 B9 01 00 00 00 FF 50 10 45 85 FF 0F 84 ?? ?? ?? ?? 41 8D 47 "
+                                   "FD 89 44 24 64 31 FF 45 31 ED",
+                                   0x45ce852,
+                                   runtime::Sig::addr,
+                                   0,
+                                   27,
+                                   0};
+const runtime::Sig S_INTO_CURRENT{"site_Ne_ReplayReadDeltaIntoCurrent",
+                                  "48 89 F1 4C 89 E2 4D 89 F8 41 B9 01 00 00 00 FF 50 10 4D 85 FF 0F 84 ?? ?? ?? ?? 41 8D 47 "
+                                  "FD 89 44 24 70 41 8D 47 FD 89 44 24 64 31 FF 45 31 ED",
+                                  0x45ceaef,
+                                  runtime::Sig::addr,
+                                  0,
+                                  27,
+                                  0};
+// Where the game itself leaves a stored state out, when a delta fits neither state it holds: r15 bytes read into a buffer
+// nothing uses, then no copy and no apply. A record has no length of its own in the stream, so its bytes have to be read.
+const runtime::Sig S_LEAVE_OUT{"site_Ne_ReplayReadLeaveOut",
+                               "45 89 F8 48 8B 06 48 8D 15 ?? ?? ?? ?? 48 89 F1 41 89 E9 FF 50 10 48 8B 84 24 D0 00 00 00 8B 00 "
+                               "89 84 24 A8 00 00 00 E9",
+                               0x45ce4ba};
+constexpr uintptr_t ALL_READ = 0x16;
+uintptr_t leave_out_at = 0;
+safetyhook::MidHook h_keyframe, h_from_current, h_from_previous, h_into_previous, h_into_current;
+runtime::replay_grid::Tally read_grown_tally, left_out_tally;
+
+// Makes room for `need` bytes in the holder of the entry being read; `unread` of them are still in the stream. False when the
+// state is left out.
+bool make_room(safetyhook::Context &c, uint64_t need, uint64_t unread, runtime::replay_grid::Moved &m)
+{
+    namespace rg = runtime::replay_grid;
+    namespace rr = runtime::replay_read;
+    auto *frame = reinterpret_cast<uint8_t *>(c.rsp);
+    const uint64_t cap = rg::capacity_of(rg::frame_slot(frame, rg::HOLDER_CAPACITY));
+    const uint64_t room = rg::room_of(rg::frame_slot(frame, rg::CUR_SLOT), rg::frame_slot(frame, rg::PREV_SLOT), cap);
+    const rr::Read plan = rr::plan(need, room, cap);
+    if (plan == rr::Read::as_is)
+        return true;
+    const uintptr_t entry = rg::frame_slot(frame, rr::ENTRY);
+    const uint64_t grown = plan == rr::Read::grow ? grow_holder(frame, entry, need, m) : 0;
+    if (grown ? read_grown_tally.first() : left_out_tally.first()) {
+        uintptr_t name = 0;
+        swofty::mem::read(entry + rr::ENTRY_NAME, name);
+        const std::string recordable = name_of(name);
+        swofty::log("%s",
+                    (grown ? rr::grown_line(recordable, need, room, grown) : rr::left_out_line(recordable, need, room)).c_str());
+    }
+    if (grown)
+        return true;
+    c.rbx = uint32_t(rg::frame_slot(frame, rr::RESULT));
+    c.r15 = unread;
+    c.rip = unread ? leave_out_at : leave_out_at + ALL_READ;
+    return false;
+}
+
+void read_keyframe(safetyhook::Context &c)
+{
+    runtime::replay_grid::Moved m;
+    make_room(c, c.r15 > c.r8 ? c.r15 : c.r8, c.r8, m);
+}
+
+void read_delta_bytes(safetyhook::Context &c)
+{
+    namespace rr = runtime::replay_read;
+    runtime::replay_grid::Moved m;
+    if (!make_room(c, rr::delta_bytes(reinterpret_cast<const uint8_t *>(c.r12), c.r15), 0, m) || !m.now)
+        return;
+    rr::follow(c.r14, m);
+    rr::follow(c.rbp, m);
 }
 
 const runtime::Sig S_RESET_READ{"Ne_ResetToGarageState_Read",
@@ -428,9 +528,44 @@ void setup_wheel_angles()
         swofty::log("[replay] wheel angle guard armed: a broken wheel angle in a replay is set to 0 instead of looping forever");
 }
 
+void setup_read_room()
+{
+    char v[16] = {};
+    if (guards::env_off("SWOFTY_REPLAY_READ_GROW", v)) {
+        swofty::log("[replay] stored state guard off (SWOFTY_REPLAY_READ_GROW=%s)", v);
+        return;
+    }
+    leave_out_at = runtime::find(S_LEAVE_OUT, "replay", "replay");
+    const uintptr_t keyframe_at = runtime::find(S_KEYFRAME, "replay", "replay");
+    const uintptr_t from_current_at = runtime::find(S_FROM_CURRENT, "replay", "replay");
+    const uintptr_t from_previous_at = runtime::find(S_FROM_PREVIOUS, "replay", "replay");
+    const uintptr_t into_previous_at = runtime::find(S_INTO_PREVIOUS, "replay", "replay");
+    const uintptr_t into_current_at = runtime::find(S_INTO_CURRENT, "replay", "replay");
+    if (!leave_out_at || !keyframe_at || !from_current_at || !from_previous_at || !into_previous_at || !into_current_at) {
+        swofty::log("[replay] stored state guard off: this build does not resolve its sites");
+        return;
+    }
+    bool armed = arm_read(h_keyframe, S_KEYFRAME, keyframe_at, read_keyframe);
+    armed = armed && arm_read(h_from_current, S_FROM_CURRENT, from_current_at, read_delta_bytes);
+    armed = armed && arm_read(h_from_previous, S_FROM_PREVIOUS, from_previous_at, read_delta_bytes);
+    armed = armed && arm_read(h_into_previous, S_INTO_PREVIOUS, into_previous_at, read_delta_bytes);
+    armed = armed && arm_read(h_into_current, S_INTO_CURRENT, into_current_at, read_delta_bytes);
+    if (armed) {
+        swofty::log("[replay] stored state guard armed: a stored state larger than its holder gets a larger holder before it is "
+                    "read");
+        return;
+    }
+    h_into_current = {};
+    h_into_previous = {};
+    h_from_previous = {};
+    h_from_current = {};
+    h_keyframe = {};
+}
+
 void setup_read()
 {
     guards::setup_overtake_log();
+    setup_read_room();
     char v[16] = {};
     if (guards::env_off("SWOFTY_REPLAY_GRID_GUARD", v))
         return;

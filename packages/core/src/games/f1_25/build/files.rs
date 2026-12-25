@@ -11,6 +11,7 @@ use crate::activation::handling::{self, HandlingMap};
 use crate::asset::{AssetOp, FileOp, Op, Origin};
 use crate::cache::archive_entry::ArchiveEntry;
 use crate::game_folder::baseline::Baseline;
+use crate::install::in_loader_dir;
 use crate::manifest::relative_inside;
 use crate::{Error, Result};
 
@@ -72,8 +73,9 @@ pub(super) fn put_files(
     }
     let over: BTreeSet<String> = built_over.iter().map(|r| r.to_ascii_lowercase()).collect();
     let stock = |rel: &str| {
-        baseline.as_ref().is_some_and(|b| b.files.contains_key(rel))
-            || (game.dir.join(rel).is_file() && !left_over(store, game, rel))
+        !in_loader_dir(rel)
+            && (baseline.as_ref().is_some_and(|b| b.files.contains_key(rel))
+                || (game.dir.join(rel).is_file() && !left_over(store, game, rel)))
     };
     let (mut replaced, mut added, mut handling) = (0, 0, 0);
     let addon_dir = |id: &str| store.addon_dir(id);

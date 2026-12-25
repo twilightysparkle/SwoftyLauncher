@@ -306,9 +306,18 @@ impl<'a> Installer<'a> {
         if baseline != loaded {
             baseline.save(self.data)?;
         }
-        conflicts.extend(self.check_new_files(plan, hashes, &baseline, &placed, &after)?);
+        let (in_the_way, aside) = self.check_new_files(plan, hashes, &baseline, &placed, &after)?;
+        conflicts.extend(in_the_way);
         if !conflicts.is_empty() {
             return Err(Error::Leftovers(conflicts));
+        }
+        for rel in &aside {
+            if let Some(to) = crate::addons::storage::set_aside_file(self.data, &self.game.dir, rel)? {
+                (self.out)(&format!(
+                    "{rel} was changed since its addon placed it; moved it to {}",
+                    to.display()
+                ));
+            }
         }
         let (mut j, registry) = self.open_journal(plan, &baseline, &objects, &mut placed, &after)?;
         if self.session {

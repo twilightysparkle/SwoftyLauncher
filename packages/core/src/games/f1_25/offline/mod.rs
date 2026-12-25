@@ -30,7 +30,7 @@ mod probe;
 #[cfg(test)]
 mod tests;
 
-use self::antivirus::{ANTIVIRUS, av_error, virus_blocked};
+use self::antivirus::av_error;
 pub use self::antivirus::{
     staged_at, stub_blocked, stub_removed, stub_removed_from_extension, stub_removed_text,
 };

@@ -118,7 +118,7 @@ void write_report()
         CloseHandle(h);
     }
     LONG step = report_writer.step_at, n = InterlockedIncrement(&report_writer.writer_faults);
-    if (step == CLOSE_STEP - 1 && report_writer.dump_file != INVALID_HANDLE_VALUE) {
+    if (step == DUMP_STEP && report_writer.dump_file != INVALID_HANDLE_VALUE) {
         CloseHandle(report_writer.dump_file);
         report_writer.dump_file = INVALID_HANDLE_VALUE;
         DeleteFileW(report_writer.dump_path);

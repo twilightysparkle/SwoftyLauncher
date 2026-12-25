@@ -49,6 +49,7 @@ public:
     void refresh_live();
     // held: a menu screen holds the passes off, so a key press could not be seen and changes nothing.
     void poll_toggles(bool held);
+    void menus_left();
     std::vector<int> live_passes(const frontend::view::State &v, unsigned *idle = nullptr);
     bool addon_off(const std::string &id);
     std::string describe(const RenderPass &p);
@@ -57,6 +58,7 @@ public:
 private:
     ID3D12PipelineState *effect_pso(const std::string &path);
     void drop_instance(RenderPass &failed);
+    template <class Which> void rearm(Which which);
 
     Pipeline &pipeline;
 };

@@ -916,7 +916,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         }
         let anyBase = false;
         colours.install(modules.Color && modules.Color.Color, document.body, style.text);
-        for (const rec of r.colour)
+        for (const rec of r.colour.concat(colours.fromCareers(career.list(), r.colour, race.TEAM_HEX)))
             own(rec.addon + "#records", bind(rec, () => colours.set(rec.key, rec.data, rec.addon)));
         for (const rec of r.track) {
             const d = rec.data || {};

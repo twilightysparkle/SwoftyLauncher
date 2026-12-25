@@ -28,6 +28,11 @@ off [career] leverage event guard off (SWOFTY_LEVERAGE_EVENT_GUARD=%s)
 failed [career] leverage event guard: the hook failed: %s
 armed [career] leverage event guard armed: a leverage entry whose event is not on the season's calendar list is skipped instead of walking off the list
 
+[hook phys_freed_body]
+off [physics] freed body guard off (SWOFTY_PHYS_FREED_BODY_GUARD=%s)
+failed [physics] freed body guard: the hook failed: %s
+armed [physics] freed body guard armed: a freed body still in the list of moving bodies is taken out before the step moves it
+
 [hook pit_route]
 off [session] pit stop route guard off (SWOFTY_PIT_ROUTE_GUARD=%s)
 failed [session] pit stop route guard: the hook failed: %s
@@ -261,3 +266,15 @@ off [trackspace] gap guard off (SWOFTY_TRACK_SPACE_GAP_GUARD=%s)
 unresolved [trackspace] gap guard off: needs Game_TrackSpace_LapDistance and Game_TrackSpace_NearestVolume, which this build does not resolve
 armed [trackspace] gap guard armed: a position outside the track's track space takes the lap distance of the nearest part of the track instead of faulting
 not_installed [trackspace] gap guard did not install (see the [core] lines)
+
+[particle_life]
+off [vfx] particle lifetime guard off (SWOFTY_PARTICLE_LIFE_GUARD=%s)
+unresolved [vfx] particle lifetime guard off: needs Render_VfxJob_RunParallelForEach and g_Game_Vfx_FloatParams, which this build does not resolve
+armed [vfx] particle lifetime guard armed: a car value that is not a number is read as 0 by the particle effects, so their particles expire instead of filling the PARAMETER_STUDIO heap
+not_installed [vfx] particle lifetime guard did not install (see the [core] lines)
+
+[cutscene_car]
+off [cutscene] car guard off (SWOFTY_CUTSCENE_CAR_GUARD=%s)
+unresolved [cutscene] car guard off: needs site_Game_CutScene_SpawnDriverVehicle, site_Game_CutScene_PartOptions_VehicleRead and site_Game_CutScene_PartOptions_Return, which this build does not resolve
+armed [cutscene] car guard armed: a scene driver whose car is not loaded skips its part options instead of faulting
+not_installed [cutscene] car guard did not install (see the [core] lines)

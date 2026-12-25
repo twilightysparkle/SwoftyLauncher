@@ -202,9 +202,13 @@ pub fn open_arg(args: impl IntoIterator<Item = String>) -> Option<String> {
         .last()
 }
 
-/// `args` with any page they asked for replaced by `open`.
+/// `args` with any page they asked for replaced by `open`. A `swofty:` link the launcher was started with is left
+/// out: it was opened already, and at a start it would win over `open`, such as a room to keep.
 pub fn args_opening(args: impl IntoIterator<Item = String>, open: Option<&str>) -> Vec<String> {
-    let mut out: Vec<String> = args.into_iter().filter(|a| !a.starts_with(OPEN_ARG)).collect();
+    let mut out: Vec<String> = args
+        .into_iter()
+        .filter(|a| !a.starts_with(OPEN_ARG) && !crate::catalog::shares::is_link(a))
+        .collect();
     if let Some(page) = open.filter(|p| !p.is_empty()) {
         out.push(format!("{OPEN_ARG}{page}"));
     }

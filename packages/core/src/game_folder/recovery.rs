@@ -406,18 +406,18 @@ pub fn wait_for_lock(data: &Path, wait: Wait, game_running: &dyn Fn() -> bool) -
         if build.is_none() && game_running() {
             return Err(Error::Other(GAME_RUNNING.into()));
         }
-        match build {
-            Some(b) => {
+        let over = match &build {
+            Some(_) => {
                 other_since = None;
-                if start.elapsed() >= wait.build {
-                    return Err(Error::Other(b.restore_text()));
-                }
+                start.elapsed() >= wait.build
             }
-            None => {
-                if other_since.get_or_insert_with(Instant::now).elapsed() >= wait.other {
-                    return Err(Error::Other(SESSION_HELD.into()));
-                }
-            }
+            None => other_since.get_or_insert_with(Instant::now).elapsed() >= wait.other,
+        };
+        if over {
+            // The holder may have let go since the lock was tried above.
+            return SessionLock::try_acquire(data)?.ok_or_else(|| {
+                Error::Other(build.map_or_else(|| SESSION_HELD.into(), |b| b.restore_text()))
+            });
         }
         std::thread::sleep(LOCK_POLL);
     }

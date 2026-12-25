@@ -116,9 +116,9 @@ Before you zip:
 
 To list the addon in the [Addon Browser](/using/addon-browser), publish the addons it [requires](./manifest#requires-conflicts-load-after) there first.
 
-### On publish.f1.swofty.net
+### On the Publish page
 
-Creators with the [Addon Creator role](/using/addon-browser#publish-your-own) publish at [publish.f1.swofty.net](https://publish.f1.swofty.net):
+Creators with the [Addon Creator role](/using/addon-browser#publish-your-own) publish on the [Publish page](/publish/):
 
 - **Id:** a new addon's id starts with one of your namespaces ([`id`](./manifest#identity)). The site lists them above the upload box. The preview refuses any other id before the upload, with your namespaces and a suggested id.
 - **Confirmation:** a required checkbox confirms that everything in the addon is your own work. **Publish** turns on once it's ticked.

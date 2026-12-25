@@ -614,7 +614,7 @@ impl<M: Shelved> Store<M> {
         drop(quiet);
         let vanilla = self.vanilla_active();
         if !update && !vanilla {
-            self.set_enabled(m.id(), true)?;
+            self.turn_on_installed(m.id())?;
         }
         let enabled = !vanilla && self.enabled().iter().any(|id| id == m.id());
         Ok(Stored {
@@ -794,6 +794,10 @@ impl<M: Shelved> Addons for Shelf<M> {
 
     fn save_profile(&self, root: &Path, p: &crate::profile::Profile) -> Result<()> {
         Store::<M>::new(root).save_profile(p)
+    }
+
+    fn replace_profile(&self, root: &Path, p: &crate::profile::Profile) -> Result<()> {
+        Store::<M>::new(root).replace_profile(p)
     }
 
     fn switch_profile(&self, root: &Path, to: &str) -> Result<()> {

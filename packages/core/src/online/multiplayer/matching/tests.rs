@@ -504,6 +504,167 @@ fn a_matched_profile_keeps_the_players_own_cosmetic_option_values() {
     }
 }
 
+/// An addon with an option of each sort a career takes from the host or leaves alone.
+fn with_options(id: &str) -> AddonManifest {
+    let slider = |id: &str, more: serde_json::Value| {
+        let mut o = json!({ "id": id, "type": "slider", "label": id.to_uppercase(), "min": 1, "max": 30, "step": 1,
+            "default": 15, "binds": "db" });
+        o.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        o
+    };
+    let mut doc = serde_json::to_value(manifest(id, "1.0.0", &[], false)).unwrap();
+    doc["options"] = json!([
+        slider("minutes", json!({})),
+        slider("wear", json!({ "binds": "native" })),
+        slider("view", json!({ "binds": "native", "multiplayer": "cosmetic" })),
+        slider("probe", json!({ "binds": "native", "hidden": true })),
+        slider("start", json!({ "binds": "native" })),
+        { "id": "mode", "type": "choice", "values": ["short", "long"], "default": "short", "binds": "db" },
+        { "id": "key", "type": "keybind", "default": "none", "binds": "native" },
+        { "id": "open", "type": "action", "binds": "native" },
+    ]);
+    doc["career_setup"] = json!({ "route": "x", "options": ["start"] });
+    serde_json::from_value(doc).unwrap()
+}
+
+fn given(values: &serde_json::Value) -> BTreeMap<String, serde_json::Value> {
+    serde_json::from_value(values.clone()).unwrap()
+}
+
+#[test]
+fn a_career_takes_the_hosts_values_that_count_and_nothing_else() {
+    let m = with_options("x.quali");
+    let take = |values: serde_json::Value| career_options(&m, &given(&values), CareerKind::Standard, None);
+    let taken =
+        take(json!({ "minutes": 10, "mode": "long", "view": 2, "probe": 2, "start": 2, "key": "f7" }));
+    assert_eq!(
+        taken.values,
+        Some(given(&json!({
+            "minutes": 10, "wear": 15, "probe": 15, "start": 15, "mode": "long", "key": "none", "open": null
+        }))),
+        "every option the match counts, with the host's database values and the rest at their defaults"
+    );
+    let changed: Vec<(&str, String)> = taken
+        .changed
+        .iter()
+        .map(|(o, v)| (o.id.as_str(), o.text(v)))
+        .collect();
+    assert_eq!(
+        changed,
+        [("minutes", "10".to_owned()), ("mode", "long".to_owned())]
+    );
+    assert!(taken.refused.is_empty());
+    assert_eq!(
+        take(json!({ "wear": 3 })).values.unwrap()["wear"],
+        json!(3),
+        "a gameplay option that doesn't bind the database is part of the match too"
+    );
+
+    for nothing in [
+        json!({}),
+        json!({ "minutes": 15, "mode": "short" }),
+        json!({ "view": 2, "key": "f7" }),
+    ] {
+        assert_eq!(take(nothing), CareerOptions::default());
+    }
+
+    let bad = take(json!({ "minutes": 99, "wear": "3", "mode": "medium", "gone": 1 }));
+    assert_eq!(
+        (bad.values, bad.changed.len()),
+        (None, 0),
+        "all at their defaults"
+    );
+    assert_eq!(bad.refused.len(), 4, "a log line for each: {:?}", bad.refused);
+    let mixed = take(json!({ "minutes": 99, "wear": 3 }));
+    let values = mixed.values.unwrap();
+    assert_eq!((&values["minutes"], &values["wear"]), (&json!(15), &json!(3)));
+    assert_eq!(mixed.refused.len(), 1);
+
+    let plain = manifest("x.plain", "1.0.0", &[], false);
+    let none = career_options(
+        &plain,
+        &given(&json!({ "minutes": 10 })),
+        CareerKind::Standard,
+        None,
+    );
+    assert_eq!(
+        (none.values, none.refused.len()),
+        (None, 1),
+        "an addon without options"
+    );
+    let mut look = m.clone();
+    look.multiplayer = Some(Multiplayer::Cosmetic);
+    let own = career_options(
+        &look,
+        &given(&json!({ "minutes": 10 })),
+        CareerKind::Standard,
+        None,
+    );
+    assert_eq!(own, CareerOptions::default(), "each player's own");
+}
+
+#[test]
+fn values_the_room_server_would_not_take_stay_out_of_the_set() {
+    let mut doc = serde_json::to_value(manifest("x.text", "1.0.0", &[], false)).unwrap();
+    doc["options"] = json!([{ "id": "words", "type": "text", "default": "", "binds": "native" }]);
+    let m: AddonManifest = serde_json::from_value(doc).unwrap();
+    let take = |text: String| {
+        let values = BTreeMap::from([("words".to_owned(), json!(text))]);
+        career_options(&m, &values, CareerKind::Standard, None)
+    };
+    assert!(take("a".repeat(8000)).values.is_some());
+    for long in ["a".repeat(8192), "\u{96e8}".repeat(1400)] {
+        let taken = take(long);
+        assert_eq!(
+            (taken.values, taken.changed.len(), taken.refused.len()),
+            (None, 0, 1)
+        );
+    }
+}
+
+#[test]
+fn both_players_games_have_exactly_the_values_the_set_records() {
+    let all = installed(
+        &[manifest(CORE_ID, "1.0.0", &[], false), with_options("x.quali"), {
+            let mut m = with_options(PROGRESSIVE_ADDON);
+            m.options[5].id = "rnd_mode".into();
+            m
+        }],
+    );
+    let setup = json!({ "start_year": 2014, "single_season": false, "rnd_mode": "long" });
+    for (kind, setup) in [
+        (CareerKind::Standard, None),
+        (CareerKind::Progressive, Some(&setup)),
+    ] {
+        let mut set = CareerProfile {
+            rev: 1,
+            addons: Vec::new(),
+            options: BTreeMap::new(),
+        };
+        for (i, id) in ["x.quali", PROGRESSIVE_ADDON].into_iter().enumerate() {
+            set.addons.push(host(id, id, "1.0.0", None, Some(i)));
+            let taken = career_options(&all[id], &given(&json!({ "minutes": 10 })), kind, setup);
+            set.options.insert(id.to_owned(), taken.values.unwrap());
+        }
+        let recorded = set.options.clone();
+        let set = with_setup(set, kind, setup);
+        let mut other = Profile::new("mine");
+        other.options.insert(
+            "x.quali".into(),
+            given(&json!({ "minutes": 20, "wear": 1, "view": 4, "probe": 3 })),
+        );
+        for own in [Profile::new("mine"), other] {
+            let mut p = career_profile(&set, &[], &[], &all, None);
+            keep_own_options(&mut p, &own, &all);
+            for (id, values) in &recorded {
+                assert_eq!(&counted_options(&all[id], &p), values, "{kind:?} {id}");
+            }
+        }
+    }
+}
+
 #[test]
 fn the_room_profile_is_hidden_and_a_player_cannot_name_one_like_it() {
     assert!(is_room_profile(ROOM_PROFILE));

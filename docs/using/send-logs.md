@@ -31,6 +31,7 @@ When a game session ends in a crash, the launcher opens a full-window **F1 25 cr
 | F1 25's smoke, spray and spark memory filled up | `Ne heap error 0xc` in the `PARAMETER_STUDIO` heap. It comes seconds after a race restart or the second or third race start in one run of the game. The step is to leave to the main menu instead of restarting the session, and to restart F1 25 every few races. The launcher gives this heap 512 MiB (768 MiB in a multiplayer room), and F1 25's error text prints `HeapSize` as half of that |
 | Windows ran out of memory | `Ne heap error 0x58` or `0x5`, or an `allocateAligned` / `useAddressSpace` failure: RAM and the page file are used up |
 | F1 25 froze in frame generation and closed itself | F1 25's own 30-second hang watchdog closed the game, and the crash report shows the thread that presents its frames waiting in AMD's frame generation (`amd_fidelityfx_dx12.dll`). The steps are to turn Frame Generation off and restart F1 25, and, only when the log shows a shortage, to lower Texture Quality or close other programs. After a graphics driver error just before the freeze, the steps for the driver are listed too. When F1 25 renders on an AMD graphics card, the screen says that turning Frame Generation off may not help |
+| F1 25 froze and closed itself, probably because of NVIDIA Smooth Motion | F1 25's own hang watchdog closed the game. The crash report shows a thread of Smooth Motion (`nvp.pacer_0`) stopped while it changed the game's window, and another thread waiting in Smooth Motion's library (`NvPresent64.dll`) |
 | F1 25 froze and closed itself | F1 25's own 30-second hang watchdog closed the game. The screen names an addon that kept the game busy while it froze, a graphics driver error just before it, and graphics mods in the game folder |
 | Manual Pit Lane crashed F1 25 in the pit lane | A crash in F1 25's code just as Manual Pit Lane (`kizi.pitlane`) kept control of the car or read a garbage control mode for it, as happens on Return to Garage or a flashback in the pit lane |
 | F1 25 crashed right after Terminal Damage tore a wheel off your car | A crash in F1 25's code at one of its three tyre curve reads (`F1_25.exe+0x2e7e5ec`, `0x2e7e9f4` or `0x2e7ec21` on the current Steam build, `0x2e7c05c`, `0x2e7c464` or `0x2e7c691` on the KB build, `0x2e6fc5c`, `0x2e70064` or `0x2e70291` on EA 1.0.141, `0x2e721ec`, `0x2e725f4` or `0x2e72821` on EA 1.0.145), less than a second after Terminal Damage's `[td-probe] suspension: your car <wheel> wheel torn off` line. The screen says to turn off Terminal Damage's **Suspension damage from hits (experimental)** and **Suspension damage for AI cars (experimental)** options, or Terminal Damage itself, on the Addons page, then press Play |
@@ -48,6 +49,7 @@ When a game session ends in a crash, the launcher opens a full-window **F1 25 cr
 | Your graphics driver stopped responding | `DXGI_ERROR_DEVICE_REMOVED` (`0x887a0005`) in the crash. When Swofty's in-game overlay drew just before, the screen names the addons it drew for. It also names full car packs on at once that replace each other's cars, and frame generation when it is on |
 | F1 25 ran out of graphics memory | `E_OUTOFMEMORY` (`0x8007000e`) in the crash |
 | An addon stopped F1 25 from starting | A crash in F1 25's own code before its window opened and before the game made a DXGI factory or a D3D12 device, while an addon on in the profile puts its own `game.dat` or `game.daf`, the files that hold F1 25's packed game data. The screen names the addon and says to turn it off, and, for an addon made for another F1 game, such as one with a `2020_asset_groups` folder, to remove it |
+| F1 25 probably crashed because two kinds of frame generation were on | A crash in NVIDIA's Streamline code (`sl.common.dll` and others) with `NvPresent64.dll` and `sl.dlss_g.dll` on the crashing stack, and frame generation on in F1 25's graphics settings |
 | A program that hooks into games | The crash in RivaTuner Statistics Server, Windhawk, Medal, Discord's overlay, OBS Studio's game capture, the NVIDIA app's overlay, the Steam overlay, Special K, or Windows' force feedback driver for a wheel (`pid.dll`). With no unhandled exception and no crash report, the last exception the mod loader saw counts when the game's exit code matches it |
 | Graphics mods in the game folder | ReShade, OptiScaler, Special K or an ASI loader in the game folder, and a crash in graphics code, or a crash before the game's window opened once the game made a DXGI factory or a D3D12 device, or on the thread where Swofty's core made its own. A crash before either doesn't name them |
 | A crash in the graphics driver | The crash in an NVIDIA, AMD or Intel driver DLL |
@@ -75,6 +77,28 @@ Last loader.log lines:
 ```
 
 A session counts as a crash when it ended with a crash exit code, an exception the mod loader saw or F1 25's **Insufficient Storage** dialog, including a game the EA app started. A game that closes with another code, such as -1, shows as closed, not crashed. The screen opens by itself for a crash from the last 15 minutes. The strip across the top of the page and the game panel keep **Crashed** with the cause, and **What happened** opens the screen again. `state/wrapper-run.log` gets a `[crash] known problem <id>: <title>` line, or `[crash] no known problem matches this crash`.
+
+### F1 25 freezes with a Thrustmaster wheel
+
+If F1 25 freezes soon after a message that a device was unplugged, and you have a Thrustmaster wheel, the game is probably stuck in Thrustmaster's own software. We have seen this twice, both times in a multiplayer room. The launcher doesn't name this cause on its crash screen.
+
+- Don't unplug the wheel or switch its mode while the game runs.
+- Check the wheel's USB cable, and that its driver is up to date.
+
+We don't know yet why Thrustmaster's software stops answering, so these steps may not prevent it. If it happens, [send your logs](#send-your-logs-to-the-developers) and say which wheel you have and whether it disconnected.
+
+The report `game/stall-<time>.txt` of such a freeze has a line that starts with `thread N waits in Thrustmaster's own library (tm_api_lib_x64.dll)`.
+
+### F1 25 freezes or crashes with NVIDIA Smooth Motion
+
+Smooth Motion is a setting in the NVIDIA app that adds frames to a game. We have seen two problems with it:
+
+- **F1 25 crashes as it starts.** This happened in every start we have logs of with both Smooth Motion and F1 25's own Frame Generation on. Turn off one of the two.
+- **F1 25 freezes, then closes.** This happened with Frame Generation off in F1 25's settings. One of these freezes began as the game was minimised. Turn off Smooth Motion for F1 25 in the NVIDIA app.
+
+Smooth Motion is the probable cause, not a proven one. If F1 25 still freezes with it off, [send your logs](#send-your-logs-to-the-developers).
+
+The report `game/stall-<time>.txt` of such a freeze has a line that says a thread `presents for NVIDIA Smooth Motion`.
 
 ## Send the zip yourself
 

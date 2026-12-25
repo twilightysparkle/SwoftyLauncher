@@ -144,6 +144,52 @@ fn the_ea_session_env_file_carries_the_launcher_saves_switch() {
 }
 
 #[test]
+fn env_txt_hides_keys_and_tokens_and_the_game_still_gets_them() {
+    let root = session_dir("env-txt-secrets");
+    let dir = root.join("game");
+    std::fs::write(dir.join(GAME_EXE), "exe").unwrap();
+    let g = Game {
+        identity: swofty_core::game_folder::baseline::Identity::detect(&dir, Some(1)).unwrap(),
+        dir,
+        user_reg: None,
+    };
+    let store = Store::new(root.join("data"));
+    let session = root.join("session");
+    std::fs::create_dir_all(&session).unwrap();
+    let pem = "-----BEGIN PRIVATE KEY-----\nplanted-pem\n-----END PRIVATE KEY-----\n";
+    let set = [
+        ("SWOFTY_T_API_KEY", "planted-key", "[redacted]"),
+        ("SWOFTY_T_DEPLOY", pem, "[redacted]"),
+        ("SWOFTY_T_EMPTY", "", ""),
+        ("SWOFTY_T_LINES", "one\r\ntwo", "one\\r\\ntwo"),
+        ("SWOFTY_T_PLAIN", "a=b", "a=b"),
+        ("SWOFTY_T_TOKEN", "planted\nuser=token", "[redacted]"),
+    ];
+    let mut config = Config::default();
+    for (name, value, _) in set {
+        config.launch.env.insert(name.to_owned(), value.to_owned());
+    }
+    let env = game_env(
+        &store,
+        &config,
+        &LaunchRequest::default(),
+        &g,
+        &session,
+        false,
+        false,
+    )
+    .unwrap();
+    let listed = std::fs::read_to_string(session.join("env.txt")).unwrap();
+    for (name, value, shown) in set {
+        assert_eq!(env.get(name).map(String::as_str), Some(value), "{name}");
+        assert!(listed.lines().any(|l| l == format!("{name}={shown}")), "{name}");
+    }
+    assert_eq!(listed.lines().count(), env.len());
+    assert!(!listed.contains("planted") && !listed.contains("user=token"));
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn a_game_the_session_closed_for_an_ea_update_ends_stopped_and_is_no_failed_launch() {
     use swofty_core::diagnostics::launch;
     use swofty_core::session::{Ending, SessionRecord};

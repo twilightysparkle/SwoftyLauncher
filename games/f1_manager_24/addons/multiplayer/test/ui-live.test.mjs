@@ -64,6 +64,86 @@ test("a session start held for the room is let go once the room is left, closed 
     assert.equal(aloneText(quiet.client, Date.now()), null, "nothing is said when no start was held");
 });
 
+// A page the room asks to press a start again, with a clock of its own. `mounts`: module again is there now.
+function pressing() {
+    const w = { time: 1000, timers: [], on: {}, calls: [], did: [], log: [] };
+    const globals = {
+        Date: { now: () => w.time }, Promise,
+        setTimeout: (fn, ms) => { const t = { fn, at: w.time + ms }; w.timers.push(t); return t; },
+        clearTimeout: (t) => { w.timers = w.timers.filter((x) => x !== t); },
+    };
+    w.pass = (ms) => {
+        w.time += ms;
+        const due = w.timers.filter((t) => t.at <= w.time);
+        w.timers = w.timers.filter((t) => t.at > w.time);
+        due.forEach((t) => t.fn());
+    };
+    let factory = null;
+    vm.runInNewContext(source, { define: (_deps, f) => { factory = f; }, ...globals });
+    const socket = { on: (name, fn) => { w.on[name] = fn; }, call: (method, args) => { w.calls.push([method, JSON.parse(JSON.stringify(args))]); return Promise.resolve(null); } };
+    const gate = { held: true, drop: () => { w.did.push("gate"); return Promise.resolve({}); }, release: () => Promise.resolve({}), onStartPressed: (fn) => { w.press = fn; }, onPreSession: () => {} };
+    w.client = new (factory().Client)({ gate, native: { plugin: () => socket }, log: { info: (l) => w.log.push(l), warn: () => {}, error: () => {} } });
+    w.calls.length = 0;
+    w.asks = (stage) => w.on["gate.again"]({ session_type: stage });
+    w.mounts = () => w.client.takeAgain({ ask: (d) => w.did.push(["ask", d.session_type]), drop: () => w.did.push("drop"), seen: () => ({ cars: [1, 2] }) });
+    return w;
+}
+
+test("a start the room wants pressed again goes to its module, which also says how the cars are", () => {
+    const w = pressing();
+    w.press({ session_type: 6 });
+    const gone = w.mounts();
+    w.press({ session_type: 6 });
+    w.asks(6);
+    w.on["gate.drop"]();
+    w.pass(60000);
+    assert.deepEqual(w.calls, [["gate.start_pressed", { session_type: 6 }], ["gate.start_pressed", { session_type: 6, cars: [1, 2] }]]);
+    assert.deepEqual(w.did, [["ask", 6], "drop", "gate"]);
+    gone();
+    w.press({ session_type: 6 });
+    assert.deepEqual(w.calls[2], ["gate.start_pressed", { session_type: 6 }]);
+});
+
+test("a start wanted again before its module is there is kept for it, the newest one, once", () => {
+    const w = pressing();
+    w.asks(5);
+    w.pass(4000);
+    w.asks(6);
+    w.pass(4000);
+    assert.deepEqual([w.did, w.calls], [[], []]);
+    w.mounts();
+    w.pass(60000);
+    assert.deepEqual([w.did, w.calls], [[["ask", 6]], []]);
+    assert.ok(w.log.some((l) => l.includes("before the page was ready")) && w.log.some((l) => l.includes("8000 ms after")), String(w.log));
+});
+
+test("without its module the room hears once that the start isn't pressed again", () => {
+    const w = pressing();
+    w.asks(6);
+    w.pass(5000);
+    w.asks(6);
+    w.pass(4999);
+    assert.deepEqual(w.calls, []);
+    w.pass(1);
+    assert.deepEqual(w.calls, [["gate.not_again", { why: "unread" }]]);
+    w.mounts();
+    w.pass(60000);
+    assert.deepEqual([w.did, w.calls.length], [[], 1]);
+});
+
+test("a kept word goes with the room's drop, the room itself and the player's own press", () => {
+    const ends = [(w) => w.on["gate.drop"](), (w) => w.client.take({ room: null, link: null, live: null }, true), (w) => w.press({ session_type: 6 })];
+    for (const end of ends) {
+        const w = pressing();
+        w.asks(6);
+        end(w);
+        w.mounts();
+        w.pass(60000);
+        assert.deepEqual(w.did.filter((d) => d !== "gate"), [], String(end));
+        assert.ok(!w.calls.some(([method]) => method === "gate.not_again"), String(end));
+    }
+});
+
 test("the room's list turns screens off next to the player's own option", () => {
     const names = (option, doc) => screensOff({ option: () => option }, doc).split(/\s+/).filter(Boolean);
     assert.deepEqual(names("", { ui_off: "menu" }), ["menu"]);

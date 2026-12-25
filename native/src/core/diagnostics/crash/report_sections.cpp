@@ -252,6 +252,7 @@ const Step STEPS[NSTEPS] = {
          minidump(r);
          report_writer.out.put("\n== Minidump\n  %s\n", report_writer.dump_note);
      }},
+    {"the Game code section", [](Request &r) { section_code(r); }},
     {"closing the report", step_close},
     {"the summary line", [](Request &r) { summary_line(r); }},
 };

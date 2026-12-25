@@ -101,20 +101,54 @@ pub fn redact_json(v: &mut Value) -> usize {
     }
 }
 
-/// `NAME=value` lines with a secret-looking name or value get `NAME=[redacted]`.
+const PEM_BEGIN: &str = "-----BEGIN ";
+const PEM_END: &str = "-----END ";
+
+/// Whether a line after a hidden value starts the next variable rather than going on with that value. A line of
+/// base64 can end in `=`, so nothing but `=` after the name does not count.
+fn starts_variable(name: &str, value: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_().%".contains(c))
+        && !value.trim_matches(['=', ' ']).is_empty()
+}
+
+/// `NAME=value` lines with a secret-looking name or value get `NAME=[redacted]`. A value can span lines: the ones
+/// after a hidden value go too, up to the next variable, and a PEM block counts as one hidden value to its end.
 pub fn redact_env(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
+    let (mut hidden, mut in_pem) = (false, false);
     for line in text.split_inclusive('\n') {
         let body = line.trim_end_matches(['\r', '\n']);
         let end = &line[body.len()..];
-        match body.split_once('=') {
-            Some((name, value)) if secret_name(name) || secret_value(value) => {
+        if in_pem {
+            in_pem = !body.contains(PEM_END);
+            continue;
+        }
+        let pem = body.rsplit_once(PEM_BEGIN);
+        in_pem = pem.is_some_and(|(_, rest)| !rest.contains(PEM_END));
+        let variable = body
+            .split_once('=')
+            .filter(|(name, value)| !name.contains(PEM_BEGIN) && (!hidden || starts_variable(name, value)));
+        match variable {
+            Some((name, value)) if pem.is_some() || secret_name(name) || secret_value(value) => {
                 out.push_str(name);
                 out.push('=');
                 out.push_str(REDACTED);
                 out.push_str(end);
+                hidden = value != REDACTED;
             }
-            _ => out.push_str(line),
+            None if hidden => {}
+            _ if pem.is_some() => {
+                out.push_str(REDACTED);
+                out.push_str(end);
+                hidden = true;
+            }
+            _ => {
+                out.push_str(line);
+                hidden = false;
+            }
         }
     }
     out

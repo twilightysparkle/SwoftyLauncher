@@ -346,6 +346,56 @@ static void item_fields(Memory &m, uint32_t item, uintptr_t speaker, uint8_t cat
     m.put<uint8_t>(at + sc::ITEM_STARTUP, startup);
 }
 
+// A table as long as the game's, filled in only where the search looks.
+static void test_item_rows()
+{
+    constexpr uint64_t COUNT = 12100, WANTED = 12077, HOLE = 600;
+    constexpr uintptr_t TABLE = 0x1000000, OTHER = 0x70000, ENG = 0x70100;
+    std::vector<uint8_t> bytes(size_t(COUNT * sc::ITEM_STRIDE));
+    auto item = [&](uint64_t i, uintptr_t speaker, uint8_t category) {
+        std::memcpy(&bytes[size_t(i) * sc::ITEM_STRIDE + sc::ITEM_SPEAKER], &speaker, sizeof speaker);
+        bytes[size_t(i) * sc::ITEM_STRIDE + sc::ITEM_CATEGORY] = category;
+    };
+    for (uint64_t i = 0; i < COUNT; i++)
+        item(i, OTHER, 2);
+    item(HOLE, ENG, 2);
+    item(WANTED, ENG, 2);
+    Memory m;
+    m.put<uint64_t>(SPEECH + sc::ITEMS, TABLE);
+    m.put<uint32_t>(SPEECH + sc::ITEM_COUNT, uint32_t(COUNT));
+    m.put<uint64_t>(OTHER + sc::SPEAKER_NAME, 1);
+    m.put<uint64_t>(ENG + sc::SPEAKER_NAME, 2);
+    auto rd = [&](uintptr_t at, auto &v) { return m.get(at, v); };
+    auto str = [](uintptr_t at, std::string &out, size_t) {
+        out = at == 2 ? "engineer1" : "commentator1";
+        return true;
+    };
+    int copies = 0;
+    bool hole = true;
+    auto copy = [&](uintptr_t at, void *to, size_t n) {
+        copies++;
+        size_t from = size_t(at - TABLE), gap = size_t(HOLE * sc::ITEM_STRIDE);
+        if (from + n > bytes.size() || (hole && from < gap + sc::ITEM_STRIDE && from + n > gap))
+            return false;
+        std::memcpy(to, bytes.data() + from, n);
+        return true;
+    };
+    uint64_t it = 0;
+    sc::ItemRows holed(copy);
+    expect(sc::find_item(rd, holed, str, SPEECH, "engineer1", 2, it) && it == WANTED,
+           "an item that can't be read is left out, and the ones after it are still found");
+    hole = false;
+    copies = 0;
+    sc::ItemRows whole(copy);
+    expect(sc::find_item(rd, whole, str, SPEECH, "engineer1", 2, it) && it == HOLE && copies == 2,
+           "the table is read in blocks, not item by item");
+    item(HOLE, OTHER, 2);
+    copies = 0;
+    sc::ItemRows again(copy);
+    expect(sc::find_item(rd, again, str, SPEECH, "engineer1", 2, it) && it == WANTED && copies == 24,
+           "an item 12,077 in takes 24 reads");
+}
+
 static void test_retarget()
 {
     Memory m;
@@ -383,10 +433,20 @@ static void test_retarget()
         return true;
     };
 
+    auto copy = [&](uintptr_t at, void *to, size_t n) {
+        for (size_t k = 0; k < n; k++) {
+            uint8_t b = 0;
+            m.get(at + k, b);
+            static_cast<uint8_t *>(to)[k] = b;
+        }
+        return true;
+    };
+    sc::ItemRows rows(copy);
     uint64_t it = 99;
-    expect(sc::find_item(rd, str, SPEECH, "engineer1", 2, it) && it == 0, "find_item: the first engineer1 radio item");
-    expect(sc::find_item(rd, str, SPEECH, "engineer1_menu", 0, it) && it == 3, "a speaker name is matched whole");
-    expect(!sc::find_item(rd, str, SPEECH, "engineer1", 1, it) && !sc::find_item(rd, str, 0x99000, "engineer1", 2, it),
+    expect(sc::find_item(rd, rows, str, SPEECH, "engineer1", 2, it) && it == 0, "find_item: the first engineer1 radio item");
+    expect(sc::find_item(rd, rows, str, SPEECH, "engineer1_menu", 0, it) && it == 3, "a speaker name is matched whole");
+    expect(!sc::find_item(rd, rows, str, SPEECH, "engineer1", 1, it) &&
+               !sc::find_item(rd, rows, str, 0x99000, "engineer1", 2, it),
            "no item of that category, no table");
 
     uint64_t stem2 = 0;
@@ -580,6 +640,7 @@ int main()
 {
     test_wem();
     test_asks();
+    test_item_rows();
     test_retarget();
     test_compose();
     test_names();

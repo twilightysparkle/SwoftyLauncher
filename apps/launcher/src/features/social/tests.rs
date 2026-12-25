@@ -13,7 +13,7 @@ use super::friends::banned_line;
 use super::popups::{Act, popup_for};
 use super::presence::{self, AutoStatus, RoomNow};
 use super::recent;
-use super::state::{Arrived, Conversation, Data, Pending};
+use super::state::{Arrived, Conversation, Data, Pending, after_cleared};
 use crate::shell::notices::ToastKind;
 use swofty_core::game::GameId;
 
@@ -248,6 +248,14 @@ fn events_update_presence_unread_counts_and_notifications() {
     );
     d.mark_all_read();
     assert!(d.notifications.iter().all(|n| n.read) && d.notifications_unread == 0);
+}
+
+#[test]
+fn cleared_notifications_stay_away_and_newer_ones_show() {
+    assert!(after_cleared("n_01b", None));
+    assert!(!after_cleared("n_01a", Some("n_01b")));
+    assert!(!after_cleared("n_01b", Some("n_01b")));
+    assert!(after_cleared("n_01c", Some("n_01b")));
 }
 
 #[test]
