@@ -254,6 +254,17 @@ impl Shell {
             .size_full()
             .child(header)
             .children(banner)
+            .when(self.save_editor.rooms, |page| {
+                page.child(
+                    div()
+                        .flex_shrink_0()
+                        .px(px(GUTTER))
+                        .pb(px(12.))
+                        .text_size(font_px(13.))
+                        .text_color(p.text_muted)
+                        .child(tr("Careers from rooms are under Multiplayer.")),
+                )
+            })
             .child(body)
             .into_any_element()
     }

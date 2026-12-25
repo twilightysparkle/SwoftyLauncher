@@ -283,3 +283,37 @@
     pointer-events: none;
     z-index: 1000;
 }
+
+.swofty-building {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2147481000;
+    pointer-events: auto;
+    background-color: #000000;
+}
+
+.swofty-building-title,
+.swofty-building-step {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    color: #ffffff;
+}
+
+.swofty-building-title {
+    top: 68%;
+    font-family: DisplayFont;
+    font-size: 3rem;
+    text-transform: uppercase;
+}
+
+.swofty-building-step {
+    top: 75%;
+    font-family: ParagraphFont;
+    font-size: 1.4rem;
+    opacity: 0.7;
+}

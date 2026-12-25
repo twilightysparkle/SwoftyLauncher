@@ -16,7 +16,6 @@
 //! learned one. The Career Saves page shows the offer. The sweep never swaps or empties a save; the player
 //! decides. The launcher's copies between saves ([`refuse`]) never copy a learned save.
 
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -174,16 +173,8 @@ fn loaded_profile(dir: &Path) -> bool {
     ["loader.log", "game-logs/loader.log"]
         .iter()
         .map(|rel| dir.join(rel))
-        .filter_map(|p| std::fs::File::open(p).ok())
-        .any(|f| {
-            BufReader::new(f)
-                .split(b'\n')
-                .map_while(std::result::Result::ok)
-                .any(|l| {
-                    l.windows(PROFILE_LOAD.len())
-                        .any(|w| w == PROFILE_LOAD.as_bytes())
-                })
-        })
+        .filter_map(|p| crate::diagnostics::known_problems::read_capped(&p))
+        .any(|log| log.contains(PROFILE_LOAD))
 }
 
 /// How the session in `dir` went past the profile load. A start-screen stall that ended in a crash (the game's

@@ -54,7 +54,7 @@ int reset(int64_t team, uint32_t upgrade);
 }
 ```
 
-Call them on the game's flow thread: an events callback or `on_frame`. From another thread or with no career loaded a read is empty and a write `SWOFTY_ASSET_LATE`. `team` is `player` (the career's one human entrant's team) or a packed team key from `teams()`. A write answers `SWOFTY_ASSET_OK` when every upgrade it names reached the step, `SWOFTY_REFUSED` when one did not, and `SWOFTY_ASSET_INVALID` for a bad request; `last()` says why each upgrade stopped.
+Call them on the game's flow thread: an events callback or `on_frame`. From another thread or with no career loaded a read is empty and a write `SWOFTY_ASSET_LATE`. A write is also `SWOFTY_ASSET_LATE` while a new My Team career is still being set up and has no player in it: write again at `career.hub`. `team` is `player` (the career's one human entrant's team) or a packed team key from `teams()`. A write answers `SWOFTY_ASSET_OK` when every upgrade it names reached the step, `SWOFTY_REFUSED` when one did not, and `SWOFTY_ASSET_INVALID` for a bad request; `last()` says why each upgrade stopped.
 
 ## Requests
 

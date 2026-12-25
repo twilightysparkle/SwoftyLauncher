@@ -465,6 +465,8 @@ bool session_host_track_missing(uint32_t track, uint32_t event);
 // The session plugin's restore of an online career's addon data before its career.loaded; false with no listener.
 bool session_host_career_restore(const char *career, const char *shared_id);
 void net_trace_setup();
+// Before the process ends: waits up to half a second for the socket trace's waiting lines to be written.
+void net_trace_flush();
 void udp_ids_setup();
 // Notes an added track's statId for the Swofty Track telemetry packet (udp_ids.cpp).
 void udp_track(int64_t stat_id, const std::string &addon, const std::string &code);

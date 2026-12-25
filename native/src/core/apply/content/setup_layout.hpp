@@ -348,6 +348,22 @@ inline std::vector<CellSwap> cell_swaps(const Layout &l)
     return out;
 }
 
+// The steps cells with the layout on, from the cells without it.
+inline SetupSteps steps_with(const Layout &l, SetupSteps steps)
+{
+    for (const auto &c : cell_swaps(l))
+        if (c.steps && c.slider >= 0 && c.slider < SETUP_SLIDER_COUNT)
+            steps[size_t(c.slider)] = c.steps;
+    return steps;
+}
+
+// Whether a layout may be on. Once the setup screen opened, always; before that only when the setup messages of a network
+// session do not depend on it (setup_wire_hooks.cpp) and SWOFTY_SETUP_LAYOUT_EARLY=0 is not set.
+inline constexpr bool layout_may_be_on(bool screen_opened, bool messages_apart, bool early_off)
+{
+    return screen_opened || (messages_apart && !early_off);
+}
+
 struct LangSet {
     std::string key, text;
 };
@@ -395,6 +411,22 @@ public:
     }
     const std::string &active() const { return active_; }
     size_t saved() const { return saved_.size(); }
+    // The steps cells without the layout: `steps` holds the cells as they are now.
+    void without(SetupSteps &steps) const
+    {
+        for (auto it = saved_.rbegin(); it != saved_.rend(); ++it)
+            if (it->slider >= 0 && it->slider < SETUP_SLIDER_COUNT)
+                steps[size_t(it->slider)] = it->steps;
+    }
+
+    // The steps to write a car setup message with, from the cells as they are now. A launcher that reads a layout only when
+    // the setup screen opens has none on before that, so until then the message has the steps without it.
+    SetupSteps message_steps(SetupSteps now, bool screen_opened) const
+    {
+        if (!screen_opened)
+            without(now);
+        return now;
+    }
 
 private:
     std::vector<CellSnapshot> saved_;

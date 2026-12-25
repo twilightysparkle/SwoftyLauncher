@@ -347,3 +347,17 @@ test("a start whose season isn't on in this game is reported instead of left wai
     assert.deepStrictEqual(disk.stages, ["born-failed", null]);
     assert.deepStrictEqual(opened(p.sent), []);
 });
+
+test("opening another career from the menu ends the wait for one that was left before its first save", { timeout: 5000 }, async () => {
+    for (const event of [["LoadGame", "save4"], ["ContinueGame"], ["StartScenario", 2]]) {
+        const disk = waitingFor("created", { slot: null });
+        const p = page(disk);
+        await p.picker.guard();
+        await p.install();
+        await settle();
+        assert.strictEqual(disk.pending.stage, "created", "the menu alone leaves it");
+        p.Engine.sendEvent(...event);
+        await settle();
+        assert.strictEqual(disk.pending, null, event[0]);
+    }
+});

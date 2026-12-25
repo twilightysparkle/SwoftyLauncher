@@ -3,8 +3,7 @@
 //! and whether to play with saves whose season addon is off or not installed.
 
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::dialog::DialogFooter;
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use swofty_core::games::{CareerMigration, CareerWarning, Launch};
@@ -14,6 +13,7 @@ use super::Shell;
 use super::games::{Accepted, Opening};
 use super::notices::{Notification, Notify};
 use crate::features::career_notice::season_lines;
+use crate::ui::Answers;
 use crate::ui::scale::px;
 
 const SEASONS_MAX: f32 = 260.;
@@ -46,38 +46,27 @@ impl Shell {
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (shell, opening, seasons) = (shell.clone(), opening.clone(), seasons.clone());
             let (saves, key) = (saves.clone(), key.clone());
-            let footer = DialogFooter::new()
-                .justify_end()
-                .flex_wrap()
-                .gap(px(8.))
-                .child(
-                    Button::new("stranded-anyway")
-                        .outline()
-                        .label(tr("Start anyway"))
-                        .on_click(move |_, window, cx| {
-                            window.close_dialog(cx);
-                            let opening = opening.clone();
-                            shell
-                                .update(cx, |s, cx| {
-                                    s.remember_stranded(key.clone(), saves.iter().cloned().collect());
-                                    if !seasons.is_empty() {
-                                        s.accept_seasons(key.clone(), &seasons, window, cx);
-                                    }
-                                    let both = Accepted {
-                                        careers: true,
-                                        seasons: true,
-                                    };
-                                    s.start_side_with(opening, false, both, window, cx)
-                                })
-                                .ok();
-                        }),
-                )
-                .child(
-                    Button::new("stranded-cancel")
-                        .primary()
-                        .label(tr("Cancel"))
-                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                );
+            let footer = Answers::cancel().or("stranded-anyway", |b| {
+                b.outline()
+                    .label(tr("Start anyway"))
+                    .on_click(move |_, window, cx| {
+                        window.close_dialog(cx);
+                        let opening = opening.clone();
+                        shell
+                            .update(cx, |s, cx| {
+                                s.remember_stranded(key.clone(), saves.iter().cloned().collect());
+                                if !seasons.is_empty() {
+                                    s.accept_seasons(key.clone(), &seasons, window, cx);
+                                }
+                                let both = Accepted {
+                                    careers: true,
+                                    seasons: true,
+                                };
+                                s.start_side_with(opening, false, both, window, cx)
+                            })
+                            .ok();
+                    })
+            });
             let alert = alert
                 .width(px(560.))
                 .title(tr("Some careers need add-on tracks"))
@@ -165,7 +154,7 @@ impl Shell {
         );
         let shell = cx.entity().downgrade();
         window.open_alert_dialog(cx, move |alert, _, _| {
-            let mut footer = DialogFooter::new().justify_end().flex_wrap().gap(px(8.));
+            let mut footer = Answers::cancel();
             for (n, choice) in career.choices.iter().enumerate().filter(|(_, c)| c.on) {
                 let (shell, opening, key, slot, to) = (
                     shell.clone(),
@@ -174,9 +163,8 @@ impl Shell {
                     career.slot,
                     choice.to,
                 );
-                footer = footer.child(
-                    Button::new(SharedString::from(format!("migrate-{n}")))
-                        .primary()
+                footer = footer.or(format!("migrate-{n}"), |b| {
+                    b.primary()
                         .label(choice.name.clone())
                         .on_click(move |_, window, cx| {
                             window.close_dialog(cx);
@@ -186,35 +174,27 @@ impl Shell {
                                     s.migrate_careers(launch, opening, vec![(key, slot, to)], window, cx)
                                 })
                                 .ok();
-                        }),
-                );
+                        })
+                });
             }
             let (anyway, opening) = (shell.clone(), opening.clone());
-            footer = footer
-                .child(
-                    Button::new("migrate-play-anyway")
-                        .outline()
-                        .label(tr("Play anyway"))
-                        .on_click(move |_, window, cx| {
-                            window.close_dialog(cx);
-                            let opening = opening.clone();
-                            anyway
-                                .update(cx, |s, cx| {
-                                    let tracks = Accepted {
-                                        careers: true,
-                                        ..Accepted::default()
-                                    };
-                                    s.start_side_with(opening, false, tracks, window, cx)
-                                })
-                                .ok();
-                        }),
-                )
-                .child(
-                    Button::new("migrate-cancel")
-                        .ghost()
-                        .label(tr("Cancel"))
-                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                );
+            footer = footer.or("migrate-play-anyway", |b| {
+                b.outline()
+                    .label(tr("Play anyway"))
+                    .on_click(move |_, window, cx| {
+                        window.close_dialog(cx);
+                        let opening = opening.clone();
+                        anyway
+                            .update(cx, |s, cx| {
+                                let tracks = Accepted {
+                                    careers: true,
+                                    ..Accepted::default()
+                                };
+                                s.start_side_with(opening, false, tracks, window, cx)
+                            })
+                            .ok();
+                    })
+            });
             alert
                 .width(px(560.))
                 .title(tr("Which track were these rounds?"))
@@ -248,35 +228,24 @@ impl Shell {
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (anyway, opening, found) = (shell.clone(), opening.clone(), found.clone());
             let key = key.clone();
-            let footer = DialogFooter::new()
-                .justify_end()
-                .flex_wrap()
-                .gap(px(8.))
-                .child(
-                    Button::new("seasons-play-anyway")
-                        .outline()
-                        .label(tr("Play anyway"))
-                        .on_click(move |_, window, cx| {
-                            window.close_dialog(cx);
-                            let opening = opening.clone();
-                            anyway
-                                .update(cx, |s, cx| {
-                                    s.accept_seasons(key.clone(), &found, window, cx);
-                                    let accepted = Accepted {
-                                        seasons: true,
-                                        ..accepted
-                                    };
-                                    s.start_side_with(opening, false, accepted, window, cx)
-                                })
-                                .ok();
-                        }),
-                )
-                .child(
-                    Button::new("seasons-cancel")
-                        .ghost()
-                        .label(tr("Cancel"))
-                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                );
+            let footer = Answers::cancel().or("seasons-play-anyway", |b| {
+                b.outline()
+                    .label(tr("Play anyway"))
+                    .on_click(move |_, window, cx| {
+                        window.close_dialog(cx);
+                        let opening = opening.clone();
+                        anyway
+                            .update(cx, |s, cx| {
+                                s.accept_seasons(key.clone(), &found, window, cx);
+                                let accepted = Accepted {
+                                    seasons: true,
+                                    ..accepted
+                                };
+                                s.start_side_with(opening, false, accepted, window, cx)
+                            })
+                            .ok();
+                    })
+            });
             alert
                 .width(px(560.))
                 .title(tr("Seasons missing for your careers"))

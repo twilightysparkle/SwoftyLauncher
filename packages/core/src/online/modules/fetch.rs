@@ -8,7 +8,7 @@
 //! 2. check the offer's fields and both its signatures, Ed25519 and ML-DSA-65, against the pinned [`Keys`];
 //! 3. use the cached copy when it has the offered size and sha256;
 //! 4. else download it from the offer's `cdn_url`, when it has one the launcher follows and the bytes there
-//!    verify, else from the server;
+//!    verify, else from the server, going on from what an earlier start already has of the same file;
 //! 5. when the server can't be reached for the offer or the download, the newest cached copy whose stored
 //!    offer and bytes still verify; a download that broke off is then not started again for [`PAUSE`].
 //!
@@ -32,6 +32,8 @@ pub(crate) const OFFER_FILE: &str = "offer.json";
 const KEEP: usize = 2;
 /// Beside the cached versions: the sha256 of the file whose download broke off, written when it did.
 const BROKE_OFF: &str = ".broke-off";
+/// Beside the cached versions: the folder with what has arrived of the wanted file, until the whole file is there.
+const PARTIAL: &str = ".partial";
 /// How long the cached copy is used at once after the download of that file broke off.
 const PAUSE: Duration = Duration::from_secs(15 * 60);
 /// The usual timeout of an offer request.
@@ -283,7 +285,8 @@ pub(crate) fn ensure<S: Source>(
             Some(_) => Limits::spare(),
             None => Limits::needed(),
         };
-        let mut download = Download::new(what, offer.size(), offer.sha256(), limits, out);
+        let mut download = Download::new(what, offer.size(), offer.sha256(), limits, out)
+            .keeping(&base.join(PARTIAL), offer.version());
         let bytes = match from_cdn(&offer, &mut download) {
             Some(bytes) => bytes,
             None => match download.tried(retry, || api.file(&source.file(&offer))) {
@@ -300,6 +303,7 @@ pub(crate) fn ensure<S: Source>(
                 Err(e) => return Err(Unavailable::answered(e)),
             },
         };
+        std::fs::remove_dir_all(base.join(PARTIAL)).ok();
         if bytes.len() as u64 != offer.size() {
             return Err(format!(
                 "the download is {} bytes, the offer says {}",
@@ -312,6 +316,8 @@ pub(crate) fn ensure<S: Source>(
             return Err("the download does not have the offered sha256".into());
         }
         store(&folder, offer.file(), &bytes).map_err(|e| format!("storing the file: {e}"))?;
+    } else {
+        std::fs::remove_dir_all(base.join(PARTIAL)).ok();
     }
     let noted = serde_json::to_vec_pretty(&offer)
         .map_err(std::io::Error::other)

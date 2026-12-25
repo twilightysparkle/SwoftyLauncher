@@ -74,34 +74,34 @@ pub fn may_fill_track_lists(added: usize) -> bool {
 }
 
 /// The build's tracks the game's track lists have room for, and the ones left out: the tracks of `recorded`
-/// addons first, since the core adds their rows in game whatever the build does, then the tracks of `season`, the
-/// ones the build's season calendars race at, then the others in load order until the lists are full. The kept
-/// tracks stay in load order. A track that adds nothing to the lists is always kept.
+/// addons first, since the core adds their rows in game whatever the build does, then the tracks of the weekends in
+/// `career`, the ones the played career's calendar was given, in that order, then the tracks of `season`, the ones
+/// the build's season calendars race at, then the others in load order until the lists are full. The kept tracks
+/// stay in load order. A track that adds nothing to the lists is always kept.
 pub fn fit_track_lists(
     listed: &ListedTracks,
     tracks: Vec<BuildTrack>,
     recorded: &BTreeSet<String>,
+    career: &[String],
     season: &BTreeSet<String>,
 ) -> (Vec<BuildTrack>, Vec<(BuildTrack, Unusable)>) {
     let room = TRACK_LIST_ROOM.saturating_sub(listed.stock());
-    let mut used = tracks
+    let used = tracks
         .iter()
         .filter(|(_, p, o)| recorded.contains(&o.addon) && listed.adds(p))
         .count();
-    // The season tracks that win a place, then the other tracks, each in load order.
-    let mut admitted = BTreeSet::new();
-    for first in [true, false] {
-        for (i, (_, pkg, origin)) in tracks.iter().enumerate() {
-            let in_season = season.contains(&pkg.track_code);
-            if recorded.contains(&origin.addon) || !listed.adds(pkg) || in_season != first {
-                continue;
-            }
-            if used < room {
-                used += 1;
-                admitted.insert(i);
-            }
-        }
-    }
+    let mut waiting: Vec<(Place, usize)> = tracks
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, pkg, origin))| !recorded.contains(&origin.addon) && listed.adds(pkg))
+        .map(|(i, (_, pkg, _))| (Place::of(&pkg.track_code, career, season), i))
+        .collect();
+    waiting.sort_unstable();
+    let admitted: BTreeSet<usize> = waiting
+        .into_iter()
+        .take(room.saturating_sub(used))
+        .map(|(_, i)| i)
+        .collect();
     let mut kept = Vec::with_capacity(tracks.len());
     let mut left_out = Vec::new();
     for (i, t) in tracks.into_iter().enumerate() {
@@ -113,7 +113,7 @@ pub fn fit_track_lists(
         let why = Unusable {
             code: Some(pkg.track_code.clone()),
             name: Some(pkg.display_name().to_owned()),
-            why: track_lists_full(listed, season.contains(&pkg.track_code)),
+            why: track_lists_full(listed, Place::of(&pkg.track_code, career, season)),
             fix: Some("Turn some track addons off to make room for it".to_owned()),
         };
         left_out.push((t, why));
@@ -121,11 +121,48 @@ pub fn fit_track_lists(
     (kept, left_out)
 }
 
-fn track_lists_full(listed: &ListedTracks, in_season: bool) -> String {
+/// What decides which added tracks get a place in the full lists, the first one first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Place {
+    /// On the played career's calendar, at this place in its order.
+    Career(usize),
+    Season,
+    LoadOrder,
+}
+
+impl Place {
+    fn of(code: &str, career: &[String], season: &BTreeSet<String>) -> Self {
+        match career.iter().position(|w| weekend_is_at(w, code)) {
+            Some(i) => Self::Career(i),
+            None if season.contains(code) => Self::Season,
+            None => Self::LoadOrder,
+        }
+    }
+}
+
+/// Whether the race weekend named `weekend` is the one an added track with `code` gets: `rw_<code>`, with `_26` after
+/// it in a 2026 season, and `_` for any other character than a letter or a digit.
+pub(crate) fn weekend_is_at(weekend: &str, code: &str) -> bool {
+    let named = weekend.strip_prefix("rw_").unwrap_or(weekend);
+    let is = |name: &str| {
+        name.len() == code.len()
+            && name
+                .bytes()
+                .zip(code.bytes())
+                .all(|(n, c)| match c.is_ascii_alphanumeric() {
+                    true => n == c.to_ascii_lowercase(),
+                    false => n == b'_',
+                })
+    };
+    is(named) || named.strip_suffix("_26").is_some_and(is)
+}
+
+fn track_lists_full(listed: &ListedTracks, place: Place) -> String {
     let stock = listed.stock();
-    let who = match in_season {
-        true => "the tracks other season calendars race at fill them first",
-        false => "the track addons before it in the load order fill them",
+    let who = match place {
+        Place::Career(_) => "other tracks of the career's calendar fill them first",
+        Place::Season => "the tracks other season calendars race at fill them first",
+        Place::LoadOrder => "the track addons before it in the load order fill them",
     };
     format!(
         "the game has room for {TRACK_LIST_ROOM} tracks, {stock} of its own and {} added ones, and {who}",
@@ -159,6 +196,18 @@ pub struct TrackLimit {
     pub names: Vec<String>,
     /// The addons that lose a track, each once.
     pub addons: Vec<String>,
+    /// The names of the ones the played career's calendar was given.
+    #[serde(default)]
+    pub calendar: Vec<String>,
+    /// The names of the ones the saved career races, which the game can't load it without.
+    #[serde(default)]
+    pub racing: Vec<String>,
+    /// The names of the ones in a change to the calendar that the career's next load puts in.
+    #[serde(default)]
+    pub waiting: Vec<String>,
+    /// Whether the build plays a career's own set of addons, which no player can turn addons off in.
+    #[serde(default)]
+    pub career: bool,
 }
 
 impl TrackLimit {
@@ -168,6 +217,7 @@ impl TrackLimit {
             stock: listed.stock(),
             names,
             addons: addons.into_iter().collect::<BTreeSet<_>>().into_iter().collect(),
+            ..Self::default()
         })
     }
 }

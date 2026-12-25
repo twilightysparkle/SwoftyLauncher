@@ -10,13 +10,6 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
     var DIALOG = "project/modules/dialogsModule/components/HorizontalDialogBox";
     var DIALOG_TYPES = "project/modules/dialogsModule/data/DialogTypes";
     var LAYERS = "project/utils/VoltaLayerPriority";
-    var DROPS = 3;
-    var DROPS_MS = 180000;
-    var WEAK_CALM_MS = 60000;
-    var PING_WEAK = 300;
-    // Taking a career keeps the game and the line busy, and the ping is an average that falls slowly after it.
-    var LOADED_MS = 20000;
-    var PING_FINE = 200;
     var BACK_MS = 2500;
     var AGAIN_MS = 300000;
     var SLOW_MS = 90000;
@@ -35,6 +28,10 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
 
     // What stops the room for this player. The other lines can wait.
     var TROUBLE = ["closed", "launcher", "lost", "launch", "blocked", "host_left", "room_gone", "core", "quiet"];
+
+    // Whatever else is wrong, a guest whose race stands reads the way out of it. With these the core has let its game go.
+    var WAY_OUT = "Leave the room in the launcher to go on alone.";
+    var FREED = ["closed", "launcher", "room_gone"];
 
     // once: shown for this long, then not again in this view.
     // rank: the lowest one is on screen. show, hide: how long it must last, and be gone. screen: when it takes the screen.
@@ -55,8 +52,7 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
         room_gone: { rank: 14, show: 1500, hide: 1500 },
         quiet: { rank: 15, show: 3000, hide: 1000 },
         day_taken: { rank: 16, show: 1500, hide: 1500 },
-        others: { rank: 18, show: 2000, hide: 1500, once: 15000 },
-        weak: { rank: 17, show: 1500, hide: 3000 }
+        others: { rank: 17, show: 2000, hide: 1500, once: 15000 }
     };
 
     var CAPABILITY = {
@@ -444,8 +440,7 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
         "core": { tone: "warning", head: "No contact", line: "If this stays, restart the game" },
         "room_gone": { tone: "warning", head: "Race over", line: "Leave to the main menu" },
         "quiet": { tone: "waiting", head: "Race stopped", line: "Waiting for the host" },
-        "day_taken": { tone: "waiting", head: "Day sent", line: "Changes now won't be kept" },
-        "weak": { tone: "warning", head: "Connection", line: "It is weak. Nothing is lost" }
+        "day_taken": { tone: "waiting", head: "Day sent", line: "Changes now won't be kept" }
     };
 
     var BACK = {
@@ -484,6 +479,15 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
         return names.join(", ") + (more > 0 ? " and " + more + " more" : "");
     }
 
+    // Whether this guest's race stands for somebody else, or without its host.
+    function stuck(live) {
+        var race = live.race;
+        if (!race || !(race.session || race.at_lights === true))
+            return false;
+        var by = race.stand ? race.stand.by : race.paused ? race.paused.by : live.me;
+        return !!live.host_left || race.frames_stale === true || race.at_lights === true || by !== live.me;
+    }
+
     // The part of the room's state this file needs. A field the room does not send yet reads as nothing.
     function facts(state) {
         var s = state || {};
@@ -519,8 +523,7 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
             session: !!(live && live.race && live.race.session),
             // The line at the top of the race (main.js) says who paused it, or that nothing comes any more.
             stands: !!(live && live.race && (live.race.paused || live.race.frames_stale)),
-            loading: !!live && ((s.transfer && s.transfer.total > 0) || live.not_live_kind === "importing" || live.not_live_kind === "joining" || !!(live.day && live.day.advancing)),
-            ping: host && !own && typeof host.ping_ms === "number" && host.connected !== false ? host.ping_ms : null,
+            stuck: !!live && !own && !live.blocked && stuck(live),
             launch: s.launch && s.launch.state === "failed" ? { step: String(s.launch.step || ""), why: String(s.launch.why || "") } : null,
             addons: s.addons ? { missing: list(s.addons.missing), other: list(s.addons.other) } : null,
             transfer: s.transfer && s.transfer.total > 0 ? { got: Number(s.transfer.got) || 0, total: Number(s.transfer.total) } : null
@@ -624,31 +627,13 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
     }
 
     function remember() {
-        return { seen: {}, drops: [], link: "", dropped: false, weakSince: 0, pingWeak: false, busyUntil: 0, band: false, bandAt: null, acked: {}, open: null, back: null, join: 0 };
+        return { seen: {}, dropped: false, band: false, bandAt: null, acked: {}, open: null, back: null, join: 0 };
     }
 
     function isBack(what, f) {
         if (what === "launcher")
             return !f.error;
         return f.link === "live" && (what === "room" || (f.live && !f.hostLeft && !f.notLive));
-    }
-
-    function weak(mem, f, now) {
-        if (f.loading)
-            mem.busyUntil = now + LOADED_MS;
-        var busy = now < mem.busyUntil;
-        if (f.link === "down" && mem.link !== "down" && !busy)
-            mem.drops.push(now);
-        if (f.link)
-            mem.link = f.link;
-        mem.drops = mem.drops.filter(function (at) { return now - at < DROPS_MS; });
-        if (f.ping !== null && !busy)
-            mem.pingWeak = f.ping >= (mem.pingWeak ? PING_FINE : PING_WEAK);
-        else
-            mem.pingWeak = false;
-        if (mem.drops.length >= DROPS)
-            mem.weakSince = mem.drops[mem.drops.length - 1];
-        return !busy && (mem.pingWeak || (!!mem.weakSince && now - mem.weakSince < WEAK_CALM_MS));
     }
 
     // What is on screen at `now`, and in how many ms to look again when nothing else happens (null: not before the next
@@ -664,13 +649,6 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
             mem.bandAt = now;
         mem.band = !!side.band;
         var problems = find(f, Object.assign({}, side, { dropped: mem.dropped }));
-        if (weak(mem, f, now)) {
-            problems.push({ id: "weak", code: null, p: {}, raw: "", known: true });
-            if (!mem.pingWeak)
-                at(mem.weakSince + WEAK_CALM_MS - now);
-        }
-        if (f.ping >= PING_WEAK)
-            at(mem.busyUntil - now);
         var active = {};
         problems.forEach(function (pr) {
             if (active[pr.id])
@@ -763,8 +741,9 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
             mem.joinCode = null;
         }
         var text = textFor(pr);
+        var way = f.stuck && FREED.indexOf(id) < 0 ? WAY_OUT : "";
         var key = pr.id + ":" + (silent ? "" : pr.code || "");
-        var line = { key: key, id: pr.id, tone: text.tone, head: text.head, text: text.line, step: null, value: null };
+        var line = { key: key, id: pr.id, tone: text.tone, head: text.head, text: way || text.line, step: null, value: null };
         if (id === "join") {
             var step = STEPS.indexOf(pr.code === "slow" ? "career" : pr.code);
             if (step >= 0)
@@ -795,8 +774,8 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
         mem.open = open ? key : null;
         return {
             line: silent ? null : line,
-            dialog: open ? { key: key, id: pr.id, tone: text.tone, title: text.title, body: text.body, without: pr.id === "paused" && pr.p.own ? pr.p.member : null, name: pr.p.name } : null,
-            long: !silent && text.way && now - since >= swap ? (text.later && now - since >= LATER_MS ? text.later : text.way) : null,
+            dialog: open ? { key: key, id: pr.id, tone: text.tone, title: text.title, body: text.body + (way && " " + way), without: pr.id === "paused" && pr.p.own ? pr.p.member : null, name: pr.p.name } : null,
+            long: !silent && !way && text.way && now - since >= swap ? (text.later && now - since >= LATER_MS ? text.later : text.way) : null,
             raw: pr.known ? "" : pr.raw,
             due: due
         };
@@ -821,7 +800,7 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
             return null;
         var steps = typeof l.step === "number" && (l.value === null || l.value === undefined);
         var own = { value: l.value, at: steps ? l.step : undefined, of: steps ? STEPS.length : undefined };
-        var box = { className: Kit.cls("f1m-link", props.low && "f1m-link-low", props.page && "f1m-link-page", props.under && "f1m-link-under"), ref: props.lineRef };
+        var box = { className: Kit.cls("f1m-link", props.low && "f1m-link-low", props.page && "f1m-link-page", props.under && "f1m-link-under", l.text === WAY_OUT && "f1m-link-way"), ref: props.lineRef };
         // Nothing comes back when the game's banner style is not there. The line still has to say it then.
         var banner = Kit.Banner ? Kit.Banner(Object.assign({ title: l.head, text: props.long || l.text, tone: l.tone }, own)) : null;
         if (banner)
@@ -1020,13 +999,13 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
         function mayStand(next) {
             var trouble = !!next && TROUBLE.indexOf(next.id) >= 0;
             var race = !!std.screen && std.screen.view === "RaceWeekend";
-            Place.claim("link", next && race ? (trouble ? "trouble" : next.id === "weak" ? "weak" : "note") : null);
+            Place.claim("link", next && race ? (trouble ? "trouble" : "note") : null);
             if (!race)
                 return true;
             var where = Place.view(std);
             if (trouble)
                 return where !== "page" || !Place.taken();
-            return where !== "page" && where !== "hidden" && !outranked() && !(next && next.id === "weak" && Place.claimed("line", "link"));
+            return where !== "page" && where !== "hidden" && !outranked();
         }
 
         // The page's own line has something that goes before our smaller words.
@@ -1036,7 +1015,7 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
 
         function placeKey() {
             var where = Place.view(std);
-            return [where, outranked(), Place.claimed("line", "link"), where === "page" && Place.taken()].join();
+            return [where, outranked(), where === "page" && Place.taken()].join();
         }
 
         function look() {

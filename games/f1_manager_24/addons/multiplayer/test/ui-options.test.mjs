@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { focusable, nativeModule } from "./native-module.mjs";
+import { Words } from "./words-module.mjs";
 
 const mp = path.join(path.dirname(fileURLToPath(import.meta.url)), "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
 const h = (type, props, ...kids) => ({ nodeName: type, attributes: props || {}, children: kids.flat(9).filter((k) => k !== null && k !== undefined && k !== false) });
@@ -37,7 +38,7 @@ for (const n of [1, 2])
 
 function world(first, opts) {
     const o = { stage: 1, screen: "SessionOptions", ...opts };
-    const w = { time: 0, timers: [], sent: [], events: [], said: [], closed: 0, accept: true };
+    const w = { time: 0, timers: [], sent: [], votes: [], events: [], said: [], closed: 0, accept: true };
     // The game's open layers: { p: priority, says: a tutorial that speaks }.
     w.layers = [];
     const layer = (l) => ({ getAttribute: () => String(l.p), getElementsByClassName: () => (l.says ? [{}] : []) });
@@ -62,15 +63,18 @@ function world(first, opts) {
         w.time = end;
     };
     const Native = nativeModule();
-    const Waiting = load("waiting.js", Kit, {}, Native);
+    const Waiting = load("waiting.js", Kit, {}, Native, {}, Words);
     w.band = Waiting.band;
-    const Lane = load("options.js", Kit, Native, Waiting);
+    const Lane = load("options.js", Kit, Native, Waiting, Words);
     w.model = Lane.model;
     // The parts of the game's page that count here; its "Manage session" ends in onConfirmGoTo(true).
     class SessionOptions {
         constructor() { this.props = {}; this.state = { canSimulate: true, canSkipEvent: true, skipEventTargetStage: 5 }; this.base = {}; }
         onConfirmGoTo(closed) { w.events.push(["PlayOrSimClosed", closed]); }
         onCloseDialogs() { w.closed += 1; }
+        onConfirmQuickSim = (closed) => { w.events.push(["quick", closed]); };
+        onConfirmSimEvent = (closed) => { w.events.push(["event", closed]); };
+        onConfirmSimToRace = (closed) => { w.events.push(["race", closed]); };
         forceUpdate() { w.tree = this.render(this.props, this.state); }
         render(_props, s) {
             const buttons = h("Buttons", { showGoToDialog() {}, showQuickSimDialog() {}, canSimulate: s.canSimulate, canSkipEvent: s.canSkipEvent });
@@ -103,7 +107,7 @@ function world(first, opts) {
         },
     };
     const store = { get: () => w.now, watch: (pick, fn) => { watch = () => fn(plain(pick(w.now))); watch(); return () => { watch = null; }; } };
-    const act = { topic: (t) => { w.sent.push(plain(t)); return Promise.resolve({ ok: w.accept }); } };
+    const act = { choice: (c) => { w.votes.push(plain(c)); return Promise.resolve({ ok: w.accept }); }, topic: (t) => { w.sent.push(plain(t)); return Promise.resolve({ ok: w.accept }); } };
     const stopWaiting = o.waiting ? Waiting.mount(std, { get: () => w.now, watch: () => () => {} }, act) : () => {};
     let stop = Lane.mount(std, store, act);
     // The room goes and comes back: the loader takes the screen out and puts it in again.
@@ -547,4 +551,75 @@ test("another room, or the same session asked for anew by its host, counts down 
         assert.equal(starts(w).length, 1);
         w.stop();
     }
+});
+
+const choice = (by, more) => ({ chooses: true, choice: { id: 3, stage: 1, to: null, by, asked: ["h", "a"], decided: null, go: false, ...more } });
+const buttons = (w) => { const b = w.kids()[1]; return b.attributes.className === "f1m-options" ? b.children.slice(1).map((c) => c.children[0].attributes) : null; };
+
+test("the host's simulate asks the room first, waits for the others, and starts once they agree", async () => {
+    const w = await world(state("h", { chooses: true })).ready();
+    w.page.onConfirmQuickSim(false);
+    assert.deepEqual(w.events, [["quick", false]], "closing the question is the game's");
+    w.page.onConfirmQuickSim(true);
+    await settle();
+    assert.deepEqual([w.events.length, w.votes], [1, [{ choice: "simulate", to: null, alone: false }]]);
+    w.set(state("h", choice({ h: "simulate" })));
+    assert.equal(w.text(), "Simulate Practice 1, 1 of 2. Waiting for Ari");
+    const [alone, again] = buttons(w);
+    assert.deepEqual([alone.label, again.label], ["Simulate without waiting", "Choose again"]);
+    again.onSelect();
+    alone.onSelect();
+    await settle();
+    assert.deepEqual(w.votes.slice(1), [{ choice: null, to: null, alone: false }, { choice: "simulate", to: null, alone: true }]);
+    const go = state("h", choice({ h: "simulate", a: "simulate" }, { decided: "simulate", go: true }));
+    w.set(go);
+    w.set(go);
+    assert.deepEqual(w.events.slice(1), [["quick", true]], "the game's own press, once");
+    w.stop();
+});
+
+test("each way to simulate comes back as the one the host chose", async () => {
+    for (const [how, event, to] of [["onConfirmSimEvent", "event", 5], ["onConfirmSimToRace", "race", 9]]) {
+        const w = await world(state("h", { chooses: true })).ready();
+        w.page[how](true);
+        await settle();
+        assert.equal(w.votes[0].to, to);
+        w.set(state("h", choice({ h: "simulate" }, { id: how, to, decided: "simulate", go: true })));
+        assert.deepEqual(w.events, [[event, true]]);
+        w.stop();
+    }
+    const { model } = world(state("h"));
+    assert.equal(model.reaches("onConfirmSimToRace", 1, [0, 1, 14, 15, 16, 12, 5, 6, 7, 9], 14), 12, "a sprint comes before the race");
+});
+
+test("without a vote in the room, without company, or refused by it, simulate is the game's own at once", async () => {
+    for (const s of [state("h", {}), state("h", { chooses: true }, { members: [JO] }), state("h", { chooses: false })]) {
+        const w = await world(s).ready();
+        w.page.onConfirmQuickSim(true);
+        assert.deepEqual([w.events, w.votes], [[["quick", true]], []]);
+        w.stop();
+    }
+    const w = await world(state("h", { chooses: true })).ready();
+    w.accept = false;
+    w.page.onConfirmQuickSim(true);
+    await settle();
+    assert.deepEqual(w.events, [["quick", true]]);
+    w.stop();
+});
+
+test("a guest on the page reads what the host does there, and agrees with one button", async () => {
+    const w = await world(state("a", { chooses: true }, { members: [{ ...JO, step: "options" }, ARI] })).ready();
+    assert.equal(w.text(), "Jo is choosing: manage or simulate Practice 1");
+    w.set(state("a", choice({ h: "simulate" }, { to: 9 })));
+    assert.equal(w.text(), "Jo wants to simulate up to the race");
+    const [b] = buttons(w);
+    assert.equal(b.label, "Simulate too, 1 of 2");
+    b.onSelect();
+    assert.deepEqual(w.votes, [{ choice: "simulate", to: 9, alone: false }]);
+    w.set(state("a", { follow: { from: 1, to: null, by: "h", step: "host" } }));
+    assert.equal(w.text(), "Waiting for Jo. The career comes by itself");
+    w.set(state("a", { follow: { from: 1, to: 9, by: "h", step: "loading" } }));
+    assert.equal(w.text(), "Loading Jo's career");
+    assert.deepEqual(w.events, []);
+    w.stop();
 });

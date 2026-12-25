@@ -3,6 +3,8 @@ use std::time::{Duration, SystemTime};
 use swofty_core::install::Game;
 use swofty_core::saves::backup as save_backup;
 use swofty_core::saves::launcher as launcher_saves;
+use swofty_core::saves::plain::Plain;
+use swofty_core::saves::plain::inject::{self, Refused, Request};
 use swofty_core::saves::vault::restore::Running;
 use swofty_core::saves::vault::{self, Checked, Location, Meta, Notice, Reason, Vault, migrate, watch};
 use swofty_core::store::Store;
@@ -99,7 +101,13 @@ pub(super) fn before_session_at(
         swofty_core::saves::plain::remember_copy_source(&store.root, &l.source);
     }
     let p = store.profile(profile);
-    let launcher = game_loc.as_ref().and_then(|l| {
+    let copy = swofty_core::install::Source::detect(&g.dir);
+    let redirected = p
+        .as_ref()
+        .is_ok_and(|p| launcher_saves::redirected(&store.root, profile, p.launcher_saves));
+    let unfound =
+        (game_loc.is_none() && redirected).then(|| launcher_saves::store_of_copy(&store.root, profile, copy));
+    let launcher = game_loc.as_ref().or(unfound.as_ref()).and_then(|l| {
         let area = launcher_saves::area(launcher_saves::Choice {
             build_blocked,
             vanilla: p.as_ref().map_or(true, |p| p.is_vanilla()),
@@ -137,6 +145,15 @@ pub(super) fn before_session_at(
             "info",
             "saves: no profile save folder found for this copy of F1 25; nothing to snapshot",
         );
+        let core_runs = build_blocked.is_none() && p.as_ref().is_ok_and(|p| !p.is_vanilla());
+        let root = (core_runs && !(redirected && steam_saves_once))
+            .then(|| swofty_core::saves::plain::root_of_session(&store.root, profile, redirected, copy))
+            .flatten();
+        if let Some(plain) = root.map(Plain::at)
+            && plain.pending().iter().any(Request::is_restore)
+        {
+            refuse_restores(store, &plain);
+        }
         return None;
     };
     if loc.layout.is_launcher() {
@@ -169,15 +186,27 @@ pub(super) fn before_session_at(
     if p.as_ref().is_ok_and(|p| p.is_vanilla()) && !absent.is_empty() {
         meta = meta.pin("vanilla-session");
     }
+    let plain = Plain::of_source(&store.root, &loc.source);
+    let restores =
+        p.as_ref().is_ok_and(|p| !p.is_vanilla()) && plain.pending().iter().any(Request::is_restore);
+    if restores {
+        meta = meta.pin(vault::BEFORE_RESTORE);
+    }
     let vault = match Vault::of(&store.root, &loc) {
         Ok(v) => v,
         Err(e) => {
             say("warning", &format!("saves: {e}"));
+            if restores {
+                refuse_restores(store, &plain);
+            }
             return None;
         }
     };
     let snapshot = match vault.before_session(&loc, meta.clone(), vault::now()) {
         Ok(c) => {
+            if restores {
+                Refused::clear(&store.root);
+            }
             if let Some(n) = &c.notice {
                 say("warning", &format!("saves: {}", n.text()));
             }
@@ -190,6 +219,9 @@ pub(super) fn before_session_at(
                 "warning",
                 &format!("saves: could not snapshot the profile save: {e}"),
             );
+            if restores {
+                refuse_restores(store, &plain);
+            }
             None
         }
     };
@@ -212,6 +244,20 @@ pub(super) fn before_session_at(
         meta,
         steam,
     })
+}
+
+/// A restore replaces every career of its mode, so none runs without a copy of the save to go back to.
+fn refuse_restores(store: &Store, plain: &Plain) {
+    match inject::refuse_restores(&store.root, &plain.root) {
+        Ok(_) => say(
+            "warning",
+            &format!("saves: no career is restored: {}", inject::NO_COPY),
+        ),
+        Err(e) => say(
+            "warning",
+            &format!("saves: could not take the waiting career restore back: {e}"),
+        ),
+    }
 }
 
 fn seed_if_empty(store: &Store, profile: &str, from: &Location, to: &Location) {

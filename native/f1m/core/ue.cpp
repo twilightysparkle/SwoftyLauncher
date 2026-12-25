@@ -285,6 +285,24 @@ std::optional<SoftMap> Reflection::find_soft_map(uintptr_t structure) const
     return std::nullopt;
 }
 
+std::optional<SoftMap> Reflection::find_struct_map(uintptr_t structure, std::string_view name, uintptr_t *value_struct) const
+{
+    const auto map = find_property(structure, name);
+    uintptr_t key = 0, value = 0;
+    uint32_t key_size = 0, key_offset = 1, size = 0, offset = 0;
+    if (!map || map->type != "MapProperty" || map->size != ue::MAP_SIZE || !p_.get(map->field + ue::PROP_INNER, &key) ||
+        !p_.get(map->field + ue::PROP_MAP_VALUE, &value) || !p_.get(key + ue::PROP_ELEMENT_SIZE, &key_size) ||
+        !p_.get(key + ue::PROP_OFFSET, &key_offset) || key_size != 1 || key_offset != 0 ||
+        field_type(value) != "StructProperty" || !p_.get(value + ue::PROP_ELEMENT_SIZE, &size) ||
+        !p_.get(value + ue::PROP_OFFSET, &offset) || !p_.get(value + ue::PROP_INNER, value_struct))
+        return std::nullopt;
+    const uint32_t a = alignment(*value_struct);
+    if (!a || !size || size % a || offset != a)
+        return std::nullopt;
+    const uint32_t b = std::max(a, 4u);
+    return SoftMap{std::string(name), map->offset, (offset + size + ue::MAP_HASH_TAIL + b - 1) / b * b, offset};
+}
+
 std::optional<std::vector<MapEntry>> Reflection::map_entries(uintptr_t at, const SoftMap &m) const
 {
     uintptr_t data = 0, heap = 0;

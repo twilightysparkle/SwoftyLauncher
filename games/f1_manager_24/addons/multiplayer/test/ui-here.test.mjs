@@ -60,14 +60,24 @@ test("only the host's page tells a pause, and only when it changes", async () =>
     r.poll();
     r.poll();
     r.go(4);
-    assert.deepEqual(r.sent, [{ place: "weekend", paused: false }, { place: "weekend", paused: true }, { place: "results", paused: true }]);
+    assert.deepEqual(r.sent, [{ place: "weekend", paused: false, step: null }, { place: "weekend", paused: false, step: "session" }, { place: "weekend", paused: true, step: "session" }, { place: "results", paused: true, step: "results" }]);
     const guest = rig("RaceWeekend", false);
     await settle();
     guest.session.paused = true;
     guest.poll();
-    assert.deepEqual(guest.sent, [{ place: "weekend", paused: false }]);
+    assert.deepEqual(guest.sent, [{ place: "weekend", paused: false, step: null }, { place: "weekend", paused: false, step: "session" }]);
 });
 
 test("a view of the game that isn't a screen of its own says nothing", () => {
     assert.deepEqual(rig("MinimapContent").sent, []);
+});
+
+test("each page of the weekend is told with what the player does there, by the game's own names", () => {
+    const of = (view, ...names) => names.map((n) => Here.model.stepIn(view, n));
+    assert.deepEqual(of("RaceWeekend", "SessionOptions", "SimulatingSessions", "SessionOverviewPreRace", "PreSession", "CarSetup", "PreSessionCarStrategy", "StrategyViewEditor", "WarehouseNewDesign"),
+        ["options", "simulating", "overview", "setup", "setup", "setup", "setup", "setup"]);
+    assert.deepEqual(of("RaceWeekend", "Race", "Practice", "PitOptions", "RaceIntroCinematics"), ["session", "session", "session", "session"]);
+    assert.deepEqual(of("RaceWeekend", "PostSession", "PostPracticeSummary", "PostRaceSummaryPitStops", "Finances", "ConstructorStandings", "RaceOutroCinematics"), Array(6).fill("results"));
+    assert.deepEqual(of("RaceWeekend", "None", "Replay", ""), [null, null, null]);
+    assert.deepEqual(of("TeamManagement", "SponsorTargetsPreRaceDriver", "Dashboard"), ["targets", null]);
 });

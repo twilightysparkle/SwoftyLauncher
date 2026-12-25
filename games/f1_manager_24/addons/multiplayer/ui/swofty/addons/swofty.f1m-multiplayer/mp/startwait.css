@@ -1,0 +1,4 @@
+/* The game hides its own race screen before the lights, so the bottom centre is free. */
+.f1m-startwait { position: absolute; left: 0; right: 0; bottom: 9vh; display: flex; justify-content: center; pointer-events: none; }
+.f1m-startwait-panel { width: 26.6666666667rem; }
+.f1m-startwait-do { margin-top: 0.8888888889rem; pointer-events: auto; }

@@ -26,6 +26,24 @@ use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::{GAP, GUTTER};
 use gpui_kit::component::input::Input;
 
+/// A career card's least height and the width of the season's picture on it.
+const CARD_H: f32 = 142.;
+const COVER_W: f32 = 78.;
+const CARD_GAP: f32 = 14.;
+/// Between the buttons in one row of a card.
+const BUTTON_GAP: f32 = 6.;
+
+/// How many cards stand side by side on a page `width` wide.
+fn columns(width: f32) -> u16 {
+    if width >= 1250. {
+        3
+    } else if width >= 800. {
+        2
+    } else {
+        1
+    }
+}
+
 impl Shell {
     /// Opens the Co-op page with career `id` marked in its list, once the list has it; one it doesn't list just
     /// opens the page.
@@ -187,17 +205,10 @@ impl Shell {
             Listing::Careers(list) => list,
         };
         let now = crate::services::game::now_secs() as u64;
-        let cols: u16 = if width >= 1250. {
-            3
-        } else if width >= 800. {
-            2
-        } else {
-            1
-        };
         let new = (!elsewhere).then(|| {
             v_flex()
                 .id("coop-new-card")
-                .min_h(px(142.))
+                .min_h(px(CARD_H))
                 .items_center()
                 .justify_center()
                 .gap(px(6.))
@@ -236,8 +247,8 @@ impl Shell {
         div()
             .w_full()
             .grid()
-            .grid_cols(cols)
-            .gap(px(14.))
+            .grid_cols(columns(width))
+            .gap(px(CARD_GAP))
             .children(
                 list.iter()
                     .enumerate()
@@ -273,8 +284,9 @@ impl Shell {
             .into_any_element()
     }
 
-    /// A saved career as a card. The room server says which ones the player started, and only those have a
-    /// delete button; it refuses anyone else whatever the launcher offers. One that a room has open can't be
+    /// A saved career as a card. The room server says which ones the player started, and only those have the
+    /// buttons for its addons, its calendar and seats, and to delete it, which stands a row away from the others;
+    /// it refuses anyone else whatever the launcher offers. One that a room has open can't be
     /// continued in a second room, so its card is greyed with the room first in its line.
     fn coop_row(
         &self,
@@ -298,45 +310,41 @@ impl Shell {
         let focused = careers.focus.as_deref() == Some(id);
         let addons = career.owned.then(|| {
             let ask = id.to_owned();
-            Btn::icon_only(
-                SharedString::from(format!("coop-addons-{id}")),
-                IconName::Puzzle,
-                p,
-            )
-            .small()
-            .look(Look::Plain)
-            .tooltip(tr("Update addons"))
-            .disabled(open || busy || elsewhere)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.career_addons_open(ask.clone(), cx);
-            }))
+            Btn::new(SharedString::from(format!("coop-addons-{id}")), tr("Addons"), p)
+                .icon(IconName::Puzzle)
+                .small()
+                .fit()
+                .tooltip(tr("Update addons"))
+                .disabled(open || busy || elsewhere)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.career_addons_open(ask.clone(), cx);
+                }))
         });
         let edit = career.owned.then(|| {
             let ask = id.to_owned();
-            Btn::icon_only(
+            Btn::new(
                 SharedString::from(format!("coop-edit-{id}")),
-                IconName::SquarePen,
+                tr("Edit career"),
                 p,
             )
+            .icon(IconName::SquarePen)
             .small()
-            .look(Look::Plain)
+            .fit()
             .tooltip(tr("Change the calendar and the drivers' seats"))
             .on_click(cx.listener(move |this, _, _, cx| this.career_edit_open(ask.clone(), cx)))
         });
         let delete = career.owned.then(|| {
             let ask = id.to_owned();
-            Btn::icon_only(
-                SharedString::from(format!("coop-delete-{id}")),
-                IconName::Trash,
-                p,
-            )
-            .small()
-            .look(Look::Plain)
-            .tooltip(tr("Delete this career"))
-            .disabled(careers.deleting.is_some() || own)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.room_delete_career(ask.clone(), window, cx);
-            }))
+            Btn::new(SharedString::from(format!("coop-delete-{id}")), tr("Delete"), p)
+                .icon(IconName::Trash)
+                .small()
+                .fit()
+                .ghost()
+                .tooltip(tr("Delete this career"))
+                .disabled(careers.deleting.is_some() || own)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.room_delete_career(ask.clone(), window, cx);
+                }))
         });
         let play = if own {
             Btn::new(SharedString::from(format!("coop-open-{id}")), tr("Open room"), p)
@@ -376,10 +384,11 @@ impl Shell {
             .as_deref()
             .is_some_and(|k| k.to_ascii_lowercase().contains("progressive"));
         let cover = match &year {
-            Some(y) => year_cover(y, swofty, 78., 142., p).rounded_r(px(0.)),
+            Some(y) => year_cover(y, swofty, COVER_W, CARD_H, p)
+                .h_auto()
+                .rounded_r(px(0.)),
             None => div()
-                .w(px(78.))
-                .h(px(142.))
+                .w(px(COVER_W))
                 .flex_shrink_0()
                 .bg(p.hover)
                 .flex()
@@ -418,7 +427,8 @@ impl Shell {
             (None, None) => String::new(),
         };
         h_flex()
-            .min_h(px(142.))
+            .items_stretch()
+            .min_h(px(CARD_H))
             .overflow_hidden()
             .rounded(px(12.))
             .bg(p.surface)
@@ -457,17 +467,101 @@ impl Shell {
                                 tr("Addons"),
                             )),
                     )
+                    .when(career.owned, |d| {
+                        d.child(
+                            h_flex()
+                                .flex_wrap()
+                                .gap(px(BUTTON_GAP))
+                                .children(addons)
+                                .children(edit),
+                        )
+                    })
                     .child(
                         h_flex()
-                            .gap(px(6.))
+                            .mt_auto()
+                            .gap(px(BUTTON_GAP))
                             .items_center()
-                            .children(addons)
-                            .children(edit)
                             .children(delete)
                             .child(div().flex_1())
                             .child(play),
                     ),
             )
             .enter_nth(SharedString::from(format!("coop-in-{id}")), index, Enter::RISE)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BUTTON_GAP, CARD_GAP, COVER_W, columns};
+    use crate::ui::scale::{MIN_WINDOW_WIDTH, PC_SCALE, PC_TEXT, TV_SCALE, content_width};
+    use crate::ui::tokens::space::GUTTER;
+
+    /// Every language's own words for `keys`, English first. Read from the files, as the chosen language is one for
+    /// all tests.
+    fn words<const N: usize>(keys: [&str; N]) -> Vec<(String, [String; N])> {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/i18n/locales");
+        let mut all = vec![("en".to_owned(), keys.map(str::to_owned))];
+        for file in std::fs::read_dir(dir).unwrap() {
+            let path = file.unwrap().path();
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            if name == "en" {
+                continue;
+            }
+            let texts: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            let own = keys.map(|key| {
+                let text = texts[key].as_str();
+                text.unwrap_or_else(|| panic!("{name} has no {key:?}")).to_owned()
+            });
+            all.push((name, own));
+        }
+        assert!(all.len() > 1);
+        all
+    }
+
+    /// At least as wide as a small button with `text` is drawn: its sides, and an icon with its gap.
+    fn button(text: &str, icon: bool, text_scale: f32) -> f32 {
+        let em = 14. * text_scale;
+        let letters: f32 = text
+            .chars()
+            .map(|c| if c >= '\u{1100}' { em } else { em * 0.62 })
+            .sum();
+        28. + letters + if icon { 24. } else { 0. }
+    }
+
+    /// The room for a row of buttons on a card, in a window `window` pixels wide.
+    fn room(window: f32, scale: f32) -> f32 {
+        let page = content_width(window, scale) - 2. * GUTTER;
+        let cols = f32::from(columns(page));
+        (page - (cols - 1.) * CARD_GAP) / cols - COVER_W - 26.
+    }
+
+    #[test]
+    fn a_cards_buttons_fit_the_narrowest_window_in_every_language() {
+        let room = room(MIN_WINDOW_WIDTH, PC_SCALE);
+        for (language, [addons, edit, delete, go]) in words(["Addons", "Edit career", "Delete", "Continue"]) {
+            let first = button(&addons, true, PC_TEXT) + BUTTON_GAP + button(&edit, true, PC_TEXT);
+            assert!(first <= room, "{language}: {first} in {room}");
+            // Free room between them, so that Delete stands apart from Continue too.
+            let last = button(&delete, true, PC_TEXT) + 60. + button(&go, false, PC_TEXT);
+            assert!(last <= room, "{language}: {last} in {room}");
+        }
+    }
+
+    #[test]
+    fn no_button_is_cut_off_where_cards_are_at_their_narrowest() {
+        let narrowest = |scale: f32| {
+            (MIN_WINDOW_WIDTH as u32..2600)
+                .map(|w| room(w as f32, scale))
+                .fold(f32::MAX, f32::min)
+        };
+        for (scale, text) in [(PC_SCALE, PC_TEXT), (TV_SCALE, 1.)] {
+            let room = narrowest(scale);
+            for (language, texts) in words(["Addons", "Edit career", "Delete", "Continue", "Open room"]) {
+                for label in texts {
+                    let wide = button(&label, true, text);
+                    assert!(wide <= room, "{language}: {label} is {wide} in {room}");
+                }
+            }
+        }
     }
 }

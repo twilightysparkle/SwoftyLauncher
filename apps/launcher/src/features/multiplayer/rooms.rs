@@ -12,7 +12,7 @@ use gpui_kit::*;
 use swofty_core::online::modules;
 use swofty_core::online::multiplayer::client;
 use swofty_core::online::multiplayer::types::RoomSummary;
-use swofty_i18n::{tr, trf, trn};
+use swofty_i18n::{tr, trc, trf, trn};
 
 use super::model::*;
 use crate::features::social::people::{Person, host_then_friends};
@@ -83,6 +83,7 @@ impl Shell {
                 pick(RoomFilter::Ready),
             );
         top_line(tr("Open rooms"))
+            .flex_wrap()
             .child(tabs)
             .child(div().w(px(if width >= 1000. { 300. } else { 200. })).child(find(
                 Input::new(&self.rooms.list_search).appearance(false),
@@ -92,17 +93,23 @@ impl Shell {
             .child(div().flex_1())
             .when(width >= 1100., |d| d.child(self.game_status(p)))
             .child(
-                Btn::new("mp-code-open", tr("Join with code"), p)
-                    .icon(IconName::KeyRound)
-                    .disabled(busy)
-                    .on_click(cx.listener(|this, _, window, cx| this.room_open_code(window, cx))),
-            )
-            .child(
-                Btn::new("mp-create-open", tr("Create room"), p)
-                    .go()
-                    .icon(IconName::Plus)
-                    .disabled(busy)
-                    .on_click(cx.listener(|this, _, window, cx| this.room_open_create(window, cx))),
+                h_flex()
+                    .ml_auto()
+                    .flex_shrink_0()
+                    .gap(px(12.))
+                    .child(
+                        Btn::new("mp-code-open", tr("Join with code"), p)
+                            .icon(IconName::KeyRound)
+                            .disabled(busy)
+                            .on_click(cx.listener(|this, _, window, cx| this.room_open_code(window, cx))),
+                    )
+                    .child(
+                        Btn::new("mp-create-open", tr("Create room"), p)
+                            .go()
+                            .icon(IconName::Plus)
+                            .disabled(busy)
+                            .on_click(cx.listener(|this, _, window, cx| this.room_open_create(window, cx))),
+                    ),
             )
     }
 
@@ -295,7 +302,12 @@ impl Shell {
             .items_center()
             .text_size(font_px(12.))
             .text_color(p.text_placeholder)
-            .child(div().w(px(COVER_W)).child(tr("Season")))
+            .child(
+                div()
+                    .w(px(COVER_W))
+                    .whitespace_nowrap()
+                    .child(trc("column", "Season")),
+            )
             .child(div().flex_1().min_w_0().child(tr("Track")))
             .when(!narrow, |d| d.child(div().w(px(HOST_W)).child(tr("Host"))))
             .child(div().w(px(SEATS_W)).child(tr("Drivers")))
@@ -409,7 +421,7 @@ impl Shell {
         let action = if own {
             Btn::new(
                 SharedString::from(format!("mp-open-{}", room.code)),
-                tr("Open room"),
+                tr("Open"),
                 p,
             )
             .go()

@@ -5,6 +5,7 @@
 #include <tlhelp32.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -17,12 +18,14 @@
 #include "core/diagnostics/crash/report_text_logic.hpp"
 #include "core/diagnostics/crash/report_writer.hpp"
 #include "core/diagnostics/crash/stall_frames.hpp"
+#include "core/diagnostics/crash/stall_limit_logic.hpp"
 #include "core/diagnostics/crash/stall_locks_logic.hpp"
 #include "core/diagnostics/crash/stall_order_logic.hpp"
 #include "core/diagnostics/crash/stall_report.hpp"
 #include "core/diagnostics/crash/stall_walk.hpp"
 #include "core/diagnostics/crash/symbolizer.hpp"
 #include "core/diagnostics/boot_route.hpp"
+#include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/session_loader.hpp"
 #include "core/runtime/loader/introspection.hpp"
 
@@ -34,7 +37,8 @@ namespace {
    crash report writer is suspended in turn, only while its context is read and its stack is unwound into a table
    allocated beforehand; nothing in that window allocates, logs or takes a lock, since a suspended thread may hold
    the heap lock or the logger's. The module list, each module's function table and the thread names are read
-   before the first suspension; the frames are named and the text written after the last thread runs again. */
+   before the first suspension; the frames are named and the text written after the last thread runs again. The reading
+   and each suspension have a time limit (stall_limit_logic.hpp). */
 
 constexpr int STALL_THREADS = 384, STALL_FRAMES = 40, KEEP_STALLS = 4;
 constexpr size_t STALL_TEXT = size_t(3) << 20;
@@ -42,7 +46,7 @@ constexpr size_t STALL_TEXT = size_t(3) << 20;
 struct Sampled {
     DWORD tid, error;
     LONG priority;
-    bool walked, faulted, self_thread, writer_thread;
+    bool walked, faulted, self_thread, writer_thread, cut, early;
     int frames, same_as;
     uint64_t cpu_ms;
     uint64_t rip[STALL_FRAMES], rsp[STALL_FRAMES];
@@ -124,8 +128,53 @@ void stall_regs(const CONTEXT &c, uint64_t *r)
     r[so::EFlags] = c.EFlags;
 }
 
-int stall_sample()
+DWORD resume_thread(HANDLE h) { return ResumeThread(h); }
+
+// Its thread starts with the watchdog and stays: a thread starts and ends under the loader lock, which a frozen game may
+// hold. Without it a report is read as if every suspension were short.
+struct HoldGuard {
+    runtime::stall_limit::Hold<HANDLE, DWORD (*)(HANDLE)> hold{resume_thread};
+    HANDLE wake{};
+    DWORD tid{};
+    std::atomic<bool> reading{false};
+
+    static DWORD WINAPI run(void *p)
+    {
+        auto &g = *static_cast<HoldGuard *>(p);
+        for (;;) {
+            WaitForSingleObject(g.wake, INFINITE);
+            while (g.reading.load(std::memory_order_acquire)) {
+                g.hold.expire(GetTickCount64());
+                Sleep(runtime::stall_limit::kGuardMs);
+            }
+        }
+    }
+
+    void arm()
+    {
+        if (wake || !(wake = CreateEventW(nullptr, FALSE, FALSE, nullptr)))
+            return;
+        if (HANDLE h = CreateThread(nullptr, 64 << 10, run, this, STACK_SIZE_PARAM_IS_A_RESERVATION, &tid)) {
+            SetThreadPriority(h, THREAD_PRIORITY_HIGHEST);
+            CloseHandle(h);
+        }
+    }
+
+    void watch(bool on)
+    {
+        reading.store(on, std::memory_order_release);
+        if (on && wake)
+            SetEvent(wake);
+    }
+};
+
+constinit HoldGuard hold_guard;
+
+// The number of threads, or -1 without a thread list. cut counts the ones the time limit left unread.
+int stall_sample(uint64_t began, int &cut)
 {
+    namespace sl = runtime::stall_limit;
+    cut = 0;
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (snap == INVALID_HANDLE_VALUE)
         return -1;
@@ -134,7 +183,7 @@ int stall_sample()
     DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId();
     int n = 0;
     for (BOOL ok = Thread32First(snap, &te); ok && n < STALL_THREADS; ok = Thread32Next(snap, &te)) {
-        if (te.th32OwnerProcessID != pid)
+        if (te.th32OwnerProcessID != pid || te.th32ThreadID == hold_guard.tid)
             continue;
         Sampled &s = stall_threads[n++];
         memset(&s, 0, sizeof s);
@@ -145,7 +194,7 @@ int stall_sample()
         s.writer_thread = report_writer.writer_tid && s.tid == report_writer.writer_tid;
     }
     CloseHandle(snap);
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n && !sl::over(began, GetTickCount64()); i++) {
         Sampled &s = stall_threads[i];
         HANDLE h = process.thread_description ? OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, s.tid) : nullptr;
         if (!h)
@@ -157,11 +206,18 @@ int stall_sample()
         }
         CloseHandle(h);
     }
+    auto &hold = hold_guard.hold;
+    hold_guard.watch(true);
     capture.stall_tid = me;
     for (int i = 0; i < n; i++) {
         Sampled &s = stall_threads[i];
         if (s.self_thread || s.writer_thread)
             continue;
+        if (sl::over(began, GetTickCount64())) {
+            s.cut = true;
+            cut++;
+            continue;
+        }
         HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, s.tid);
         if (!h) {
             s.error = GetLastError();
@@ -172,6 +228,7 @@ int stall_sample()
             CloseHandle(h);
             continue;
         }
+        hold.take(h, GetTickCount64());
         FILETIME created, exited, kernel, user;
         if (GetThreadTimes(h, &created, &exited, &kernel, &user))
             s.cpu_ms = (((uint64_t(kernel.dwHighDateTime) << 32) | kernel.dwLowDateTime) +
@@ -206,16 +263,17 @@ int stall_sample()
             kept.lo = process.exe_base;
             kept.hi = process.exe_base + process.exe_size;
             s.frames = stall_walk::walk(&ctx, lo, hi ? hi : ctx.Rsp + 1, STALL_FRAMES, stall_lookup, readable, s.rip, s.rsp,
-                                        &s.faulted, process.exe_base ? &kept : nullptr);
+                                        &s.faulted, hold.early(), process.exe_base ? &kept : nullptr);
             s.kept = kept.at;
             s.walked = true;
         } else {
             s.error = GetLastError();
         }
-        ResumeThread(h);
+        s.early = !hold.let_go([] { Sleep(0); });
         CloseHandle(h);
     }
     capture.stall_tid = 0;
+    hold_guard.watch(false);
     for (int i = 0; i < n; i++)
         for (int j = 0; j < i && stall_threads[i].same_as < 0; j++) {
             const Sampled &a = stall_threads[i], &b = stall_threads[j];
@@ -234,7 +292,7 @@ void stall_threads_text(int n)
     for (int i = 0; i < n; i++) {
         const Sampled &s = stall_threads[i];
         sampled += s.walked;
-        failed += !s.walked && !s.self_thread && !s.writer_thread;
+        failed += !s.walked && !s.self_thread && !s.writer_thread && !s.cut;
         alike += s.same_as >= 0;
     }
     t.put("\n== Threads (%d; %d unwound, %d not readable, %d with the same stack as an earlier one)\n", n, sampled, failed,
@@ -249,7 +307,10 @@ void stall_threads_text(int n)
         if (s.self_thread || s.writer_thread)
             continue;
         if (!s.walked) {
-            t.put("  not read (error %lu)\n", (unsigned long)s.error);
+            if (s.cut)
+                t.put("  not read (the reading had stopped)\n");
+            else
+                t.put("  not read (error %lu)\n", (unsigned long)s.error);
             continue;
         }
         if (s.same_as >= 0) {
@@ -264,6 +325,9 @@ void stall_threads_text(int n)
             t.put("  (the unwind stopped at the first frame)\n");
         if (s.faulted)
             t.put("  (the unwind faulted reading this stack and stopped)\n");
+        if (s.early)
+            t.put("  (reading this stack took over %llu ms; the thread was let run and the last frames may be wrong)\n",
+                  (unsigned long long)runtime::stall_limit::kHoldMs);
     }
 }
 
@@ -450,6 +514,8 @@ bool create_stall(const std::wstring &dir, const char *stamp, wchar_t *path, HAN
 
 namespace runtime {
 
+void stall_report_arm() { crash::hold_guard.arm(); }
+
 bool stall_report(int index, int max, const char *why, const char *state)
 {
     using namespace crash;
@@ -472,7 +538,8 @@ bool stall_report(int index, int max, const char *why, const char *state)
     modules.snapshot();
     stall_tables();
     ULONGLONG t0 = GetTickCount64();
-    int n = stall_sample();
+    int cut = 0;
+    int n = stall_sample(t0, cut);
     ULONGLONG took = GetTickCount64() - t0;
     Text &t = stall_text;
     t.n = 0;
@@ -485,6 +552,8 @@ bool stall_report(int index, int max, const char *why, const char *state)
     if (runtime::session_load_summary(waits, sizeof waits))
         t.put("%s", waits);
     t.put("%s\n", why);
+    if (runtime::graphics_heap_report(waits, sizeof waits))
+        t.put("%s", waits);
     t.put("%s", state);
     t.put("game: F1_25.exe stamp %08x%s, %llu s since the core loaded%s%s\n", process.exe_stamp,
           process.kb_build   ? " (the known build)"
@@ -501,6 +570,9 @@ bool stall_report(int index, int max, const char *why, const char *state)
     else {
         t.put("threads read in %llu ms (each suspended only while its context was read and its stack unwound)\n",
               (unsigned long long)took);
+        if (cut)
+            t.put("the reading was cut after %llu ms so that it holds the game up no longer: %d thread(s) not read\n",
+                  (unsigned long long)took, cut);
         stall_running_text(n);
         stall_threads_text(n);
         stall_core_text(n);
@@ -539,8 +611,8 @@ bool stall_report(int index, int max, const char *why, const char *state)
         if (index == 1)
             prune(dir, L"stall-*.txt", KEEP_STALLS);
     }
-    cl("[stall] load-stall report %d of at most %d: %s; %d thread(s) read in %llu ms; written to %s", index, max, why, n,
-       (unsigned long long)took, where.c_str());
+    cl("[stall] load-stall report %d of at most %d: %s; %d thread(s) read in %llu ms%s; written to %s", index, max, why, n - cut,
+       (unsigned long long)took, cut ? " (cut)" : "", where.c_str());
     report_text::each_line(t.b, [](const char *line, size_t len) { cl("[stall] %.*s", int(std::min<size_t>(len, 1000)), line); });
     cl("[stall] end of load-stall report %d", index);
     InterlockedExchange(&stall_busy, 0);

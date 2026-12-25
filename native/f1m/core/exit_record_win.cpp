@@ -31,9 +31,11 @@ struct ThreadName {
 HANDLE g_log = INVALID_HANDLE_VALUE;
 QueryThread g_query_thread = nullptr;
 std::atomic<bool> g_done{false};
+std::atomic<bool> g_began{false};
+uintptr_t g_exe = 0, g_exe_size = 0;
 // Never destroyed: a static destructor would take the hooks out before the exit they are there to record.
 safetyhook::InlineHook &g_exit = *new safetyhook::InlineHook, &g_terminate = *new safetyhook::InlineHook,
-                       &g_abort = *new safetyhook::InlineHook;
+                       &g_abort = *new safetyhook::InlineHook, &g_quit = *new safetyhook::InlineHook;
 f1m::crash::Fault g_stack;
 ThreadName g_name;
 char g_line[3072];
@@ -242,17 +244,47 @@ void __cdecl on_abort()
     g_abort.unsafe_call<void>();
 }
 
+// The first quit message of the game's own thread: a splash screen or a dialog posts one on its own thread too. One line
+// from the stack through the handle opened at the start, with nothing looked up, so it adds nothing an exit can wait on.
+void began(int code, uintptr_t from)
+{
+    const uint32_t thread = f1m::crash::context().game_thread.load(std::memory_order_relaxed);
+    if (!thread || thread != GetCurrentThreadId() || g_log == INVALID_HANDLE_VALUE || g_began.exchange(true))
+        return;
+    const DWORD last_error = GetLastError();
+    SYSTEMTIME t;
+    GetSystemTime(&t);
+    const bool game = from - g_exe < g_exe_size;
+    char line[192];
+    const int n = snprintf(
+        line, sizeof line, "%02u:%02u:%02u.%03u exit begins: the game posted its quit message (%d), from %s+0x%llx, screen %s\n",
+        t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, code, game ? "the game" : "outside the game",
+        static_cast<unsigned long long>(game ? from - g_exe : 0), f1m::crash::context().screen.load(std::memory_order_relaxed));
+    if (n > 0 && static_cast<size_t>(n) < sizeof line) {
+        DWORD wrote = 0;
+        WriteFile(g_log, line, static_cast<DWORD>(n), &wrote, nullptr);
+    }
+    SetLastError(last_error);
+}
+
+void WINAPI on_quit_message(int code)
+{
+    began(code, reinterpret_cast<uintptr_t>(_ReturnAddress()));
+    g_quit.unsafe_call<void>(code);
+}
+
 bool hook(safetyhook::InlineHook &slot, const wchar_t *module, const char *function, void *detour)
 {
     HMODULE m = GetModuleHandleW(module);
     FARPROC at = m ? GetProcAddress(m, function) : nullptr;
     if (!at)
         return false;
-    auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), detour);
+    // In only once it is in its slot: another thread can call the function at any moment, and the detour goes on through it.
+    auto made = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), detour, safetyhook::InlineHook::StartDisabled);
     if (!made)
         return false;
     slot = std::move(*made);
-    return true;
+    return slot.enable().has_value();
 }
 
 } // namespace
@@ -278,12 +310,18 @@ const char *install(const wchar_t *log)
         g_user[0] = 0;
     if (GetEnvironmentVariableA("COMPUTERNAME", g_computer, sizeof g_computer) >= sizeof g_computer)
         g_computer[0] = 0;
+    g_exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    g_exe_size = reinterpret_cast<const IMAGE_NT_HEADERS64 *>(g_exe + reinterpret_cast<const IMAGE_DOS_HEADER *>(g_exe)->e_lfanew)
+                     ->OptionalHeader.SizeOfImage;
     const bool exit = hook(g_exit, L"ntdll.dll", "RtlExitUserProcess", reinterpret_cast<void *>(on_exit_process));
     const bool terminate = hook(g_terminate, L"ntdll.dll", "NtTerminateProcess", reinterpret_cast<void *>(on_terminate));
     const bool abort = hook(g_abort, L"ucrtbase.dll", "abort", reinterpret_cast<void *>(on_abort));
     if (!exit || !terminate)
         return "exit record: off (a hook did not go in)";
     AddVectoredExceptionHandler(1, on_raised);
+    const bool quit = hook(g_quit, L"user32.dll", "PostQuitMessage", reinterpret_cast<void *>(on_quit_message));
+    if (quit)
+        return abort ? "exit record: on, its start too" : "exit record: on, its start too (abort is not hooked)";
     return abort ? "exit record: on" : "exit record: on (abort is not hooked)";
 }
 

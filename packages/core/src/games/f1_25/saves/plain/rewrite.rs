@@ -79,6 +79,11 @@ pub struct Planned {
 
 const CHECKED: &str = "remap-checked.json";
 
+/// Has the next Play look for moved ids again, after the requests that map them were lost.
+pub(super) fn check_again(root: &std::path::Path) {
+    std::fs::remove_file(root.join(CHECKED)).ok();
+}
+
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct CheckedMarker {
     generation: u64,

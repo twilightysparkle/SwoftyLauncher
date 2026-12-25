@@ -72,6 +72,7 @@ struct AddonSettings {
     std::vector<Option> options;
     int enabled = -1;
     bool active = false;
+    std::string name;
 };
 
 inline bool addon_on(const std::vector<AddonSettings> &addons, std::string_view id)

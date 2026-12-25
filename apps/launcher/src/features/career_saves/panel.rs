@@ -20,7 +20,7 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let when = vault::human(v.snap.at);
+        let when = super::ask_restore::copy_time(v.snap.at);
         let line = |head: &'static str, tone: Hsla, text: String| {
             h_flex()
                 .gap(px(8.))

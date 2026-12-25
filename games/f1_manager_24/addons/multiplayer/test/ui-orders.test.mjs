@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { nativeModule } from "./native-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
@@ -129,7 +130,7 @@ test("a refusal without a car is not pinned on one of two cars", () => {
     g.press("pit_request", {}, 5);
     g.t.notice(text("car 5 is not in this session (4 cars)"), 20);
     assert.equal(g.state(4), "sent");
-    assert.equal(model.lineOf(g.t.view(5), {}).reason, "Car isn't in the session");
+    assert.equal(model.lineOf(g.t.view(5), {}).reason, "Car not in session");
 });
 
 test("a car sent out is confirmed when it leaves the garage, and else has no answer", () => {
@@ -171,14 +172,14 @@ test("the close of the set-up screen does not replace the set-up just confirmed"
     g.press("setup_cancel", {});
     assert.equal(g.t.view(4).command, "setup_submit");
     g.t.notice({ kind: "order_refused", text: "The host's game refused your car_setup order: the car's last set-up is still being fitted" }, 5);
-    assert.equal(g.t.view(4).why, "Last set-up still being fitted");
+    assert.equal(g.t.view(4).why, "Set-up being fitted");
 });
 
 test("a set-up that can't change in this session is refused at once", () => {
     const g = game({ fixed: true });
     g.press("setup_submit", {});
     assert.equal(g.state(), "refused");
-    assert.equal(g.t.view(4).why, "Set-up only before a session");
+    assert.equal(g.t.view(4).why, "Both need 1.13.25");
     g.press("pit_release", { value: true });
     assert.equal(g.t.order(4, "out").state, "sent", "a car can still be sent out");
 });
@@ -211,7 +212,7 @@ test("the room's own answers, once it sends them, settle an order by its press",
     g.now = 2000;
     g.press("pace", { value: 0 });
     g.t.answers([{ car: 4, command: "pace", pressed_at: 2000, state: "refused", reason: "the session has not started" }], 2100);
-    assert.equal(g.t.view(4).why, "Session hasn't started");
+    assert.equal(g.t.view(4).why, "Session not started");
 });
 
 test("the confirm of a set-up is known by its press, whatever the core calls it", () => {
@@ -231,7 +232,7 @@ test("what failed after the car had its set-up stands behind done", () => {
     const note = "the set-up is on the car, but the game's check for a pit lane start failed; the set-up is on the car, but the game did not take its run plan";
     g.t.answers([{ car: 4, command: "car_setup", pressed_at: 7, state: "ok", note }], 100);
     const line = model.lineOf(g.t.view(4), {});
-    assert.deepEqual([line.word, line.reason], ["done", "Pit lane start not checked, Run plan not taken"]);
+    assert.deepEqual([line.word, line.reason], ["done", "Pit start not checked, Run plan not taken"]);
 });
 
 test("the room's answer corrects a refusal that named no car", () => {
@@ -243,7 +244,7 @@ test("the room's answer corrects a refusal that named no car", () => {
     const row = (car, state, reason) => ({ car, command: "car_setup", pressed_at: 100 + car, state, reason });
     g.t.answers([row(4, "ok"), row(5, "refused", "the car is not in its garage")], 20);
     assert.equal(model.lineOf(g.t.view(4), {}).word, "done");
-    assert.deepEqual([model.lineOf(g.t.view(5), {}).word, model.lineOf(g.t.view(5), {}).reason], ["refused", "Car must be in its garage"]);
+    assert.deepEqual([model.lineOf(g.t.view(5), {}).word, model.lineOf(g.t.view(5), {}).reason], ["refused", "Must be in its garage"]);
     g.t.answers([row(5, "ok")], 30);
     assert.equal(model.lineOf(g.t.view(5), {}).word, "refused", "a sure one stays");
 });
@@ -278,9 +279,11 @@ test("parc ferme holds a guest's car from its first run on, through the game's o
 test("an unknown reason and orders that stay in the player's own game", () => {
     assert.equal(model.plainReason("0x2233430 faulted"), "Host's game said no");
     for (const why of ["another player's car can't be set up during a session yet", "this game version can't set up another player's car during a session",
-        "You can't change the set-up during a session yet. Set the car up before the session starts."])
-        assert.equal(model.plainReason(why), "Set-up only before a session");
-    assert.equal(model.plainReason("the car is not in its garage"), "Car must be in its garage");
+        "You can't change the set-up during a session yet. Set the car up before the session starts.",
+        "Changing the set-up during a session is switched off right now. Set the car up before the session starts."])
+        assert.equal(model.plainReason(why), "Set-up is locked now");
+    assert.equal(model.plainReason("the car is not in its garage"), "Must be in its garage");
+    assert.equal(model.plainReason("car 2: These tyres are already on the car. Pick another set."), "Already on this set");
     const g = game();
     for (const c of ["strategy", "pause", "playback_rate", "radio", "constructor"])
         assert.equal(g.press(c, { value: 1 }), null);
@@ -321,7 +324,7 @@ test("before the start a car's line says what the room says of its orders", () =
         return l && [l.title, l.word, l.tone, l.reason || ""];
     };
     assert.deepEqual(line(4), ["Set-up", "sent", "waiting", ""]);
-    assert.deepEqual(line(5), ["ERS", "refused", "lost", "Session hasn't started"]);
+    assert.deepEqual(line(5), ["ERS", "refused", "lost", "Session not started"]);
     assert.equal(line(6), null);
     assert.equal(line(5, 4), null, "one of the session before");
     assert.deepEqual(line(4, 0, true), ["Set-up", "not sent", "lost", "Ari is away"]);
@@ -329,7 +332,7 @@ test("before the start a car's line says what the room says of its orders", () =
     assert.deepEqual(line(4), ["Set-up", "done", "ready", ""]);
     list.push({ id: 6, car: 4, command: "car_setup", state: "refused", reason: "the session had already started" });
     list.push({ id: 7, car: 4, command: "pace", state: "sent", reason: "" });
-    assert.deepEqual(line(4), ["Set-up", "refused", "lost", "Session had already started"], "a failure stays in view");
+    assert.deepEqual(line(4), ["Set-up", "refused", "lost", "Session has started"], "a failure stays in view");
     list.push({ id: 8, car: 4, command: "car_setup", state: "sent", reason: "" });
     assert.deepEqual(line(4), ["Set-up", "sent", "waiting", ""], "until a later one of its kind");
     assert.equal(model.beforeStart(undefined, 0, 4, false), null);
@@ -360,7 +363,7 @@ test("a set-up from before the start waits for the host's answer, whatever this 
         g.t.adopt({ car: 5, command, pressed_at: 8, state: "sent", reason: "" }, g.now);
         g.t.answers([{ car: 5, command, pressed_at: 8, state: "refused", reason: "the session had already started" }], g.now);
         assert.equal(g.state(5), "refused", command);
-        assert.equal(g.t.view(5).why, "Session had already started", command);
+        assert.equal(g.t.view(5).why, "Session has started", command);
     }
     const g = game({ fixed: true });
     g.press("setup_submit", {});
@@ -506,8 +509,15 @@ test("mount follows the room, and leaves nothing behind", async () => {
         { props: { context: ["RaceSim", "PlayerCar1"] } });
     garage.children.forEach((b) => b.attributes.onSelect());
     assert.deepEqual(pressed, ["SendOut"], "the set-up screen stays shut");
-    assert.deepEqual(toasts, ["You can't change the set-up during a session yet. Set the car up before the session starts."]);
-    assert.equal(bar().children[0].children[0], "VER: Set-up only before a session");
+    assert.deepEqual(toasts, ["Both players need launcher 1.13.25 or newer to change the set-up during a session."]);
+    assert.equal(bar().children[0].children[0], "VER: Both need 1.13.25");
+    const older = state;
+    set({ ...state, live: { ...state.live, race: { ...state.live.race, session_setup: false, session_setup_off: true } } });
+    garage.children[1].attributes.onSelect();
+    assert.deepEqual(toasts.splice(1), ["Changing the set-up during a session is switched off right now. Set the car up before the session starts."]);
+    assert.equal(bar().children[0].children[0], "VER: Set-up is locked now");
+    assert.deepEqual(pressed, ["SendOut"]);
+    set(older);
     const setUp = wraps.PitOptionsCarSetup;
     const options = { pitHelper: { playerCar: 1 } };
     std.race.session = { ...std.race.session, kind: "qualifying", stageName: "Q1" };
@@ -539,70 +549,154 @@ test("mount follows the room, and leaves nothing behind", async () => {
     assert.equal(watchers.length, 0);
 });
 
-test("the set-up screens name what became of an order beside its car, and hand over to the session", async () => {
+const STOCK_ROW = node("div", { className: "DriverRow_root" }, node("div", { className: "DriverRow_labelContainer" },
+    node("div", { className: "DriverRow_carLabel" }, "CAR 1"),
+    node("div", { className: "DriverRow_positionContainer" }, node("div", { className: "DriverRow_label" }, "VERSTAPPEN"))));
+
+// The game's set-up screen in a guest's game: car 4 is its first car, car 5 its second.
+function setUpScreen() {
     now = 50000;
-    const rows = [];
-    let removed = 0;
-    let redrawn = 0;
+    const w = { rows: [], removed: 0, redrawn: 0, read: [], watchers: [], state: null, stage: null, at: 1 };
     const native = {
         create: () => ({
-            wrap: (id, name, spec) => { const w = { id, name, ...spec, redraw() { redrawn++; } }; rows.push(w); return w; },
-            remove() { removed++; },
+            wrap: (id, name, spec) => { const x = { id, name, ...spec, redraw() { w.redrawn++; } }; w.rows.push(x); return x; },
+            remove() { w.removed++; },
         }),
-        inside: (v, name, fn) => ({ ...v, children: v.children.map((c) => (c.attributes.className === name ? fn(c) : c)) }),
+        inside: nativeModule().inside,
     };
-    const mod = load({ h: node, model: { gameText: (t) => t }, use: () => () => { } }, { enter() { }, stop() { } }, native);
-    const order = (id, state, over) => ({ id, car: 4, command: "car_setup", pressed_at: id, state, reason: "", at: now, ...over });
-    const live = (orders, session) => ({ room: { code: "A" }, notices: [], live: { me: "b", race: { session: session || null, orders }, members: [{ id: "a", name: "Ari", host: true }, { id: "b", name: "Bea" }] } });
-    let state = live([order(1, "ok"), order(2, "sent")]);
-    let watchers = [];
-    const store = {
-        get: () => state,
-        watch: (select, fn) => { const w = { select, fn, last: select(state) }; watchers.push(w); return () => { watchers = watchers.filter((x) => x !== w); }; },
+    const literal = (t) => { w.read.push(t); return "[STRING_LITERAL:Value=|" + t + "|]"; };
+    w.mod = load({ h: node, model: { gameText: literal }, use: () => () => { } }, { enter() { }, stop() { } }, native);
+    w.order = (id, state, over) => ({ id, car: 4, command: "car_setup", pressed_at: id, state, reason: "", at: now, ...over });
+    w.live = (orders, session) => ({ room: { code: "A" }, notices: [], live: { me: "b", race: orders && { session: session || null, orders }, members: [{ id: "a", name: "Ari", host: true }, { id: "b", name: "Bea" }] } });
+    w.store = {
+        get: () => w.state,
+        watch: (select, fn) => { const x = { select, fn, last: select(w.state) }; w.watchers.push(x); return () => { w.watchers = w.watchers.filter((y) => y !== x); }; },
     };
-    const set = (next) => { state = next; watchers.slice().forEach((w) => { const v = w.select(state); if (v !== w.last) { w.last = v; w.fn(v); } }); };
+    w.set = (next) => { w.state = next; w.watchers.slice().forEach((x) => { const v = x.select(w.state); if (v !== x.last) { x.last = v; x.fn(v); } }); };
     const values = { "RaceSim/PlayerCar1/driverIndex": 11, "RaceSim/PlayerCar2/driverIndex": 12, "RaceSim/PlayerCar1/index": 4, "RaceSim/PlayerCar2/index": 5, "DriverData/11/staffID": 77, "DriverData/12/staffID": 78 };
-    let stage = null;
-    const std = {
+    w.std = {
         h: node, preact: { Component }, screen: { view: "RaceWeekend" }, race: { session: { kind: "practice", timeRemaining: 60 } },
         every: () => ({ remove() { } }), native: { on: () => ({ remove() { } }) },
         game: { require: () => Promise.resolve({}), peek: () => null, data: {
             get: (at, prop, or) => { const k = [...at, prop].join("/"); return k in values ? values[k] : or; },
-            watch: (at, prop, fn) => { if (prop === "currentStage") { stage = fn; fn(1); } return { remove() { } }; },
+            watch: (at, prop, fn) => { if (prop === "currentStage") { w.stage = fn; fn(w.at); } return { remove() { } }; },
         } },
     };
+    // What a car's row says of its orders: beside the car's number, then behind the driver's name.
+    w.words = (slot) => {
+        const row = w.rows.filter((x) => x.name === "DriverRowSkin").at(-1);
+        const props = { carNumber: slot, staffID: 76 + slot };
+        if (!row || !row.when(props))
+            return null;
+        const [label, place] = row.render(STOCK_ROW, { props }).children[0].children;
+        return label.children[1].children.concat(place.children.slice(1)).map((c) => c.children[0]);
+    };
+    return w;
+}
+
+test("the set-up screens name what became of an order beside its car, and hand over to the session", async () => {
+    const w = setUpScreen();
+    const { mod, rows, set, live, order, std, store } = w;
+    w.state = live([order(1, "ok"), order(2, "sent")]);
     const off = mod.mount(std, store);
     const row = rows.find((r) => r.name === "DriverRowSkin");
     const mine = { carNumber: 1, staffID: 77 };
-    const stock = node("div", {}, node("div", { className: "DriverRow_carLabel" }, "CAR 1"), node("div", { className: "DriverRow_label" }, "VERSTAPPEN"));
-    const words = () => (row.when(mine) ? row.render(stock, { props: mine }).children[0].children[1].children.map((c) => c && c.children[0]).filter(Boolean) : null);
+    const words = () => w.words(1);
     assert.deepEqual(words(), ["Set-up:", "sent"]);
-    const drawn = row.render(stock, { props: mine });
+    const drawn = row.render(STOCK_ROW, { props: mine }).children[0];
     assert.equal(drawn.children[0].children[0].children[0], "CAR 1", "the game's own words stay");
-    assert.equal(drawn.children[1], stock.children[1]);
-    assert.equal(stock.children[0].children[0], "CAR 1");
+    assert.equal(drawn.children[1], STOCK_ROW.children[0].children[1]);
+    assert.equal(STOCK_ROW.children[0].children[0].children[0], "CAR 1");
     assert.equal(row.when({ carNumber: 1, staffID: 99 }), false, "another driver's row");
     assert.equal(row.when({ carNumberLabel: "[RESERVE]", staffID: 77 }), false);
     assert.equal(row.when({ carNumber: 2, staffID: 78 }), false, "the other car has no order");
 
     set(live([order(1, "ok"), order(2, "sent"), order(3, "refused", { command: "pace", reason: "car 4: the session has not started" })]));
-    assert.deepEqual(words(), ["Pace:", "refused", "Session hasn't started"]);
-    assert.ok(redrawn > 0);
-    stage(2);
+    assert.deepEqual(words(), ["Pace:", "refused", "Session not started"]);
+    assert.ok(w.redrawn > 0);
+    w.stage(2);
     assert.equal(words(), null, "the stage it was for is over");
 
     set(live([order(4, "refused", { reason: "the session had already started" })]));
-    set(live(state.live.race.orders, "P2"));
-    assert.equal(removed, 1, "the set-up screens get their row back");
+    set(live(w.state.live.race.orders, "P2"));
+    assert.equal(w.removed, 1, "the set-up screens get their row back");
     const bar = rows.find((r) => r.name === "DriverPanelTopBar");
     const top = node("div", {}, node("div", { className: "DriverPanelTopBar_label" }, "VERSTAPPEN"));
-    assert.equal(bar.render(top, { props: { playerCar: 1, driverIndex: 11 } }).children[0].children[0], "This car: Session had already started", "the driver panel goes on with it");
-    set(live(state.live.race.orders));
+    assert.equal(bar.render(top, { props: { playerCar: 1, driverIndex: 11 } }).children[0].children[0], "This car: Session has started", "the driver panel goes on with it");
+    set(live(w.state.live.race.orders));
     const again = rows.filter((r) => r.name === "DriverRowSkin").at(-1);
     assert.notEqual(again, row);
     assert.equal(again.when(mine), false, "an order of the session before");
     set(live([order(1, "sent")]));
     assert.equal(again.when(mine), true, "a room joined again counts from one");
     off();
-    assert.equal(watchers.length, 0);
+    assert.equal(w.watchers.length, 0);
+});
+
+// What the room of 24 December had for a guest at its race preparation, all of it settled long before.
+const OLD_ORDERS = (w) => [
+    w.order(1, "refused", { car: 5, command: "car_driver", reason: "car 5: that session is over" }),
+    w.order(2, "refused", { command: "car_driver", reason: "car 4: that session is over" }),
+    w.order(8, "ok"),
+    w.order(9, "refused", { car: 5, command: "pit_release", reason: "car 5: There isn't enough fuel left for another run." }),
+    w.order(10, "refused", { car: 5, command: "pit_release", reason: "car 5: There isn't enough fuel left for another run." }),
+];
+
+test("race preparation says nothing of a refused driver or send out from an earlier session", () => {
+    const quiet = (w, why) => assert.deepEqual([w.words(1), w.words(2)], [null, null], why);
+    const open = (state) => { const w = setUpScreen(); w.at = 9; w.state = state(w); w.mod.mount(w.std, w.store); return w; };
+
+    quiet(open((w) => w.live(OLD_ORDERS(w))), "a page that opens with the room there");
+    for (const before of [() => ({}), (w) => ({ ...w.live(null), live: null }), (w) => w.live(null)]) {
+        const w = open(before);
+        w.set(w.live(OLD_ORDERS(w)));
+        quiet(w, "a page that opens before the room says anything");
+        w.set(w.live([...OLD_ORDERS(w), w.order(11, "refused", { command: "pace", reason: "the session has not started" })]));
+        assert.deepEqual(w.words(1), ["Pace:", "refused", "Session not started"], "a new one still shows");
+    }
+    const w = open((x) => x.live(OLD_ORDERS(x)));
+    w.set(w.live(null));
+    w.set(w.live(OLD_ORDERS(w)));
+    quiet(w, "a room that had no race for a moment");
+    w.set(w.live(OLD_ORDERS(w), "Q2"));
+    w.set(w.live(null));
+    w.set(w.live(OLD_ORDERS(w)));
+    quiet(w, "a session that ended with the room's race gone");
+});
+
+test("an order of a session is no order for the next one, also when nobody ever answered it", () => {
+    const w = setUpScreen();
+    const list = [w.order(1, "ok"), w.order(2, "sent", { command: "pit_release" }), w.order(3, "sent", { command: "attack" })];
+    assert.equal(model.beforeStart(list, 1, 4, false), null);
+    const setup = [w.order(4, "sent", { stage: 6 })];
+    assert.equal(model.beforeStart(setup, 1, 4, false, 9), null, "the room says it was for another stage");
+    assert.equal(model.beforeStart(setup, 1, 4, false, 6).state, "sent");
+    assert.equal(model.beforeStart([w.order(4, "sent")], 1, 4, false, 9).state, "sent", "an older launcher doesn't say");
+});
+
+test("another room starts its orders anew", () => {
+    const w = setUpScreen();
+    w.state = w.live([w.order(1, "refused", { reason: "that session is over" })]);
+    w.mod.mount(w.std, w.store);
+    w.set({ ...w.live([w.order(5, "refused", { reason: "that session is over" })]), room: { code: "B" } });
+    assert.equal(w.words(1), null);
+    w.set({ ...w.live([w.order(5, "refused"), w.order(6, "sent")]), room: { code: "B" } });
+    assert.deepEqual(w.words(1), ["Set-up:", "sent"]);
+});
+
+test("the reason beside a car is plain text, and stays inside the row", () => {
+    const w = setUpScreen();
+    w.state = w.live([]);
+    w.mod.mount(w.std, w.store);
+    w.set(w.live([w.order(1, "refused", { reason: "the session had already started" })]));
+    assert.deepEqual(w.words(1), ["Set-up:", "refused", "Session has started"]);
+    assert.doesNotMatch(JSON.stringify(w.words(1)), /STRING_LITERAL/);
+    assert.deepEqual(w.read.slice(-1), ["Session has started"], "kit still loads its letters");
+    const row = w.rows.find((x) => x.name === "DriverRowSkin").render(STOCK_ROW, { props: { carNumber: 1, staffID: 77 } });
+    assert.equal(row.children[0].attributes.className, "DriverRow_labelContainer f1m-orders-box");
+    assert.equal(row.children[0].children[1].children[0].children[0], "VERSTAPPEN", "the driver's name stays");
+    const rule = (name) => css.split("\n").find((l) => l.startsWith(name + " {")) || "";
+    for (const name of [".f1m-orders-box", ".f1m-orders-car", ".f1m-orders-status.early", ".f1m-orders-why"])
+        assert.match(rule(name), /min-width: 0;.*overflow: hidden/, name);
+    assert.match(rule(".f1m-orders-why"), /flex: 1 1 0;.*text-overflow: ellipsis; white-space: nowrap/);
 });

@@ -62,6 +62,29 @@ impl Game {
         })
     }
 
+    /// A folder on the drive this copy of F1 25 checks for free space when it starts: its `C:`, which is the
+    /// profile's drive on Windows and the Proton prefix elsewhere.
+    pub fn start_drive(&self) -> Option<PathBuf> {
+        if cfg!(windows) {
+            return std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        }
+        self.user_reg.as_ref()?.parent().map(Path::to_path_buf)
+    }
+
+    /// Stops a start F1 25 would refuse or crash in, by the free space on its drive now.
+    pub fn check_start_space(&self) -> crate::Result<()> {
+        let Some(dir) = self.start_drive() else {
+            return Ok(());
+        };
+        let (Some(v), Some(free)) = (
+            crate::platform::disk::volume(&dir),
+            crate::platform::disk::free_space(&dir),
+        ) else {
+            return Ok(());
+        };
+        apply::leaves_room(v, i128::from(free), crate::data::space::GAME_NEEDS)
+    }
+
     /// F1 25's FileVersion here, as the exe's VERSIONINFO resource names it.
     pub fn version(&self) -> Option<String> {
         crate::game_folder::exe_version::read(&self.dir.join(crate::GAME_EXE))
@@ -206,6 +229,8 @@ pub struct Installer<'a> {
     /// Files copied so far, of how many, after each one.
     pub progress: &'a dyn Fn(usize, usize),
     pub free_space: fn(&Path) -> Option<u64>,
+    /// A folder and the bytes an install must leave free on its drive, or it stops before it changes anything.
+    pub keep_free: Option<(PathBuf, u64)>,
     /// The volume a folder is on; tells Play whether the build output and the
     /// game folder are on different drives.
     pub volume: fn(&Path) -> Option<crate::platform::disk::Volume>,
@@ -227,6 +252,7 @@ impl<'a> Installer<'a> {
             out: &quiet,
             progress: &unwatched,
             free_space: crate::platform::disk::free_space,
+            keep_free: None,
             volume: crate::platform::disk::volume,
             unlinkable: crate::cache::link::unlinkable,
             copy_only: std::env::var_os("SWOFTY_INSTALL_COPY").is_some_and(|v| v == "1"),

@@ -21,8 +21,10 @@ namespace f1m::orders {
 inline constexpr uintptr_t RETIRE = 0x11, PIT = 0x48, PIT_ON = 0x49, PIT_PARTS = 0x4a, PIT_TYRES = 0x4b, PIT_PENALTY = 0x4c,
                            TYRE = 0x34, FUEL = 0x38, FUEL_KG = 0x3c;
 // RaceSimCar's EPitStopState: 0 none, 1 called in, from 2 (entering) on in the pits, 6 in the garage.
-inline constexpr uintptr_t CAR_PIT_RUN = 0x8a8;
-inline constexpr uint8_t IN_PITS = 2, IN_GARAGE = 6;
+inline constexpr uintptr_t CAR_PIT_RUN = 0x8a8, CAR_PIT_REASON = 0x8a9;
+inline constexpr uint8_t IN_PITS = 2, IN_BOX = 4, IN_GARAGE = 6, SET_UP = 9;
+// The reason (PitLaneReason) of a car a red flag brought in (rva 0x2298184), which takes its orders where it stands.
+inline constexpr uint8_t HELD_IN = 9;
 // The release from the garage in the block: its changed flag and value.
 inline constexpr uintptr_t RELEASE = 0x46, RELEASED = 0x47;
 // Delegation in the block, which no screen of the game asks for, and the end of a run plan.
@@ -42,6 +44,9 @@ bool before_session(Platform &p, uintptr_t sim);
 
 // Why the game would ignore a pit call for the car, when it would.
 std::optional<std::string> pit_refusal(Platform &p, uintptr_t sim, unsigned car);
+// Why a stop or a call in would not be for now. The sim takes one only of a car on the road (rva 0x22727cc) and keeps any
+// other, so a car that is in already would be called in again as soon as it is out.
+std::optional<std::string> pit_call_refusal(Platform &p, uintptr_t sim, unsigned car);
 // Takes back the car's pit call or stop as the game's own cancel does (rva 0x2275100), without its write to the player's
 // panel, which is kept by seat and so would change the player's own car. Why not, when it did not.
 std::optional<std::string> pit_cancel(Platform &p, uintptr_t sim, unsigned car);
@@ -65,6 +70,9 @@ public:
     // Sets every car whose decisions are not with whom the map says, by career team. No car changes until the session
     // itself says which team each is of. How many it changed.
     unsigned keep(Platform &p, uintptr_t sim, const std::map<int64_t, Controller> &who);
+    // The same for one car that a player in the room drives, while the game still builds the session. Whether it is
+    // that player's now.
+    bool take(Platform &p, uintptr_t sim, const std::map<int64_t, Controller> &who, unsigned car);
 
 private:
     std::set<unsigned> cars_;

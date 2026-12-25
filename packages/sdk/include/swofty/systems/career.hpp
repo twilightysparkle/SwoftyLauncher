@@ -537,7 +537,7 @@ inline std::optional<Standings> standings()
     std::string text = detail::grow([&](char *out, size_t cap, size_t *len) { return t->standings(out, cap, len); });
     if (text.empty())
         return std::nullopt;
-    json::Value v = json::parse(text);
+    const json::Value v = json::parse(text);
     const json::Array *drivers = v["drivers"].if_array();
     if (!drivers)
         return std::nullopt;

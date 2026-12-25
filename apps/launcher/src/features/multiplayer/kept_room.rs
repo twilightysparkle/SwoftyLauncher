@@ -14,6 +14,7 @@ use super::model::Start;
 use crate::app::app_log::note;
 use crate::services::game::now_secs;
 use crate::shell::{Page, Shell};
+use crate::ui::Answers;
 
 /// How long the room server keeps an F1 25 room whose host is gone.
 const ROOM_WAITS: f64 = 90.;
@@ -223,16 +224,13 @@ impl Shell {
             let Some(left) = kept.left(now_secs()) else {
                 return alert
                     .description(tr("Your room is no longer open."))
-                    .ok_text(tr("OK"))
-                    .show_cancel(false);
+                    .ok_text(tr("OK"));
             };
             let running = shell.upgrade().is_some_and(|s| s.read(cx).room_game_runs());
             let (back, stay, room) = (shell.clone(), shell.clone(), kept.clone());
             alert
                 .description(question(&kept.code, left, running))
-                .ok_text(tr("Go back"))
-                .cancel_text(tr("Not now"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Go back")).keep(tr("Not now")))
                 .on_ok(move |_, window, cx| {
                     back.update(cx, |s, cx| s.go_back_to_room(&room, window, cx)).ok();
                     true

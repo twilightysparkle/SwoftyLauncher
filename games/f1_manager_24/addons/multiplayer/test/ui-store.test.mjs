@@ -166,6 +166,73 @@ test("the chat is read only while someone has it open, on the client's own tick"
     assert.equal(reads, 2);
 });
 
+test("a chat request that never ends holds the next one back only for a while, and its late answer changes nothing", async () => {
+    const { client, store, clock } = open("chat");
+    const xhr = client.xhr, asked = [];
+    client.xhr = function (m, p, b) { return p === "/chat" ? new Promise((done) => asked.push(done)) : xhr.call(client, m, p, b); };
+    store.openChat();
+    clock.ms += 10000; client.tick(); await settle();
+    assert.equal(asked.length, 1, "one at a time");
+    clock.ms += 6000; client.tick(); await settle();
+    assert.equal(asked.length, 2, "given up");
+    asked[1]({ doc: { lines: [{ id: "c9", body: "new" }], ready: true } }); await settle();
+    asked[0]({ doc: { lines: [], ready: false } }); await settle();
+    assert.equal(store.get().chat.lines[0].body, "new");
+    assert.equal(store.get().chat.ready, true);
+});
+
+test("a chat that never gets ready says so, and a new try starts at once", async () => {
+    const { client, store, clock } = open("chat");
+    const xhr = client.xhr;
+    let reads = 0, doc = { lines: [], ready: false, error: null };
+    client.xhr = function (m, p, b) { if (p !== "/chat") return xhr.call(client, m, p, b); reads += 1; return Promise.resolve({ doc }); };
+    store.openChat(); await settle();
+    assert.equal(store.get().chat.error, null, "a first moment is not a fault");
+    clock.ms += 12000; client.tick(); await settle();
+    assert.match(store.get().chat.error, /isn't coming through/);
+    assert.equal(store.get().chat.ready, false);
+    const before = reads;
+    await store.act.readChat();
+    assert.equal(reads, before + 1);
+    assert.equal(store.get().chat.error, null);
+    doc = { lines: [{ id: "c1", body: "hi" }], ready: true, error: null };
+    clock.ms += 2000; client.tick(); await settle();
+    assert.equal(store.get().chat.lines.length, 1);
+    assert.equal(store.get().chat.error, null);
+});
+
+test("the lines stay while the launcher starts over or doesn't answer, and a failing request or tick stops no later read", async () => {
+    const { client, store, clock } = open("chat");
+    store.openChat(); await settle();
+    const lines = store.get().chat.lines;
+    const answers = [() => Promise.resolve({ doc: { lines: [], ready: false } }), () => Promise.resolve({ error: "gone" }), () => Promise.reject(new Error("broken")), () => Promise.resolve({ doc: { lines: [{ id: "x" }], ready: true } })];
+    client.xhr = () => answers.shift()();
+    for (const error of [null, "gone", "broken"]) {
+        clock.ms += 2000; client.tick(); await settle();
+        assert.deepEqual(store.get().chat.lines, lines);
+        assert.equal(store.get().chat.ready, true);
+        assert.equal(store.get().chat.error, error);
+    }
+    client.live = () => { throw new Error("no timing list"); };
+    clock.ms += 2000; assert.throws(() => client.tick()); await settle();
+    assert.equal(store.get().chat.lines[0].id, "x");
+});
+
+test("a request to the launcher always ends, also when it is aborted, never answered or can't be sent", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let last = null, fail = false;
+    class Xhr { open() { last = this; } send() { if (fail) throw new Error("no"); } }
+    let addon = null;
+    new Function("define", "XMLHttpRequest", main)((_d, make) => { addon = make({}, {}); }, Xhr);
+    const ask = () => addon.Client.prototype.xhr.call({ bridge: "http://127.0.0.1:1/x" }, "GET", "/chat");
+    let answer = ask(); last.onabort();
+    assert.match((await answer).error, /isn't answering/);
+    answer = ask(); t.mock.timers.tick(15000);
+    assert.match((await answer).error, /isn't answering/);
+    fail = true;
+    assert.match((await ask()).error, /isn't answering/);
+});
+
 test("a tick brings in what main.js sets between documents: results, errors", () => {
     const { client, store } = open("race");
     client.snap = null; client.sessionOn = null; client.live = () => null;

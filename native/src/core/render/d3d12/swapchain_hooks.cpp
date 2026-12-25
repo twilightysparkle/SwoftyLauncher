@@ -358,11 +358,23 @@ HRESULT STDMETHODCALLTYPE present1_hook(IDXGISwapChain3 *sc, UINT sync, UINT fla
                             [&] { return hooks.present1.call<HRESULT>(sc, sync, flags, params); });
 }
 
+// 0x0 takes the window's size, format 0 keeps the one before.
+void log_resize(void *sc, UINT w, UINT h, DXGI_FORMAT fmt, HRESULT hr, ULONGLONG ms)
+{
+    static std::atomic<int> lines;
+    if (lines.fetch_add(1) < 100)
+        swofty::log("[d3d12] swapchain %p buffers resized to %ux%u, format %d (0: as before) -> 0x%08lx in %llu ms", sc, w, h,
+                    int(fmt), hr, static_cast<unsigned long long>(ms));
+}
+
 HRESULT STDMETHODCALLTYPE resize_hook(IDXGISwapChain3 *sc, UINT count, UINT w, UINT h, DXGI_FORMAT fmt, UINT flags)
 {
     for (int i = 0, n = subscribers.resizes.n.load(); i < n; i++)
         subscribers.resizes.fns[i](sc);
-    return hooks.resize.call<HRESULT>(sc, count, w, h, fmt, flags);
+    ULONGLONG began = GetTickCount64();
+    HRESULT hr = hooks.resize.call<HRESULT>(sc, count, w, h, fmt, flags);
+    log_resize(sc, w, h, fmt, hr, GetTickCount64() - began);
+    return hr;
 }
 
 HRESULT STDMETHODCALLTYPE resize1_hook(IDXGISwapChain3 *sc, UINT count, UINT w, UINT h, DXGI_FORMAT fmt, UINT flags,
@@ -372,7 +384,10 @@ HRESULT STDMETHODCALLTYPE resize1_hook(IDXGISwapChain3 *sc, UINT count, UINT w, 
         subscribers.resizes.fns[i](sc);
     if (queues && count)
         swapchains.per_buffer_queues(sc);
-    return hooks.resize1.call<HRESULT>(sc, count, w, h, fmt, flags, mask, queues);
+    ULONGLONG began = GetTickCount64();
+    HRESULT hr = hooks.resize1.call<HRESULT>(sc, count, w, h, fmt, flags, mask, queues);
+    log_resize(sc, w, h, fmt, hr, GetTickCount64() - began);
+    return hr;
 }
 
 HRESULT STDMETHODCALLTYPE color_space_hook(IDXGISwapChain3 *sc, DXGI_COLOR_SPACE_TYPE cs)
@@ -427,6 +442,8 @@ using CreateFactoryFn = HRESULT(WINAPI *)(REFIID, void **);
 }
 
 bool learning(void *sc) { return swapchains.learning(sc); }
+
+HWND game_window() { return window_handle.load(); }
 
 uint64_t frames_presented() { return present_log.frames(); }
 

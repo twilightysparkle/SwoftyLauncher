@@ -1,5 +1,6 @@
 use crate::services::game::{self};
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::px;
 use crate::ui::theme::palette;
 use gpui_kit::component::WindowExt;
@@ -24,8 +25,7 @@ impl Shell {
                 .width(px(560.))
                 .title(tr("Modded play runs offline"))
                 .child(offline_terms(p))
-                .ok_text(tr("Accept and launch"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Accept and launch")))
                 .on_ok(move |_, window, cx| {
                     if let Err(e) = swofty_core::offline::record_accept(&store.root) {
                         crate::app::app_log::action("accept offline play").failed(&e);
@@ -47,8 +47,7 @@ impl Shell {
             alert
                 .title(crate::services::play_checks::rtss_title())
                 .description(text.clone())
-                .ok_text(tr("Play anyway"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Play anyway")))
                 .on_ok(move |_, window, cx| {
                     window.close_dialog(cx);
                     shell
@@ -123,9 +122,7 @@ impl Shell {
                          Your profile and addons stay as they are, and the next Play builds again.",
                     ),
                 })
-                .ok_text(tr("Cancel build"))
-                .cancel_text(tr("Keep building"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Cancel build")).keep(tr("Keep building")))
                 .on_ok(move |_, window, cx| {
                     match swofty_core::game_folder::busy::request_cancel(&data) {
                         Ok(()) => {
@@ -159,8 +156,7 @@ impl Shell {
             alert
                 .title(tr("Stop F1 25?"))
                 .description(tr("The game closes immediately. Unsaved progress is lost."))
-                .ok_text(tr("Stop game"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Stop game")))
                 .on_ok(move |_, window, cx| {
                     swofty_core::session::request_stop(&data);
                     if let Err(e) = stop_game_in(&dir) {

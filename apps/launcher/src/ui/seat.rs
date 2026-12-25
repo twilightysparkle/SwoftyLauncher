@@ -7,7 +7,6 @@ use gpui_kit::*;
 
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{font_px, line_px, px};
-use crate::ui::tag;
 use crate::ui::theme::{Palette, palette};
 
 type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -74,7 +73,7 @@ pub(crate) struct SeatCard {
     who: Option<AnyElement>,
     status: Option<(SharedString, Hsla)>,
     action: Option<AnyElement>,
-    tags: Vec<SharedString>,
+    note: Option<SharedString>,
     open: bool,
     picked: bool,
     muted: bool,
@@ -92,7 +91,7 @@ impl SeatCard {
             who: None,
             status: None,
             action: None,
-            tags: Vec::new(),
+            note: None,
             open: false,
             picked: false,
             muted: false,
@@ -127,8 +126,9 @@ impl SeatCard {
         self
     }
 
-    pub(crate) fn tag(mut self, tag: impl Into<SharedString>) -> Self {
-        self.tags.push(tag.into());
+    /// A quiet line of its own under who manages the team, so their name keeps the whole width.
+    pub(crate) fn note(mut self, note: Option<String>) -> Self {
+        self.note = note.map(Into::into);
         self
     }
 
@@ -237,13 +237,13 @@ impl RenderOnce for SeatCard {
                                 .child(self.title),
                         ),
                     )
-                    .children(self.who.map(|who| {
-                        h_flex()
-                            .gap(px(6.))
-                            .items_center()
-                            .min_w_0()
-                            .child(who)
-                            .children(self.tags.into_iter().map(|t| tag(t, p)))
+                    .children(self.who.map(|who| h_flex().items_center().min_w_0().child(who)))
+                    .children(self.note.map(|note| {
+                        div()
+                            .text_size(font_px(12.))
+                            .line_height(line_px(16.))
+                            .text_color(p.text_muted)
+                            .child(note)
                     }))
                     .children(self.status.map(|(text, colour)| {
                         div()

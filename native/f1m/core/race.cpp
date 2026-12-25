@@ -121,7 +121,7 @@ std::vector<uint8_t> pause_layers_named(std::string_view name)
 std::optional<std::vector<uint8_t>> parse_layers(std::string_view json, std::string *why)
 {
     swofty::json::Error err;
-    auto v = swofty::json::parse(json, &err);
+    const auto v = swofty::json::parse(json, &err);
     const auto *arr = err.ok() ? v.if_array() : nullptr;
     if (!arr) {
         *why = "no_pause_layers takes [layer, ...]";
@@ -218,7 +218,7 @@ const Command *command(std::string_view name)
 std::optional<float> command_rate(std::string_view args, std::string *why)
 {
     swofty::json::Error err;
-    auto v = swofty::json::parse(args.empty() ? std::string_view("null") : args, &err);
+    const auto v = swofty::json::parse(args.empty() ? std::string_view("null") : args, &err);
     const swofty::json::Value *value = v.is_object() ? &v["value"] : &v;
     if (!err.ok() || !value->is_number() || !(value->as_double() > 0) || value->as_double() > MAX_PLAYBACK_RATE) {
         *why = "playback_rate takes {\"value\": r}, 0 < r <= " + std::to_string(static_cast<int>(MAX_PLAYBACK_RATE));
@@ -230,7 +230,7 @@ std::optional<float> command_rate(std::string_view args, std::string *why)
 std::optional<bool> command_pause(std::string_view args, std::string *why)
 {
     swofty::json::Error err;
-    auto v = swofty::json::parse(args.empty() ? std::string_view("null") : args, &err);
+    const auto v = swofty::json::parse(args.empty() ? std::string_view("null") : args, &err);
     const swofty::json::Value *value = v.is_object() ? &v["value"] : &v;
     if (!err.ok() || !value->is_bool()) {
         *why = "pause takes {\"value\": true | false}";
@@ -245,11 +245,17 @@ std::optional<bool> layer_pauses(Platform &p, uintptr_t map, uint8_t layer)
     return scale ? std::optional(*scale == 0.0f) : std::nullopt;
 }
 
-std::optional<float> layer_scale(Platform &p, uintptr_t map, uint8_t layer)
+bool screen_pauses(Platform &p, uintptr_t map, uint8_t layer)
+{
+    bool on = false;
+    return layer_scale(p, map, layer, &on) == 0.0f && on;
+}
+
+std::optional<float> layer_scale(Platform &p, uintptr_t map, uint8_t layer, bool *on)
 {
     constexpr float NONE = -1;
     constexpr uintptr_t NUM = 0x8, FREE = 0x34, INLINE_HASH = 0x38, HASH = 0x40, HASH_SIZE = 0x48;
-    constexpr uintptr_t ELEMENT = 0x14, SCALE = 0x4, NEXT_ID = 0xc;
+    constexpr uintptr_t ELEMENT = 0x14, SCALE = 0x4, ON = 0x8, NEXT_ID = 0xc;
     constexpr int32_t MAX_LAYERS = 256;
     uintptr_t elements = 0, hash = 0;
     int32_t num = 0, unused = 0, buckets = 0, id = -1;
@@ -270,8 +276,11 @@ std::optional<float> layer_scale(Platform &p, uintptr_t map, uint8_t layer)
             return std::nullopt;
         if (key == layer) {
             float scale = 0;
-            if (!p.get(at + SCALE, &scale))
+            uint8_t set = 0;
+            if (!p.get(at + SCALE, &scale) || (on && !p.get(at + ON, &set)))
                 return std::nullopt;
+            if (on)
+                *on = set != 0;
             return scale;
         }
         if (!p.get(at + NEXT_ID, &id))
@@ -285,7 +294,7 @@ std::optional<uint8_t> command_value(const Command &c, std::string_view args, st
     if (c.args == CommandArgs::car_only)
         return 0;
     swofty::json::Error err;
-    auto v = swofty::json::parse(args.empty() ? std::string_view("null") : args, &err);
+    const auto v = swofty::json::parse(args.empty() ? std::string_view("null") : args, &err);
     if (!err.ok()) {
         *why = "the args are not JSON";
         return std::nullopt;
@@ -346,7 +355,7 @@ std::optional<CommandParams> command_params(const Command &c, std::string_view a
         return out;
     }
     swofty::json::Error err;
-    auto v = swofty::json::parse(args.empty() ? std::string_view("{}") : args, &err);
+    const auto v = swofty::json::parse(args.empty() ? std::string_view("{}") : args, &err);
     if (!err.ok() || !v.is_object()) {
         *why = std::string(c.name) + " takes an object of args";
         return std::nullopt;
@@ -662,7 +671,7 @@ std::string poses_json(Platform &p, uintptr_t sim)
 }
 
 std::string frame_json(Platform &p, uintptr_t sim, const std::map<uint8_t, Controller> &applied,
-                       const std::string &fields_missing, const std::string &recording)
+                       const std::string &fields_missing, const std::string &recording, uintptr_t handlers)
 {
     using swofty::json::Value;
     swofty::json::Object o;
@@ -700,6 +709,17 @@ std::string frame_json(Platform &p, uintptr_t sim, const std::map<uint8_t, Contr
         }
         if (fields_missing.empty())
             car_fields(p, sim, i, c);
+        if (const auto sets =
+                it != applied.end() && it->second == Controller::remote ? car_setup::tyre_sets(p, handlers, i) : std::nullopt) {
+            swofty::json::Array rows;
+            for (const auto &set : *sets) {
+                swofty::json::Array row;
+                for (int64_t v : {int64_t(set.id), int64_t(set.type), int64_t(set.left), int64_t(set.away)})
+                    row.emplace_back(v);
+                rows.emplace_back(std::move(row));
+            }
+            c["tyre_sets"] = std::move(rows);
+        }
         cars.emplace_back(std::move(c));
     }
     o["cars"] = std::move(cars);

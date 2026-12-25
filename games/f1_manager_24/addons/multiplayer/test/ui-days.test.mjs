@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { nativeModule, focusable } from "./native-module.mjs";
+import { Words } from "./words-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp/days.js"), "utf8");
@@ -50,7 +51,7 @@ function load() {
     });
     const Kit = { h, cls: (...a) => a.filter(Boolean).join(" "), teamVar: (t) => "team" + t, use: () => () => { Kit.released = true; }, Title: function Title() {}, released: false };
     const Motion = { enter: (el, kind) => moved.push(kind), leave: () => Promise.resolve(true), stop() {} };
-    return { days: factory(Kit, Motion, nativeModule()), clock, listeners, moved, Kit };
+    return { days: factory(Kit, Motion, nativeModule(), Words), clock, listeners, moved, Kit };
 }
 
 const { model } = load().days;
@@ -136,11 +137,21 @@ test("a blocker is named in plain words, keeps the game's press and wins over re
     }
 });
 
+test("each empty post is called what the game calls it", () => {
+    // The game's advance types 6 to 10, whose own texts are No Driver, No Technical Chief, No Head of Aerodynamics, No Race Engineer and No Sporting Director.
+    const posts = { 6: "Sign a driver", 7: "Hire a technical chief", 8: "Hire a head of aerodynamics", 9: "Hire a race engineer", 10: "Hire a sporting director" };
+    for (const [advance, label] of Object.entries(posts)) {
+        const d = decide(room(), { advance: Number(advance) });
+        assert.deepEqual([d.mode, d.label, d.press], ["blocker", label, "stock"]);
+    }
+});
+
 test("into a race weekend the press stays the game's for host and guest", () => {
     for (const me of ["a", "b"])
-        assert.deepEqual([decide(room({ me }), { advance: 42 }).press, decide(room({ me }), { advance: 42 }).label], ["stock", null]);
+        assert.deepEqual([decide(room({ me }), { advance: 42 }).press, decide(room({ me }), { advance: 42 }).label], ["stock", "I'm ready, 0 of 2"]);
     assert.equal(decide(room({ me: "b", members: seats({}, { ready: true }) }, { waiting_for: ["a"] }), { advance: 42 }).press, "unready");
-    assert.equal(decide(room({ me: "b", race: { gate: null } }), { advance: 42 }), null);
+    const late = decide(room({ me: "b", race: { gate: null } }), { advance: 42 });
+    assert.deepEqual([late.label, late.sub, late.press], ["Join Ari", "The race weekend is on", "stock"]);
 });
 
 test("a spectator, also one known only by the seat, watches and is never waited for", () => {
@@ -153,14 +164,14 @@ test("a spectator, also one known only by the seat, watches and is never waited 
 });
 
 test("a lost host, a pause and a game that isn't live keep only the button's own label", () => {
-    assert.deepEqual(decide(room({ me: "b", host_left: true })), { mode: "hold", label: "Waiting for Ari", sub: "", press: "none" });
-    assert.deepEqual(decide(room({ me: "b", not_live: "why" })), { mode: "hold", label: "Waiting for the room", sub: "", press: "none" });
+    assert.deepEqual(decide(room({ me: "b", host_left: true })), { mode: "hold", label: "Waiting for Ari", sub: "Not connected", press: "none" });
+    assert.deepEqual(decide(room({ me: "b", not_live: "why" })), { mode: "hold", label: "Waiting for the room", sub: "Not live yet", press: "none" });
     const d = decide(room({ paused: { member: "b", name: "Bea", capability: "race.puppet" } }, { can_advance_without: true }));
     assert.deepEqual(d, { mode: "turn", label: "I'm ready, 0 of 2", sub: null, press: "ready", left: null });
 });
 
 test("many names are shortened the way the menu does it", () => {
-    const of = (n) => model.names(["A", "B", "C", "D"].slice(0, n).map((name) => ({ name })));
+    const of = (n) => Words.names(["A", "B", "C", "D"].slice(0, n).map((name) => ({ name })));
     assert.deepEqual([of(1), of(2), of(3), of(4)], ["A", "A and B", "A, B and C", "A, B and 2 more"]);
 });
 
@@ -236,6 +247,7 @@ async function mounted(first = room(), stuck = null, env = load()) {
     let watcher = null;
     let pressed = null;
     let hud = false;
+    let values = null;
     const std = {
         screen: { view: "TeamManagement" },
         log: { error: (m, e) => errors.push([m, e]), warn: (m) => errors.push([m]) },
@@ -245,7 +257,7 @@ async function mounted(first = room(), stuck = null, env = load()) {
             require: (id) => id === stuck ? new Promise(() => {}) : Promise.resolve({
                 "project/components/ContinueButtonContainer": { ContinueButtonContainer: g.Wrapped },
                 "project/modules/teamManagement/TimeProgressionPanel": { TimeProgressionPanel: g.Panel },
-                "common/core/DataStore": { getValue: () => hud },
+                "common/core/DataStore": { getValue: (...a) => (values ? values(...a) : hud) },
                 "common/core/Engine": { sendEvent: (n) => g.events.push(n) },
             }[id] || null),
         },
@@ -257,7 +269,7 @@ async function mounted(first = room(), stuck = null, env = load()) {
     const button = new g.Inner();
     button.base = {};
     button.forceUpdate();
-    return { ...env, g, button, calls, errors, stop, stockRender, set: (s) => watcher && watcher(s), answer: (a) => { answer = a; }, corePress: () => pressed && pressed(), hud: (v) => { hud = v; }, watching: () => !!watcher || !!pressed };
+    return { ...env, g, button, calls, errors, stop, stockRender, set: (s) => watcher && watcher(s), answer: (a) => { answer = a; }, corePress: () => pressed && pressed(), hud: (v) => { hud = v; }, data: (f) => { values = f; }, watching: () => !!watcher || !!pressed };
 }
 
 test("the press shows at once, reaches the room, and a second one takes it back", async () => {
@@ -416,14 +428,14 @@ test("the count stands in the first row and fits it, so the game's next event ke
     const many = Array.from({ length: 10 }, (_, i) => ({ id: "p" + i, name: "P" + i, team: 1, connected: true, ready: true }));
     const d = decide(room({ me: "x", members: many.slice(1).concat([{ id: "x", name: "X", team: 2, connected: true, ready: false }]) }, { waiting_for: ["x", "p1"] }));
     assert.deepEqual([d.label, d.sub], ["I'm ready, 9 of 10", null]);
-    assert.ok(model.width("I'm ready, 10 of 10") <= 17);
+    assert.ok(Words.width("I'm ready, 10 of 10") <= 17);
 });
 
 test("host and guest read the same count, without a spectator, and a player alone reads none", () => {
     const members = seats({}, { ready: true }).concat([{ id: "s", name: "Sam", team: -1, connected: true, ready: false }]);
     assert.equal(decide(room({ members }, { waiting_for: ["a"] })).sub, "Everyone else is ready");
     assert.equal(decide(room({ me: "b", members }, { waiting_for: ["a"] })).label, "Ready, 1 of 2");
-    assert.equal(decide(room({ members }, { waiting_for: ["a"] }), { advance: 42 }).sub, "1 of 2 ready");
+    assert.equal(decide(room({ members }, { waiting_for: ["a"] }), { advance: 42 }).sub, "Everyone else is ready");
     const all = seats({ ready: true }, { ready: true });
     for (const me of ["a", "b"])
         assert.deepEqual([decide(room({ me, members: all }, { waiting_for: [] })).label, decide(room({ me, members: all }, { waiting_for: [] })).sub], ["Ready, 2 of 2", "Everyone is ready"]);
@@ -431,13 +443,13 @@ test("host and guest read the same count, without a spectator, and a player alon
     assert.deepEqual([alone.label, alone.sub], [null, null]);
 });
 
-test("a guest whose game takes the host's career waits for the host by name and can't press", () => {
+test("a guest whose game takes the host's career reads whose it is and can't press", () => {
     for (const kind of ["importing", "joining"])
         for (const advance of [3, 42]) {
             const members = seats({ ready: true });
-            assert.deepEqual(decide(room({ me: "b", members, not_live: "why", not_live_kind: kind }), { advance }), { mode: "hold", label: "Waiting for Ari", sub: "1 of 2 ready", press: "none" });
+            assert.deepEqual(decide(room({ me: "b", members, not_live: "why", not_live_kind: kind }), { advance }), { mode: "hold", label: kind === "importing" ? "Loading Ari's career" : "Waiting for Ari", sub: "1 of 2 ready", press: "none" });
         }
-    assert.equal(decide(room({ me: "b", not_live: "why", not_live_kind: "importing", members: seats({ name: "W".repeat(30) }) })).label, "Waiting for the host");
+    assert.equal(decide(room({ me: "b", not_live: "why", not_live_kind: "importing", members: seats({ name: "W".repeat(30) }) })).label, "Loading the host's career");
 });
 
 test("no state of a live room leaves the game's own Continue or Stop to a player", () => {
@@ -515,4 +527,81 @@ test("the calendar's Stop is off whenever the game's days run in a room", async 
 test("the room's button is on without a switch", () => {
     const index = fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp/index.js"), "utf8");
     assert.match(index, /\{ id: "days" \}/);
+});
+
+const enter = (step, more = {}) => ({ entering: { id: 7, step, waiting_for: [], go: false, ...more } });
+const says = (d) => [d.label, d.sub, d.press];
+
+test("into the weekend: one press each with a counter, taken back by a second one", () => {
+    for (const me of ["a", "b"]) {
+        assert.deepEqual(says(decide(room({ me }), { advance: 42 })), ["I'm ready, 0 of 2", "To the race weekend", "stock"]);
+        const mine = me === "a" ? [{ ready: true }] : [{}, { ready: true }];
+        const other = me === "a" ? ["b", "Bea"] : ["a", "Ari"];
+        assert.deepEqual(says(decide(room({ me, members: seats(...mine) }, { waiting_for: [other[0]] }), { advance: 42 })), ["Ready, 1 of 2", "Waiting for " + other[1], "unready"]);
+    }
+    const alone = decide(room({ members: seats().slice(0, 1) }), { advance: 42 });
+    assert.deepEqual([alone.label, alone.press], [null, "stock"], "alone the button is the game's own");
+});
+
+test("who is waited for is named with what he does, when the room knows it", () => {
+    const of = (bea, me = "a") => decide(room({ me, members: seats({ ready: true }, bea) }, { waiting_for: ["b"] })).sub;
+    assert.equal(of({ where: "factory" }), "Bea is in the factory");
+    assert.equal(of({ where: "home" }), "Waiting for Bea");
+    assert.equal(of({ where: "factory", connected: false }), "Bea is away");
+    assert.equal(of({ step: "targets", where: "weekend" }), "Bea is choosing race targets");
+    assert.equal(of({ career: "loading", step: "targets" }), "Bea is loading your career");
+    assert.equal(of({ career: "coming" }), "Bea waits for your career");
+});
+
+test("everyone goes in together: each step has its words and no press, until this game is let in", () => {
+    const at = (me, step, more) => says(decide(room({ me }, enter(step, more)), { advance: 42 }));
+    assert.deepEqual(at("a", "merging"), ["Everyone is ready", "Putting the careers together", "none"]);
+    assert.deepEqual(at("b", "loading", { waiting_for: ["b"] }), ["Loading Ari's career", "Everyone is ready", "none"]);
+    assert.deepEqual(at("a", "loading", { waiting_for: ["b"] }), ["Everyone is ready", "Bea loads the career", "none"]);
+    assert.deepEqual(at("b", "host"), ["Everyone is ready", "Ari goes in first", "none"]);
+    assert.deepEqual(at("b", "you", { go: true }), ["Everyone is ready", "Into the race weekend", "none"]);
+    assert.deepEqual(at("b", "you"), ["To the race weekend", "Everyone is ready", "stock"]);
+    assert.equal(decide(room({ me: "b" }, enter("you")), { advance: 1 }).label, "Answer a mail", "what keeps him out is said, and its press works");
+});
+
+test("a career on its way locks the button, also when the host is in the weekend already", () => {
+    const live = { me: "b", not_live: "taking it", not_live_kind: "importing" };
+    for (const race of [null, { gate: null }])
+        assert.deepEqual(says(decide(room({ ...live, race }), { advance: 42 })), ["Loading Ari's career", "0 of 2 ready", "none"]);
+    assert.deepEqual(says(decide(room({ me: "b", not_live: "x", not_live_kind: "own_weekend" }), { advance: 42 })), [null, "Not live yet", "stock"]);
+});
+
+test("a guest who can't choose sponsors keeps the current ones, after a look at the choice", () => {
+    const day = { keeps_sponsors: true };
+    const at = (change, more) => says(decide(room({ me: "b", ...change }, { ...day }), { advance: 15, ...more }));
+    assert.equal(at({})[0], "Choose your sponsors");
+    assert.deepEqual(at({}, { looked: true }), ["Keep the current sponsors", "Your choice is still open", "ready"]);
+    assert.deepEqual(at({ members: seats({}, { ready: true }) }).slice(0, 3), ["Ready, 1 of 2", "Waiting for Ari", "unready"]);
+    assert.equal(decide(room({ me: "b", members: seats({}, { ready: true }) }), { advance: 15, looked: true }).label, "Choose your sponsors", "an older room, or a day that asks for it");
+});
+
+test("the room's word lets this page make the game's own press, once for each time", async () => {
+    const t = await mounted(room({ me: "b" }));
+    let next = 42;
+    const chosen = { 1: 0, 2: 2 };
+    t.data((path, key) => (key === "advanceType" ? next : key === "nextRaceID" ? 9 : key === "difficulty" ? chosen[path[2]] : false));
+    const go = (id, more) => t.set(room({ me: "b" }, enter("you", { id, go: true, ...more })));
+    go(1);
+    go(1);
+    await flush();
+    assert.deepEqual(t.g.events, ["AdvanceToNextEvent"]);
+    t.set(room({ me: "b" }, enter("you", { id: 1 })));
+    next = 1;
+    go(2);
+    assert.equal(t.g.events.length, 1, "a mail comes first, and it is his");
+    next = 5;
+    chosen[2] = -1;
+    go(3);
+    assert.equal(t.g.events.length, 1, "targets that are missing are his to choose");
+    chosen[2] = 1;
+    go(4);
+    go(4);
+    assert.deepEqual(t.g.events.slice(1), ["stock"], "with both there the game's page with them opens");
+    assert.deepEqual(t.errors, []);
+    t.stop();
 });

@@ -60,6 +60,23 @@ std::optional<std::string> pit_refusal(Platform &p, uintptr_t sim, unsigned car)
     return std::nullopt;
 }
 
+std::optional<std::string> pit_call_refusal(Platform &p, uintptr_t sim, unsigned car)
+{
+    if (auto why = pit_refusal(p, sim, car))
+        return why;
+    const uintptr_t at = sim + sim::CARS + car * sim::CAR_STRIDE;
+    uint8_t run = 0, reason = 0;
+    if (!p.get(at + CAR_PIT_RUN, &run) || !p.get(at + CAR_PIT_REASON, &reason))
+        return "the car's pit state does not read";
+    if (reason == HELD_IN)
+        return std::nullopt;
+    if (run == IN_GARAGE || run == SET_UP)
+        return "the car is already in its garage";
+    if (run >= IN_PITS && run <= IN_BOX)
+        return "the car is already in the pits";
+    return std::nullopt;
+}
+
 std::optional<std::string> pit_cancel(Platform &p, uintptr_t sim, unsigned car)
 {
     if (auto why = pit_refusal(p, sim, car))
@@ -153,6 +170,19 @@ unsigned Drivers::keep(Platform &p, uintptr_t sim, const std::map<int64_t, Contr
             changed++;
     }
     return changed;
+}
+
+bool Drivers::take(Platform &p, uintptr_t sim, const std::map<int64_t, Controller> &who, unsigned car)
+{
+    const auto teams = car_teams(p, sim);
+    const auto it = car < teams.size() ? who.find(teams[car]) : who.end();
+    if (it == who.end() || it->second != Controller::remote || own_car(p, sim, car))
+        return false;
+    const uintptr_t ai = strategist(p, sim, car);
+    if (!ai || !p.put(ai + AI_DECIDES, PLAYER_DECIDES))
+        return false;
+    cars_.insert(car);
+    return true;
 }
 
 bool Echo::end_release(Platform &p, uintptr_t sim, unsigned car, bool refused)

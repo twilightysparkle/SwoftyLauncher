@@ -1,0 +1,33 @@
+{
+  "taken_over": {
+    "link": { "state": "closed", "why": "this account connected to the room from somewhere else" },
+    "link_code": "replaced",
+    "online": {},
+    "outdated": [],
+    "live": null
+  },
+  "plays_there": {
+    "link": { "state": "down", "why": "This room is open on your other PC." },
+    "link_code": "replaced",
+    "online": {},
+    "outdated": [],
+    "live": null
+  },
+  "lets_go": {
+    "link": {
+      "state": "down",
+      "why": "This room is open on your other PC. If that PC has stopped, try again in two minutes."
+    },
+    "link_code": "replaced",
+    "online": {},
+    "outdated": [],
+    "live": null
+  },
+  "offline": {
+    "link": { "state": "down", "why": "no answer" },
+    "link_code": "lost",
+    "online": {},
+    "outdated": [],
+    "live": null
+  }
+}

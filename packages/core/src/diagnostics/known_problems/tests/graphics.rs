@@ -462,6 +462,30 @@ fn graphics_allocation_with_low_system_headroom_prioritises_the_page_file() {
     assert_eq!(diagnose(&ev(&ample, &[])).unwrap().id, "out_of_memory");
 }
 
+/// The last checks before two crashes of one PC, with the game's own access violation after E_OUTOFMEMORY.
+#[test]
+fn graphics_allocation_with_windows_memory_used_up_counts_as_windows_running_out() {
+    let crash = |used: u32, limit: u32| {
+        let log = format!(
+            "2026-12-23 14:48:21.759 [22492] [perf] last 60 s: memory: RAM 15343/16280 MiB used, commit {used}/{limit} MiB used; game working set 7862 MiB, private 15110 MiB; VRAM gpu 0 4814/11342 MiB local used/budget, 1215/7477 MiB shared
+2026-12-23 14:48:26.414 [11816] [crash] #1 first-chance (the game may still handle it) ACCESS_VIOLATION (0xc0000005) on thread 11816, 130 s after load, at F1_25.exe+0x39badb6 .tls$ fn base+0x39bada0+0x16
+2026-12-23 14:48:26.414 [11816] [crash]   writing 0x1
+2026-12-23 14:48:26.415 [11816] [crash]   rsi=00000001c2e03440 rdi=000000008007000e rbp=000000008007000e rsp=000000007472d548
+"
+        );
+        diagnose(&ev(&log, &[])).unwrap()
+    };
+    for (used, limit) in [(28657, 28675), (27659, 28090)] {
+        let d = crash(used, limit);
+        assert_eq!(d.id, "windows_out_of_memory");
+        assert!(d.windows_ran_out(), "{used}/{limit}");
+    }
+    assert!(!crash(27066, 28090).windows_ran_out(), "1 GB was left");
+    let ample = crash(20000, 28090);
+    assert_eq!(ample.id, "out_of_memory");
+    assert!(!ample.windows_ran_out());
+}
+
 fn short_helmet() -> crate::games::ShortTexture {
     crate::games::ShortTexture {
         addon: "kizi.ai-tweaks".into(),

@@ -12,6 +12,7 @@
 # an intended change, copy native/build/init-order.txt here.
 init
   src/core/guards/cars/audio_cue_route_guard.cpp
+  src/core/guards/session/pit_route_guard.cpp
   src/core/guards/cars/tyre_compounds_guard.cpp
   src/core/guards/overlay/pad_focus_guard.cpp
   src/core/guards/engine/slow_load_guard.cpp
@@ -36,6 +37,7 @@ init
   src/core/frontend/showroom_tiles.cpp
   src/core/audio/radio.cpp
   src/core/guards/engine/param_studio_slots_guard.cpp
+  src/core/guards/tracks/track_space_gap_guard.cpp
   src/core/guards/tracks/trackinfo_count_guard.cpp
   src/core/guards/session/humans_first_guard.cpp
   src/core/guards/tracks/trackinfo_tiles_guard.cpp
@@ -60,6 +62,7 @@ init
   src/core/hud/room_cover.cpp
   src/core/weather/setup.cpp
   src/core/guards/ai/ai_line_set_guard.cpp
+  src/core/diagnostics/graphics_heap.cpp
   src/core/diagnostics/part_pool.cpp
   src/core/diagnostics/session_loader.cpp
   src/core/diagnostics/cutscene_wait.cpp
@@ -78,6 +81,7 @@ init
   src/core/guards/session/team_slots.cpp
   src/core/apply/tracks/boot.cpp
   src/core/apply/content/logos.cpp
+  src/core/hooks/setup_wire_hooks.cpp
   src/core/hooks/setup_layout_hooks.cpp
   src/core/hooks/physics_ops.cpp
   src/core/hooks/car_live.cpp
@@ -436,6 +440,7 @@ exit
   src/core/hooks/car_live.cpp
   src/core/hooks/physics_ops.cpp
   src/core/hooks/setup_layout_hooks.cpp
+  src/core/hooks/setup_wire_hooks.cpp
   src/core/apply/content/logos.cpp
   src/core/apply/tracks/boot.cpp
   src/core/guards/session/team_slots.cpp
@@ -454,6 +459,7 @@ exit
   src/core/diagnostics/cutscene_wait.cpp
   src/core/diagnostics/session_loader.cpp
   src/core/diagnostics/part_pool.cpp
+  src/core/diagnostics/graphics_heap.cpp
   src/core/guards/ai/ai_line_set_guard.cpp
   src/core/hud/room_cover.cpp
   src/core/live/live_state.cpp
@@ -476,6 +482,7 @@ exit
   src/core/guards/tracks/trackinfo_tiles_guard.cpp
   src/core/guards/session/humans_first_guard.cpp
   src/core/guards/tracks/trackinfo_count_guard.cpp
+  src/core/guards/tracks/track_space_gap_guard.cpp
   src/core/guards/engine/param_studio_slots_guard.cpp
   src/core/audio/radio.cpp
   src/core/frontend/showroom_tiles.cpp
@@ -500,9 +507,11 @@ exit
   src/core/guards/engine/slow_load_guard.cpp
   src/core/guards/overlay/pad_focus_guard.cpp
   src/core/guards/cars/tyre_compounds_guard.cpp
+  src/core/guards/session/pit_route_guard.cpp
   src/core/guards/cars/audio_cue_route_guard.cpp
 mixins
   src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route)
+  src/core/guards/session/pit_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(pit_route)
   src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds)
   src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page)
   src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team)
@@ -552,6 +561,7 @@ mixins
   src/core/frontend/home_tiles.cpp  SWOFTY_ON_LOAD
 on-load
   src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route), arms audio_cue_route
+  src/core/guards/session/pit_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(pit_route), arms pit_route
   src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds), arms tyre_compounds
   src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page), arms replay_page
   src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team), arms absent_team
@@ -602,6 +612,7 @@ bindings
   src/core/frontend/home_tiles.cpp
 explicit
   audio_cue_route  src/core/guards/cars/audio_cue_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_cue_route), arms audio_cue_route
+  pit_route  src/core/guards/session/pit_route_guard.cpp  SWOFTY_MID_HOOK_GUARD(pit_route), arms pit_route
   tyre_compounds  src/core/guards/cars/tyre_compounds_guard.cpp  SWOFTY_HOOK_GUARD(tyre_compounds), arms tyre_compounds
   replay_page  src/core/guards/session/replay_page_guard.cpp  SWOFTY_MID_HOOK_GUARD(replay_page), arms replay_page
   absent_team  src/core/guards/career/absent_team_guard.cpp  SWOFTY_HOOK_GUARD(absent_team), arms absent_team

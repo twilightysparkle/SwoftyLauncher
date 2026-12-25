@@ -45,6 +45,12 @@ A name this launcher doesn't know is left out: `yourname.tracks asks for the nat
 
 `race.control` `setup_answer` takes `{ "car": n, "args": <the args of its race.local_command>, "ok": true | false }` in the same game, once the game that runs the race answered such a confirm. A game that shows another's race never fits a confirmed set-up itself: `ok` puts it on the player's own car, and `false` puts the car's set-up screen back to what the car has. What the player changed since the confirm stays. A core that has `race.control.session_setup` has this method.
 
+A car of another player starts a session on the tyre set its last `car_setup` before it gave. The `hello` of a game that can do this has `race.control.start_tyres`; without it, the game picks the set such a car starts on. With `"start_tyre": false` in its args, a `car_setup` leaves that choice to the game.
+
+A car of another player keeps its set-up as a practice starts. The `hello` of a game that can do this has `race.control.practice_setups`; without it, the game's AI picks a set-up for such a car, which that player's game doesn't know of. `race.control` `practice_setups` takes `{ "on": true | false }`: off leaves the choice to the game's AI, until it is on again or the connection that set it is gone. This holds for a practice that is played: one that is simulated can still change the set-up of any car, the player's own included.
+
+The answer to a `car_setup` order for another player's car has `setup` with what the car has now: `fuel`, `tyre`, `tyre_type`, `toe`, `camber`, `anti_roll`, `front_wing` and `rear_wing`.
+
 `race.control` `frame_limit` takes `{ "on": true | false }`. On holds the game to 60 frames a second with the engine's own limit (`t.MaxFPS`), and leaves a lower limit as it is. It lasts 15 seconds unless asked again, and ends early when the page that asked or the launcher is gone; the limit from before is then back. `std.gate` asks for it while it keeps a session start, so an addon that holds the start gets it without asking.
 
 ## At Play
@@ -80,7 +86,7 @@ native: Heroic's settings for F1 Manager 2024 already have WINEDLLOVERRIDES with
 ```
 - **Another mod's `version.dll`.** The launcher never replaces it: `warning: native capabilities are off: … in the game's exe folder belongs to another mod, and the launcher never replaces another mod's files`.
 - **The community multiplayer mod.** While it is installed, every capability is unavailable.
-- **UE4SS mods.** UE4SS's Lua mods can change the same cars `career.looks` sets up. When a dll loads UE4SS (`dwmapi.dll` or `xinput1_3.dll` beside the exe) with mods of your own on, and an addon on makes its season's wheels (a `car.wheels` record, the SWOFTY seasons 2008 to 2021), the F1 Manager 2024 page and Play warn, naming the mods known to change tyres first: `UE4SS mods are on (2021tyres, 2021Q2). Mods that change cars or tyres can hide the wheels of the SWOFTY season cars. If the cars have no wheels, turn those mods off: set them to 0 in …\ue4ss\Mods\mods.txt`. UE4SS's own mods, such as BPModLoaderMod and ConsoleEnablerMod, don't count. Nothing is moved.
+- **UE4SS mods.** UE4SS's Lua mods can change the same cars `career.looks` sets up. When a dll loads UE4SS (`dwmapi.dll` or `xinput1_3.dll` beside the exe) with mods of your own on, and an addon on makes its season's wheels (a `car.wheels` record, the SWOFTY seasons 2008 to 2021), the F1 Manager 2024 page and Play warn, naming the mods known to change tyres first: `UE4SS mods are on (2021tyres, 2021Q2). Mods that change cars or tyres can hide the wheels of the SWOFTY season cars. If the cars have no wheels, turn those mods off: set them to 0 in …\ue4ss\Mods\mods.txt`. For a mod its own folder turns on, the line says to take the file `enabled.txt` out of that folder instead. UE4SS's own mods, such as BPModLoaderMod and ConsoleEnablerMod, don't count. Nothing is moved.
 
 Swofty Std native writes `native.log` in the launcher's session folder for a start from Play, and in `Saved/Swofty/` otherwise. [Send Logs](/f1-manager-2024/guide/playing#send-logs) takes them.
 

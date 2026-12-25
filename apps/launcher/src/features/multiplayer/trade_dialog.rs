@@ -150,7 +150,12 @@ impl Inbox {
 
 /// A trade in words for the player `user`: "You give Lewis Hamilton for Lando Norris, and you pay $1,500".
 pub(crate) fn describe(t: &Trade, user: &str, names: &dyn Fn(i64) -> String) -> String {
-    let list = |ids: &[i64]| ids.iter().map(|id| names(*id)).collect::<Vec<_>>().join(" and ");
+    let list = |ids: &[i64]| {
+        ids.iter()
+            .map(|id| names(*id))
+            .reduce(|first, second| trf!("{first} and {second}", first = first, second = second))
+            .unwrap_or_default()
+    };
     let (own, other) = match t.from == user {
         true => (&t.give, &t.get),
         false => (&t.get, &t.give),
@@ -259,7 +264,7 @@ impl TradeDialog {
         with_name: String,
         cx: &mut Context<Self>,
     ) -> Self {
-        let cash = cx.new(|cx| InputState::new(window, cx).placeholder(tr("0")));
+        let cash = cx.new(|cx| InputState::new(window, cx).placeholder("0"));
         cx.subscribe(&cash, |this, input, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
                 this.draft.cash = input.read(cx).value().to_string();

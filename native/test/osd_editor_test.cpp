@@ -4,6 +4,7 @@
 #include "core/hud/osd_editor_live.hpp"
 #include "core/hud/osd_editor_logic.hpp"
 #include "core/hud/osd_editor_view.hpp"
+#include "core/hud/slots_logic.hpp"
 #include "lib/raster.hpp"
 
 #include <cmath>
@@ -327,6 +328,13 @@ static o::Item element(const char *comp, bool on, float x0, float y0, float x1, 
     it.box[1] = y0;
     it.box[2] = x1;
     it.box[3] = y1;
+    return it;
+}
+
+static o::Item from(const char *id, const char *name, o::Item it)
+{
+    it.source = {id, name};
+    it.label = o::pretty(hud::slots::slot_of(it.comp, id));
     return it;
 }
 
@@ -798,7 +806,8 @@ static void scripted_hide()
     };
     o::Model m = sync();
     d.move(960, 600, m);
-    expect(!d.target("toolbox.hidden"), "with nothing hidden the toolbox has no Hidden group");
+    expect(!d.target("hidden.dial_f1") && d.target("list.dial_f1"),
+           "with nothing hidden every element on the HUD is a plain row");
     d.click("element.dial_f1", m);
     m = sync();
     const o::Rect *eye = d.target("hide.dial_f1");
@@ -815,8 +824,8 @@ static void scripted_hide()
     expect(m.undo == 0 && m.lib.profiles[size_t(m.profile)].edits.empty(), "hiding is neither an edit nor an undo step");
     d.move(960, 600, m);
     expect(!d.target("element.dial_f1") && !d.target("hide.dial_f1"), "a hidden element leaves the canvas");
-    expect(d.target("toolbox.hidden") && d.target("hidden.dial_f1") && !d.target("toolbox.dial_f1"),
-           "it is listed in the toolbox's Hidden group");
+    expect(d.target("hidden.dial_f1") && !d.target("list.dial_f1") && !d.target("toolbox.dial_f1"),
+           "its row in the layers says it is hidden, not off the HUD");
 
     o::Rect map = *d.target("element.minimap");
     hud::input::set_bit(d.in.keys_down, o::view::K_ALT, true);
@@ -840,10 +849,108 @@ static void scripted_hide()
     d.click("hidden.dial_f1", m);
     m = sync();
     it = o::view::item(m, "dial_f1");
-    expect(it && !it->hidden && it->place.enabled, "clicking it in the Hidden group shows it again");
+    expect(it && !it->hidden && it->place.enabled, "clicking its row shows it again");
     d.move(960, 600, m);
-    expect(d.target("element.dial_f1") && !d.target("toolbox.hidden") && d.ui.selected == "dial_f1",
-           "it is back on the canvas, selected, and the Hidden group is gone");
+    expect(d.target("element.dial_f1") && d.target("list.dial_f1") && !d.target("hidden.dial_f1") && d.ui.selected == "dial_f1",
+           "it is back on the canvas, selected, and its row is a plain one again");
+}
+
+static o::Model addon_model()
+{
+    o::Model m = race_model();
+    const char *fbo = "swofty.f1-broadcast-overlay", *fbo_name = "F1 Broadcast Overlay";
+    m.items.push_back(
+        from(fbo, fbo_name, element("swofty_swofty_f1_broadcast_overlay_timing_tower", true, -9.4f, -1.4f, -7.0f, 2.8f)));
+    m.items.push_back(
+        from(fbo, fbo_name, element("swofty_swofty_f1_broadcast_overlay_laps_to_go", true, -1.5f, 3.6f, 1.5f, 5.0f)));
+    m.items.push_back(from(fbo, fbo_name, element("swofty_swofty_f1_broadcast_overlay_winner", false, 0, 0, 1, 1)));
+    m.items.push_back(
+        from("alexs.switchboard", "SWITCHBOARD", element("swofty_alexs_switchboard_switchboard", true, 1.8f, 0.6f, 5.2f, 2.8f)));
+    return m;
+}
+
+static void grouped_layers()
+{
+    struct Id {
+        std::string id;
+    };
+    namespace sl = hud::slots;
+    std::vector<Id> ids = {{"a.b"}, {"a.b-c"}, {""}, {"swofty.f1-broadcast-overlay"}};
+    expect(sl::owner_of(sl::key("swofty.f1-broadcast-overlay", "tower"), ids) == 3,
+           "a slot is the addon's whose id its key starts with");
+    expect(sl::owner_of(sl::key("a.b-c", "d"), ids) == 1, "the longest id that fits wins");
+    expect(sl::owner_of(sl::key("a.b", "tower"), ids) == 0, "a shorter id still finds its own slot");
+    expect(o::pretty(sl::slot_of(sl::key("swofty.f1-broadcast-overlay", "laps-to-go"), ids[3].id)) == "Laps To Go",
+           "an element's name leaves its addon's id out");
+    expect(sl::owner_of(sl::key("gone.addon", "tower"), ids) == -1, "a slot of an addon that isn't on has no owner");
+
+    o::Model m = addon_model();
+    auto gs = o::view::groups(m);
+    expect(gs.size() == 3 && gs[0].source.id.empty() && gs[1].source.name == "F1 Broadcast Overlay" &&
+               gs[2].source.name == "SWITCHBOARD",
+           "the game's own elements come first, then each addon by name");
+    expect(gs[0].items.size() == 9 && gs[0].on == 6 && gs[1].items.size() == 3 && gs[1].on == 2 && gs[2].on == 1,
+           "each element is in the group of who added it");
+    expect(!gs[1].items.back()->place.enabled, "what is off the HUD comes last in its group");
+    m.items[0].editable = false;
+    expect(o::view::groups(m)[0].items.size() == 8, "an element the layout doesn't have is in no group");
+    m.items[0].editable = true;
+
+    const std::string tower = "swofty_swofty_f1_broadcast_overlay_timing_tower",
+                      laps = "swofty_swofty_f1_broadcast_overlay_laps_to_go";
+    const std::string group = "group.swofty.f1-broadcast-overlay", eye = "group.eye.swofty.f1-broadcast-overlay";
+    Driver d;
+    d.move(960, 600, m);
+    expect(d.target("group.game") && d.target(group) && d.target("group.alexs.switchboard") && d.target("list." + tower),
+           "the layers list a heading for each source and its elements under it");
+    expect(d.target(group)->y0 < d.target("list." + tower)->y0 &&
+               d.target("list." + tower)->y1 < d.target("group.alexs.switchboard")->y1,
+           "an addon's elements are between its heading and the next");
+
+    d.click("list." + tower, m);
+    expect(d.ui.selected == tower && d.env.count(o::Op::hide) == 0, "clicking a row selects its element");
+    d.click("eye." + tower, m);
+    const o::Cmd *c = d.env.last(o::Op::hide);
+    expect(c && c->comp == tower && c->a == 1 && d.ui.selected.empty(), "its eye hides it");
+    for (o::Item &it : m.items)
+        it.hidden = it.comp == tower;
+    size_t before = d.env.count(o::Op::hide);
+    d.click(eye, m);
+    c = d.env.last(o::Op::hide);
+    expect(d.env.count(o::Op::hide) == before + 1 && c->comp == laps && c->a == 1,
+           "the heading's eye hides what the addon still shows, and nothing of the others");
+    for (o::Item &it : m.items)
+        it.hidden = it.comp == tower || it.comp == laps;
+    before = d.env.count(o::Op::hide);
+    d.click(eye, m);
+    expect(d.env.count(o::Op::hide) == before + 2 && d.env.last(o::Op::hide)->a == 0,
+           "with all of them hidden it shows them again");
+    for (o::Item &it : m.items)
+        it.hidden = false;
+
+    d.click(group, m);
+    d.move(960, 600, m);
+    expect(d.target(group) && !d.target("list." + tower) && d.target("list.dial_f1"), "clicking a heading folds only its group");
+    d.click("element." + laps, m);
+    d.move(960, 600, m);
+    expect(d.ui.selected == laps && d.target("list." + laps), "selecting an element on the HUD unfolds its group");
+
+    for (int i = 0; i < 40; i++)
+        m.items.push_back(
+            from("many.rows", "Many rows", element(("swofty_many_rows_e" + std::to_string(i)).c_str(), false, 0, 0, 1, 1)));
+    d.move(960, 600, m);
+    d.click("element.minimap", m);
+    d.move(960, 600, m);
+    o::Rect panel = *d.target("panel.toolbox");
+    expect(d.target("list.minimap") && d.ui.tool_scroll == 0, "a row already in view doesn't scroll the list");
+    d.move(panel.cx(), panel.cy(), m);
+    d.in.wheel = -20;
+    d.frame(m);
+    expect(d.ui.tool_scroll > 0 && !d.target("list.minimap"), "the wheel scrolls a long list");
+    d.move(960, 600, m);
+    d.click("element.dial_f1", m);
+    d.move(960, 600, m);
+    expect(d.target("list.dial_f1"), "selecting an element scrolls its row into view");
 }
 
 static std::string slurp(const char *path)
@@ -1151,7 +1258,7 @@ static void preview(const char *out_dir)
         display = hud::ttf::TtfFace::open(slurp(p), reg, lock, "display:", 250, why);
     if (const char *p = std::getenv("OSD_FONT_BOLD"))
         bold = hud::ttf::TtfFace::open(slurp(p), reg, lock, "bold:", 250, why);
-    o::Model m = race_model();
+    o::Model m = addon_model();
     m.undo = 3;
     for (o::Item &it : m.items)
         it.hidden = it.comp == "timing_tower";
@@ -1159,13 +1266,9 @@ static void preview(const char *out_dir)
     d.display = display.get();
     d.bold = bold.get();
     d.move(960, 600, m);
-    d.click("element.pit_window", m);
-    const o::Rect *row = d.target("toolbox.speed_trap");
-    if (row) {
-        d.move(row->cx(), row->cy(), m);
-        d.down(row->cx(), row->cy(), m);
-        d.move(1100, 520, m);
-    }
+    d.click("element.swofty_alexs_switchboard_switchboard", m);
+    if (const o::Rect *box = d.target("element.swofty_swofty_f1_broadcast_overlay_laps_to_go"))
+        d.move(box->cx(), box->cy(), m);
     const int W = 1920, H = 1080;
     std::vector<float> px(size_t(W) * H * 3);
     hud::img::Pixels bg;
@@ -1231,6 +1334,7 @@ int main(int argc, char **argv)
     scripted_undo();
     hidden_logic();
     scripted_hide();
+    grouped_layers();
     live_layout();
     live_starts();
     if (argc > 1)

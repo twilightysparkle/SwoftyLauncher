@@ -6,7 +6,6 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, h_flex, v_flex};
 use gpui_kit::*;
-use swofty_core::games::f1_manager_24::career::names;
 use swofty_core::games::f1_manager_24::multiplayer::{Keep, Link, Room, SaveAt, SaveChoice};
 use swofty_core::games::f1_manager_24::native::track_name;
 use swofty_i18n::{tr, trf};
@@ -15,6 +14,7 @@ use super::manager::{Dialog, View, Work};
 use super::room_dialog::dialog_card;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
+use crate::ui::format::game_day;
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, badge};
@@ -32,8 +32,8 @@ fn how_far(save: &SaveAt) -> String {
     let race = save
         .race
         .as_ref()
-        .and_then(|r| r.track.and_then(track_name).or_else(|| r.day.map(names::shown)));
-    match (save.day.map(names::shown), race) {
+        .and_then(|r| r.track.and_then(track_name).or_else(|| r.day.map(game_day)));
+    match (save.day.map(game_day), race) {
         (Some(day), Some(race)) => trf!("{day} \u{00b7} last race: {race}", day = day, race = race),
         (Some(day), None) => day,
         (None, Some(race)) => trf!("Last race: {race}", race = race),

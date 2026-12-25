@@ -55,6 +55,7 @@ The game waits for a quiet moment before it loads, so this can take a few minute
 
 - Keep your game open. The room plays in it.
 - Each day waits for every player, the host included. Press **Continue** in the game when you are done. The page and the top of the game screen show who the day waits for; the host's **Continue** moves everyone on once the others are ready.
+- Press **Continue** as soon as you're done; the days start when the last player is ready.
 - If the host's game isn't playing the room live yet, the page and the game say so, and your **Continue** waits until it does.
 - Before the room starts, every player's game is checked: the game build, the std-native core and the six live capabilities. The host can't start until every check passes, and the page names each player and what is missing.
 - If a player's game loses a capability during play, the room pauses for everyone and names the player and the capability. It resumes when that game passes again.

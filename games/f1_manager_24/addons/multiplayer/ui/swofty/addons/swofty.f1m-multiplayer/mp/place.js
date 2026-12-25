@@ -1,7 +1,7 @@
 // Who may stand where in the race view. The top line, the link line and the red flag's buttons share one place under the
 // game's banner, its toasts and its replay prompt, and only one of the lines is there at a time: a connection in trouble,
 // then what the player must hear now (a red flag, a refused order), then the link's smaller words, then the
-// rest, a pause among it, and a weak connection last.
+// rest, a pause among it.
 define([], function () {
     "use strict";
 
@@ -10,8 +10,10 @@ define([], function () {
     var TOAST = ".Notification_root";
     var BANNER = ".mp-rc-place";
     var PAGE_LINE = ".f1m-link-page, .f1m-mp-line-page";
-    var CHAT = ".mp-chat-panel";
-    var OPENED = CHAT + ", .mp-chat-quick, .mp-rc-panel";
+    // In a session the chat is a column beside the timing list, clear of every line and banner.
+    var CHAT = ".mp-chat-panel-side";
+    var RACE_CONTROL = ".mp-rc-panel";
+    var OPENED = ".mp-chat-panel, .mp-chat-quick, " + RACE_CONTROL;
 
     var claims = {};
     var closers = {};
@@ -42,9 +44,10 @@ define([], function () {
         taken: function () { return bannerUp() || !!find(TOAST) || !!find(BANNER); },
         lineOnPage: function () { return !!find(PAGE_LINE); },
         chatOpen: function () { return !!find(CHAT); },
+        raceControl: function () { return !!find(RACE_CONTROL); },
         // Something the player opened and works in: the chat, its typing row or race control.
         opened: function () { return !!find(OPENED); },
-        // `what`: "trouble", "must", "note", "line", "weak", or null when `who` has nothing to say.
+        // `what`: "trouble", "must", "note", "line", or null when `who` has nothing to say.
         claim: function (who, what) {
             if (what)
                 claims[who] = what;

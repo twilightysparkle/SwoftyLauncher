@@ -205,7 +205,7 @@ impl Shell {
             .items_center()
             .text_color(p.text)
             .display_bold(26.)
-            .child(crate::ui::format::capitalised(&title.into().to_lowercase()))
+            .child(crate::ui::format::heading(&title.into()))
     }
 
     pub(super) fn room_card(&self, p: Palette) -> Div {

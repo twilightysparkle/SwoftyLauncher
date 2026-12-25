@@ -1,5 +1,6 @@
 #include "core/render/postfx/capture.hpp"
 
+#include "core/render/postfx/file_checks.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <swofty/mixin.hpp>
@@ -69,12 +70,6 @@ void copy_to_readback(ID3D12GraphicsCommandList *l, ID3D12Resource *rb_res, cons
 
 }
 
-void PictureCapture::configure(const std::string &dir, const std::wstring &capture_file)
-{
-    dir_ = dir;
-    file = capture_file;
-}
-
 void PictureCapture::remake(const GpuContext &gpu, const D3D12_RESOURCE_DESC &d, RetireQueue &retired, unsigned frame_count)
 {
     if (dir_.empty() || pending)
@@ -110,15 +105,11 @@ void PictureCapture::land(const Slot *slots, const D3D12_RESOURCE_DESC &desc, DX
     captures++;
 }
 
-void PictureCapture::arm(ULONGLONG now, unsigned ran_total)
+void PictureCapture::arm(ULONGLONG now, unsigned ran_total, FileWatch &files)
 {
-    if (!dir_.empty() && now - checked >= 1000) {
-        checked = now;
-        if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) {
-            DeleteFileW(file.c_str());
-            asked = true;
-        }
-    }
+    std::string text;
+    if (files.take(REQ_CAPTURE, text))
+        asked = true;
     now_ = !dir_.empty() && !pending && rb[0] && rb[1] && (asked || (captures < 6 && ran_total && now >= next));
 }
 
@@ -141,12 +132,6 @@ void PictureCapture::signalled(int slot, UINT64 fence_value)
 {
     if (slot_ == slot)
         fence = fence_value;
-}
-
-void ClipRecorder::configure(const std::string &clip_dir, const std::wstring &clip_file)
-{
-    dir = clip_dir;
-    file = clip_file;
 }
 
 bool ClipRecorder::busy() const
@@ -254,21 +239,17 @@ void ClipRecorder::start(unsigned frames)
     swofty::log("[shaders] clip: writing the next %u frame(s) that run passes to %s", left, dir.c_str());
 }
 
-void ClipRecorder::check_file()
+void ClipRecorder::check_request(FileWatch &files)
 {
-    if (!dir.empty() && GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        std::string text = runtime::read_file(file, 64);
-        DeleteFileW(file.c_str());
+    std::string text;
+    if (files.take(REQ_CLIP, text))
         start(unsigned(std::strtoul(text.c_str(), nullptr, 10)));
-    }
 }
 
-void BurstProbe::check_file(const std::wstring &swofty_root)
+void BurstProbe::check_request(FileWatch &files)
 {
-    std::wstring burst_file = swofty_root + L"postfx.burst";
-    if (GetFileAttributesW(burst_file.c_str()) != INVALID_FILE_ATTRIBUTES && !left) {
-        std::string text = runtime::read_file(burst_file, 64);
-        DeleteFileW(burst_file.c_str());
+    std::string text;
+    if (!left && files.take(REQ_BURST, text)) {
         unsigned frames = unsigned(std::strtoul(text.c_str(), nullptr, 10));
         left = std::min(frames ? frames : 60u, 240u);
         swofty::log("[postfx] burst: reading back the next %u frame(s) as the game hands them to Present", left);

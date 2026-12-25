@@ -162,6 +162,7 @@ struct Entrant {
 struct Ctx {
     uint64_t comp = 0;
     uint16_t day = 0;
+    int humans = 0;
     std::vector<Team> teams;
     uint32_t player_team = OWNER_NONE;
     bool have_player = false;
@@ -193,6 +194,7 @@ inline bool load(const Mem &m, uint64_t comp, const std::vector<Entrant> &es, Ct
             me = &e;
             ++humans;
         }
+    c.humans = humans;
     if (humans != 1)
         me = nullptr;
     bool found = false;

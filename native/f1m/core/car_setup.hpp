@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "platform.hpp"
 
@@ -45,10 +46,25 @@ struct Values {
     std::optional<Plan> plan;
     // Given between runs of a running session, by the screen's confirm.
     bool submit = false;
+    // Whether the car starts the coming session on this tyre set; else the game picks the set.
+    bool start_tyre = true;
 };
 
 // The compound of a tyre set of the car, from the race handlers' `this`.
 std::optional<uint8_t> tyre_type(Platform &p, uintptr_t handlers, unsigned car, uint8_t id);
+// In a set: its number, how much is left of each of its four tyres (floats, 1 for a new one), and a byte that is not 0
+// once the car has it no more (rva 0x21f1890, 0x2262480). Save_CarTyreAllocation has the same fields.
+inline constexpr uintptr_t TYRE_SET_LEFT = 4, TYRE_SET_AWAY = 0x18;
+inline constexpr int32_t MAX_TYRE_SETS = 64;
+struct TyreSet {
+    uint8_t id = 0, type = 0;
+    // Of the most worn of the four, in whole percent, 100 only for a new set. A set on the car keeps what it had when it
+    // came on.
+    uint8_t left = 0;
+    bool away = false;
+};
+// Every tyre set of the car, and none when one of them does not read as a set.
+std::optional<std::vector<TyreSet>> tyre_sets(Platform &p, uintptr_t handlers, unsigned car);
 // Which parts of the car get replaced in qualifying: a byte per EPartType (rva 0x2262e90).
 inline constexpr uintptr_t REPLACED = 0xcf8;
 inline constexpr uint8_t PARTS_COUNT = 9;
@@ -59,6 +75,8 @@ bool qualifying(Platform &p, uintptr_t sim);
 // What the game holds for the car now: the pre-session screen's values before a session, else the car's own with the
 // changes still waiting.
 std::optional<Values> read(Platform &p, uintptr_t sim, uintptr_t handlers, unsigned car);
+// The set-up the game keeps for the car, without what still waits and without a run plan.
+std::optional<Values> stored(Platform &p, uintptr_t handlers, unsigned car);
 std::string dump(const Values &v);
 std::optional<Values> parse(std::string_view args, std::string *why);
 

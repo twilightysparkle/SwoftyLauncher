@@ -1,10 +1,11 @@
 //! The core's Team HQ weekend lines in a session's loader log, and the weekend a session ends stuck in: one that
 //! started with no session run.
 
-use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+
+use super::evidence::{MIDDLE_LEFT_OUT, read_capped};
 
 /// The core's Team HQ line for a weekend past not started with no session complete.
 pub const NEVER_RAN: &str = "[career] weekend already started, session never ran: ";
@@ -71,7 +72,10 @@ impl Scan {
     fn line(&mut self, line: &str) {
         if let Some(i) = line.find(NEVER_RAN) {
             self.stuck = Weekend::parse(&line[i + NEVER_RAN.len()..]);
-        } else if line.contains(TEAM_HQ) || line.contains(SESSION_LOAD) {
+        } else if [TEAM_HQ, SESSION_LOAD, MIDDLE_LEFT_OUT]
+            .iter()
+            .any(|t| line.contains(t))
+        {
             self.stuck = None;
         }
     }
@@ -85,16 +89,12 @@ pub fn stuck_weekend(loader: &str) -> Option<Weekend> {
     scan.stuck
 }
 
-/// [`stuck_weekend`] of the loader log in the session folder `dir`, read line by line.
+/// [`stuck_weekend`] of the loader log in the session folder `dir`, read up to the cap of [`read_capped`]. A weekend
+/// line before the middle that was left out doesn't count: the line that clears it may be in there.
 pub fn stuck_in(dir: &Path) -> Option<Weekend> {
     let path = ["loader.log", "game-logs/loader.log"]
         .iter()
         .map(|rel| dir.join(rel))
         .find(|p| p.is_file())?;
-    let mut scan = Scan::default();
-    BufReader::new(std::fs::File::open(path).ok()?)
-        .split(b'\n')
-        .map_while(std::result::Result::ok)
-        .for_each(|l| scan.line(&String::from_utf8_lossy(&l)));
-    scan.stuck
+    stuck_weekend(&read_capped(&path)?)
 }

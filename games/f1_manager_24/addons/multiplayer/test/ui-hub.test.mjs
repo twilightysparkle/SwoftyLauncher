@@ -85,12 +85,17 @@ const motion = () => {
 
 // What hub.js uses of mp/native.js: one wrap of a game component, applied to its prototype like the real one.
 const native = (missing) => {
-    const calls = { redraws: 0, removed: 0 };
+    const calls = { redraws: 0, removed: 0, tab: null };
     return {
         calls,
+        addClass: (v, name) => Object.assign({}, v, { attributes: Object.assign({}, v.attributes, { className: v.attributes.className + " " + name }) }),
         append: (v, child) => Object.assign({}, v, { children: v.children.concat([child]) }),
         create: () => ({
             wrap: (id, name, spec) => {
+                if (name === "NavTab") {
+                    calls.tab = { id, spec };
+                    return { ready: Promise.resolve(true), redraw: () => {} };
+                }
                 calls.wrapped = [id, name];
                 calls.draw = (props, tree) => (spec.when(props) ? spec.render(tree) : tree);
                 return { ready: Promise.resolve(!missing), redraw: () => { calls.redraws++; } };
@@ -242,6 +247,30 @@ test("the line joins the game's status bar, and leaving the room takes everythin
     assert.equal(g.callbacks.length, 0);
     assert.equal(s.Kit.calls.released, 1);
     same(s.errors, []);
+});
+
+test("the label over the room's own tab stays on one line, and every other tab stays the game's", async () => {
+    const g = game();
+    const s = start(g);
+    await settle();
+    const { id, spec } = s.Native.calls.tab;
+    assert.equal(id, "project/components/NavTab");
+    assert.equal(spec.inner, true, "the class that draws, not the one that only handles the focus");
+    const label = g.data.screensLUT[s.hub.SCREEN].label;
+    assert.equal(label, "Multiplayer Career");
+    assert.equal(spec.when({ label }), true);
+    for (const other of ["[HOME]", "[FINANCES]", "", undefined])
+        assert.equal(spec.when({ label: other }), false);
+    assert.equal(spec.render(h("div", { className: "NavTab_root last" })).attributes.className, "NavTab_root last mp-hub-tab");
+    s.stop();
+
+    const css = fs.readFileSync(path.join(mp, "hub.css"), "utf8");
+    const rules = css.split("\n").filter((l) => /NavTab_/.test(l));
+    assert.equal(rules.length, 2);
+    assert.ok(rules.every((l) => l.startsWith(".mp-hub-tab ")), "no rule reaches the game's other labels");
+    assert.match(rules[1], /white-space: nowrap/);
+    const [, left, width] = rules[0].match(/left: (-?\d+)%; width: (\d+)%/).map(Number);
+    assert.equal(left, (100 - width) / 2, "the label stands in the middle of its tab");
 });
 
 test("nothing is changed when the room is left before the game's modules arrive, or in another view", async () => {

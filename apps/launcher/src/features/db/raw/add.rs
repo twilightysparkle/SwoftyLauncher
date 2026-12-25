@@ -1,4 +1,5 @@
 use crate::shell::notices::Notify;
+use crate::ui::Answers;
 use std::cell::Cell;
 
 use crate::ui::scale::{Hit, font_px, px};
@@ -78,8 +79,7 @@ impl Shell {
                                 .child(div().flex_1().child(Field::new(tr("VALUE"), Input::new(&value).tap_sm()))),
                         ),
                 )
-                .ok_text(tr("Add key"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Add key")))
                 .on_ok(move |_, window, cx| {
                     let p = path.read(cx).value().trim().to_owned();
                     let v = value.read(cx).value().trim().to_owned();

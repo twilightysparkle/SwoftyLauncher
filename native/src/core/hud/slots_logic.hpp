@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <vector>
 
 // The game's HUD customisation data (the object the game loads hud_customisation.xml into, applies to the HUD,
 // edits in the HUD editor and saves) and what a hud.slot reads from it. Every read goes through Mem, so the host
@@ -44,6 +45,29 @@ inline std::string clean(const std::string &s)
 }
 
 inline std::string key(const std::string &addon, const std::string &slot) { return "swofty_" + clean(addon) + "_" + clean(slot); }
+
+// The index in `addons` of the one whose slot has this key: the longest id that fits, since a key joins the id and the slot
+// with the character that also replaces an id's dots. -1 when none fits.
+template <class Addon> int owner_of(const std::string &slot_key, const std::vector<Addon> &addons)
+{
+    int best = -1;
+    size_t len = 0;
+    for (size_t i = 0; i < addons.size(); i++) {
+        std::string prefix = key(addons[i].id, "");
+        if (!addons[i].id.empty() && prefix.size() > len && slot_key.size() > prefix.size() &&
+            slot_key.compare(0, prefix.size(), prefix) == 0) {
+            best = int(i);
+            len = prefix.size();
+        }
+    }
+    return best;
+}
+
+// The slot's own part of a key of `addon`'s.
+inline std::string slot_of(const std::string &slot_key, const std::string &addon)
+{
+    return slot_key.substr(key(addon, "").size());
+}
 
 struct Entry {
     bool found = false;

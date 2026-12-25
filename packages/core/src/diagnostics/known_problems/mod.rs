@@ -60,8 +60,8 @@ use career::{
 pub(crate) use crash_record::stamp as log_time;
 use crash_record::{Fatal, fatal, loaded_modules, wine};
 pub use dll_blocked::dll_blocked;
-pub use evidence::Evidence;
 pub(crate) use evidence::read_perf;
+pub use evidence::{Evidence, copy_capped, read_capped};
 use evidence::{evidence, evidence_with};
 pub use game_version::{LATEST_GAME_VERSION, older_game, outdated_exe, outdated_game};
 use graphics::graphics_mods;
@@ -122,8 +122,8 @@ impl Diagnosis {
             .join(" ")
     }
 
-    /// Whether the game itself reported that Windows had no memory left. A graphics allocation that failed while
-    /// memory was nearly full has a title of its own and doesn't count.
+    /// Whether Windows had no memory left: the game reported it, or a graphics allocation failed with less than
+    /// 1 GB left. One that failed with more left has a title of its own and doesn't count.
     pub fn windows_ran_out(&self) -> bool {
         self.title == memory::WINDOWS_MEMORY
     }

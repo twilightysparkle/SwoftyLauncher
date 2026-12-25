@@ -832,7 +832,7 @@ pub fn keep_game_logs(data: &Path, game: &Path, dir: &Path, before: Option<&LogM
         .ok()
         .map(|s| s.trim().to_owned());
     if let Some(log) = LoaderLog::new(game, before.cloned(), data, request, launched).current() {
-        std::fs::copy(log, dir.join("loader.log")).ok();
+        crate::diagnostics::known_problems::copy_capped(&log, &dir.join("loader.log")).ok();
     }
     if let Some(perf) = [game.join(PERF_LOG), data.join(PERF_FALLBACK)]
         .into_iter()

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds native/test/f1m/exit_wine_test.cpp with native/f1m/core's exit record for Windows and ends it each way the
-# record watches: the exit code is the one without the record, and the log has exactly one "exit: " line. Under Wine on
-# Linux, natively on Windows (Git Bash).
+# record watches: the exit code is the one without the record, and the log has exactly one "exit: " line. A quit message on
+# the game's thread also leaves one "exit begins: " line before it. Under Wine on Linux, natively on Windows (Git Bash).
 set -uo pipefail
 SELF=$(readlink -f "$0")
 cd "$(dirname "$SELF")"
@@ -28,7 +28,7 @@ set -e
 "${PIN[@]}" zig c++ -target x86_64-windows-gnu -std=c++23 -O2 -Wall -Wextra -Werror -Wno-nullability-completeness \
     -fms-extensions -municode -I../f1m/common -I../f1m/core -isystem ../third_party/safetyhook -o "$OUT/exit_wine_test.exe" \
     f1m/exit_wine_test.cpp ../f1m/core/exit_record_win.cpp ../f1m/core/crash.cpp ../f1m/core/crash_win.cpp \
-    "$OUT/safetyhook.o" "$OUT/zydis.o"
+    "$OUT/safetyhook.o" "$OUT/zydis.o" -luser32
 set +e
 status=0
 run() {
@@ -82,6 +82,21 @@ has elsewhere '; another thread [0-9]+ raised 0xe0000002 at [^ ]+ [0-9]+ ms befo
 hasnt elsewhere 'this thread raised'
 run old 1 'code 1 \(0x1\) by TerminateProcess'
 hasnt old '0xe0000003'
+run begins 7 'code 7 \(0x7\) by ExitProcess'
+begins=$(grep -nE ' exit begins: the game posted its quit message \(7\), from the game\+0x[0-9a-f]+, screen race_weekend$' \
+    "$OUT/begins.log" | cut -d: -f1)
+if [[ $begins == 1 && $(grep -c ' exit begins: ' "$OUT/begins.log") == 1 ]]; then
+    echo "ok  : begins: one line, before the exit"
+else
+    echo "FAIL: begins: the log was:"
+    cat "$OUT/begins.log"
+    status=1
+fi
+run begins_elsewhere 7 'code 7 \(0x7\) by ExitProcess'
+hasnt begins_elsewhere 'exit begins'
+run begins_early 7 'code 7 \(0x7\) by ExitProcess'
+hasnt begins_early 'exit begins'
+hasnt exit 'exit begins'
 (cd "$OUT" && SWOFTY_F1M_EXIT_RECORD=0 timeout 120 "${RUN[@]}" ./exit_wine_test.exe off.log off)
 code=$?
 if [[ $code == 5 ]] && ! grep -q ' exit: ' "$OUT/off.log"; then

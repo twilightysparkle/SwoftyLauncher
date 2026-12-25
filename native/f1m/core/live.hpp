@@ -18,6 +18,7 @@
 #include "capabilities.hpp"
 #include "career.hpp"
 #include "frame_limit.hpp"
+#include "grid.hpp"
 #include "gui.hpp"
 #include "humans.hpp"
 #include "load.hpp"
@@ -27,17 +28,21 @@
 #include "orders.hpp"
 #include "platform.hpp"
 #include "events.hpp"
+#include "feedback.hpp"
 #include "knowledge.hpp"
 #include "laps.hpp"
 #include "practice.hpp"
 #include "race.hpp"
 #include "recording.hpp"
 #include "replay.hpp"
+#include "restart.hpp"
 #include "track_fallback.hpp"
 #include "sites.hpp"
 #include "state.hpp"
 #include "guard.hpp"
 #include "status.hpp"
+#include "stints.hpp"
+#include "weather.hpp"
 
 // The core's side of the running game: it puts in the hooks of every capability that is ok (a hook that does not go
 // in turns off the capabilities that need it, and only those), answers the hooks' callbacks, and runs the capability
@@ -71,6 +76,12 @@ public:
     void on_car_updated(uintptr_t actor);
     // The controller byte for a car the sim sets up: the core's choice when it has one, else the game's.
     uint8_t on_controller_for(uint8_t car, bool is_player_team, uint8_t game_value);
+    // The tyre set a car starts the session on that the game builds: the one another player's car_setup gave it, else
+    // the game's.
+    uint8_t on_start_tyre(uint8_t car, uint8_t game_value);
+    // Whether a car keeps the set-up it has as a practice starts. The game gives every car but its own player's one its AI
+    // picks, which another player's game knows nothing of.
+    bool keeps_setup(uint8_t car);
     bool on_time_scale_push(uint8_t layer, bool on, float scale);
     // The game hands the event at `event` on to its messages.
     void on_race_event(uintptr_t event);
@@ -83,11 +94,16 @@ public:
     // Around the game's pick of the first practice's drivers for one team (practice.hpp); `cars` are its two.
     practice::Held practice_begin(uintptr_t manager, uint8_t team);
     void practice_end(const practice::Held &held, uintptr_t manager, uintptr_t car1, uintptr_t car2);
+    // Before the game puts the car of the start entry at `entry` on the grid (grid.hpp): with the first of them the grid is
+    // logged, and a race's broken one mended in a game that was shown sessions of the room's host. Not the game thread.
+    void on_grid_place(uintptr_t sim, uintptr_t entry);
     void on_registrar(uintptr_t handlers);
     // Whether the game's AdvanceToNextEvent handler runs (not while held: the press is reported instead).
     bool on_advance_pressed(uintptr_t view);
-    // `manager` is the UAITeamsManager the game ran the day end on (0 when a caller has none).
-    void on_day_end(int32_t day, uintptr_t manager = 0);
+    // Right before the game's AI runs its day: takes the teams players run off `manager`'s (the UAITeamsManager the game
+    // passes in) AI team list, and puts back the ones taken off before that no player runs any more.
+    void on_day_begin(int32_t day, uintptr_t manager);
+    void on_day_end(int32_t day);
     void on_can_advance_day(bool can, uintptr_t dbm = 0);
     // Whether the game's AdvanceDays runs. While held, a season step (the new-season screen's day, the team change's
     // skip to pre-season) is kept, reported as a Continue press, and run by the next advance or the release.
@@ -169,16 +185,47 @@ public:
     Status car_driver(int32_t car, std::string_view args, Done done);
     // The car_driver order the player's own pick for seat 1 or 2 is, as its page reports it: its car and args, or -1.
     Status driver_picked(std::string_view args, std::function<void(int32_t, std::string)> done);
+    // race.puppet keep_near {"on"}: off, a guest that falls behind jumps late and never hurries to where the host's session stands,
+    // until the connection that turned it off is gone.
+    Status keep_near(bool on, uint64_t conn = 0);
+    bool keeps_near() const { return puppet_.keeps_near(); }
     // race.puppet knowledge: off, a host's frames carry no practice knowledge and a guest's game takes none (knowledge.hpp).
     // On again with the end of the connection that turned it off.
     Status knowledge(bool on, uint64_t conn = 0);
+    // race.puppet feedback: the same for what the drivers say of the cars' set-ups (feedback.hpp), which goes with it too.
+    Status feedback(bool on, uint64_t conn = 0);
+    // race.puppet host_state {"on"}: off, a guest's session keeps its own state, until the connection that turned it off is
+    // gone.
+    Status host_state(bool on, uint64_t conn = 0);
+    // race.puppet hold_start {"on"}: this game's own race stands before its lights until the host's runs, it is told to go
+    // on, the connection is gone or HOLD_START_MS are over. Told again while it is at its lights, it stands again.
+    // The end of race.puppet and a begin from another connection turn it off. {"renews": true}: it also ends HOLD_RENEW_MS
+    // after it was last told, for a launcher that hangs; the answer is {renewed_within_ms}.
+    Status hold_start(bool on, uint64_t conn = 0, bool renews = false);
+    // race.puppet weather {"on"}: off leaves the weather on a guest's page as its session began, until the connection that
+    // turned it off is gone.
+    Status weather(bool on, uint64_t conn = 0);
+    // race.puppet tyres {"on"}: off gives a guest's cars no compounds of the host's any more, until the connection that turned
+    // it off is gone.
+    Status tyres(bool on, uint64_t conn = 0);
+    // race.puppet stints {"on"}: off sends no car's stints and draws none on a guest's tyre history, until the connection
+    // that turned it off is gone.
+    Status stints(bool on, uint64_t conn = 0);
+    // race.puppet restart_camera {"on"}: a guest takes the camera view of a restart after a red flag (restart.hpp). Off
+    // unless a connection turned it on and is still there.
+    Status restart_camera(bool on, uint64_t conn = 0);
     // race.control session_setup: the host's game can set up this player's cars during a session, so a confirm goes to it.
     // Off, or once the connection that said so is closed, it stays in this game.
     Status session_setup(bool on, uint64_t conn = 0);
+    // race.control practice_setups: off, the game's AI sets up another player's cars for a practice, as it does alone,
+    // until it is on again or the connection is gone.
+    Status practice_setups(bool on, uint64_t conn = 0);
     // race.control setup_answer: whether the host's game took the set-up `args` this game's player confirmed in a session.
     Status setup_answer(int32_t car, bool taken, std::string_view args, Done done);
     // race.puppet laps: the same for a race's finished laps and stops (laps.hpp).
     Status share_laps(bool on, uint64_t conn = 0);
+    // The part of them a guest's save would keep: the stints and the stop counts (laps.hpp). Off, as nothing asks for it.
+    void allow_saved_laps(bool on) { saved_laps_ = on; }
     // race.control gate_arm / gate_release: arm or disarm the pre-session hold; release replays a held proceed once
     // (disarm also releases). Answers {armed, held}.
     Status gate_arm(bool armed, Done done);
@@ -186,8 +233,9 @@ public:
     // race.control gate_state: {armed, held, passed (proceeds that ran untouched while armed), hooked}.
     Status gate_state(Done done);
     // race.puppet begin and end, from the bridge connection `conn` (0: none). A game that shows the host's race already
-    // does not go back to its own: after an end it stands still until its session is left.
-    Status puppet(bool on, uint64_t conn = 0);
+    // does not go back to its own: after an end it stands still until its session is left. begin {"frees": true}: whoever
+    // begins it ends it when nothing comes from the host any more. Only then does a guest's own race stand with the host's.
+    Status puppet(bool on, uint64_t conn = 0, bool frees = false);
     // A bridge connection closed: a puppet it began is ended, its controller map is dropped, and what it held of Continue
     // goes on for GONE_MS, for a launcher that starts again.
     void closed(uint64_t conn);
@@ -221,6 +269,8 @@ public:
     // race.read debug_read {what: "sim" | "car", car, offset, len}: bytes of the sim object or one car block, inside
     // that object only (the box-only mapping read; gated by race.read.debug in shipped builds).
     Status debug_read(std::string_view json, std::string *result);
+    // race.read session_start: where the race weekend stands on its way into a session (state.hpp session_start_json).
+    Status session_start(std::string *json);
     // race.puppet apply: the host's frame, whose recorded seconds the sim's step writes in place of its own; answers
     // {cars, seconds (new ones taken), buffered, second (the last written), attached (whether this game shows them)}.
     Status apply(std::string frame, Done done, uint64_t conn = 0);
@@ -280,7 +330,9 @@ public:
     Status looks_status(Done done);
     Status looks_probe(std::string json, Done done);
     // career.humans
-    Status set_human_teams(std::string_view json, std::string *result);
+    // They are the players' until other teams are named, also after `conn` closed for as long as the career it had runs.
+    // {"teams": [...], "daily": false} leaves a list the game has built alone, as a room's way to turn on_day_begin off.
+    Status set_human_teams(std::string_view json, std::string *result, uint64_t conn = 0);
     Status human_teams(std::string *json);
     // What the game's AI evaluated for the human teams (score entries per team); answers on the game thread.
     Status humans_audit(Done done);
@@ -293,9 +345,12 @@ public:
     // Released by itself GONE_MS after the last connection that asked for it closed.
     Status flow_hold(std::string reason, uint64_t conn = 0);
     Status flow_release(uint64_t conn = 0);
-    Status flow_advance_to(int64_t day, Done done);
+    // `after_save`: busy, and no day starts, while the game saves, or has an autosave to start for no longer than
+    // SAVE_START_MS. A launcher tries again for longer than that, so an autosave the game cannot start does not keep the days.
+    static constexpr int64_t SAVE_START_MS = 3000;
+    Status flow_advance_to(int64_t day, Done done, bool after_save = false);
     // Days as the player's Continue runs them, until the game stops by itself.
-    Status flow_advance(Done done);
+    Status flow_advance(Done done, bool after_save = false);
 
     // race.control frame_limit (frame_limit.hpp): `on` for FrameLimit::LEASE_MS from now or until `conn` closes, or off.
     Status frame_limit(bool on, uint64_t conn = 0);
@@ -339,10 +394,7 @@ private:
     recording::Puppet puppet_;
     orders::Echo echo_;
     knowledge::Sender knowledge_;
-    std::string knowledge_why_;
-    bool knowledge_told_ = false;
-    std::atomic<bool> knowledge_off_{false};
-    std::atomic<uint64_t> knowledge_conn_{0};
+    feedback::Sender feedback_;
     events::Sender events_out_;
     events::Receiver events_in_;
     std::vector<std::function<void(const events::Event &)>> event_uses_;
@@ -362,32 +414,73 @@ private:
     bool replay_looked_ = false, replay_on_ = false, replay_asked_ = false;
     std::string replays_why_;
     replay::Cut cut_;
+    std::atomic<uint64_t> state_conn_{0}, start_conn_{0};
+    void say_problem();
+    std::atomic<bool> weather_off_{false};
+    std::atomic<uint64_t> weather_conn_{0};
+    weather::Page weather_;
+    uintptr_t weather_sim_ = 0;
+    unsigned weather_pairing_ = 0;
+    std::string weather_plan_;
+    int64_t weather_look_ms_ = 0;
+    // Says once a session which weather this game made for it, on the host's side and the guest's.
+    void tell_weather();
+    void show_weather();
+    std::atomic<bool> restart_on_{false};
+    std::atomic<uint64_t> restart_conn_{0};
+    restart::Camera restart_;
+    void show_restart();
     std::atomic<bool> messages_off_{false}, messages_allowed_{true};
     std::atomic<uint64_t> messages_conn_{0};
     std::string messages_why_;
     bool messages_told_ = false;
     int64_t messages_since_ms_ = 0;
     unsigned messages_shown_ = 0;
+    // One list of the host's frames that goes into this game's own cars, and whether a connection turned it off.
+    struct Taught {
+        const char *key, *what;
+        std::atomic<bool> off{false};
+        std::atomic<uint64_t> conn{0};
+        // The frame whose values wait for the host's race to be on screen, and which two sessions it came for. Of two whose
+        // values were bad once, no more are taken.
+        std::string frame{}, why{};
+        std::optional<unsigned> stopped{};
+        unsigned pairing = 0;
+        bool told = false;
+        Status turn(bool on, uint64_t by);
+        void closed(uint64_t by);
+    };
+    Taught known_{"knowledge", "what practice taught"}, spoken_{"feedback", "what the drivers say of the set-ups of"};
     bool shares_knowledge() const;
-    // The frame whose values wait for the host's race to be on screen, and which two sessions it came for.
-    std::string knowledge_frame_;
-    unsigned knowledge_pairing_ = 0;
-    void take_knowledge(const std::string &frame);
-    void show_knowledge(uintptr_t sim);
+    bool shares_feedback() const;
+    void take_taught(Taught *t, bool shares, const std::string &frame);
+    void show_taught(Taught *t, bool shares, uintptr_t sim, const std::function<knowledge::Shown(const std::string &)> &show);
+    void take_practice(const std::string &frame);
+    void show_practice(uintptr_t sim);
     laps::Sender laps_;
     laps::Pages pages_;
     unsigned stints_told_ = 0, pages_drops_ = 0;
     bool laps_told_ = false;
-    std::atomic<bool> laps_off_{false};
-    std::atomic<uint64_t> laps_conn_{0};
+    std::atomic<bool> laps_off_{false}, saved_laps_{false};
+    std::atomic<uint64_t> laps_conn_{0}, far_conn_{0};
     bool shares_laps() const;
     void show_laps(uintptr_t sim);
     // What was kept for a session the game has left goes with it.
     void old_laps_go();
+    stints::Sender stints_out_;
+    stints::Page stints_;
+    std::atomic<bool> stints_off_{false};
+    std::atomic<uint64_t> stints_conn_{0}, tyres_conn_{0};
+    unsigned stints_pairing_ = 0;
+    bool stints_drawn_told_ = false;
+    bool shares_stints() const;
+    void show_stints(uintptr_t sim);
     recording::Recorder recorder_;
     // Where in the sim this build keeps its playback rate; 0 leaves race.puppet.writes off.
     uintptr_t rate_at_ = 0;
     std::atomic<uint64_t> puppet_conn_{0};
+    // Off after a grid that did not read as one.
+    std::atomic<bool> grid_off_{false};
     // The connection that began the puppet, also after its end; the last one that released Continue and has not asked for
     // anything of a session since, as a room does when it is left; and when a guest counts as having left (0: has not).
     std::atomic<uint64_t> puppet_owner_{0}, bye_conn_{0};
@@ -428,6 +521,8 @@ private:
     std::atomic<int64_t> doubt_ms_{DOUBT_MS};
     bool check_session(uintptr_t sim);
     std::atomic<int64_t> last_tick_ms_{0};
+    // The last sim that ticked. Only the game's thread uses it.
+    uintptr_t ticked_sim_ = 0;
     float last_second_ = -1;
     int64_t last_pose_ms_ = 0;
     // Each incident row the core set to None and its three responses before, game thread only.
@@ -456,12 +551,20 @@ private:
     // Who drives each car of the session, for the frame.
     std::map<uint8_t, Controller> driving(uintptr_t sim);
     orders::Drivers drivers_;
+    // The tyre sets the cars were given before the session, until it runs; on the game thread.
+    std::map<uint8_t, uint8_t> start_tyres_;
+    std::atomic<bool> start_off_thread_{false};
+    std::atomic<bool> setups_off_{false};
+    std::atomic<uint64_t> setups_conn_{0};
     void keep_drivers(uintptr_t sim);
     TimeScaleFilter pause_;
     // The connection that gave pause_'s layers, 0 for a plugin; under m_.
     uint64_t pause_conn_ = 0;
     // The room's say in the first practice's drivers and the connection that gave it; under m_.
     std::optional<practice::Choice> practice_;
+    // The host's last qualifying result, the first car first, until its next race is over; under m_.
+    std::vector<uint8_t> host_order_;
+    void keep_host_order(int64_t stage, const std::vector<recording::Puppet::Result> &cars);
     uint64_t practice_conn_ = 0;
     std::optional<uint64_t> setup_conn_;
     bool session_setup_ = false;
@@ -476,6 +579,10 @@ private:
     std::atomic<uintptr_t> gate_weekend_{0};
     std::atomic<int64_t> gate_since_ms_{0};
     std::atomic<uint64_t> gate_passed_{0};
+    // The last press on Continue the log still follows (game thread).
+    int64_t pressed_at_ms_ = 0;
+    void note_press();
+    void follow_press();
     std::function<void(uintptr_t)> stage_replay_;
     bool gate_hooked_ = false;
     // career.looks' car setup hooks (car.setup.da_call, car.setup.func) and the game's TryLoad; the engine tick's thread.
@@ -496,7 +603,7 @@ private:
     std::atomic<int64_t> last_day_{-1};
     struct Advance {
         // open: no target day, the game alone stops the run.
-        bool on = false, started = false, open = false;
+        bool on = false, started = false, open = false, after_save = false;
         int64_t target = 0;
         std::string stopped_by;
         std::vector<std::string> blockers;
@@ -520,12 +627,18 @@ private:
     std::unique_ptr<LooksGuard> looks_guard_;
     FrameLimit frame_limit_;
     Load load_;
-    std::set<int64_t> humans_, humans_applied_;
+    // The teams players run, the ones kept or taken off the game's AI team list, and the ones the list's build asked for
+    // since the last day; why the list could not be set, as logged.
+    std::set<int64_t> humans_, humans_applied_, list_seen_;
+    std::set<std::string> list_failures_;
+    uint64_t humans_conn_ = 0;
+    // Whether that connection is gone, whether a career ran under it, and the last one's CareerID.
+    bool humans_left_ = false, humans_played_ = false;
+    bool humans_daily_ = true;
+    std::string humans_career_;
+    void watch_humans(uintptr_t handler);
     TeamGuard team_guard_;
     bool list_built_ = false;
-    std::atomic<bool> prune_pending_{false};
-    int64_t last_prune_ms_ = 0;
-    void prune_ai_list();
 
     std::atomic<bool> state_on_{false};
     StateRows state_rows_;
@@ -536,7 +649,16 @@ private:
     GameState state_;
     std::optional<int64_t> day_;
     void poll_state();
-    Status start_advance(std::optional<int64_t> target, Done done);
+    Status start_advance(std::optional<int64_t> target, Done done, bool after_save);
+    // The log's lines on the game's saves: how long each took, and how long days waited for one.
+    void follow_save();
+    uintptr_t saves_of_ = 0;
+    uint8_t save_state_ = 0;
+    int64_t save_since_ms_ = 0, advance_waits_since_ms_ = 0;
+    // Since when the game has an autosave to start, or nothing.
+    std::optional<int64_t> save_asked_ms_;
+    Saving follow_asked(uintptr_t handler);
+    int advance_waits_ = 0;
     Status rate_command(const Command &c, int32_t car, std::string_view args, Done done);
     Status pause_command(const Command &c, int32_t car, std::string_view args, Done done, uint64_t conn);
     // Follows the host's session with the player's own pause.
@@ -556,8 +678,13 @@ private:
     std::optional<bool> user_paused(uintptr_t sim);
     // Whether that pause is the one `conn` ordered. Once the player ends it, a later one is the player's.
     bool pause_is_of(uint64_t conn, uintptr_t sim);
-    // SimPauseChange(on) for an order, on the game thread. False when it faulted.
-    bool order_pause(uintptr_t handlers, bool on);
+    // SimPauseChange(on, layer) for an order, on the game thread. False when it faulted.
+    bool order_pause(uintptr_t handlers, bool on, uint8_t layer = USER_PAUSE);
+    // Takes off the pause of a screen that was open before this game followed the host, once the host's race can be shown
+    // here: no later one gets in, and the race would wait for that one. The screen stays open.
+    void drop_screen_pauses(uintptr_t handlers, uintptr_t sim);
+    unsigned screen_tries_ = 0;
+    int64_t screen_tried_ms_ = 0;
     // The session an order paused, until anything else in the game sets the same pause; 0 for none.
     std::atomic<uintptr_t> ordered_pause_{0};
     std::atomic<bool> ordering_pause_{false};

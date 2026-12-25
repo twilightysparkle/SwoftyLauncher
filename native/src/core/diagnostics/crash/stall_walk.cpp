@@ -23,10 +23,10 @@ void keep(const CONTEXT *ctx, int frame, Kept *kept)
 }
 
 int frames(CONTEXT *ctx, uintptr_t lo, uintptr_t hi, int max, Lookup lookup, Readable readable, uint64_t *rip, uint64_t *rsp,
-           Kept *kept)
+           const std::atomic<bool> &stop, Kept *kept)
 {
     int n = 0;
-    for (int i = 0; i < max && ctx->Rip; i++) {
+    for (int i = 0; i < max && ctx->Rip && !stop.load(std::memory_order_acquire); i++) {
         rip[n] = ctx->Rip;
         rsp[n] = ctx->Rsp;
         keep(ctx, n, kept);
@@ -54,7 +54,7 @@ int frames(CONTEXT *ctx, uintptr_t lo, uintptr_t hi, int max, Lookup lookup, Rea
 }
 
 int walk(CONTEXT *ctx, uintptr_t lo, uintptr_t hi, int max, Lookup lookup, Readable readable, uint64_t *rip, uint64_t *rsp,
-         bool *faulted, Kept *kept)
+         bool *faulted, const std::atomic<bool> &stop, Kept *kept)
 {
     *faulted = false;
     if (kept)
@@ -62,7 +62,7 @@ int walk(CONTEXT *ctx, uintptr_t lo, uintptr_t hi, int max, Lookup lookup, Reada
     for (int i = 0; i < max; i++)
         rip[i] = rsp[i] = 0;
     __try {
-        return frames(ctx, lo, hi, max, lookup, readable, rip, rsp, kept);
+        return frames(ctx, lo, hi, max, lookup, readable, rip, rsp, stop, kept);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         *faulted = true;
     }

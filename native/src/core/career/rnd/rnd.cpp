@@ -147,6 +147,9 @@ bool ready(Ctx &c, Fail &f, bool writes)
     std::string why;
     if (!load(M, comp, es, c, why))
         return f.set(SWOFTY_ASSET_LATE, why);
+    // A new My Team career loads before its player is entered; the game's purchase request faults on it there.
+    if (writes && c.humans == 0)
+        return f.set(SWOFTY_ASSET_LATE, "the career has no player yet");
     return true;
 }
 

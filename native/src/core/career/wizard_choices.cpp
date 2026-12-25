@@ -1,15 +1,18 @@
+#include "core/assets/game_assets.hpp"
 #include "core/career/career_ui.hpp"
 #include "core/career/my_team/my_team.hpp"
+#include "core/career/picker_check.hpp"
 #include "core/career/wizard_state.hpp"
 #include "core/hooks/core_events.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <swofty/game.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <map>
 #include <set>
-#include <thread>
 
 // Wizard choices: tiles the core adds to a stock wizard step for an addon (SwoftyCoreCareerWizardChoices). Version 1
 // adds them to the team icons step (16), whose view model CareerWizardTeamIconsSelectViewModel keeps the wizard state
@@ -27,8 +30,6 @@
 //   step 16 (its team icons feature flag off), the core pushes step 16 instead while a choice shows there.
 // - Career_MyTeamEntryPoint_ChosenText(wizard, option, &label, &value) gives each option's breadcrumb row on the
 //   confirm step; for a choice's option the label is the choice's chosen key, or the key chosen_text overrode.
-
-extern "C" __declspec(dllexport) const SwoftyGameAssets *SwoftyCoreGameAssets(void);
 
 namespace career::wizard {
 
@@ -52,8 +53,11 @@ using FireRoute = void(void *router, void *vm, g::NeStr **name, uint64_t flag);
 std::atomic<uintptr_t> running{0}, icons_vm{0};
 std::atomic<bool> pressing{false}, press_routed{false}, press_refused{false};
 constexpr const char *PICKER_ROUTES_URI = "eaid://ui_package/routes/routes_career_customisation.uir";
-std::once_flag picker_once;
-std::atomic<int> picker_state{-1};
+// Where the game keeps that file. That no other stock archive of the package has it too is not checked here.
+constexpr const char *PICKER_ROUTES_ERP = "2025_asset_groups/ui_package/persistent.erp";
+constinit picker_check::Check picker;
+// With the last sleep's timer tick (up to 16 ms) the wait should end within 300 ms.
+constexpr std::chrono::milliseconds PICKER_WAIT{280};
 std::mutex hidden_lock;
 std::set<std::string> hidden_logged;
 std::mutex text_lock;
@@ -70,35 +74,33 @@ template <class T> T *resolved(const char *name)
     return reinterpret_cast<T *>(it->second);
 }
 
-bool picker_ok()
+bool read_picker_routes()
 {
-    std::call_once(picker_once, [] {
-        const SwoftyGameAssets *ga = SwoftyCoreGameAssets();
-        size_t len = 0;
-        std::string data;
-        int r = ga && ga->available() ? ga->read(PICKER_ROUTES_URI, ~0u, nullptr, 0, &len) : SWOFTY_ASSET_UNAVAILABLE;
-        if (r == SWOFTY_TOO_SMALL || r == SWOFTY_ASSET_OK) {
-            data.resize(len);
-            r = ga->read(PICKER_ROUTES_URI, ~0u, data.data(), data.size(), &len);
-        }
-        if (r != SWOFTY_ASSET_OK) {
-            picker_state = 1;
-            swofty::log("[wizard] team picker routes: %s did not read (%d); the team icons step's choices show",
-                        PICKER_ROUTES_URI, r);
-            return;
-        }
-        picker_state = cl::picker_routes_in(data) ? 1 : 0;
-        swofty::log("[wizard] team picker routes: %s", picker_state.load() ? "in the game's UI files"
-                                                                           : "not in the game's UI files (a launcher older "
-                                                                             "than the team picker built them)");
-    });
-    return picker_state.load() != 0;
+    std::string data;
+    int r = swofty_core::assets::read_known(PICKER_ROUTES_ERP, PICKER_ROUTES_URI, data);
+    if (r != SWOFTY_ASSET_OK) {
+        swofty::log("[wizard] team picker routes: %s did not read (%d); the team icons step's choices show", PICKER_ROUTES_URI,
+                    r);
+        return true;
+    }
+    bool in = cl::picker_routes_in(data);
+    swofty::log("[wizard] team picker routes: %s", in ? "in the game's UI files"
+                                                      : "not in the game's UI files (a launcher older than the team picker "
+                                                        "built them)");
+    return in;
 }
 
-bool hidden_for_picker(const cl::Choice &c)
+// Whether a choice stays out for now: the picker's routes are missing, or it is not known yet. Never waits for the answer
+// (await_picker does).
+bool hidden_for_picker(const cl::Choice &c, cl::Routes routes)
 {
-    if (!cl::needs_picker(c) || picker_ok())
+    if (cl::ready(c, routes))
         return false;
+    if (routes == cl::Routes::unknown) {
+        prefetch_picker_routes();
+        note(10, "[wizard] choice %s waits for the check of the team picker's routes", c.id.c_str());
+        return true;
+    }
     std::lock_guard<std::mutex> lk(hidden_lock);
     if (hidden_logged.insert(c.group + "/" + c.id).second)
         swofty::log("[career-wizard] choice %s hidden: the team picker route is not in this build; update the launcher",
@@ -111,12 +113,43 @@ std::vector<cl::Choice> choices_of(const std::string &group)
     std::vector<cl::Choice> out;
     if (!any.load() || group.empty())
         return out;
+    const cl::Routes routes = picker.routes();
     std::lock_guard<std::mutex> lk(lock);
     rebuild_effective();
     for (auto &e : effective_choices)
-        if (e.c.group == group && !hidden_for_picker(e.c))
+        if (e.c.group == group && !hidden_for_picker(e.c, routes))
             out.push_back(e.c);
     return out;
+}
+
+// The group's choices, those that wait for the picker's routes or are hidden without them too.
+std::vector<cl::Choice> all_choices(const std::string &group)
+{
+    std::vector<cl::Choice> out;
+    if (!any.load() || group.empty())
+        return out;
+    std::lock_guard<std::mutex> lk(lock);
+    rebuild_effective();
+    for (auto &e : effective_choices)
+        if (e.c.group == group)
+            out.push_back(e.c);
+    return out;
+}
+
+// For a step about to show a choice that needs the picker's routes: the first one in a game start waits shortly when the
+// answer is not there. Called without a lock held.
+void await_picker(const std::string &group)
+{
+    prefetch_picker_routes();
+    auto need = picker.first_need(PICKER_WAIT);
+    if (!need)
+        return;
+    if (!need->waited)
+        swofty::log("[wizard] %s: the team picker's routes were checked before the team icons step needed them; no wait",
+                    group.c_str());
+    else
+        swofty::log("[wizard] %s: waited %d ms for the check of the team picker's routes; the answer %s", group.c_str(), need->ms,
+                    need->in_time ? "came in time" : "did not come in time, the choices show when the step is built again");
 }
 
 bool entry_of(const std::string &group, uint32_t option, ChoiceEntry &out)
@@ -225,12 +258,16 @@ void team_icons_build(void *vm)
         options.pop_back();
     }
     choice_sweep(wizard);
+    if (std::ranges::any_of(all_choices(group), [&](auto &c) { return cl::needs_picker(c) && cl::shows(c, options); }))
+        await_picker(group);
+    const cl::Routes routes = picker.routes();
     std::vector<ChoiceEntry> shown;
     {
         std::lock_guard<std::mutex> lk(lock);
         rebuild_effective();
         for (auto &e : effective_choices)
-            if (e.c.group == group && e.c.step == cl::STEP_TEAM_ICONS && cl::shows(e.c, options) && !hidden_for_picker(e.c))
+            if (e.c.group == group && e.c.step == cl::STEP_TEAM_ICONS && cl::shows(e.c, options) &&
+                !hidden_for_picker(e.c, routes))
                 shown.push_back(e);
     }
     if (shown.empty())
@@ -354,9 +391,10 @@ bool choice_push(void *wizard, const std::string &group)
 
 void choice_after_push(void *wizard, const std::string &group, uint8_t *at, const std::vector<uint8_t> &steps_before)
 {
-    auto choices = choices_of(group);
-    if (choices.empty() || !at)
+    if (!at || !cl::force_team_icons(all_choices(group), group, *at, steps_before, bytes(wizard, OPTIONS)))
         return;
+    await_picker(group);
+    auto choices = choices_of(group);
     if (!cl::force_team_icons(choices, group, *at, steps_before, bytes(wizard, OPTIONS)))
         return;
     std::string was = std::to_string(*at);
@@ -440,12 +478,7 @@ void refuse_press()
     press_refused = true;
 }
 
-void prefetch_picker_routes()
-{
-    static std::atomic<bool> started{false};
-    if (!started.exchange(true))
-        std::thread([] { picker_ok(); }).detach();
-}
+void prefetch_picker_routes() { picker.start(read_picker_routes); }
 
 bool fire_route(void *vm, const char *route)
 {

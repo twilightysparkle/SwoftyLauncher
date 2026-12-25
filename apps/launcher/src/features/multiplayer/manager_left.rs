@@ -4,13 +4,13 @@ use std::time::Instant;
 
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
-use swofty_core::games::f1_manager_24::career::names;
-use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Career, KeptSave, LastDays, Link, Room};
+use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Career, KeptSave, LastDays, Room};
 use swofty_i18n::{tr, trf};
 
 use super::manager::Work;
 use crate::shell::Shell;
 use crate::shell::play_bar::link;
+use crate::ui::format::game_day;
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
@@ -51,6 +51,11 @@ impl Left {
         })
     }
 
+    /// The same line for a room that closed with the player in it.
+    pub(super) fn when_closed(self) -> Self {
+        Self { closed: true, ..self }
+    }
+
     pub(super) fn after(self, last: Option<&LastDays>, held: Option<KeptSave>) -> Self {
         Self {
             confirmed: last.filter(|l| l.saved).map(|l| l.day),
@@ -80,10 +85,7 @@ impl Left {
     /// `career` is the server's answer since the room was left or closed.
     fn line(&self, career: Option<&Career>) -> String {
         let saved = match self.day(career) {
-            Some(day) => trf!(
-                "Your room's career is saved up to {day}.",
-                day = names::shown(day)
-            ),
+            Some(day) => trf!("Your room's career is saved up to {day}.", day = game_day(day)),
             None if self.behind => {
                 tr("Your room's career is on the server without its last days.").to_owned()
             }
@@ -107,8 +109,7 @@ fn stands(left: &Left, room: Option<&Room>, closed: bool) -> bool {
 
 impl Shell {
     pub(super) fn manager_room_closed(&self) -> bool {
-        let view = &self.manager.view;
-        matches!(view.link, Some(Link::Closed(_))) && view.other.is_none()
+        self.manager.view.closed()
     }
 
     /// Takes the line away once a room is open again, and has one for a room that closed.
@@ -127,7 +128,7 @@ impl Shell {
             return;
         };
         let (since, host) = (left.since, left.host);
-        m.left = Some(Left { closed: true, ..left });
+        m.left = Some(left.when_closed());
         m.kept.look_again();
         cx.notify();
         if !host {

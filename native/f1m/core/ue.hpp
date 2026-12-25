@@ -137,6 +137,9 @@ public:
     std::vector<Property> object_properties(uintptr_t structure) const;
     // The first TMap<1-byte key, TSoftObjectPtr> property of a struct or its parents (TeamMaterials' TeamsToMaterialsMap).
     std::optional<SoftMap> find_soft_map(uintptr_t structure) const;
+    // A TMap<1-byte key, struct> property by name, and its value's struct; nullopt when there is none or its layout is not
+    // the engine's.
+    std::optional<SoftMap> find_struct_map(uintptr_t structure, std::string_view name, uintptr_t *value_struct) const;
     // The allocated elements of the map at `at`, by its allocation bits; nullopt when it does not read or holds more than
     // MAP_MAX elements.
     std::optional<std::vector<MapEntry>> map_entries(uintptr_t at, const SoftMap &m) const;
@@ -160,12 +163,12 @@ public:
 
 private:
     std::string field_type(uintptr_t field) const;
+    uint32_t alignment(uintptr_t structure) const;
     struct Walk;
     struct Slot;
     const Slot *describe(Walk &w, uintptr_t field, int depth) const;
     const std::vector<const Slot *> *struct_slots(Walk &w, uintptr_t structure, int depth) const;
     bool walk(Walk &w, const Slot &s, uintptr_t at, int depth) const;
-    uint32_t alignment(uintptr_t structure) const;
 
     Platform &p_;
     uintptr_t objects_, names_;

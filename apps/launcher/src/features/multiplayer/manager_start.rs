@@ -12,6 +12,7 @@ use swofty_core::games::f1_manager_24::multiplayer::{Fault, LivePage, Notice, Ro
 use swofty_i18n::{tr, trf};
 
 use super::manager::sentence;
+use super::manager_born::making_text;
 use crate::app::app_log::note;
 use crate::shell::Shell;
 use crate::ui::Callout;
@@ -27,6 +28,8 @@ const SETTLES: Duration = Duration::from_secs(20);
 /// How long a game that was in the room may be out of it before the page says so: the module starts its session again
 /// when a player joins, which takes a moment.
 const BLINK: Duration = Duration::from_secs(5);
+/// How long the page says that the game starts again for the room it made while no start of it is under way.
+const AGAIN: Duration = Duration::from_secs(30);
 
 /// How long Play waits for the launcher of a player who just joined. The launcher sends its check within seconds of
 /// joining; the room starts without it after that.
@@ -50,6 +53,8 @@ impl From<String> for NotStarted {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Way {
     Starting,
+    /// It made the room's career, and the launcher closes it and starts it again for the room.
+    Again,
     /// It was in the room and gets back into it.
     Returning,
     Slow,
@@ -85,6 +90,8 @@ impl fmt::Display for Told {
 pub(super) struct On {
     pub(super) starting: bool,
     pub(super) playing: bool,
+    /// The launcher closes the game to start it again for the room it made.
+    pub(super) again: bool,
 }
 
 /// The way of the room's game from Play into the room, looked at each second.
@@ -98,6 +105,8 @@ pub(crate) struct Start {
     ran: bool,
     /// It was in the room since this Play.
     joined: bool,
+    /// Since when the launcher starts it again for the room it made.
+    again: Option<Instant>,
     way: Option<Way>,
     /// It runs for [`SETTLES`], so what it lacks counts.
     settled: bool,
@@ -121,12 +130,15 @@ impl Start {
 
     /// Whether a lack of the game may still pass, because it has only begun to run.
     pub(super) fn unsettled(&self) -> bool {
-        matches!(self.way, Some(Way::Starting | Way::Returning)) && !self.settled
+        matches!(self.way, Some(Way::Starting | Way::Again | Way::Returning)) && !self.settled
     }
 
-    /// The launcher closes the game itself to start it again for the room it made.
-    pub(super) fn starts_again(&mut self) {
-        *self = Self::default();
+    /// The game the launcher closed at `at`, to start it again for the room it made, is gone.
+    pub(super) fn starts_again(&mut self, at: Instant) {
+        *self = Self {
+            again: Some(at),
+            ..Self::default()
+        };
     }
 
     /// Takes in how things are at `at` and gives the lines for the log. `page` is the live document, none until the
@@ -136,14 +148,23 @@ impl Start {
             *self = Self::default();
             return Vec::new();
         }
+        if on.again {
+            self.again = Some(at);
+        }
         if !on.starting && !on.playing {
             let lost = self.ran && !self.joined;
-            let way = match lost {
-                true => Some(Way::Closed),
-                false => self.way.filter(|w| *w == Way::Closed),
+            // A start that was under way and is over didn't start the game.
+            let again = self
+                .again
+                .filter(|t| self.since.is_none() && at.duration_since(*t) < AGAIN);
+            let way = match (lost, again) {
+                (true, _) => Some(Way::Closed),
+                (false, Some(_)) => Some(Way::Again),
+                (false, None) => self.way.filter(|w| *w == Way::Closed),
             };
             *self = Self {
                 way,
+                again,
                 ..Self::default()
             };
             return match lost {
@@ -160,6 +181,7 @@ impl Start {
             self.running = None;
             self.settled = true;
             self.joined = true;
+            self.again = None;
             self.way = None;
             return lines;
         }
@@ -177,6 +199,7 @@ impl Start {
         self.settled = gone >= SETTLES;
         let way = match (gone >= SLOW, self.joined) {
             (true, _) => Some(Way::Slow),
+            (false, false) if self.again.is_some() => Some(Way::Again),
             (false, false) => Some(Way::Starting),
             (false, true) => (gone >= BLINK).then_some(Way::Returning),
         };
@@ -220,11 +243,8 @@ impl Line {
 }
 
 /// The line while the game makes the career of a new room.
-pub(super) fn making_career(p: Palette) -> AnyElement {
-    Line::Loading(
-        tr("Your game is starting and makes the new career. The room opens by itself after that.").to_owned(),
-    )
-    .draw(p)
+pub(super) fn making_career(one_start: bool, p: Palette) -> AnyElement {
+    Line::Loading(making_text(one_start).to_owned()).draw(p)
 }
 
 /// What the player does about their own game when the room can't play with it.
@@ -263,6 +283,10 @@ pub(super) fn fault_text(name: &str, fault: &Fault) -> String {
 fn way_line(way: Way) -> Line {
     match way {
         Way::Starting => Line::Loading(tr("Your game is starting. It joins the room by itself.").to_owned()),
+        Way::Again => Line::Loading(
+            tr("The new career is made. Your game closes and starts again by itself, once. Then you are in the room.")
+                .to_owned(),
+        ),
         Way::Returning => Line::Loading(tr("Your game is getting back into the room by itself.").to_owned()),
         Way::Slow => Line::Warning(
             tr("Your game is taking longer than usual to join the room. If it's already at its main menu, close it and press Play again.")
@@ -341,7 +365,7 @@ pub(super) fn other_lines(page: &LivePage) -> Vec<Line> {
     lines.extend(
         page.members
             .iter()
-            .filter(|m| m.id != page.me && !m.spectator && m.connected && m.is_starting())
+            .filter(|m| m.id != page.me && !m.watches() && m.connected && m.is_starting())
             .filter(|m| m.fault().is_none() && !named(&m.id))
             .map(|m| Line::Loading(trf!("{name}'s game is starting.", name = m.name))),
     );
@@ -453,6 +477,7 @@ impl Shell {
                 .side_of(swofty_core::game::GameId::F1Manager24)
                 .is_some_and(|s| s.starting),
             playing: self.manager.playing,
+            again: self.manager.relaunch.is_some(),
         };
         let m = &mut self.manager;
         let before = m.start.way();
@@ -561,14 +586,17 @@ mod tests {
     const PLAY: On = On {
         starting: true,
         playing: false,
+        again: false,
     };
     const RUNS: On = On {
         starting: false,
         playing: true,
+        again: false,
     };
     const OFF: On = On {
         starting: false,
         playing: false,
+        again: false,
     };
 
     fn after(from: Instant, secs: u64) -> Instant {
@@ -636,13 +664,61 @@ mod tests {
         start.look(after(t, 9), true, RUNS, Some(&page(json!({}))));
         start.look(after(t, 10), true, OFF, None);
         assert_eq!(start.way(), None);
-        start.look(after(t, 11), true, RUNS, None);
-        start.starts_again();
-        start.look(after(t, 12), true, OFF, None);
-        assert_eq!(start.way(), None, "the launcher closed it for the room it made");
         start.look(after(t, 13), true, RUNS, None);
         start.look(after(t, 14), false, RUNS, None);
         assert_eq!(start.way(), None, "out of the room");
+    }
+
+    #[test]
+    fn a_new_rooms_page_says_that_the_game_starts_again_until_it_is_in_the_room() {
+        let closing = On { again: true, ..RUNS };
+        let (t, mut start) = (Instant::now(), Start::default());
+        start.look(t, true, closing, None);
+        assert_eq!(start.way(), Some(Way::Again), "while the first game still closes");
+        start.starts_again(after(t, 5));
+        start.look(after(t, 6), true, OFF, None);
+        assert_eq!(
+            start.way(),
+            Some(Way::Again),
+            "the launcher closed it for the room it made"
+        );
+        start.look(after(t, 8), true, PLAY, None);
+        start.look(after(t, 60), true, RUNS, Some(&starting(HELD)));
+        assert_eq!(start.way(), Some(Way::Again));
+        assert!(matches!(
+            own_line(&room(), &start, Some(&starting(HELD))),
+            Some(Line::Loading(_))
+        ));
+        start.look(after(t, 70), true, RUNS, Some(&page(json!({}))));
+        assert_eq!(start.way(), None);
+        start.look(after(t, 80), true, OFF, None);
+        start.look(after(t, 90), true, PLAY, None);
+        assert_eq!(start.way(), Some(Way::Starting), "the next Play is a plain start");
+    }
+
+    #[test]
+    fn a_second_start_that_fails_or_never_comes_is_not_promised_any_longer() {
+        let t = Instant::now();
+        let again = || {
+            let mut start = Start::default();
+            start.starts_again(t);
+            start
+        };
+        let mut start = again();
+        start.look(after(t, 1), true, PLAY, None);
+        start.look(after(t, 2), true, OFF, None);
+        assert_eq!(start.way(), None, "a refused start says why itself");
+        let mut start = again();
+        start.look(after(t, 29), true, OFF, None);
+        assert_eq!(start.way(), Some(Way::Again));
+        start.look(after(t, 30), true, OFF, None);
+        assert_eq!(start.way(), None);
+        let mut start = again();
+        start.look(after(t, 1), true, RUNS, None);
+        start.look(after(t, 2), true, OFF, None);
+        assert_eq!(start.way(), Some(Way::Closed));
+        start.look(after(t, 3), true, PLAY, None);
+        assert_eq!(start.way(), Some(Way::Starting));
     }
 
     #[test]

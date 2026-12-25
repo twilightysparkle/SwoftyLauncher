@@ -2,7 +2,7 @@
 // "Manage session" and waits calmly until then. The host's page tells the others' pages what it chose, as a race control topic
 // with `weekend` in its body, which every room carries. Without that word (an older page) the open session start tells it.
 // On the set-up page the start is the player's, until the host's session runs: then the page counts down and presses it.
-define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
+define(["./kit", "./native", "./waiting", "./words"], function (Kit, Native, Waiting, Words) {
     "use strict";
 
     var PAGE = "project/modules/raceWeekend/simulatingSessions/SessionOptions";
@@ -53,14 +53,14 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
         if (!picked || !picked.live)
             return picked;
         var race = state.live.race;
-        var said = list(state.notices).filter(function (n) { return n && n.kind === "host"; })[0];
+        var host = list(state.live.members).filter(function (m) { return m && m.host; })[0] || {};
         return Object.assign(picked, {
             code: (state.room && state.room.code) || null,
             kind: state.live.not_live_kind || null,
+            hostStep: host.step || null,
             hostAt: race ? model.stageOf(race.stage) : null,
             stale: !!race && race.frames_stale === true,
-            hostPlace: (list(state.live.members).filter(function (m) { return m && m.host; })[0] || {}).where || null,
-            alone: !!said && /continue works/i.test(String(said.text || "")),
+            hostPlace: host.where || null,
             word: wordOf(state.topics)
         });
     }
@@ -87,6 +87,9 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
             return null;
         if (state.kind === "importing")
             return say("Loading " + r.hostName + "'s career");
+        var follow = r.race && r.race.follow;
+        if (follow && !r.gate)
+            return say(follow.step === "loading" ? "Loading " + r.hostName + "'s career" : "Waiting for " + r.hostName + ". The career comes by itself");
         var gate = r.gate ? model.stageOf(r.gate.session) : null;
         var runs = !r.gate && !!r.race && r.race.in_session !== false ? r.hostStage : null;
         var at = gate || runs || state.hostAt;
@@ -105,7 +108,12 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
             return say(r.hostName + " is simulating " + name);
         if (word && word.choice === MANAGE && CAREER_FIRST.indexOf(state.kind) < 0)
             return say("Joining " + name, { enter: "choice " + word.id });
-        return say("Waiting for " + r.hostName + " to start " + name);
+        var asked = model.guestVote(r);
+        if (asked)
+            return say(asked.subLabel, { vote: asked.disabled ? null : { label: asked.label, vote: asked.vote, to: r.race.choice.to } });
+        if (state.hostStep === "options")
+            return say(r.hostName + " is choosing: manage or simulate " + name);
+        return say(state.hostStep === "setup" ? r.hostName + " is setting up for " + name : "Waiting for " + r.hostName + " to start " + name);
     }
 
     // Whether the host's session of this stage runs. null: the room doesn't say right now.
@@ -171,6 +179,31 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
         return choice === MANAGE ? host + " sets up for " + name : choice === SIMULATE ? host + " simulates " + name : "The next session is " + name;
     }
 
+    // The page's three ways to simulate, by what they do once their question is answered.
+    var SIMULATES = ["onConfirmQuickSim", "onConfirmSimEvent", "onConfirmSimToRace"];
+
+    // How far one of them goes: a stage, or null for this session only. "To the race" stops at the sprint before it.
+    function reaches(how, stage, order, target) {
+        if (how === "onConfirmQuickSim")
+            return null;
+        if (how === "onConfirmSimEvent")
+            return typeof target === "number" ? target : null;
+        var sprint = model.compare(order, stage, 12);
+        return sprint !== null && sprint < 0 ? 12 : 9;
+    }
+
+    // What the host's page is while the room votes on simulating, or null: { text, count, go, id, to }.
+    function hostVote(state, ctx) {
+        if (ctx.screen !== NAME || !state || !state.live || model.linkOnly(state, ctx))
+            return null;
+        var r = model.read(state, ctx);
+        var v = r && r.isHost && !r.gate ? model.vote(r) : null;
+        if (!v || !v.host)
+            return null;
+        return { id: v.id, to: v.to, go: v.decided && v.go, decided: v.decided, text: v.decided || !v.missing.length ? "Simulating " + v.what
+            : "Simulate " + v.what + ", " + v.yes + " of " + v.of + ". " + Words.waiting(v.missing, true) };
+    }
+
     // The game's row of buttons, found by what the page gives it.
     function change(tree, fn) {
         return Native.inside(tree, "SessionOptions_content", function (box) {
@@ -186,6 +219,8 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
     // The session he wants to start himself: { stage, code }. Kept here and not in the mount, which goes with every short gap in
     // the room.
     var declined = null;
+    // The vote whose simulation the host's page has started.
+    var simulated = null;
 
     function mount(std, store, act) {
         if (!std.screen || std.screen.view !== "RaceWeekend" || !std.game || !std.game.require)
@@ -215,6 +250,9 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
         var joinTimer = null;
         // His own press is on its way: the page stays a moment after the game took it.
         var went = false;
+        // The host's vote on simulating, and the answers the room still owes.
+        var voting = null;
+        var asking = false;
 
         function context() {
             return { view: "RaceWeekend", screen: screen, raceView: false, stage: stage, order: order, kept: !!(std.gate && std.gate.kept), silent: !!(state && state.silent) };
@@ -255,6 +293,7 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
             if (gone)
                 return;
             lookJoin();
+            lookVote();
             var before = shown;
             shown = scene(state, context());
             if (!shown || !shown.stranded) {
@@ -273,7 +312,7 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
             if (shown && !before && page && typeof page.onCloseDialogs === "function")
                 page.onCloseDialogs();
             Waiting.also(!!shown && !(state.live && state.live.paused));
-            var next = shown ? JSON.stringify([shown.text, returned()]) : "";
+            var next = shown ? JSON.stringify([shown.text, shown.vote, returned()]) : "";
             if (next !== drawn) {
                 drawn = next;
                 patch.redraw();
@@ -394,18 +433,92 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
                 .then(function (r) { if (!r || !r.ok) failed(); }, failed);
         }
 
+        function chooses() {
+            var race = state && state.live && state.live.race;
+            var r = race && race.chooses === true ? model.read(state, context()) : null;
+            return !!r && r.isHost && r.others.some(function (m) { return !m.spectator; }) && !model.linkOnly(state, context());
+        }
+
+        // The game's own press, without the room's vote in between.
+        function simulate(c, how) {
+            c[how].stock.call(c, true);
+        }
+
+        function ask(c, how, to, alone) {
+            if (asking)
+                return;
+            asking = true;
+            Promise.resolve(act.choice({ choice: SIMULATE, to: to, alone: alone })).then(null, function () { return null; }).then(function (r) {
+                asking = false;
+                // A room that takes no vote leaves the simulation to the host, as before there was one.
+                if (!gone && !(r && r.ok) && page === c && screen === NAME)
+                    simulate(c, how);
+            });
+        }
+
+        // Once the host has answered the page's question, the room is asked before the game starts to simulate.
+        function takeSimulate(c) {
+            SIMULATES.forEach(function (how) {
+                var stock = c[how];
+                if (typeof stock !== "function" || stock.stock)
+                    return;
+                c[how] = function (closed) {
+                    if (gone || !closed || !chooses())
+                        return stock.call(c, closed);
+                    ask(c, how, reaches(how, stage, order, c.state && c.state.skipEventTargetStage), false);
+                };
+                c[how].stock = stock;
+            });
+        }
+
+        function howFor(c, to) {
+            return SIMULATES.filter(function (how) { return reaches(how, stage, order, c.state && c.state.skipEventTargetStage) === to; })[0] || null;
+        }
+
+        function lookVote() {
+            var before = voting;
+            voting = hostVote(state, context());
+            var c = page;
+            if (voting && voting.go && simulated !== voting.id && c) {
+                var how = howFor(c, voting.to);
+                if (how && c[how] && c[how].stock) {
+                    simulated = voting.id;
+                    note("simulating with the room, " + model.stageName(stage));
+                    simulate(c, how);
+                }
+            }
+            if (JSON.stringify(before) !== JSON.stringify(voting))
+                patch.redraw();
+        }
+
+        function big(at, text, buttons) {
+            return at.h("div", { key: "f1m-options", className: "f1m-options" }, Kit.h(Kit.Text, { size: "l" }, text), buttons.map(function (b) {
+                return at.h("div", { key: b.label, className: "f1m-options-stop" }, Kit.h(Kit.Button, { label: b.label, size: "l", focus: true, onSelect: b.on }));
+            }));
+        }
+
         function draw(tree, at) {
+            if (voting)
+                return change(tree, function () {
+                    var c = page;
+                    return big(at, voting.text, voting.decided ? [] : [
+                        { label: "Simulate without waiting", on: function () { var how = howFor(c, voting ? voting.to : null); if (how) ask(c, how, voting ? voting.to : null, true); } },
+                        { label: "Choose again", on: function () { act.choice({ choice: null, to: null, alone: false }); } }
+                    ]);
+                });
             if (returned())
                 return change(tree, function (v) { return Native.rebuild(v, Object.assign({}, v.attributes, { canSimulate: false, canSkipEvent: false }), v.children); });
             return change(tree, function () {
-                return at.h("div", { key: "f1m-options", className: "f1m-options" }, Kit.h(Kit.Text, { size: "l" }, shown.text));
+                var v = shown.vote;
+                return big(at, shown.text, v ? [{ label: v.label, on: function () { act.choice({ choice: v.vote, to: v.to, alone: false }); } }] : []);
             });
         }
 
         var patch = native.wrap(PAGE, NAME, {
             when: function (_props, self) {
                 page = self;
-                return !!shown;
+                takeSimulate(self);
+                return !!shown || !!voting;
             },
             render: draw
         });
@@ -453,6 +566,8 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
             if (gone)
                 return;
             gone = true;
+            if (page)
+                SIMULATES.forEach(function (how) { if (page[how] && page[how].stock) page[how] = page[how].stock; });
             unwatch();
             [enterTimer, strandedTimer, retry, joinTimer].forEach(clearTimeout);
             joinAt = 0;
@@ -468,5 +583,5 @@ define(["./kit", "./native", "./waiting"], function (Kit, Native, Waiting) {
         };
     }
 
-    return { id: "options", model: { scene: scene, pickState: pickState, chosen: chosen, wordOf: wordOf, joins: joins, complete: complete }, mount: mount };
+    return { id: "options", model: { scene: scene, hostVote: hostVote, reaches: reaches, pickState: pickState, chosen: chosen, wordOf: wordOf, joins: joins, complete: complete }, mount: mount };
 });

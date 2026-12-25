@@ -1,14 +1,21 @@
 //! Which career type's look Play mounts the career-scoped pak sets for: the career the player is about to play.
-//! A season start the game left unfinished (the launcher's career-pending file) names it before its save is
-//! rewritten; otherwise it is the newest career save's type, which Continue opens; without a save there is none.
+//! A start for a room plays the room's career, whatever the newest save on this computer is ([`start_as`]).
+//! For any other start, a season start the game left unfinished (the launcher's career-pending file) names it before
+//! its save is rewritten; otherwise it is the newest career save's type, which Continue opens; without a save there is none.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use serde::Deserialize;
 
 use super::career_type::{self, CareerType, STOCK};
 use crate::games::f1_manager_24::seasons::routes::{self, Kept};
 
 /// The career stages a pending season start keeps while its save still waits to be rewritten.
 const STAGES: &[&str] = &["created", "born-quit", "born-start", "quit", "start"];
+
+/// The career the launcher starts the game for, by data folder ([`start_as`]).
+static STARTS: Mutex<Option<(PathBuf, Look)>> = Mutex::new(None);
 
 /// The newest career save and its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,9 +26,20 @@ pub struct Newest {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Basis {
+    Room,
     Pending,
     Newest,
     NoSaves,
+}
+
+/// The type of a room's career, as the room names it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Kind {
+    /// `<addon id>/<key>`, or [`STOCK`].
+    pub id: String,
+    /// It was made with Create a Team.
+    pub custom_team: bool,
 }
 
 /// The career the next session plays.
@@ -39,6 +57,54 @@ impl Look {
     /// The id sets are scoped by: the stock career when nothing is known.
     pub fn id_or_stock(&self) -> &str {
         self.id.as_deref().unwrap_or(STOCK)
+    }
+
+    /// The look of a room's career: the type of its save on this computer, `slot`, else the one the room names, `said`.
+    /// When neither tells, the stock one: another career of the player's says nothing about the room's.
+    pub fn of_room(root: &Path, slot: Option<&Path>, said: Option<&Kind>) -> Look {
+        let read = match slot {
+            Some(slot) => career_type::read_type(root, slot),
+            None => Err("the room has no save on this computer".to_owned()),
+        };
+        let file = slot
+            .and_then(Path::file_stem)
+            .unwrap_or_default()
+            .to_string_lossy();
+        let (id, name, custom_team, why) = match (read, said) {
+            (Ok(t), _) => {
+                let why = format!("the room's save {file} is career {}", t.id);
+                (t.id, t.name, t.custom_team, why)
+            }
+            (Err(_), Some(k)) => {
+                let why = format!("the room plays career {}", k.id);
+                (k.id.clone(), k.id.clone(), k.custom_team, why)
+            }
+            (Err(e), None) => (
+                STOCK.to_owned(),
+                career_type::STOCK_NAME.to_owned(),
+                false,
+                format!("the type of the room's career isn't known ({e}), so no season's cars"),
+            ),
+        };
+        Look {
+            id: Some(id),
+            name,
+            basis: Basis::Room,
+            why,
+            custom_team,
+        }
+    }
+
+    /// The look of a room's new career of the type `id`, which the game is about to make.
+    pub fn of_new(id: Option<&str>) -> Look {
+        let id = id.unwrap_or(STOCK);
+        Look {
+            id: Some(id.to_owned()),
+            name: id.to_owned(),
+            basis: Basis::Room,
+            why: format!("the room's new career is {id}"),
+            custom_team: false,
+        }
     }
 }
 
@@ -108,8 +174,30 @@ pub fn newest(root: &Path, saves: &Path) -> Option<Newest> {
     Some(Newest { save, career })
 }
 
+/// Has the starts from the data folder `root` play the career of `look`, until it is none again.
+pub fn start_as(root: &Path, look: Option<Look>) {
+    let mut starts = STARTS.lock().unwrap_or_else(PoisonError::into_inner);
+    match look {
+        Some(look) => *starts = Some((root.to_owned(), look)),
+        None => {
+            starts.take_if(|(of, _)| of.as_path() == root);
+        }
+    }
+}
+
+fn started_as(root: &Path) -> Option<Look> {
+    let starts = STARTS.lock().unwrap_or_else(PoisonError::into_inner);
+    starts
+        .as_ref()
+        .filter(|(of, _)| of.as_path() == root)
+        .map(|(_, look)| look.clone())
+}
+
 /// The look for the data folder `root` and the saves in `saves`, now.
 pub fn current(root: &Path, saves: &Path) -> Look {
+    if let Some(look) = started_as(root) {
+        return look;
+    }
     decide(
         routes::kept(root).as_ref(),
         crate::time::now_secs(),

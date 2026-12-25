@@ -29,6 +29,8 @@ const LINES: [(&str, &str, &str, i64); 4] = [
     ("retire_lines", "retire_line", "retire line", 0),
 ];
 const RETIRE_KEYS: [&str; 4] = ["x", "y", "z", "side"];
+const AXES: [&str; 3] = ["x", "y", "z"];
+const LARGEST_GATE_NUMBER: f32 = 1_000_000.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Spacing {
@@ -346,6 +348,34 @@ fn section<'a>(root: &'a Element, name: &str, bad: &mut Vec<String>) -> Option<&
     found
 }
 
+fn unusable(value: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(value).trim().to_ascii_lowercase();
+    ["nan", "inf", "#"].iter().any(|mark| text.contains(mark))
+        || text
+            .parse::<f32>()
+            .is_ok_and(|n| !n.is_finite() || n.abs() > LARGEST_GATE_NUMBER)
+}
+
+fn gate_number(gate: &Element) -> Option<(String, String)> {
+    for part in ["position", "normal"] {
+        let Some(e) = gate.child(part.as_bytes()) else {
+            continue;
+        };
+        for axis in AXES {
+            if let Some(v) = e.attr(axis.as_bytes()).filter(|v| unusable(v)) {
+                return Some((format!("{part} {axis}"), String::from_utf8_lossy(v).into_owned()));
+            }
+        }
+    }
+    gate.child(b"waypoints")?
+        .children_named(b"waypoint")
+        .find_map(|w| {
+            let v = w.attr(b"length").filter(|v| unusable(v))?;
+            let what = format!("{} length", label(w, "waypoint"));
+            Some((what, String::from_utf8_lossy(v).into_owned()))
+        })
+}
+
 pub fn loadable(doc: &Document) -> Result<(), Vec<String>> {
     let root = &doc.root;
     let mut bad = Vec::new();
@@ -355,7 +385,16 @@ pub fn loadable(doc: &Document) -> Result<(), Vec<String>> {
             String::from_utf8_lossy(&root.name)
         ));
     }
-    let gates = section(root, "gates", &mut bad).map_or(0, |g| g.children_named(b"gate").count());
+    let gate_list = section(root, "gates", &mut bad);
+    for gate in gate_list.into_iter().flat_map(|g| g.children_named(b"gate")) {
+        if let Some((what, value)) = gate_number(gate) {
+            bad.push(format!(
+                "the {what} of {} is \"{value}\", not a usable number",
+                label(gate, "gate")
+            ));
+        }
+    }
+    let gates = gate_list.map_or(0, |g| g.children_named(b"gate").count());
     let mut links = Vec::new();
     for link in section(root, "links", &mut bad)
         .into_iter()
@@ -422,14 +461,14 @@ pub fn loadable(doc: &Document) -> Result<(), Vec<String>> {
     }
 }
 
-pub fn unloadable_message(who: &str, defects: &[String], fix: &str) -> String {
+pub fn unloadable_message(who: &str, file: &str, defects: &[String], fix: &str) -> String {
     let more = match defects.len().saturating_sub(1) {
         0 => String::new(),
         1 => " (and 1 more problem)".to_owned(),
         n => format!(" (and {n} more problems)"),
     };
     format!(
-        "{who} would crash F1 25 when a session on it starts: the game can't load its AI data, because {}{more}. \
+        "{who} would crash F1 25 when a session on it starts: the game can't load the AI data in its {file}, because {}{more}. \
          Ask the track's author to fix it. {fix}",
         defects.first().map_or("", String::as_str)
     )
@@ -631,6 +670,56 @@ pub(crate) mod tests {
         assert_eq!(loadable(&Document::parse(&doc.to_bytes()).unwrap()), Ok(()));
     }
 
+    fn set_in_gate(doc: &mut Document, gate: usize, child: &str, key: &str, value: &str) {
+        let gate = line_mut(doc, "gates", gate);
+        if gate.child(child.as_bytes()).is_none() {
+            gate.children.push(el(child, &[], Vec::new()));
+        }
+        gate.child_mut(child.as_bytes())
+            .unwrap()
+            .set_attr(key.as_bytes(), value.as_bytes());
+    }
+
+    fn set_length(doc: &mut Document, gate: usize, waypoint: usize, value: &str) {
+        line_mut(doc, "gates", gate)
+            .child_mut(b"waypoints")
+            .unwrap()
+            .children[waypoint]
+            .set_attr(b"length", value.as_bytes());
+    }
+
+    #[test]
+    fn a_gate_number_the_game_cannot_use_is_named() {
+        let mut doc = aispline(|_| (-4.1, 3.0), 9);
+        set_in_gate(&mut doc, 2, "position", "y", "nan");
+        set_in_gate(&mut doc, 3, "normal", "x", "-nan(ind)");
+        set_length(&mut doc, 4, 4, "inf");
+        set_length(&mut doc, 5, 0, "1e39");
+        set_in_gate(&mut doc, 6, "position", "z", "-2500000");
+        set_in_gate(&mut doc, 7, "normal", "z", "1.#QNAN0");
+        assert_eq!(
+            loadable(&doc).unwrap_err(),
+            [
+                "the position y of gate 2 is \"nan\", not a usable number",
+                "the normal x of gate 3 is \"-nan(ind)\", not a usable number",
+                "the waypoint 4 length of gate 4 is \"inf\", not a usable number",
+                "the waypoint 0 length of gate 5 is \"1e39\", not a usable number",
+                "the position z of gate 6 is \"-2500000\", not a usable number",
+                "the normal z of gate 7 is \"1.#QNAN0\", not a usable number",
+            ]
+        );
+    }
+
+    #[test]
+    fn large_and_tiny_gate_numbers_a_track_can_have_load() {
+        let mut doc = aispline(|_| (-4.1, 3.0), 9);
+        set_in_gate(&mut doc, 1, "position", "x", "-25000.5");
+        set_in_gate(&mut doc, 1, "position", "z", "1000000");
+        set_in_gate(&mut doc, 2, "normal", "y", "-1.5e-30");
+        set_length(&mut doc, 3, 7, " 850 ");
+        assert_eq!(loadable(&doc), Ok(()));
+    }
+
     #[test]
     fn a_corner_starting_at_gate_0_is_named() {
         let mut doc = aispline(|_| (-4.1, 3.0), 9);
@@ -645,12 +734,13 @@ pub(crate) mod tests {
         assert_eq!(
             unloadable_message(
                 "Circuit de Ølstykke",
+                "olstykke_ai_track.aispline",
                 &defects,
                 "Turn Circuit de Ølstykke off in this profile."
             ),
-            "Circuit de Ølstykke would crash F1 25 when a session on it starts: the game can't load its AI data, \
-             because corner start 12 starts at gate 0, the first gate of the lap, where no corner can start. Ask the \
-             track's author to fix it. Turn Circuit de Ølstykke off in this profile."
+            "Circuit de Ølstykke would crash F1 25 when a session on it starts: the game can't load the AI data in its \
+             olstykke_ai_track.aispline, because corner start 12 starts at gate 0, the first gate of the lap, where no \
+             corner can start. Ask the track's author to fix it. Turn Circuit de Ølstykke off in this profile."
         );
         line_mut(&mut doc, "corner_start_lines", 0).set_attr(b"gate_id", b"52");
         assert_eq!(
@@ -759,7 +849,7 @@ pub(crate) mod tests {
             ]
         );
         assert!(
-            unloadable_message("Test Ring", &defects, "")
+            unloadable_message("Test Ring", "testring_ai_track.aispline", &defects, "")
                 .contains("because brake line 0 has gate_id 60, outside gates 0 to 51 (and 1 more problem).")
         );
     }

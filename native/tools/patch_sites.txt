@@ -45,6 +45,7 @@ helper core/guards/ai/ai_speed_walk_guard.cpp \barm\(h_
 helper core/guards/career/absent_team_guard.cpp \barm\(h_
 helper core/guards/career/activity_resume_guard.cpp \barm\(h_
 helper core/guards/session/race_strategy_plan_guard.cpp \barm\(h_
+helper core/guards/session/empty_stints_guard.cpp ^\s*hook_reader\(reader_of
 helper core/guards/tracks/gp_weekend_track_guard.cpp \barm\(S_
 helper core/guards/career/sequencer_records_guard.cpp \barm\("
 helper core/guards/career/teamhq_track_guard.cpp \barm\(h_
@@ -117,6 +118,7 @@ core/diagnostics/crash/fatal_paths.cpp: hook_fast_fail_path("the CRT invalid-par
 core/diagnostics/crash/fatal_paths.cpp: hook_fast_fail_path("the CRT abort path", RVA_INVALID_PARAMETER_ABORT, PATTERN_INVALID_PARAMETER_ABORT, game_paths.abort_fn, => mid prologue RVA_INVALID_PARAMETER_ABORT PATTERN_INVALID_PARAMETER_ABORT
 core/diagnostics/cutscene_wait.cpp: if (auto r = runtime::loader::install(preparing_hook, at, PREPARING, reinterpret_cast<void *>(&preparing_busy)); !r) => inline binding PREPARING
 core/diagnostics/cutscene_wait.cpp: if (auto r = runtime::loader::install(hook, at, S_LOADED.what, reinterpret_cast<void *>(&loaded_hook)); !r) => inline sig S_LOADED
+core/diagnostics/graphics_heap.cpp: auto made = safetyhook::MidHook::create(reinterpret_cast<void *>(at), to); => mid sig BLOCK SINGLE
 core/diagnostics/net_trace.cpp: if (!runtime::write_slot(s.slot, h.detour)) { => import ws2_32.dll!*
 core/diagnostics/net_trace.cpp: auto made = safetyhook::InlineHook::create(h.target, h.detour, safetyhook::InlineHook::StartDisabled); => outside ws2_32
 core/diagnostics/perf/frames.cpp: if (!runtime::write_slot(reinterpret_cast<ULONG_PTR *>(e.slot), repl)) => import sl.interposer.dll!slGetNewFrameToken
@@ -179,6 +181,7 @@ core/guards/engine/reflect_delay_guard.cpp: const swofty_core::guards::MidHookSp
 core/guards/session/results_points_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_STORE
 core/guards/session/grid_reveal_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_TEAM
 core/guards/session/track_probe_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ENTRY
+core/guards/session/pit_route_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ROUTE
 core/guards/cars/audio_cue_route_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ROUTE
 core/guards/cars/tyre_compounds_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_build, at, S_BUILD.what, reinterpret_cast<void *>(&build)); => inline sig S_BUILD
 core/guards/session/compound_notice_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_MODE
@@ -193,6 +196,15 @@ core/guards/career/absent_team_guard.cpp: armed += arm(h_player, S_PLAYER, playe
 core/guards/career/absent_team_guard.cpp: armed += arm(h_panel, S_PANEL, panel_at, panel); => mid sig S_PANEL
 core/guards/career/activity_resume_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot, at, s.what, skip); => via
 core/guards/session/empty_stints_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_predict, entry, S_PREDICT.what, predict); => mid sig S_PREDICT
+core/guards/session/empty_stints_guard.cpp: runtime::loader::Installed r = runtime::loader::install(reader.hook, reader.load, sig.what, fn); => via
+core/guards/session/empty_stints_guard.cpp: hook_reader(reader_of(Site::wheel), S_WHEEL, wheel); => mid sig S_WHEEL
+core/guards/session/empty_stints_guard.cpp: hook_reader(reader_of(Site::tyre_row), S_TYRE_ROW, tyre_row); => mid sig S_TYRE_ROW
+core/guards/session/empty_stints_guard.cpp: hook_reader(reader_of(Site::racing_line), S_RACING_LINE, racing_line); => mid sig S_RACING_LINE
+core/guards/session/empty_stints_guard.cpp: hook_reader(reader_of(Site::final_lap), S_FINAL_LAP, final_lap); => mid sig S_FINAL_LAP
+core/guards/session/empty_stints_guard.cpp: hook_reader(reader_of(Site::pit_lap), S_PIT_LAP, pit_lap); => mid sig S_PIT_LAP
+core/guards/session/empty_stints_guard.cpp: runtime::loader::Installed r = runtime::loader::install(reader.hook, load, S_PIT_LAP_FLAG.what, pit_lap_flag); => mid sig S_PIT_LAP_FLAG
+core/guards/session/empty_stints_guard.cpp: hook_reader(reader_of(Site::laps_to_stop), S_LAPS_TO_STOP, laps_to_stop); => mid sig S_LAPS_TO_STOP
+core/guards/session/empty_stints_guard.cpp: hook_reader(reader_of(Site::laps_left), S_LAPS_LEFT, laps_left); => mid sig S_LAPS_LEFT
 core/guards/session/race_strategy_plan_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot, at, what, fn); => via
 core/guards/session/race_strategy_plan_guard.cpp: if (arm(h_plan, plan, S_PLAN.what, plan_loaded) && arm(h_age, age_at, S_AGE.what, age_store) && => mid sig S_PLAN S_AGE S_WEAR
 core/guards/session/race_strategy_plan_guard.cpp: arm(h_wear, wear_at, S_WEAR.what, wear_store)) { => via
@@ -403,3 +415,9 @@ core/hooks/setup_layout_hooks.cpp: auto p = runtime::loader::install(h_populate,
 core/hooks/setup_layout_hooks.cpp: auto ch = runtime::loader::install(h_changed, changed, S_VALUE_CHANGED.what, reinterpret_cast<void *>(&d_changed)); => inline sig S_VALUE_CHANGED
 core/hooks/setup_layout_hooks.cpp: auto pu = runtime::loader::install(h_publish, publish, S_PUBLISH.what, reinterpret_cast<void *>(&d_publish)); => inline sig S_PUBLISH
 core/hooks/setup_layout_hooks.cpp: auto f = runtime::loader::install(h_format, format, S_FORMAT.what, reinterpret_cast<void *>(&d_format)); => inline sig S_FORMAT
+core/hooks/setup_wire_hooks.cpp: runtime::loader::Installed done = runtime::loader::install(h_write_width, write_width, S_WRITE_WIDTH.what, m_write_width); => mid sig S_WRITE_WIDTH
+core/hooks/setup_wire_hooks.cpp: done = runtime::loader::install(h_read_width, read_width, S_READ_WIDTH.what, m_read_width); => mid sig S_READ_WIDTH
+core/hooks/setup_wire_hooks.cpp: done = runtime::loader::install(h_write_all, write_all, S_WRITE_ALL.what, reinterpret_cast<void *>(&d_write_all)); => inline sig S_WRITE_ALL
+core/hooks/setup_wire_hooks.cpp: done = runtime::loader::install(h_read_all, read_all, S_READ_ALL.what, reinterpret_cast<void *>(&d_read_all)); => inline sig S_READ_ALL
+core/hooks/setup_wire_hooks.cpp: done = runtime::loader::install(h_write_car, write_car, S_WRITE_CAR.what, reinterpret_cast<void *>(&d_write_car)); => inline sig S_WRITE_CAR
+core/hooks/setup_wire_hooks.cpp: done = runtime::loader::install(h_read_car, read_car, S_READ_CAR.what, reinterpret_cast<void *>(&d_read_car)); => inline sig S_READ_CAR

@@ -48,14 +48,19 @@ std::vector<Action> actions(Platform &p, uintptr_t manager);
 // team ids, which means the layout is wrong).
 bool score_keys(Platform &p, uintptr_t action, std::vector<int64_t> *keys);
 
-struct Pruned {
-    bool read = false;
-    std::vector<int64_t> removed;
+// Those of `teams` that every action of the manager has a score entry for. The game reads the score of a team on its list
+// with no check, so no other team may go on it; none when the actions or an entry do not read.
+std::set<int64_t> scored(Platform &p, uintptr_t manager, const std::set<int64_t> &teams);
+
+struct Listed {
+    // Why the list is as it was, in words; empty when it is as asked.
+    std::string why;
+    std::vector<int64_t> removed, added;
 };
 
-// Takes `humans` out of the manager's AI team list in place, for a list the filter already built before they were
-// known; `read` is false (nothing written) when the list does not read as team ids.
-Pruned prune_teams(Platform &p, uintptr_t manager, const std::set<int64_t> &humans);
+// Takes `off` out of the manager's AI team list in place and puts those of `back` it does not hold at its end. The
+// list never grows past the memory the game gave it. Nothing is written when it does not read as team ids.
+Listed set_teams(Platform &p, uintptr_t manager, const std::set<int64_t> &off, const std::set<int64_t> &back);
 
 struct Rows {
     uintptr_t set_actions = 0, process = 0, malloc = 0, free = 0;

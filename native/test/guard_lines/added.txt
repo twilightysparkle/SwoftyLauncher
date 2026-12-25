@@ -28,6 +28,11 @@ off [career] leverage event guard off (SWOFTY_LEVERAGE_EVENT_GUARD=%s)
 failed [career] leverage event guard: the hook failed: %s
 armed [career] leverage event guard armed: a leverage entry whose event is not on the season's calendar list is skipped instead of walking off the list
 
+[hook pit_route]
+off [session] pit stop route guard off (SWOFTY_PIT_ROUTE_GUARD=%s)
+failed [session] pit stop route guard: the hook failed: %s
+armed [session] pit stop route guard armed: a track whose finish line lies next to the pit entry or exit loads instead of running out of memory
+
 [hook audio_cue_route]
 off [audio] track limits cue guard off (SWOFTY_AUDIO_CUE_ROUTE_GUARD=%s)
 failed [audio] track limits cue guard: the hook failed: %s
@@ -250,3 +255,9 @@ not_installed [overlay] pad focus hold did not install (see the [core] lines)
 part_unresolved [overlay] PlayStation pad focus hold off: needs Game_ScePad_ReadData, which this build does not resolve
 part_armed [overlay] PlayStation pad focus hold armed: for an addon that asks, the game reads a PlayStation pad as untouched while it has focus, never while the car can be driven
 part_not_installed [overlay] PlayStation pad focus hold did not install (see the [core] lines)
+
+[track_space_gap]
+off [trackspace] gap guard off (SWOFTY_TRACK_SPACE_GAP_GUARD=%s)
+unresolved [trackspace] gap guard off: needs Game_TrackSpace_LapDistance and Game_TrackSpace_NearestVolume, which this build does not resolve
+armed [trackspace] gap guard armed: a position outside the track's track space takes the lap distance of the nearest part of the track instead of faulting
+not_installed [trackspace] gap guard did not install (see the [core] lines)

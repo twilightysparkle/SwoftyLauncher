@@ -29,7 +29,7 @@ const NAMED = {
     TeamManagementStandings_headerBottom: "Display"
 };
 // These have such a font too, and only ever show our own English words.
-const FIXED = ["FrontendContinueButton_continue", "InboxContent_senderPositionLabel", "PostRaceTable_titleMain", "PostRaceTable_titleRace", "PostRaceResultItem_cell", "DSCollectionTable_cell"];
+const FIXED = ["FrontendContinueButton_continue", "InboxContent_senderPositionLabel", "PostRaceTable_titleMain", "PostRaceTable_titleRace", "PostRaceResultItem_cell", "DSCollectionTable_cell", "CarSetupFuel_descr"];
 
 test("every font of ours has the Cyrillic and the Japanese letters behind it", () => {
     assert.ok(rules.length > 40);

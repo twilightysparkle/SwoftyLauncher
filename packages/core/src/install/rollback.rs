@@ -89,8 +89,10 @@ impl<'a> Installer<'a> {
             careers::sync(self.data, Some(&self.game.dir), Some(&j.profile)).ok();
             careers::keep(self.data, &self.game.dir).ok();
             if j.session {
-                let log = std::fs::read_to_string(self.game.dir.join(crate::session::LOADER_LOG))
-                    .unwrap_or_default();
+                let log = crate::diagnostics::known_problems::read_capped(
+                    &self.game.dir.join(crate::session::LOADER_LOG),
+                )
+                .unwrap_or_default();
                 careers::record_session(self.data, &j.profile, &log, || {
                     crate::build::stock_max_ids(self.data, self.game)
                 })

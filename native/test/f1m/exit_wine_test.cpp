@@ -86,11 +86,23 @@ int wmain(int argc, wchar_t **argv)
             return 92;
         ExitProcess(5);
     }
-    if (std::strcmp(on, "exit record: on") != 0)
+    if (std::strcmp(on, "exit record: on, its start too") != 0)
         return 92;
     f1m::crash::note_state("race_weekend", 5);
     if (!wcscmp(how, L"exit"))
         ExitProcess(5);
+    if (!wcsncmp(how, L"begins", 6)) {
+        const bool elsewhere = !wcscmp(how, L"begins_elsewhere");
+        if (wcscmp(how, L"begins_early"))
+            f1m::crash::context().game_thread = elsewhere ? GetCurrentThreadId() + 1 : GetCurrentThreadId();
+        PostQuitMessage(7);
+        PostQuitMessage(7);
+        MSG m;
+        // The quit message still arrives as the game posted it.
+        if (GetMessageW(&m, nullptr, 0, 0) != 0 || m.message != WM_QUIT || m.wParam != 7)
+            return 93;
+        return 7;
+    }
     if (!wcscmp(how, L"raised")) {
         read_null_handled();
         raise_handled(0xE0000001);

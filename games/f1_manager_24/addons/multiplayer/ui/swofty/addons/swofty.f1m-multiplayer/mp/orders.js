@@ -54,6 +54,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         quali_replace_part: { group: "parts", kind: "none", title: "New parts", say: "", quiet: true }
     };
 
+    // What a car takes before its session. Everything else is an answer from a session, also when it was never settled.
+    var EARLY = ["pace", "fuel", "ers", "driver", "setup", "parts"];
+
     // The game's own names for its modes, by value.
     var LABELS = {
         pace: ["[PACE_ATTACK]", "[PACE_AGGRESSIVE]", "[PACE_STANDARD]", "[PACE_LIGHT]", "[PACE_CONSERVE]"],
@@ -65,35 +68,40 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         [/retiring/, "Car is retiring"],
         [/already in the pits/, "Already in the pits"],
         [/no pit call to cancel/, "No stop to cancel"],
-        [/pit release block|release hold/, "Can't leave the garage yet"],
+        [/pit release block|release hold/, "Can't leave garage"],
         [/race this weekend live/, "Not raced together"],
         [/session is over/, "Session is over"],
-        [/given in another session/, "Meant for another session"],
-        [/has not started/, "Session hasn't started"],
-        [/had already started/, "Session had already started"],
-        [/went on to another session/, "Host already moved on"],
+        [/given in another session/, "For another session"],
+        [/has not started/, "Session not started"],
+        [/had already started/, "Session has started"],
+        [/went on to another session/, "Host has moved on"],
         [/^car \d+ is not .+'s$/, "Not your car"],
         [/does not say whose/, "Host isn't ready yet"],
-        [/no race session/, "Host has no session running"],
-        [/is not in this session|not a car index/, "Car isn't in the session"],
-        [/does not have that tyre set/, "Car doesn't have that set"],
-        [/another compound/, "Set is another compound"],
+        [/no race session/, "Host has no session"],
+        [/is not in this session|not a car index/, "Car not in session"],
+        [/already on the car/, "Already on this set"],
+        [/does not have that tyre set/, "Car lacks that set"],
+        [/another compound/, "Another compound"],
         [/do not change during a race/, "Fixed during a race"],
-        [/enough fuel left/, "Not enough fuel for a run"],
-        [/set[- ]up (another player's car )?during a session/, "Set-up only before a session"],
-        [/not in its garage/, "Car must be in its garage"],
-        [/still being fitted/, "Last set-up still being fitted"],
+        [/replace parts on your car/, "Host can't fit parts"],
+        [/enough fuel left/, "Not enough fuel"],
+        [/launcher 1\.13\.25 or newer/, "Both need 1.13.25"],
+        [/session is switched off/, "Set-up is locked now"],
+        [/set[- ]up (another player's car )?during a session/, "Set-up is locked now"],
+        [/not in its garage/, "Must be in its garage"],
+        [/still being fitted/, "Set-up being fitted"],
         [/not captured yet|not there yet|unavailable/, "Host isn't ready yet"],
-        [/did not take/, "Host's game didn't take it"]
+        [/did not take/, "Host's game refused"]
     ];
     var REFUSED = "Host's game said no";
     // What the host's core says went wrong after the car had its set-up.
     var NOTES = [
-        [/pit lane start/, "Pit lane start not checked"],
+        [/pit lane start/, "Pit start not checked"],
         [/run plan/, "Run plan not taken"]
     ];
     // The core keeps the confirm of a set-up in a guest's game unless the room says that the host's game can take one.
-    var NO_SET_UP = "You can't change the set-up during a session yet. Set the car up before the session starts.";
+    var NO_SET_UP = "Both players need launcher 1.13.25 or newer to change the set-up during a session.";
+    var SET_UP_OFF = "Changing the set-up during a session is switched off right now. Set the car up before the session starts.";
     var NOTICE = /^The host's game refused your (\S*) order: ([\s\S]*)$/;
 
     function has(o, k) {
@@ -151,7 +159,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
 
     // opts: read(car, prop) the car's value on this screen, clock() the host's session second or null, paused() whether the
     // room says the host's game is paused (true, false, or null when it doesn't say), changed(orders that changed), fixed()
-    // whether a set-up can't change in this session.
+    // whether a set-up can't change in this session, whyFixed() why not.
     function createTracker(opts) {
         var orders = [];
         var values = {};
@@ -282,7 +290,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 if (clock === null)
                     advance(now);
                 if (!early && order.group === "setup" && !order.quiet && opts.fixed && opts.fixed())
-                    refuse(order, NO_SET_UP, now);
+                    refuse(order, opts.whyFixed ? opts.whyFixed() : NO_SET_UP, now);
                 else if (gone)
                     put(order, "lost", now);
                 else if (still(now))
@@ -466,13 +474,18 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         return guestOf(live) && !live.race.session;
     }
 
+    // Whether an order is for the stage this game is at, as far as the room says for which one it was given.
+    function forStage(order, stage) {
+        return typeof order.stage !== "number" || typeof stage !== "number" || order.stage === stage;
+    }
+
     // What the room says of a car's orders for the coming session, those after `from`: what went wrong first, then what
     // the host still has to give its game, then what the game has; the newest of each.
-    function beforeStart(list, from, car, away) {
+    function beforeStart(list, from, car, away, stage) {
         var groups = {};
         (Array.isArray(list) ? list : []).forEach(function (a) {
-            var spec = a && a.car === car && a.id > from && a.state !== "replaced" ? specOf(a.command) : null;
-            if (spec)
+            var spec = a && a.car === car && a.id > from && a.state !== "replaced" && forStage(a, stage) ? specOf(a.command) : null;
+            if (spec && EARLY.indexOf(spec.group) >= 0)
                 groups[spec.group] = { id: a.id, title: spec.title, kind: "none", why: a.state === "refused" ? plainReason(a.reason) : null,
                     state: a.state === "refused" ? "refused" : a.state === "ok" ? "taken" : away ? "lost" : "sent" };
         });
@@ -482,8 +495,23 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         })[0] || null;
     }
 
+    function withClass(vnode, name) {
+        return Object.assign({}, vnode, { attributes: Object.assign({}, vnode.attributes, { className: vnode.attributes.className + " " + name }) });
+    }
+
     function newest(list, but) {
         return (Array.isArray(list) ? list : []).reduce(function (id, a) { return a && a.state !== but && a.id > id ? a.id : id; }, 0);
+    }
+
+    // The last order of the sessions before, from one list of the room to the next; null while the room has said nothing.
+    // A room that says nothing for a moment forgets nothing, and one joined again counts its orders from one.
+    function lastBefore(from, list) {
+        if (!Array.isArray(list))
+            return from;
+        // Those still on their way are for the session to come; of the others a page that just opened can't tell.
+        if (from === null)
+            return newest(list, "sent");
+        return newest(list) < from ? 0 : from;
     }
 
     function mapRows(vnode, attr, fn) {
@@ -532,7 +560,9 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         var removed = false;
         var on = null;
         var early = null;
-        var from = 0;
+        var from = null;
+        var code = null;
+        var last = 0;
         var stage = null;
         var labels = null;
         var release = Kit.use(std);
@@ -690,7 +720,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             }
 
             me.tracker = createTracker({
-                read: read, clock: clock, paused: pausedByRoom, fixed: fixed,
+                read: read, clock: clock, paused: pausedByRoom, fixed: fixed, whyFixed: whyFixed,
                 changed: function (list) {
                     if (on !== me)
                         return;
@@ -745,7 +775,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                             if (on !== me || car === null)
                                 return;
                             if (Kit.toast)
-                                Kit.toast("Set-up", { text: NO_SET_UP, tone: "waiting" });
+                                Kit.toast("Set-up", { text: whyFixed(), tone: "waiting" });
                             me.tracker.press({ car: car, command: "setup_submit", args: {}, at: Date.now() }, Date.now());
                         } };
                     });
@@ -788,7 +818,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             }));
             me.tracker.hostGone(!!(live() || {}).host_left, Date.now());
             (ordersIn(store.get()) || []).forEach(function (a) {
-                if (a.id > from && (a.state === "sent" || (a.state === "refused" && Date.now() - a.at < SHOWN_MS.refused)))
+                if (a.id > from && forStage(a, stage) && (a.state === "sent" || (a.state === "refused" && Date.now() - a.at < SHOWN_MS.refused)))
                     me.tracker.adopt(a, Date.now());
             });
         }
@@ -811,6 +841,11 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             return !(l && l.race && l.race.session_setup === true);
         }
 
+        function whyFixed() {
+            var l = live();
+            return l && l.race && l.race.session_setup_off === true ? SET_UP_OFF : NO_SET_UP;
+        }
+
         function follow(guest) {
             if (guest && !on)
                 start();
@@ -829,9 +864,28 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             return driver !== null && props.staffID === data.get(["DriverData", String(driver)], "staffID", null) ? slot : null;
         }
 
+        // Every order so far belongs to a session or a stage that is over.
+        function closeOrders() {
+            var list = ordersIn(store.get());
+            last = list ? newest(list) : last;
+            from = from === null && !list ? null : last;
+        }
+
+        function takeOrders(list) {
+            var room = (store.get() || {}).room;
+            var now = room ? room.code || "" : null;
+            if (now !== null && code !== null && now !== code) {
+                from = null;
+                last = 0;
+            }
+            code = now === null ? code : now;
+            from = lastBefore(from, list);
+            last = list ? newest(list) : last;
+        }
+
         function earlyLine(props) {
             var slot = early ? slotOfRow(props) : null;
-            var order = slot ? beforeStart(ordersIn(store.get()), from, indexOf(slot), !!(live() || {}).host_left) : null;
+            var order = slot ? beforeStart(ordersIn(store.get()), from, indexOf(slot), !!(live() || {}).host_left, stage) : null;
             return order ? lineOf(order, { host: hostName() }) : null;
         }
 
@@ -852,17 +906,23 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 early = { native: native, rows: null, stage: null };
                 early.rows = native.wrap("project/components/DriverRow", "DriverRowSkin", {
                     when: function (props) { return !!earlyLine(props); },
+                    // The state stands beside the car's number, the reason in the free room behind the driver's name.
                     render: function (vnode, it) {
                         var line = earlyLine(it.props);
-                        var why = line.reason ? Kit.model.gameText(line.reason) : "";
-                        return Native.inside(vnode, "DriverRow_carLabel", function (label) {
-                            return Object.assign({}, label, {
-                                attributes: Object.assign({}, label.attributes, { className: label.attributes.className + " f1m-orders-car" }),
-                                children: [h("div", { className: "f1m-orders-name" }, label.children),
-                                    h("div", { className: "f1m-orders-status early " + line.tone },
-                                        h("div", { className: "f1m-orders-title" }, line.title + ":"),
-                                        h("div", { className: "f1m-orders-word" }, line.word),
-                                        why ? h("div", { className: "f1m-orders-why" }, why) : null)]
+                        // The reason is plain text here. The call only loads the letters the game's font lacks.
+                        if (line.reason)
+                            Kit.model.gameText(line.reason);
+                        return Native.inside(vnode, "DriverRow_labelContainer", function (box) {
+                            var next = Native.inside(withClass(box, "f1m-orders-box"), "DriverRow_carLabel", function (label) {
+                                return Object.assign(withClass(label, "f1m-orders-car"), {
+                                    children: [h("div", { className: "f1m-orders-name" }, label.children),
+                                        h("div", { className: "f1m-orders-status early " + line.tone },
+                                            h("div", { className: "f1m-orders-title" }, line.title + ":"),
+                                            h("div", { className: "f1m-orders-word" }, line.word))]
+                                });
+                            });
+                            return !line.reason ? next : Native.inside(next, "DriverRow_positionContainer", function (row) {
+                                return Object.assign({}, row, { children: (row.children || []).concat([h("div", { key: "f1m-orders-why", className: "f1m-orders-why" }, line.reason)]) });
                             });
                         });
                     }
@@ -871,11 +931,12 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 early.stage = data.watch(["Weekend"], "currentStage", function (now) {
                     if (typeof now !== "number")
                         return;
-                    if (stage !== null && now !== stage) {
-                        from = newest(ordersIn(store.get()));
+                    var left = stage !== null && now !== stage;
+                    stage = now;
+                    if (left) {
+                        closeOrders();
                         redrawEarly();
                     }
-                    stage = now;
                 });
             }
         }
@@ -888,11 +949,15 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
 
         var unwatch = [
             store.watch(function (s) { return guestIn((s && s.room && s.live) || null); }, function (guest) {
+                takeOrders(ordersIn(store.get()));
                 follow(guest);
                 if (!guest)
-                    from = newest(ordersIn(store.get()));
+                    closeOrders();
             }),
-            store.watch(function (s) { return guestBefore((s && s.room && s.live) || null); }, prepare),
+            store.watch(function (s) { return guestBefore((s && s.room && s.live) || null); }, function (guest) {
+                takeOrders(ordersIn(store.get()));
+                prepare(guest);
+            }),
             store.watch(noticesIn, function (list) {
                 (list || []).forEach(function (n) {
                     if (known[n.id])
@@ -903,9 +968,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 });
             }),
             store.watch(ordersIn, function (list) {
-                // A room joined again counts its orders from one.
-                if (newest(list) < from)
-                    from = 0;
+                takeOrders(list);
                 if (on)
                     on.tracker.answers(list, Date.now());
                 redrawEarly();
@@ -916,8 +979,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 redrawEarly();
             })
         ];
-        // Those still on their way are for the session to come; of the others this page can't tell.
-        from = newest(ordersIn(store.get()), "sent");
+        takeOrders(ordersIn(store.get()));
         follow(guestIn(live()));
         prepare(guestBefore(live()));
 
@@ -936,7 +998,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         id: "orders",
         model: {
             ORDERS: ORDERS, createTracker: createTracker, plainReason: plainReason, refusalOf: refusalOf, lineOf: lineOf,
-            chosen: chosen, locked: locked, lockRows: lockRows, guestIn: guestIn, guestBefore: guestBefore, beforeStart: beforeStart,
+            chosen: chosen, locked: locked, lockRows: lockRows, guestIn: guestIn, guestBefore: guestBefore, beforeStart: beforeStart, lastBefore: lastBefore,
             mapRows: mapRows, drawing: drawing, carIn: carIn
         },
         mount: mount

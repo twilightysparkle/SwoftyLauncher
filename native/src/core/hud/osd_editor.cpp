@@ -31,6 +31,8 @@ namespace {
 
 namespace sl = hud::slots;
 
+constexpr const char *UNKNOWN_SOURCE = "?";
+
 constexpr uint32_t CMD_DISCARD = 0xbc8ddf10u, CMD_SAVE = 0x28166c05u;
 constexpr uintptr_t VM_DATA = 0x290;
 constexpr uintptr_t DEFAULTS_MAP = 0x538;
@@ -126,6 +128,7 @@ struct Flow {
     Library lib, at_open;
     uint64_t lib_serial = 1;
     std::vector<Elem> elems;
+    std::unordered_map<std::string, Source> sources;
     uintptr_t elems_from = 0, elems_to = 0;
     std::vector<Pending> pending;
     std::string note;
@@ -332,7 +335,17 @@ void refresh_elements(Flow &fl, const sl::Reader<Mem> &r, uintptr_t data)
     }
     fl.elems_from = b;
     fl.elems_to = e;
-    swofty::log("[osd-editor] %zu HUD editor elements across %d session layouts", fl.elems.size(), PROFILES);
+    fl.sources.clear();
+    const std::vector<SettingsAddonName> addons = settings_addon_names();
+    for (const Elem &el : fl.elems) {
+        if (!addon_slot(el.comp))
+            continue;
+        int at = sl::owner_of(el.comp, addons);
+        fl.sources[el.comp] =
+            at < 0 ? Source{UNKNOWN_SOURCE, "Another add-on"} : Source{addons[size_t(at)].id, addons[size_t(at)].name};
+    }
+    swofty::log("[osd-editor] %zu HUD editor elements across %d session layouts, %zu of them from addons", fl.elems.size(),
+                PROFILES, fl.sources.size());
 }
 
 void read_map(const sl::Reader<Mem> &r, uintptr_t data, uintptr_t map, std::unordered_map<uint32_t, uintptr_t> &out)
@@ -1058,6 +1071,11 @@ void frame(double, void *)
             Item it;
             it.comp = e.comp;
             it.label = pretty(e.comp);
+            if (auto src = fl.sources.find(e.comp); src != fl.sources.end()) {
+                it.source = src->second;
+                if (it.source.id != UNKNOWN_SOURCE)
+                    it.label = pretty(sl::slot_of(e.comp, it.source.id));
+            }
             it.key = e.key;
             it.place = lp->second;
             it.editable = r.layout_has(data, ctrl, e.key);

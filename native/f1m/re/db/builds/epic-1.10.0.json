@@ -369,6 +369,22 @@
    "match": "0x142298c25",
    "target": "0x142298c25"
   },
+  "race.puppet.feedback": {
+   "match": "0x142284c85",
+   "target": "0x142284c85"
+  },
+  "race.puppet.feedback_best": {
+   "match": "0x142284d44",
+   "target": "0x142284d44"
+  },
+  "race.puppet.feedback_zones": {
+   "match": "0x142299c50",
+   "target": "0x142299c50"
+  },
+  "race.puppet.feedback_share": {
+   "match": "0x142299268",
+   "target": "0x142299268"
+  },
   "race.puppet.events": {
    "match": "0x1422ea800",
    "target": "0x1422ea800"
@@ -435,6 +451,7 @@
   }
  },
  "unresolvable": {
+  "career.slots.autosave_request": "not looked for on this Epic build yet: the row came after its port",
   "race.practice.assign": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
   "race.practice.seat": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
   "game.db.get_day": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
@@ -475,6 +492,8 @@
   "race.cmd.tyre_select": "no match in .srdata",
   "race.time_scale_pop": "no match in .srdata",
   "race.control.controller_for": "no match in .srdata",
+  "race.control.start_tyre": "no match in .srdata",
+  "race.control.practice_setup": "not ported to this Epic build: race.control is not available on it",
   "race.read.car_count_guard": "no match in .srdata",
   "career.humans.ai_teams_dayend": "no match in .srdata",
   "career.flow.advance_or_stop": "no match in .srdata",
@@ -531,7 +550,15 @@
   "race.puppet.laps_screens": "the screens and the fuel tables are elsewhere in this build's sim, so the pattern does not match",
   "race.puppet.laps_sim": "the screens and the fuel tables are elsewhere in this build's sim, so the pattern does not match",
   "race.setup.ready": "its bytes are not in this Epic build",
-  "race.setup.times": "its bytes are not in this Epic build"
+  "race.setup.times": "its bytes are not in this Epic build",
+  "race.puppet.feedback_count": "its bytes are not in this Epic build",
+  "race.grid.place": "not ported to this Epic build: race.puppet is not available on it",
+  "race.puppet.weather": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.puppet.tyres": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.puppet.stints": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.puppet.stints_values": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.puppet.stints_next": "not ported to this Epic build: the row came with the multiplayer capabilities after its port",
+  "race.puppet.restart": "not ported to this Epic build: the row came with the multiplayer capabilities after its port"
  },
  "capabilities": {
   "game": true,
@@ -542,6 +569,7 @@
   "career.looks": true,
   "race.rules": true,
   "career.flow": false,
+  "career.flow.after_save": false,
   "race.read": false,
   "race.control": false,
   "race.puppet": false,
@@ -560,9 +588,17 @@
   "race.control.practice_drivers": false,
   "race.control.line_up": false,
   "race.puppet.knowledge": false,
+  "race.puppet.feedback": false,
   "race.puppet.events": false,
   "race.puppet.replays": false,
   "race.control.session_setup": false,
-  "race.puppet.laps": false
+  "race.control.start_tyres": false,
+  "race.control.practice_setups": false,
+  "race.puppet.laps": false,
+  "race.puppet.start": false,
+  "race.puppet.weather": false,
+  "race.puppet.tyres": false,
+  "race.puppet.stints": false,
+  "race.puppet.restart_camera": false
  }
 }

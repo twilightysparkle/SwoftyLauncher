@@ -763,12 +763,21 @@ pub fn looks_paused(session: &Path) -> Option<String> {
 const LOOKS_FAULT_FLAG: &str = "looks-fault.flag";
 const LOOKS_FAULT_UNSEEN: &str = "u";
 
-/// Marks the car look fault flag in `saved` (the game's `Saved` folder) for a session that ended on `exit_code` while
+/// What starts native.log's line for the game's own quit (native/f1m/core/exit_record.hpp).
+const EXIT_BEGINS: &str = " exit begins: ";
+
+fn exit_began(session: &Path) -> bool {
+    std::fs::read(session.join(NATIVE_LOG))
+        .is_ok_and(|log| String::from_utf8_lossy(&log).contains(EXIT_BEGINS))
+}
+
+/// Marks the car look fault flag in `saved` (the game's `Saved` folder) for `session`, which ended on `exit_code` while
 /// the flag was armed and the core's exception handler wrote nothing: a fault Windows could not hand to it ends the
 /// process at once, with an access violation exit code and no crash report. The game also ends that way while it
-/// closes, so the mark is [`LOOKS_FAULT_UNSEEN`], which the core only counts when it happens twice in a row. Only a
-/// non-zero exit counts, and only an armed flag is written. True when the flag holds a mark.
-pub fn mark_looks_fault(saved: &Path, exit_code: Option<i32>) -> bool {
+/// closes, so the mark is [`LOOKS_FAULT_UNSEEN`], which the core only counts when it happens twice in a row, and there is
+/// none for a game that had begun to quit. A fault the core saw stays marked either way. Only a non-zero exit counts, and
+/// only an armed flag is written. True when the flag holds a mark.
+pub fn mark_looks_fault(saved: &Path, session: &Path, exit_code: Option<i32>) -> bool {
     if exit_code.is_none_or(|c| c == 0) {
         return false;
     }
@@ -776,7 +785,7 @@ pub fn mark_looks_fault(saved: &Path, exit_code: Option<i32>) -> bool {
     let Ok(meta) = std::fs::metadata(&flag) else {
         return false;
     };
-    meta.len() > 0 || std::fs::write(&flag, LOOKS_FAULT_UNSEEN).is_ok()
+    meta.len() > 0 || (!exit_began(session) && std::fs::write(&flag, LOOKS_FAULT_UNSEEN).is_ok())
 }
 
 /// native.log's line for exit hooks that are in, and what starts the line they write (native/f1m/core/exit_record.hpp).
@@ -1488,26 +1497,78 @@ mod not_loaded_tests {
     #[test]
     fn a_crash_exit_writes_only_an_armed_look_fault_flag() {
         let saved = std::env::temp_dir().join(format!("swofty-f1m-look-fault-{}", std::process::id()));
+        let session = saved.join("session");
+        std::fs::create_dir_all(&session).unwrap();
         let flag = saved.join("Swofty").join(super::LOOKS_FAULT_FLAG);
         std::fs::create_dir_all(saved.join("Swofty")).unwrap();
-        assert!(!super::mark_looks_fault(&saved, Some(0xC000_0005_u32 as i32)));
+        assert!(!super::mark_looks_fault(
+            &saved,
+            &session,
+            Some(0xC000_0005_u32 as i32)
+        ));
         assert!(!flag.exists(), "a flag the core did not arm is never made");
         std::fs::write(&flag, b"").unwrap();
-        assert!(!super::mark_looks_fault(&saved, Some(0)));
-        assert!(!super::mark_looks_fault(&saved, None));
+        assert!(!super::mark_looks_fault(&saved, &session, Some(0)));
+        assert!(!super::mark_looks_fault(&saved, &session, None));
         assert_eq!(
             std::fs::metadata(&flag).unwrap().len(),
             0,
             "a quit leaves the flag empty"
         );
-        assert!(super::mark_looks_fault(&saved, Some(0xC000_0005_u32 as i32)));
+        assert!(super::mark_looks_fault(
+            &saved,
+            &session,
+            Some(0xC000_0005_u32 as i32)
+        ));
         assert_eq!(std::fs::read(&flag).unwrap(), b"u");
         std::fs::write(&flag, b"1").unwrap();
-        assert!(super::mark_looks_fault(&saved, Some(0xC000_0005_u32 as i32)));
+        assert!(super::mark_looks_fault(
+            &saved,
+            &session,
+            Some(0xC000_0005_u32 as i32)
+        ));
         assert_eq!(
             std::fs::read(&flag).unwrap(),
             b"1",
             "a fault the core saw stays seen"
+        );
+        std::fs::remove_dir_all(&saved).ok();
+    }
+
+    #[test]
+    fn a_game_that_died_while_it_quit_counts_no_look_crash_unless_the_core_saw_the_fault() {
+        let saved = std::env::temp_dir().join(format!("swofty-f1m-look-quit-{}", std::process::id()));
+        let session = saved.join("session");
+        let flag = saved.join("Swofty").join(super::LOOKS_FAULT_FLAG);
+        std::fs::create_dir_all(saved.join("Swofty")).unwrap();
+        std::fs::create_dir_all(&session).unwrap();
+        let crash = Some(0xC000_0005_u32 as i32);
+        let running = "12:00:00.000 exit record: on, its start too\n12:01:00.000 engine tick: first call\n";
+        let log = session.join("native.log");
+
+        std::fs::write(&log, running).unwrap();
+        std::fs::write(&flag, b"").unwrap();
+        assert!(super::mark_looks_fault(&saved, &session, crash));
+        assert_eq!(
+            std::fs::read(&flag).unwrap(),
+            b"u",
+            "a crash before the quit still counts"
+        );
+
+        let quit = format!(
+            "{running}12:02:00.000 exit begins: the game posted its quit message (0), from the game+0x1, screen main_menu\n"
+        );
+        std::fs::write(&log, quit).unwrap();
+        std::fs::write(&flag, b"").unwrap();
+        assert!(!super::mark_looks_fault(&saved, &session, crash));
+        assert_eq!(std::fs::read(&flag).unwrap(), b"", "one after it does not");
+
+        std::fs::write(&flag, b"1").unwrap();
+        assert!(super::mark_looks_fault(&saved, &session, crash));
+        assert_eq!(
+            std::fs::read(&flag).unwrap(),
+            b"1",
+            "a fault the core saw counts while it quits too"
         );
         std::fs::remove_dir_all(&saved).ok();
     }
@@ -1519,7 +1580,11 @@ mod not_loaded_tests {
         let session = dir.join(super::super::play::SESSION_FILE);
         std::fs::write(&session, r#"{"launcher":"1.0.0"}"#).unwrap();
         assert!(super::note_outside_end(&dir, Some(1)).is_none());
-        std::fs::write(dir.join("native.log"), "19:50:50.585 exit record: on\n").unwrap();
+        std::fs::write(
+            dir.join("native.log"),
+            "19:50:50.585 exit record: on, its start too\n",
+        )
+        .unwrap();
         assert!(super::note_outside_end(&dir, Some(0)).is_none());
         assert!(super::note_outside_end(&dir, Some(0xC000_0409_u32 as i32)).is_none());
         assert_eq!(super::note_outside_end(&dir, Some(1)), Some(super::ENDED_OUTSIDE));

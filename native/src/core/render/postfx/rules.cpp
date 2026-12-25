@@ -1,5 +1,6 @@
 #include "core/render/postfx/rules.hpp"
 
+#include "core/render/postfx/file_checks.hpp"
 #include "core/live/live_car_logic.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -105,22 +106,17 @@ void RuleDriver::reset(const ActiveSpec &active, const Plan &plan, std::vector<R
     }
 }
 
-void RuleDriver::live_trace_tick(ULONGLONG now, const std::wstring &swofty_root)
+void RuleDriver::live_trace_tick(ULONGLONG now, FileWatch &files)
 {
-    if (now - live_trace_checked >= 1000) {
-        live_trace_checked = now;
-        std::wstring file = swofty_root + L"shaders\\live.trace";
-        if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) {
-            std::string text = runtime::read_file(file, 64);
-            DeleteFileW(file.c_str());
-            unsigned secs = unsigned(std::strtoul(text.c_str(), nullptr, 10));
-            live_trace_until = now + 1000ull * std::min(secs ? secs : 30u, 3600u);
-            live_trace_line_at = 0;
-            for (int &s : live_trace_surface)
-                s = -2;
-            swofty::log("[shaders] live car trace for %u s", secs ? secs : 30u);
-        }
-    }
+    std::string text;
+    if (!files.take(REQ_LIVE_TRACE, text))
+        return;
+    unsigned secs = unsigned(std::strtoul(text.c_str(), nullptr, 10));
+    live_trace_until = now + 1000ull * std::min(secs ? secs : 30u, 3600u);
+    live_trace_line_at = 0;
+    for (int &s : live_trace_surface)
+        s = -2;
+    swofty::log("[shaders] live car trace for %u s", secs ? secs : 30u);
 }
 
 bool RuleDriver::live_trace_on(ULONGLONG now) const { return live_trace_until && now < live_trace_until; }
@@ -145,9 +141,9 @@ void RuleDriver::live_trace_line(ULONGLONG now, const live_car::LiveCar &c)
                 c.has_wetness ? double(c.wetness) : -1.0, c.has_wheel_wetness ? double(c.wheel_wetness) : -1.0);
 }
 
-void RuleDriver::live_frame(ULONGLONG now, const std::wstring &swofty_root)
+void RuleDriver::live_frame(ULONGLONG now, FileWatch &files)
 {
-    live_trace_tick(now, swofty_root);
+    live_trace_tick(now, files);
     bool tracing = live_trace_on(now);
     live_ok = false;
     if (!reads_car && !tracing)

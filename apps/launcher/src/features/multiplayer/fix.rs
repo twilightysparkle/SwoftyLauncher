@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use swofty_core::catalog;
-use swofty_core::online::multiplayer::client::Local;
+use swofty_core::online::multiplayer::client::{self as diag, Local};
 use swofty_core::online::multiplayer::matching::{
     self, Blocker, CAREER_PROFILE, LeftOff, Own, Progress, ROOM_PROFILE, Unlisted,
 };
@@ -11,6 +11,7 @@ use swofty_core::online::multiplayer::types::{
     CareerKind, CareerProfile, CareerTerms, FixStep, HostPrint, LaunchAsk, Phase, SessionState, StepProblem,
     StepState,
 };
+use swofty_core::profile::CareerCalendar;
 use swofty_core::store::Store;
 use swofty_i18n::{tr, trf, trn};
 
@@ -622,13 +623,11 @@ fn seed_room_saves(store: &Store, own_profile: &str, game: &swofty_core::install
     let copy = swofty_core::install::Source::detect(&game.dir);
     let now = swofty_core::catalog::now_secs();
     match seed_from_stores(&store.root, ROOM_PROFILE, &[own_profile], copy, now) {
-        Ok((Some(from), Seeded::Copied { files, .. })) => Some(trf!(
-            "The room's saves start from {profile}'s ({files} files)",
-            profile = from,
-            files = files
-        )),
+        Ok((Some(from), Seeded::Copied { files, .. })) => {
+            Some(format!("The room's saves start from {from}'s ({files} files)"))
+        }
         Ok(_) => None,
-        Err(e) => Some(trf!("The room's saves couldn't be filled: {error}", error = e)),
+        Err(e) => Some(format!("The room's saves couldn't be filled: {e}")),
     }
 }
 
@@ -654,6 +653,7 @@ pub(crate) fn run_career(
     left_out: &[String],
     host: bool,
     room_addons: Vec<catalog::Addon>,
+    calendar: Result<CareerCalendar, String>,
     job: &MatchJob,
 ) -> Result<Built, FixFailure> {
     let fetched = matching::listing_now(&store.root);
@@ -683,9 +683,26 @@ pub(crate) fn run_career(
         &|p| job.report(p),
     )?;
     job.current()?;
-    let (_, left_off) = matching::write_career_profile(store, set, left_out, own_profile, || fetched)
-        .map_err(|e| e.to_string())?;
+    let (calendar, unread) = match calendar {
+        Ok(calendar) => (calendar, None),
+        Err(why) => (CareerCalendar::default(), Some(why)),
+    };
+    let (played, left_off) =
+        matching::write_career_profile(store, set, left_out, calendar, own_profile, || fetched)
+            .map_err(|e| e.to_string())?;
     let mut lines = replace_lines(&plan);
+    if let Some(why) = unread {
+        // Without the calendar this PC could leave other tracks out than the partner's.
+        if tracks_may_not_fit(store, &played).map_err(|e| e.to_string())? {
+            diag::line(format!("launcher: the career's calendar couldn't be read: {why}"));
+            return Err(tr("the career's calendar couldn't be read from the room server")
+                .to_owned()
+                .into());
+        }
+        diag::line(format!(
+            "launcher: the career's calendar couldn't be read, which changes nothing: its tracks all fit ({why})"
+        ));
+    }
     lines.extend(barred_lines(&left_off));
     job.current()?;
     lines.extend(seed_saves(store, own_profile, host, &game));
@@ -695,6 +712,37 @@ pub(crate) fn run_career(
         lines,
         left_off,
     })
+}
+
+/// How the room server answers a player who isn't in the career yet.
+const NOT_IN_CAREER: &str = "you are in no career with that id";
+
+/// The career's calendar from `read`, tried again twice, so a short break of the connection stops no build. A room
+/// server that tells a guest nothing of a career they aren't in yet leaves the calendar empty.
+pub(crate) fn read_calendar(
+    read: impl Fn() -> Result<CareerCalendar, String>,
+    sleep: impl Fn(Duration),
+) -> Result<CareerCalendar, String> {
+    let mut last = String::new();
+    for wait in [0, 1, 3] {
+        sleep(Duration::from_secs(wait));
+        match read() {
+            Err(why) if why.contains(NOT_IN_CAREER) => {
+                diag::line("launcher: the career's calendar isn't shown before this player is in the career");
+                return Ok(CareerCalendar::default());
+            }
+            Err(why) => last = why,
+            calendar => return calendar,
+        }
+    }
+    Err(last)
+}
+
+/// Whether the tracks of `profile`'s addons can be more than the game's track lists hold.
+fn tracks_may_not_fit(store: &Store, profile: &swofty_core::profile::Profile) -> swofty_core::Result<bool> {
+    let on: Vec<String> = profile.enabled().map(str::to_owned).collect();
+    let added = swofty_core::tracks::added_count(store, &on, &store.addons()?);
+    Ok(swofty_core::tracks::may_fill_track_lists(added))
 }
 
 /// Fills the career profile's saves store once, from the first of [`seed_sources`] that holds a save, so a
@@ -714,13 +762,11 @@ fn seed_saves(
         .collect();
     let now = swofty_core::catalog::now_secs();
     match seed_from_stores(&store.root, CAREER_PROFILE, &sources, copy, now) {
-        Ok((Some(from), Seeded::Copied { files, .. })) => Some(trf!(
-            "The career's saves start from {profile}'s ({files} files)",
-            profile = from,
-            files = files
-        )),
+        Ok((Some(from), Seeded::Copied { files, .. })) => {
+            Some(format!("The career's saves start from {from}'s ({files} files)"))
+        }
         Ok((_, Seeded::NotEmpty)) => None,
-        Ok(_) => Some(tr("The career's saves start from the game's own save").to_owned()),
-        Err(e) => Some(trf!("The career's saves couldn't be filled: {error}", error = e)),
+        Ok(_) => Some("The career's saves start from the game's own save".to_owned()),
+        Err(e) => Some(format!("The career's saves couldn't be filled: {e}")),
     }
 }

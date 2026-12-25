@@ -1,4 +1,5 @@
 use crate::shell::notices::Notification;
+use crate::ui::Answers;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
@@ -156,8 +157,7 @@ impl Shell {
             alert
                 .title(title.clone())
                 .description(description.clone())
-                .ok_text(tr("Set all"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Set all")))
                 .on_ok(move |_, _, cx| {
                     shell.update(cx, |s, cx| s.db_set_all(field, &value, cx)).ok();
                     true
@@ -236,9 +236,7 @@ impl Shell {
                 .description(tr(
                     "Every value goes back to the game's stock value. Save afterwards to keep that in the addon.",
                 ))
-                .ok_text(tr("Revert all"))
-                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
-                .show_cancel(true)
+                .footer(Answers::danger(tr("Revert all")))
                 .on_ok(move |_, _, cx| {
                     shell
                         .update(cx, |s, cx| {

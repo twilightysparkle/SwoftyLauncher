@@ -24,10 +24,11 @@ function room(...guests) {
     };
     r.open = (id) => {
         class FakeDate extends Date { static now() { return r.now; } }
-        const page = { id, topics: [], polls: new Set(), engine: {}, screens: [], orders: [] };
+        const page = { id, at: 2, went: [], topics: [], polls: new Set(), engine: {}, screens: [], orders: [] };
+        page.nav = { get: () => page.at, set: (screen, props) => { page.at = screen; page.went.push([screen, props.playerCar]); } };
         let module = null;
         const document = { querySelector: (what) => (page.screens.some((s) => what.includes(s)) ? {} : null) };
-        vm.runInNewContext(fs.readFileSync(path.join(root, "mp/redflag.js"), "utf8"), { define: (_d, f) => { module = f(page.place = placeIn({ document })); }, Date: FakeDate, document });
+        vm.runInNewContext(fs.readFileSync(path.join(root, "mp/redflag.js"), "utf8"), { define: (_d, f) => { module = f(page.place = placeIn({ document }), { create: () => ({ dialogOpen: () => !!page.menu, remove() {} }) }); }, Date: FakeDate, document });
         const mine = r.members.find((m) => m.id === id);
         page.session = { inSession: true, kind: "race", stageName: "Race", lap: 12, redFlag: false, raceTime: r.time };
         page.cars = CARS.map(([carId, teamId, lastName]) => ({ carId, teamId, isPlayer: teamId === mine.team, finished: false, status: "running", driver: { lastName } }));
@@ -37,9 +38,10 @@ function room(...guests) {
             events: { on: (_n, f) => { page.polls.add(f); return { remove: () => page.polls.delete(f) }; } },
             h: (type, props, ...kids) => ({ type, props, kids: kids.flat() }),
             ui: { mount: (slot, part) => { page.slot = slot; page.part = part; return { remove: () => { page.part = null; } }; } },
-            game: { require: async () => ({ SimpleButton: "game's button", getInputMethod: () => page.input || "MouseAndKeyboard" }), engine: { on: (name, f) => { page.engine[name] = f; return { remove: () => delete page.engine[name] }; } } },
+            game: { data: { get: ([, car], prop) => (prop === "index" ? page.cars.filter((c) => c.isPlayer)[Number(car.slice(-1)) - 1]?.carId : null) },
+                require: async (id) => (page.nav && /RaceWeekend(Navigation|Screens)$/.test(id) ? { ...page.nav, ScreenID: { Race: 2, PitOptions: 3 } } : { SimpleButton: "game's button", getInputMethod: () => page.input || "MouseAndKeyboard" }), engine: { on: (name, f) => { page.engine[name] = f; return { remove: () => delete page.engine[name] }; } } },
         };
-        page.live = { me: id, members: r.members, race: { session: "Race", orders: page.orders } };
+        page.live = { me: id, members: r.members, race: { session: "Race", stands: true, orders: page.orders } };
         const act = {
             topic: async ({ topic, body }) => {
                 r.sent.push(plain({ by: id, topic, body }));
@@ -51,6 +53,7 @@ function room(...guests) {
                 return { ok: true };
             },
         };
+        page.redflag = module;
         page.stop = module.mount(std, { get: () => ({ live: page.live, topics: page.topics }) }, act);
         page.buttons = () => ((page.part && page.part()) || { kids: [] }).kids;
         page.text = (beside) => module.text(!!beside);
@@ -302,7 +305,7 @@ test("no stop buttons while the connection is in trouble, while the chat is open
     await r.red();
     const buttons = () => (r.pages.a.part ? r.pages.a.part() : null);
     assert.equal(buttons().kids.length, 2);
-    r.pages.a.screens = ["mp-chat-panel"];
+    r.pages.a.screens = ["mp-chat-panel-side"];
     assert.equal(buttons(), null);
     r.pages.a.screens = [];
     r.pages.a.place.claim("link", "trouble");
@@ -359,4 +362,102 @@ test("the room's line says a red flag before a pause, and after a refused order"
     assert.equal(main.lineText(live, [], now, null, ORDER), ORDER);
     assert.equal(main.lineText(live, [{ kind: "order_refused", text: "No.", at: now / 1000 }], now, null, ORDER), "No.");
     assert.notEqual(main.lineText(live, [], now, null, null), ORDER);
+});
+
+test("a guest's pit screen opens by itself for each car that waits for an order, once and one after the other", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    assert.deepEqual(a.went, []);
+    await r.red();
+    assert.deepEqual(a.went, [[3, 1]]);
+    await r.run(20000);
+    assert.equal(a.went.length, 1, "the second waits until the first is closed");
+    r.order("a", 4);
+    a.at = 2;
+    await r.run();
+    assert.deepEqual(a.went, [[3, 1], [3, 2]]);
+    a.at = 2;
+    await r.run(20000);
+    assert.equal(a.went.length, 2, "closed without an order it stays closed");
+    assert.deepEqual(r.pages.h.went, [], "the host's own game does that itself");
+});
+
+test("no pit screen for a car with a stop ordered, over the chat or from another screen, and again at the next red flag", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    a.at = 7;
+    await r.red();
+    assert.deepEqual(a.went, []);
+    a.at = 2;
+    a.screens = ["mp-chat-panel"];
+    await r.run();
+    assert.deepEqual(a.went, []);
+    a.screens = [];
+    r.order("a", 4);
+    await r.run();
+    assert.deepEqual(a.went, [[3, 2]]);
+    a.at = 2;
+    r.pages.h.session.redFlag = false;
+    r.time += 600;
+    await r.run();
+    await r.red();
+    assert.deepEqual(a.went, [[3, 2], [3, 1]]);
+});
+
+test("no pit screen opens under one of the game's menus or questions", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    a.menu = true;
+    await r.red();
+    assert.deepEqual(a.went, []);
+    a.menu = false;
+    await r.run();
+    assert.deepEqual(a.went, [[3, 1]]);
+});
+
+test("a pit screen that opened by itself pauses nobody, though the guest's own game knows of no red flag", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    let pauses = null, heard = null, room_ = { on: false, by: "", at: 1 };
+    const asked = [];
+    vm.runInNewContext(fs.readFileSync(path.join(root, "mp/pause.js"), "utf8"), { define: (_d, f) => { pauses = f(a.redflag, { create: () => ({ wrap() {}, watchScreen() {}, remove() {} }) }); } });
+    const layer = (value) => heard({ command: "pause", args: { value, layer: 8 } });
+    // As the game does it: the screen holds the session as it comes, and lets go as it closes.
+    const set = a.nav.set;
+    a.nav.set = (...args) => { set(...args); layer(true); };
+    r.pages.a.stop();
+    a.polls.clear();
+    const state = () => ({ link: { state: "live" }, live: { ...a.live, race: { ...a.live.race, stands: true, pause: room_ } }, topics: a.topics });
+    const std = {
+        screen: { view: "RaceWeekend" }, race: { session: a.session, cars: a.cars }, after: () => ({ remove() {} }), log: { warn() {} },
+        native: { on: (_n, f) => { heard = f; return () => {}; } },
+        events: { on: (_n, f) => { a.polls.add(f); return { remove() {} }; } },
+        game: { data: { get: ([, car]) => ({ PlayerCar1: 4, PlayerCar2: 5 })[car] }, require: async (id) => (/RaceWeekend(Navigation|Screens)$/.test(id) ? { ...a.nav, ScreenID: { Race: 2, PitOptions: 3 } } : { SimPauseChange() {} }) },
+    };
+    a.redflag.mount(std, { get: state }, { topic: async () => ({ ok: true }) });
+    pauses.mount(std, { get: state, watch: () => () => {} }, { pause: async (x) => { asked.push(plain(x)); return { ok: true }; } });
+    const close = () => { a.at = 2; layer(false); };
+    await r.red();
+    assert.equal(a.session.redFlag, false);
+    assert.deepEqual([a.went, asked], [[[3, 1]], []]);
+    close();
+    await r.run();
+    assert.deepEqual([a.went, asked], [[[3, 1], [3, 2]], []], "nor does the second car's");
+    close();
+    a.at = 3;
+    layer(true);
+    assert.deepEqual(asked, [{ on: true, why: "setup" }], "one the player opens is the set-up screen it always was");
+});
+
+test("no pit screen opens by itself where it would stop the guest's own picture", async () => {
+    const r = room("a");
+    r.pages.a.live.race.stands = false;
+    await r.run();
+    await r.red();
+    assert.deepEqual(r.pages.a.went, []);
+    assert.equal(r.pages.a.text(), ORDER, "the line still asks for the order");
 });

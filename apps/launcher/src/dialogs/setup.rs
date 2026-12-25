@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -673,8 +674,7 @@ impl Shell {
                 .width(px(480.))
                 .title("Notice")
                 .description(FIRST_LAUNCH)
-                .ok_text("Launch")
-                .show_cancel(true)
+                .footer(Answers::new("Launch"))
                 .on_ok(move |_, window, cx| {
                     if let Err(e) = setup::record_notice(&store.root) {
                         crate::app::app_log::action("first play setup: notice").failed(&e);

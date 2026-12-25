@@ -96,6 +96,7 @@ struct Context {
     std::atomic<uint64_t> guarded_faults{0};
     std::atomic<const char *> screen{"none"};
     std::atomic<int32_t> session_state{-1};
+    std::atomic<uint32_t> game_thread{0}; // the engine's thread, 0 until its first tick
     uint64_t start_ms = 0;
 };
 

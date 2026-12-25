@@ -686,22 +686,9 @@ pub(crate) fn badge_chip(badge: Badge, p: Palette) -> Option<impl IntoElement> {
     )
 }
 
-/// The name of one of the ten 2025 teams by its key.
+/// The name of a team a player can pick by its key.
 pub(crate) fn team_name(key: &str) -> String {
-    match key {
-        "alpine" => "Alpine",
-        "aston_martin" => "Aston Martin",
-        "ferrari" => "Ferrari",
-        "haas" => "Haas",
-        "kick_sauber" => "Kick Sauber",
-        "mclaren" => "McLaren",
-        "mercedes" => "Mercedes",
-        "racing_bulls" => "Racing Bulls",
-        "red_bull" => "Red Bull Racing",
-        "williams" => "Williams",
-        other => other,
-    }
-    .to_owned()
+    super::profile::team(key).map_or(key, |(name, _)| name).to_owned()
 }
 
 fn friends_since(since: i64) -> String {

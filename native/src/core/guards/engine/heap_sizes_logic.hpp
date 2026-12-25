@@ -53,6 +53,8 @@ constexpr Spec kHeaps[] = {
      "[heap] ", "PARAMETER_STUDIO heap", "PARAMETER_ST", 768},
     {"RACE", Factory::plain, 20 * kMiB, Virtual::on, 0, false, 64, 64, 512, 1, "SWOFTY_RACE_HEAP_MB", "[heap] ", "RACE heap",
      "RACE"},
+    {"ACTOR_MISC_POOL", Factory::plain, 24 * kMiB, Virtual::on, 0, false, 64, 64, 512, 1, "SWOFTY_ACTOR_MISC_MB", "[heap] ",
+     "ACTOR_MISC_POOL heap", "ACTOR_MISC_P"},
 };
 constexpr size_t kHeapCount = sizeof kHeaps / sizeof kHeaps[0];
 

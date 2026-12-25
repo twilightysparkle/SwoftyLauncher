@@ -2,6 +2,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::px;
 use gpui_kit::component::WindowExt;
 use gpui_kit::prelude::FluentBuilder;
@@ -107,7 +108,7 @@ impl Shell {
                     if !windows {
                         return a.ok_text("OK");
                     }
-                    a.ok_text("Restart as administrator").show_cancel(true).on_ok({
+                    a.footer(Answers::new("Restart as administrator")).on_ok({
                         let open = open.clone();
                         move |_, window, cx| {
                             restart_elevated(open.clone(), window, cx);

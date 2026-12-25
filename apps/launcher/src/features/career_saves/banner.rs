@@ -36,9 +36,7 @@ impl Shell {
                         .label(tr("Restore"))
                         .on_click(cx.listener(move |this, _, window, cx| match kind {
                             Kind::Lost => {
-                                for mode in &restore.3 {
-                                    this.restore_mode(&restore.0, mode, restore.2, window, cx);
-                                }
+                                this.ask_restore_modes(&restore.0, &restore.3, restore.2, window, cx);
                             }
                             Kind::Dropped | Kind::Stalled | Kind::Stuck => {
                                 this.restore_version(&restore.0, &restore.1, window, cx);

@@ -600,7 +600,8 @@ pub(super) fn repair_before_share_while(
         let db = Db::open(bytes)?;
         let repaired = super::figures::repair(&db.conn)?
             + super::engineers::repair_told(&db.conn, &mut told)?
-            + super::allocation::repair_told(&db.conn, &mut told)?;
+            + super::allocation::repair_told(&db.conn, &mut told)?
+            + cadillac_rows(&db.conn, &mut told)?;
         if repaired > 0 {
             *bytes = db.bytes()?;
             changed = true;
@@ -619,6 +620,20 @@ pub(super) fn repair_before_share_while(
         }
     }
     Ok(changed)
+}
+
+/// A repair that fails is told and left out, so it never keeps a room from opening.
+fn cadillac_rows(conn: &rusqlite::Connection, told: &mut Vec<String>) -> Result<usize> {
+    let mut seen = Vec::new();
+    let mut left = Vec::new();
+    let n = shift::guarded(conn, super::cadillac::NAME, &mut left, |c| {
+        super::cadillac::repair(c, &mut seen)
+    })?;
+    if left.is_empty() {
+        told.extend(seen);
+    }
+    told.extend(left);
+    Ok(n)
 }
 
 /// What [`repair_listed`] calls [`repair_juniors`].
@@ -766,6 +781,9 @@ pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: 
         }
         shift::CADILLAC_GAPS => {
             "filled in the Cadillac pit crew standings, team colours and chassis design effects the game reads during a race, so the car is no longer black with no track map dot"
+        }
+        super::cadillac::NAME => {
+            "gave Cadillac the pit crew stats, headquarters buildings and pit crew training plan the 2026 season had left out"
         }
         shift::FEEDER_SEASON => {
             "gave this season's Formula 2 and 3 drivers the standings the season rollover did not create, so the game no longer crashes advancing after the second Formula 2 round or on the April scouting email"

@@ -85,6 +85,10 @@ int main()
     auto none = career::standings();
     CHECK(none && none->drivers.empty());
 
+    g_json = "{\"drivers\":[{\"driver\":9,\"points\":58}]}";
+    auto bare = career::standings();
+    CHECK(bare && bare->season_index == 0 && bare->rounds == 0 && bare->drivers.size() == 1 && bare->drivers[0].points == 58);
+
     g_result = SWOFTY_ASSET_LATE;
     CHECK(!career::standings());
     g_result = SWOFTY_ASSET_UNAVAILABLE;

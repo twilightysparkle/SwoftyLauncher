@@ -2,7 +2,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -12,6 +12,7 @@ use swofty_i18n::{tr, trf};
 
 use super::report::reason_word;
 use crate::shell::Shell;
+use crate::ui::Answers;
 use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
 use crate::ui::tokens::space::GUTTER;
@@ -160,9 +161,7 @@ impl Shell {
                 .description(tr(
                     "They can't use the launcher's online features until a moderator lifts the ban.",
                 ))
-                .ok_text(tr("Ban"))
-                .ok_variant(ButtonVariant::Danger)
-                .show_cancel(true)
+                .footer(Answers::danger(tr("Ban")))
                 .on_ok(move |_, _, cx| {
                     shell
                         .update(cx, |s, cx| s.reports_act(id.clone(), "ban", cx))

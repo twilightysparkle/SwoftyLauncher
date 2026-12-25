@@ -1,4 +1,6 @@
 mod actions;
+mod ask_remove;
+mod ask_restore;
 mod banner;
 mod banner_data;
 mod build;
@@ -16,6 +18,7 @@ mod steam;
 mod tests;
 mod versions;
 
+pub(crate) use ask_restore::copy_time;
 pub(crate) use banner_data::Banner;
 #[cfg(test)]
 use banner_data::Missing;

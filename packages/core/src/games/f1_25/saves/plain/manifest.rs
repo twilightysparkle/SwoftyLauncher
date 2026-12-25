@@ -81,6 +81,14 @@ pub fn is_mode_half(name: &str) -> bool {
         || name.strip_suffix(SLOT_SUFFIX).is_some_and(|m| !m.is_empty())
 }
 
+/// Whether a mode is one of the game's co-op careers, `career_<n>_online`. Their data is on the server and the game loads
+/// it from there; the save only lists slots for them.
+pub fn is_coop_mode(mode: &str) -> bool {
+    mode.strip_prefix("career_")
+        .and_then(|m| m.strip_suffix("_online"))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 impl Container {
     pub fn mode(&self) -> String {
         self.pair.clone().unwrap_or_else(|| mode_of(&self.name))

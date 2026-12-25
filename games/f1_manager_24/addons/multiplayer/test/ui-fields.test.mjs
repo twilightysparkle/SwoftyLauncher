@@ -15,10 +15,12 @@ const FREE = null;
 const of = (names, more) => Object.assign(Object.fromEntries(names.split(" ").map((n) => [n, FREE])), more);
 
 // What a room sends. FREE isn't looked into; [x] is a list of x.
-const RACE = of("in_session stage frames_stale session session_setup rate my_ask stands replays replay setup", {
-    showing: of("shows"), rate_by: of("member asked_by at"), paused: of("by"), pause: of("on by who at why"), stand: of("clock why by who"),
-    asks: [of("member rate at")], orders: [of("id car command pressed_at state reason note at")],
-    gate: of("why session waiting_for not_here ready can_start_without wait_s wait_until_ms", { parts: [of("member car part why")] }),
+const RACE = of("chooses in_session at_lights session_ready stage frames_stale session session_setup session_setup_off rate my_ask stands replays replay behind setup loading still_paused", {
+    showing: of("shows"), rate_by: of("member asked_by at"), paused: of("by"), pause: of("on by who at why"), stand: of("clock why by who"), lights: of("waiting_for wait_until_ms"),
+    follow: of("from to by step"), choice: of("id stage to by asked decided go"), scene: of("stage step"), result: of("stage rows"), together: of("results scene stage screen tab asked ready may_go tables", { left: [of("stage screen how")] }),
+    asks: [of("member rate at")], orders: [of("id car stage command pressed_at state reason note at")], tyres: [of("car set left sets")],
+    holds: of("go_on_after_ms let_go", { open: [of("by who why at")] }),
+    gate: of("why session waiting_for not_here ready can_start_without can_stop stopped working wait_s wait_until_ms", { parts: [of("member car part why")] }),
 });
 const DOC = of("ui_off running link_code addons live_ready error", {
     link: of("state why"), transfer: of("got total"),
@@ -26,8 +28,8 @@ const DOC = of("ui_off running link_code addons live_ready error", {
         + "team_names warnings edit editing edits addons days_in_place deals status at season_seen", { members: [of("user name host team base waiting")] }),
     live: of("phase not_live not_live_kind career_held looks own_career blocked blocked_kind looking undo_back me host_left", {
         paused: of("member name capability text"), final: of("stage state order career"), transfer: of("got total"), older: of("date room_date days"),
-        members: [of("id name team host connected ready ping_ms blocked blocked_kind spectator where", { live: of("ok missing build") })],
-        day: of("date season next next_race advancing waiting_for can_advance_without without_after_s without_at_ms auto"),
+        members: [of("id name team host connected ready ping_ms blocked blocked_kind spectator where step career", { live: of("ok missing build") })],
+        day: of("date season next next_race advancing waiting_for can_advance_without without_after_s without_at_ms auto keeps_sponsors", { entering: of("id step waiting_for go") }),
         deals: [of("id kind from to by terms note status revision agreed outcome closed_by expires_at weekends ref")],
         notices: [of("id kind text at reason")], topics: [of("id topic from from_id body at")], race: RACE,
     }),

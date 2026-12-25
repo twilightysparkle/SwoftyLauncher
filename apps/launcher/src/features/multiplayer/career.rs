@@ -344,11 +344,12 @@ pub(crate) fn outdated_lines(own: OwnFix) -> [&'static str; 2] {
 }
 
 /// The name of the room a player's career is played in: theirs, or "Co-op career" while their name isn't
-/// known. Only the two players see it, as the room is private.
+/// known. Only the two players see it, as the room is private. In English in every language, as the room
+/// server gets it.
 pub(crate) fn coop_room_name(player: Option<&str>) -> String {
-    let nameless = || tr("Co-op career").to_owned();
+    let nameless = || "Co-op career".to_owned();
     player.map_or_else(nameless, |name| {
-        fit_room_name(name, |n| trf!("{name}'s career", name = n), nameless)
+        fit_room_name(name, |n| format!("{n}'s career"), nameless)
     })
 }
 

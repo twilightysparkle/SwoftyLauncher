@@ -1,9 +1,11 @@
+use std::path::PathBuf;
+
 use crate::services::play_checks;
 use crate::shell::notices::Notification;
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::{AlertDialog, DialogFooter};
 use gpui_kit::component::{Icon, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -11,6 +13,8 @@ use gpui_kit::*;
 use swofty_core::diagnostics::launch;
 use swofty_core::diagnostics::quarantine;
 use swofty_core::online::server::integrity;
+use swofty_core::saves::plain::inject::Refused;
+use swofty_core::saves::vault::careers::mode_label;
 use swofty_core::saves::{self, SavesWarning};
 
 use super::Shell;
@@ -144,6 +148,36 @@ pub(super) fn show_integrity_missing(n: &integrity::Notice, window: &mut Window,
     });
 }
 
+/// A Play that restored no career because the save could not be copied first. The note stays until the player closes
+/// it, so one that was behind the game or a closed launcher still gets read.
+pub(super) fn show_restore_refused(r: &Refused, data: PathBuf, window: &mut Window, cx: &mut App) {
+    let modes: Vec<String> = r.modes.iter().map(|m| mode_label(Some(m))).collect();
+    let text = [
+        trf!(
+            "The restore of {modes} did not run, because the launcher could not keep a copy of your save first. Your careers are unchanged.",
+            modes = modes.join(", ")
+        ),
+        tr("Check that the disk has free space. Then close the game, choose Restore again under Career saves and press Play.").to_owned(),
+    ]
+    .join("\n\n");
+    window.open_alert_dialog(cx, move |alert, _, _| {
+        let (read, closed) = (data.clone(), data.clone());
+        alert
+            .width(px(480.))
+            .title(tr("Your careers were not restored"))
+            .description(text.clone())
+            .ok_text(tr("OK"))
+            .on_ok(move |_, _, _| {
+                Refused::clear(&read);
+                true
+            })
+            .on_cancel(move |_, _, _| {
+                Refused::clear(&closed);
+                true
+            })
+    });
+}
+
 /// The play bar's line for a launch that failed without a crash.
 pub(super) fn launch_headline(f: &launch::Failure) -> String {
     match &f.cause {
@@ -217,25 +251,20 @@ pub(super) fn saves_alert(
                     .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(m)),
             )
     });
-    alert
-        .width(px(480.))
-        .title(saves::TITLE)
-        .child(
-            v_flex()
-                .gap(px(12.))
-                .child(
-                    div()
-                        .text_size(font_px(13.))
-                        .text_color(p.text)
-                        .child(saves::BODY),
-                )
-                .children(note)
-                .when_some(then, |d, t| {
-                    d.child(div().text_size(font_px(13.)).text_color(p.text_muted).child(t))
-                }),
-        )
-        .ok_variant(ButtonVariant::Danger)
-        .show_cancel(true)
+    alert.width(px(480.)).title(saves::TITLE).child(
+        v_flex()
+            .gap(px(12.))
+            .child(
+                div()
+                    .text_size(font_px(13.))
+                    .text_color(p.text)
+                    .child(saves::BODY),
+            )
+            .children(note)
+            .when_some(then, |d, t| {
+                d.child(div().text_size(font_px(13.)).text_color(p.text_muted).child(t))
+            }),
+    )
 }
 
 pub(super) fn note_notification(note: &play_checks::Note) -> Notification {
@@ -247,4 +276,52 @@ pub(super) fn note_notification(note: &play_checks::Note) -> Notification {
     };
     let n = if note.sticky { n.autohide(false) } else { n };
     n.title(note.title.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::component::{Root, WindowExt};
+    use gpui_kit::{AppContext, Context, IntoElement, Render, TestAppContext, Window, div};
+    use swofty_core::saves::plain::inject::{self, Refused};
+
+    use super::show_restore_refused;
+
+    struct Page;
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_refused_restore_is_shown_until_the_player_closes_it(cx: &mut TestAppContext) {
+        let data = std::env::temp_dir().join(format!("swofty-restore-refused-{}", std::process::id()));
+        std::fs::remove_dir_all(&data).ok();
+        let plain = data.join("plain");
+        inject::ask(&plain, 3, "gm_my_team", true, 50).unwrap();
+        inject::refuse_restores(&data, &plain).unwrap();
+        let refused = Refused::read(&data).unwrap();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::ui::theme::init(cx);
+            crate::app::dialog_keys::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let page = cx.new(|_| Page);
+            Root::new(page, window, cx)
+        });
+        let root = data.clone();
+        cx.update(|window, cx| show_restore_refused(&refused, root, window, cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+        assert_eq!(Refused::read(&data), Some(refused), "unread, it comes back");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+        assert_eq!(Refused::read(&data), None);
+        std::fs::remove_dir_all(&data).ok();
+    }
 }

@@ -30,7 +30,7 @@ fn the_tracks_past_the_track_lists_room_are_left_out_in_load_order() {
         tracks.push(build_track(&format!("mod.{code}"), code, "melbourne"));
     }
     assert_eq!(tracks.len(), 42);
-    let (kept, left_out) = fit_track_lists(&listed, tracks.clone(), &BTreeSet::new(), &BTreeSet::new());
+    let (kept, left_out) = fit_track_lists(&listed, tracks.clone(), &BTreeSet::new(), &[], &BTreeSet::new());
     let mut want: Vec<&str> = vec![
         "bahrain24",
         "miami24",
@@ -57,7 +57,7 @@ fn the_tracks_past_the_track_lists_room_are_left_out_in_load_order() {
          for it"
     );
     assert_eq!(
-        fit_track_lists(&listed, tracks, &BTreeSet::new(), &BTreeSet::new()),
+        fit_track_lists(&listed, tracks, &BTreeSet::new(), &[], &BTreeSet::new()),
         (kept, left_out)
     );
 }
@@ -71,7 +71,7 @@ fn a_track_with_a_base_that_has_no_track_data_takes_no_room() {
     tracks.push(build_track("mod.ricard", "magny_cours", "paul_ricard"));
     tracks.push(build_track("mod.sepang", "bahrain24", "bahrain"));
     tracks.push(build_track("mod.late", "late", "suzuka"));
-    let (kept, left_out) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &BTreeSet::new());
+    let (kept, left_out) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &[], &BTreeSet::new());
     assert_eq!(kept.len(), 30);
     assert!(codes(&kept).contains(&"magny_cours"));
     let gone: Vec<&str> = left_out
@@ -90,7 +90,7 @@ fn the_tracks_the_core_adds_take_their_room_first() {
     tracks.push(build_track("std.recorded", "recorded_a", "suzuka"));
     tracks.push(build_track("std.recorded", "recorded_b", "suzuka"));
     let recorded: BTreeSet<String> = ["std.recorded".to_owned()].into();
-    let (kept, left_out) = fit_track_lists(&listed, tracks, &recorded, &BTreeSet::new());
+    let (kept, left_out) = fit_track_lists(&listed, tracks, &recorded, &[], &BTreeSet::new());
     let gone: Vec<&str> = left_out
         .iter()
         .map(|((_, p, _), _)| p.track_code.as_str())
@@ -163,7 +163,7 @@ fn the_tracks_of_season_calendars_take_their_room_before_the_load_order() {
         .collect();
     // Two of the last tracks race in a season; the lists have room for 29 added ones.
     let season: BTreeSet<String> = ["r29".to_owned(), "r30".to_owned()].into();
-    let (kept, left_out) = fit_track_lists(&listed, tracks.clone(), &BTreeSet::new(), &season);
+    let (kept, left_out) = fit_track_lists(&listed, tracks.clone(), &BTreeSet::new(), &[], &season);
     let gone: Vec<&str> = left_out
         .iter()
         .map(|((_, p, _), _)| p.track_code.as_str())
@@ -180,7 +180,7 @@ fn the_tracks_of_season_calendars_take_their_room_before_the_load_order() {
          the load order fill them"
     );
     // Without a season the load order decides, as before.
-    let (_, none) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &BTreeSet::new());
+    let (_, none) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &[], &BTreeSet::new());
     let gone: Vec<&str> = none.iter().map(|((_, p, _), _)| p.track_code.as_str()).collect();
     assert_eq!(gone, ["r29", "r30"]);
 }
@@ -192,7 +192,7 @@ fn a_season_track_the_lists_cannot_hold_is_left_out_and_says_so() {
         .map(|i| build_track(&format!("mod.r{i}"), &format!("r{i}"), "melbourne"))
         .collect();
     let season: BTreeSet<String> = (0..31).map(|i| format!("r{i}")).collect();
-    let (kept, left_out) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &season);
+    let (kept, left_out) = fit_track_lists(&listed, tracks, &BTreeSet::new(), &[], &season);
     assert_eq!(kept.len(), 29);
     assert_eq!(left_out.len(), 2);
     assert_eq!(
@@ -200,4 +200,100 @@ fn a_season_track_the_lists_cannot_hold_is_left_out_and_says_so() {
         "the game has room for 64 tracks, 35 of its own and 29 added ones, and the tracks other season \
          calendars race at fill them first"
     );
+}
+
+#[test]
+fn the_tracks_of_the_careers_calendar_take_their_room_first_in_its_order() {
+    let listed = ListedTracks::of(&stock_lists());
+    let tracks: Vec<BuildTrack> = (0..32)
+        .map(|i| build_track(&format!("mod.r{i}"), &format!("r{i}"), "melbourne"))
+        .collect();
+    let season: BTreeSet<String> = ["r28".to_owned(), "r29".to_owned()].into();
+    let career = [
+        "rw_r31_26".to_owned(),
+        "rw_monza_26".to_owned(),
+        "rw_r30".to_owned(),
+    ];
+    let gone = |career: &[String], season: &BTreeSet<String>| -> Vec<String> {
+        fit_track_lists(&listed, tracks.clone(), &BTreeSet::new(), career, season)
+            .1
+            .iter()
+            .map(|((_, p, _), _)| p.track_code.clone())
+            .collect()
+    };
+    assert_eq!(gone(&career, &season), ["r25", "r26", "r27"]);
+    // More tracks on the calendar than the lists hold: the ones at the back of its order go, and say why.
+    let full: Vec<String> = (0..32).rev().map(|i| format!("rw_r{i}_26")).collect();
+    assert_eq!(gone(&full, &season), ["r0", "r1", "r2"]);
+    let (_, left_out) = fit_track_lists(&listed, tracks.clone(), &BTreeSet::new(), &full, &season);
+    assert_eq!(
+        left_out[0].1.why,
+        "the game has room for 64 tracks, 35 of its own and 29 added ones, and other tracks of the career's \
+         calendar fill them first"
+    );
+}
+
+/// A 2-player career with 45 track addons whose saved calendar races six of them. The game lists Sochi itself, so its
+/// addon takes no place.
+#[test]
+fn a_career_with_45_tracks_keeps_the_six_its_calendar_races_in_any_load_order() {
+    let listed = ListedTracks::of(&stock_lists());
+    let raced = [
+        "silveac",
+        "triohon",
+        "mugello",
+        "anderst",
+        "hockenheim_2001",
+        "sochi",
+    ];
+    let mut tracks: Vec<BuildTrack> = (0..39)
+        .map(|i| build_track(&format!("mod.r{i}"), &format!("r{i}"), "melbourne"))
+        .collect();
+    for code in raced {
+        tracks.push(build_track(&format!("mod.{code}"), code, "melbourne"));
+    }
+    assert_eq!(tracks.len(), 45);
+    let gone = |tracks: &[BuildTrack], career: &[String]| -> Vec<String> {
+        fit_track_lists(
+            &listed,
+            tracks.to_vec(),
+            &BTreeSet::new(),
+            career,
+            &BTreeSet::new(),
+        )
+        .1
+        .iter()
+        .map(|((_, p, _), _)| p.track_code.clone())
+        .collect()
+    };
+    let before = gone(&tracks, &[]);
+    assert_eq!(before.len(), 15);
+    assert_eq!(before[10..], raced[..5]);
+    let career: Vec<String> = ["rw_bahrain", "rw_montreal"]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(raced.iter().map(|r| format!("rw_{r}")))
+        .collect();
+    let now = gone(&tracks, &career);
+    assert_eq!(now, (24..39).map(|i| format!("r{i}")).collect::<Vec<_>>());
+    assert_eq!(
+        gone(&tracks, &career),
+        now,
+        "the partner's PC leaves out the same"
+    );
+    tracks.reverse();
+    let now = gone(&tracks, &career);
+    assert_eq!(now.len(), 15);
+    assert!(raced.iter().all(|r| !now.contains(&(*r).to_owned())));
+}
+
+#[test]
+fn a_weekend_names_its_track_in_either_season_style() {
+    let at = crate::tracks::weekend_is_at;
+    assert!(at("rw_mugello", "mugello"));
+    assert!(at("rw_mugello_26", "mugello"));
+    assert!(at("rw_paul_ricard_26", "Paul-Ricard"));
+    assert!(at("rw_spa_26", "spa_26"));
+    assert!(!at("rw_mugello_26", "mugell"));
+    assert!(!at("rw_mugello_2", "mugello"));
 }

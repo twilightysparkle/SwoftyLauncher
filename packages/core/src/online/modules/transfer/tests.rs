@@ -211,24 +211,134 @@ fn a_server_without_ranges_is_asked_for_the_whole_file_three_times_at_most() {
     assert!(started.elapsed() >= RESTART * 2);
 }
 
+/// What a cut-off line lets through before it goes silent, as seen in players' downloads.
+const CUT_OFF: usize = 20_859;
+
 #[test]
-fn a_server_with_ranges_is_asked_up_to_eight_times_while_each_brings_new_bytes() {
-    let file = bytes(200_000);
-    let (api, starts) = serve(file.clone(), true, vec![Act::Cut(20_000); 9]);
-    let (got, _) = get("resumes", &api, &file, limits(2_000, 60_000), 3);
+fn tries_that_bring_new_bytes_are_not_counted() {
+    let file = bytes(CUT_OFF * 12 - 1);
+    let (api, starts) = serve(file.clone(), true, vec![Act::Stall(CUT_OFF); 12]);
+    let (got, _) = get("resumes", &api, &file, limits(300, 60_000), 3);
+    assert!(got.unwrap() == file);
+    let expected: Vec<_> = (0..12).map(|n| n * CUT_OFF).collect();
+    assert_eq!(starts.iter().collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn eight_tries_that_bring_nothing_end_a_download_that_moves_now_and_then() {
+    let file = bytes(400_000);
+    let acts = [Act::Cut(20_000), Act::Cut(0)].repeat(10);
+    let (api, starts) = serve(file.clone(), true, acts);
+    let (got, _) = get("wasted", &api, &file, limits(2_000, 60_000), 3);
     assert!(
         got.unwrap_err()
             .message
-            .starts_with("the download stopped at 0.2 of 0.2 MB")
+            .starts_with("the download stopped at 0.2 of 0.4 MB")
     );
-    let expected: Vec<_> = (0..8).map(|n| n * 20_000).collect();
-    assert_eq!(starts.try_iter().collect::<Vec<_>>(), expected);
+    assert_eq!(starts.try_iter().count(), 16);
+}
 
-    let mut acts = vec![Act::Cut(20_000); 7];
-    acts.push(Act::Send(SLOW * 8));
-    let (api, _starts) = serve(file.clone(), true, acts);
-    let (got, _) = get("resumed", &api, &file, limits(2_000, 60_000), 3);
-    assert!(got.unwrap() == file);
+fn folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("swofty-partial-{name}-{}", std::process::id()));
+    std::fs::remove_dir_all(&folder).ok();
+    folder
+}
+
+fn files(folder: &Path) -> Vec<(String, u64)> {
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|f| {
+            (
+                f.file_name().to_string_lossy().into_owned(),
+                f.metadata().unwrap().len(),
+            )
+        })
+        .collect()
+}
+
+/// One start of the launcher that wants `file` as version 1.1 and keeps what arrives in `folder`.
+fn start(what: &str, api: &Api, file: &[u8], folder: &Path) -> Result<Vec<u8>, ApiError> {
+    let sha256 = sha256_bytes(file);
+    Download::new(what, file.len() as u64, &sha256, limits(300, 60_000), &|_| {})
+        .keeping(folder, "1.1")
+        .tried(&quick(3), || api.file("/file"))
+}
+
+#[test]
+fn a_cut_off_line_gets_the_file_over_two_starts_of_the_launcher() {
+    let file = bytes(CUT_OFF * 10 - 1);
+    let folder = folder("starts");
+    let mut acts = vec![Act::Stall(CUT_OFF); 4];
+    acts.extend([Act::Cut(0); 3]);
+    acts.extend([Act::Stall(CUT_OFF); 6]);
+    let (api, starts) = serve(file.clone(), true, acts);
+    let why = start("starts", &api, &file, &folder).unwrap_err().message;
+    assert!(
+        why.starts_with("the download stopped at 0.1 of 0.2 MB (the connection was lost"),
+        "{why}"
+    );
+    assert!(
+        why.ends_with(
+            "the next try goes on from there. If it keeps stopping, check your internet connection"
+        ),
+        "{why}"
+    );
+    let name = format!("1.1-{}", sha256_bytes(&file));
+    assert_eq!(files(&folder), [(name, CUT_OFF as u64 * 4)]);
+    assert!(start("starts", &api, &file, &folder).unwrap() == file);
+    let expected: Vec<_> = [0, 1, 2, 3, 4, 4, 4, 4, 5, 6, 7, 8, 9]
+        .map(|n| n * CUT_OFF)
+        .into();
+    assert_eq!(starts.iter().collect::<Vec<_>>(), expected);
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+#[test]
+fn the_partial_file_of_an_older_version_is_removed_and_not_used() {
+    let (old, file) = (bytes(150_000), bytes(200_000));
+    let folder = folder("older");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(format!("1.0-{}", sha256_bytes(&old))), &old[..90_000]).unwrap();
+    let (api, starts) = serve(file.clone(), true, vec![Act::Send(SLOW * 8)]);
+    assert!(start("older", &api, &file, &folder).unwrap() == file);
+    assert_eq!(starts.iter().collect::<Vec<_>>(), [0]);
+    let old = |(name, _): &(String, u64)| name.starts_with("1.0-");
+    assert!(!files(&folder).iter().any(old));
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+#[test]
+fn a_damaged_partial_file_is_thrown_away_and_the_file_starts_over() {
+    let file = bytes(200_000);
+    let folder = folder("damaged");
+    let kept = folder.join(format!("1.1-{}", sha256_bytes(&file)));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut part = file[..90_000].to_vec();
+    part[40_000] ^= 1;
+    std::fs::write(&kept, part).unwrap();
+    let acts = vec![Act::Send(SLOW * 8), Act::Cut(50_000), Act::Send(SLOW * 8)];
+    let (api, starts) = serve(file.clone(), true, acts);
+    assert!(start("damaged", &api, &file, &folder).unwrap() == file);
+    assert_eq!(starts.iter().collect::<Vec<_>>(), [90_000, 0, 50_000]);
+
+    std::fs::write(&kept, bytes(200_001)).unwrap();
+    let (api, starts) = serve(file.clone(), true, vec![Act::Send(SLOW * 8)]);
+    assert!(start("damaged", &api, &file, &folder).unwrap() == file);
+    assert_eq!(starts.iter().collect::<Vec<_>>(), [0]);
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+#[test]
+fn nothing_is_kept_from_a_server_that_cannot_send_the_rest() {
+    let file = bytes(200_000);
+    let folder = folder("whole");
+    let (api, _starts) = serve(file.clone(), false, vec![Act::Cut(90_000); 3]);
+    let why = start("unkept", &api, &file, &folder).unwrap_err().message;
+    assert!(why.ends_with("); check your internet connection"), "{why}");
+    assert!(files(&folder).is_empty());
+    std::fs::remove_dir_all(&folder).ok();
 }
 
 #[test]

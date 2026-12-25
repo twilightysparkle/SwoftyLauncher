@@ -2,6 +2,7 @@
 //! of the header, empty state, callout, progress bar, overlay, card and pill.
 //! Sizes go through [`crate::ui::scale::px`], colours come from [`crate::ui::theme::Palette`].
 
+mod answers;
 mod atoms;
 mod back;
 mod callout;
@@ -37,6 +38,7 @@ pub(crate) mod theme;
 pub(crate) mod token_search;
 pub mod tokens;
 
+pub(crate) use answers::Answers;
 pub(crate) use atoms::*;
 pub(crate) use back::{back_button, back_row};
 pub(crate) use callout::Callout;

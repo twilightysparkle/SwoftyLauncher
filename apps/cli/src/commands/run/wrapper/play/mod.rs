@@ -49,6 +49,7 @@ pub(crate) fn play(
     if let Some(pid) = running_copy(if restarted { RESTART_WAIT } else { Duration::ZERO }) {
         return Err(already_running(store, pid, "close it before launching it again"));
     }
+    g.check_start_space()?;
     let session = SessionDir::open(store, game, request, args)?;
     let dir = session.dir.as_path();
     let cmd = parse_steam_command(&args.steam_command);

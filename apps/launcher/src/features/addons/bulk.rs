@@ -2,11 +2,12 @@ use super::select::{Bulk, Pick, Plan, plan};
 use crate::services::library::Source;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::h_flex;
 use gpui_kit::*;
 use swofty_i18n::{tr, trf, trn};
@@ -216,9 +217,7 @@ impl Shell {
             alert
                 .title(title.clone())
                 .description(description.clone())
-                .ok_text(tr("Uninstall"))
-                .ok_variant(ButtonVariant::Danger)
-                .show_cancel(true)
+                .footer(Answers::danger(tr("Uninstall")))
                 .on_ok(move |_, window, cx| {
                     let (shell, store, ids) = (shell.clone(), store.clone(), ids.clone());
                     window

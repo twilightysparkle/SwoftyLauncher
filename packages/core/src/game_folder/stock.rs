@@ -496,7 +496,12 @@ pub fn check(data: &Path, game: &Game, depots: &Depots) -> Result<Checked> {
     if !baseline.stock_checked && depots.names_known() {
         let placed = Placed::load(data)?;
         let mut swept = 0;
-        for (rel, e) in &depots.files {
+        for (at, (rel, e)) in depots.files.iter().enumerate() {
+            crate::now_counting(
+                "checking the game files against Steam's list",
+                at + 1,
+                depots.files.len(),
+            );
             if baseline.files.contains_key(rel) {
                 continue;
             }
@@ -533,6 +538,7 @@ pub fn check(data: &Path, game: &Game, depots: &Depots) -> Result<Checked> {
             });
             out.foreign.push(rel.clone());
         }
+        crate::counted_all();
         out.swept = Some(swept);
         baseline.stock_checked = out.foreign.is_empty();
     }

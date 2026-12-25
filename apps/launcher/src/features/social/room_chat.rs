@@ -261,7 +261,7 @@ impl Shell {
         room_code_of(
             self.games.active,
             self.rooms.room_code(),
-            self.manager.view.room.as_ref().map(|r| r.code.clone()),
+            self.manager.view.open_room().map(|r| r.code.clone()),
         )
     }
 
@@ -271,8 +271,7 @@ impl Shell {
             GameId::F1Manager24 => self
                 .manager
                 .view
-                .room
-                .as_ref()
+                .open_room()
                 .map(|room| manager_members(room, &self.manager.view.online))
                 .unwrap_or_default(),
             _ => self.rooms.room_members().iter().map(ChatMember::from).collect(),

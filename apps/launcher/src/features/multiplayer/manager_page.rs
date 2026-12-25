@@ -13,9 +13,9 @@ use swofty_core::games::f1_manager_24::saves::BACKUPS;
 use swofty_core::social::{RoomRef, Status};
 use swofty_i18n::{tr, trf};
 
-use super::manager::{
-    Access, Dialog, Join, Leaving, SEATS, Work, can_get_addons, leaving, missing_line, sentence,
-};
+use super::manager::{Access, Dialog, Join, Leaving, SEATS, Work, can_get_addons, leaving, sentence};
+use super::manager_addons::other_problems;
+use super::manager_born::first_step_text;
 use super::manager_careers::stays_line;
 use super::manager_lobby::Beside;
 use super::manager_preview;
@@ -36,7 +36,7 @@ use crate::ui::{
 /// The space between the page and its rail.
 const RAIL_GAP: f32 = 24.;
 
-fn room_name(name: &str) -> String {
+pub(super) fn room_name(name: &str) -> String {
     match name.trim().is_empty() {
         true => tr("Room").to_owned(),
         false => name.to_owned(),
@@ -79,6 +79,7 @@ impl Shell {
         };
         let room = self.manager.view.room.clone().filter(|_| access == Access::Open);
         let header = match &room {
+            Some(room) if self.manager_over(room) => self.manager_closed_header(room, cx),
             Some(room) => self.manager_room_header(room, p, cx),
             None => self.manager_lobby_header(access == Access::Open, cx),
         };
@@ -95,7 +96,10 @@ impl Shell {
                 )
                 .into_any_element(),
             Access::Denied => return self.multiplayer_access_page(p, cx),
-            Access::Open => self.manager_body(room.as_ref(), p, cx),
+            Access::Open => match room.as_ref().filter(|r| self.manager_over(r)) {
+                Some(room) => self.manager_closed_body(room, p, cx),
+                None => self.manager_body(room.as_ref(), p, cx),
+            },
         };
         let body = h_flex()
             .relative()
@@ -249,7 +253,7 @@ impl Shell {
             .gap(px(20.))
             .when((running || making) && room.is_none(), |d| {
                 d.child(match making {
-                    true => making_career(p),
+                    true => making_career(self.manager.one_start == Some(true), p),
                     false => Callout::info(tr(
                         "F1 Manager 2024 is running. Close it to create or join a room.",
                     ))
@@ -413,7 +417,7 @@ impl Shell {
                     .child(numbered_step(
                         1,
                         tr("Create a multiplayer career"),
-                        tr("The game starts a new career for the room and loads you into it. The room gets an invite code to share."),
+                        first_step_text(self.manager.one_start == Some(true)),
                         p,
                     ))
                     .child(numbered_step(
@@ -514,6 +518,29 @@ impl Shell {
         }))
     }
 
+    /// Where the player's own save went when the room's career replaced it.
+    pub(super) fn manager_replaced_callout(&self) -> Option<Callout> {
+        self.manager.view.replaced.then(|| {
+            let backups = self.store.root.join(BACKUPS);
+            Callout::info(tr(
+                "Your save of this career was replaced by the room's. The old one is in your backups.",
+            ))
+            .actions(
+                h_flex().child(
+                    Button::new("f1m-mp-backups")
+                        .ghost()
+                        .tap_sm()
+                        .icon(IconName::ArchiveRestore)
+                        .label(tr("Backups"))
+                        .on_click(move |_, _, cx| {
+                            std::fs::create_dir_all(&backups).ok();
+                            crate::services::reveal::show(&backups, cx);
+                        }),
+                ),
+            )
+        })
+    }
+
     fn manager_room(&self, room: &Room, width: f32, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let m = &self.manager;
         let closed = matches!(m.view.link, Some(Link::Closed(_)));
@@ -555,59 +582,24 @@ impl Shell {
                 s => trf!("The host edited the career: {summary}", summary = sentence(s)),
             })
         });
-        let replaced = m.view.replaced.then(|| {
-            let backups = self.store.root.join(BACKUPS);
-            Callout::info(tr(
-                "Your save of this career was replaced by the room's. The old one is in your backups.",
-            ))
-            .actions(
-                h_flex().child(
-                    Button::new("f1m-mp-backups")
-                        .ghost()
-                        .tap_sm()
-                        .icon(IconName::ArchiveRestore)
-                        .label(tr("Backups"))
-                        .on_click(move |_, _, cx| {
-                            std::fs::create_dir_all(&backups).ok();
-                            crate::services::reveal::show(&backups, cx);
-                        }),
-                ),
-            )
-        });
         let editing = room.editing.filter(|_| room.host).map(|_| {
             Callout::info(tr(
                 "The career is open in your DB Editor. Players' changes wait until you close it there.",
             ))
         });
-        let missing = (!m.missing.is_empty()).then(|| {
-            Callout::warning(trf!(
-                "This room plays with addons you don't have at its versions: {list}. Room sessions turn on exactly the \
-                 room's addons, and your own come back after.",
-                list = missing_line(&m.missing)
-            ))
-            .actions(
-                h_flex().child(
-                    Button::new("f1m-mp-get-addons")
-                        .primary()
-                        .tap_sm()
-                        .label(tr("Get room addons"))
-                        .loading(m.working == Some(Work::GetAddons))
-                        .disabled(m.working.is_some())
-                        .on_click(cx.listener(|this, _, _, cx| this.manager_get_room_addons(cx))),
-                ),
-            )
-        });
+        let missing = self.manager_room_addons(p, cx);
         let page = m.view.live.as_ref();
         let host = self.manager_live_host(room, page, p, cx);
         v_flex()
             .gap(px(16.))
             .child(self.manager_live_card(room, page, p, cx))
             .children(self.manager_other_lines(page, p))
+            .children(other)
             .children(reopen)
             .children(self.manager_save_missing(cx))
             .children(self.manager_choice(p, cx))
             .children(missing)
-            .children(replaced)
+            .children(self.manager_replaced_callout())
             .children(editing)
             .children(edited)
             .children(warnings)
@@ -662,7 +654,7 @@ impl Shell {
                                 .min_w_0()
                                 .truncate()
                                 .text_size(font_px(13.))
-                                .child(a.id.clone()),
+                                .child(self.manager_addon_name(&a.id).unwrap_or_else(|| a.id.clone())),
                         )
                         .child(
                             div()
@@ -678,17 +670,22 @@ impl Shell {
                 })),
             };
             let card = card.when(!m.missing.is_empty(), |d| {
+                let update = self.manager_update_beside("f1m-mp-rail-update-addons", cx);
                 d.child(
-                    h_flex().child(
-                        Button::new("f1m-mp-rail-get-addons")
-                            .outline()
-                            .tap_sm()
-                            .icon(IconName::Download)
-                            .label(tr("Get room addons"))
-                            .loading(m.working == Some(Work::GetAddons))
-                            .disabled(m.working.is_some())
-                            .on_click(cx.listener(|this, _, _, cx| this.manager_get_room_addons(cx))),
-                    ),
+                    h_flex()
+                        .gap(px(8.))
+                        .flex_wrap()
+                        .child(
+                            Button::new("f1m-mp-rail-get-addons")
+                                .outline()
+                                .tap_sm()
+                                .icon(IconName::Download)
+                                .label(tr("Get room addons"))
+                                .loading(m.getting.running() || m.working == Some(Work::GetAddons))
+                                .disabled(m.getting.running() || m.working.is_some())
+                                .on_click(cx.listener(|this, _, _, cx| this.manager_get_room_addons(cx))),
+                        )
+                        .children(update.map(|b| b.outline().tap_sm())),
                 )
             });
             rail.push(card.into_any_element());
@@ -824,17 +821,12 @@ impl Shell {
                         false => card.into_any_element(),
                     }
                 }));
-        let problems = blocked.then(|| {
-            Callout::error(
-                look.problems
-                    .iter()
-                    .map(|s| sentence(s))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            )
-            .title(tr("Your game can't play this career"))
+        let others = other_problems(look, &j.addons);
+        let problems = (!others.is_empty()).then(|| {
+            Callout::error(others.iter().map(|s| sentence(s)).collect::<Vec<_>>().join(" "))
+                .title(tr("Your game can't play this career"))
         });
-        let problems = problems.map(|c| match can_get_addons(look) {
+        let problems = problems.map(|c| match can_get_addons(look) && j.addons.is_empty() {
             true => c.actions(
                 h_flex().child(
                     Button::new("f1m-mp-join-get-addons")
@@ -848,6 +840,7 @@ impl Shell {
             ),
             false => c,
         });
+        let addons = self.manager_addons_box(&j.addons, p, cx);
         dialog_card(680., p)
             .child(self.dialog_head(
                 badge(IconName::Users, 44., p).into_any_element(),
@@ -857,6 +850,7 @@ impl Shell {
                 cx,
             ))
             .children(problems)
+            .children(addons)
             .children((!look.shared).then(|| {
                 Callout::info(tr(
                     "The host hasn't shared the career yet. Pick your team, and the career comes when they do.",

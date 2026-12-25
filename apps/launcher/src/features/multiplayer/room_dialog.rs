@@ -215,6 +215,7 @@ impl Shell {
             .disabled(blocked || m.busy())
             .on_click(cx.listener(|this, _, window, cx| this.room_create(window, cx)));
         let who = h_flex()
+            .items_stretch()
             .gap(px(10.))
             .child(self.visibility_choice(
                 true,
@@ -389,11 +390,12 @@ impl Shell {
                     .child(
                         Icon::new(IconName::CircleCheck)
                             .size(px(15.))
+                            .flex_shrink_0()
                             .text_color(p.success),
                     )
-                    .child(tr(
+                    .child(div().flex_1().min_w_0().child(tr(
                         "Every addon in this profile is on the Addon Browser, so anyone can join.",
-                    ))
+                    )))
                     .into_any_element();
             }
             CreateCheck::Unlisted(names) => names,
@@ -409,12 +411,24 @@ impl Shell {
                 h_flex()
                     .gap(px(8.))
                     .items_center()
-                    .child(Icon::new(IconName::TriangleAlert).size(px(15.)).text_color(p.warning))
-                    .child(div().text_size(font_px(13.)).font_weight(FontWeight::SEMIBOLD).child(trn(
-                        names.len(),
-                        "{count} addon in this profile isn't on the Addon Browser",
-                        "{count} addons in this profile aren't on the Addon Browser",
-                    ))),
+                    .child(
+                        Icon::new(IconName::TriangleAlert)
+                            .size(px(15.))
+                            .flex_shrink_0()
+                            .text_color(p.warning),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(font_px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(trn(
+                                names.len(),
+                                "{count} addon in this profile isn't on the Addon Browser",
+                                "{count} addons in this profile aren't on the Addon Browser",
+                            )),
+                    ),
             )
             .child(
                 h_flex()

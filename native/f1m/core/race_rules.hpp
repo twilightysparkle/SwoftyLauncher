@@ -44,14 +44,19 @@ private:
         uint32_t size = 0;
         uint64_t stock = 0;
         uint64_t wrote = 0;
+        // The map whose elements the value is among and where they were; 0 for a value in the object itself.
+        uintptr_t map = 0, elements = 0;
     };
 
     bool find_classes();
     void scan();
     Owner owner_of(int32_t index, uintptr_t obj) const;
-    bool alive(const Owner &o) const;
+    bool alive(const Saved &s) const;
     void forget_dead(uintptr_t at);
     void write_float(const Owner &o, std::string_view prop, float value);
+    bool write_float_at(Saved s, float value, float *before);
+    // The wear of a session the game works out instead of racing it, for every track.
+    bool stop_skipped_wear(const Owner &o);
     void write_array_empty(const Owner &o, std::string_view prop);
     void note(Saved s);
     void put_back(std::vector<std::string> *failed);
@@ -66,6 +71,7 @@ private:
     int drs_targets_ = 0, ers_targets_ = 0;
     bool classes_ready_ = false;
     std::vector<uintptr_t> classes_;
+    uintptr_t skipped_class_ = 0;
 };
 
 } // namespace f1m

@@ -31,6 +31,11 @@ pub struct StatIdCeiling {
     pub from: Option<i64>,
 }
 
+/// The allocation and mandatory tyre preset tables. The game keeps both in one array indexed by `stat_id`,
+/// as long as their rows together, so `add-row` leaves the ids of their rows to the build, which numbers
+/// them after every addon's ops.
+pub const TYRE_PRESET_TABLES: [&str; 2] = ["tyres.allocation_tyre_presets", "tyres.mandatory_tyre_presets"];
+
 /// The record that lists the virtual entrant lists (comma-separated labels) for the build's settle step.
 pub const VIRTUAL_LISTS: &str = "swofty.virtual_entrant_lists";
 

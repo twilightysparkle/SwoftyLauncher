@@ -44,6 +44,7 @@ serde_json.workspace = true
 winresource = "0.1"
 
 [dev-dependencies]
+gpui-kit = { version = "=0.13.0", features = ["test-support"] }
 swofty-formats.workspace = true
 tokio = { version = "1", features = ["test-util"] }
 

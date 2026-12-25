@@ -7,6 +7,10 @@ define([], function () {
     var STRIKES = 3;
     var MANY = 64;
     var DIALOG_LAYER = 11;
+    var SAVING_LAYER = 2;
+    // Up for as long as the page is, unless the game says that no tutorial is on.
+    var TUTORIAL_LAYER = 9;
+    var TUTORIAL_SHOWS = ["TutorialComms_root", "HelpScreen_root"];
     var FOCUSABLE = / \((Focusable|TutorialComponent)\)$/;
     var OWN_RENDER = / \(DataStoreComponent\)$/;
     var NAV = {
@@ -187,6 +191,8 @@ define([], function () {
                 return;
             try {
                 shown = p.state(copy(shown), self) || shown;
+                if (changed.indexOf(p) < 0)
+                    changed.push(p);
             } catch (e) {
                 strike(p, e);
             }
@@ -205,19 +211,30 @@ define([], function () {
             next[k] = undefined;
         });
         var out;
-        if (next === given) {
-            out = stock.call(self, given, shown, context);
+        if (next === given && shown === state) {
+            out = stock.call(self, given, state, context);
         } else {
+            // The game reads this.state in some of its drawing too.
+            var kept = self.state;
+            var restore = function (used) {
+                self.props = given;
+                if (self.state === used)
+                    self.state = kept;
+            };
+            var drawn = shown;
             self.props = next;
+            if (shown !== state)
+                self.state = shown;
             try {
                 out = stock.call(self, next, shown, context);
             } catch (e) {
-                self.props = given;
+                restore(drawn);
                 next = given;
-                out = stock.call(self, given, shown, context);
+                shown = state;
+                out = stock.call(self, given, state, context);
                 changed.forEach(function (p) { strike(p, e); });
             } finally {
-                self.props = given;
+                restore(drawn);
             }
         }
         active.forEach(function (p) {
@@ -329,6 +346,17 @@ define([], function () {
                 return true;
         }
         return false;
+    }
+
+    // A menu, dialog or help page of the game over the screen. The line it shows while it saves is none.
+    function covered() {
+        var box = document.getElementsByClassName("LayerCollection")[0];
+        return Array.prototype.some.call((box && box.children) || [], function (layer) {
+            var p = Number(layer.getAttribute("layerPriority"));
+            if (p === TUTORIAL_LAYER)
+                return TUTORIAL_SHOWS.some(function (name) { return layer.getElementsByClassName(name).length > 0; });
+            return p <= DIALOG_LAYER && p !== SAVING_LAYER;
+        });
     }
 
     function create(std) {
@@ -465,9 +493,38 @@ define([], function () {
         };
     }
 
+    // Takes the press of the game's own buttons, which answer a click and a key through their onSelect and read what to do
+    // from the screen above them. `instead` gives what a press does now, or null to leave it to the game.
+    function presses(instead) {
+        var taken = [];
+        return {
+            take: function (button) {
+                if (!button || typeof button.onSelect !== "function" || taken.some(function (t) { return t.button === button; }))
+                    return;
+                taken = taken.filter(function (t) { return !unmounted(t.button); });
+                var stock = button.onSelect;
+                var ours = function () {
+                    var act = instead ? instead(button) : null;
+                    return act ? act() : stock.apply(button, arguments);
+                };
+                button.onSelect = ours;
+                taken.push({ button: button, ours: ours });
+            },
+            give: function () {
+                instead = null;
+                taken.splice(0).forEach(function (t) {
+                    if (t.button.onSelect === t.ours)
+                        delete t.button.onSelect;
+                });
+            }
+        };
+    }
+
     return {
         id: "native",
         create: create,
+        presses: presses,
+        covered: covered,
         rebuild: rebuild,
         append: append,
         addClass: addClass,

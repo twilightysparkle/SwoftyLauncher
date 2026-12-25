@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, WindowExt, h_flex, v_flex};
@@ -164,8 +165,7 @@ impl Shell {
                         .child(stacked)
                         .child(div().mt(px(4.)).child(Callout::warning(tr(GAME_FILES_NOTE)))),
                 )
-                .ok_text(tr("Export…"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Export…")))
                 .on_ok(move |_, window, cx| {
                     if !ready {
                         return false;

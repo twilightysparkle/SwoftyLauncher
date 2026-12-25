@@ -403,10 +403,9 @@ impl Execute for CareerCommand {
                     saves: dir,
                     volta: None,
                 };
-                let slot = slot.map(serde_json::Value::String);
-                let (name, started) = Starter::at(root, here)
-                    .start_slot(&kind, slot.as_ref())
-                    .map_err(|e| anyhow!(e))?;
+                let starter = Starter::at(root, here);
+                let slot = own_slot(root, &starter, slot)?;
+                let (name, started) = starter.start_slot(&kind, Some(&slot)).map_err(|e| anyhow!(e))?;
                 println!(
                     "{name}: {} started in {} on day {} with {} races; the save before is {}",
                     started.career,
@@ -421,10 +420,9 @@ impl Execute for CareerCommand {
                     saves: dir,
                     volta: None,
                 };
-                let slot = slot.map(serde_json::Value::String);
-                let (name, released) = Starter::at(root, here)
-                    .release_slot(slot.as_ref())
-                    .map_err(|e| anyhow!(e))?;
+                let starter = Starter::at(root, here);
+                let slot = own_slot(root, &starter, slot)?;
+                let (name, released) = starter.release_slot(Some(&slot)).map_err(|e| anyhow!(e))?;
                 match released.backup {
                     Some(backup) => println!(
                         "{name}: tutorial turned off; the save before is {}",
@@ -439,16 +437,8 @@ impl Execute for CareerCommand {
                 if listed.is_empty() {
                     println!("no career saves in {}", dir.display());
                 }
-                for l in listed {
-                    let career = l.meta.as_ref().map_or_else(String::new, describe);
-                    let kind = l
-                        .career
-                        .as_ref()
-                        .map_or_else(String::new, |c| match c.addon.as_deref() {
-                            Some(addon) if !c.is_stock() => format!("{} ({addon})", c.name),
-                            _ => c.name.clone(),
-                        });
-                    println!("{:12} {}  {kind}  {career}", l.name, stamp(l.modified));
+                for l in &listed {
+                    println!("{}", list_line(l));
                 }
             }
             Self::Show {
@@ -523,9 +513,12 @@ impl Execute for CareerCommand {
                 let mut career = Career::open(&path)?;
                 let to = room.then(|| RoomSend::check(root, &career, dir)).transpose()?;
                 let made = career.set_raw(&table, rowid, &field, &value)?;
-                write(root, &mut career, &made)?;
-                if let Some(to) = to {
-                    to.send(&made)?;
+                match to {
+                    Some(to) => {
+                        write_closed(root, &mut career, &made)?;
+                        to.send(&made)?;
+                    }
+                    None => write(root, &mut career, &made)?,
                 }
             }
             Self::Swap { save, a, b, dir } => {
@@ -565,9 +558,12 @@ impl Execute for CareerCommand {
                         .collect::<Result<Vec<_>>>()?,
                 };
                 let made = career.set_rows(&section, &rows, &field, &value)?;
-                write(root, &mut career, &made)?;
-                if let Some(to) = to {
-                    to.send(&made)?;
+                match to {
+                    Some(to) => {
+                        write_closed(root, &mut career, &made)?;
+                        to.send(&made)?;
+                    }
+                    None => write(root, &mut career, &made)?,
                 }
             }
             Self::AddRow {
@@ -1163,7 +1159,40 @@ impl RoomSend {
     }
 }
 
+/// Writes a career that isn't the career of a room this data folder's launcher is in.
 fn write(root: &Path, career: &mut Career, made: &[Change]) -> Result<()> {
+    let key = career.meta().map(|m| m.career_id).unwrap_or_default();
+    not_a_rooms(root, &key, &career.path)?;
+    write_closed(root, career, made)
+}
+
+/// The save `slot` names, or the newest one, by its file name, once it is clear that it isn't the career of a room this
+/// data folder's launcher is in.
+fn own_slot(root: &Path, starter: &Starter, slot: Option<String>) -> Result<serde_json::Value> {
+    let path = starter
+        .slot(slot.map(serde_json::Value::String).as_ref())
+        .map_err(|e| anyhow!(e))?;
+    let key = saves::peek_meta(&path)
+        .ok()
+        .flatten()
+        .map(|m| m.career_id)
+        .unwrap_or_default();
+    not_a_rooms(root, &key, &path)?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    Ok(serde_json::Value::String(name.into_owned()))
+}
+
+fn not_a_rooms(root: &Path, key: &str, path: &Path) -> Result<()> {
+    match mp::room_of_save(root, key, &std::path::absolute(path)?) {
+        Some(code) => bail!(
+            "{} is the career of room {code}, which this data folder's launcher is in: its host edits it with career set or career edit and --room, or leave the room first",
+            path.display()
+        ),
+        None => Ok(()),
+    }
+}
+
+fn write_closed(root: &Path, career: &mut Career, made: &[Change]) -> Result<()> {
     if saves::game_running() {
         bail!(
             "close F1 Manager 2024 first: it keeps the career it has loaded and its next save would replace this one"
@@ -1185,6 +1214,20 @@ fn save_changes(root: &Path, career: &mut Career, made: &[Change]) -> Result<()>
         None => println!("saved {}", career.path.display()),
     }
     Ok(())
+}
+
+/// A save in the list: its career type, whether it is a multiplayer room's, and where the career is.
+fn list_line(l: &saves::Listed) -> String {
+    let career = l.meta.as_ref().map_or_else(String::new, describe);
+    let kind = l
+        .career
+        .as_ref()
+        .map_or_else(String::new, |c| match c.addon.as_deref() {
+            Some(addon) if !c.is_stock() => format!("{} ({addon})", c.name),
+            _ => c.name.clone(),
+        });
+    let room = if l.room { "  [room career]" } else { "" };
+    format!("{:12} {}  {kind}{room}  {career}", l.name, stamp(l.modified))
 }
 
 fn describe(m: &saves::Meta) -> String {
@@ -1255,5 +1298,70 @@ mod tests {
     fn modified_times_read_as_utc() {
         assert_eq!(stamp(0), "1970-01-01 00:00");
         assert_eq!(stamp(1_765_500_000), "2025-12-12 00:40");
+    }
+
+    #[test]
+    fn the_list_marks_a_rooms_career_and_only_that() {
+        let mut l = saves::Listed {
+            path: PathBuf::from("save4.sav"),
+            name: "save4".into(),
+            modified: 0,
+            size: 1,
+            meta: None,
+            career: None,
+            room: true,
+        };
+        assert!(list_line(&l).contains("[room career]"));
+        l.room = false;
+        assert!(list_line(&l).starts_with("save4") && !list_line(&l).contains("room"));
+    }
+
+    #[test]
+    fn start_and_release_leave_the_save_of_the_room_the_launcher_is_in_alone() {
+        let dir = std::env::temp_dir().join(format!("swofty-cli-room-start-{}", std::process::id()));
+        let mp = dir.join("games/f1_manager_24/mp");
+        let saves = dir.join("saves");
+        std::fs::create_dir_all(&mp).unwrap();
+        std::fs::create_dir_all(&saves).unwrap();
+        for name in ["save4.sav", "save5.sav"] {
+            std::fs::write(saves.join(name), b"a save").unwrap();
+        }
+        std::fs::write(
+            mp.join("room.json"),
+            serde_json::json!({ "code": "F1-ABC123", "slot": saves.join("save4.sav") }).to_string(),
+        )
+        .unwrap();
+        let starter = Starter::at(
+            &dir,
+            Place {
+                saves: Some(saves.clone()),
+                volta: None,
+            },
+        );
+        for named in ["4", "save4", "save4.sav"] {
+            let why = own_slot(&dir, &starter, Some(named.into())).unwrap_err();
+            assert!(why.to_string().contains("F1-ABC123"), "{named}: {why}");
+        }
+        assert_eq!(own_slot(&dir, &starter, Some("5".into())).unwrap(), "save5.sav");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_write_into_the_career_of_the_room_the_launcher_is_in_is_refused() {
+        let dir = std::env::temp_dir().join(format!("swofty-cli-room-save-{}", std::process::id()));
+        let mp = dir.join("games/f1_manager_24/mp");
+        std::fs::create_dir_all(&mp).unwrap();
+        let slot = dir.join("save4.sav");
+        std::fs::write(
+            mp.join("room.json"),
+            serde_json::json!({ "code": "F1-ABC123", "slot": slot, "career_key": "K1" }).to_string(),
+        )
+        .unwrap();
+        let why = not_a_rooms(&dir, "K1", &slot).unwrap_err().to_string();
+        assert!(why.contains("F1-ABC123") && why.contains("--room"), "{why}");
+        assert!(not_a_rooms(&dir, "K2", &dir.join("save5.sav")).is_ok());
+        std::fs::remove_file(mp.join("room.json")).unwrap();
+        assert!(not_a_rooms(&dir, "K1", &slot).is_ok(), "the room was left");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

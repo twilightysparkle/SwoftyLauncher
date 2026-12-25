@@ -14,6 +14,8 @@
 
 namespace render::postfx {
 
+class FileWatch;
+
 // The shader config's rules: the signals they read (the view, the player's car, the session's events), the
 // rule engine that turns them into each instance's options and on/off state, and the log of what fired.
 class RuleDriver {
@@ -21,7 +23,7 @@ public:
     // Starts the rules of a new config over; instance passes come back on.
     void reset(const ActiveSpec &active, const Plan &plan, std::vector<RenderPass> &passes);
     // Reads the player's car when a rule or the live car trace (swofty/shaders/live.trace) wants it.
-    void live_frame(ULONGLONG now, const std::wstring &swofty_root);
+    void live_frame(ULONGLONG now, FileWatch &files);
     // Steps the rules with this frame's signals and writes the instance passes' options and on/off state.
     void frame(const frontend::view::State &v, ULONGLONG now, const ActiveSpec &active, const Plan &plan,
                std::vector<RenderPass> &passes);
@@ -40,7 +42,7 @@ private:
     };
 
     static void on_event(const SwoftyEvent *ev, void *user);
-    void live_trace_tick(ULONGLONG now, const std::wstring &swofty_root);
+    void live_trace_tick(ULONGLONG now, FileWatch &files);
     bool live_trace_on(ULONGLONG now) const;
     void live_trace_line(ULONGLONG now, const live_car::LiveCar &c);
     bool player_car(int64_t index);
@@ -54,7 +56,7 @@ private:
     bool reads_car = false;
     live_car::LiveCar live_now;
     bool live_ok = false;
-    ULONGLONG live_trace_checked = 0, live_trace_until = 0, live_trace_line_at = 0;
+    ULONGLONG live_trace_until = 0, live_trace_line_at = 0;
     int live_trace_surface[4] = {-2, -2, -2, -2};
     uintptr_t car_table = 0, car_count = 0;
     bool car_tried = false;

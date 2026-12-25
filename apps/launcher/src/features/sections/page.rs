@@ -1,3 +1,4 @@
+use crate::ui::Answers;
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -651,7 +652,7 @@ impl Shell {
                     alert
                         .title(title.clone())
                         .description(text.clone())
-                        .show_cancel(true)
+                        .footer(Answers::new(tr("OK")))
                         .on_ok(move |_, window, cx| {
                             let click = Event::Click { id: id.clone() };
                             shell

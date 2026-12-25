@@ -14,6 +14,11 @@ bool settings_mfd_step(size_t row, int dir);
 // The id of the addon whose code holds `from`: the addon whose dlls list that module, else the addon folder settings.json's
 // plugins place it in (settings_logic.hpp dll_owner), empty when neither; and in `dll` that module's name.
 std::string settings_addon(const void *from, std::string &dll);
+struct SettingsAddonName {
+    std::string id, name;
+};
+// The addons enabled in the current launch profile, with the names their manifests give them.
+std::vector<SettingsAddonName> settings_addon_names();
 // True when the addon with that id is enabled in the current launch profile (native or data-only).
 bool settings_addon_on(const char *id);
 // 1 when the addon lists a native module in settings.json, 0 when it lists none (data only), -1 when settings.json

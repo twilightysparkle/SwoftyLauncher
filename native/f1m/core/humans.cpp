@@ -67,42 +67,70 @@ bool score_keys(Platform &p, uintptr_t action, std::vector<int64_t> *keys)
     return true;
 }
 
-Pruned prune_teams(Platform &p, uintptr_t manager, const std::set<int64_t> &humans)
+std::set<int64_t> scored(Platform &p, uintptr_t manager, const std::set<int64_t> &teams)
+{
+    std::set<int64_t> out = teams;
+    auto list = actions(p, manager);
+    if (list.empty())
+        return {};
+    for (const auto &a : list) {
+        std::vector<int64_t> keys;
+        if (!score_keys(p, a.object, &keys))
+            return {};
+        std::erase_if(out, [&](int64_t t) { return std::find(keys.begin(), keys.end(), t) == keys.end(); });
+    }
+    return out;
+}
+
+Listed set_teams(Platform &p, uintptr_t manager, const std::set<int64_t> &off, const std::set<int64_t> &back)
 {
     crash::Writing writing("career teams");
-    Pruned out;
+    Listed out;
     uintptr_t data = 0;
     int32_t num = 0, max = 0;
     if (!manager || !p.get(manager + MANAGER_TEAMS, &data) || !p.get(manager + MANAGER_TEAMS + 8, &num) ||
-        !p.get(manager + MANAGER_TEAMS + 12, &max) || !data || num <= 0 || num > max || max > MAX_AI_TEAMS)
+        !p.get(manager + MANAGER_TEAMS + 12, &max)) {
+        out.why = "the AI teams manager does not read";
         return out;
-    std::vector<int64_t> teams(static_cast<size_t>(num));
-    if (!p.read(data, teams.data(), teams.size() * sizeof(int64_t)))
+    }
+    if (!data || num < 0 || num > max || max > MAX_AI_TEAMS) {
+        out.why = "the AI team list is no list of teams (" + std::to_string(num) + " of " + std::to_string(max) + ")";
         return out;
-    std::vector<int64_t> kept;
-    for (int64_t t : teams) {
+    }
+    std::vector<int64_t> before(static_cast<size_t>(num));
+    if (!before.empty() && !p.read(data, before.data(), before.size() * sizeof(int64_t))) {
+        out.why = "the AI team list's memory does not read";
+        return out;
+    }
+    std::vector<int64_t> after, removed, added;
+    for (int64_t t : before) {
         if (t < 0 || t > MAX_TEAM_ID) {
-            out.removed.clear();
+            out.why = "the AI team list holds something that is no team id";
             return out;
         }
-        if (humans.count(t))
-            out.removed.push_back(t);
-        else
-            kept.push_back(t);
+        (off.count(t) ? removed : after).push_back(t);
     }
-    out.read = true;
-    if (out.removed.empty())
+    for (int64_t t : back) {
+        if (off.count(t) || std::find(after.begin(), after.end(), t) != after.end())
+            continue;
+        if (after.size() == static_cast<size_t>(max)) {
+            out.why = "the AI team list has no room to take a team back";
+            break;
+        }
+        after.push_back(t);
+        added.push_back(t);
+    }
+    if (removed.empty() && added.empty())
         return out;
-    int32_t left = static_cast<int32_t>(kept.size());
-    if (!kept.empty() && !p.write(data, kept.data(), kept.size() * sizeof(int64_t))) {
-        out.read = false;
-        out.removed.clear();
+    if ((!after.empty() && !p.write(data, after.data(), after.size() * sizeof(int64_t))) ||
+        !p.put(manager + MANAGER_TEAMS + 8, static_cast<int32_t>(after.size()))) {
+        if (!before.empty())
+            p.write(data, before.data(), before.size() * sizeof(int64_t));
+        out.why = "the AI team list could not be written";
         return out;
     }
-    if (!p.put(manager + MANAGER_TEAMS + 8, left)) {
-        out.read = false;
-        out.removed.clear();
-    }
+    out.removed = std::move(removed);
+    out.added = std::move(added);
     return out;
 }
 

@@ -63,7 +63,15 @@ However the game ends its own process (`ExitProcess` or a return from `main`, `T
 Unreal's forced `RequestExit`, or `abort()`), `swofty_std.dll` appends one `exit: ` line to `native.log`: the exit code,
 the last screen and `session_state`, and, for anything but code 0, the caller, the thread and a scan of the stack. A
 game ended from another process runs none of this: the launcher then finds `exit record: on` with no `exit: ` line and
-writes that the game was ended from outside. `SWOFTY_F1M_EXIT_RECORD=0` (or `off`) leaves the hooks out.
+writes that the game was ended from outside.
+
+When the game starts to quit (the menu's Quit or its window closing: Unreal's `RequestExit` posts the quit message on the
+game's thread, then takes the engine down), one `exit begins: ` line comes first. With `exit record: on, its start too` in
+the log and a fault's exit code (3221225477), `exit begins: ` and no `exit: ` line is a game that died while it closed, and
+neither line most likely a crash while it ran (a quit before the engine's first tick or from another thread leaves none
+either). A log that only says `exit record: on` can't tell.
+
+`SWOFTY_F1M_EXIT_RECORD=0` (or `off`) leaves the hooks out.
 
 ## Crash context
 

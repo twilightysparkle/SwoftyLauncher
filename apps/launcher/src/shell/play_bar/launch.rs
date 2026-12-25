@@ -56,7 +56,11 @@ impl Shell {
             return crate::features::update::BUTTON_WIDTH;
         }
         match self.games.side() {
+            Some(side) if side.state() == SideState::Ready && self.manager_updates_take_play() => {
+                crate::features::update::BUTTON_WIDTH
+            }
             Some(_) => super::PLAY_WIDTH,
+            None if self.addon_update_takes_play(&state) => crate::features::update::BUTTON_WIDTH,
             None if matches!(state, PlayState::Ready | PlayState::Crashed(_)) => super::PLAY_WIDTH + 34.,
             None => super::PLAY_WIDTH,
         }

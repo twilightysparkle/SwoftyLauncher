@@ -5,6 +5,7 @@ use serde_json::Value;
 use swofty_formats::gvdb::{Gvdb, instance_count_path};
 use swofty_formats::hash::fnv1a64;
 
+use crate::game_db::tyre_preset_ids;
 use crate::ops::{DbOp, DbOps, IdFrom, UNLOCK_ROW, add_row_name, row_shape, unlock_list};
 use crate::stdlib::reports;
 use crate::{Loaded, Result};
@@ -12,6 +13,25 @@ use crate::{Loaded, Result};
 use super::{
     Entry, FILE, File, LastBuild, ProfileIds, Store, VERSION, career_ids, path, registry_ids, table_of,
 };
+
+// Kept ids of the tyre preset tables can't be used again: each build numbers those rows itself
+// (`game_db::tyre_preset_ids`), and ids kept per table gave an allocation and a mandatory preset the same one.
+fn retire_tyre_presets(f: &mut File) -> bool {
+    let kept = |key: &String| !tyre_preset_ids::numbers(table_of(key));
+    let size = |f: &File| {
+        let mine = f.profiles.values().map(|p| p.rows.len() + p.aliases.len());
+        f.rows.len() + f.aliases.len() + mine.sum::<usize>()
+    };
+    let before = size(f);
+    f.rows.retain(|k, _| kept(k));
+    f.aliases.retain(|k, _| kept(k));
+    for p in f.profiles.values_mut() {
+        p.rows.retain(|k, _| kept(k));
+        p.aliases.retain(|k, _| kept(k));
+    }
+    f.profiles.retain(|_, p| !p.is_empty());
+    size(f) != before
+}
 
 impl Store {
     /// The store in `data`, the ids the core's `ids.json` holds (in `data`, else in the game folder
@@ -27,7 +47,8 @@ impl Store {
         let mut store = Self::default();
         let file = path(data);
         match crate::load_json::<File>(&file) {
-            Ok(Loaded::Found(f)) => {
+            Ok(Loaded::Found(mut f)) => {
+                store.changed = retire_tyre_presets(&mut f);
                 store.read_only = f.version > VERSION;
                 store.seeded = f.seeded;
                 store.recovered = f.recovered;

@@ -1,7 +1,7 @@
 // Swofty Core: the loader behind Swofty Std for F1 Manager 2024. Every Gameface view loads it through the pak's
 // js/config/RequireConfig.js. It reads swofty/registry.json, applies the runtime registries (strings, images, colours, fonts,
 // ui elements, menu pages and entries), loads each addon's entry module and hands it its std object.
-define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/data", "./lib/events", "./lib/style", "./lib/screens", "./lib/slots", "./lib/menu", "./lib/entry", "./lib/guard", "./lib/bridge", "./lib/http", "./lib/home", "./std/native", "./std/wrappers", "./std/race", "./std/strings", "./std/images", "./std/colours", "./std/fonts", "./std/elements", "./std/tracks", "./std/career", "./std/progressive", "./std/waiting", "./std/unloaded", "./std/left", "./lib/picker", "./lib/options", "./lib/stop", "./std/gate"], function (require, exports, log, quiet, game, data, events, style, screens, slots, menu, entry, guard, bridge, http, home, native, wrappers, race, strings, images, colours, fonts, elements, tracks, career, progressive, waiting, unloaded, left, picker, optionRows, stop, gate) {
+define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/data", "./lib/events", "./lib/style", "./lib/screens", "./lib/slots", "./lib/menu", "./lib/entry", "./lib/guard", "./lib/bridge", "./lib/http", "./lib/home", "./std/native", "./std/wrappers", "./std/race", "./std/strings", "./std/images", "./std/colours", "./std/fonts", "./std/elements", "./std/tracks", "./std/career", "./std/progressive", "./std/waiting", "./std/unloaded", "./std/left", "./std/building", "./lib/picker", "./lib/options", "./lib/stop", "./std/gate"], function (require, exports, log, quiet, game, data, events, style, screens, slots, menu, entry, guard, bridge, http, home, native, wrappers, race, strings, images, colours, fonts, elements, tracks, career, progressive, waiting, unloaded, left, building, picker, optionRows, stop, gate) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
 
@@ -915,7 +915,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
                 .catch((e) => log.core.warn("the inbox team badges could not be installed", e));
         }
         let anyBase = false;
-        colours.install(modules.Color && modules.Color.Color, document.body);
+        colours.install(modules.Color && modules.Color.Color, document.body, style.text);
         for (const rec of r.colour)
             own(rec.addon + "#records", bind(rec, () => colours.set(rec.key, rec.data, rec.addon)));
         for (const rec of r.track) {
@@ -932,7 +932,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
             const base = id === null ? null : slotId(d.base);
             if (base !== null && tracks.takesBase(id, base)) {
                 anyBase = true;
-                own(rec.addon + "#records", bind(rec, () => tracks.setBase(id, base, rec.addon)));
+                own(rec.addon + "#records", bind(rec, () => tracks.setBase(id, base, rec.addon, d.time_of_day)));
             }
         }
         let stage = null;
@@ -943,6 +943,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
             });
         }
         race.setTeamImage((id) => teamLogos(id));
+        race.setTeamColour(colours.primary);
         race.setText(strings.display);
         for (const rec of r.font) {
             const d = rec.data;
@@ -1524,6 +1525,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         if (status.view === "Frontend")
             return picker.install({ uiRoot: uiRoot(), base: baseUrl() }).catch((e) => log.core.error("the season picker failed to install", e));
         career.resolveLoaded(null);
+        career.registerCover(building);
         career.resumeCreated();
         const notice = unloaded.install({ modules }).catch((e) => log.core.error("the notice for a room's career that did not load failed to install", e));
         if (status.view === "TeamManagement")

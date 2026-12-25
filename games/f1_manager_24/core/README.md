@@ -160,7 +160,9 @@ for what the records leave out, so a track in its base's own slot (a night Imola
 The game's own UI code has per-track rules only for the stock ids. For a track with no stock track of its own (the
 free slots 8 and 16, id 28, and `"slot": "new"` with its `id`), the core answers for the record's `base` in
 `StageManager.isNightTimeSession` (the sun or moon weather icons) and `TrackUtil.getTrackName` (the country token
-on the Home GP Prep tile), so a Bahrain-based track in the Sochi slot gets Bahrain's night sessions.
+on the Home GP Prep tile), so a Bahrain-based track in the Sochi slot gets Bahrain's night sessions. A
+record's `time_of_day` goes first for the icons: `"day"` shows the sun all weekend, `"night"` the moon also on a base raced
+by day.
 
 The circuit card on Race Targets (and the car performance screen), `CircuitSuitabilityInfoPanel`, names the track by
 its country. For a track with a `track` record, it shows the record's name (`TRACK_NAME_<id>`) instead, since the

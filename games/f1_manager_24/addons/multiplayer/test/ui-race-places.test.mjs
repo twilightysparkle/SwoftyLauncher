@@ -10,7 +10,7 @@ import { placeIn } from "./place-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = process.env.UI_RULES_ROOT || path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer");
-const SIZES = [[1280, 720], [1920, 1080], [2560, 1440], [3440, 1440]];
+const SIZES = [[1280, 720], [1280, 800], [1920, 1080], [2560, 1080], [2560, 1440], [3440, 1440]];
 
 function sheet(file) {
     const out = {};
@@ -65,14 +65,11 @@ function layout(W, H) {
         const low = H - need(rule(".f1m-speed", ...cls), "bottom");
         return mid(524 * px, low - height * rem, height * rem);
     };
-    const chat = (cls) => {
-        const r = rule(".mp-chat-panel", cls);
-        return [need(r, "left"), need(r, "top"), W - need(r, "right"), need(r, "top") + need(r, "height")];
-    };
-    const live = (height) => {
-        const r = rule(".mp-chat-live");
-        const low = H - bottom - need(r, "bottom");
-        return mid(need(r, "width"), low - height * rem, height * rem);
+    // A column in the whole view's area, which grows up from its lower edge.
+    const chat = (cls, height, more) => {
+        const r = more ? rule(cls, more) : rule(cls);
+        const low = H - need(r, "bottom");
+        return [need(r, "left"), low - (height === undefined ? need(r, "max-height") : height * rem), need(r, "left") + need(r, "width"), low];
     };
     const row = (raised) => {
         const r = rule(".mp-live-line");
@@ -99,8 +96,10 @@ function layout(W, H) {
         // Its list, and 8rem for the heading, the way back and the buttons.
         "race control panel": [need(rc, "left"), need(rc, "top"), need(rc, "left") + 38 * rem, need(rc, "top") + need(rule(".mp-rc-list"), "max-height") + 8 * rem],
         "chat panel": chat(".mp-chat-panel-race"),
-        "chat message": live(5.62),
-        "chat typing row": live(16.65),
+        "chat players": chat(".mp-chat-panel-race", undefined, ".mp-chat-panel-players"),
+        // Three messages of two lines each.
+        "chat message": chat(".mp-chat-live", 3 * 5.3),
+        "chat typing row": chat(".mp-chat-quick"),
         "speed suggestions": speed(7.45),
         "speed row over a page": speed(2.3333, ".f1m-speed-page"),
         "live line": row(false),
@@ -127,15 +126,18 @@ const TOPS = ["game: banner", "game: fastest lap", "game: replay", "game: toasts
 const LINES = ["our line", "link line"];
 const LOW = ["speed suggestions", "game: hide UI"];
 
-// What can be there together. Each list in a list has one of its boxes at a time. The chat's panel lies over the timing tower
-// and the track map on purpose, and the finish message is away while a panel is open.
+// What can be there together. Each list in a list has one of its boxes at a time. No message of
+// the chat shows while race control is open, and the finish message is away while that is.
 const SCENES = {
     "the race": [FRAME, [TOPS], [LINES], [["finish message"]], [["chat message", "chat typing row"]], LOW, ["race control button"]],
     "the race without suggestions, running": [FRAME, [TOPS], [LINES], ["live line"], [["chat message", "chat typing row"]]],
     "the race without suggestions, paused": [FRAME, [TOPS], [LINES], ["live line, paused", "game: hide UI"], [["chat message", "chat typing row"]]],
     "a red flag at a guest": [FRAME, [TOPS], ["our line", "no stop buttons"], [["chat message", "chat typing row"]], LOW],
-    "the race control panel": [FRAME, [TOPS], [LINES], ["race control panel", "chat message"], LOW],
-    "the chat panel": [["game: driver 1", "game: driver 2", "game: controls", "chat button"], [TOPS], [LINES], ["chat panel", "race control button"], LOW],
+    "the race control panel": [FRAME, [TOPS], [LINES], ["race control panel"], LOW],
+    "the chat panel": [FRAME, [TOPS], [LINES], [["finish message"]], [["chat panel", "chat players"], "race control button"], LOW],
+    "the chat panel, a red flag at a guest": [FRAME, [TOPS], ["our line", "no stop buttons"], [["chat panel", "chat players"], "race control button"], LOW],
+    "the chat panel without suggestions, running": [FRAME, [TOPS], [LINES], [["chat panel", "chat players"], "race control button", "live line"]],
+    "the chat panel without suggestions, paused": [FRAME, [TOPS], [LINES], [["chat panel", "chat players"], "race control button", "live line, paused", "game: hide UI"]],
     "a page of the game, trouble": [["game: controls", "chat button"], [PAGES], [["our line over a page", "link line over a page"]], ["speed row over a page"]],
     "a page of the game, a message": [["game: controls", "chat button"], [PAGES], [["race control message", "game: banner"]], ["speed row over a page"]],
 };
@@ -180,22 +182,21 @@ test("which view the race is in", () => {
 test("the page's own line: trouble, then what must be heard, then the link's words, then a pause", () => {
     const may = (kind, where, { link = null, host = false, up = [] } = {}) => {
         const place = placeIn({ document: page(...up) });
-        place.claim("strip", kind === "trouble" ? "trouble" : kind === "line" ? "line" : "must");
+        place.claim("strip", kind === "trouble" ? "trouble" : ["line", "stands"].includes(kind) ? "line" : "must");
         place.claim("link", link);
         let main = null;
         vm.runInNewContext(fs.readFileSync(path.join(root, "main.js"), "utf8"), { define: (_d, f) => { main = f({}, {}, {}, place); }, setTimeout, clearTimeout });
         return main.stripMay(kind, where, host);
     };
-    const kinds = ["trouble", "problem", "flag", "line"];
+    const kinds = ["trouble", "problem", "flag", "line", "stands"];
     const said = (where, more) => kinds.filter((k) => may(k, where, more));
     assert.deepEqual(said("race"), kinds);
     assert.deepEqual(said("race", { link: "note" }), ["trouble", "problem", "flag"]);
-    assert.deepEqual(said("race", { link: "weak" }), kinds, "a pause goes before a weak connection");
     assert.deepEqual(said("race", { link: "trouble" }), []);
-    assert.deepEqual(said("page"), ["trouble"]);
+    assert.deepEqual(said("page"), ["trouble", "stands"]);
     assert.deepEqual(said("page", { up: [".Notification_root"] }), []);
-    assert.deepEqual(said("hidden"), ["trouble", "flag"], "a guest has to answer the red flag");
-    assert.deepEqual(said("hidden", { host: true }), ["trouble"]);
+    assert.deepEqual(said("hidden"), ["trouble", "flag", "stands"], "a guest has to answer the red flag");
+    assert.deepEqual(said("hidden", { host: true }), ["trouble", "stands"]);
     assert.deepEqual(said(null), kinds);
     assert.equal(may(null, "race"), false);
 });

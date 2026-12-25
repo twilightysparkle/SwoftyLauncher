@@ -9,12 +9,25 @@ use crate::cache::link::Pending;
 use crate::diagnostics::phases;
 use crate::game_folder::baseline::{Baseline, Hashes};
 use crate::game_folder::placed::Placed;
+use crate::platform::disk::Volume;
 use crate::{Error, Result, io_err, with_retry};
 
 /// Room on the data folder's volume per file an install places, for the
 /// journal, `placed.json` and the hash cache, each rewritten through a
 /// temporary copy.
 pub(super) const STATE_PER_FILE: u64 = 2048;
+
+/// Refuses when `left`, the bytes free on `drive`, are fewer than `keep`.
+pub(super) fn leaves_room(drive: Volume, left: i128, keep: u64) -> Result<()> {
+    match u64::try_from(i128::from(keep) - left) {
+        Ok(short) if short > 0 => Err(Error::NoRoomToStart {
+            drive: drive.name,
+            left: u64::try_from(left).unwrap_or(0),
+            short,
+        }),
+        _ => Ok(()),
+    }
+}
 
 impl<'a> Installer<'a> {
     pub(super) fn live_shader_path(&self) -> &'static str {
@@ -65,8 +78,16 @@ impl<'a> Installer<'a> {
         let started = std::time::Instant::now();
         let loaded = self.baseline()?;
         let space = self.space(plan, &loaded);
-        let need = self.need(plan, &loaded, hashes).unwrap_or_else(|| space.clone());
+        let linking = self.linking(plan, hashes);
+        let need = self.need(plan, &loaded, linking).unwrap_or_else(|| space.clone());
         phases::record("install.baseline", started.elapsed());
+        let stash = self.room_for_originals(plan, &space);
+        if let Some((dir, keep)) = &self.keep_free
+            && let Some((drive, left)) = self.left_on(dir, plan, &loaded, linking, stash)
+        {
+            phases::note(format!("space left to start F1 25: {} MB", left >> 20));
+            leaves_room(drive, left, *keep)?;
+        }
         for (dir, v, need) in &need {
             if let Some(free) = (self.free_space)(dir).filter(|free| need > free) {
                 return Err(Error::NoSpace {
@@ -76,7 +97,6 @@ impl<'a> Installer<'a> {
                 });
             }
         }
-        let stash = self.room_for_originals(plan, &space);
         self.place(plan, hashes, loaded, stash)
             .map_err(|e| self.full(e, &space))
     }
@@ -118,6 +138,44 @@ impl<'a> Installer<'a> {
         self.on_volumes(game, self.backed_up(plan, baseline))
     }
 
+    /// The drive of `dir` and the bytes an install of `plan` leaves free on it. `linking` is what
+    /// [`Self::linking`] gave and `stash` whether the game files it replaces are kept in the game folder.
+    pub(super) fn left_on(
+        &self,
+        dir: &Path,
+        plan: &Plan,
+        baseline: &Baseline,
+        linking: Option<(Pending, u64)>,
+        stash: bool,
+    ) -> Option<(Volume, i128)> {
+        let drive = (self.volume)(dir)?;
+        let free = (self.free_space)(dir)?;
+        let here = |at: &Path| (self.volume)(at).is_some_and(|v| v.id == drive.id);
+        let mut left = i128::from(free);
+        if here(&self.game.dir) {
+            let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+            let frees = linking.map_or(0, |(p, _)| p.frees);
+            let written = match (linking, self.cached(plan)) {
+                (Some((p, _)), Some((_, false)))
+                    if free.saturating_add(frees) >= p.copies.saturating_add(crate::cache::link::MARGIN) =>
+                {
+                    p.copies
+                }
+                (_, Some((cached, _))) => cached.iter().map(|(_, src)| size(src)).sum(),
+                (_, None) => sources(plan).into_values().map(|src| size(src)).sum(),
+            };
+            left += i128::from(frees) - i128::from(written);
+            if !stash {
+                let replaced: u64 = plan.data.keys().map(|rel| size(&self.path(rel))).sum();
+                left += i128::from(replaced);
+            }
+        }
+        if here(self.data) {
+            left -= i128::from(self.backed_up(plan, baseline));
+        }
+        Some((drive, left))
+    }
+
     /// The free space an install of `plan` that links its files needs on each volume: [`Self::space`], except
     /// on the game folder's, where it is what [`Pending::need`] says for the files it links from the link
     /// cache. Those linked straight from the build output on that drive need none. None when it copies
@@ -126,29 +184,38 @@ impl<'a> Installer<'a> {
         &self,
         plan: &Plan,
         baseline: &Baseline,
-        hashes: &mut Hashes,
+        linking: Option<(Pending, u64)>,
     ) -> Option<Vec<(PathBuf, crate::platform::disk::Volume, u64)>> {
-        let (pending, copying) = self.linking(plan, hashes)?;
+        let (pending, copying) = linking?;
         Some(self.on_volumes(pending.need(copying), self.backed_up(plan, baseline)))
     }
 
-    /// For the files the install of `plan` links from the link cache: what the sync of the cache does, and
-    /// the bytes copying them straight into the game folder adds instead. None when the install copies every
-    /// file, or the drives can't be told apart.
-    pub(super) fn linking(&self, plan: &Plan, hashes: &mut Hashes) -> Option<(Pending, u64)> {
+    /// The files of `plan` that go through the link cache, and whether the game's drive cannot hard link, which
+    /// copies them all. None when the install copies every file, or the drives can't be told apart.
+    fn cached<'p>(&self, plan: &'p Plan) -> Option<(Vec<(&'p str, &'p Path)>, bool)> {
         if self.copy_only {
             return None;
         }
         let built = crate::store::linkable_root(self.data);
         let apart = crate::cache::link::apart((self.volume)(&built), (self.volume)(&self.game.dir))?;
         let unlinkable = (self.unlinkable)(&self.game.dir).is_some();
-        let cached: Vec<(&str, &Path)> = sources(plan)
+        let cached = sources(plan)
             .into_iter()
             .filter(|(_, src)| unlinkable || through_cache(Some(apart), &built, src))
             .map(|(rel, src)| (rel, src.as_path()))
             .collect();
+        Some((cached, unlinkable))
+    }
+
+    /// For the files the install of `plan` links from the link cache: what the sync of the cache does, and
+    /// the bytes copying them straight into the game folder adds instead. None when the install copies every
+    /// file, or the drives can't be told apart.
+    pub(super) fn linking(&self, plan: &Plan, hashes: &mut Hashes) -> Option<(Pending, u64)> {
+        let (cached, unlinkable) = self.cached(plan)?;
         if cached.is_empty() {
-            return Some((Pending::default(), 0));
+            // Play then deletes the whole cache.
+            let frees = crate::cache::link::size(&self.game.dir);
+            return Some((Pending { copies: 0, frees }, 0));
         }
         let copying = cached.iter().map(|(rel, src)| self.copied(plan, rel, src)).sum();
         if unlinkable {

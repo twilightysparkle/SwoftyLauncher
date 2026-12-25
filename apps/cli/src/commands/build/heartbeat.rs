@@ -22,13 +22,18 @@ pub(super) fn heartbeat(done: &AtomicBool, data: &Path, mut busy: Option<Busy>, 
         {
             noted = Some(Instant::now());
             track(b, swofty_core::work() - first, copied);
+            b.count = swofty_core::counted();
             b.write(data).ok();
         }
         std::thread::sleep(Duration::from_millis(250));
-        if let Some(line) = beat.line(swofty_core::work(), swofty_core::doing(), Instant::now()) {
+        if let Some(line) = beat.line(swofty_core::work(), step(), Instant::now()) {
             crate::console::output::say("info", &line);
         }
     }
+}
+
+fn step() -> String {
+    swofty_core::counted().map_or_else(swofty_core::doing, |c| c.to_string())
 }
 
 pub(super) struct Beat {

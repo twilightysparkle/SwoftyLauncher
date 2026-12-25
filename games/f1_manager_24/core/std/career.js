@@ -456,6 +456,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     const STEPS = ["quit", "start", "load"];
 
     let ui = null;
+    let cover = null;
     let calls = {};
     let flowing = false;
     let bypass = false;
@@ -467,6 +468,15 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
 
     function registerUi(hooks) {
         ui = hooks || null;
+    }
+
+    function registerCover(hooks) {
+        cover = hooks || null;
+    }
+
+    function uncover() {
+        if (cover)
+            cover.hide();
     }
 
     function isFlowing() {
@@ -487,6 +497,24 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     // launcher: the save it writes may be the one being read, and the career's hub goes back for it once.
     function opensCareer() {
         opening = true;
+    }
+
+    let forgetting = null;
+
+    // A new career that was left before its first save keeps the launcher waiting for its hub. The next hub is another
+    // career's, which would be saved again and get the season, so the wait ends as soon as that one is opened.
+    function forgetCreated() {
+        if (!forgetting)
+            forgetting = pendingGet().then((p) => {
+                if (!p || p.stage !== "created")
+                    return null;
+                log.core.info("career start: " + p.career + " was left before its first save, another career is being opened");
+                return pendingPut(null);
+            }).catch((e) => {
+                log.core.warn("career start: couldn't ask for a new career that was left: " + (e && e.message));
+                return null;
+            }).then(() => { forgetting = null; });
+        return forgetting;
     }
 
     function isOpening() {
@@ -1063,6 +1091,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             }
             catch (e) {
                 log.core.error("career quit: QuitGame threw", e);
+                uncover();
                 quiet.release("career quit");
             }
             resolve();
@@ -1091,6 +1120,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             const type = p.career && p.career !== "stock" ? find(p.career) : null;
             const team = typeof p.team === "number" ? p.team : null;
             log.core.info("career created: " + (type ? type.id : "stock") + ", saving once the hub is live");
+            if (type && cover)
+                cover.show(type.year, "Saving the new career first");
             const since = Math.floor(Date.now() / 1000);
             return modules().then((M) => waitHubLive(team).then((live) => {
                 if (!live)
@@ -1099,6 +1130,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             }).then(() => saveFresh(M, since)).then((slot) => {
                 if (!slot) {
                     log.core.error("career created: no new save appeared");
+                    uncover();
                     const failure = new Error("Couldn't find the saved career after " + SAVE_TRIES + " tries. Your saves are untouched, try again.");
                     finishCreated(null, failure);
                     return pendingPut(null).then(() => { throw failure; });
@@ -1115,6 +1147,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             }));
         }).catch((e) => {
             log.core.error("career created flow failed", e);
+            uncover();
             if (!createdResult && !createdFailure)
                 finishCreated(null, e instanceof Error ? e : new Error(String(e)));
             return null;
@@ -1340,7 +1373,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         }).then((M) => {
             quiet.hold("career load", LOAD_QUIET_MS);
             const wait = new Promise((resolve) => setTimeout(() => resolve(true), LOAD_WAIT_MS));
-            return Promise.race([prepareLoad(named), wait]).then((ok) => {
+            return Promise.race([forgetCreated().then(() => prepareLoad(named)), wait]).then((ok) => {
                 if (ok === false) {
                     log.core.error("a stock career was blocked: career.looks.restore failed");
                     if (show && ui && ui.blocked)
@@ -1432,6 +1465,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
     exports.abandonStart = abandonStart;
     exports.beginCreate = beginCreate;
     exports.resumeCreated = resumeCreated;
+    exports.registerCover = registerCover;
+    exports.forgetCreated = forgetCreated;
     exports.settleThenQuit = settleThenQuit;
     exports.settleBeforeStart = settleBeforeStart;
     exports.created = created;

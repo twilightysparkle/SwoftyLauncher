@@ -17,6 +17,8 @@ pub(crate) struct Seen {
     pub(crate) blocked: f64,
     pub(crate) launch_failed: f64,
     pub(crate) integrity_missing: f64,
+    /// Starts at zero, so a refused restore the player never saw is shown at the next launcher start.
+    pub(crate) restore_refused: f64,
 }
 
 impl Seen {
@@ -29,6 +31,7 @@ impl Seen {
             blocked: game::blocked_at(root).unwrap_or(0.0),
             launch_failed: launch::Failure::read(root).map_or(0.0, |f| f.at),
             integrity_missing: integrity::Notice::read(root).map_or(0.0, |n| n.at),
+            restore_refused: 0.0,
         }
     }
 }

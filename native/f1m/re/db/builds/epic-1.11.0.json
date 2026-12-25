@@ -283,6 +283,14 @@
    "match": "0x14228c5a0",
    "target": "0x14228c5a0"
   },
+  "race.control.start_tyre": {
+   "match": "0x1422ed92f",
+   "target": "0x142324940"
+  },
+  "race.control.practice_setup": {
+   "match": "0x1422efa2a",
+   "target": "0x142341110"
+  },
   "race.practice.pick": {
    "match": "0x142336770",
    "target": "0x142336770"
@@ -551,6 +559,10 @@
    "match": "0x14426e310",
    "target": "0x14426e310"
   },
+  "career.slots.autosave_request": {
+   "match": "0x1421b9090",
+   "target": "0x1421b9090"
+  },
   "career.slots.handler_class": {
    "match": "0x14228b8dc",
    "target": "0x142073de0"
@@ -791,6 +803,26 @@
    "match": "0x1422bf445",
    "target": "0x1422bf445"
   },
+  "race.puppet.feedback": {
+   "match": "0x1422ab475",
+   "target": "0x1422ab475"
+  },
+  "race.puppet.feedback_best": {
+   "match": "0x1422ab534",
+   "target": "0x1422ab534"
+  },
+  "race.puppet.feedback_count": {
+   "match": "0x1422bdc40",
+   "target": "0x1422bdc40"
+  },
+  "race.puppet.feedback_zones": {
+   "match": "0x1422c0470",
+   "target": "0x1422c0470"
+  },
+  "race.puppet.feedback_share": {
+   "match": "0x1422bfa88",
+   "target": "0x1422bfa88"
+  },
   "race.puppet.events": {
    "match": "0x1423110c0",
    "target": "0x1423110c0"
@@ -862,6 +894,34 @@
   "career.table_notice": {
    "match": "0x141f4fe0d",
    "target": "0x141f34b80"
+  },
+  "race.grid.place": {
+   "match": "0x1422ed880",
+   "target": "0x1422ed880"
+  },
+  "race.puppet.weather": {
+   "match": "0x1422f1588",
+   "target": "0x142356a30"
+  },
+  "race.puppet.tyres": {
+   "match": "0x1422d316b",
+   "target": "0x1422d316b"
+  },
+  "race.puppet.stints": {
+   "match": "0x142358db0",
+   "target": "0x142358db0"
+  },
+  "race.puppet.stints_values": {
+   "match": "0x142358f7c",
+   "target": "0x142358f7c"
+  },
+  "race.puppet.stints_next": {
+   "match": "0x14235930c",
+   "target": "0x14235930c"
+  },
+  "race.puppet.restart": {
+   "match": "0x1422df0f1",
+   "target": "0x1422df0f1"
   }
  },
  "unresolvable": {},
@@ -874,6 +934,7 @@
   "career.looks": true,
   "race.rules": true,
   "career.flow": true,
+  "career.flow.after_save": true,
   "race.read": true,
   "race.control": true,
   "race.puppet": true,
@@ -892,9 +953,17 @@
   "race.control.practice_drivers": true,
   "race.control.line_up": true,
   "race.puppet.knowledge": true,
+  "race.puppet.feedback": true,
   "race.puppet.events": true,
   "race.puppet.replays": true,
   "race.control.session_setup": true,
-  "race.puppet.laps": true
+  "race.control.start_tyres": true,
+  "race.control.practice_setups": true,
+  "race.puppet.laps": true,
+  "race.puppet.start": true,
+  "race.puppet.weather": true,
+  "race.puppet.tyres": true,
+  "race.puppet.stints": true,
+  "race.puppet.restart_camera": true
  }
 }

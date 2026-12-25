@@ -1,7 +1,7 @@
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::theme::palette;
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::*;
 use swofty_core::profile::VANILLA;
 use swofty_core::saves::SavesWarning;
@@ -74,7 +74,7 @@ impl Shell {
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (shell, id) = (shell.clone(), warning.id.clone());
             saves_alert(alert, &warning, None, p)
-                .ok_text(tr("Turn off anyway"))
+                .footer(Answers::danger(tr("Turn off anyway")))
                 .on_ok(move |_, window, cx| {
                     shell
                         .update(cx, |s, cx| {
@@ -124,50 +124,46 @@ impl Shell {
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (shell, store, id, name) = (shell.clone(), store.clone(), id.clone(), name.clone());
             let alert = match &warning {
-                Some(w) => saves_alert(alert, w, Some(removes), p).ok_text(tr("Remove anyway")),
+                Some(w) => {
+                    saves_alert(alert, w, Some(removes), p).footer(Answers::danger(tr("Remove anyway")))
+                }
                 None => alert
                     .title(trf!("Uninstall {name}?", name = name))
                     .description(removes)
-                    .ok_text(tr("Uninstall")),
+                    .footer(Answers::danger(tr("Uninstall"))),
             };
-            alert
-                .ok_variant(ButtonVariant::Danger)
-                .show_cancel(true)
-                .on_ok(move |_, window, cx| {
-                    let (shell, store, id, name) = (shell.clone(), store.clone(), id.clone(), name.clone());
-                    window
-                        .spawn(cx, async move |cx| {
-                            let removing = id.clone();
-                            let removed = cx
-                                .background_executor()
-                                .spawn(async move { store.remove_addon(&removing) })
-                                .await;
-                            cx.update(|window, cx| match removed {
-                                Ok(()) => {
-                                    window.notify(
-                                        Notification::success(trf!("Removed {name}", name = name)),
-                                        cx,
-                                    );
-                                    shell
-                                        .update(cx, |s, cx| {
-                                            s.navigation.open_addon = None;
-                                            match s.games.side().is_some() {
-                                                true => s.reload_lib(cx),
-                                                false => s.reload_in_background(cx),
-                                            }
-                                        })
-                                        .ok();
-                                }
-                                Err(e) => {
-                                    crate::app::app_log::action("remove addon").addon(&id).failed(&e);
-                                    window.notify(Notification::error(e.to_string()), cx);
-                                }
-                            })
-                            .ok();
+            alert.on_ok(move |_, window, cx| {
+                let (shell, store, id, name) = (shell.clone(), store.clone(), id.clone(), name.clone());
+                window
+                    .spawn(cx, async move |cx| {
+                        let removing = id.clone();
+                        let removed = cx
+                            .background_executor()
+                            .spawn(async move { store.remove_addon(&removing) })
+                            .await;
+                        cx.update(|window, cx| match removed {
+                            Ok(()) => {
+                                window.notify(Notification::success(trf!("Removed {name}", name = name)), cx);
+                                shell
+                                    .update(cx, |s, cx| {
+                                        s.navigation.open_addon = None;
+                                        match s.games.side().is_some() {
+                                            true => s.reload_lib(cx),
+                                            false => s.reload_in_background(cx),
+                                        }
+                                    })
+                                    .ok();
+                            }
+                            Err(e) => {
+                                crate::app::app_log::action("remove addon").addon(&id).failed(&e);
+                                window.notify(Notification::error(e.to_string()), cx);
+                            }
                         })
-                        .detach();
-                    true
-                })
+                        .ok();
+                    })
+                    .detach();
+                true
+            })
         });
     }
 

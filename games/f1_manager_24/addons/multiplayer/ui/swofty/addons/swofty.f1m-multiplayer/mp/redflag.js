@@ -1,7 +1,7 @@
 // A red flag in the room's race. Only the host's game asks its player for tyres and repairs and says when the race goes on,
 // so the host's page tells the others' pages, and each of those says back which of its cars have a stop ordered or need none. Both
 // travel as race control topics with `red_flag` in their body, which every room carries. The page's own line has the text.
-define(["./place"], function (Place) {
+define(["./place", "./native"], function (Place, Native) {
     "use strict";
 
     var FIA = "racecontrol.fia";
@@ -11,6 +11,8 @@ define(["./place"], function (Place) {
     var INPUT = "common/core/Input";
     var DIALOG = ".PitOptionsRedFlagModal_content";
     var SCREENS = ".StrategyView_root, .DataViewContent_root";
+    var NAV = "project/utils/RaceWeekendNavigation";
+    var IDS = "project/data/RaceWeekendScreens";
     var AGAIN_MS = 2000;
     var TEXT_MAX = 150;
     // The race stands under the dialog and the pit screens. So many of its seconds later it runs again, whatever else is known.
@@ -141,6 +143,7 @@ define(["./place"], function (Place) {
     }
 
     var current = null;
+    var pits = null;
 
     function mount(std, store, act) {
         if (!std.screen || std.screen.view !== "RaceWeekend" || !std.race || !std.events || !act || typeof act.topic !== "function")
@@ -163,6 +166,12 @@ define(["./place"], function (Place) {
         var said = null;
         // The cars this player said need no stop: { flag, cars: { car: true } }.
         var skips = { flag: null, cars: {} };
+        // The game's own way to its screens, and the cars whose pit screen this flag has opened.
+        var nav = null;
+        var ids = {};
+        var opened = { flag: null, cars: {} };
+        var byItself = false;
+        var native = Native.create(std);
         var Button = null;
         var pad = function () { return false; };
 
@@ -273,15 +282,40 @@ define(["./place"], function (Place) {
             send(act.topic({ topic: REPORT, body: { id: Date.now() % 1000000, car: ids[0], lap: Math.max(0, Math.floor(number(s.lap) || 0)), kind: "other", red_flag: { id: f.id, cars: ids, ordered: ordered, skipped: skipped } } }), function () { said = key; });
         }
 
+        // The host's game opens the pit screen for one of its cars after the other. A guest's never does, so this does it, once
+        // for each car that still waits for an order, and only from the race itself. With an older core on either side the screen
+        // would stop this player's own picture until someone closes it.
+        function openPits() {
+            var race = store.get().live.race;
+            var next = race && race.stands === true && nav && ids.PitOptions !== undefined && nav.get() === ids.Race && mayAsk() && !document.querySelector(DIALOG) && !native.dialogOpen() ? open() : [];
+            if (next.length && opened.flag !== next[0].flag)
+                opened = { flag: next[0].flag, cars: {} };
+            next = next.filter(function (it) { return !opened.cars[it.car]; })[0];
+            var place = next && [1, 2].filter(function (n) { return std.game.data.get(["RaceSim", "PlayerCar" + n], "index", null) === next.car; })[0];
+            if (!place)
+                return;
+            opened.cars[next.car] = byItself = true;
+            nav.set(ids.PitOptions, { playerCar: place, isForcedPitting: true });
+        }
+
+        // Whether the pit screen that is open came by itself. One the player opens later is theirs.
+        function came() {
+            byItself = byItself && !!nav && nav.get() === ids.PitOptions;
+            return byItself;
+        }
+
         function look() {
             var live = store.get().live;
             var me = meIn(live);
+            came();
             if (gone || !me)
                 return;
             if (me.host)
                 host(live, racing(std.race));
-            else if (plays(me))
+            else if (plays(me)) {
                 guest(live, racing(std.race));
+                openPits();
+            }
         }
 
         function text() {
@@ -358,6 +392,14 @@ define(["./place"], function (Place) {
             return has(SCREENS) || has(DIALOG) !== !!beside ? null : text();
         };
         current = mine;
+        pits = came;
+        if (std.game && typeof std.game.require === "function" && std.game.data)
+            Promise.all([std.game.require(NAV), std.game.require(IDS)]).then(function (ms) {
+                if (!gone && ms[0] && typeof ms[0].set === "function" && typeof ms[0].get === "function" && ms[1] && ms[1].ScreenID) {
+                    ids = ms[1].ScreenID;
+                    nav = ms[0];
+                }
+            }, function () { /* a guest opens the pit screen as usual */ });
         if (std.ui && typeof std.ui.mount === "function" && std.game && typeof std.game.require === "function")
             Promise.all([std.game.require(BUTTON), std.game.require(INPUT)]).then(function (ms) {
                 Button = !gone && ms[0] && ms[1] && typeof ms[1].getInputMethod === "function" && ms[0].SimpleButton;
@@ -370,14 +412,18 @@ define(["./place"], function (Place) {
 
         return function () {
             gone = true;
-            if (current === mine)
+            if (current === mine) {
                 current = null;
+                pits = null;
+            }
+            native.remove();
             undo.forEach(function (f) { f(); });
         };
     }
 
     return {
         id: "redflag", mount: mount, isMine: isMine,
+        cameByItself: function () { return !!pits && pits(); },
         text: function (beside) { return current ? current(beside) : null; },
         model: { flagOf: flagOf, orderedOf: orderedOf, guestText: guestText, hostText: hostText }
     };

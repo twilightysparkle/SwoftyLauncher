@@ -1,9 +1,9 @@
 //! Discarding a draft, or leaving it with unsaved changes.
 
+use crate::ui::Answers;
 use crate::ui::scale::px;
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
-use gpui_kit::component::dialog::DialogFooter;
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::*;
 use swofty_i18n::{tr, trf, trn};
 
@@ -33,9 +33,7 @@ impl Shell {
                     changes = trn(n, "{count} unsaved change", "{count} unsaved changes")
                 ))
                 .description(trf!("{body} This can't be undone.", body = body))
-                .ok_text(tr("Discard changes"))
-                .ok_variant(ButtonVariant::Danger)
-                .show_cancel(true)
+                .footer(Answers::danger(tr("Discard changes")))
                 .on_ok(move |_, _, cx| {
                     shell
                         .update(cx, |s, cx| {
@@ -62,39 +60,32 @@ impl Shell {
         let shell = cx.entity().downgrade();
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (s1, s2, t1, t2) = (shell.clone(), shell.clone(), then.clone(), then.clone());
-            let footer = DialogFooter::new()
-                .child(
-                    Button::new("db-leave-cancel")
-                        .outline()
-                        .label(tr("Cancel"))
-                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                )
-                .child(
-                    Button::new("db-leave-discard")
-                        .outline()
-                        .label(tr("Discard"))
-                        .on_click(move |_, window, cx| {
-                            window.close_dialog(cx);
-                            s1.update(cx, |s, cx| {
-                                s.db.book.draft.discard();
-                                s.db_then(t1.clone(), cx);
-                            })
-                            .ok();
-                        }),
-                )
-                .child(
-                    Button::new("db-leave-save")
-                        .primary()
+            let footer = Answers::cancel()
+                .or("db-leave-discard", |b| {
+                    b.outline().label(tr("Discard")).on_click(move |_, window, cx| {
+                        window.close_dialog(cx);
+                        s1.update(cx, |s, cx| {
+                            s.db.book.draft.discard();
+                            s.db_then(t1.clone(), cx);
+                        })
+                        .ok();
+                    })
+                })
+                .or("db-leave-save", |b| {
+                    b.primary()
                         .label(if bound { tr("Save") } else { tr("Save as Addon…") })
                         .on_click(move |_, window, cx| {
                             window.close_dialog(cx);
                             s2.update(cx, |s, cx| s.db_save_checked(Some(t2.clone()), window, cx))
                                 .ok();
-                        }),
-                );
+                        })
+                });
             alert
                 .width(px(480.))
-                .title(trf!("Save changes to {name}?", name = name))
+                .title(match bound {
+                    true => trf!("Save changes to {name}?", name = name),
+                    false => tr("Save changes to the new addon?").to_owned(),
+                })
                 .description(trf!(
                     "You have {changes}.",
                     changes = trn(n, "{count} unsaved change", "{count} unsaved changes")

@@ -28,10 +28,13 @@ inline constexpr size_t MAX_IMAGE = size_t(1) << 30;
 // career.slots: the handler's save state (0 idle, 1 writing "autosave", 2 writing another slot, 3 and 4 loading), the save kind of a
 // career, FGameStartParams (its size and the FStrings in it), FString and TOptional<FString>.
 inline constexpr uintptr_t HANDLER_SAVE_STATE = 0x230;
+inline constexpr uint8_t SAVE_STATE_AUTOSAVE = 1, SAVE_STATE_SLOT = 2;
 // The handler's career save object, the holder of its CareerID (an FString), the delegate SaveSlot runs before it
 // exports (its instance, then its size) and whether the game may write "autosave".
 inline constexpr uintptr_t HANDLER_SAVE = 0x38, HANDLER_NAME = 0x78, NAME_STRING = 0x38, HANDLER_SAVE_STEP = 0x148,
                            HANDLER_AUTOSAVE = 0x24e;
+// How many autosaves were asked for since the handler's tick last started one (career.slots.autosave_request counts up).
+inline constexpr uintptr_t HANDLER_AUTOSAVE_REQUESTS = 0x244;
 // Whether the game lets the player save. In a race weekend 0x22fa110 sets it by the test the step before a save makes
 // itself: with it 0 the step writes no Save_Weekend row.
 inline constexpr uintptr_t HANDLER_MAY_SAVE = 0x24d;
@@ -62,6 +65,11 @@ struct SlotSites {
 
 // The game slot for a std slot name (a-z, 0-9, _ and -, up to MAX_SLOT_NAME), or empty when the name is not one.
 std::string slot_for(std::string_view name);
+
+// busy: the game writes or loads a save. asked: it has an autosave to start, which it tries every tick and may fail to for as
+// long as it likes. With autosaves off it keeps the ones asked for and never starts them, so they are no.
+enum class Saving { no, asked, busy };
+Saving saving(Platform &p, uintptr_t handler);
 
 // The game's SaveSlot(handler, slot, career, no delegate): it starts the save and writes the file on its own. refused
 // unless the handler is idle; the caller watches HANDLER_SAVE_STATE go back to 0.

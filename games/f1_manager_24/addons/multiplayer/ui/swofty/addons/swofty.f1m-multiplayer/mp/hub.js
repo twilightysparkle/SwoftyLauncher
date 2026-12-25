@@ -10,6 +10,7 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat", "./cloc
     var HEADER = "project/modules/teamManagement/TeamManagementHeader";
     var NAV = "project/utils/TeamManagementNavigation";
     var SCREENS = "project/data/TeamManagementData";
+    var TAB = "project/components/NavTab";
     // The team picture of the game's Standings screen. Asking for it loads its styles.
     var TILE = "project/modules/standings/TeamManagementStandingsTeam";
     var COLUMNS = [
@@ -481,6 +482,15 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat", "./cloc
             });
         }
 
+        // The game gives a tab's label room for one short word, and breaks a longer one over the tab.
+        function widenLabel() {
+            native.wrap(TAB, "NavTab", {
+                inner: true,
+                when: function (props) { return props.label === TITLE; },
+                render: function (vnode) { return Native.addClass(vnode, "mp-hub-tab"); }
+            });
+        }
+
         // The page is a screen of the hub with its own tab. The game's code outside the interface never hears its id.
         function addScreen(Nav, Data, Header) {
             var on = true;
@@ -574,6 +584,7 @@ define(["./kit", "./motion", "./store", "./native", "./teams", "./chat", "./cloc
             if (!Header || !Nav || !Nav.onChange || !Data || !Data.screens || !Data.screensLUT)
                 return fail("page", "this game version has other hub screens, so the room page has no tab");
             undo.push(function () { redraw(Nav); });
+            widenLabel();
             addScreen(Nav, Data, Header);
             loadTile();
             redraw(Nav);

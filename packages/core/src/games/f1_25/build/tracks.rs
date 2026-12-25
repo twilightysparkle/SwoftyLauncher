@@ -27,6 +27,7 @@ use crate::game_folder::baseline::{Baseline, sha256_opt};
 use crate::game_folder::placed::Placed;
 use crate::install::Game;
 use crate::manifest::AddonManifest;
+use crate::online::multiplayer::matching::CAREER_PROFILE;
 use crate::online::server::usage::label;
 use crate::planner::{Planner, Route, Target};
 use crate::profile::Profile;
@@ -117,6 +118,7 @@ pub(super) fn fit_tracks(
     addons: &BTreeMap<String, AddonManifest>,
     order: &[String],
     std16: &BTreeMap<String, Std>,
+    p: &Profile,
     ops: Vec<Op>,
 ) -> Result<FittedTracks> {
     let (mut tracks, mut left_out) = track_packages(store, ops)?;
@@ -138,7 +140,8 @@ pub(super) fn fit_tracks(
     let (listed, stock) = shipped_tracks(&original(&store.root, game, GVDB))?;
     let season = crate::tracks::season_tracks(store, order, addons, &stock);
     let tracks = std::mem::take(&mut fitted.tracks);
-    let (kept, full) = crate::tracks::fit_track_lists(&listed, tracks, &fitted.recorded, &season);
+    let (kept, full) =
+        crate::tracks::fit_track_lists(&listed, tracks, &fitted.recorded, &p.calendar.weekends(), &season);
     fitted.tracks = kept;
     let names: Vec<String> = full
         .iter()
@@ -162,13 +165,35 @@ pub(super) fn fit_tracks(
         }
     }
     fitted.warning = crate::tracks::track_lists_full_warning(&listed, &names);
+    let on = |weekends: &[String]| -> Vec<String> {
+        full.iter()
+            .zip(&names)
+            .filter(|(((_, pkg, _), _), _)| {
+                weekends
+                    .iter()
+                    .any(|w| crate::tracks::weekend_is_at(w, &pkg.track_code))
+            })
+            .map(|(_, name)| name.clone())
+            .collect()
+    };
+    let mut sure = p.calendar.racing.clone();
+    sure.retain(|w| !p.calendar.unsure.contains(w));
+    let (racing, waiting) = (on(&sure), on(&p.calendar.waiting));
+    let calendar = on(&p.calendar.weekends());
     fitted.limit = crate::tracks::TrackLimit::new(
         &listed,
         names,
         full.iter()
             .map(|((_, _, origin), _)| origin.addon.clone())
             .collect(),
-    );
+    )
+    .map(|limit| crate::tracks::TrackLimit {
+        calendar,
+        racing,
+        waiting,
+        career: p.name == CAREER_PROFILE,
+        ..limit
+    });
     fitted
         .left_out
         .extend(full.into_iter().map(|((_, _, origin), why)| (origin, why)));
@@ -283,6 +308,7 @@ impl Tracks {
             run.addons,
             run.order,
             std16,
+            run.settings,
             planner.take_tracks(),
         )?;
         for (code, name) in &dropped {

@@ -81,7 +81,7 @@ impl Shell {
         let (restore_id, restore_source) = (id.clone(), source.clone());
         let (pin_id, pin_source) = (id.clone(), source);
         let ask_id = id.clone();
-        let full = vault::human(s.at);
+        let full = super::ask_restore::copy_time(s.at);
         let held = v
             .held
             .as_ref()

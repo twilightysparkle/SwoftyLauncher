@@ -65,7 +65,7 @@ fn put_back_log(data: &std::path::Path) -> Vec<plain::PutBack> {
     };
     ["loader.log", "game-logs/loader.log"]
         .iter()
-        .filter_map(|rel| std::fs::read_to_string(newest.join(rel)).ok())
+        .filter_map(|rel| crate::diagnostics::known_problems::read_capped(&newest.join(rel)))
         .flat_map(|text| plain::put_backs(&text))
         .collect()
 }

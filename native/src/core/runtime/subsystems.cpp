@@ -2,6 +2,7 @@
 
 #include "core/apply/content/logos.hpp"
 #include "core/diagnostics/crash/crash.hpp"
+#include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/frontend/view_state.hpp"
 #include "core/render/d3d12_hooks.hpp"
@@ -62,6 +63,7 @@ constexpr Subsystem SUBSYSTEMS[] = {
     {"direct start", Start::ready, direct_start_setup},
     {"session loader probe", Start::ready, session_loader_setup},
     {"part pool log", Start::ready, part_pool_setup},
+    {"graphics heap log", Start::ready, graphics_heap_setup},
     {"pit probe", Start::ready, pit_probe_setup},
     {"field census", Start::ready, field_census_setup},
     {"boot route", Start::ready, boot_route_setup},

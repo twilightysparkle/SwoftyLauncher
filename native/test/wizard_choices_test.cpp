@@ -2,16 +2,21 @@
 // hash the team icons step raises, the step a choice leads to, which wizard shows a choice and when a My Team wizard
 // goes through the team icons step the game would skip (only when it leaves the settings steps), and that what an
 // addon sets for a pick holds only while the same wizard holds the choice's option (reset, Back past step 16, Create a
-// Team or an icon drop it).
+// Team or an icon drop it). Also the check for the team picker's routes: only the first step that needs the answer waits, and not for long.
 // Built and run by native/test/run_tests.sh wizard_choices.
 
+#include "core/career/picker_check.hpp"
 #include "core/career/wizard_choice_logic.hpp"
 
+#include <chrono>
 #include <cstdio>
+#include <future>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace cl = career::wizard::choice_logic;
+namespace pc = career::wizard::picker_check;
 
 static int g_fail;
 
@@ -23,8 +28,104 @@ static int g_fail;
         }                                                                                                                        \
     } while (0)
 
+static cl::Routes answer(const pc::Check &check)
+{
+    for (int i = 0; i < 2000 && check.routes() == cl::Routes::unknown; i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    return check.routes();
+}
+
+// The team icons step is built while the check still reads: the step does not wait for it, and the choice is ready for the
+// next build once the answer is there.
+static void opened_before_the_answer(bool there)
+{
+    cl::Choice icons{"f1_career_2026", "existing_team", cl::STEP_TEAM_ICONS, 0x20, 0, 0};
+    cl::Choice other{"f1_career_2026", "x", cl::STEP_CONFIRM, 0x21, 0, 0};
+    std::promise<void> disk;
+    std::shared_future<void> slow = disk.get_future().share();
+    std::atomic<int> reads{0};
+    pc::Check check;
+    auto read = [&reads, slow, there] {
+        reads++;
+        slow.wait();
+        return there;
+    };
+    for (int i = 0; i < 3; i++)
+        check.start(read);
+
+    // The read ends only below, so everything up to there would hang if a game thread waited for it.
+    CHECK(check.routes() == cl::Routes::unknown);
+    CHECK(!cl::ready(icons, check.routes()));
+    CHECK(cl::ready(other, check.routes()));
+
+    disk.set_value();
+    CHECK(answer(check) == (there ? cl::Routes::present : cl::Routes::missing));
+    CHECK(reads == 1);
+    CHECK(cl::ready(icons, check.routes()) == there);
+    CHECK(cl::ready(other, check.routes()));
+}
+
+// The check, with a read that ends when the test says so.
+struct Slow {
+    std::promise<void> disk;
+    pc::Check check;
+    Slow()
+    {
+        check.start([slow = disk.get_future().share()] {
+            slow.wait();
+            return true;
+        });
+    }
+};
+
+static void waits_for_the_answer()
+{
+    using namespace std::chrono_literals;
+    cl::Choice icons{"f1_career_2026", "existing_team", cl::STEP_TEAM_ICONS, 0x20, 0, 0};
+    {
+        // Already there: no wait.
+        Slow s;
+        s.disk.set_value();
+        CHECK(answer(s.check) == cl::Routes::present);
+        auto need = s.check.first_need(10s);
+        CHECK(need && !need->waited && need->in_time && need->ms == 0);
+        CHECK(!s.check.first_need(10s));
+    }
+    {
+        // It comes during the wait: the wait ends with it, long before the limit.
+        Slow s;
+        std::thread later([&s] {
+            std::this_thread::sleep_for(50ms);
+            s.disk.set_value();
+        });
+        auto need = s.check.first_need(60s);
+        later.join();
+        CHECK(need && need->waited && need->in_time && need->ms < 60000);
+        CHECK(cl::ready(icons, s.check.routes()));
+        CHECK(!s.check.first_need(60s));
+    }
+    {
+        // Time runs out: the choice is missing now, no later step waits, and the choice is there at the next build.
+        Slow s;
+        auto need = s.check.first_need(30ms);
+        CHECK(need && need->waited && !need->in_time && need->ms >= 30);
+        CHECK(!cl::ready(icons, s.check.routes()));
+        // Would not come back for an hour if it waited: the read has not ended.
+        CHECK(!s.check.first_need(1h));
+        CHECK(!cl::ready(icons, s.check.routes()));
+        s.disk.set_value();
+        CHECK(answer(s.check) == cl::Routes::present);
+        CHECK(cl::ready(icons, s.check.routes()));
+        CHECK(!s.check.first_need(1h));
+    }
+}
+
 int main()
 {
+    waits_for_the_answer();
+    opened_before_the_answer(true);
+    opened_before_the_answer(false);
+
     CHECK(cl::djb2("team_icon_none") == 0x972709e3u);
     CHECK(cl::djb2("team_icon_konnersport") == 0x23636c38u);
     CHECK(cl::djb2("team_icon_zenith") == 0x185a2185u);

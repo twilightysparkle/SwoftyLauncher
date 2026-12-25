@@ -130,6 +130,12 @@ static void test_walk()
     CHECK(c.have_player && c.player_team == key(7, 1) && c.teams[0].player && c.teams[0].owner == 0x00320000,
           "the player's team is owned by the human driver");
     CHECK(!c.teams[1].player && c.teams[1].owner == 0x00110000, "an AI team is owned by its first entrant");
+    CHECK(c.humans == 1, "the career has one player");
+    Ctx none, two;
+    CHECK(load(f.mem(), comp, {es[0], es[2]}, none, why) && none.humans == 0 && !none.have_player && none.teams.size() == 2,
+          "a career whose player is not entered yet still reads, with no player");
+    CHECK(load(f.mem(), comp, {es[1], {key(3), 0x00110000, true}}, two, why) && two.humans == 2 && !two.have_player,
+          "a two-player career has two players and no single one");
     CHECK(find_team(c, -1) == &c.teams[0] && find_team(c, key(3)) == &c.teams[1] && !find_team(c, key(4)),
           "teams are found by -1 (the player's) or their key");
 

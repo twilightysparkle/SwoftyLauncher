@@ -7,6 +7,11 @@
 // says what the exiting thread raised and printed just before, or failing that another thread (exit_exception.hpp),
 // noted by a vectored handler that only reads. The hooks and the handler only observe, take no lock and allocate
 // nothing: they can run under the loader lock or with a broken heap.
+//
+// One "exit begins: " line comes before it when the game starts to quit: Unreal's RequestExit, which the menu's Quit and
+// the window's close lead to, posts the quit message (PostQuitMessage) on the game's thread and only then takes the
+// engine down. With "exit record: on, its start too" in the log, that line and no "exit: " line is a game that died while
+// it closed, and a fault's exit code with neither line is most likely a crash while it ran.
 namespace f1m::exit_record {
 
 // Hooks the exits and appends to `log` through a handle opened now. Returns the line that says what is on. With

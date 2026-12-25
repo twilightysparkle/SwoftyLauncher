@@ -1,7 +1,8 @@
 // The room's speed at the game's own speed control. A guest's control shows the speed the race really runs at, and a press
 // there only suggests one to the host. The host gets the suggestions as buttons above the same control, also while the
-// race is paused, and everyone reads who changed the speed.
-define(["./kit", "./native"], function (Kit, Native) {
+// race is paused, and everyone reads who changed the speed. The host's button to go on without a player whose screen holds
+// the session stands in the same place.
+define(["./kit", "./native", "./pause"], function (Kit, Native, Pause) {
     "use strict";
 
     var PANEL = "project/modules/raceWeekend/controlPanel/ControlPanel";
@@ -186,6 +187,25 @@ define(["./kit", "./native"], function (Kit, Native) {
             draw();
         }
 
+        function goOn() {
+            if (busy || !goes())
+                return;
+            busy = true;
+            Pause.goOn().then(function (r) {
+                if (gone)
+                    return;
+                busy = false;
+                if (!r || !r.ok)
+                    say({ text: String((r && r.reason) || "The room didn't take it. Try again.") });
+                draw();
+            });
+            draw();
+        }
+
+        function goes() {
+            return roleOf(state()) === "host" && Pause.late(Date.now());
+        }
+
         function changeText() {
             var live = state().live;
             var by = live.race.rate_by;
@@ -219,10 +239,12 @@ define(["./kit", "./native"], function (Kit, Native) {
         // the row of the last suggestion.
         function view(page) {
             var role = roleOf(state());
-            var text = role ? line() : "";
+            var on = goes();
+            var text = role && !(on && page) ? line() : "";
+            var room = (page ? 1 : OFFERS) - (text ? 1 : 0) - (on ? 1 : 0);
             return {
-                role: role, busy: busy, page: !!page, text: text,
-                offers: role !== "host" ? [] : offers.slice(0, page ? (text ? 0 : 1) : text ? OFFERS - 1 : OFFERS),
+                role: role, busy: busy, page: !!page, text: text, goOn: on,
+                offers: role !== "host" ? [] : offers.slice(0, room),
                 key: !!names && keyFree()
             };
         }
@@ -246,10 +268,10 @@ define(["./kit", "./native"], function (Kit, Native) {
                 !v.text ? null : h("div", { key: "said", className: "ControlPanel_hideUIBox" },
                     h("div", { className: "ControlPanel_hideUIBoxBackground" }),
                     h("div", { className: "ControlPanel_hideUILabel" }, v.text)),
-                !v.offers.length ? null : h("div", { key: "offers", className: "f1m-speed-offers" }, v.offers.map(function (offer, i) {
-                    return h("div", { key: offer.rate, className: "f1m-speed-offer" },
+                !v.offers.length && !v.goOn ? null : h("div", { key: "offers", className: "f1m-speed-offers" }, (v.goOn ? [null] : []).concat(v.offers).map(function (offer, i) {
+                    return h("div", { key: offer ? offer.rate : "go-on", className: "f1m-speed-offer" },
                         !i && v.key && icon ? h(icon, { rootClassName: "f1m-speed-key", inputName: names.Facebutton_Top }) : null,
-                        h(Kit.Button, { label: offerText(offer), disabled: v.busy, onSelect: function () { take(offer); } }));
+                        h(Kit.Button, { label: offer ? offerText(offer) : "Go on without waiting", disabled: v.busy, onSelect: function () { if (offer) take(offer); else goOn(); } }));
                 })));
         }
 
@@ -258,7 +280,7 @@ define(["./kit", "./native"], function (Kit, Native) {
             render: function (vnode, at) {
                 // The panel itself knows: only the race view has the row for hiding the game's screens.
                 var v = view(at.props.showHideUIToggle === false);
-                if (at.props.hideUI || /\bhidden\b/.test(at.props.modifiers || "") || (!v.offers.length && !v.text))
+                if (at.props.hideUI || /\bhidden\b/.test(at.props.modifiers || "") || (!v.offers.length && !v.text && !v.goOn))
                     return undefined;
                 return Native.append(vnode, at.h(Row, { key: "f1m-speed", view: v }));
             }
@@ -288,11 +310,14 @@ define(["./kit", "./native"], function (Kit, Native) {
                 return true;
             }
             // Only what is on screen can be taken: no button while the game shows another screen or hides its own.
-            if (e.inputName !== names.Facebutton_Top || !isPress(e) || !offers.length || busy || !keyFree() || native.dialogOpen()
+            if (e.inputName !== names.Facebutton_Top || !isPress(e) || (!offers.length && !goes()) || busy || !keyFree() || native.dialogOpen()
                 || !document.querySelector(".f1m-speed-offer"))
                 return false;
             held = e.inputName;
-            take(offers[0]);
+            if (goes())
+                goOn();
+            else
+                take(offers[0]);
             return true;
         }
 
@@ -348,8 +373,8 @@ define(["./kit", "./native"], function (Kit, Native) {
             var race = s && s.live && s.live.race;
             return JSON.stringify([roleOf(s), race && [race.session, race.rate, race.rate_by, race.asks], list(s && s.live && s.live.members).map(function (m) { return [m.id, m.name, m.connected]; })]);
         }, look, { now: true }));
-        // A suggestion runs out without a word from the room, and a replay button comes and goes.
-        var tick = std.every(500, function () { if (offers.length) draw(); });
+        // A suggestion runs out without a word from the room, a replay button comes and goes, and a screen is open for long.
+        var tick = std.every(500, function () { if (offers.length || roleOf(state()) === "host") draw(); });
         undo.push(function () { tick.remove(); });
 
         return function () {

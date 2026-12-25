@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::shell::notices::{self, Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
@@ -202,8 +203,7 @@ impl Shell {
                             Input::new(&form.description).tap_sm(),
                         )),
                 )
-                .ok_text(tr("Save as Addon"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Save as Addon")))
                 .on_ok(move |_, window, cx| {
                     let [name, _, author, description] = fields.read(cx);
                     if name.is_empty() {

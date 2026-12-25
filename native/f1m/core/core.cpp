@@ -249,12 +249,6 @@ int Core::start(const Env &env)
     in.twin = twin != nullptr;
     in.conflict = conflict_.name;
     in.arm = arm_;
-    // A room turns this on by itself in every game that reports it. In a real game only practice 1 on the host's side was
-    // seen: not qualifying, a guest's side or the career afterwards.
-    in.held["race.control.session_setup"] = "not proven in a race weekend yet";
-    // A guest that saves by hand keeps what these wrote: the game's save takes the driver's confidence and track knowledge
-    // (rva 0x2261710, Save_CarConfig), the stop count and with it the race's pit stop results (rva 0x2227540).
-    in.held["race.puppet.knowledge"] = in.held["race.puppet.laps"] = "it would stay in a career a guest saves";
     const auto off = [](const std::string &v) { return v == "off" || v == "0"; };
     if (off(env.replays_env))
         in.held["race.puppet.replays"] = "SWOFTY_F1M_REPLAYS turns it off";
@@ -475,6 +469,12 @@ std::string Core::hello_json() const
     import_args.emplace_back(std::string("career"));
     import_args.emplace_back(std::string("own"));
     o["import_args"] = std::move(import_args);
+    // What career.flow advance and advance_to take on this build.
+    if (table_.status(SWOFTY_F1M_CAP_CAREER_FLOW_AFTER_SAVE).ok()) {
+        swofty::json::Array advance_args;
+        advance_args.emplace_back(std::string("after_save"));
+        o["advance_args"] = std::move(advance_args);
+    }
     // This core sends race.standing and takes race.puppet stand.
     o["stands"] = true;
     return swofty::json::dump(swofty::json::Value(std::move(o)));
@@ -688,6 +688,8 @@ void Core::run(const Call &call, Reply reply)
         s = Status::good();
     } else if (cap == SWOFTY_F1M_CAP_RACE_READ && m == "frame") {
         s = live().frame(&result);
+    } else if (cap == SWOFTY_F1M_CAP_RACE_READ && m == "session_start") {
+        s = live().session_start(&result);
     } else if (cap == SWOFTY_F1M_CAP_RACE_READ && m == "debug_read") {
         s = live().debug_read(call.args, &result);
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "set_controllers") {
@@ -723,6 +725,12 @@ void Core::run(const Call &call, Reply reply)
         const auto *on = args.find("on");
         s = on && on->is_bool() ? live().session_setup(on->as_bool(), call.conn)
                                 : Status::refused("session_setup takes {\"on\": true | false}");
+    } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "practice_setups") {
+        const auto *on = args.find("on");
+        const Status has = table_.status("race.control.practice_setups");
+        s = !on || !on->is_bool() ? Status::refused("practice_setups takes {\"on\": true | false}")
+            : has.ok()            ? live().practice_setups(on->as_bool(), call.conn)
+                                  : has;
     } else if (cap == SWOFTY_F1M_CAP_RACE_CONTROL && m == "setup_answer") {
         const auto *car = args.find("car");
         const auto *ok = args.find("ok");
@@ -758,7 +766,7 @@ void Core::run(const Call &call, Reply reply)
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && (m == "begin" || m == "end")) {
-        s = live().puppet(m == "begin", call.conn);
+        s = live().puppet(m == "begin", call.conn, args["frees"].is_bool() && args["frees"].as_bool());
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "knowledge") {
         if (!args["on"].is_bool()) {
             reply(Status::refused("knowledge takes {\"on\": true | false}"), {});
@@ -766,6 +774,13 @@ void Core::run(const Call &call, Reply reply)
         }
         const Status has = table_.status("race.puppet.knowledge");
         s = has.ok() ? live().knowledge(args["on"].as_bool(), call.conn) : has;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "feedback") {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused("feedback takes {\"on\": true | false}"), {});
+            return;
+        }
+        const Status has = table_.status("race.puppet.feedback");
+        s = has.ok() ? live().feedback(args["on"].as_bool(), call.conn) : has;
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "messages") {
         if (!args["on"].is_bool()) {
             reply(Status::refused("messages takes {\"on\": true | false}"), {});
@@ -773,6 +788,35 @@ void Core::run(const Call &call, Reply reply)
         }
         const Status has = table_.status("race.puppet.events");
         s = has.ok() ? live().messages(args["on"].as_bool(), call.conn) : has;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && (m == "host_state" || m == "hold_start" || m == "restart_camera")) {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused(m + " takes {\"on\": true | false}"), {});
+            return;
+        }
+        const Status has = table_.status(m == "restart_camera" ? "race.puppet.restart_camera" : "race.puppet.start");
+        const bool on = args["on"].as_bool();
+        const bool renews = on && m == "hold_start" && args["renews"].is_bool() && args["renews"].as_bool();
+        s = !has.ok()           ? has
+            : m == "hold_start" ? live().hold_start(on, call.conn, renews)
+            : m == "host_state" ? live().host_state(on, call.conn)
+                                : live().restart_camera(on, call.conn);
+        if (s.ok() && renews)
+            result = "{\"renewed_within_ms\":" + std::to_string(recording::Puppet::HOLD_RENEW_MS) + "}";
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "weather") {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused("weather takes {\"on\": true | false}"), {});
+            return;
+        }
+        const Status has = table_.status("race.puppet.weather");
+        s = has.ok() ? live().weather(args["on"].as_bool(), call.conn) : has;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && (m == "stints" || m == "tyres")) {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused(std::string(m) + " takes {\"on\": true | false}"), {});
+            return;
+        }
+        const Status has = table_.status("race.puppet." + std::string(m));
+        const bool on = args["on"].as_bool();
+        s = !has.ok() ? has : m == "stints" ? live().stints(on, call.conn) : live().tyres(on, call.conn);
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "replays") {
         if (!args["on"].is_bool()) {
             reply(Status::refused("replays takes {\"on\": true | false}"), {});
@@ -795,6 +839,12 @@ void Core::run(const Call &call, Reply reply)
         }
         const Status has = table_.status("race.puppet.laps");
         s = has.ok() ? live().share_laps(args["on"].as_bool(), call.conn) : has;
+    } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "keep_near") {
+        if (!args["on"].is_bool()) {
+            reply(Status::refused("keep_near takes {\"on\": true | false}"), {});
+            return;
+        }
+        s = live().keep_near(args["on"].as_bool(), call.conn);
     } else if (cap == SWOFTY_F1M_CAP_RACE_PUPPET && m == "feed") {
         s = live().puppet_feed(queued);
         if (s.ok())
@@ -830,7 +880,7 @@ void Core::run(const Call &call, Reply reply)
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_HUMANS && m == "set_human_teams") {
-        s = live().set_human_teams(call.args, &result);
+        s = live().set_human_teams(call.args, &result, call.conn);
     } else if (cap == SWOFTY_F1M_CAP_CAREER_HUMANS && m == "human_teams") {
         s = live().human_teams(&result);
     } else if (cap == SWOFTY_F1M_CAP_CAREER_HUMANS && m == "audit") {
@@ -854,11 +904,11 @@ void Core::run(const Call &call, Reply reply)
             reply(Status::refused("advance_to takes {\"day\": n}"), {});
             return;
         }
-        s = live().flow_advance_to(args["day"].as_int(), queued);
+        s = live().flow_advance_to(args["day"].as_int(), queued, args["after_save"].as_bool(false));
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_FLOW && m == "advance") {
-        s = live().flow_advance(queued);
+        s = live().flow_advance(queued, args["after_save"].as_bool(false));
         if (s.ok())
             return;
     } else if (cap == SWOFTY_F1M_CAP_CAREER_LOOKS && (m == "set" || m == "restore" || m == "status" || m == "probe")) {

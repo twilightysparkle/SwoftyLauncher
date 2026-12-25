@@ -1,9 +1,9 @@
 //! Asking before a save when Driver Manager's Game drivers sets values the draft changes.
 
+use crate::ui::Answers;
 use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::dialog::DialogFooter;
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::{Icon, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -102,33 +102,25 @@ impl Shell {
                             .child(trf!("and {count} more", count = overrides.len() - shown)),
                     )
                 });
-            let footer = DialogFooter::new()
-                .child(
-                    Button::new("db-dm-cancel")
-                        .outline()
-                        .label(tr("Cancel"))
-                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                )
-                .child(
-                    Button::new("db-dm-open")
-                        .outline()
+            let footer = Answers::cancel()
+                .or("db-dm-open", |b| {
+                    b.outline()
                         .label(tr("Open Driver Manager"))
                         .on_click(move |_, window, cx| {
                             window.close_dialog(cx);
                             s1.update(cx, |s, cx| s.db_follow(&driver_manager::link(), window, cx))
                                 .ok();
-                        }),
-                )
-                .child(
-                    Button::new("db-dm-save")
-                        .primary()
+                        })
+                })
+                .or("db-dm-save", |b| {
+                    b.primary()
                         .label(tr("Save anyway"))
                         .on_click(move |_, window, cx| {
                             window.close_dialog(cx);
                             s2.update(cx, |s, cx| s.db_save_now(then.clone(), window, cx))
                                 .ok();
-                        }),
-                );
+                        })
+                });
             alert
                 .width(px(500.))
                 .title(tr("Driver Manager overrides these changes"))

@@ -26,6 +26,33 @@ game_settle() {
     timeout 30 "$GAME_RUN_SERVER" -w >/dev/null 2>&1 || :
 }
 
+# game_ask COMMAND...: what a short Wine command (winepath, wine cmd) prints, without its carriage returns. Wine can
+# lose its connection to a wineserver that is just ending; a command that fails or prints nothing runs once more
+# after game_settle, and a second time is a failure.
+game_ask() {
+    local out attempt
+    for attempt in 1 2; do
+        out=$("$@" | tr -d '\r') || out=
+        if [[ -n $out ]]; then
+            printf '%s\n' "$out"
+            return 0
+        fi
+        if [[ $attempt == 1 ]]; then
+            echo "game_run: retrying: '$*' gave no answer" >&$GAME_RUN_ERR
+            game_settle
+        fi
+    done
+    echo "game_run: '$*' gave no answer again" >&$GAME_RUN_ERR
+    return 1
+}
+
+# The Unix path of the prefix's %LOCALAPPDATA%.
+game_local_appdata() {
+    local win
+    win=$(game_ask wine cmd /c 'echo %LOCALAPPDATA%') || return 1
+    game_ask winepath -u "$win"
+}
+
 game_run_marker() {
     local user
     for user in "$WINEPREFIX"/drive_c/users/*; do

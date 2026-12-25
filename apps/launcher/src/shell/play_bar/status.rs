@@ -11,6 +11,7 @@ use swofty_i18n::{tr, trf, trn};
 use crate::services::game::{self, Owner};
 use crate::ui::format::{ago, duration};
 
+use super::low_memory::MemoryLine;
 use super::{launch_failed, link, status_row};
 use crate::shell::{PlayState, Shell};
 use crate::ui::theme::Palette;
@@ -25,6 +26,21 @@ fn frozen_line(room: bool) -> &'static str {
     } else {
         tr("F1 25 seems to have frozen. If nothing happens for another minute, you can close it.")
     }
+}
+
+fn memory_lines(line: &MemoryLine, p: Palette) -> Div {
+    v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(px(2.))
+        .child(div().min_w_0().child(line.headline.clone()))
+        .child(
+            div()
+                .min_w_0()
+                .text_size(font_px(12.))
+                .text_color(p.text_muted)
+                .child(line.help.clone()),
+        )
 }
 
 impl Shell {
@@ -135,10 +151,10 @@ impl Shell {
                 let text = match self.launching.cancelling {
                     true => tr("Cancelling the build…").to_owned(),
                     false => format!(
-                        "{} for {} · {}",
+                        "{} · {} · {}",
                         crate::ui::format::capitalised(&b.progress()),
-                        b.profile,
-                        duration((b.minutes() * 60).max(1))
+                        duration((b.minutes() * 60).max(1)),
+                        b.profile
                     ),
                 };
                 row.child(dot(p.warning))
@@ -201,9 +217,10 @@ impl Shell {
                         cx.notify();
                     }))
                 });
-                let summary = self
-                    .low_memory_line()
-                    .filter(|_| self.last_start_ran_out())
+                let memory = self.low_memory_line().filter(|_| self.last_start_ran_out());
+                let whole = memory.is_some();
+                let summary = memory
+                    .map(|m| format!("{} {}", m.headline, m.help))
                     .or_else(|| view.map(|v| v.headline()))
                     .or_else(|| ending.and_then(|e| e.as_ref().ok()).cloned())
                     .filter(|s| !s.is_empty())
@@ -219,6 +236,7 @@ impl Shell {
                     .child(div().mt(px(6.)).child(dot(p.error)))
                     .child(
                         v_flex()
+                            .flex_1()
                             .min_w_0()
                             .gap(px(2.))
                             .child(
@@ -238,7 +256,7 @@ impl Shell {
                                 div()
                                     .text_size(font_px(12.))
                                     .text_color(p.text_muted)
-                                    .truncate()
+                                    .when(!whole, |d| d.truncate())
                                     .child(summary),
                             ),
                     )
@@ -275,11 +293,14 @@ impl Shell {
                 }
                 let saves_need_you = !rebuild
                     && (self.saves_refused().is_some()
-                        || self.saves.visible_banner().and_then(|b| b.lost()).is_some());
-                if let Some(text) = self.low_memory_line().filter(|_| !saves_need_you) {
+                        || self.saves.visible_banner().and_then(|b| b.lost()).is_some()
+                        || self.saves_await_import());
+                let memory = self.low_memory_line();
+                if let Some(memory) = memory.as_ref().filter(|m| !m.quiet && !saves_need_you) {
                     return row
-                        .child(dot(p.warning))
-                        .child(div().min_w_0().truncate().child(text));
+                        .items_start()
+                        .child(div().mt(px(6.)).child(dot(p.warning)))
+                        .child(memory_lines(memory, p));
                 }
                 if rebuild {
                     let changes = trn(
@@ -339,13 +360,11 @@ impl Shell {
                         .child(div().min_w_0().truncate().child(trf!(
                             "Careers missing from the save the game read: {names}. Saved copy: {at}",
                             names = names,
-                            at = swofty_core::saves::vault::human(at)
+                            at = crate::features::career_saves::copy_time(at)
                         )))
                         .child(link("career-restore", tr("Restore"), p).on_click(cx.listener(
                             move |this, _, window, cx| {
-                                for mode in &modes {
-                                    this.restore_mode(&source, mode, generation, window, cx);
-                                }
+                                this.ask_restore_modes(&source, &modes, generation, window, cx);
                             },
                         )))
                         .child(
@@ -360,6 +379,13 @@ impl Shell {
                             .truncate()
                             .child(crate::features::career_saves::empty_save_short()),
                     );
+                }
+                if let Some(memory) = memory {
+                    return row
+                        .items_start()
+                        .text_color(p.text_muted)
+                        .child(div().mt(px(6.)).child(dot(p.text_placeholder)))
+                        .child(memory_lines(&memory, p));
                 }
                 row
             }

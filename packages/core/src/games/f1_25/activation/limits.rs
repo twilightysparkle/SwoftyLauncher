@@ -13,6 +13,7 @@ use crate::content::track_package::TrackPackage;
 const MAX_WAYPOINTS: usize = WAYPOINT_TYPES.len();
 /// The marshal light zones the game copies into its UDP session data; more overwrite the fields after them.
 pub const MAX_MARSHAL_ZONES: usize = 21;
+const FEWEST_WAYPOINTS: usize = 5;
 const MARSHAL_ZONE: &[u8] = b"marshal_light_zone";
 /// A track this many times its base track's lap length gets the hints that the base's values don't fit it.
 const LONG_LAP: f32 = 1.5;
@@ -87,6 +88,38 @@ pub fn waypoint_message(who: &str, defects: &[String]) -> String {
          and stops loading the AI data at a gate with others, so a session on {who} can crash as it loads. Ask the \
          track's author to fix it.",
         defects.first().map_or("", String::as_str)
+    )
+}
+
+pub fn short_gates(doc: &Document) -> Vec<String> {
+    doc.root
+        .child(b"gates")
+        .into_iter()
+        .flat_map(|g| g.children_named(b"gate"))
+        .filter_map(|gate| {
+            let count = gate
+                .child(b"waypoints")
+                .map_or(0, |w| w.children_named(b"waypoint").count());
+            let id = gate.attr(b"id").map_or_else(
+                || "without an id".to_owned(),
+                |v| String::from_utf8_lossy(v).into_owned(),
+            );
+            (count < FEWEST_WAYPOINTS).then(|| format!("gate {id} has {count}"))
+        })
+        .collect()
+}
+
+pub fn short_gates_message(who: &str, short: &[String]) -> String {
+    let more = match short.len().saturating_sub(1) {
+        0 => String::new(),
+        1 => " (and 1 more gate)".to_owned(),
+        n => format!(" (and {n} more gates)"),
+    };
+    format!(
+        "{who}'s AI racing line has gates with fewer than {FEWEST_WAYPOINTS} waypoints: {}{more}. F1 25 fills in \
+         missing waypoints only after the first {FEWEST_WAYPOINTS}, so a session on {who} can hang or crash as it \
+         loads. Ask the track's author to fix it.",
+        short.first().map_or("", String::as_str)
     )
 }
 
@@ -290,6 +323,22 @@ pub(crate) mod tests {
         for n in [9, 7] {
             assert!(waypoint_defects(&aispline(|_| (-4.1, 3.0), n)).is_empty());
         }
+    }
+
+    #[test]
+    fn a_gate_with_fewer_than_five_waypoints_is_warned_about() {
+        assert!(short_gates(&aispline(|_| (-4.1, 3.0), 5)).is_empty());
+        let mut doc = aispline(|_| (-4.1, 3.0), 9);
+        waypoints_mut(&mut doc, 3).truncate(4);
+        waypoints_mut(&mut doc, 6).clear();
+        let short = short_gates(&doc);
+        assert_eq!(short, ["gate 3 has 4", "gate 6 has 0"]);
+        assert_eq!(
+            short_gates_message("Test Ring", &short),
+            "Test Ring's AI racing line has gates with fewer than 5 waypoints: gate 3 has 4 (and 1 more gate). F1 25 \
+             fills in missing waypoints only after the first 5, so a session on Test Ring can hang or crash as it \
+             loads. Ask the track's author to fix it."
+        );
     }
 
     #[test]

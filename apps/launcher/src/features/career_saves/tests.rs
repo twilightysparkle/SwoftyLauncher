@@ -1019,3 +1019,73 @@ fn restore_lists_distinct_copies_beyond_six_and_identifies_same_second_saves() {
     assert_ne!(a.stamp(), b.stamp());
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// The files of the launcher that call `Shell::<action>` on a shell.
+pub(super) fn callers_of(action: &str) -> Vec<String> {
+    fn callers(dir: &std::path::Path, action: &str, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                callers(&path, action, found);
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && std::fs::read_to_string(&path).unwrap().lines().any(|l| {
+                    ["s", "this", "self"]
+                        .iter()
+                        .any(|s| l.contains(&format!("{s}.{action}(")))
+                })
+            {
+                found.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    let mut found = Vec::new();
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    callers(&src, action, &mut found);
+    found
+}
+
+/// On the EA build the store holds only the careers of modes no addon gives, so the game's own come from the index.
+#[test]
+fn a_store_with_only_kept_careers_does_not_hide_the_games_own() {
+    let d = data("ea-kept");
+    let root = d.join("saves").join("p").join("plain");
+    let index = swofty_core::stdlib::careers::data_path(&d);
+    std::fs::create_dir_all(index.parent().unwrap()).unwrap();
+    let rec = |career: &str, status: &str| serde_json::json!({ "career": career, "slot": career, "status": status });
+    let careers = [
+        rec("driver_career:667c9aad208c7d9c", "present"),
+        rec("driver_career_progressive:6507954a314cde85", "missing"),
+    ];
+    std::fs::write(&index, serde_json::json!({ "careers": careers }).to_string()).unwrap();
+    let entries: Vec<_> = vault::careers::read_listing(&d, None)
+        .into_iter()
+        .map(|l| super::state::Entry { l, place: None })
+        .collect();
+    assert_eq!(entries.len(), 2);
+    let kept: (&str, &str, Slots) = (
+        "gm_driver_career_progressive",
+        "kept",
+        &[("0x6507954a314cde85", "Old")],
+    );
+    write_generation(&root, 1, "save", Some("s1"), &[kept]);
+    let view = super::plain::build_plain(&d, "launcher-p", &[]).unwrap();
+    assert_eq!(view.careers.len(), 1);
+    assert!(!view.lists_the_game());
+    let beside: Vec<&str> = view
+        .beside(&entries)
+        .iter()
+        .map(|e| e.l.career.as_str())
+        .collect();
+    assert_eq!(
+        beside,
+        ["driver_career:667c9aad208c7d9c"],
+        "the normal career stays and the kept one shows once"
+    );
+    assert_eq!(view.names_of("driver_career_progressive").len(), 1);
+
+    let own: (&str, &str, Slots) = ("gm_driver_career", "game", &[("0x667c9aad208c7d9c", "Stock")]);
+    write_generation(&root, 2, "save", Some("s1"), &[kept, own]);
+    let view = super::plain::build_plain(&d, "launcher-p", &[]).unwrap();
+    assert!(view.lists_the_game() && view.beside(&entries).is_empty());
+    std::fs::remove_dir_all(&d).ok();
+}

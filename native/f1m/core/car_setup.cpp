@@ -82,6 +82,30 @@ std::optional<uint8_t> tyre_type(Platform &p, uintptr_t handlers, unsigned car, 
     return type;
 }
 
+std::optional<std::vector<TyreSet>> tyre_sets(Platform &p, uintptr_t handlers, unsigned car)
+{
+    const uintptr_t weekend = weekend_of(p, handlers), at = weekend + TYRE_SETS + car * TYRE_SETS_STRIDE;
+    uintptr_t rows = 0;
+    int32_t count = 0;
+    if (!weekend || car >= sim::MAX_CARS || !p.get(at, &rows) || !p.get(at + 8, &count) || !rows || count <= 0 ||
+        count > MAX_TYRE_SETS)
+        return std::nullopt;
+    std::vector<TyreSet> sets;
+    for (int32_t i = 0; i < count; i++) {
+        std::array<uint8_t, TYRE_SET_SIZE> row{};
+        std::array<float, 4> left{};
+        if (!p.get(rows + i * TYRE_SET_SIZE, &row) || row[0] != i)
+            return std::nullopt;
+        std::memcpy(left.data(), &row[TYRE_SET_LEFT], sizeof left);
+        if (!std::all_of(left.begin(), left.end(), [](float v) { return v >= 0 && v <= 1; }))
+            return std::nullopt;
+        const float least = *std::min_element(left.begin(), left.end());
+        const auto percent = least < 1 ? std::min(std::lround(least * 100), 99L) : 100L;
+        sets.push_back({row[0], row[TYRE_SET_TYPE], static_cast<uint8_t>(percent), row[TYRE_SET_AWAY] != 0});
+    }
+    return sets;
+}
+
 std::optional<bool> part_is(Platform &p, uintptr_t handlers, unsigned car, uint8_t part, bool on)
 {
     uintptr_t weekend = weekend_of(p, handlers);
@@ -121,16 +145,21 @@ std::optional<Values> read(Platform &p, uintptr_t sim, uintptr_t handlers, unsig
             (parts && !p.read(at + PARTS, v.parts.data(), sizeof v.parts)) || (tyre && !p.get(at + TYRE_ID, &v.tyre_id)) ||
             (fuel && !p.get(at + FUEL, &v.fuel)))
             return std::nullopt;
-        if (tyre) {
-            auto type = tyre_type(p, handlers, car, v.tyre_id);
-            if (!type)
-                return std::nullopt;
-            v.tyre_type = *type;
-        }
+        if (tyre && !tyre_type(p, handlers, car, v.tyre_id))
+            return std::nullopt;
     }
+    // The set's number is what the screen goes by; the compound kept beside it can be the one of the set before.
+    v.tyre_type = tyre_type(p, handlers, car, v.tyre_id).value_or(v.tyre_type);
     if (qualifying(p, sim))
         v.plan = read_plan(p, sim + PLANS + (car & 1) * PLAN_STRIDE);
     return v;
+}
+
+std::optional<Values> stored(Platform &p, uintptr_t handlers, unsigned car)
+{
+    Bytes b{};
+    const uintptr_t weekend = weekend_of(p, handlers);
+    return weekend && p.read(setup::block(weekend, car), b.data(), b.size()) ? std::optional(from_bytes(b)) : std::nullopt;
 }
 
 std::string dump(const Values &v)
@@ -150,6 +179,8 @@ std::string dump(const Values &v)
     }
     if (v.submit)
         o["submit"] = true;
+    if (!v.start_tyre)
+        o["start_tyre"] = false;
     return swofty::json::dump(swofty::json::Value(std::move(o)));
 }
 
@@ -200,6 +231,7 @@ std::optional<Values> parse(std::string_view args, std::string *why)
         v.plan = out;
     }
     v.submit = o["submit"].is_bool() && o["submit"].as_bool();
+    v.start_tyre = !o["start_tyre"].is_bool() || o["start_tyre"].as_bool();
     return v;
 }
 

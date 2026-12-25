@@ -144,6 +144,8 @@ pub struct Ue4ss {
     pub listed: bool,
     /// The mods on: `Name : 1` in `mods.txt`, or a mod folder with an `enabled.txt`.
     pub on: Vec<String>,
+    /// Those of `on` that `mods.txt` doesn't turn on: their folder's `enabled.txt` does.
+    pub by_folder: Vec<String>,
     /// The mods `mods.txt` turns off.
     pub off: Vec<String>,
 }
@@ -184,12 +186,13 @@ pub fn ue4ss(game_dir: &Path) -> Option<Ue4ss> {
         .filter(|name| !on.iter().any(|m| m.eq_ignore_ascii_case(name)))
         .collect();
     flagged.sort();
-    on.extend(flagged);
+    on.extend(flagged.iter().cloned());
     Some(Ue4ss {
         dir,
         loader,
         listed: text.is_some(),
         on,
+        by_folder: flagged,
         off,
     })
 }
@@ -222,11 +225,30 @@ pub fn wheels_line(root: &Path, game_dir: &Path) -> Option<String> {
     if mods.is_empty() || !wheels_on(root) {
         return None;
     }
+    let folder = found.dir.join("Mods");
+    let list = folder.join("mods.txt");
+    let (by_folder, by_list): (Vec<&String>, Vec<&String>) =
+        mods.iter().partition(|m| found.by_folder.contains(m));
+    let named = by_folder
+        .iter()
+        .map(|m| m.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let how = match (by_list.is_empty(), by_folder.is_empty()) {
+        (_, true) => format!("set them to 0 in {}", list.display()),
+        (true, _) => format!(
+            "take the file enabled.txt out of the mod's own folder ({named}) in {}",
+            folder.display()
+        ),
+        _ => format!(
+            "set them to 0 in {}. For {named}, take the file enabled.txt out of the mod's own folder there",
+            list.display()
+        ),
+    };
     Some(format!(
         "UE4SS mods are on ({}). Mods that change cars or tyres can hide the wheels of the SWOFTY season cars. If the \
-         cars have no wheels, turn those mods off: set them to 0 in {}",
+         cars have no wheels, turn those mods off: {how}",
         mods.join(", "),
-        found.dir.join("Mods").join("mods.txt").display()
     ))
 }
 
@@ -456,6 +478,32 @@ mod tests {
         assert_eq!(found.loader, Some("dwmapi.dll"));
         assert!(found.listed);
         assert_eq!(found.on, ["CarSwap"]);
+        assert_eq!(found.by_folder, ["CarSwap"]);
+    }
+
+    #[test]
+    fn the_wheels_warning_says_where_each_mod_is_turned_off() {
+        let dir = temp("f");
+        let game = game(&dir);
+        let root = dir.join("data");
+        season_with_wheels(&root, true);
+        ue4ss_with(&game, "Keybinds : 1\n");
+        let mods = game.join(INNER_EXE).parent().unwrap().join("ue4ss/Mods/DRS mod");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("enabled.txt"), b"").unwrap();
+        let line = wheels_line(&root, &game).unwrap();
+        assert!(
+            line.contains("take the file enabled.txt out of the mod's own folder (DRS mod)"),
+            "{line}"
+        );
+        assert!(!line.contains("mods.txt"), "{line}");
+        ue4ss_with(&game, "2021tyres : 1\n");
+        let line = wheels_line(&root, &game).unwrap();
+        assert!(line.contains("set them to 0 in"), "{line}");
+        assert!(line.contains("For DRS mod, take the file enabled.txt"), "{line}");
+        ue4ss_with(&game, "2021tyres : 1\nDRS mod : 1\n");
+        let line = wheels_line(&root, &game).unwrap();
+        assert!(!line.contains("enabled.txt"), "{line}");
     }
 
     #[test]

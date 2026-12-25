@@ -294,9 +294,7 @@ impl Event {
 /// was started, `user_reg` the Proton prefix's user.reg.
 pub fn collect(game: &Path, placed: Option<&str>, since: SystemTime, user_reg: Option<&Path>) -> Findings {
     let log = game.join(LOADER_LOG);
-    let stub = std::fs::read(&log)
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default();
+    let stub = crate::diagnostics::known_problems::read_capped(&log).unwrap_or_default();
     let mut f = Findings {
         proxy: proxy(&game.join(PROXY), placed),
         exe_size: std::fs::metadata(game.join(GAME_EXE)).ok().map(|m| m.len()),

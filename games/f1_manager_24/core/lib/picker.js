@@ -615,6 +615,8 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
             return false;
         if (career.startState() === "clear") {
             career.opensCareer();
+            if (name !== "NewCareer")
+                career.forgetCreated();
             return false;
         }
         const event = Array.prototype.slice.call(args);

@@ -13,15 +13,22 @@ use swofty_core::games::f1_manager_24::career::dress;
 use swofty_core::games::f1_manager_24::career::grid::Grid;
 use swofty_core::games::f1_manager_24::career::{loc, names};
 use swofty_core::games::f1_manager_24::multiplayer::{self as mp, RoomCareer};
-use swofty_core::games::f1_manager_24::saves;
+use swofty_core::games::f1_manager_24::saves::{self, Listed};
 use swofty_i18n::{tr, trf};
 
 use super::autosave::{DEBOUNCE, Flush, PATIENCE, POLL, Tick, flush};
 use super::car::{Click, run_clicks};
-use super::gate::{Stamp, running_text};
+use super::gate::{Stamp, refusal};
 use super::{BulkEdit, CellEdit, EditAt, Layout, Opened, Pictures, Place};
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
+
+/// The saves the page lists: all but the careers of multiplayer rooms, which belong to the Multiplayer page; and
+/// whether any were left out.
+fn own(listed: Vec<Listed>) -> (Vec<Listed>, bool) {
+    let (rooms, own): (Vec<Listed>, Vec<Listed>) = listed.into_iter().partition(|l| l.room);
+    (own, !rooms.is_empty())
+}
 
 impl Shell {
     /// Opens the DB Editor page: the saves folder read again while no save is open.
@@ -39,7 +46,7 @@ impl Shell {
         let game_dir = self.game.install.as_ref().map(|i| i.dir.clone());
         let root = self.store.root.clone();
         cx.spawn(async move |this, cx| {
-            let (folder, listed, season_teams) = cx
+            let (folder, listed, rooms, season_teams) = cx
                 .background_executor()
                 .spawn(async move {
                     let folder = saves::folder_for(game_dir.as_deref());
@@ -47,8 +54,9 @@ impl Shell {
                         .as_deref()
                         .map(|f| saves::career_type::typed(&root, saves::list(f)))
                         .unwrap_or_default();
+                    let (listed, rooms) = own(listed);
                     let season_teams = dress::team_names(&root, &listed);
-                    (folder, listed, season_teams)
+                    (folder, listed, rooms, season_teams)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -57,6 +65,7 @@ impl Shell {
                 e.checked = true;
                 e.folder = folder;
                 e.listed = listed;
+                e.rooms = rooms;
                 e.season_teams = season_teams;
                 cx.notify();
             })
@@ -599,6 +608,8 @@ impl Shell {
                 mp::edit_summary(career.changes().iter().map(|c| c.label.as_str())),
             )
         });
+        let sent = room.is_some();
+        let key = career.meta().map(|m| m.career_id).unwrap_or_default();
         self.save_editor.saving = true;
         self.save_editor.cell = None;
         let root = self.store.root.clone();
@@ -607,9 +618,9 @@ impl Shell {
             let (career, written, session) = cx
                 .background_executor()
                 .spawn(async move {
-                    let written = match saves::game_running() {
-                        true => Err(running_text().to_owned()),
-                        false => career.save_in(&root, &mut session).map_err(|e| e.to_string()),
+                    let written = match refusal(saves::game_running(), sent, &root, &key, &career.path) {
+                        Some(why) => Err(why),
+                        None => career.save_in(&root, &mut session).map_err(|e| e.to_string()),
                     };
                     (career, written, session)
                 })
@@ -693,6 +704,13 @@ impl Shell {
             return;
         };
         let room = self.save_editor.gate.room == RoomCareer::Host;
+        let key = open
+            .career
+            .as_ref()
+            .and_then(|c| c.meta())
+            .map(|m| m.career_id)
+            .unwrap_or_default();
+        let root = self.store.root.clone();
         self.save_editor.saving = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -701,9 +719,9 @@ impl Shell {
                 .spawn({
                     let path = path.clone();
                     async move {
-                        match saves::game_running() {
-                            true => Err(running_text().to_owned()),
-                            false => saves::restore(&from, &path).map_err(|e| e.to_string()),
+                        match refusal(saves::game_running(), room, &root, &key, &path) {
+                            Some(why) => Err(why),
+                            None => saves::restore(&from, &path).map_err(|e| e.to_string()),
                         }
                     }
                 })
@@ -994,4 +1012,42 @@ fn dirs_start() -> PathBuf {
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use core::prelude::v1::test;
+    use swofty_core::games::f1_manager_24::saves::Listed;
+
+    use super::own;
+
+    fn save(name: &str, room: bool) -> Listed {
+        Listed {
+            path: PathBuf::from(format!("{name}.sav")),
+            name: name.to_owned(),
+            modified: 0,
+            size: 1,
+            meta: None,
+            career: None,
+            room,
+        }
+    }
+
+    #[test]
+    fn the_page_leaves_out_the_careers_of_rooms_and_says_so_only_then() {
+        let names = |l: &[Listed]| l.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+        let (left, rooms) = own(vec![
+            save("save9", true),
+            save("save1", false),
+            save("autosave", false),
+        ]);
+        assert_eq!(names(&left), ["save1", "autosave"], "in the order they came");
+        assert!(rooms);
+        let (left, rooms) = own(vec![save("save1", false)]);
+        assert_eq!((left.len(), rooms), (1, false));
+        let (left, rooms) = own(vec![save("save9", true)]);
+        assert!(left.is_empty() && rooms);
+    }
 }

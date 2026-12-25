@@ -28,6 +28,19 @@ pub(crate) fn running_text() -> &'static str {
     )
 }
 
+/// Why the save at `path` of the career `key` can't be written now; None when it can. The save of a room this launcher
+/// is in is written only when the edit also goes to the room (`sent`), even while the room isn't on the page yet.
+pub(crate) fn refusal(running: bool, sent: bool, root: &Path, key: &str, path: &Path) -> Option<String> {
+    if running {
+        return Some(running_text().to_owned());
+    }
+    let code = mp::room_of_save(root, key, path).filter(|_| !sent)?;
+    Some(trf!(
+        "This is the career of room {code}. Its host edits it from the room's page under Multiplayer.",
+        code = code
+    ))
+}
+
 /// What holds the editor to reading only.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Gate {
@@ -562,6 +575,26 @@ mod tests {
             Some("Only the host can edit a room career")
         );
         assert_ne!(room(RoomCareer::Copy).why(), room(RoomCareer::Member).why());
+    }
+
+    #[test]
+    fn a_save_of_the_room_is_never_written_without_the_room() {
+        let root = std::env::temp_dir().join(format!("swofty-gate-room-{}", std::process::id()));
+        let mp = root.join("games/f1_manager_24/mp");
+        std::fs::create_dir_all(&mp).unwrap();
+        let slot = root.join("save4.sav");
+        std::fs::write(
+            mp.join("room.json"),
+            serde_json::json!({ "code": "F1-ABC123", "slot": slot, "career_key": "K1" }).to_string(),
+        )
+        .unwrap();
+        let why = |running, sent, path: &Path| refusal(running, sent, &root, "K1", path);
+        assert!(why(false, false, &slot).is_some_and(|w| w.contains("F1-ABC123")));
+        assert_eq!(why(false, true, &slot), None, "the host's edit goes to the room");
+        assert_eq!(why(true, true, &slot).as_deref(), Some(running_text()));
+        assert_eq!(refusal(false, false, &root, "K2", &root.join("save5.sav")), None);
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(why(false, false, &slot), None, "the room was left");
     }
 
     #[test]

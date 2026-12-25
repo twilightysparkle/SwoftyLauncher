@@ -260,22 +260,11 @@ void ShaderConfig::apply_active(postfx::ActiveSpec next)
                 (unsigned long long)active.serial, n_effects, n_passes, shader_vk ? active.toggle_key.c_str() : "none");
 }
 
-void ShaderConfig::check_active(ULONGLONG now, bool force)
+void ShaderConfig::check_active(FileWatch &files)
 {
-    if (active_file.empty() || (!force && now - active_checked < 250))
-        return;
-    active_checked = now;
-    WIN32_FILE_ATTRIBUTE_DATA fa{};
-    if (!GetFileAttributesExW(active_file.c_str(), GetFileExInfoStandard, &fa))
-        return;
-    if (active_told && !CompareFileTime(&fa.ftLastWriteTime, &active_at))
-        return;
     postfx::ActiveSpec next;
-    if (!postfx::parse_active(runtime::read_file(active_file, size_t(8) << 20), next))
-        return;
-    active_at = fa.ftLastWriteTime;
-    active_told = true;
-    apply_active(std::move(next));
+    if (files.take_config(next))
+        apply_active(std::move(next));
 }
 
 void ShaderConfig::load_effects()
@@ -288,24 +277,37 @@ void ShaderConfig::load_effects()
         swofty::log("[shaders] effects: %zu effect(s), %zu pass(es) ready to load", effects.size(), n);
 }
 
-void ShaderConfig::poll_toggles()
+namespace {
+
+// A shader key was pressed: true when it switched the passes.
+bool toggle(bool &off, bool held, const std::string &key, const std::string &title, const std::string &addon)
+{
+    if (held) {
+        swofty::log("[postfx] the key %s (%s) changes nothing here: this menu screen shows no passes", key.c_str(),
+                    title.c_str());
+        runtime::hud_toast("SHADERS PAUSED IN THIS MENU", title, 2.0f, addon);
+        return false;
+    }
+    off = !off;
+    runtime::hud_toast(off ? "SHADERS OFF" : "SHADERS ON", title, 2.0f, addon);
+    return true;
+}
+
+}
+
+void ShaderConfig::poll_toggles(bool held)
 {
     bool front = runtime::game_in_front();
     for (auto &t : toggles) {
         bool raw = t.vk && front && (GetAsyncKeyState(t.vk) & 0x8000);
-        if (raw && !t.down && !runtime::typing("a shader key")) {
-            t.off = !t.off;
+        if (raw && !t.down && !runtime::typing("a shader key") && toggle(t.off, held, t.key, t.addon, t.addon_id))
             swofty::log("[postfx] %s's passes are %s (its key %s)", t.addon.c_str(), t.off ? "off" : "on", t.key.c_str());
-            runtime::hud_toast(t.off ? "SHADERS OFF" : "SHADERS ON", t.addon, 2.0f, t.addon_id);
-        }
         t.down = raw;
     }
     bool raw = shader_vk && front && (GetAsyncKeyState(shader_vk) & 0x8000);
-    if (raw && !shader_key_down && !runtime::typing("a shader key")) {
-        shaders_off = !shaders_off;
+    if (raw && !shader_key_down && !runtime::typing("a shader key") &&
+        toggle(shaders_off, held, active.toggle_key, active.name, ""))
         swofty::log("[shaders] shaders are %s (the toggle key %s)", shaders_off ? "off" : "on", active.toggle_key.c_str());
-        runtime::hud_toast(shaders_off ? "SHADERS OFF" : "SHADERS ON", active.name, 2.0f, "");
-    }
     shader_key_down = raw;
 }
 

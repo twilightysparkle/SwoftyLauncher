@@ -9,5 +9,6 @@ pub mod rnd_budget;
 pub mod row_keys;
 pub mod season_limits;
 pub mod track_layer_overrides;
+pub mod tyre_preset_ids;
 pub mod udp_ids;
 pub mod virtual_lists;

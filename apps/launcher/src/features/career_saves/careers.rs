@@ -8,7 +8,7 @@ use swofty_core::saves::vault::careers::{State as CareerState, mode_label};
 use swofty_i18n::{tr, trf};
 
 use super::labels::{close_game_first, listed_later};
-use super::plain::{PlainCareer, PlainMode};
+use super::plain::{PlainCareer, PlainMode, PlainView};
 use super::state::{Entry, Imported, SavesView};
 use crate::shell::Shell;
 use crate::ui::format::ago_since as ago;
@@ -27,34 +27,36 @@ pub(super) const FORGET_W: f32 = 96.;
 impl Shell {
     pub(super) fn careers_block(&self, view: &SavesView, p: Palette, cx: &mut Context<Self>) -> Div {
         let plain = view.plain.as_ref().filter(|v| !v.careers.is_empty());
-        let rows: Vec<AnyElement> = match (plain, &view.imported, view.entries.is_empty()) {
-            (Some(v), _, _) => v
-                .modes
-                .iter()
-                .filter(|m| v.careers.iter().any(|c| c.mode == m.mode))
-                .flat_map(|m| {
-                    let header = self.mode_header(&v.source, m, p, cx);
-                    let rows = v
-                        .careers
-                        .iter()
-                        .filter(|c| c.mode == m.mode)
-                        .map(|c| self.plain_row(c, p));
-                    std::iter::once(header).chain(rows).collect::<Vec<_>>()
-                })
-                .collect(),
-            (None, Some(i), true) => vec![self.imported_row(i, p)],
-            (None, None, true) => vec![placeholder(
+        let entries: Vec<&Entry> = match plain {
+            Some(v) => v.beside(&view.entries),
+            None => view.entries.iter().collect(),
+        };
+        let forget = entries.iter().any(|e| e.l.state != CareerState::Present);
+        let mut rows: Vec<AnyElement> = entries
+            .iter()
+            .map(|e| self.career_row(e, forget, p, cx))
+            .collect();
+        match (&view.imported, plain) {
+            (Some(i), v) if view.entries.is_empty() && v.is_none_or(|v| !v.lists_the_game()) => {
+                rows.push(self.imported_row(i, p))
+            }
+            (None, None) if view.entries.is_empty() => rows.push(placeholder(
                 tr("No careers yet. They appear after you play this profile."),
                 p,
-            )],
-            _ => {
-                let forget = view.entries.iter().any(|e| e.l.state != CareerState::Present);
-                view.entries
-                    .iter()
-                    .map(|e| self.career_row(e, forget, p, cx))
-                    .collect()
+            )),
+            _ => {}
+        }
+        for (v, m) in plain
+            .into_iter()
+            .flat_map(|v| v.modes.iter().map(move |m| (v, m)))
+        {
+            let careers = v.careers.iter().filter(|c| c.mode == m.mode);
+            let mut careers = careers.map(|c| self.plain_row(c, p)).peekable();
+            if careers.peek().is_some() {
+                rows.push(self.mode_header(v, m, p, cx));
+                rows.extend(careers);
             }
-        };
+        }
         let notes: Vec<Div> = plain
             .into_iter()
             .flat_map(|v| {
@@ -72,7 +74,7 @@ impl Shell {
             .children(notes)
     }
 
-    fn mode_header(&self, source: &str, m: &PlainMode, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn mode_header(&self, v: &PlainView, m: &PlainMode, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let chip = match (m.removing, m.waiting, m.unowned) {
             (true, _, _) => Some(Pill::new(tr("Removal waits for Play")).tone(Tone::Warning)),
             (_, true, _) => Some(Pill::new(tr("Restore waits for Play")).tone(Tone::Warning)),
@@ -80,7 +82,7 @@ impl Shell {
             _ => None,
         };
         let remove = (m.unowned && !m.removing).then(|| {
-            let (source, mode) = (source.to_owned(), m.mode.clone());
+            let (source, mode, names) = (v.source.clone(), m.mode.clone(), v.names_of(&m.mode));
             let blocked = self.saves.game_running;
             Button::new(SharedString::from(format!("plain-remove-{mode}")))
                 .ghost()
@@ -90,21 +92,24 @@ impl Shell {
                 .tooltip(match blocked {
                     true => close_game_first(),
                     false => tr(
-                        "Take this career out of the save at the next Play. A copy is kept, and `swofty saves restore-career` brings it back.",
+                        "Take every career of this mode out of the save. The launcher asks first and keeps a copy.",
                     ),
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.remove_kept_mode(&source, &mode, window, cx)
+                    this.ask_remove_mode(&source, &mode, &names, window, cx)
                 }))
         });
         let restore = (!m.older.is_empty()).then(|| {
             let shell = cx.entity().downgrade();
             let older = m.older.clone();
-            let (source, mode) = (source.to_owned(), m.mode.clone());
+            let (source, mode) = (v.source.clone(), m.mode.clone());
+            let blocked = self.saves.game_running;
             Button::new(SharedString::from(format!("plain-restore-{mode}")))
                 .ghost()
                 .tap_sm()
                 .label(tr("Restore"))
+                .disabled(blocked)
+                .when(blocked, |b| b.tooltip(close_game_first()))
                 .dropdown_caret(true)
                 .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
                     menu = menu.max_h(px(320.)).scrollable(true).min_w(px(300.));
@@ -116,7 +121,13 @@ impl Shell {
                                 move |_, window, cx| {
                                     shell
                                         .update(cx, |s, cx| {
-                                            s.restore_mode(&source, &mode, generation, window, cx)
+                                            s.ask_restore_modes(
+                                                &source,
+                                                std::slice::from_ref(&mode),
+                                                generation,
+                                                window,
+                                                cx,
+                                            )
                                         })
                                         .ok();
                                 },

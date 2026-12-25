@@ -305,7 +305,10 @@ pub(crate) const BULK_PROVEN: bool = true;
 
 pub(crate) struct SaveEditor {
     pub(crate) folder: Option<PathBuf>,
+    /// The player's own career saves, without those of multiplayer rooms.
     pub(crate) listed: Vec<Listed>,
+    /// Whether the saves folder also has careers of multiplayer rooms.
+    pub(crate) rooms: bool,
     /// The season pack's name for a listed save's team, by the save's path.
     pub(crate) season_teams: BTreeMap<PathBuf, String>,
     pub(crate) listing: bool,
@@ -347,6 +350,7 @@ impl SaveEditor {
         Self {
             folder: None,
             listed: Vec::new(),
+            rooms: false,
             season_teams: BTreeMap::new(),
             listing: false,
             checked: false,

@@ -227,6 +227,7 @@ impl Shell {
             layout: crate::shell::render::Layout {
                 window_width: 1440.,
                 content_width: 900.,
+                page_height: crate::ui::scale::MIN_WINDOW_HEIGHT,
                 short: false,
             },
             _background: crate::shell::startup::Background {

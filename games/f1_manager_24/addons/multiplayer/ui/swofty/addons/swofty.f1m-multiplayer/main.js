@@ -1,8 +1,9 @@
-define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, load, Frame, Place) {
+define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], function (RC, load, Frame, Place, Words) {
     "use strict";
 
     var POLL_MS = 2000;
     var REDRAW_MS = 500;
+    var XHR_LIMIT_MS = 15000;
     var PLUGIN = "swofty.mp";
     var client = null;
     var UI = null;
@@ -73,8 +74,13 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
                     store: store,
                     act: Object.assign({}, store.act, {
                         here: function (a) { return tell("here", a); },
+                        choice: function (a) { return tell("choice", a); },
+                        together: function (a) { return tell("together", a); },
+                        result: function (a) { return tell("result", a); },
                         pause: function (a) { return tell("pause", a); },
-                        seasonSeen: function (a) { return tell("season_seen", a); }
+                        seasonSeen: function (a) { return tell("season_seen", a); },
+                        strip: function (a) { return tell("strip", a); },
+                        popup: function (a) { return tell("popup", a); }
                     }, LAUNCH ? { openCareer: function (a) { return LAUNCH.open(a && a.slot); } } : {}),
                     log: warn,
                     load: function (id, ok, failed) { load([id], ok, failed); },
@@ -95,6 +101,51 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
         if (!n)
             return Math.round(Date.now() / 1000);
         return n > 1e11 ? Math.round(n / 1000) : n;
+    }
+
+    var CALM_EVERY_MS = 1000;
+    var CALM_FOR_MS = 300000;
+    var SAVING_LAYER = 2;
+    var TUTORIAL_LAYER = 9;
+    var LAST_DIALOG_LAYER = 11;
+
+    // Whether anything of the game lies over its page: a menu, a dialog or a tutorial's page. A page whose layers can't
+    // be read counts as covered. The line the game shows while it saves counts too.
+    function underDialog(doc) {
+        var box = doc && doc.getElementsByClassName("LayerCollection")[0];
+        if (!box)
+            return true;
+        return Array.prototype.some.call(box.children || [], function (layer) {
+            var said = layer.getAttribute("layerPriority");
+            var p = Number(said);
+            if (said === null || said === "" || !isFinite(p))
+                return layer.children.length > 0;
+            if (p === TUTORIAL_LAYER)
+                return ["TutorialComms_root", "HelpScreen_root"].some(function (name) { return layer.getElementsByClassName(name).length > 0; });
+            return p <= LAST_DIALOG_LAYER;
+        });
+    }
+
+    // After the game made the room's career: tells the launcher each second whether the career's home is open with
+    // nothing over it, for as long as the launcher wants to know.
+    function sayCalm(deps) {
+        var since = deps.now();
+        var over = false;
+        var every = deps.every(CALM_EVERY_MS, look);
+        function end() {
+            if (over)
+                return;
+            over = true;
+            every.remove();
+        }
+        function look() {
+            if (over)
+                return;
+            if (deps.now() - since > CALM_FOR_MS)
+                return end();
+            deps.post("/room/calm", { calm: !!deps.calm() }).then(function (r) { if (!r || r.more !== true) end(); }, end);
+        }
+        look();
     }
 
     function atMenu(std) {
@@ -405,10 +456,26 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
                 });
             },
         });
-        var again = function () { launch.run().then(null, function (e) { std.log.error("room launch: " + e); }); };
+        var again = function () { launch.run().then(made).then(null, function (e) { std.log.error("room launch: " + e); }); };
         var atHub = function () {
-            launch.resume().then(function (r) { if (r !== "skipped") say("hub: " + r); },
+            launch.resume().then(made).then(function (r) { if (r !== "skipped") say("hub: " + r); },
                 function (e) { std.log.error("room launch at the hub: " + e); });
+        };
+        var calmSaid = false;
+        var made = function (r) {
+            if (r !== "created" || calmSaid)
+                return r;
+            calmSaid = true;
+            sayCalm({
+                now: function () { return Date.now(); },
+                every: function (ms, f) { return std.every(ms, f); },
+                post: function (path, body) { return bridgeCall(bridge, "POST", path, body); },
+                calm: function () {
+                    return !!(std.screen && std.screen.is && std.screen.is("hub")) && atCareer(std, "hub") &&
+                        !(std.menu && std.menu.isOpen) && !underDialog(document);
+                },
+            });
+            return r;
         };
         var career = std.career || {};
         say("addon loaded, view " + (std.screen && std.screen.view) + ", screen " + (std.screen && std.screen.current) +
@@ -562,6 +629,14 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
         return new Promise(function (resolve) {
             if (!self.bridge)
                 return resolve({ error: "Start the game from the launcher while you are in a room: the launcher runs the room." });
+            // Every request ends, whatever becomes of it: one that never does would be waited for until the view closes.
+            // The core stops a request that takes too long, and the page only hears of that as an abort.
+            var limit = setTimeout(function () { gone(); }, XHR_LIMIT_MS);
+            var finish = function (answer) {
+                clearTimeout(limit);
+                resolve(answer);
+            };
+            var gone = function () { finish({ error: "The launcher isn't answering. Keep it open while you play in a room." }); };
             var xhr = new XMLHttpRequest();
             xhr.open(method, self.bridge + path, true);
             xhr.timeout = 10000;
@@ -573,13 +648,16 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
                     doc = null;
                 }
                 if (xhr.status >= 200 && xhr.status < 300 && doc)
-                    resolve({ doc: doc });
+                    finish({ doc: doc });
                 else
-                    resolve({ doc: doc, error: (doc && doc.error) || "The launcher answered " + xhr.status + "." });
+                    finish({ doc: doc, error: (doc && doc.error) || "The launcher answered " + xhr.status + "." });
             };
-            xhr.onerror = function () { resolve({ error: "The launcher isn't answering. Keep it open while you play in a room." }); };
-            xhr.ontimeout = xhr.onerror;
-            xhr.send(method === "POST" ? JSON.stringify(body || {}) : null);
+            xhr.onerror = xhr.ontimeout = xhr.onabort = gone;
+            try {
+                xhr.send(method === "POST" ? JSON.stringify(body || {}) : null);
+            } catch (e) {
+                gone();
+            }
         });
     };
 
@@ -708,6 +786,13 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
         }, String(text));
     }
 
+    // Whose game the race waits for before its lights. The host's own panel says it while it is up.
+    function loadingText(live) {
+        var panel = UI ? UI.part("startwait") : null;
+        var loading = panel && panel.isUp() ? null : Words.stillLoading(live);
+        return loading && loading.text;
+    }
+
     // Who has the running session paused. The host's game also stands still for its menus or for itself, which is no
     // press of the player and only told to the others.
     // What holds the session, as the room names it: for the others, and for the player it stands for.
@@ -723,13 +808,15 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
 
     function pausedBy(live) {
         var race = live && live.race;
-        if (!race || !race.session || !(race.paused || race.stand))
+        if (!race || !(race.session || race.at_lights === true) || !(race.paused || race.stand))
             return null;
         var pressed = !!(race.pause && race.pause.on);
         var by = race.stand ? race.stand.by : race.paused.by;
         var why = race.stand ? race.stand.why : (pressed && race.pause.why) || "";
         if (why === "red_flag")
             return "The session is stopped by a red flag";
+        if (why === "loading" && Words)
+            return loadingText(live);
         var text = STANDS[why];
         if (by === live.me) {
             if (text)
@@ -756,6 +843,22 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
         return "Nothing has come from the host's race for 5 seconds. The connection may have dropped.";
     }
 
+    // A guest's race stands for as long as the host's does, so the way out stands beside the reason all that time.
+    var WAY_OUT = "Leave the room in the launcher to go on alone.";
+
+    function withWayOut(live, text) {
+        var me = (live.members || []).filter(function (m) { return m.id === live.me; })[0];
+        var by = live.race.stand ? live.race.stand.by : live.race.paused ? live.race.paused.by : null;
+        return !me || me.host || (by === live.me && live.race.frames_stale !== true) ? text : text.replace(/\.$/, "") + ". " + WAY_OUT;
+    }
+
+    // This guest's own race stands at its lights: nothing of the host's has come yet.
+    var AT_LIGHTS = "Waiting for the host's race to start. " + WAY_OUT;
+
+    function saysWayOut(text) {
+        return !!text && text.slice(-WAY_OUT.length) === WAY_OUT;
+    }
+
     var RACE_NOTICE_S = 8;
     var RACE_NOTICES = ["order_refused", "stuck", "race"];
     // The line itself says it while it is so.
@@ -774,7 +877,10 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
 
     // What a player must hear during a session and no screen says.
     function raceText(live, notices, now, note, red) {
-        if (!live || !live.race || !live.race.session)
+        // A guest's race stands before its lights until the host's is there, and the room names no session before that.
+        if (live && live.race && !live.race.session && live.race.at_lights !== true && live.race.scene && live.race.scene.step === "waiting" && !live.host_left)
+            return "Waiting for " + shortName(nameOf(live, (live.members.filter(function (m) { return m.host; })[0] || {}).id) || "the host");
+        if (!live || !live.race || (!live.race.session && live.race.at_lights !== true))
             return null;
         var stale = live.race.frames_stale === true;
         var fresh = freshNotices(notices, now);
@@ -784,12 +890,14 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
         if (red)
             return shortNames(live, red);
         if (note)
-            return note;
+            return shortNames(live, note);
         var paused = pausedBy(live);
         if (paused)
-            return paused;
+            return withWayOut(live, paused);
         if (stale)
-            return staleText(live);
+            return withWayOut(live, staleText(live));
+        if (live.race.at_lights === true)
+            return AT_LIGHTS;
         var said = fresh.filter(function (n) { return n.kind === "race" && !PAUSE_NOTICE.test(n.text); })[0];
         return said ? shortNames(live, said.text) : null;
     }
@@ -846,26 +954,26 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
         var flag = red && red.text(false);
         var line = aloneText(client, now) || lineText(live, heard, now, pause && pause.note(now), flag, between);
         var kind = !line ? null : aloneText(client, now) || (inTrouble(live) && !troubleTold()) ? "trouble"
-            : line === raceProblem(live, heard, now) ? "problem" : flag && line === shortNames(live, flag) ? "flag" : "line";
+            : line === raceProblem(live, heard, now) ? "problem" : flag && line === shortNames(live, flag) ? "flag" : saysWayOut(line) ? "stands" : "line";
         var where = Place ? Place.view(props.std) : null;
         if (Place)
-            Place.claim("strip", at.view !== "RaceWeekend" ? null : kind === "trouble" ? "trouble" : kind === "flag" || kind === "problem" ? "must" : kind);
+            Place.claim("strip", at.view !== "RaceWeekend" ? null : kind === "trouble" ? "trouble" : kind === "flag" || kind === "problem" ? "must" : kind === "stands" ? "line" : kind);
         if (!stripMay(kind, where, !!(client && client.me() && client.me().host)))
             return null;
         var place = at.weekend === "SessionOptions" ? " f1m-mp-line-under" : where === "page" ? " f1m-mp-line-page" : where ? " f1m-mp-line-low" : "";
         return props.std.h("div", { className: "f1m-mp-line" + place }, line);
     }
 
-    // One line at a time. With the game's screens hidden only a lost connection and a guest's red flag are worth one, and
-    // over a page of the game only the first, in the banner's place while that is free.
+    // One line at a time. With the game's screens hidden only a lost connection, a guest's red flag and a guest's race that
+    // stands are worth one, and over a page of the game not the flag either, in the banner's place while that is free.
     function stripMay(kind, where, host) {
         if (!kind || !Place)
             return !!kind;
-        if (Place.claimed("trouble", "strip") || (kind === "line" && Place.claimed("note", "strip")))
+        if (Place.claimed("trouble", "strip") || ((kind === "line" || kind === "stands") && Place.claimed("note", "strip")))
             return false;
         if (where === "page")
-            return kind === "trouble" && !Place.taken();
-        return where !== "hidden" || kind === "trouble" || (kind === "flag" && !host);
+            return (kind === "trouble" || kind === "stands") && !Place.taken();
+        return where !== "hidden" || kind === "trouble" || kind === "stands" || (kind === "flag" && !host);
     }
 
     // What the host must know beside the red flag's dialog, which has the middle of the screen.
@@ -912,6 +1020,8 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place"], function (RC, l
                 (std.native ? "; std.native " + std.native.state : ""));
         },
         createLaunch: createLaunch,
+        sayCalm: sayCalm,
+        underDialog: underDialog,
         wire: wire,
         screensOff: screensOff,
         shareSwitch: shareSwitch,

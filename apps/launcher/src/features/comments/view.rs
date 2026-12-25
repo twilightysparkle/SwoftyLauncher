@@ -17,6 +17,7 @@ use super::Load;
 use super::thread::{Act, acts, counter, links, moderates, postable};
 use crate::features::social::report::ReportTarget;
 use crate::shell::Shell;
+use crate::ui::Answers;
 use crate::ui::kit::{Btn, DisplayText};
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, font_px, line_px, px};
@@ -45,8 +46,7 @@ fn confirm_link(url: String, window: &mut Window, cx: &mut App) {
         alert
             .title(tr("Leave the launcher?"))
             .description(trf!("This opens {link} in your browser.", link = url))
-            .ok_text(tr("Open link"))
-            .show_cancel(true)
+            .footer(Answers::new(tr("Open link")))
             .on_ok(move |_, _, cx| {
                 cx.open_url(&url);
                 true

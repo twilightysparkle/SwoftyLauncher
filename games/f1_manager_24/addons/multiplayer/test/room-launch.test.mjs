@@ -14,7 +14,7 @@ function addon() {
     return factory();
 }
 
-const { createLaunch, seasonsApi } = addon();
+const { createLaunch, sayCalm, seasonsApi, underDialog } = addon();
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
 function rig(intent, over = {}) {
@@ -446,4 +446,58 @@ test("the career's own page reports the load, whether its home is up already or 
     assert.deepEqual(plain(late.posts), []);
     await late.go("hub");
     assert.deepEqual(plain(late.posts), [["/room/loaded", { slot: "save7" }]]);
+});
+
+function calmRig(answer, calm = () => true) {
+    const w = { posts: [], at: 0, looks: [], stopped: 0 };
+    sayCalm({
+        now: () => w.at,
+        every: (ms, f) => { w.ms = ms; w.looks.push(f); return { remove: () => { w.stopped += 1; } }; },
+        post: (p, body) => { w.posts.push([p, plain(body)]); return answer(); },
+        calm,
+    });
+    w.tick = async (ms = w.ms) => { w.at += ms; w.looks.forEach((f) => f()); await null; await null; };
+    return w;
+}
+
+test("with one start off the page asks once and says no more", async () => {
+    for (const answer of [() => Promise.resolve({ ok: true, more: false }), () => Promise.resolve({ ok: true }), () => Promise.reject(new Error("The launcher answered 404."))]) {
+        const w = calmRig(answer);
+        await new Promise((r) => setImmediate(r));
+        assert.equal(w.posts.length, 1);
+        assert.equal(w.stopped, 1);
+        await w.tick();
+        assert.equal(w.posts.length, 1);
+    }
+});
+
+test("with one start on the page says each second whether the career's home is free, for five minutes", async () => {
+    let free = false;
+    const w = calmRig(() => Promise.resolve({ ok: true, more: true }), () => free);
+    assert.equal(w.ms, 1000);
+    await w.tick();
+    free = true;
+    await w.tick();
+    free = false;
+    await w.tick();
+    assert.deepEqual(w.posts.map(([p, b]) => [p, b.calm]), [["/room/calm", false], ["/room/calm", false], ["/room/calm", true], ["/room/calm", false]]);
+    await w.tick(300000);
+    await w.tick();
+    assert.equal(w.posts.length, 4);
+    assert.equal(w.stopped, 1);
+});
+
+test("the career's home is not free under the game's own layers, or when they can't be read", () => {
+    const layer = (priority, inside = [], children = 1) => ({
+        children: Array(children).fill({}),
+        getAttribute: () => priority,
+        getElementsByClassName: (n) => (inside.includes(n) ? [{}] : []),
+    });
+    const page = (...layers) => ({ getElementsByClassName: () => [{ children: layers }] });
+    assert.equal(underDialog({ getElementsByClassName: () => [] }), true);
+    assert.equal(underDialog(page()), false);
+    assert.equal(underDialog(page(layer("9"))), false);
+    assert.equal(underDialog(page(layer("12"))), false);
+    for (const over of [layer("0"), layer("2"), layer("11"), layer("9", ["TutorialComms_root"]), layer("9", ["HelpScreen_root"]), layer(null)])
+        assert.equal(underDialog(page(layer("9"), over)), true);
 });

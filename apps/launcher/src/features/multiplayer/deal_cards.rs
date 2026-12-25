@@ -138,14 +138,28 @@ pub(crate) fn body(id: u64) -> Value {
     json!({ "id": id })
 }
 
-/// One number a counter changes: its key in the deal's terms, its label, and the step and limits of the form.
+/// One number a counter changes: its key in the deal's terms, and the step and limits of the form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Field {
     pub key: &'static str,
-    pub label: &'static str,
     pub step: i64,
     pub min: i64,
     pub max: i64,
+}
+
+impl Field {
+    pub(crate) fn label(&self) -> &'static str {
+        match self.key {
+            "weeks" => tr("Weeks"),
+            "wage_share" => tr("Wage share %"),
+            "fee" => tr("Fee"),
+            "cash" => tr("Cash"),
+            "salary" => tr("Salary"),
+            "season" => tr("Season"),
+            "fee_per_race" => tr("Fee per race"),
+            other => other,
+        }
+    }
 }
 
 const MONEY_MAX: i64 = 10_000_000_000;
@@ -155,49 +169,42 @@ const SEASON: (i64, i64) = (1950, 2200);
 pub(crate) fn fields(kind: &str) -> &'static [Field] {
     const WEEKS: Field = Field {
         key: "weeks",
-        label: "Weeks",
         step: 1,
         min: 1,
         max: 60,
     };
     const SHARE: Field = Field {
         key: "wage_share",
-        label: "Wage share %",
         step: 10,
         min: 0,
         max: 100,
     };
     const FEE: Field = Field {
         key: "fee",
-        label: "Fee",
         step: 100_000,
         min: 0,
         max: MONEY_MAX,
     };
     const CASH: Field = Field {
         key: "cash",
-        label: "Cash",
         step: 100_000,
         min: -MONEY_MAX,
         max: MONEY_MAX,
     };
     const SALARY: Field = Field {
         key: "salary",
-        label: "Salary",
         step: 100_000,
         min: 0,
         max: MONEY_MAX,
     };
     const SEASON_FIELD: Field = Field {
         key: "season",
-        label: "Season",
         step: 1,
         min: SEASON.0,
         max: SEASON.1,
     };
     const PER_RACE: Field = Field {
         key: "fee_per_race",
-        label: "Fee per race",
         step: 100_000,
         min: 0,
         max: MONEY_MAX,
@@ -436,7 +443,7 @@ fn counter_form(
                         .flex_1()
                         .text_size(font_px(12.))
                         .text_color(p.text)
-                        .child(field.label),
+                        .child(field.label()),
                 )
                 .child(
                     Button::new(SharedString::from(format!("f1m-deal-{id}-f{i}-dn")))
@@ -575,7 +582,6 @@ mod tests {
     fn steps_move_inside_the_limits() {
         let weeks = Field {
             key: "weeks",
-            label: "Weeks",
             step: 1,
             min: 1,
             max: 60,

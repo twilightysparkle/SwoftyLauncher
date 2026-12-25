@@ -17,6 +17,9 @@ pub(super) const READ_CAP: u64 = 32 << 20;
 /// Of a file over [`READ_CAP`], the start that is kept: the boot, build and system lines.
 const HEAD_CAP: u64 = 4 << 20;
 
+/// The end of the line that stands for the middle left out of a file over [`READ_CAP`].
+pub(super) const MIDDLE_LEFT_OUT: &str = "bytes of the middle of this log were not read";
+
 /// What a crashed session left behind, as the rules read it.
 #[derive(Debug, Clone, Default)]
 pub struct Evidence {
@@ -251,8 +254,18 @@ pub(crate) fn read_perf(dir: &Path) -> Option<String> {
         .find_map(|rel| read_capped(&dir.join(rel)))
 }
 
-pub(super) fn read_capped(path: &Path) -> Option<String> {
+/// A log's text; of one over 32 MiB only its start and its end.
+pub fn read_capped(path: &Path) -> Option<String> {
     read_head_and_tail(std::fs::File::open(path).ok()?, READ_CAP, HEAD_CAP)
+}
+
+/// Copy the log `from` to `to`; one over 32 MiB is copied as [`read_capped`] reads it.
+pub fn copy_capped(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::metadata(from)?.len() <= READ_CAP {
+        return std::fs::copy(from, to).map(|_| ());
+    }
+    let text = read_capped(from).ok_or_else(|| std::io::Error::other("the log could not be read"))?;
+    std::fs::write(to, text)
 }
 
 pub(super) fn read_head_and_tail<R: Read + Seek>(mut file: R, cap: u64, head: u64) -> Option<String> {
@@ -274,7 +287,7 @@ pub(super) fn read_head_and_tail<R: Read + Seek>(mut file: R, cap: u64, head: u6
     let skip = end.iter().position(|b| *b == b'\n').map_or(0, |i| i + 1);
     let mut text = String::from_utf8_lossy(&start).into_owned();
     text.push_str(&format!(
-        "[log] {} bytes of the middle of this log were not read\n",
+        "[log] {} {MIDDLE_LEFT_OUT}\n",
         len - start.len() as u64 - (end.len() - skip) as u64
     ));
     text.push_str(&String::from_utf8_lossy(&end[skip..]));

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstring>
 #include <iterator>
+#include <tuple>
 
 #include <swofty/json.hpp>
 
@@ -15,7 +16,9 @@
 namespace f1m::events {
 namespace {
 
-constexpr uint8_t SESSION_START = 0x4d;
+constexpr uint8_t SESSION_START = 0x4d, SAFETY_CAR = 0x26, SAFETY_CAR_IN = 0x27, SAFETY_CAR_GONE = 0x29, VIRTUAL = 0x2a,
+                  VIRTUAL_OVER = 0x2b, VIRTUAL_ENDS = 0x51, RED_FLAG = 0x36, RED_FLAG_OVER = 0x37, CHEQUERED_FLAG = 0x38,
+                  CAR_OUT = 0x47, TEAM_OUT = 0x48, PUNCTURE = 0x6e, STOP_BEGINS = 0x0f, STOP_ENDS = 0x11;
 
 // `replay`: only the game's list of replays takes it.
 enum class Of : uint8_t { race, crash, car, own, replay };
@@ -295,23 +298,81 @@ void Receiver::take(Platform &p, uintptr_t sim, std::string_view frame_json, int
         if (e.number <= last_)
             continue;
         last_ = e.number;
-        if (!allowed(e.type) || e.second + KEPT_SECONDS < shown ||
-            (private_to_car(e.type) && (e.car == NO_CAR || !orders::own_car(p, sim, e.car))))
+        const bool own = e.car != NO_CAR && orders::own_car(p, sim, e.car);
+        if (!allowed(e.type) || e.second + KEPT_SECONDS < shown || (private_to_car(e.type) && !own))
             continue;
-        waiting_.push_back(e);
+        waiting_.push_back({e, own});
     }
+    // The oldest of those that matter least: a red flag waits through any number of spins.
     while (waiting_.size() > MAX_WAITING)
-        waiting_.pop_front();
+        waiting_.erase(std::max_element(waiting_.begin(), waiting_.end(), [](const Waiting &a, const Waiting &b) {
+            return rank(a.event.type, a.own) < rank(b.event.type, b.own);
+        }));
 }
 
-std::vector<Event> Receiver::reached(int64_t shown)
+// Whether what `all[i]` tells is still so after those behind it.
+bool Receiver::holds(const std::vector<Waiting> &all, size_t i)
 {
-    std::vector<Event> out;
-    while (!waiting_.empty() && waiting_.front().second <= shown) {
-        if (waiting_.front().second + KEPT_SECONDS >= shown)
-            out.push_back(waiting_.front());
-        waiting_.pop_front();
+    const Event &e = all[i].event;
+    const auto then = [&](std::initializer_list<uint8_t> types, bool same_car = false) {
+        return std::any_of(all.begin() + static_cast<std::ptrdiff_t>(i) + 1, all.end(), [&](const Waiting &w) {
+            return std::find(types.begin(), types.end(), w.event.type) != types.end() && (!same_car || w.event.car == e.car);
+        });
+    };
+    // The end of one that was out before these: the first of its kind among them is no start.
+    const auto ends_a_known = [&](std::initializer_list<uint8_t> types) {
+        const auto first = std::ranges::find_if(
+            all, [&](const Waiting &w) { return std::find(types.begin(), types.end(), w.event.type) != types.end(); });
+        return first->event.type != *types.begin() && !then(types);
+    };
+    switch (e.type) {
+    case RED_FLAG:
+        return !then({RED_FLAG, RED_FLAG_OVER});
+    case RED_FLAG_OVER:
+        return ends_a_known({RED_FLAG, RED_FLAG_OVER});
+    case SAFETY_CAR_GONE:
+        return ends_a_known({SAFETY_CAR, SAFETY_CAR_IN, SAFETY_CAR_GONE});
+    case VIRTUAL_OVER:
+        return ends_a_known({VIRTUAL, VIRTUAL_ENDS, VIRTUAL_OVER});
+    case SAFETY_CAR:
+    case SAFETY_CAR_IN:
+    case VIRTUAL:
+    case VIRTUAL_ENDS:
+        // One takes the other's place, and a red flag ends both.
+        return !then({SAFETY_CAR, SAFETY_CAR_IN, SAFETY_CAR_GONE, VIRTUAL, VIRTUAL_ENDS, VIRTUAL_OVER, RED_FLAG});
+    case CHEQUERED_FLAG:
+        return true;
+    case CAR_OUT:
+    case TEAM_OUT:
+        return all[i].own;
+    case PUNCTURE:
+        return all[i].own && !then({STOP_BEGINS, STOP_ENDS, CAR_OUT}, true);
+    default:
+        return false;
     }
+}
+
+std::vector<Reached> Receiver::reached(int64_t shown, std::optional<Jump> jump, unsigned room)
+{
+    std::vector<Waiting> all;
+    for (; !waiting_.empty() && waiting_.front().event.second <= shown; waiting_.pop_front())
+        all.push_back(waiting_.front());
+    // What goes first: the lowest.
+    using Order = std::tuple<bool, unsigned, int64_t>;
+    std::vector<std::pair<Order, size_t>> messages;
+    std::vector<Reached> out;
+    for (size_t i = 0; i < all.size(); i++) {
+        const Event &e = all[i].event;
+        const bool still = jump && holds(all, i);
+        if (e.second + KEPT_SECONDS < shown && !still)
+            continue;
+        if (has_message(e.type))
+            messages.push_back({{!still, rank(e.type, all[i].own), -e.number}, out.size()});
+        out.push_back({e, false, !jump || e.second <= jump->from || e.second >= jump->to});
+    }
+    std::sort(messages.begin(), messages.end());
+    for (size_t i = 0; i < messages.size() && i < room; i++)
+        out[messages[i].second].told = true;
     return out;
 }
 

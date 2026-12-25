@@ -246,6 +246,14 @@ struct OwnerContent {
     bool any() const { return boxes || !groups.empty(); }
 };
 
+// The data group of a career.mode or career.content record, empty for an online career's mode. The record is const:
+// a career.content record has no kind, and looking up a missing key on one that is not const adds the key and moves
+// the other fields.
+inline std::string owned_group(const swofty::json::Value &rec)
+{
+    return rec["kind"].as_string() == "online_career" ? std::string() : std::string(rec["data_group"].as_string());
+}
+
 // The implicit scope of a profile without within: an addon that owns a box or a career mode reaches the cars of its
 // own boxes and careers only, unless the profile says "scope": "global".
 inline bool in_scope(const Entry &e, const OwnerContent &own, const Facts *f)

@@ -241,6 +241,9 @@ mod scan;
 mod ratchet;
 
 #[cfg(test)]
+mod pages;
+
+#[cfg(test)]
 mod tests {
     use serde_json::Value;
     use std::collections::{BTreeMap, BTreeSet};

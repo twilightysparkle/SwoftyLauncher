@@ -3,9 +3,12 @@
 #include "core/diagnostics/crash/exit_logic.hpp"
 #include "core/diagnostics/crash/stall_report.hpp"
 #include "core/diagnostics/frozen_notice.hpp"
+#include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/session_freeze.hpp"
 #include "core/diagnostics/session_freeze_logic.hpp"
+#include "core/diagnostics/window_watch_logic.hpp"
 #include "core/frontend/view_state.hpp"
+#include "core/render/d3d12_hooks.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -38,6 +41,8 @@
 // the test-only SWOFTY_TEST_SESSION_FREEZE=<seconds> holds the frame tick that long, once, 20 s into a session.
 //
 // Between its reports it also decides when the player is told that the game has frozen (frozen_notice.cpp).
+//
+// And it logs the game window's changes: in front or not, minimised, place and size (window_watch_logic.hpp).
 //
 // SWOFTY_LOAD_STALL=0 turns it all off; SWOFTY_LOAD_STALL_MS sets the loading-screen threshold (tests). The test-only
 // SWOFTY_TEST_LOAD_STALL=<seconds> holds the first game thread that moves a flow to Exiting on a loading screen other
@@ -133,6 +138,23 @@ bool session_frozen(char *why, size_t why_cap, char *state, size_t state_cap, in
     return true;
 }
 
+void look_at_window()
+{
+    static runtime::window_watch::Watch seen;
+    HWND wnd = render::d3d12::game_window();
+    RECT r{};
+    if (!wnd || !GetWindowRect(wnd, &r))
+        return;
+    runtime::window_watch::Look l;
+    l.front = GetForegroundWindow() == wnd;
+    l.minimised = IsIconic(wnd) != FALSE;
+    l.framed = (GetWindowLongPtrW(wnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
+    l.x = r.left, l.y = r.top, l.width = r.right - r.left, l.height = r.bottom - r.top;
+    char line[256];
+    if (seen.line(l, line, sizeof line))
+        swofty::log("%s", line);
+}
+
 void tell_frozen(bool reported)
 {
     if (reported)
@@ -150,6 +172,7 @@ DWORD WINAPI loop(void *)
 {
     static char state[8192];
     static char why[512];
+    runtime::stall_report_arm();
     if (test_report_done) {
         {
             std::lock_guard<std::mutex> g(lock);
@@ -163,6 +186,8 @@ DWORD WINAPI loop(void *)
             WaitForSingleObject(wake, 1000);
         else
             Sleep(1000);
+        look_at_window();
+        runtime::graphics_heap_poll();
         ls::Due d;
         bool front = false;
         {

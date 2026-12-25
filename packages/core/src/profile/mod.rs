@@ -54,8 +54,41 @@ pub struct Profile {
     /// The active shader config (`personal:<slug>` or `addon:<id>/<file stem>`); `None` is shaders off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shader: Option<String>,
+    /// The race weekends a career's calendar was given: their tracks fill the game's track lists before any other
+    /// added track.
+    #[serde(default, skip_serializing_if = "CareerCalendar::is_empty")]
+    pub calendar: CareerCalendar,
     #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unknown: BTreeMap<String, serde_json::Value>,
+}
+
+/// The race weekends the changes to a career's calendar named, by the names the game gives them, the ones to keep
+/// first at the front.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct CareerCalendar {
+    /// On the calendar of the saved career: the game can't load the career without their tracks.
+    #[serde(default)]
+    pub racing: Vec<String>,
+    /// Given up again, or in a change no save has taken in yet.
+    #[serde(default)]
+    pub others: Vec<String>,
+    /// The ones of `others` in a change that waits for the career's next load.
+    #[serde(default)]
+    pub waiting: Vec<String>,
+    /// The ones of `racing` that may have lost their round again.
+    #[serde(default)]
+    pub unsure: Vec<String>,
+}
+
+impl CareerCalendar {
+    pub fn is_empty(&self) -> bool {
+        self.racing.is_empty() && self.others.is_empty()
+    }
+
+    /// All of them, the ones the career races first.
+    pub fn weekends(&self) -> Vec<String> {
+        self.racing.iter().chain(&self.others).cloned().collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -87,6 +120,7 @@ impl Profile {
             state: BTreeMap::new(),
             launcher_saves: true,
             shader: None,
+            calendar: CareerCalendar::default(),
             unknown: BTreeMap::new(),
         };
         p.normalise();
@@ -104,6 +138,7 @@ impl Profile {
             state: BTreeMap::new(),
             launcher_saves: true,
             shader: None,
+            calendar: CareerCalendar::default(),
             unknown: BTreeMap::new(),
         }
     }

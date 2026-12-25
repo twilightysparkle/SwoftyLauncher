@@ -140,16 +140,25 @@ impl Shell {
             .child(SectionHead::new(
                 IconName::ListChecks,
                 tr("Changes"),
-                match self.db.book.draft.unsaved() {
-                    0 => trf!(
+                match (self.db.book.draft.unsaved(), self.db.book.draft.addon.is_some()) {
+                    (0, true) => trf!(
                         "{changes} in {name}",
                         changes = trn(n, "{count} change", "{count} changes"),
                         name = self.db.book.draft_name()
                     ),
-                    k => trf!(
+                    (0, false) => trf!(
+                        "{changes} in the new addon",
+                        changes = trn(n, "{count} change", "{count} changes")
+                    ),
+                    (k, true) => trf!(
                         "{changes} in {name} · {k} not saved yet",
                         changes = trn(n, "{count} change", "{count} changes"),
                         name = self.db.book.draft_name(),
+                        k = k
+                    ),
+                    (k, false) => trf!(
+                        "{changes} in the new addon · {k} not saved yet",
+                        changes = trn(n, "{count} change", "{count} changes"),
                         k = k
                     ),
                 },

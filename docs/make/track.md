@@ -551,7 +551,7 @@ For a career identified only after loading from the save-slot list, the popup te
 
 A track without native code needs nothing extra for Co-op careers in F1 25: the host can pick it for the career, and the partner's launcher installs the same version. Set [`"coop": false`](/reference/addons/manifest#coop) in `swofty.json` if yours shouldn't be used there.
 
-A picked track isn't on the calendar by itself. The host loads the career once, then chooses the track for a later round in **Edit career** on the Co-op page.
+A picked track isn't on the calendar by itself. The host plays the career with the partner until Team HQ once, then chooses the track for a later round in **Edit career** on the Co-op page.
 
 ## Publish
 

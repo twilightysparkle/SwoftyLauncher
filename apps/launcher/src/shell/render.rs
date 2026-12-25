@@ -10,10 +10,15 @@ use swofty_core::game::GameId;
 
 use super::{Page, PlayState, Shell};
 
+/// The height of the status strip with two lines in it.
+const STATUS_STRIP: f32 = 65.;
+
 /// The window and content sizes the last frame was laid out at.
 pub(crate) struct Layout {
     pub(crate) window_width: f32,
     pub(crate) content_width: f32,
+    /// The window's height in layout units, less the status strip over the page.
+    pub(crate) page_height: f32,
     pub(crate) short: bool,
 }
 
@@ -71,6 +76,9 @@ impl Render for Shell {
         );
         self.layout.window_width = layout_width;
         self.layout.content_width = (self.layout.content_width - self.dock_width()).max(320.);
+        let strip = self.status_strip(p, cx);
+        self.layout.page_height = f32::from(window.viewport_size().height) / crate::ui::scale::current()
+            - if strip.is_some() { STATUS_STRIP } else { 0. };
         self.sync_sliders(window, cx);
         self.sync_blocks(window, cx);
         self.db_pending_tab(window, cx);
@@ -126,7 +134,6 @@ impl Render for Shell {
         let section = self.section_bar(p, cx);
         let sub_height = section.as_ref().map(|s| s.1);
         let section = section.map(|s| s.0);
-        let strip = self.status_strip(p, cx);
         let dock = self.dock_panel(p, window, cx);
         let tint = self.current_tab().map_or(p.accent, |t| t.tint(&p));
         let page = self.page_name();

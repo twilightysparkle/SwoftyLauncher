@@ -65,8 +65,7 @@ fn hex(s: &str) -> Option<u64> {
 fn read_session(dir: &Path, wanted: &HashSet<u64>) -> Option<Session> {
     let text = ["loader.log", "game-logs/loader.log"]
         .iter()
-        .find_map(|f| std::fs::read(dir.join(f)).ok())?;
-    let text = String::from_utf8_lossy(&text);
+        .find_map(|f| crate::diagnostics::known_problems::read_capped(&dir.join(f)))?;
     let mut out = Session {
         created: HashMap::new(),
         teams: Vec::new(),

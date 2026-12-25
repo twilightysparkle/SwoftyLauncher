@@ -15,6 +15,7 @@ use swofty_i18n::{tr, trf};
 use super::thread::{Thread, postable};
 use super::{Comments, Load, mock, mocked, stale};
 use crate::shell::Shell;
+use crate::ui::Answers;
 
 /// What the player is told when an action fails: the server's sentence, or that it couldn't be reached.
 fn failure(e: &ApiError) -> String {
@@ -451,8 +452,7 @@ impl Shell {
             alert
                 .title(tr("Delete this comment?"))
                 .description(tr("It's removed for everyone. Replies to it stay."))
-                .ok_text(tr("Delete"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Delete")))
                 .on_ok(move |_, _, cx| {
                     shell.update(cx, |s, cx| s.delete_comment(&id, cx)).ok();
                     true

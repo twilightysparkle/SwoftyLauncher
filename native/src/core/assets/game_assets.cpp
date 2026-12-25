@@ -1,3 +1,4 @@
+#include "core/assets/game_assets.hpp"
 #include "core/assets/game_files.hpp"
 #include "core/runtime/files.hpp"
 #include "core/runtime/runtime.hpp"
@@ -142,6 +143,13 @@ gf::Files &files()
             auto it = overlays->find(runtime::lower(rel));
             return it == overlays->end() ? std::vector<std::string>{} : it->second;
         };
+        env.overlaid = [overlays](const std::string &folder) {
+            std::vector<std::string> out;
+            for (auto &[archive, files] : *overlays)
+                if (archive.starts_with(runtime::lower(folder)))
+                    out.push_back(archive);
+            return out;
+        };
         return new gf::Files(std::move(env));
     }();
     return *f;
@@ -263,6 +271,23 @@ int ga_catalogue_name(const char *catalogue, uint32_t index, char *name, size_t 
 const SwoftyGameAssets table = {SWOFTY_GAME_ASSETS_VERSION, ga_available,     ga_read, ga_texture, ga_texture_rgba,
                                 ga_catalogue_find,          ga_catalogue_name};
 
+}
+
+int swofty_core::assets::read_known(const char *archive, const char *uri, std::string &out)
+{
+    if (!ga_available())
+        return SWOFTY_ASSET_UNAVAILABLE;
+    auto started = std::chrono::steady_clock::now();
+    std::string why;
+    if (files().read_from(archive, uri, out, why)) {
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        swofty::log("[game-assets] %s read from %s alone in %.0f ms", uri, archive, ms);
+        return SWOFTY_ASSET_OK;
+    }
+    swofty::log("[game-assets] %s: %s; looking through every archive of its package", uri, why.c_str());
+    if (!files().read(uri, ~0u, out, why))
+        return refuse("read", uri, why);
+    return SWOFTY_ASSET_OK;
 }
 
 extern "C" __declspec(dllexport) const SwoftyGameAssets *SwoftyCoreGameAssets(void) { return &table; }

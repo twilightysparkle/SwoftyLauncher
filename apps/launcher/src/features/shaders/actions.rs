@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
+use crate::ui::Answers;
 use crate::ui::scale::px;
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use swofty_core::content::shaders::{self, ConfigRef};
@@ -214,9 +214,7 @@ impl ShadersView {
                 } else {
                     tr("The config file is removed from your computer.")
                 })
-                .ok_text(tr("Delete"))
-                .ok_variant(ButtonVariant::Danger)
-                .show_cancel(true)
+                .footer(Answers::danger(tr("Delete")))
                 .on_ok(move |_, _, cx| {
                     let r = r.clone();
                     shaders.update(cx, |v, cx| v.delete(r, cx)).ok();

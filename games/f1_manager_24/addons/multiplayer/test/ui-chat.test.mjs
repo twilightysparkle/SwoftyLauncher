@@ -132,7 +132,7 @@ function page({ screen = "hub", view = "TeamManagement", options = {}, input = t
     const Kit = { cls: (...a) => a.filter(Boolean).join(" "), PlayerName: node("name"), Title: node("title"), Button: node("button"), Row: node("row"), Rule: node("rule"), Icon: node("icon"), TeamMark: node("mark") };
     Kit.h = h;
     Kit.ready = () => Promise.resolve(true);
-    Kit.Panel = (p) => h("div", { className: p.className, ref: p.elRef, end: p.onClose }, p.title, p.sub, p.children);
+    Kit.Panel = (p) => h("div", { className: p.className, ref: p.elRef, end: p.onClose }, p.title, p.sub, p.end, p.children);
     Kit.IconButton = (p) => h("div", { className: p.className, ref: p.elRef, style: p.style, onClick: p.onSelect, count: p.count, icon: p.icon }, p.count || null);
     const GONE = " f1m-mo-gone";
     const show = (el) => { if (el) el.className = el.className.replace(GONE, ""); };
@@ -163,7 +163,7 @@ function page({ screen = "hub", view = "TeamManagement", options = {}, input = t
         get reads() { return reads; },
         set(next) { state = { ...state, ...next }; watchers.slice().forEach((w) => w.fn(w.select(state))); },
         lines(...ls) { p.set({ chat: { lines: ls, ready: true, error: null, send_error: null } }); },
-        area: (a) => mounts.find((m) => m.area === a) || null,
+        area: (a) => mounts.find((m) => (a === "feed" ? m.component.name === "Feed" : m.area === a)) || null,
         text: (a) => (p.area(a) ? text(p.area(a).tree) : null),
         find: (a, cls) => (p.area(a) ? find(p.area(a).tree, cls) : []),
         async wait(ms) {
@@ -389,7 +389,7 @@ test("Enter by the game's button closes the row in a session, and the game never
     assert.deepEqual(press(p, "UI_Select"), [true, true]);
     await p.wait(400);
     assert.deepEqual(p.sent, ["box"]);
-    assert.equal(p.find("weekend.bottom", "mp-chat-input").length, 0);
+    assert.equal(p.find("feed", "mp-chat-input").length, 0);
 });
 
 test("Enter that is not for the field sends nothing", async () => {
@@ -468,7 +468,7 @@ test("the arrows pick a phrase once by either way, and the game's W and S only t
 });
 
 test("the Send button sends by mouse, in the panel and in a session", async () => {
-    for (const at of [{ area: "screen" }, { area: "weekend.bottom", opts: { screen: "weekend", view: "RaceWeekend" } }]) {
+    for (const at of [{ area: "screen" }, { area: "feed", opts: { screen: "weekend", view: "RaceWeekend" } }]) {
         const p = await started(at.opts);
         await pressT(p);
         const button = () => p.find(at.area, "mp-chat-write")[0].kids.find((k) => text(k) === "Send");
@@ -489,7 +489,7 @@ test("the Send button sends by mouse, in the panel and in a session", async () =
 test("the note under the field says what works right now", async () => {
     const p = await started();
     p.chat.open();
-    assert.match(p.text("screen"), /Click the field or press T to write/);
+    assert.match(p.text("screen"), /press T/);
     await pressT(p);
     assert.match(p.text("screen"), /Enter sends/);
 });
@@ -509,14 +509,14 @@ test("a session shows new lines only: no old, system or muted ones, and they go 
     const p = await started({ screen: "weekend", view: "RaceWeekend", options: { chat_muted: '[{"id":"m3","name":"Sam"}]' } });
     const old = line("Alex", "from before");
     p.lines(old);
-    assert.equal(p.area("weekend.bottom"), null);
+    assert.equal(p.area("feed"), null);
     p.lines(old, line("Alex", "box now"), line("Sam", "muted words"), line("", "Sam left", { system: "left" }));
-    assert.match(p.text("weekend.bottom"), /box now/);
-    assert.doesNotMatch(p.text("weekend.bottom"), /from before|muted words|Sam left/);
+    assert.match(p.text("feed"), /box now/);
+    assert.doesNotMatch(p.text("feed"), /from before|muted words|Sam left/);
     assert.deepEqual(p.played, ["join"]);
     assert.equal(p.blocks("UI_Cancel"), false, "a line on screen takes no keys");
     await p.wait(9500);
-    assert.equal(p.area("weekend.bottom"), null);
+    assert.equal(p.area("feed"), null);
     assert.equal(p.chat.unread(), 1);
 });
 
@@ -528,17 +528,17 @@ test("over a page of the game no message is shown, the button counts it, and T o
     const first = line("Alex", "one");
     p.lines(first);
     p.lines(first, line("Alex", "two"));
-    assert.match(p.text("weekend.bottom"), /two/);
+    assert.match(p.text("feed"), /two/);
     open = true;
     p.bus.poll();
     await p.wait(400);
-    assert.equal(p.area("weekend.bottom"), null, "what was there goes");
+    assert.equal(p.area("feed"), null, "what was there goes");
     p.lines(first, line("Alex", "two"), line("Alex", "three"));
     await p.wait(100);
-    assert.equal(p.area("weekend.bottom"), null);
+    assert.equal(p.area("feed"), null);
     assert.ok(p.chat.unread() > 0);
     await pressT(p);
-    assert.equal(p.area("weekend.bottom"), null);
+    assert.equal(p.area("feed"), null);
     assert.equal(p.find("screen", "mp-chat-panel-race").length, 1);
 });
 
@@ -548,10 +548,10 @@ test("the race control panel and the chat are never open together", async () => 
     p.place.panel("race", () => { closed++; });
     await pressT(p);
     assert.equal(closed, 1);
-    assert.ok(p.find("weekend.bottom", "mp-chat-input").length);
+    assert.ok(p.find("feed", "mp-chat-input").length);
     p.place.opening("race");
     await p.wait(400);
-    assert.equal(p.area("weekend.bottom"), null);
+    assert.equal(p.area("feed"), null);
     p.chat.open();
     assert.equal(closed, 2);
     p.place.opening("race");
@@ -565,7 +565,7 @@ test("in a session T, arrow down and Enter answer with a phrase and give the key
     const p = await started({ screen: "weekend", view: "RaceWeekend" });
     p.lines(line("Alex", "all set?"));
     await pressT(p);
-    assert.ok(p.find("weekend.bottom", "mp-chat-input").length);
+    assert.ok(p.find("feed", "mp-chat-input").length);
     p.key("keydown", 40);
     p.key("keydown", 13);
     assert.equal(p.document.activeElement, null);
@@ -576,7 +576,29 @@ test("in a session T, arrow down and Enter answer with a phrase and give the key
     await p.wait(130);
     assert.equal(p.blocks("UI_Select"), false);
     assert.deepEqual(p.sent, [model.SESSION[0]]);
-    assert.equal(p.find("weekend.bottom", "mp-chat-input").length, 0);
+    assert.equal(p.find("feed", "mp-chat-input").length, 0);
+});
+
+test("the typing row of a session ends with the newest message, and cuts long ones short", async () => {
+    const p = await started({ screen: "weekend", view: "RaceWeekend" });
+    p.lines(line("Alex", "oldest"), line("Sam", "rain ".repeat(50)), line("Alex", "box now"), line("Sam", "newest"));
+    await pressT(p);
+    const recent = text(p.find("feed", "mp-chat-recent")[0]);
+    assert.doesNotMatch(recent, /oldest/);
+    assert.match(recent, /rain \S*\u2026.*box now.*newest$/);
+    assert.ok(recent.length < 200);
+});
+
+test("the field shows that it has the keys when the page is not told of its focus", async () => {
+    const p = await started({ screen: "weekend", view: "RaceWeekend" });
+    p.lines(line("Alex", "one"));
+    p.chat.open();
+    const input = p.document.querySelector(".mp-chat-input");
+    input.focus = () => { p.document.activeElement = input; };
+    await pressT(p);
+    assert.equal(p.document.activeElement, input);
+    assert.equal(p.find("screen", "mp-chat-field-on").length, 1);
+    assert.match(p.text("screen"), /Enter sends, Esc leaves/);
 });
 
 test("the switches are kept in this PC's options and hide what they should", async () => {
@@ -585,6 +607,7 @@ test("the switches are kept in this PC's options and hide what they should", asy
     p.lines(first);
     p.chat.open("mute");
     const rows = p.find("screen", "kit-row");
+    assert.equal(p.find("screen", "mp-chat-composer").length, 0, "the settings stand instead of the messages");
     assert.equal(rows.length, 3);
     assert.ok(rows.every((r) => r.props.end === undefined), "kit's row takes no clicks on its end part");
     rows[2].props.onClick();
@@ -593,7 +616,7 @@ test("the switches are kept in this PC's options and hide what they should", asy
     assert.deepEqual(JSON.parse(p.saved.chat_muted), [{ id: "m2", name: "Alex" }]);
     p.chat.close();
     p.lines(first, line("Alex", "two"), line("Sam", "three"));
-    assert.equal(p.area("weekend.bottom"), null);
+    assert.equal(p.area("feed"), null);
     assert.equal(p.chat.unread(), 1, "a muted player's lines are not counted");
     assert.deepEqual(p.sent, []);
 });
@@ -619,7 +642,7 @@ test("hiding the game's race UI hides the chat with it", async () => {
     p.modules["project/modules/raceWeekend/RaceView"].onRaceScreenshotView.dispatch(true);
     assert.equal(p.text("weekend"), "");
     await pressT(p);
-    assert.equal(p.area("weekend.bottom"), null);
+    assert.equal(p.area("feed"), null);
 });
 
 test("another lane can place the header entry, and gets the fallback back", async () => {
@@ -636,20 +659,21 @@ test("another lane can place the header entry, and gets the fallback back", asyn
     assert.equal(p.find("hub", "mp-chat-entry").length, 1);
 });
 
-test("a session shows one line at a time, the newest", async () => {
+test("a session shows the last three lines that came", async () => {
     const p = await started({ screen: "weekend", view: "RaceWeekend" });
     p.lines();
-    p.lines(line("Alex", "first words"), line("Alex", "second words"));
-    assert.equal(p.find("weekend.bottom", "mp-chat-radio").length, 1);
-    assert.match(p.text("weekend.bottom"), /second words/);
-    assert.equal(p.chat.unread(), 2, "the other one still counts");
+    p.lines(...["first", "second", "third", "fourth"].map((n) => line("Alex", n + " words")));
+    assert.equal(p.find("feed", "mp-chat-passing").length, 3);
+    assert.match(p.text("feed"), /second words.*third words.*fourth words/);
+    assert.doesNotMatch(p.text("feed"), /first/);
+    assert.equal(p.chat.unread(), 4, "the other one still counts");
 });
 
 test("a session line with a long word is cut early enough to show that it goes on", async () => {
     const p = await started({ screen: "weekend", view: "RaceWeekend" });
     p.lines();
     p.lines(line("Alex", "W".repeat(60) + " and more words that follow after it"));
-    assert.match(p.text("weekend.bottom"), /\u2026/);
+    assert.match(p.text("feed"), /\u2026/);
 });
 
 test("with sending off T stays the game's, no field and no phrase shows, and reading and muting go on", async () => {
@@ -683,7 +707,7 @@ test("switching sending off while typing gives the keys back", async () => {
     await p.wait(600);
     assert.equal(p.document.activeElement, null);
     assert.equal(p.blocks("UI_Select"), false);
-    assert.equal(p.find("weekend.bottom", "mp-chat-input").length, 0);
+    assert.equal(p.find("feed", "mp-chat-input").length, 0);
     p.bus.option({ key: "chat_send", value: true });
     await pressT(p);
     assert.equal(p.document.activeElement?.tag, "input");
@@ -755,6 +779,107 @@ test("the hub entry stands beside the cog as soon as it is drawn", async () => {
     near(b);
 });
 
+// The game's home is 102.2222rem wide in the middle of the screen, its right column ends there. The panel's own place is
+// 2.2222rem from the screen's edge.
+// `unlaid`: how often a new panel still measures 0. `late`: a margin reaches the measured place only a frame later.
+function home(p, width, rem, { unlaid = 0, late = false } = {}) {
+    const size = { width, rem, there: true, unlaid };
+    const usual = p.document.querySelector;
+    const margin = (el) => parseFloat(el.style.marginRight) || 0;
+    p.document.querySelector = (q) => {
+        if (q.includes("DashboardEventPanel_root")) {
+            const right = size.width / 2 + 51.1111 * size.rem;
+            return size.there ? { getBoundingClientRect: () => ({ right, width: 33.3333 * size.rem }) } : null;
+        }
+        const el = usual(q);
+        if (el && q === ".mp-chat-panel")
+            el.getBoundingClientRect = () => {
+                if (size.unlaid-- > 0) return { right: 0, width: 0 };
+                return { right: size.width - 2.2222 * size.rem - (late ? el.laid || 0 : margin(el)), width: 33.3333 * size.rem };
+            };
+        return el;
+    };
+    const frame = () => {
+        const el = usual(".mp-chat-panel");
+        if (el) el.laid = margin(el);
+        p.std.after(16, frame);
+    };
+    if (late) p.std.after(16, frame);
+    return size;
+}
+const panelMargin = (p) => p.document.querySelector(".mp-chat-panel").style.marginRight || "";
+
+for (const [name, width, rem, moved] of [["1280x720", 1280, 12, ""], ["1280x800", 1280, 13.3333, ""], ["1920x1080", 1920, 18, ""], ["2560x1440", 2560, 24, ""], ["2560x1080", 2560, 18, "320px"], ["3440x1440", 3440, 24, "440px"]])
+    for (const late of [false, true])
+        test(`the open chat at home ${moved ? "stands on the game's right column" : "keeps its place"}, ${name}${late ? ", layout a frame late" : ""}`, async () => {
+            const p = await started();
+            home(p, width, rem, { late });
+            for (let n = 1; n <= 3; n++) {
+                p.chat.open();
+                await p.wait(300);
+                assert.equal(panelMargin(p), moved, `opening ${n}`);
+                p.chat.close();
+                await p.wait(1000);
+            }
+        });
+
+test("the open chat waits for the game's layout before it goes to the home's right column", async () => {
+    const p = await started();
+    home(p, 3440, 24, { unlaid: 3 });
+    p.chat.open();
+    await p.wait(80);
+    assert.equal(panelMargin(p), "440px", "while it comes in");
+    await p.wait(300);
+    assert.equal(panelMargin(p), "440px");
+});
+
+test("a panel that is never laid out is not measured for ever", async () => {
+    const p = await started();
+    const size = home(p, 3440, 24, { unlaid: 1000 });
+    p.chat.open();
+    await p.wait(1000);
+    const left = size.unlaid;
+    assert.ok(left > 980);
+    await p.wait(5000);
+    assert.equal(size.unlaid, left);
+    assert.equal(panelMargin(p), "");
+});
+
+test("the open chat stays on the home's right column when the window changes and the layout comes a frame late", async () => {
+    const p = await started();
+    const size = home(p, 3440, 24, { late: true });
+    const resize = async () => { p.windowListeners.resize.forEach((f) => f({})); await p.wait(300); };
+    p.chat.open();
+    await p.wait(300);
+    await resize();
+    assert.equal(panelMargin(p), "440px", "same size");
+    Object.assign(size, { width: 1920, rem: 18 });
+    await resize();
+    assert.equal(panelMargin(p), "", "to 16:9");
+    Object.assign(size, { width: 2560, rem: 18 });
+    await resize();
+    assert.equal(panelMargin(p), "320px", "to 21:9");
+});
+
+test("a chat closed before it was measured is left alone", async () => {
+    const p = await started();
+    home(p, 3440, 24, { unlaid: 3 });
+    p.chat.open();
+    const el = p.document.querySelector(".mp-chat-panel");
+    p.chat.close();
+    await p.wait(1000);
+    assert.equal(el.style.marginRight, undefined);
+    assert.deepEqual(p.played.filter((x) => x.startsWith("WARN")), []);
+});
+
+test("the open chat keeps its own place on pages without the home's column", async () => {
+    const p = await started();
+    home(p, 3440, 24).there = false;
+    p.chat.open();
+    await p.wait(300);
+    assert.equal(panelMargin(p), "");
+});
+
 for (const session of [false, true])
     test(`the panel is as good the third time as the first, ${session ? "in a session" : "in the career"}`, async () => {
         const p = await started(session ? { screen: "weekend", view: "RaceWeekend" } : {});
@@ -768,10 +893,13 @@ for (const session of [false, true])
             assert.ok(p.entered.slice(before).includes(panel), `opening ${n} comes in with its animation`);
             const box = p.document.querySelector(".mp-chat-box");
             assert.equal(box.scrollTop, 500, `opening ${n} shows the newest line`);
+            const cog = () => p.document.querySelector(".mp-chat-settings").handlers.onClick;
+            cog()();
             const list = p.document.querySelector(".mp-chat-list");
             list.scrollTop = 0;
             list.handlers.onWheel({ deltaY: 1 });
             assert.ok(list.scrollTop > 0, `the players can be scrolled in opening ${n}`);
+            cog()();
             await pressT(p);
             assert.equal(p.document.activeElement?.tag, "input", `T goes to the field in opening ${n}`);
             assert.equal(p.document.activeElement.value, "");
@@ -841,15 +969,57 @@ test("leaving the room while typing removes everything", async () => {
     assert.deepEqual(p.played.filter((x) => String(x).startsWith("WARN")), []);
 });
 
-test("a message in the race stands above the speed suggestions, at any size", () => {
-    const css = (name) => fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp/" + name + ".css"), "utf8");
-    const rule = (name, cls) => css(name).match(new RegExp("\\n\\." + cls + " \\{([^}]*)\\}"))[1];
-    const rem = (text, prop) => Number(text.match(new RegExp("(?:^|[ ;])" + prop + ": (-?[\\d.]+)rem"))[1]);
-    const live = rule("chat", "mp-chat-live");
-    assert.match(live, /position: absolute; left: 50%/);
-    assert.equal(rem(live, "margin-left"), -rem(live, "width") / 2, "in the middle");
-    // The screen is 60rem high and the slot stands 2vh above its lower edge. A suggestion is 38 of 1080 pixels high, 18 to a rem.
-    const message = 60 * 0.02 + rem(live, "bottom");
-    const suggestions = rem(rule("speed", "f1m-speed"), "bottom") + 3 * (38 / 18 + rem(rule("speed", "f1m-speed-offer"), "margin-top"));
-    assert.ok(message > suggestions, message + " over " + suggestions);
+test("no message passes by while the race control panel is open", async () => {
+    const p = await started({ screen: "weekend", view: "RaceWeekend" });
+    let ruling = true;
+    const look = p.document.querySelector;
+    p.document.querySelector = (what) => (what.includes(".mp-rc-panel") ? (ruling ? {} : null) : look(what));
+    const first = line("Alex", "one");
+    p.lines(); p.lines(first);
+    assert.equal(p.area("feed"), null);
+    ruling = false;
+    p.lines(first, line("Alex", "two"));
+    assert.match(p.text("feed"), /two/);
+});
+
+test("the chat button in a session opens the column with the field ready, and Enter gives the race its keys back", async () => {
+    const p = await started({ screen: "weekend", view: "RaceWeekend" });
+    p.lines(line("Alex", "hi"));
+    p.find("weekend", "mp-chat-entry")[0].props.onClick();
+    await p.wait(400);
+    assert.equal(p.document.activeElement?.tag, "input");
+    assert.equal(p.blocks(), true, "the game gets no key while the player types");
+    p.write("on my way");
+    p.key("keydown", 13); p.key("keyup", 13);
+    await p.wait(400);
+    assert.deepEqual(p.sent, ["on my way"]);
+    assert.equal(p.document.activeElement, null);
+    assert.equal(p.blocks(), false);
+    assert.equal(p.find("screen", "mp-chat-panel-race").length, 1, "it stays open to read the answer");
+    p.find("screen", "mp-chat-field")[0].props.onMouseDown({});
+    await p.wait(100);
+    assert.equal(p.document.activeElement?.tag, "input", "a click anywhere in the field writes");
+    p.key("keydown", 27); p.key("keyup", 27);
+    await p.wait(400);
+    assert.equal(p.document.activeElement, null);
+});
+
+test("a message at the career's home is told once beside the button, and goes by itself or when the chat opens", async () => {
+    const p = await started();
+    const heard = () => p.mounts.flatMap((m) => [...m.els.values()]).filter((el) => /mp-chat-heard( |$)/.test(el.className)).length;
+    const first = line("Alex", "old");
+    p.lines(first);
+    assert.equal(heard(), 0);
+    const mine = line("Me", "my own", { member: "m1" });
+    p.lines(first, mine);
+    assert.equal(heard(), 0);
+    const second = line("Alex", "are you there?");
+    p.lines(first, mine, second);
+    assert.equal(heard(), 1);
+    await p.wait(9500);
+    assert.equal(heard(), 0);
+    p.lines(first, mine, second, line("Alex", "hello?"));
+    assert.equal(heard(), 1);
+    p.chat.open();
+    assert.equal(heard(), 0);
 });

@@ -1,3 +1,4 @@
+use crate::ui::Answers;
 use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -231,8 +232,10 @@ impl Shell {
             }
             let (shell, dir) = (shell.clone(), moved.recorded.clone());
             alert
-                .ok_text(trf!("Play the copy in {folder}", folder = dir.display()))
-                .show_cancel(true)
+                .footer(Answers::new(trf!(
+                    "Play the copy in {folder}",
+                    folder = dir.display()
+                )))
                 .on_ok(move |_, window, cx| {
                     shell.update(cx, |s, cx| s.use_copy(dir.clone(), window, cx)).ok();
                     true

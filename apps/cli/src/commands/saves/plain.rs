@@ -89,7 +89,9 @@ pub(super) fn restore_career(
             ),
         },
     };
-    let asked = plain.restore_mode(generation, &mode, vault::now())?;
+    let (v, _) = open(store, source)?;
+    let asked =
+        swofty_core::saves::plain::ask_restore(&store.root, &v.source, generation, &mode, vault::now())?;
     println!(
         "asked the core to restore {} from generation {generation} at the next Play; `swofty saves plain` shows its answer afterwards",
         asked

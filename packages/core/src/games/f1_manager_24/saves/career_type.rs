@@ -21,6 +21,9 @@ const CACHE: &str = "marker-cache.json";
 pub const STOCK: &str = "stock";
 /// What the launcher calls the stock career type.
 pub const STOCK_NAME: &str = "F1 Manager 2024";
+/// The table the multiplayer module writes into a career made for a room and into a player's copy of one. It never
+/// goes into a career the player began on their own.
+const ROOM: &str = "Swofty_Lineage";
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -150,6 +153,9 @@ struct Cached {
     size: u64,
     modified: i64,
     marker: Option<BTreeMap<String, String>>,
+    /// Whether the career is a room's; None when a launcher that didn't look for it wrote the entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    room: Option<bool>,
 }
 
 fn temp_db(bytes: &[u8]) -> Result<PathBuf> {
@@ -188,6 +194,25 @@ pub fn marker_of(db: &[u8]) -> Result<Option<BTreeMap<String, String>>> {
     })();
     std::fs::remove_file(&path).ok();
     rows.map_err(|e| Error::Other(format!("the save's database: {e}")))
+}
+
+/// Whether the database `db` is a multiplayer room's career.
+pub fn is_rooms(db: &[u8]) -> Result<bool> {
+    let path = temp_db(db)?;
+    let found = (|| {
+        let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let has: i64 = conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [ROOM],
+            |r| r.get(0),
+        )?;
+        if has == 0 {
+            return Ok(false);
+        }
+        conn.query_row(&format!("SELECT count(*) > 0 FROM {ROOM}"), [], |r| r.get(0))
+    })();
+    std::fs::remove_file(&path).ok();
+    found.map_err(|e: rusqlite::Error| Error::Other(format!("the save's database: {e}")))
 }
 
 /// The `Custom_` tables of the database `db`, which records can ask for (`when.save_has`). A career advanced after
@@ -229,10 +254,10 @@ pub fn newest_career(root: &Path, saves: &Path) -> Option<CareerType> {
     Some(typed.career.unwrap_or_else(CareerType::stock))
 }
 
-/// What reading one save's marker found.
+/// What reading one save's marker found, and whether its career is a room's, when that could be told.
 enum Read {
-    Marker(BTreeMap<String, String>),
-    Unmarked,
+    Marker(BTreeMap<String, String>, Option<bool>),
+    Unmarked(Option<bool>),
     Unreadable(String),
 }
 
@@ -240,15 +265,15 @@ fn read_marker(path: &Path) -> Read {
     match super::read(path) {
         Err(e) => Read::Unreadable(e.to_string()),
         Ok(s) => match marker_of(&s.db) {
-            Ok(Some(m)) => Read::Marker(m),
-            Ok(None) => Read::Unmarked,
+            Ok(Some(m)) => Read::Marker(m, is_rooms(&s.db).ok()),
+            Ok(None) => Read::Unmarked(is_rooms(&s.db).ok()),
             Err(e) => Read::Unreadable(format!("{}: {e}", path.display())),
         },
     }
 }
 
-/// `listed` with each save's career type: its marker, else the index entry of its CareerID, else stock. A save
-/// that can't be read is noted in the Play log and is never cached as having no marker.
+/// `listed` with each save's career type: its marker, else the index entry of its CareerID, else stock; and whether
+/// the career is a room's. A save that can't be read is noted in the Play log and is never cached as having no marker.
 pub fn typed(root: &Path, listed: Vec<Listed>) -> Vec<Listed> {
     let cache_path = root.join(DIR).join(CACHE);
     let mut cache: BTreeMap<String, Cached> = crate::read_json(&cache_path).unwrap_or_default();
@@ -259,8 +284,10 @@ pub fn typed(root: &Path, listed: Vec<Listed>) -> Vec<Listed> {
     for mut l in listed {
         let key = l.path.display().to_string();
         seen.push(key.clone());
-        let marker = match (cache.get(&key), modified(&l.path)) {
-            (Some(c), Some((size, at))) if c.size == size && c.modified == at => c.marker.clone(),
+        let (marker, room) = match (cache.get(&key), modified(&l.path)) {
+            (Some(c), Some((size, at))) if c.size == size && c.modified == at && c.room.is_some() => {
+                (c.marker.clone(), c.room)
+            }
             (_, Some((size, at))) => match read_marker(&l.path) {
                 Read::Unreadable(why) => {
                     cache.remove(&key);
@@ -269,12 +296,13 @@ pub fn typed(root: &Path, listed: Vec<Listed>) -> Vec<Listed> {
                         "career type: save {} can't be read ({why}); typed from the careers index, else stock",
                         l.name
                     ));
-                    None
+                    (None, None)
                 }
                 read => {
-                    let marker = match read {
-                        Read::Marker(m) => Some(m),
-                        _ => None,
+                    let (marker, room) = match read {
+                        Read::Marker(m, room) => (Some(m), room),
+                        Read::Unmarked(room) => (None, room),
+                        Read::Unreadable(_) => (None, None),
                     };
                     cache.insert(
                         key,
@@ -282,14 +310,16 @@ pub fn typed(root: &Path, listed: Vec<Listed>) -> Vec<Listed> {
                             size,
                             modified: at,
                             marker: marker.clone(),
+                            room,
                         },
                     );
                     changed = true;
-                    marker
+                    (marker, room)
                 }
             },
-            _ => None,
+            _ => (None, None),
         };
+        l.room = room == Some(true);
         let id = l
             .meta
             .as_ref()
@@ -315,6 +345,20 @@ pub fn typed(root: &Path, listed: Vec<Listed>) -> Vec<Listed> {
     out
 }
 
+/// The career type of the one save at `path`, or why it can't be told.
+pub fn read_type(root: &Path, path: &Path) -> std::result::Result<CareerType, String> {
+    let marker = match read_marker(path) {
+        Read::Marker(rows, _) => CareerType::of_marker(&rows),
+        Read::Unmarked(_) => None,
+        Read::Unreadable(why) => return Err(why),
+    };
+    let indexed = || {
+        let id = super::peek_meta(path).ok()??.career_id;
+        read_index(root).careers.get(&id).map(Indexed::career_type)
+    };
+    Ok(marker.or_else(indexed).unwrap_or_else(CareerType::stock))
+}
+
 /// The career type of the one save at `path`.
 pub fn of(root: &Path, path: &Path) -> Option<CareerType> {
     let gvas = super::peek(path).ok()?;
@@ -326,6 +370,7 @@ pub fn of(root: &Path, path: &Path) -> Option<CareerType> {
         size: stat.len(),
         meta: gvas.get(super::META, 0).and_then(super::Meta::of),
         career: None,
+        room: false,
     };
     typed(root, vec![one]).pop()?.career
 }

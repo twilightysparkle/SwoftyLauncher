@@ -5,6 +5,11 @@ define([], function () {
     var EVENTS = ["notice", "topic"];
     var CHAT_SHOWN = 20;
     var CHAT_READ_MS = 2000;
+    // A read that has no answer by then is given up, and the next one starts.
+    var CHAT_LIMIT_MS = 16000;
+    // The launcher needs a moment for its first look at the room. Longer than this and the player is told.
+    var CHAT_SLOW_MS = 12000;
+    var CHAT_SLOW = "The chat isn't coming through.";
     var CHAT_BODY_MAX = 300;
     var DAY_ANSWERS = ["keep_day", "go_back", "undo_back"];
     var RECENT_S = 10;
@@ -193,8 +198,9 @@ define([], function () {
         var roomCode = null;
         var chat = null;
         var chatOpen = 0;
-        var chatBusy = false;
+        var chatRead = null;
         var chatAt = 0;
+        var chatSince = 0;
         var entrants = null;
         var last = null;
         var depth = 0;
@@ -294,6 +300,8 @@ define([], function () {
                 topicIds = {};
                 entrants = null;
                 chat = null;
+                chatRead = null;
+                chatSince = 0;
                 roomCode = code;
                 addTopics(docTopics(doc), true);
                 addNotices(true);
@@ -339,8 +347,10 @@ define([], function () {
                     result = original.apply(client, arguments);
                 } finally {
                     depth -= 1;
+                    if (name === "tick" && !stopped)
+                        after();
                 }
-                if (after && !stopped)
+                if (after && name !== "tick" && !stopped)
                     after.apply(null, arguments);
                 refresh();
                 return result;
@@ -439,25 +449,41 @@ define([], function () {
         }
 
         function readChat() {
-            if (chatBusy || stopped || !client.bridge)
-                return Promise.resolve(answer(false, client.bridge ? BUSY : NOT_CONNECTED));
-            chatBusy = true;
-            chatAt = now();
-            var code = roomCode;
-            return client.xhr("GET", "/chat").then(function (r) {
-                chatBusy = false;
-                if (stopped || code !== roomCode)
+            if (stopped || (chatRead && now() - chatRead.at < CHAT_LIMIT_MS))
+                return Promise.resolve(answer(false, BUSY));
+            var mine = { at: now() };
+            chatRead = mine;
+            chatAt = mine.at;
+            chatSince = chatSince || mine.at;
+            var take = function (r) {
+                // Another read took its place, or the room is another one.
+                if (stopped || chatRead !== mine)
                     return answer(false, NOT_CONNECTED);
-                var doc = r.error ? null : r.doc;
+                chatRead = null;
+                var error = r ? r.error : CHAT_SLOW;
+                var doc = error ? null : r.doc;
+                var ready = !!doc && doc.ready !== false;
+                if (ready)
+                    chatSince = 0;
+                // What was read stays while the launcher starts over or doesn't answer.
                 chat = share(chat, {
-                    lines: doc ? chatLines(doc) : (chat ? chat.lines : []),
-                    ready: doc ? doc.ready !== false : false,
-                    error: r.error || (doc && doc.error) || null,
+                    lines: ready || !chat || (doc && chatLines(doc).length) ? chatLines(doc) : chat.lines,
+                    ready: ready || !!(chat && chat.ready),
+                    error: error || (doc && doc.error) || (!ready && now() - chatSince >= CHAT_SLOW_MS ? CHAT_SLOW : null),
+                    sending: !!(doc && doc.sending),
                     send_error: (doc && doc.send_error) || null
                 });
                 refresh();
-                return answer(!r.error, r.error);
-            });
+                return answer(!error, error);
+            };
+            return client.xhr("GET", "/chat").then(take, function (e) { return take({ error: (e && e.message) || CHAT_SLOW }); });
+        }
+
+        // The player asks: whatever was under way is given up.
+        function readChatAgain() {
+            chatRead = null;
+            chatSince = now();
+            return readChat();
         }
 
         var act = Object.freeze({
@@ -518,6 +544,7 @@ define([], function () {
                     return answer(!r.error, r.error);
                 });
             },
+            readChat: readChatAgain,
             dismissRecap: function () {
                 if (client.recap)
                     client.recap.dismissed = true;

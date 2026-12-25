@@ -222,7 +222,8 @@ impl Shell {
                     )
                 });
                 let memory = self.low_memory_line();
-                let colour = if memory.is_some() { p.warning } else { p.success };
+                let warns = memory.as_ref().is_some_and(|m| !m.quiet);
+                let colour = if warns { p.warning } else { p.success };
                 let (text, under) = super::low_memory::beside(memory, failed, || match side.core_version() {
                     Some(v) => trf!("{addons} · Swofty Core {version}", addons = addons, version = v),
                     None => addons.clone(),

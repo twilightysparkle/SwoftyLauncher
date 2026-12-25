@@ -6,12 +6,12 @@ use std::sync::Arc;
 use gpui_kit::*;
 use swofty_core::game::GameId;
 use swofty_core::games::f1_manager_24::career::art::{Art, Wanted};
-use swofty_core::games::f1_manager_24::career::names;
 use swofty_core::games::f1_manager_24::multiplayer::ListedCareer;
 use swofty_i18n::{tr, trf, trn};
 
 use crate::app::app_log::note;
 use crate::shell::Shell;
+use crate::ui::format::game_day;
 
 /// The ten Formula 1 teams' colours in a new career, by TeamID.
 const TEAM_COLOURS: [(i64, u32); 10] = [
@@ -49,14 +49,14 @@ pub(crate) fn career_place(c: &ListedCareer) -> Option<String> {
         (Some(season), None, _) => Some(trf!("Season {season}", season = season)),
         (None, Some((round, races)), Some(day)) => Some(trf!(
             "{date} · Race {round} of {races}",
-            date = names::shown(day),
+            date = game_day(day),
             round = round,
             races = races
         )),
         (None, Some((round, races)), None) => {
             Some(trf!("Race {round} of {races}", round = round, races = races))
         }
-        (None, None, Some(day)) => Some(names::shown(day)),
+        (None, None, Some(day)) => Some(game_day(day)),
         (None, None, None) => None,
     }
 }
@@ -154,7 +154,7 @@ mod tests {
             Some("Race 3 of 24")
         );
         let dated = career_place(&career(None, Some(3), Some(24), Some(45_802))).unwrap();
-        assert!(dated.ends_with(" · Race 3 of 24") && dated.starts_with(&names::shown(45_802)));
+        assert!(dated.ends_with(" · Race 3 of 24") && dated.starts_with(&game_day(45_802)));
         assert_eq!(career_place(&career(None, None, None, None)), None);
         let addons = |n| ListedCareer {
             addon_count: n,

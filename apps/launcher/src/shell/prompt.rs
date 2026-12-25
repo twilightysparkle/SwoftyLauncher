@@ -1,4 +1,5 @@
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::px;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
@@ -158,8 +159,7 @@ impl Shell {
                         .child(div().flex_1().child(Input::new(&input)))
                         .children(browse),
                 )
-                .ok_text(prompt.ok)
-                .show_cancel(true)
+                .footer(Answers::new(prompt.ok))
                 .on_ok(move |_, window, cx| {
                     let value = input.read(cx).value().trim().to_owned();
                     match action(&store, &value) {

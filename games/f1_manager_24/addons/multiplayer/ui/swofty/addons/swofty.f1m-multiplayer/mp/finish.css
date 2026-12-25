@@ -3,6 +3,7 @@
 .f1m-finish-warn { max-width: 34rem; line-height: 1.2; text-align: right; white-space: normal; color: var(--caution); }
 .f1m-finish-note { margin-top: 0.8888888889rem; margin-left: 0.7777777778rem; }
 .f1m-finish-button { margin-left: 1.1111111111rem; }
+.f1m-finish-tab { margin-left: 0.2777777778rem; }
 
 .f1m-finish-rows { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
 .f1m-finish-row .PostRaceResultItem_cell.f1m-finish-pos, .f1m-finish-head .PostRaceTable_sortButton.f1m-finish-pos { width: 3.3333333333rem; padding-right: 0; }

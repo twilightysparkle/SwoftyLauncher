@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { placeIn } from "./place-module.mjs";
+import { tableModule } from "./table-module.mjs";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -49,6 +50,8 @@ function setup(globals = {}) {
             wrap: (id, name, spec) => {
                 std.game.require(id).then((m) => {
                     if (gone) return;
+                    if (spec.state) { (std.rows = std.rows || {})[name] = spec; return; }
+                    if (name !== "PostRaceTable" && name !== "TabBarWithInputIcons") return;
                     if (spec.props) { std.tabs = (props) => spec.when(props) ? spec.props(props) : props; return; }
                     const proto = m[name].prototype, stock = proto.render;
                     proto.render = function (props, state) {
@@ -64,7 +67,7 @@ function setup(globals = {}) {
     } };
     let factory;
     vm.runInNewContext(source, { define: (_d, f) => { factory = f; }, Promise, setTimeout, clearTimeout, ...globals });
-    return { mod: factory(kit, Motion, Native, placeIn(globals)), kit, motion };
+    return { mod: factory(kit, Motion, Native, placeIn(globals), tableModule(Native)), kit, motion };
 }
 
 const { model } = setup().mod;
@@ -263,6 +266,42 @@ test("the race's tabs get one more, which shows the room's result; the game's ow
     assert.equal(text(g.draw(0).out), "GAME 0");
     assert.equal(g.std.tabs({ rootClassName: "other", tabs: [] }).tabs.length, 0, "other tab bars are left alone");
     assert.deepEqual(g.errors, []);
+});
+
+test("a guest's championship is the host's where the two differ, and needs no word then", async () => {
+    const drivers = (points) => ({ 0: { driverID: 11, currentPosition: 1, currentPoints: points[0], pointGain: 25, positionChange: 0 }, 1: { driverID: 12, currentPosition: 2, currentPoints: points[1], pointGain: 18, positionChange: 0 } });
+    const saved = RACE["RaceSim/PostRace/DriverStandings"];
+    RACE["RaceSim/PostRace/DriverStandings"] = drivers([60, 58]);
+    try {
+        const told = (rows) => room("g", { final: { stage: 9, state: "waiting" }, race: { together: { tables: { drivers: rows, teams: [] } } } });
+        const row = (id) => ({ props: { context: ["RaceSim", "PostRace", "DriverStandings", String(id)] } });
+        const play = async (state) => {
+            const g = fakeGame(state);
+            g.std.game.data.get = (at, name) => (name === "driverID" ? RACE["RaceSim/PostRace/DriverStandings"][at.at(-1)].driverID : name === "driverFullName" ? "Driver " + at.at(-1) : null);
+            await tick();
+            return g;
+        };
+        const g = await play(told([[12, 61, 25, 1], [11, 60, 18, -1]]));
+        const spec = g.std.rows.PostRaceDriverItem;
+        assert.equal(spec.when({}, row(0)), true);
+        assert.deepEqual({ ...spec.state({ currentPosition: 1, currentPoints: 60 }, row(0)) }, { currentPosition: 1, currentPoints: 61, pointGain: 25, positionChange: 1, driverFullName: "Driver 12", teamID: 2 });
+        assert.equal(spec.props({ modifiers: "" }, row(0)).modifiers, "highlightedRow", "Sam's own driver leads there");
+        assert.equal(spec.props({ modifiers: "highlightedRow" }, row(1)).modifiers, "");
+        assert.equal(text(g.draw(1).out), "GAME 1", "no warning over the host's own numbers");
+        assert.match(text(g.draw(2).out), /Not final yet/, "the teams' table isn't known");
+
+        const equal = await play(told([[11, 60, 25, 0], [12, 58, 18, 0]]));
+        assert.equal(equal.std.rows.PostRaceDriverItem.when({}, row(0)), false);
+        assert.equal(text(equal.draw(1).out), "GAME 1");
+        const other = await play(told([[11, 60, 25, 0], [19, 58, 18, 0]]));
+        assert.equal(other.std.rows.PostRaceDriverItem.when({}, row(0)), false, "another field is never mixed in");
+        assert.match(text(other.draw(1).out), /Not final yet/);
+        const none = await play(room("g", { final: { stage: 9, state: "waiting" } }));
+        assert.equal(none.std.rows.PostRaceDriverItem.when({}, row(0)), false);
+        assert.match(text(none.draw(1).out), /Not final yet/);
+    } finally {
+        RACE["RaceSim/PostRace/DriverStandings"] = saved;
+    }
 });
 
 test("a results screen without tabs has a button in its title row", async () => {

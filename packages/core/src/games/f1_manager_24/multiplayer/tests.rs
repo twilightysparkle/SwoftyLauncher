@@ -7,9 +7,10 @@ use serde_json::{Value, json};
 
 use super::host::{ADDON_ID, FILES, answer, install, set_bridge};
 use super::{
-    AddonAt, Career, Here, Keep, LastDays, Link, Listed, ListedCareer, Live, Look, MissingAddon, OpenSeat,
-    REPLACED, Refusal, Room, RoomAddons, RoomCareer, START_GRACE, SUMMARY_MAX, SaveAt, Standing, choose_args,
-    edit_summary, get_room_addons, missing_room_addons, play_own, play_room_set,
+    AddonAt, Career, Here, Keep, LastDays, Link, Listed, ListedCareer, Live, Look, MissingAddon, NotGot,
+    OpenSeat, REPLACED, Refusal, Room, RoomAddons, RoomCareer, START_GRACE, SUMMARY_MAX, SaveAt, Standing,
+    choose_args, edit_summary, get_room_addon, missing_room_addons, off_in_room, play_own, play_room_set,
+    session_set, stated_addons,
 };
 use crate::games::f1_manager_24::addons::{OPTIONS_FILE, Store};
 use crate::games::f1_manager_24::career::Db;
@@ -330,6 +331,28 @@ fn a_module_the_server_refuses_reads_as_no_access_and_none_on_the_server_as_unsu
 }
 
 #[test]
+fn the_rooms_record_names_the_room_a_save_belongs_to_until_the_room_is_left() {
+    let root = crate::games::f1_manager_24::saves::tests::temp("room-of-save");
+    let slot = root.join("save4.sav");
+    let of = |key: &str, path: &Path| super::room_of_save(&root, key, path);
+    assert_eq!(of("K1", &slot), None, "in no room");
+    let file = root.join(super::ROOM_RECORD);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(
+        &file,
+        json!({ "code": "F1-ABC123", "slot": slot, "career_key": "K1", "host": true }).to_string(),
+    )
+    .unwrap();
+    assert_eq!(of("K9", &slot).as_deref(), Some("F1-ABC123"));
+    assert_eq!(of("K1", &root.join("autosave.sav")).as_deref(), Some("F1-ABC123"));
+    assert_eq!(of("K2", &root.join("save5.sav")), None);
+    assert_eq!(of("", &root.join("save5.sav")), None);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(of("K1", &slot), None);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn the_db_editor_edits_a_room_career_only_as_its_host_on_the_rooms_save() {
     let slot = PathBuf::from("/saves/save1.sav");
     let room = |host| Room {
@@ -589,17 +612,16 @@ fn a_room_addon_installed_here_at_the_rooms_version_is_left_as_it_is() {
             have: None,
         }]
     );
-    let missing = [MissingAddon {
+    let missing = MissingAddon {
         id: "a.track".into(),
         version: "0.1.4".into(),
         have: None,
-    }];
+    };
     assert_eq!(
-        get_room_addons(&data, None, &missing).unwrap(),
-        ["a.track 0.1.4 is here already"]
+        get_room_addon(&data, None, &missing, &|got| panic!("nothing to get: {got:?}")).unwrap(),
+        "a.track 0.1.4 is here already"
     );
     assert!(store.on().is_empty(), "the player's own profile stays as it was");
-    assert_eq!(get_room_addons(&data, None, &[]).unwrap(), Vec::<String>::new());
     let read: RoomAddons = serde_json::from_value(json!({
         "addons": [{ "id": "a.track", "version": "0.1.4" }],
         "missing": [{ "id": "a.track", "version": "0.1.4", "have": "0.1.3" }],
@@ -607,6 +629,38 @@ fn a_room_addon_installed_here_at_the_rooms_version_is_left_as_it_is() {
     }))
     .unwrap();
     assert_eq!(read.missing[0].have.as_deref(), Some("0.1.3"));
+}
+
+#[test]
+fn why_a_room_addon_did_not_get_here_is_told_by_kind() {
+    let io = |kind| crate::Error::Io {
+        path: "a.zip".into(),
+        source: std::io::Error::from(kind),
+    };
+    let full = NotGot::of(&io(std::io::ErrorKind::StorageFull));
+    assert!(
+        matches!(&full, NotGot::DiskFull(e) if e.contains("a.zip")),
+        "{full:?}"
+    );
+    assert!(matches!(
+        NotGot::of(&io(std::io::ErrorKind::PermissionDenied)),
+        NotGot::Failed(_)
+    ));
+    let broke = crate::Error::Other(format!("{}\n(host: reset)", crate::updates::transfer::ADVICE));
+    assert!(matches!(NotGot::of(&broke), NotGot::Offline(_)));
+    for text in [
+        "the download from host stayed below 50 KB in 30 s, 3 times; check your connection or VPN",
+        "https://host/a.zip: HTTP 503 after 4 attempts",
+    ] {
+        assert!(matches!(
+            NotGot::of(&crate::Error::Other(text.into())),
+            NotGot::Offline(_)
+        ));
+    }
+    let gone = NotGot::of(&crate::Error::Other("https://host/a.zip: HTTP 404".into()));
+    assert!(matches!(gone, NotGot::Unlisted(_)));
+    let other = NotGot::of(&crate::Error::Other("SHA-256 mismatch".into()));
+    assert_eq!(other.detail(), "SHA-256 mismatch");
 }
 
 #[test]
@@ -672,6 +726,113 @@ fn a_room_session_plays_exactly_the_rooms_addons_and_gives_the_players_back_afte
     play_room_set(&data, &[at("b.cars", "1.0.0")], 6000).unwrap();
     play_own(&data, true, 6001);
     assert_eq!(on(&store), mine, "the session's end gives them back at once");
+}
+
+/// A data folder with two addons on, one off and the in-game Multiplayer addon.
+fn with_own_addons(name: &str) -> (PathBuf, Vec<String>) {
+    let data = temp(name).join("data");
+    for (id, v) in [("a.track", "0.1.4"), ("b.cars", "1.0.0"), ("c.mine", "2.0.0")] {
+        installed(&data, id, v);
+    }
+    installed(&data, ADDON_ID, "1.0.0");
+    let store = Store::new(&data);
+    for id in ["b.cars", "c.mine", ADDON_ID] {
+        store.set_enabled(id, true).unwrap();
+    }
+    let mine = on_in(&data);
+    (data, mine)
+}
+
+fn on_in(data: &Path) -> Vec<String> {
+    let on = Store::new(data).on();
+    on.into_iter().map(|a| a.manifest.id).collect()
+}
+
+#[test]
+fn a_room_that_states_no_addons_plays_without_the_players_own() {
+    let (data, mine) = with_own_addons("mp-room-empty");
+    let set = session_set(&[], false, || stated_addons(&json!({ "addons": [] }))).unwrap();
+    assert!(set.is_empty());
+    assert_eq!(off_in_room(&data, &set).len(), 2);
+    let lines = play_room_set(&data, &set, 1000).unwrap();
+    assert_eq!(on_in(&data), [ADDON_ID]);
+    assert_eq!(lines[0], "the room plays without addons");
+    assert_eq!(
+        off_in_room(&data, &set).len(),
+        2,
+        "told while the session runs too"
+    );
+    assert_eq!(play_own(&data, true, 1001).len(), 1);
+    assert_eq!(on_in(&data), mine, "put back as they were");
+}
+
+#[test]
+fn a_room_whose_addons_nobody_knows_changes_nothing() {
+    let unknown = [
+        json!({}),
+        json!({ "addons": null }),
+        json!({ "addons": "none" }),
+        json!({ "addons": [{ "id": "a.track" }] }),
+        json!(null),
+    ];
+    for meta in unknown {
+        assert_eq!(stated_addons(&meta), None, "{meta}");
+        assert_eq!(session_set(&[], false, || stated_addons(&meta)), None, "{meta}");
+        assert_eq!(session_set(&[], true, || stated_addons(&meta)), None, "{meta}");
+    }
+    assert_eq!(
+        session_set(&[], false, || None),
+        None,
+        "the server wasn't reached"
+    );
+}
+
+#[test]
+fn the_players_addons_come_back_after_a_restart_from_a_room_without_addons() {
+    let (data, mine) = with_own_addons("mp-room-empty-restart");
+    play_room_set(&data, &[], 1000).unwrap();
+    // The launcher that started the session is gone; the next one only has the data folder.
+    assert!(play_own(&data, false, 1000 + START_GRACE - 1).is_empty());
+    assert_eq!(play_own(&data, false, 1000 + START_GRACE).len(), 1);
+    assert_eq!(on_in(&data), mine);
+
+    // It also went away before it wrote which profile the session left, and the player starts the room again.
+    play_room_set(&data, &[], 2000).unwrap();
+    std::fs::remove_file(
+        Store::new(&data)
+            .addon_data_dir(ADDON_ID)
+            .join("room-session.json"),
+    )
+    .unwrap();
+    play_room_set(&data, &[], 2001).unwrap();
+    play_own(&data, true, 2002);
+    assert_eq!(on_in(&data), mine);
+}
+
+#[test]
+fn a_host_plays_its_room_without_addons_and_keeps_its_own_for_later() {
+    let (data, mine) = with_own_addons("mp-room-empty-host");
+    let states = |addons: Value| move || stated_addons(&json!({ "addons": addons }));
+    let set = session_set(&[], true, states(json!([]))).unwrap();
+    play_room_set(&data, &set, 1000).unwrap();
+    assert_eq!(on_in(&data), [ADDON_ID]);
+    play_own(&data, true, 1001);
+    assert_eq!(on_in(&data), mine);
+
+    let had = json!([{ "id": "b.cars", "version": "1.0.0" }]);
+    assert_eq!(
+        session_set(&[], true, states(had.clone())),
+        None,
+        "its own addons of then are no set of the room"
+    );
+    assert_eq!(
+        session_set(&[], false, states(had)).unwrap(),
+        [at("b.cars", "1.0.0")],
+        "a guest plays what the host's version has"
+    );
+    let kept = [at("a.track", "0.1.4")];
+    let asked = || -> Option<Vec<AddonAt>> { panic!("the room's set is known") };
+    assert_eq!(session_set(&kept, true, asked).unwrap(), kept);
 }
 
 #[test]
@@ -1049,4 +1210,47 @@ fn the_hosts_kept_save_is_named_by_its_day_and_checksum() {
     std::fs::write(&path, &bytes[..40]).unwrap();
     assert_eq!(super::kept_save(&root), None);
     std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn the_careers_come_with_their_limit_and_an_older_modules_list_without_one() {
+    let career = json!({ "career_id": "1", "owned": true, "can": "delete" });
+    let new =
+        super::careers_of(json!({ "careers": [career], "limit": 30, "storage": { "used": 5, "limit": 9 } }))
+            .unwrap();
+    assert_eq!((new.careers.len(), new.limit), (1, Some(30)));
+    assert_eq!(new.storage.map(|s| (s.used, s.limit)), Some((5, 9)));
+    assert_eq!(new.careers[0].can.as_deref(), Some("delete"));
+    let old = super::careers_of(json!([{ "career_id": "1" }, { "career_id": "2" }])).unwrap();
+    assert_eq!((old.careers.len(), old.limit), (2, None));
+    assert_eq!(old.careers[0].can, None);
+    let unsaid = super::careers_of(json!({ "careers": [], "limit": null })).unwrap();
+    assert_eq!((unsaid.limit, unsaid.storage), (None, None));
+    assert!(super::careers_of(json!("no")).is_err());
+}
+
+#[test]
+fn a_limit_a_later_server_says_differently_never_costs_the_list() {
+    let said = |limit: serde_json::Value, storage: serde_json::Value, can: serde_json::Value| {
+        let career = json!({ "career_id": "1", "can": can });
+        super::careers_of(json!({ "careers": [career], "limit": limit, "storage": storage })).unwrap()
+    };
+    for (limit, storage) in [
+        (json!(30.5), json!({ "used": 5 })),
+        (json!("30"), json!({ "limit": 9 })),
+        (json!(-1), json!(7)),
+        (json!({ "own": 10 }), json!({ "used": "5", "limit": 9 })),
+        (json!(null), json!(null)),
+    ] {
+        let got = said(limit, storage, json!(["delete"]));
+        assert_eq!((got.careers.len(), got.limit, got.storage), (1, None, None));
+        assert_eq!(got.careers[0].can, None);
+    }
+    let more = said(
+        json!(30),
+        json!({ "used": 5, "limit": 9, "soft": 7 }),
+        json!("leave"),
+    );
+    assert_eq!((more.limit, more.storage.map(|s| s.used)), (Some(30), Some(5)));
+    assert_eq!(more.careers[0].can.as_deref(), Some("leave"));
 }

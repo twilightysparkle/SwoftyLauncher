@@ -32,9 +32,8 @@ pub(super) fn end_session(
     launched: SystemTime,
     usage: Option<swofty_core::online::server::usage::Session>,
 ) -> Result<i32> {
-    let loader = std::fs::read(dir.join("loader.log"))
-        .ok()
-        .map(|b| launch::LoaderSeen::scan(&String::from_utf8_lossy(&b)));
+    let loader = swofty_core::diagnostics::known_problems::read_capped(&dir.join("loader.log"))
+        .map(|text| launch::LoaderSeen::scan(&text));
     let stopped = if let Some(why) = played.closed {
         Some(why)
     } else if dir.join(STOP_FILE).exists() {

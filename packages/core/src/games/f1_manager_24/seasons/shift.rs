@@ -1508,6 +1508,14 @@ pub fn repair_save_facts(
             CADILLAC_GAPS,
             guarded(conn, CADILLAC_GAPS, skipped, repair_cadillac_gaps)?,
         ),
+        (super::cadillac::NAME, {
+            let mut seen = Vec::new();
+            let n = guarded(conn, super::cadillac::NAME, skipped, |c| {
+                super::cadillac::repair(c, &mut seen)
+            })?;
+            facts.extend(seen);
+            n
+        }),
         (
             FEEDER_DUPLICATES,
             guarded(conn, FEEDER_DUPLICATES, skipped, repair_feeder_duplicates)?,
@@ -1594,7 +1602,7 @@ fn repair_seat_standings(conn: &Connection) -> Result<usize> {
     custom_team::seat_standings(conn, season)
 }
 
-fn guarded(
+pub(super) fn guarded(
     conn: &Connection,
     name: &str,
     skipped: &mut Vec<String>,

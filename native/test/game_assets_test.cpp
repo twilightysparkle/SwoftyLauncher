@@ -141,6 +141,92 @@ static void synthetic(const fs::path &dir)
     fs::remove_all(dir);
 }
 
+// The core's read of the team picker's routes at start: from the one archive that carries them, and never another answer
+// than the package's index gives.
+static void known_archive(const fs::path &dir)
+{
+    const std::string folder = "2025_asset_groups/ui_package/", home = folder + "persistent.erp", other = folder + "a.erp",
+                      uri = "eaid://ui_package/routes/r.uir";
+    std::map<std::string, std::vector<std::string>> overlays;
+    auto game = [&](const std::string &in_home, const std::string &in_other) {
+        fs::remove_all(dir);
+        overlays.clear();
+        write(dir / home,
+              make_erp({{"eaid://ui_package/x.bin", {"x"}}, {in_home.empty() ? "eaid://ui_package/y" : uri, {in_home, "!"}}}));
+        write(dir / other, make_erp({{in_other.empty() ? "eaid://ui_package/z" : uri, {in_other, "!"}}}));
+        for (int i = 0; i < 20; i++)
+            write(dir / (folder + "screens/s" + std::to_string(i) + ".erp"), make_erp({{"eaid://ui_package/s", {"s"}}}));
+    };
+    auto overlay = [&](const std::string &name, const std::string &archive, const std::string &bytes) {
+        write(dir / name, make_erp({{bytes.empty() ? "eaid://ui_package/o" : uri, {bytes, "!"}}}));
+        overlays[archive].push_back(name);
+    };
+    auto env = [&] {
+        gf::Env e = disk_env(dir);
+        e.overlays = [&](const std::string &rel) { return overlays.contains(rel) ? overlays[rel] : std::vector<std::string>{}; };
+        e.overlaid = [&](const std::string &in) {
+            std::vector<std::string> out;
+            for (auto &[archive, files] : overlays)
+                if (archive.starts_with(in))
+                    out.push_back(archive);
+            return out;
+        };
+        return e;
+    };
+    // Reads directly as told, and either way ends with what the index alone gives.
+    auto check = [&](bool direct, size_t opened, const std::string &want, const char *what) {
+        gf::Files files(env()), index(env());
+        std::string out, today, why;
+        bool got = files.read_from(home, uri, out, why);
+        bool same = got == direct && files.archives_opened() == opened;
+        if (!got)
+            got = files.read(uri, ~0u, out, why);
+        bool stock = index.read(uri, ~0u, today, why);
+        expect(same && got == stock && got == !want.empty() && (!got || (out == want && today == want)), what);
+    };
+
+    game("home", "");
+    check(true, 1, "home!", "found directly: one archive opens, not the package's 22");
+    game("home", "");
+    overlay("swofty/one.erp", home, "one");
+    overlay("swofty/two.erp", home, "two");
+    overlay("swofty/none.erp", home, "");
+    check(true, 4, "two!", "found through an overlay: the last one that carries it wins");
+    game("", "");
+    overlay("swofty/one.erp", home, "one");
+    check(true, 2, "one!", "found through an overlay that adds it to the archive");
+    game("home", "");
+    overlay("swofty/one.erp", home, "one");
+    overlays[other].push_back("swofty/one.erp");
+    check(true, 2, "one!", "one overlay on two archives is no second copy");
+    game("home", "");
+    overlay("swofty/one.erp", home, "one");
+    overlay("swofty/zed.erp", folder + "screens/s1.erp", "zed");
+    check(false, 3, "zed!", "an overlay of another archive that carries it too goes through the index");
+    game("home", "");
+    overlay("swofty/bad.erp", home, "bad");
+    write(dir / "swofty/bad.erp", "no archive");
+    check(true, 2, "home!", "an overlay that does not read is passed over");
+    game("", "other");
+    check(false, 1, "other!", "missing there, present in another archive: the index finds it");
+    game("", "");
+    check(false, 1, "", "in no archive: the index says so too");
+    game("home", "other");
+    write(dir / home, "no archive");
+    check(false, 1, "other!", "an unreadable archive goes through the index");
+    game("home", "");
+    write(dir / home, "no archive");
+    check(false, 1, "", "an unreadable archive with the only copy does not read either way");
+    game("home", "");
+    fs::remove(dir / home);
+    check(false, 1, "", "an archive that is not there goes through the index");
+    game("home", "");
+    std::string cut = make_erp({{uri, {std::string(400, 'c'), "!"}}});
+    write(dir / home, cut.substr(0, cut.size() - 200));
+    check(false, 1, "", "an archive cut off in its data goes through the index");
+    fs::remove_all(dir);
+}
+
 static void real(const fs::path &game)
 {
     if (!fs::exists(game / "2025_asset_groups/ui_package/databases.erp")) {
@@ -180,6 +266,7 @@ static void real(const fs::path &game)
 int main()
 {
     synthetic(fs::temp_directory_path() / ("game_assets_test." + std::to_string(std::rand())));
+    known_archive(fs::temp_directory_path() / ("game_assets_known." + std::to_string(std::rand())));
     const char *dir = std::getenv("F1_25_DIR");
     if (dir && *dir)
         real(dir);

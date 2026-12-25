@@ -392,6 +392,124 @@ fn a_career_guid_missing_from_either_half_of_a_mode_is_lost() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// Generation 1 is a session's save with `saved` in the co-op mode and `careers` offline. Generation 2 is the load after it,
+/// which has the co-op mode without careers and `left` offline.
+fn coop_loss(
+    name: &str,
+    saved: Vec<(&str, &str)>,
+    careers: &[(&str, &str)],
+    left: &[(&str, &str)],
+) -> Option<Loss> {
+    let d = dir(name);
+    let p = Plain::at(d.join("plain"));
+    let mut save = claimed(career_gen(1, "save", Some("s1"), careers));
+    save.containers.extend(pair("career_26_online", "game", saved));
+    write(&p, &save);
+    let mut load = claimed(career_gen(2, "load", None, left));
+    load.containers
+        .extend(pair("career_26_online", "game", Vec::new()));
+    write(&p, &load);
+    current(&p, 2);
+    let loss = p.loss(&[]);
+    std::fs::remove_dir_all(&d).ok();
+    loss
+}
+
+#[test]
+fn a_coop_slot_the_load_lacks_is_not_lost() {
+    let kept = [("0x0a", "Jacob")];
+    let temporary = vec![("0x0b", "F1® 25 Save 1"), ("0x0c", "online_career_0")];
+    assert_eq!(coop_loss("coop-temporary", temporary, &kept, &kept), None);
+    let numbered = vec![("0x0d", "online_career_4711")];
+    assert_eq!(coop_loss("coop-numbered", numbered, &kept, &kept), None);
+}
+
+#[test]
+fn a_coop_mode_the_load_lacks_is_not_lost() {
+    let d = dir("coop-whole");
+    let p = Plain::at(d.join("plain"));
+    let mut save = career_gen(1, "save", Some("s1"), &[("0x0a", "Jacob")]);
+    save.containers.extend(pair(
+        "career_27_online",
+        "kept",
+        vec![("0x0c", "online_career_0")],
+    ));
+    write(&p, &save);
+    write(&p, &career_gen(2, "load", None, &[("0x0a", "Jacob")]));
+    current(&p, 2);
+    assert_eq!(p.loss(&[]), None);
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn an_offline_career_lost_together_with_a_coop_slot_is_reported_alone() {
+    let both = [("0x0a", "Jacob"), ("0x0b", "Ada")];
+    let coop = vec![("0x0c", "online_career_0")];
+    let loss = coop_loss("coop-and-offline", coop, &both, &both[..1]).unwrap();
+    assert_eq!(loss.names(), ["Ada, season 2, round 5"]);
+    assert_eq!(loss.modes(), ["driver_career_progressive"]);
+    assert_eq!(
+        loss.containers(),
+        [GM, SLOT],
+        "a restore leaves the co-op mode alone"
+    );
+}
+
+/// Whether a career that `mode` held at the save and lacks at the load after it is reported.
+fn reports_loss_of(mode: &str) -> bool {
+    let d = dir(&format!("mode-{mode}"));
+    let p = Plain::at(d.join("plain"));
+    for (n, event, slots) in [(1, "save", vec![("0x0c", "Mine")]), (2, "load", Vec::new())] {
+        write(
+            &p,
+            &Gen {
+                n,
+                event,
+                session: Some("s1"),
+                containers: pair(mode, "game", slots),
+            },
+        );
+    }
+    current(&p, 2);
+    let modes = p.loss(&[]).map(|l| l.modes()).unwrap_or_default();
+    std::fs::remove_dir_all(&d).ok();
+    assert!(modes.is_empty() || modes == [mode], "{modes:?}");
+    !modes.is_empty()
+}
+
+/// The mode names are the ones players' game logs list.
+#[test]
+fn only_coop_career_modes_are_left_out() {
+    // Standard 2025, the F1 2026 season and Progressive.
+    for mode in ["career_25_online", "career_26_online", "career_27_online"] {
+        assert!(!reports_loss_of(mode), "{mode}");
+    }
+    for mode in [
+        "driver_career_25",
+        "driver_career_26",
+        "my_team_career_25",
+        "my_team_career_26",
+        "challenge_career_25",
+        "career_invitationals",
+        "driver_career_progressive",
+        "driver_career_sw_progressive",
+        "my_team_career_sw_progressive",
+        "driver_career_1990",
+        "driver_career_16",
+        "driver_career_c24",
+        "driver_career_cs",
+        "driver_career_f06",
+        "driver_career_f2_26",
+        // No game or add-on has these; they only look like a co-op mode.
+        "career_online",
+        "career__online",
+        "career_classic_online",
+        "driver_career_26_online",
+    ] {
+        assert!(reports_loss_of(mode), "{mode}");
+    }
+}
+
 fn records<'a>() -> Vec<FixtureContainer<'a>> {
     vec![
         ("options_options", "game", Vec::new()),
@@ -607,5 +725,72 @@ fn a_mode_the_game_claims_cannot_be_removed() {
     assert!(p.remove_mode(1, "driver_career", 50).is_err());
     assert!(p.pending().is_empty());
     assert!(!p.root.join(REMOVED).exists());
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn refused_restores_are_answered_and_removals_and_rewrites_still_wait() {
+    let d = dir("refuse");
+    let root = d.join("plain");
+    let restores = [
+        inject::ask(&root, 3, GM, true, 50).unwrap(),
+        inject::ask(&root, 3, SLOT, true, 50).unwrap(),
+    ];
+    let removal = inject::ask_remove(&root, 3, "gm_f1_world", 50).unwrap();
+    let rewrite = inject::ask_based(&root, 3, "gm_my_team", true, Some("ab".to_owned()), 50).unwrap();
+    assert_eq!(inject::refuse_restores(&d, &root).unwrap(), 2);
+    assert_eq!(inject::pending(&root), [removal, rewrite]);
+    let answers = inject::answers(&root);
+    assert_eq!(
+        answers.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(),
+        restores.iter().map(|r| r.id.as_str()).collect::<Vec<_>>()
+    );
+    assert!(answers.iter().all(|a| !a.ok && a.detail == inject::NO_COPY));
+    assert_eq!(inject::refuse_restores(&d, &root).unwrap(), 0);
+    let shown = inject::Refused::read(&d).unwrap();
+    assert_eq!(shown.modes, ["driver_career_progressive"], "one line per mode");
+    inject::Refused::clear(&d);
+    assert_eq!(inject::Refused::read(&d), None);
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn no_restore_is_asked_for_while_a_session_runs() {
+    let d = dir("restore-session");
+    let p = Plain::of_source(&d, "launcher-default");
+    write(&p, &career_gen(1, "save", Some("s1"), &[("0x0a", "Jacob")]));
+    current(&p, 1);
+    let mode = "driver_career_progressive";
+    let session = crate::game_folder::recovery::SessionLock::try_acquire(&d)
+        .unwrap()
+        .unwrap();
+    assert!(session_runs(&d));
+    assert!(ask_restore(&d, "launcher-default", 1, mode, 50).is_err());
+    assert!(p.pending().is_empty());
+    drop(session);
+    let asked = ask_restore(&d, "launcher-default", 1, mode, 51).unwrap();
+    assert_eq!(p.pending(), asked);
+    assert!(!crate::game_folder::recovery::SessionLock::held_elsewhere(&d));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn no_removal_is_asked_for_while_a_session_runs() {
+    let d = dir("remove-session");
+    let p = Plain::of_source(&d, "launcher-default");
+    write(&p, &career_gen(1, "save", Some("s1"), &[("0x0a", "Jacob")]));
+    current(&p, 1);
+    let mode = "driver_career_progressive";
+    let session = crate::game_folder::recovery::SessionLock::try_acquire(&d)
+        .unwrap()
+        .unwrap();
+    assert!(ask_remove(&d, "launcher-default", mode, 50).is_err());
+    assert!(p.pending().is_empty());
+    assert!(!p.root.join(REMOVED).exists());
+    drop(session);
+    let asked = ask_remove(&d, "launcher-default", mode, 51).unwrap();
+    assert!(!asked.is_empty() && asked.iter().all(|r| r.remove && r.generation == 1));
+    assert_eq!(p.pending(), asked);
+    assert!(!crate::game_folder::recovery::SessionLock::held_elsewhere(&d));
     std::fs::remove_dir_all(&d).ok();
 }

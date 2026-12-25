@@ -7,6 +7,7 @@ race.puppet	finish	game.weekend.stages,race.read.car_actor_array,race.puppet.wri
 race.puppet	incidents	race.incidents	Race control's incident generation.
 career.flow	close_blockers	career.flow.blocker_args	Closing mails and fanfares through the game's handlers needs their views' this and CloseFanfare's arguments.
 race.read	fields	race.read.car_actor_array	Each car's FCarData in the frame (ACarActor+0x490 through sim+0x99abf0).
+race.read	session_start	race.read.car_actor_array,game.weekend.stages,career.flow.is_advancing	Read only: where the race weekend stands between a press on Continue and the session, and which wait of its tick holds it.
 career.humans	handback	career.humans.ai_set_team_actions,career.humans.ai_team_process,ue.fmemory_malloc,ue.fmemory_free	Hands one decision type back to the game's AI for a human team: SetTeamActions with the manager's actions of that type, then ProcessTeamActions once; refused when an action has no score entry for the team.
 career.flow	views	career.gui.fanfares_class,career.gui.mail_class	Read only: the career GUI events manager's view map with the fanfares and inbox views found by their classes (career.flow.blocker_args read half).
 race.read	debug_read	race.read.debug	Box-only mapping read of the sim object or one car block (base64). Shipped builds keep the gate.

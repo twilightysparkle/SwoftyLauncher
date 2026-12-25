@@ -191,6 +191,10 @@ fn install_checked(
         depot: depots.as_ref().map_or(&() as &dyn DepotHashes, |d| d),
         out,
         progress,
+        keep_free: session
+            .then(|| g.start_drive())
+            .flatten()
+            .map(|dir| (dir, swofty_core::data::space::GAME_NEEDS)),
         ..inst
     };
     let built = timed_build(store, profile, g, integrity, &plugins)?;

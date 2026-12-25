@@ -15,24 +15,77 @@ const MARGIN: u64 = GB;
 /// Physical memory that has to be free before the page file is named as what falls short, rather than memory.
 const RAM_FREE: u64 = 3 * GB;
 
-/// What a game reserves at the least: 9 in 10 sessions of F1 25 over ten minutes went above 13 GB, and
-/// every measured session of F1 Manager 2024 above 3 GB.
-fn need(game: GameId) -> Option<u64> {
+/// What a game reserves.
+struct Need {
+    /// Nearly every session goes above this.
+    least: u64,
+    /// With less than this left, more sessions ran out than were played through.
+    risky: u64,
+    /// With this much left, few sessions run out.
+    ample: u64,
+}
+
+/// 9 in 10 sessions of F1 25 over ten minutes went above 13 GB. 1 in 4 with less than 17 GB left for the game came
+/// close to the limit, and 1 in 17 with more. Between 13 and 15 GB, 14 of 38 crashed with under 1 GB left and 5 were
+/// played for 20 minutes or more; the installed memory and the graphics card's made no difference there. Every
+/// measured session of F1 Manager 2024 went above 3 GB.
+fn need(game: GameId) -> Option<Need> {
+    let of = |least, risky, ample| {
+        Some(Need {
+            least: least * GB,
+            risky: risky * GB,
+            ample: ample * GB,
+        })
+    };
     match game {
-        GameId::F1_25 => Some(13 * GB),
-        GameId::F1Manager24 => Some(3 * GB),
+        GameId::F1_25 => of(13, 15, 17),
+        GameId::F1Manager24 => of(3, 3, 3),
         _ => None,
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    /// Less than nearly every session takes.
+    Short,
+    /// Enough to start, but more sessions ran out than were played through.
+    Risky,
+    /// Enough for many sessions, but not for all.
+    Tight,
 }
 
 /// Too little memory is left for the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shortage {
     pub game: GameId,
+    pub level: Level,
+    /// What is left for the game with the page file grown as far as it can, in GB.
+    pub left_gb: u64,
+    /// What the game can take, in GB.
+    pub need_gb: u64,
     /// The letter of the drive whose lack of room keeps the page file from growing.
     pub full_drive: Option<char>,
     /// Physical memory is still free and only the page file is too small, which more room for it would mend.
     pub page_file: bool,
+}
+
+impl Shortage {
+    /// Whether `other` says the same but for the amount left.
+    pub fn same_kind(&self, other: &Self) -> bool {
+        *self
+            == Self {
+                left_gb: self.left_gb,
+                ..other.clone()
+            }
+    }
+}
+
+/// `left` in whole GB; `before` stays until the amount is a quarter of a GB past it, so the figure doesn't flicker.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn whole_gb(left: u64, before: Option<u64>) -> u64 {
+    before
+        .filter(|b| (b * GB).saturating_sub(GB / 4) <= left && left < (b + 1) * GB + GB / 4)
+        .unwrap_or(left / GB)
 }
 
 /// How far the page files can grow.
@@ -140,18 +193,40 @@ fn shortage(
     more: impl FnOnce() -> Option<Growth>,
 ) -> Option<Shortage> {
     let before = before.filter(|b| b.game == game);
-    let need = need(game)? + before.map_or(0, |_| MARGIN);
-    if free >= need {
+    let Need { least, risky, ample } = need(game)?;
+    let short_before = before.is_some_and(|b| b.level == Level::Short);
+    let least_now = least + if short_before { MARGIN } else { 0 };
+    let risky_before = before.is_some_and(|b| b.level != Level::Tight);
+    let risky_now = risky + if risky_before { MARGIN } else { 0 };
+    let ample_now = ample + before.map_or(0, |_| MARGIN);
+    if free >= ample_now {
         return None;
     }
     let growth = more()?;
-    if free.saturating_add(growth.left) >= need {
+    let left = free.saturating_add(growth.left);
+    if left >= ample_now {
         return None;
     }
+    let (level, need, need_now) = if left < least_now {
+        (Level::Short, least, least_now)
+    } else if left < risky_now {
+        (Level::Risky, ample, ample_now)
+    } else {
+        (Level::Tight, ample, ample_now)
+    };
+    let left_gb = whole_gb(left, before.map(|b| b.left_gb));
+    let left_gb = match level {
+        // The margin keeps a shortage a little past the need, where the figure would deny it.
+        Level::Short => left_gb.min(need / GB - 1),
+        Level::Risky | Level::Tight => left_gb,
+    };
     let ram_free = RAM_FREE - before.filter(|b| b.page_file).map_or(0, |_| MARGIN);
-    let mends = growth.full_drive.is_some() || free.saturating_add(growth.managed) >= need;
+    let mends = growth.full_drive.is_some() || free.saturating_add(growth.managed) >= need_now;
     Some(Shortage {
         game,
+        level,
+        left_gb,
+        need_gb: need / GB,
         full_drive: growth.full_drive,
         page_file: ram >= ram_free && mends,
     })
@@ -292,7 +367,7 @@ mod tests {
             asked.set(true);
             grows(0, None, 0)
         };
-        assert_eq!(shortage(GameId::F1_25, 13 * GB, GB, None, more), None);
+        assert_eq!(shortage(GameId::F1_25, 17 * GB, GB, None, more), None);
         assert!(!asked.get());
     }
 
@@ -302,9 +377,12 @@ mod tests {
         assert_eq!(shortage(GameId::F1_25, 2 * GB, GB, None, more), None);
     }
 
-    fn short(full_drive: Option<char>, page_file: bool) -> Shortage {
+    fn short(left_gb: u64, full_drive: Option<char>, page_file: bool) -> Shortage {
         Shortage {
             game: GameId::F1_25,
+            level: Level::Short,
+            left_gb,
+            need_gb: 13,
             full_drive,
             page_file,
         }
@@ -314,20 +392,20 @@ mod tests {
     fn a_full_drive_and_a_fixed_page_file_are_told_apart() {
         let with = |ram, more: Option<Growth>| shortage(GameId::F1_25, 8 * GB, ram, None, || more);
         let full = grows(4 * GB, Some('C'), 4 * GB);
-        assert_eq!(with(GB, full), Some(short(Some('C'), false)));
-        assert_eq!(with(8 * GB, full), Some(short(Some('C'), true)));
-        assert_eq!(with(GB, grows(0, None, 90 * GB)), Some(short(None, false)));
+        assert_eq!(with(GB, full), Some(short(12, Some('C'), false)));
+        assert_eq!(with(8 * GB, full), Some(short(12, Some('C'), true)));
+        assert_eq!(with(GB, grows(0, None, 90 * GB)), Some(short(8, None, false)));
     }
 
     #[test]
     fn a_small_fixed_page_file_is_named_while_memory_is_free() {
         let with = |ram, managed| shortage(GameId::F1_25, 12 * GB, ram, None, || grows(0, None, managed));
-        assert_eq!(with(12 * GB, 90 * GB), Some(short(None, true)));
-        assert_eq!(with(3 * GB, 90 * GB), Some(short(None, true)));
-        assert_eq!(with(2 * GB, 90 * GB), Some(short(None, false)));
+        assert_eq!(with(12 * GB, 90 * GB), Some(short(12, None, true)));
+        assert_eq!(with(3 * GB, 90 * GB), Some(short(12, None, true)));
+        assert_eq!(with(2 * GB, 90 * GB), Some(short(12, None, false)));
         assert_eq!(
             with(12 * GB, GB / 2),
-            Some(short(None, false)),
+            Some(short(12, None, false)),
             "Windows managing it on a full drive wouldn't help"
         );
     }
@@ -340,9 +418,9 @@ mod tests {
             })
             .map(|s| s.page_file)
         };
-        assert_eq!(after(&short(None, true), 2 * GB), Some(true));
-        assert_eq!(after(&short(None, true), 2 * GB - 1), Some(false));
-        assert_eq!(after(&short(None, false), 3 * GB - 1), Some(false));
+        assert_eq!(after(&short(8, None, true), 2 * GB), Some(true));
+        assert_eq!(after(&short(8, None, true), 2 * GB - 1), Some(false));
+        assert_eq!(after(&short(8, None, false), 3 * GB - 1), Some(false));
     }
 
     #[test]
@@ -361,10 +439,101 @@ mod tests {
 
     #[test]
     fn the_shortage_stays_until_a_gigabyte_more_is_free() {
-        let before = short(None, false);
-        let after = |game, free| shortage(game, free, GB, Some(&before), || grows(0, None, 0)).is_some();
-        assert!(after(GameId::F1_25, 13 * GB));
-        assert!(!after(GameId::F1_25, 14 * GB));
-        assert!(!after(GameId::F1Manager24, 3 * GB));
+        let after = |before: &Shortage, game, free| {
+            shortage(game, free, GB, Some(before), || grows(0, None, 0)).map(|s| s.level)
+        };
+        let was_short = short(12, None, false);
+        let was_tight = Shortage {
+            level: Level::Tight,
+            ..was_short.clone()
+        };
+        let f1 = GameId::F1_25;
+        assert_eq!(after(&was_short, f1, 14 * GB - 1), Some(Level::Short));
+        assert_eq!(after(&was_short, f1, 14 * GB), Some(Level::Risky));
+        assert_eq!(after(&was_short, f1, 16 * GB), Some(Level::Tight));
+        let was_risky = Shortage {
+            level: Level::Risky,
+            ..was_short.clone()
+        };
+        assert_eq!(after(&was_risky, f1, 16 * GB - 1), Some(Level::Risky));
+        assert_eq!(after(&was_risky, f1, 16 * GB), Some(Level::Tight));
+        assert_eq!(after(&was_tight, f1, 15 * GB), Some(Level::Tight));
+        assert_eq!(after(&was_tight, f1, 13 * GB), Some(Level::Risky));
+        assert_eq!(after(&was_tight, f1, 13 * GB - 1), Some(Level::Short));
+        assert_eq!(after(&was_tight, f1, 18 * GB - 1), Some(Level::Tight));
+        assert_eq!(after(&was_tight, f1, 18 * GB), None);
+        assert_eq!(after(&was_short, GameId::F1Manager24, 3 * GB), None);
+    }
+
+    #[test]
+    fn between_what_most_and_what_nearly_all_sessions_take_it_is_tight() {
+        let at = |free| shortage(GameId::F1_25, free, 9 * GB, None, || grows(0, None, 0));
+        assert_eq!(at(13 * GB - 1).unwrap().level, Level::Short);
+        let risky = at(13 * GB).unwrap();
+        assert_eq!(
+            (risky.level, risky.left_gb, risky.need_gb),
+            (Level::Risky, 13, 17)
+        );
+        assert_eq!(at(15 * GB - 1).unwrap().level, Level::Risky);
+        assert_eq!(at(15 * GB).unwrap().level, Level::Tight);
+        assert_eq!(at(17 * GB - 1).unwrap().level, Level::Tight);
+        assert_eq!(at(17 * GB), None);
+        let manager = |free| shortage(GameId::F1Manager24, free, GB, None, || grows(0, None, 0));
+        assert_eq!(manager(3 * GB - 1).unwrap().level, Level::Short);
+        assert_eq!(manager(3 * GB), None);
+    }
+
+    /// Two starts of one PC that both ran out: 12392 MB free before Play, and the page file grew by no more than
+    /// 4129 MB before its drive was full.
+    #[test]
+    fn a_pc_whose_game_ran_out_minutes_later_is_told_before_the_start() {
+        let s = shortage(GameId::F1_25, 12392 << 20, 8856 << 20, None, || {
+            grows(4129 << 20, Some('C'), 4129 << 20)
+        })
+        .unwrap();
+        assert_eq!((s.level, s.left_gb, s.need_gb), (Level::Tight, 16, 17));
+        assert_eq!(s.full_drive, Some('C'));
+    }
+
+    #[test]
+    fn the_amount_left_does_not_flicker_between_two_figures() {
+        assert_eq!(whole_gb(15 * GB - 1, None), 14);
+        assert_eq!(whole_gb(15 * GB - 1, Some(15)), 15);
+        assert_eq!(whole_gb(16 * GB + GB / 4 - 1, Some(15)), 15);
+        assert_eq!(whole_gb(16 * GB + GB / 4, Some(15)), 16);
+        assert_eq!(whole_gb(14 * GB, Some(15)), 14);
+    }
+
+    #[test]
+    fn a_shortage_never_says_that_what_the_game_needs_is_left() {
+        let left = |game, free, before: &Shortage| {
+            let s = shortage(game, free, GB, Some(before), || grows(0, None, 0)).unwrap();
+            (s.level, s.left_gb, s.need_gb)
+        };
+        let before = short(12, None, false);
+        assert_eq!(left(GameId::F1_25, 14 * GB - 1, &before), (Level::Short, 12, 13));
+        let tight = Shortage {
+            level: Level::Tight,
+            left_gb: 13,
+            ..before.clone()
+        };
+        assert_eq!(left(GameId::F1_25, 13 * GB - 1, &tight), (Level::Short, 12, 13));
+        let manager = Shortage {
+            game: GameId::F1Manager24,
+            left_gb: 2,
+            need_gb: 3,
+            ..before
+        };
+        assert_eq!(
+            left(GameId::F1Manager24, 4 * GB - 1, &manager),
+            (Level::Short, 2, 3)
+        );
+    }
+
+    #[test]
+    fn another_amount_left_is_the_same_kind_of_shortage() {
+        assert!(short(8, None, true).same_kind(&short(9, None, true)));
+        assert!(!short(8, None, true).same_kind(&short(8, None, false)));
+        assert!(!short(8, None, true).same_kind(&short(8, Some('C'), true)));
     }
 }

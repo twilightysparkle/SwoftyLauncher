@@ -83,7 +83,7 @@ A `track` record adds a custom track at an id of its own, next to the game's 26 
 
 <!-- TODO(docs): the circuit card's name is uicore 41dce2c88 (nameCircuitCards: CircuitSuitabilityInfoPanel's TRACK_COUNTRY_<id> swapped for TRACK_NAME_<id> during its render, for every track record's id the core allows; the 2 s early hold for the native hello and StageManager in internals.md is the same commit; its redraw count there is made up). Not proven in game yet. -->
 
-<!-- TODO(docs): the base track's sun or moon and country are the uicore lane's std/tracks.js (d5f1102c7: takesBase, installStageManager for StageManager.isNightTimeSession, installTrackUtil for TrackUtil.getTrackName), green in the core harness (out16, out17), not proven in game yet (uicore run8 queued). The core doesn't read `time_of_day`: a `"day"` track on a base raced at night still shows the moon. Ids 27 and 29 up and the Tracks page's "(off: needs Swofty Std native's track.slots)" now apply, since tracks at an id of their own are built (tracks::NEW_SLOTS on). -->
+<!-- TODO(docs): the base track's sun or moon and country are the uicore lane's std/tracks.js (d5f1102c7: takesBase, installStageManager for StageManager.isNightTimeSession, installTrackUtil for TrackUtil.getTrackName), green in the core harness (out16, out17), not proven in game yet (uicore run8 queued). The night check follows `time_of_day` (std/tracks.js nightBaseOf). Ids 27 and 29 up and the Tracks page's "(off: needs Swofty Std native's track.slots)" now apply, since tracks at an id of their own are built (tracks::NEW_SLOTS on). -->
 
 ## At Play
 

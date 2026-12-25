@@ -276,7 +276,8 @@ impl Career {
         }
     }
 
-    fn slot(&self, slot: Option<&Value>) -> Result<PathBuf, String> {
+    /// The save file `slot` names, or the newest career save without one.
+    pub fn slot(&self, slot: Option<&Value>) -> Result<PathBuf, String> {
         let dir = self.saves_dir().ok_or("the saves folder wasn't found")?;
         let name = match slot {
             None | Some(Value::Null) => None,

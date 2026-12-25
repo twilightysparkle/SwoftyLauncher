@@ -58,7 +58,7 @@ std::atomic<bool> any{false};
 
 namespace {
 
-constinit swofty_core::guards::LogFirst<6> note_lines[10];
+constinit swofty_core::guards::LogFirst<6> note_lines[11];
 
 }
 

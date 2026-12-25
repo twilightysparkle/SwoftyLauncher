@@ -1,7 +1,7 @@
 // The game's Continue button as the room's ready button. Everything it says stands in the button's own two rows, also
 // who is missing and the moment when the last player is ready; nothing is drawn beside it. Only the props of its vnode
 // change while a room is live, and any error gives the stock button back.
-define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
+define(["./kit", "./motion", "./native", "./words"], function (Kit, Motion, Native, Words) {
     "use strict";
 
     var CONTAINER = "project/components/ContinueButtonContainer";
@@ -12,25 +12,24 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
     var CONTINUE = 3;
     var STOP = 4;
     var TO_WEEKEND = 42;
+    var TARGETS = 5;
+    var SPONSORS = 15;
+    var SPONSOR_PAGE = "SponsorshipSelection";
     var SPECTATOR_TEAM = -1;
     var ANSWER_MS = 8000;
     var SAID_MS = 6000;
     var HINT_MS = 4000;
     var MOMENT_MS = 1400;
-    // The room in the button's rows, in units of their type size: 24.3rem of 0.889rem and of 1.333rem type, less a rest.
-    var ROW = 26;
-    var TITLE_ROW = 17;
-
     // By the game's advance type. The press stays the game's own: it opens the screen that settles it.
     var BLOCKERS = {
         1: ["Answer a mail", "The days wait for your answer"],
         2: ["Read a mail", "The days wait until you've read it"],
         5: ["Set your race targets", "Then the race weekend can start"],
         6: ["Sign a driver", "Your team has an empty seat"],
-        7: ["Hire a chief designer", "Your team can't go on without one"],
+        7: ["Hire a technical chief", "Your team can't go on without one"],
         8: ["Hire a head of aerodynamics", "Your team can't go on without one"],
         9: ["Hire a race engineer", "Your team can't go on without one"],
-        10: ["Hire a chief mechanic", "Your team can't go on without one"],
+        10: ["Hire a sporting director", "Your team can't go on without one"],
         11: ["Check your car's parts", "A part is missing or failed inspection"],
         13: ["Go to the new season", "This season is over"],
         14: ["Plan pit crew training", "The days wait for your plan"],
@@ -40,32 +39,6 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
 
     function list(v) {
         return Array.isArray(v) ? v : [];
-    }
-
-    function names(people) {
-        var all = people.map(function (p) { return p.name || "a player"; });
-        if (all.length < 2)
-            return all[0] || "";
-        if (all.length > 3)
-            all = all.slice(0, 2).concat([all.length - 2 + " more"]);
-        return all.slice(0, -1).join(", ") + " and " + all[all.length - 1];
-    }
-
-    // How wide a text is at least taken to be. It is guessed high: the game cuts off what doesn't fit.
-    function width(text) {
-        return String(text).split("").reduce(function (sum, c) {
-            if (c.charCodeAt(0) >= 0x2e80 || /[WMmw@%]/.test(c))
-                return sum + 1;
-            if (/[ .,'iIlj]/.test(c))
-                return sum + 0.36;
-            return sum + (c !== c.toLowerCase() ? 0.76 : 0.62);
-        }, 0);
-    }
-
-    // The players by name, or by number where the names don't fit the button's second row.
-    function row(before, people, after) {
-        var text = before + names(people) + after;
-        return width(text) <= ROW ? text : before + (people.length === 1 ? "1 player" : people.length + " players") + after;
     }
 
     function silent(state) {
@@ -88,13 +61,15 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             me: live.me,
             members: list(live.members).map(function (m) {
                 return { id: m.id, name: m.name, host: !!m.host, connected: m.connected !== false, ready: !!m.ready, blocked: !!m.blocked,
-                    spectator: m.spectator === true || m.team === SPECTATOR_TEAM };
+                    where: m.where || null, step: m.step || null, career: m.career || null, spectator: m.spectator === true || m.team === SPECTATOR_TEAM };
             }),
-            day: day && { date: day.date || null, advancing: !!day.advancing, waiting: list(day.waiting_for), auto: day.auto || null },
+            day: day && { date: day.date || null, advancing: !!day.advancing, waiting: list(day.waiting_for), auto: day.auto || null, entering: day.entering || null,
+                keeps: day.keeps_sponsors === true },
             hostLeft: !!live.host_left,
             alone: !!live.host_left && !!told && /continue works/i.test(String(told.text || "")),
             notLive: live.not_live || null,
             loading: live.not_live_kind === "importing" || live.not_live_kind === "joining",
+            importing: live.not_live_kind === "importing",
             blocked: live.blocked || null,
             paused: live.paused || null,
             racing: !!live.race,
@@ -140,17 +115,10 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         var left = autoLeft(view, now);
         var going = left === null ? [] : view.members.filter(function (m) { return list(view.day.auto.without).indexOf(m.id) >= 0; });
         if (going.length)
-            return { text: row("Going on without ", going, " in " + left + " s"), left: left };
+            return { text: Words.row("Going on without ", going, " in " + left + " s"), left: left };
         var people = missing(view);
-        if (!people.length)
-            return null;
-        var one = people.length === 1 ? people[0] : null;
-        if (one && (!one.connected || one.blocked)) {
-            var told = (one.name || "A player") + (one.connected ? " can't play" : " is away");
-            if (width(told) <= ROW)
-                return { text: told, left: null };
-        }
-        return { text: row("Waiting for ", people, ""), left: null };
+        var me = person(view, view.me);
+        return people.length ? { text: Words.waiting(people, !!(me && me.host)), left: null } : null;
     }
 
     // A text with a player's name in it, for the game's button: never read as one of the game's text keys, and kit loads
@@ -191,33 +159,38 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         // The core keeps every press on Stop in a room, so the game's own days show the same, whoever started them.
         if (days)
             return { mode: "run", label: "Days are running", sub: "For everyone in the room", press: "none" };
-        if (BLOCKERS[i.advance])
+        var into = !v.racing && !v.hostLeft && v.day ? Words.entering(v.day.entering, me, hostOf(v), v.members) : null;
+        if (into && !(into.open && BLOCKERS[i.advance]))
+            return into.open ? { mode: "stock", label: into.label, sub: into.sub, press: "stock" } : hold(into.label, into.sub);
+        var ready = i.pending ? i.pending.want : me.ready;
+        var keeps = i.advance === SPONSORS && !!v.day && v.day.keeps && !v.racing && !v.hostLeft && !v.notLive && !v.blocked;
+        if (BLOCKERS[i.advance] && !(keeps && (ready || i.looked)))
             return { mode: "blocker", label: BLOCKERS[i.advance][0], sub: BLOCKERS[i.advance][1], press: "stock" };
-        // Into a weekend the press stays the game's: the core turns a guest's into "ready" until the host is in, then
-        // lets it through.
-        var weekend = toWeekend && !!v.day && !v.racing && !(v.loading && !me.host);
         var counted = count(v, i.pending);
-        var some = counted && counted + " ready";
-        var settling = toWeekend && !v.racing && (v.loading || !v.day);
-        if (!plain && !settling && !(weekend && me.ready && !me.host))
-            return weekend ? { mode: "stock", label: null, sub: some, press: "stock" } : null;
+        var weekend = toWeekend && !!v.day && !v.racing && !(v.loading && !me.host);
+        var takes = !me.host && (v.loading || me.career === "loading");
+        var settling = toWeekend && (takes || (!v.racing && (v.loading || !v.day)));
         var host = hostOf(v);
-        var forHost = "Waiting for " + ((host && host.name) || "the host");
-        if (width(forHost) > TITLE_ROW)
-            forHost = "Waiting for the host";
+        if (toWeekend && v.racing && !me.host && !v.hostLeft && !takes)
+            return { mode: "stock", label: host && Words.fit(Words.TITLE_ROW, ["Join " + host.name, "Join the host"]), sub: "The race weekend is on", press: "stock" };
+        if (!plain && !settling && !weekend && !keeps)
+            return null;
+        var forHost = Words.forHost(host);
         if (v.hostLeft)
-            return hold(forHost, "");
+            return hold(forHost, "Not connected");
+        // The room holds no day for a game that isn't in it, so the way into the weekend stays open.
+        if (weekend && (v.blocked || (v.notLive && !v.loading)))
+            return { mode: "stock", label: null, sub: v.blocked ? "Can't play in this room" : "Not live yet", press: "stock" };
         if (v.blocked)
             return hold("Can't play", "");
-        if (v.notLive)
-            return v.loading && !me.host ? hold(forHost, some || "") : hold("Waiting for the room", "");
+        if (v.notLive || takes)
+            return takes ? hold(v.importing || me.career === "loading" ? Words.loading(host) : forHost, counted ? counted + " ready" : "") : hold("Waiting for the room", "Not live yet");
         if (!v.day)
             return v.racing ? hold("Race weekend", "The days go on after it") : hold("Waiting for the room", "");
         if (!v.day.date)
             return hold("The room is starting", v.stuck || "Continue works once everyone's game is in", "game");
         if (v.racing)
             return hold("Race weekend", "The days go on after it");
-        var ready = i.pending ? i.pending.want : me.ready;
         var out = ready
             ? { mode: "ready", label: counted ? "Ready, " + counted : "Ready", sub: wait ? wait.text : v.paused ? "" : "Everyone is ready", press: "unready" }
             : { mode: "turn", label: counted ? "I'm ready, " + counted : "I'm ready", sub: wait && wait.left !== null ? wait.text : null, press: "ready" };
@@ -226,12 +199,39 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
             out.label = null;
         else if (!ready && !wait && !v.paused && v.day.waiting.indexOf(me.id) >= 0)
             out.sub = "Everyone else is ready";
+        // Into a weekend the press stays the game's: the core turns it into "ready" until the room goes in together.
+        if (weekend && !ready) {
+            out.press = "stock";
+            if (out.label && !out.sub)
+                out.sub = "To the race weekend";
+        }
+        if (keeps && !ready)
+            Object.assign(out, { label: "Keep the current sponsors", sub: "Your choice is still open" });
         if (v.link === "down")
             out.sub = "Reconnecting";
         if (i.said)
             out.sub = i.said;
         return out;
     }
+
+    // The press into the race weekend that the room asks this page for, once for each time. Kept here and not in a mount,
+    // which goes with every short gap in the room.
+    var wentIn = null;
+    var goes = {
+        due: function (view) {
+            var e = view && view.day && !view.racing && view.day.entering;
+            return !!e && e.step === "you" && e.go === true && e.id !== wentIn;
+        },
+        done: function (view) { wentIn = view.day.entering.id; },
+        // Whether both cars have the race targets their player chose.
+        targets: function (data) {
+            var race = data && data.getValue(["Races"], "nextRaceID");
+            return race !== undefined && race !== null && [1, 2].every(function (car) {
+                var chosen = data.getValue(["Sponsorship", "SelectedRaceBonuses", String(car), String(race)], "difficulty");
+                return typeof chosen === "number" && chosen >= 0;
+            });
+        }
+    };
 
     // Whether the shared moment plays for this change, once for each day.
     function moment(memory, view) {
@@ -306,6 +306,11 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         var said = null;
         var timers = {};
         var together = false;
+        // The sponsors' page was open and left again without a choice.
+        var looked = false;
+        // The entry for which the race targets were opened again, and what the game's own button does now.
+        var opened = null;
+        var stockPress = null;
         var release = Kit.use(std);
 
         function safely(what, fn) {
@@ -358,6 +363,24 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 game.engine.sendEvent("AdvanceToNextEvent");
         }
 
+        // Only where the game's next step is the weekend. While the race targets are asked for again, the page with them is
+        // opened if they are all there still, and module targets confirms them.
+        function goIn() {
+            if (gone || !game.data || !goes.due(view))
+                return;
+            var next = game.data.getValue(["Calendar", "NextEvent"], "advanceType");
+            if (next === TO_WEEKEND) {
+                goes.done(view);
+                if (std.log.info)
+                    std.log.info("days: into the race weekend with the room");
+                toGame();
+            }
+            else if (next === TARGETS && opened !== view.day.entering.id && drawn && drawn.base && stockPress && goes.targets(game.data)) {
+                opened = view.day.entering.id;
+                stockPress();
+            }
+        }
+
         function expect(want) {
             pending = { want: want, at: Date.now(), date: view && view.day ? view.day.date : null };
             said = null;
@@ -408,9 +431,20 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 Motion.enter(el, "ready", { sound: false });
         }
 
+        function sponsorPage(at) {
+            looked = looked || at.previous === SPONSOR_PAGE;
+            if (at.name === SPONSOR_PAGE)
+                looked = false;
+            redraw();
+        }
+
         function press(how, stock, self) {
             if (how === "ready" || how === "unready")
-                return function () { ask(how === "ready"); };
+                return function () {
+                    if (how === "unready")
+                        looked = false;
+                    ask(how === "ready");
+                };
             if (how === "game")
                 return function () { toGame(); };
             if (how === "stock")
@@ -424,13 +458,17 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
 
         function dress(self, state, tree) {
             var advance = state.advanceType;
-            var d = decide({ view: view, advance: advance, running: running(), pending: pending, said: said, moment: together, now: Date.now() });
+            var d = decide({ view: view, advance: advance, running: running(), pending: pending, said: said, moment: together, looked: looked, now: Date.now() });
             if (!d)
                 return tree;
             var button = find(tree, isButton);
             if (!button)
                 return tree;
             var a = Object.assign({}, button.attributes);
+            var given = button.attributes;
+            stockPress = function () { return given.onSelect(given.userData); };
+            if (goes.due(view))
+                Promise.resolve().then(function () { safely("the way into the weekend", goIn); });
             var keep = d.mode === "turn" && a.disabled;
             if (!keep) {
                 var stock = a.onSelect;
@@ -490,6 +528,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 safely("the moment", playMoment);
             check();
             redraw();
+            safely("the way into the weekend", goIn);
         }
 
         var unwatch = store.watch(select, function (next) {
@@ -514,6 +553,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
                 game.data = m[0];
                 game.engine = m[1];
                 wrapGame();
+                native.watchScreen(sponsorPage);
+                safely("the way into the weekend", goIn);
             });
 
         return function () {
@@ -538,7 +579,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
 
     return {
         id: "days",
-        model: { BLOCKERS: BLOCKERS, select: select, decide: decide, missing: missing, moment: moment, settled: settled, names: names, width: width, waits: waits },
+        model: { BLOCKERS: BLOCKERS, select: select, decide: decide, missing: missing, moment: moment, settled: settled, count: count, person: person, hostOf: hostOf, waits: waits },
+        goes: goes,
         mount: mount
     };
 });

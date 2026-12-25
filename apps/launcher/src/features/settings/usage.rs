@@ -6,9 +6,9 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::px;
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::*;
 use swofty_core::data::space::{self as data_usage, KEEP_FOR, KEEP_SESSIONS, Pruned, Usage};
 use swofty_i18n::{tr, trf};
@@ -78,7 +78,7 @@ impl Shell {
             let shell = shell.clone();
             alert.title(tr("Clear the build cache?"))
                 .description(tr("Your installed addons, profiles, saves and backups stay. The next Play will take longer while generated files are rebuilt."))
-                .ok_text(tr("Clear cache")).show_cancel(true)
+                .footer(Answers::new(tr("Clear cache")))
                 .on_ok(move |_, window, cx| {
                     shell.update(cx, |s, cx| s.clear_build_cache(window, cx)).ok();
                     true
@@ -170,9 +170,7 @@ impl Shell {
                     sessions = KEEP_SESSIONS,
                     days = KEEP_FOR.as_secs() / 86_400
                 ))
-                .ok_text(tr("Delete sessions"))
-                .ok_variant(ButtonVariant::Danger)
-                .show_cancel(true)
+                .footer(Answers::danger(tr("Delete sessions")))
                 .on_ok(move |_, window, cx| {
                     shell.update(cx, |s, cx| s.settings_clear_logs(window, cx)).ok();
                     true

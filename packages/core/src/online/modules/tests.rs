@@ -230,6 +230,32 @@ fn a_cached_copy_with_the_offered_hash_is_not_downloaded_again() {
 }
 
 #[test]
+fn a_partial_download_is_gone_once_the_module_is_there() {
+    let key = pair();
+    let d = data("partial");
+    let partial = base(&d).join(".partial");
+    let kept = partial.join(format!("1.1-{}", sha256_bytes(BYTES)));
+    let leave = || {
+        std::fs::create_dir_all(&partial).unwrap();
+        std::fs::write(&kept, &BYTES[..1]).unwrap();
+    };
+    leave();
+    assert_eq!(fetch(&d, &key, "1.1", 1, BYTES).version, "1.1");
+    assert!(!partial.exists());
+
+    leave();
+    let routes = vec![(LIST, "200 OK", listing(&[offer_of(&key, "1.1", 1, BYTES)]))];
+    let (got, _) = ask(&d, &key, routes, 1);
+    assert_eq!(got.unwrap().version, "1.1");
+    assert!(!partial.exists());
+
+    leave();
+    assert_eq!(offline(&d, &key, 1).unwrap().version, "1.1");
+    assert!(partial.exists());
+    std::fs::remove_dir_all(d).ok();
+}
+
+#[test]
 fn a_cached_copy_with_other_bytes_is_replaced() {
     let key = pair();
     let d = data("stale");

@@ -446,6 +446,8 @@ A key from `postfx_toggle` logs and shows a toast:
 [postfx] PolyphoniX Native's passes are off (its key F8)
 ```
 
+While a menu screen holds the passes off, the key changes nothing and the toast says `SHADERS PAUSED IN THIS MENU`.
+
 The core measures each pass over 120 frames. If the average GPU time exceeds `budget_ms` for three consecutive samples, or a pipeline cannot be created, the core disables the entire effect instance. This keeps later passes from reading a frozen frame. Other instances keep running. A standalone legacy pass switches off individually.
 
 ```text

@@ -74,16 +74,28 @@ const NAME_CHAR: f32 = 7.6;
 const CHEVRON: f32 = 10. + 14. + 12.;
 const LOG_IN: f32 = 110.;
 
-/// What the bar has to hold.
+/// How many Latin letters `text` is as wide as: a Cyrillic letter is about a tenth wider, and a Chinese or Korean
+/// character takes two.
+pub(super) fn letters(text: &str) -> f32 {
+    text.chars()
+        .map(|c| match c {
+            '\u{400}'..='\u{52f}' => 1.1,
+            '\u{2e80}'.. => 2.,
+            _ => 1.,
+        })
+        .sum()
+}
+
+/// What the bar has to hold. Lengths are in [`letters`].
 pub(super) struct Parts {
     /// Each tab's label length, and how many tabs at the end are locked.
-    pub labels: Vec<usize>,
+    pub labels: Vec<f32>,
     pub locked: usize,
     /// The game's name length and the width of the Play control beside it.
-    pub game: usize,
+    pub game: f32,
     pub play: f32,
     /// Signed in: the lengths of the name and of the status line.
-    pub who: Option<(usize, usize)>,
+    pub who: Option<(f32, f32)>,
 }
 
 fn width(parts: &Parts, step: Step) -> f32 {
@@ -91,9 +103,9 @@ fn width(parts: &Parts, step: Step) -> f32 {
     let tabs = if step.nav_menu() {
         MENU
     } else {
-        let label = |chars: usize| {
+        let label = |letters: f32| {
             if step.nav_labels() {
-                TAB_ICON + chars as f32 * TAB_CHAR * text_scale()
+                TAB_ICON + letters * TAB_CHAR * text_scale()
             } else {
                 20.
             }
@@ -109,7 +121,7 @@ fn width(parts: &Parts, step: Step) -> f32 {
     };
     let game = GAME_ART
         + if step.game_name() {
-            (parts.game as f32 * GAME_CHAR).max(GAME_TEXT_MIN)
+            (parts.game * GAME_CHAR).max(GAME_TEXT_MIN)
         } else {
             0.
         };
@@ -126,7 +138,7 @@ fn width(parts: &Parts, step: Step) -> f32 {
     let account = match parts.who {
         None => LOG_IN,
         Some((name, status)) if step.account_name() => {
-            FACE + (name.max(status) as f32 * NAME_CHAR * text_scale()).min(150.) + CHEVRON
+            FACE + (name.max(status) * NAME_CHAR * text_scale()).min(150.) + CHEVRON
         }
         Some(_) => FACE + CHEVRON - 10.,
     };
@@ -156,36 +168,66 @@ pub(super) fn choose(bar: f32, parts: &Parts) -> Step {
 mod tests {
     use super::*;
 
-    fn f1(who: Option<(usize, usize)>) -> Parts {
+    const ENGLISH: [&str; 7] = [
+        "Home",
+        "Library",
+        "Discover",
+        "Donate",
+        "Time Trial",
+        "Multiplayer",
+        "Co-op",
+    ];
+
+    fn f1(who: Option<(f32, f32)>) -> Parts {
+        f1_in(ENGLISH, who)
+    }
+
+    fn f1_in(labels: [&str; 7], who: Option<(f32, f32)>) -> Parts {
         Parts {
-            labels: [
-                "Home",
-                "Library",
-                "Discover",
-                "Donate",
-                "Time Trial",
-                "Multiplayer",
-                "Co-op",
-            ]
-            .iter()
-            .map(|l| l.chars().count())
-            .collect(),
+            labels: labels.iter().map(|l| letters(l)).collect(),
             locked: if who.is_some() { 0 } else { 2 },
-            game: "F1 25".len(),
+            game: letters("F1 25"),
             play: 184.,
             who,
         }
     }
 
     #[test]
+    fn wider_scripts_count_for_more_than_their_characters() {
+        assert_eq!(letters("Co-op"), 5.);
+        assert_eq!(letters("Contrarrel\u{f3}gio"), 14.);
+        assert_eq!(letters("\u{5408}\u{4f5c}\u{6a21}\u{5f0f}"), 8.);
+        assert_eq!(letters("\u{d611}\u{b3d9}"), 4.);
+        assert!((letters("\u{41a}\u{43e}\u{43e}\u{43f}") - 4.4).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_first_window_names_the_tabs_in_russian_and_chinese() {
+        let first = 1440. / 0.85;
+        let russian = [
+            "Главная",
+            "Библиотека",
+            "Обзор",
+            "Пожертвовать",
+            "Заезд на время",
+            "Мультиплеер",
+            "Кооп",
+        ];
+        assert_eq!(choose(first, &f1_in(russian, Some((4., 14.)))), Step::LogoOnly);
+        let chinese = ["主页", "库", "发现", "捐赠", "计时赛", "多人游戏", "合作模式"];
+        let step = choose(first, &f1_in(chinese, Some((4., 4.))));
+        assert!(step.nav_labels() && !step.settings_label(), "{step:?}");
+    }
+
+    #[test]
     fn a_wide_window_keeps_everything() {
-        assert_eq!(choose(1976., &f1(Some((6, 14)))), Step::Full);
+        assert_eq!(choose(1976., &f1(Some((6., 14.)))), Step::Full);
         assert_eq!(choose(1976., &f1(None)), Step::Full);
     }
 
     #[test]
     fn it_gives_things_up_in_order_as_the_window_narrows() {
-        let parts = f1(Some((6, 14)));
+        let parts = f1(Some((6., 14.)));
         let mut last = Step::Full;
         for bar in (600..2000).rev().step_by(10) {
             let step = choose(bar as f32, &parts);
@@ -197,7 +239,7 @@ mod tests {
 
     #[test]
     fn every_step_it_picks_fits_unless_it_is_the_menu() {
-        let parts = f1(Some((12, 22)));
+        let parts = f1(Some((12., 22.)));
         for bar in (900..2000).step_by(10) {
             let step = choose(bar as f32, &parts);
             assert!(step == Step::NavMenu || width(&parts, step) <= bar as f32);
@@ -207,6 +249,6 @@ mod tests {
     #[test]
     fn the_smallest_window_still_shows_the_tabs_as_icons() {
         let at_min = 1024. / 0.85;
-        assert!(choose(at_min, &f1(Some((6, 14)))) <= Step::NavIcons);
+        assert!(choose(at_min, &f1(Some((6., 14.)))) <= Step::NavIcons);
     }
 }

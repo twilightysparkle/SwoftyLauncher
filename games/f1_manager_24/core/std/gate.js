@@ -8,6 +8,8 @@
 // request ends there until he returns. The core puts the limit back by itself once nobody renews the request.
 // Its answer also says when no launcher is connected any more: nobody is left to send start or release then, so after a
 // minute of that the hold ends by itself (alone) and the player's next press is the game's own.
+// page() does the same for the event a page after a session, or a film, leaves with: the addon says at each press whether
+// it is kept, and a hold that ends gives the game what it kept.
 define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "../lib/game", "./native"], function (require, exports, log, trigger, data, game, native) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -26,6 +28,7 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
     const DESTROYED = 3;
     const SCREENS = ["PreSession", "PreSessionDriverSetup", "PreSessionCarStrategy"];
     const PLAYER_CARS = [1, 2];
+    const LEAVES = ["SkipCinematics", "SkipCarReleaseCinematics", "AdvanceToNextStage", "PostRaceSummaryClosed", "PostRacePitStopSummaryClosed"];
 
     let view = null;
     let holding = false;
@@ -39,6 +42,8 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
     let filter = null;
     let pollTimer = 0;
     let lastNeeds = null;
+    const pages = {};
+    let pageFilter = null;
     const listeners = { start_pressed: [], pre_session: [], alone: [] };
 
     function emit(event, payload) {
@@ -144,6 +149,50 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
         log.core.info("std.gate sends the kept session start (" + (pressed.stage || "stage " + pressed.session_type) + ")");
         trigger.send(args);
         return Object.assign({ started: true }, pressed);
+    }
+
+    function keepPage(args) {
+        const page = Object.prototype.hasOwnProperty.call(pages, args[0]) ? pages[args[0]] : null;
+        if (!page)
+            return false;
+        let keeps = false;
+        try {
+            keeps = page.fn() === true;
+        }
+        catch (e) {
+            log.scoped(page.owner).error("std.gate page listener failed", e);
+        }
+        page.kept = keeps ? Array.prototype.slice.call(args) : null;
+        return keeps;
+    }
+
+    function holdPage(event, fn, owner) {
+        const page = { fn, owner, kept: null };
+        const mine = () => pages[event] === page;
+        const send = () => {
+            if (!mine())
+                return false;
+            const args = page.kept || [event];
+            page.kept = null;
+            return trigger.send(args);
+        };
+        const before = pages[event];
+        if (before && before.kept)
+            trigger.send(before.kept);
+        pages[event] = page;
+        if (!pageFilter)
+            pageFilter = trigger.filter(keepPage, "the pages after a session");
+        return {
+            get kept() { return !!page.kept; },
+            send,
+            drop() { page.kept = null; },
+            remove() {
+                if (page.kept)
+                    send();
+                if (mine())
+                    delete pages[event];
+            },
+        };
     }
 
     function partName(type) {
@@ -272,6 +321,13 @@ define(["require", "exports", "../lib/log", "../lib/trigger", "../lib/data", "..
                 throw err;
             }),
             needs: () => needs(),
+            page(event, fn) {
+                if (LEAVES.indexOf(event) < 0 || typeof fn !== "function")
+                    throw new Error("std.gate.page takes one of " + LEAVES.join(", ") + " and a function");
+                if (!allowed)
+                    throw refused(owner);
+                return keepHandle(holdPage(event, fn, owner));
+            },
             onStartPressed: (fn) => on("start_pressed", fn),
             onPreSession: (fn) => on("pre_session", fn),
             onAlone: (fn) => on("alone", fn),

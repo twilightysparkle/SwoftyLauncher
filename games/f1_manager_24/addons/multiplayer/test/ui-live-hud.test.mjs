@@ -73,6 +73,15 @@ test("the line says who races and watches and whose race it is, and leaves the s
     assert.equal(model.status(room({}, { me: "a" }), "race").sees.text, "Your game runs it");
 });
 
+test("a guest whose game is laps behind the host's race reads how many, and not that it is live", () => {
+    const text = (behind, more) => model.status(room({ showing: { shows: true }, behind, ...more }), "race").sees.text;
+    assert.equal(text(3), "Catching up, 3 laps behind");
+    assert.equal(text(1), "Catching up, 1 lap behind");
+    assert.equal(text(null), "You see the host's race live");
+    assert.equal(text(undefined), "You see the host's race live", "a room module that doesn't say");
+    assert.equal(text(3, { frames_stale: true }), "Waiting for the host's game");
+});
+
 test("what the room doesn't send is left out instead of guessed", () => {
     const s = model.status(room({ rate: null }), "race");
     assert.equal(s.sees.text, "The host's game runs it");
@@ -148,7 +157,7 @@ test("practice and qualifying tell no places and no stops", () => {
 function game(options = {}) {
     const clock = { now: 1000 };
     const page = { controls: "ControlPanel_container", other: false };
-    const document = { querySelector: (q) => q === ".ControlPanel_container" ? (page.controls === null ? null : { className: page.controls }) : page.other ? {} : null };
+    const document = { querySelector: (q) => q === ".ControlPanel_container" ? (page.controls === null ? null : { className: page.controls }) : page.other || q === page.up ? {} : null };
     const { m, used } = lane(document, clock);
     class Row {
         constructor(teamID, carID) {
@@ -291,6 +300,19 @@ test("the line follows the game's screen: hidden with its controls, in the other
     assert.equal(g.polls(), null);
     assert.equal(g.watchers().length, 0);
     assert.equal(g.used.kit, 0);
+});
+
+test("the line is away while the host's panel for a race at its lights is up", () => {
+    const g = game();
+    g.m.mount(g.std, g.store, {});
+    g.poll();
+    assert.match(words(g.line().render()), /^Shared race/);
+    g.page.up = ".f1m-startwait";
+    g.poll();
+    assert.equal(g.line().render(), null);
+    g.page.up = null;
+    g.poll();
+    assert.match(words(g.line().render()), /^Shared race/);
 });
 
 test("a moment takes the line's place and marks its row", async () => {

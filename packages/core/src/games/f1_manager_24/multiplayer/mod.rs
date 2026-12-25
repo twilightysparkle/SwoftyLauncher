@@ -9,6 +9,7 @@ pub mod block;
 mod grant;
 mod host;
 pub mod launch;
+pub mod one_start;
 mod own_saves;
 mod page;
 pub mod report;
@@ -28,8 +29,9 @@ use serde_json::{Value, json};
 
 pub use host::ADDON_ID;
 pub use page::{Day, Fault, Gate, LivePage, Notice, PageMember, Race, Seat, refused_players};
-pub use session::{START_GRACE, play_own, play_room_set};
+pub use session::{START_GRACE, off_in_room, play_own, play_room_set, session_set, stated_addons};
 
+use super::saves::look;
 use crate::online::modules::library::{Hooks, Library};
 use crate::online::modules::newer::Watch;
 use crate::online::modules::{self, Kind, Unavailable};
@@ -43,6 +45,8 @@ pub const MODULE_ABI: u32 = 1;
 pub const GAME: &str = "f1_manager_24";
 /// Where the module keeps the server's save of the career this computer hosts, in the data folder.
 const KEPT_SAVE: &str = "games/f1_manager_24/mp/base.sav";
+/// The module's record of the room this launcher is in; gone once the room is left.
+const ROOM_RECORD: &str = "games/f1_manager_24/mp/room.json";
 /// How long a failed load stands for the same sign-in before the server is asked again: [`RETRY_SOON`] for a load
 /// asked for directly, [`RETRY_LATER`] for one started in the background.
 const RETRY_SOON: Duration = Duration::from_secs(30);
@@ -53,6 +57,8 @@ pub struct Client {
     library: Library,
     window: grant::Window,
     data: PathBuf,
+    /// The copy of a start that makes a room's career with the room's parts armed ([`one_start`]).
+    first: Mutex<Option<PathBuf>>,
 }
 
 enum State {
@@ -350,6 +356,8 @@ pub struct Room {
     pub career: Option<String>,
     /// The room's own save slot.
     pub slot: Option<PathBuf>,
+    /// The type of the room's career. None from a module that doesn't say, or while the room has no career.
+    pub career_type: Option<look::Kind>,
     /// The team this player manages, and its name.
     pub team: Option<i64>,
     pub team_name: Option<String>,
@@ -524,6 +532,22 @@ impl RoomCareer {
     }
 }
 
+/// The code of the room this data folder's launcher is in, when the save at `path` of the career `key` is that room's.
+/// Read from the room's record on this computer, so it also answers before the module is loaded.
+pub fn room_of_save(root: &Path, key: &str, path: &Path) -> Option<String> {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Record {
+        code: String,
+        slot: Option<PathBuf>,
+        career_key: Option<String>,
+    }
+    let room: Record = crate::read_json(&root.join(ROOM_RECORD)).ok()?;
+    let its =
+        room.slot.as_deref() == Some(path) || (!key.is_empty() && room.career_key.as_deref() == Some(key));
+    its.then_some(room.code)
+}
+
 /// A trade of drivers one player proposed to another: `give` are the proposer's drivers, `get` the other's, by
 /// StaffID, and `cash` goes from the proposer to the other (negative: the other way).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -622,47 +646,107 @@ pub struct CellSet {
     pub value: Value,
 }
 
-/// Gets the room addons `missing` into the data folder `root`, each at the room's version from the registry (asked as
-/// `token`, for an addon it shows only to some accounts), for room sessions, which turn them on ([`play_room_set`]).
-/// One installed here at that version is left as it is, and a new one stays off in the player's own profile. Gives a
-/// line for each.
-pub fn get_room_addons(
+/// How far getting one room addon is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Got {
+    /// The registry has it: its name and the size of its download.
+    Found { name: String, size: u64 },
+    /// So many bytes of the download are here.
+    Bytes(u64),
+    /// It waits for another change of the addons.
+    Held,
+    /// The download is here and is checked, unpacked and put in place.
+    Installing,
+}
+
+/// Why a room addon didn't get here, with the error behind it for the log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotGot {
+    /// The registry or the download wasn't reached, or the connection broke.
+    Offline(String),
+    /// The registry has no such version of it.
+    Unlisted(String),
+    DiskFull(String),
+    Failed(String),
+}
+
+impl NotGot {
+    /// The error behind it.
+    pub fn detail(&self) -> &str {
+        match self {
+            Self::Offline(e) | Self::Unlisted(e) | Self::DiskFull(e) | Self::Failed(e) => e,
+        }
+    }
+
+    fn of(e: &crate::Error) -> Self {
+        let text = e.to_string();
+        match e {
+            crate::Error::NoSpace { .. } => Self::DiskFull(text),
+            crate::Error::Io { source, .. } if crate::platform::disk::is_full(source) => Self::DiskFull(text),
+            _ if text.contains(": HTTP 404") => Self::Unlisted(text),
+            _ if text.starts_with(crate::updates::transfer::ADVICE)
+                || text.starts_with("the download from ")
+                || text.contains(": HTTP ") =>
+            {
+                Self::Offline(text)
+            }
+            _ => Self::Failed(text),
+        }
+    }
+}
+
+/// Gets the room addon `m` into the data folder `root` at the room's version from the registry (asked as `token`,
+/// for an addon it shows only to some accounts), for room sessions, which turn it on ([`play_room_set`]), and tells
+/// `report` how far it is. One installed here at that version is left as it is, and a new one stays off in the
+/// player's own profile. A download that breaks off goes on from there the next time. Gives a line for the log.
+pub fn get_room_addon(
     root: &Path,
     token: Option<&str>,
-    missing: &[MissingAddon],
-) -> Result<Vec<String>, String> {
+    m: &MissingAddon,
+    report: &dyn Fn(Got),
+) -> Result<String, NotGot> {
+    use crate::catalog::{Stage, Trouble, requires::Event};
     let store = super::addons::Store::new(root);
-    let mut lines = Vec::new();
-    for m in missing {
-        let here = store
-            .read()
-            .0
-            .iter()
-            .any(|a| a.manifest.id == m.id && a.manifest.version.to_string() == m.version);
-        if here {
-            lines.push(format!("{} {} is here already", m.id, m.version));
-            continue;
-        }
-        let was_on = store.on().iter().any(|a| a.manifest.id == m.id);
-        let addon = crate::catalog::fetch_one_as(root, &m.id, token).map_err(|t| match t {
-            crate::catalog::Trouble::Offline(e) | crate::catalog::Trouble::Failed(e) => e,
-        })?;
-        let v = addon
-            .listed()
-            .into_iter()
-            .find(|v| v.version.to_string() == m.version)
-            .ok_or_else(|| format!("the registry has no {} {}", m.id, m.version))?;
-        store
-            .install_listed(root, &addon, v, &|_| {})
-            .map_err(|e| format!("{} {}: {e}", m.id, m.version))?;
-        if !was_on {
-            store
-                .set_enabled(&m.id, false)
-                .map_err(|e| format!("{}: {e}", m.id))?;
-        }
-        lines.push(format!("installed {} {}", m.id, m.version));
+    let here = store
+        .read()
+        .0
+        .iter()
+        .any(|a| a.manifest.id == m.id && a.manifest.version.to_string() == m.version);
+    if here {
+        return Ok(format!("{} {} is here already", m.id, m.version));
     }
-    Ok(lines)
+    let was_on = store.on().iter().any(|a| a.manifest.id == m.id);
+    let addon = crate::catalog::fetch_one_as(root, &m.id, token).map_err(|t| match t {
+        Trouble::Failed(e) if e.contains("HTTP 404") => NotGot::Unlisted(e),
+        Trouble::Offline(e) | Trouble::Failed(e) => NotGot::Offline(e),
+    })?;
+    let v = addon
+        .listed()
+        .into_iter()
+        .find(|v| v.version.to_string() == m.version)
+        .ok_or_else(|| NotGot::Unlisted(format!("the registry has no {} {}", m.id, m.version)))?;
+    report(Got::Found {
+        name: addon.name.clone(),
+        size: v.size,
+    });
+    store
+        .install_listed(root, &addon, v, &|e| {
+            if let Event::Stage(stage) = e {
+                report(match stage {
+                    Stage::Downloading(n) => Got::Bytes(n),
+                    Stage::Waiting => Got::Held,
+                    Stage::Checking | Stage::Delta { .. } => return,
+                    Stage::Verifying | Stage::Installing => Got::Installing,
+                });
+            }
+        })
+        .map_err(|e| NotGot::of(&e))?;
+    if !was_on {
+        store
+            .set_enabled(&m.id, false)
+            .map_err(|e| NotGot::Failed(format!("{}: {e}", m.id)))?;
+    }
+    Ok(format!("installed {} {}", m.id, m.version))
 }
 
 /// The room's addons `set` the data folder `root` hasn't installed at the room's version, with the version it has.
@@ -827,6 +911,47 @@ pub struct Career {
     pub room: Option<String>,
     /// Its save on the server.
     pub save: Option<StoredSave>,
+    /// How this player gets rid of it, `delete` or `leave`; none from a server or module that can't do either.
+    #[serde(deserialize_with = "or_none")]
+    pub can: Option<String>,
+}
+
+/// A value this launcher can't read counts as not said, so a later server's never costs the player the whole list.
+fn or_none<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Option<T>, D::Error> {
+    let value = Value::deserialize(from)?;
+    Ok(serde_json::from_value(value).ok().flatten())
+}
+
+/// The careers of a player, and the most a player can be in and store, when the module and the server say so.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Careers {
+    pub careers: Vec<Career>,
+    #[serde(deserialize_with = "or_none")]
+    pub limit: Option<u64>,
+    #[serde(deserialize_with = "or_none")]
+    pub storage: Option<Storage>,
+}
+
+/// The bytes a player's careers take on the server, and how many they may take before a new one is refused.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub struct Storage {
+    pub used: u64,
+    pub limit: u64,
+}
+
+/// What became of this computer's save of a career that was deleted or left.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Dropped {
+    /// The save that went to the module's folder of deleted careers, such as `save4`.
+    pub moved: Option<String>,
+    /// Saves of the career that are still in the game.
+    pub stayed: Vec<String>,
+    /// Why a save is still there that should have gone.
+    pub trouble: Option<String>,
+    /// How long the save that went is kept.
+    pub days: u64,
 }
 
 /// The save the server keeps of a career.
@@ -918,6 +1043,8 @@ pub struct Live {
     pub link: Option<Link>,
     /// Why there is no connection, as the module names it, such as [`REPLACED`]. None from an older module.
     pub link_code: Option<String>,
+    /// How many seconds ago the room server's answer or its silence last gave `link`. None from an older module.
+    pub link_age: Option<u64>,
     /// Whether each player's launcher is connected to the room, by account id.
     pub online: BTreeMap<String, bool>,
     /// The account ids of the players whose module is older than another player's.
@@ -961,6 +1088,18 @@ struct Lines {
     lines: Vec<String>,
 }
 
+/// The answer to `careers`: the list alone from a module that doesn't know the limit.
+fn careers_of(answer: Value) -> Result<Careers, String> {
+    match answer {
+        Value::Array(_) => serde_json::from_value(answer).map(|careers| Careers {
+            careers,
+            ..Careers::default()
+        }),
+        _ => serde_json::from_value(answer),
+    }
+    .map_err(|e| format!("the answer to `careers` is not what the launcher reads: {e}"))
+}
+
 impl Client {
     /// Opens the verified `module` for the data folder `data` and the room server `server`.
     pub fn open(module: &modules::Module, data: &Path, server: &str) -> Result<Client, String> {
@@ -987,6 +1126,7 @@ impl Client {
             library,
             window,
             data: data.to_path_buf(),
+            first: Mutex::default(),
         })
     }
 
@@ -1028,6 +1168,27 @@ impl Client {
     /// The careers the server keeps for this player.
     pub fn careers(&self, token: &str) -> Result<Vec<Career>, String> {
         self.read("careers", json!({ "token": token }))
+    }
+
+    /// The addons the career of `room` states on the server ([`stated_addons`]), None when the server doesn't say.
+    pub fn room_states(&self, token: &str, room: &Room) -> Option<Vec<AddonAt>> {
+        let id = room.career.as_ref().filter(|_| room.room_addons)?;
+        let careers = self.careers(token).ok()?;
+        stated_addons(&careers.iter().find(|c| c.career_id == *id)?.meta)
+    }
+
+    /// The same with the most careers this player can be in and what they store.
+    pub fn careers_limited(&self, token: &str) -> Result<Careers, String> {
+        careers_of(self.call("careers", json!({ "token": token, "limited": true }))?)
+    }
+
+    /// Deletes this player's career `id` for every player (`everyone`), or leaves another player's. The game must be
+    /// closed and this launcher in no room.
+    pub fn drop_career(&self, token: &str, here: &Here, id: &str, everyone: bool) -> Result<Dropped, String> {
+        self.read(
+            "career.drop",
+            json!({ "token": token, "here": here, "career": id, "everyone": everyone }),
+        )
     }
 
     /// Opens a room that plays the career of `source`, with this player (`user`) as its host, listed when `public`.
@@ -1221,7 +1382,11 @@ impl Client {
     /// run New Career for the room and save it into a new slot. Set it after the room is open and before
     /// [`Client::session_start`]; it replaces an earlier intent and forgets its outcome.
     pub fn set_launch_intent(&self, intent: &launch::LaunchIntent) -> Result<(), String> {
-        self.call("launch.set", json!({ "intent": intent })).map(drop)
+        self.call("launch.set", json!({ "intent": intent }))?;
+        if let launch::LaunchIntent::Create { career, .. } = intent {
+            look::start_as(&self.data, Some(look::Look::of_new(career.as_deref())));
+        }
+        Ok(())
     }
 
     /// How the game's launch went: poll it while the game runs. `Created { slot }` is the launcher's cue to hand the
@@ -1320,10 +1485,23 @@ impl Client {
             own_saves::copy_in_background(self.data.clone(), dir, room.slot, |line| lock(&LINES).add(line));
         }
         match self.read::<Lines>("session.start", Value::Null) {
-            Ok(a) => Ok(a.lines),
+            Ok(mut a) => {
+                a.lines.extend(self.play_rooms_look());
+                Ok(a.lines)
+            }
             Err(e) if self.room().is_some() => Err(e),
             Err(e) => Ok(vec![e]),
         }
+    }
+
+    /// The game is built with the look of the room's career, not of the newest save on this computer. A room without a
+    /// career keeps the look of the one its game makes. Gives a line with the reason.
+    fn play_rooms_look(&self) -> Option<String> {
+        let room = self.room().filter(|r| r.career.is_some())?;
+        let look = look::Look::of_room(&self.data, room.slot.as_deref(), room.career_type.as_ref());
+        let line = format!("cars and pictures of career {}: {}", look.id_or_stock(), look.why);
+        look::start_as(&self.data, Some(look));
+        Some(line)
     }
 
     /// Goes on with the room's game that is open already in the copy `game_dir`, started by an earlier launcher with
@@ -1334,12 +1512,13 @@ impl Client {
         game_dir: &Path,
         grant: &super::native::Grant,
     ) -> Result<Vec<String>, String> {
-        let lines = self
+        let mut lines = self
             .read::<Lines>("session.attach", json!({ "room": grant.room, "grant": grant }))?
             .lines;
         self.window
             .open(grant::Opened::of(self.room().as_ref(), game_dir));
         super::native::take_grant(game_dir, grant).map_err(|e| e.to_string())?;
+        lines.extend(self.play_rooms_look());
         Ok(lines)
     }
 
@@ -1349,7 +1528,9 @@ impl Client {
         let mut lines = self
             .read::<Lines>("session.exited", Value::Null)
             .map_or_else(|e| vec![e], |a| a.lines);
+        look::start_as(&self.data, None);
         own_saves::told(&self.data);
+        lines.extend(self.end_first_start());
         lines.extend(self.window.end());
         lines
     }

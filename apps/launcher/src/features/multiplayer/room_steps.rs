@@ -327,7 +327,7 @@ fn bullet(fix: &str, p: Palette) -> Div {
 }
 
 /// One node: its mark between the line from the step before and the line to the step after, and its title under
-/// it in at most two lines. The tooltip gives the whole title and its state in words.
+/// it in at most three lines. The tooltip gives the whole title and its state in words.
 fn step_node(node: &Node, before: Option<Hsla>, after: Option<Hsla>, p: Palette) -> Stateful<Div> {
     let (icon, color) = match node.mark {
         _ if node.dimmed => (IconName::Circle, p.text_placeholder.opacity(0.6)),
@@ -398,7 +398,8 @@ fn step_node(node: &Node, before: Option<Hsla>, after: Option<Hsla>, p: Palette)
                 .text_center()
                 .text_size(font_px(12.))
                 .line_height(line_px(16.))
-                .line_clamp(2)
+                .line_clamp(3)
+                .text_ellipsis()
                 .text_color(title_color)
                 .when(node.current, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .child(node.title.clone()),

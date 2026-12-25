@@ -64,12 +64,7 @@ impl Shell {
 
     pub(crate) fn manager_trades_poll(&mut self, cx: &mut Context<Self>) {
         let t = &self.manager.trading;
-        let has_career = self
-            .manager
-            .view
-            .room
-            .as_ref()
-            .is_some_and(|r| r.career.is_some());
+        let has_career = self.manager.view.open_room().is_some_and(|r| r.career.is_some());
         if !has_career {
             self.manager.trading.waiting = 0;
             return;

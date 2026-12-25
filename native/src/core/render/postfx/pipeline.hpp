@@ -3,6 +3,7 @@
 #include "core/render/d3d12_hooks.hpp"
 #include "core/render/postfx/capture.hpp"
 #include "core/render/postfx/depth_copy.hpp"
+#include "core/render/postfx/file_checks.hpp"
 #include "core/render/postfx/frame_textures.hpp"
 #include "core/render/postfx/gpu.hpp"
 #include "core/render/postfx/list_placement.hpp"
@@ -47,14 +48,13 @@ public:
     MenuHold menu_hold;
 
     bool killed = false, broken = false;
-    std::wstring off_file, trace_file, swofty_root_dir;
+    FileWatch files;
     std::atomic<bool> fg_on{true};
-    ULONGLONG started = 0, last_check = 0, live_at = 0, frame_at = 0;
+    ULONGLONG started = 0, live_at = 0, frame_at = 0;
     std::atomic<ULONGLONG> present_at{0};
     FrameClock frame_clock;
     float frametime = 0;
     unsigned frame_count = 0, ran_total = 0;
-    ULONGLONG trace_checked = 0;
     std::atomic<bool> device_armed{false}; // the device hooks armed: passes can run at all
 
     void setup();
@@ -69,18 +69,18 @@ public:
 
 private:
     void subscribe_rule_events();
-    void check_trace_file(ULONGLONG now);
+    void check_requests();
     void note_idle(ULONGLONG now);
     void end_frame(ULONGLONG now);
     void tick(ULONGLONG now);
     void poll_broken_stock_lens(ULONGLONG now);
     void stat_line(ULONGLONG now);
-    bool frame_gen_on(ULONGLONG now);
+    bool frame_gen_on();
     std::string own_frames_by(const d3d12::Swapchain *known, void *caller);
     void present_fallback(IDXGISwapChain3 *sc, const d3d12::Swapchain *known);
     void passes_listed();
 
-    hud::hardware_settings::Poll frame_gen_poll;
+    hud::hardware_settings::Watch game_settings;
     bool stock_lens_ready = false;
     bool frame_gen = true;
     void *own_frames_caller = nullptr;

@@ -45,6 +45,9 @@ typedef struct SwoftyF1mStatus {
 #define SWOFTY_F1M_CAP_CAREER_IMPORT_IN_PLACE "career.import_in_place"
 #define SWOFTY_F1M_CAP_CAREER_HUMANS "career.humans"
 #define SWOFTY_F1M_CAP_CAREER_FLOW "career.flow"
+// Reported beside career.flow, for the pipe's advance and advance_to with {"after_save": true}: busy while the game saves, or
+// has had an autosave to start for less than 3 s. The hello then lists after_save in advance_args.
+#define SWOFTY_F1M_CAP_CAREER_FLOW_AFTER_SAVE "career.flow.after_save"
 #define SWOFTY_F1M_CAP_CAREER_LOOKS "career.looks"
 #define SWOFTY_F1M_CAP_RACE_RULES "race.rules"
 #define SWOFTY_F1M_CAP_RACE_READ "race.read"
@@ -117,7 +120,7 @@ typedef struct SwoftyF1mGame {
    flow_advance_to: runs days until `day` or until the game stops by itself (SWOFTY_F1M_EVENT_ADVANCED).
    flow_close_blockers: clears the known stall causes through the game's own paths.
    Version 2 (career.humans, session grant):
-   set_human_teams: [team_id, ...] the game's AI stops managing, from the next career load.
+   set_human_teams: [team_id, ...] the game's AI stops managing, from the next day or career load on.
    human_teams: the team ids in effect now, as JSON into json (cap bytes); *len gets the length it needs.
    Version 3 (career.flow):
    flow_advance: runs days as the player's Continue does, until the game stops by itself; done gets

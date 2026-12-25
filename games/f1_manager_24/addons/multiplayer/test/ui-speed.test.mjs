@@ -23,7 +23,8 @@ async function world({ me = "a", race = {}, live = {}, answer = { ok: true }, pa
     doc.now = T0 / 1000;
     const stage = createStage({ room: doc, screen: "weekend" });
     stage.document.getElementsByTagName = () => stage.document.documentElement.all();
-    const made = {};
+    const waits = { late: false, went: 0 };
+    const made = { pause: { late: () => waits.late, goOn: async () => { waits.went++; return answer; } } };
     const load = (n) => {
         if (n in made)
             return made[n];
@@ -82,7 +83,7 @@ async function world({ me = "a", race = {}, live = {}, answer = { ok: true }, pa
     };
     const texts = (cls) => all(cls).map((x) => x.textContent);
     return {
-        stage, sent, engine, events, stock, undo, before, blockers, model: load("speed").model,
+        waits, stage, sent, engine, events, stock, undo, before, blockers, model: load("speed").model,
         speed: () => texts("value")[0], off: () => all("off").length > 0,
         line: () => texts("ControlPanel_hideUILabel").join(" | "), offers: () => texts("test-button"), icons: () => texts("test-icon"),
         async up(n = 1) { for (let i = 0; i < n; i++) { all("more")[0].click(); await stage.run(100); } },
@@ -111,6 +112,29 @@ test("a guest's control shows the room's speed, and presses on the way to a spee
     await w.stage.run(1000);
     assert.deepEqual([w.speed(), w.line(), w.sent], ["1x", "Suggested 16x to Swofty, waiting", [8, 16]]);
     assert.deepEqual(w.engine, [], "the guest's own game never changes its speed");
+});
+
+test("the host's way past a player whose screen is open for long stands first, and goes with it", async () => {
+    const asks = [{ member: "a", rate: 4, at: T0 }, { member: "b", rate: 8, at: T0 }, { member: "c", rate: 2, at: T0 }];
+    const w = await world({ me: "h", race: { asks } });
+    assert.equal(w.offers().includes("Go on without waiting"), false);
+    w.waits.late = true;
+    await w.stage.run(600);
+    assert.equal(w.offers()[0], "Go on without waiting");
+    assert.equal(w.offers().length, 3);
+    await w.press("Y");
+    assert.deepEqual([w.waits.went, w.sent], [1, []]);
+    await w.draw({ showHideUIToggle: false });
+    assert.deepEqual(w.offers(), ["Go on without waiting"]);
+    await w.take(0);
+    assert.equal(w.waits.went, 2);
+    w.waits.late = false;
+    await w.stage.run(600);
+    assert.equal(w.offers().includes("Go on without waiting"), false);
+    const guest = await world({ me: "a" });
+    guest.waits.late = true;
+    await guest.stage.run(600);
+    assert.deepEqual(guest.offers(), []);
 });
 
 test("the game's control goes round, and going back to the room's speed takes a suggestion back", async () => {

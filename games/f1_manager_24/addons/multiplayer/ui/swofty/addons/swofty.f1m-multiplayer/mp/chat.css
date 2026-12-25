@@ -1,59 +1,73 @@
-.mp-chat { font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; font-size: 2vh; line-height: 1.35; color: var(--whiteColor); }
+.mp-chat { font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; font-size: 1.1111rem; line-height: 1.35; color: var(--whiteColor); }
 
-.mp-chat-panel { position: absolute; left: 2.2222rem; right: 2.2222rem; top: 7.2222rem; height: 45.6667rem; pointer-events: auto; }
-/* In the race it stands under the line at the top and above the driver panels and the speed suggestions. */
-.mp-chat-panel-race { top: 12.5rem; height: 30.8rem; }
-.mp-chat-panel > .PanelWithFocusableChildren_root { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; }
-.mp-chat-split { display: flex; flex-direction: row; flex: 1 1 0; min-height: 0; }
-.mp-chat-players { display: flex; flex-direction: column; flex-shrink: 0; width: 29.6rem; margin-right: 1.3333rem; }
-.mp-chat-list { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; pointer-events: auto; }
-.mp-chat-item { flex-shrink: 0; min-height: 2.6667rem; margin-bottom: 0.2778rem; padding-left: 0.8rem; padding-right: 0.8rem; background-color: var(--interactive); border-radius: 0.2222222222rem; }
-.mp-chat-list .mp-chat-item { min-height: 4rem; }
-.mp-chat-item .mp-row-line { display: none; }
-.mp-chat-item .mp-row-main { overflow: hidden; }
-.mp-chat-item .mp-row-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.mp-chat-talk { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
-.mp-chat-main { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; padding-top: 1.2vh; }
+/* The career: the place and width of the right column of the game's own home. It covers the panel that is there, and is
+   higher when more is said. */
+.mp-chat-panel-side { position: absolute; right: 2.2222rem; top: 7.2222rem; display: flex; flex-direction: column; width: 33.3333rem; min-height: 22.2222rem; max-height: 45.6667rem; pointer-events: auto; }
+.mp-chat-panel-side > .PanelWithFocusableChildren_root { box-sizing: border-box; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; max-height: 45.6667rem; }
+.mp-chat-panel-side .mp-chat-main, .mp-chat-panel-side .mp-chat-box, .mp-chat-panel-side .mp-chat-players, .mp-chat-panel-side .mp-chat-list { flex-grow: 1; }
 
-.mp-chat-box { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; pointer-events: auto; }
-.mp-chat-line { margin-top: 0.4vh; }
-.mp-chat-first { margin-top: 1.8vh; }
+/* A session: beside the timing list, above the left driver panel and the speed suggestions, under the lines at the top.
+   What passes by, the typing row and the open chat share this place, one at a time. */
+.mp-chat-live, .mp-chat-quick, .mp-chat-panel-race { position: absolute; left: 20.6667rem; bottom: 17rem; display: flex; flex-direction: column; box-sizing: border-box; width: 22rem; font-size: 1rem; }
+.mp-chat-live { pointer-events: none; }
+.mp-chat-quick, .mp-chat-panel-race { max-height: 24rem; padding: 0.6667rem 0.8889rem 0.6667rem 0.8889rem; background-color: rgba(var(--panel-triplet), 0.92); border-radius: 0.4444444444rem; pointer-events: auto; }
+/* The seven other players of a full room without scrolling. */
+.mp-chat-panel-players { max-height: 26.8rem; }
+.mp-chat-panel-players .mp-chat-list { margin-bottom: 0.4444rem; }
+.mp-chat-top { display: flex; flex-direction: row; align-items: center; flex-shrink: 0; margin-bottom: 0.5556rem; }
+.mp-chat-title { flex: 1 1 0; min-width: 0; font-family: DisplayFont, MpDisplayRu, MpDisplayJp; font-size: 1.1111rem; line-height: 1.2; text-transform: uppercase; white-space: nowrap; }
+.mp-chat-top .mp-press { flex-shrink: 0; margin-left: 0.2222rem; }
+.mp-chat-top .IconButton_root { box-sizing: border-box; width: 2rem; height: 2rem; }
+
+.mp-chat-main { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+.mp-chat-box { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; pointer-events: auto; }
+/* The newest line stays when there is no room for all. */
+.mp-chat-recent { display: flex; flex-direction: column; justify-content: flex-end; flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.mp-chat-recent .mp-chat-line { flex-shrink: 0; }
+.mp-chat-line { margin-top: 0.2222rem; }
+.mp-chat-first { margin-top: 0.8889rem; }
+.mp-chat-line:first-child { margin-top: 0; }
 .mp-chat-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
-.mp-chat-time { flex-shrink: 0; margin-left: 1.2vh; font-size: 1.6vh; color: var(--grayColor); }
+.mp-chat-time { flex-shrink: 0; margin-left: 0.6667rem; font-size: 0.8889rem; color: var(--grayColor); }
 .mp-chat-text { overflow-wrap: break-word; overflow: hidden; }
 .mp-chat-text-cut { display: flex; flex-direction: row; flex-wrap: wrap; }
-.mp-chat-word { margin-right: 0.5vh; }
-.mp-chat-system { margin-top: 1.4vh; font-size: 1.7vh; color: var(--grayColor); }
-.mp-chat-new { flex-shrink: 0; padding: 0.8vh 0 0.8vh 0; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1.8vh; border-top: 0.2vh solid var(--whiteColor); cursor: pointer; pointer-events: auto; }
+.mp-chat-word { margin-right: 0.3rem; }
+.mp-chat-system { margin-top: 0.6667rem; font-size: 0.9444rem; color: var(--grayColor); }
+.mp-chat-new { flex-shrink: 0; padding: 0.4444rem 0 0.4444rem 0; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1rem; border-top: 0.1111rem solid var(--whiteColor); cursor: pointer; pointer-events: auto; }
 
-.mp-chat-composer { display: flex; flex-direction: column; flex-shrink: 0; margin-top: 1.4vh; }
-.mp-chat-phrases { display: flex; flex-direction: row; flex-wrap: wrap; }
-.mp-chat-phrase { height: 2.1111rem; margin: 0 0.4444rem 0.4444rem 0; padding: 0.35rem 0.8rem 0 0.8rem; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1rem; white-space: nowrap; background-color: var(--interactive); border-bottom: 0.1222rem solid var(--interactiveLight); border-radius: 0.3333333333rem; cursor: pointer; pointer-events: auto; }
-.mp-chat-phrase:hover, .mp-chat-phrase-on { color: var(--background); background-color: var(--accent); }
+.mp-chat-composer { display: flex; flex-direction: column; flex-shrink: 0; margin-top: 0.6667rem; }
 .mp-chat-write { display: flex; flex-direction: row; align-items: center; }
 .mp-chat-send { flex-shrink: 0; font-size: 1rem; margin-left: 0.4444rem; pointer-events: auto; }
-.mp-chat-field { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; align-items: center; height: 2.6667rem; padding: 0 0.8rem 0 0.8rem; background-color: var(--interactive); border: 0.1111rem solid transparent; border-radius: 0.3333333333rem; }
+.mp-chat-field { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; align-items: center; box-sizing: border-box; height: 2.4444rem; padding: 0 0.6667rem 0 0.6667rem; background-color: var(--interactive); border: 0.1111rem solid transparent; border-radius: 0.3333333333rem; cursor: pointer; pointer-events: auto; }
 .mp-chat-field-on { border-color: var(--accent); }
-.mp-chat-input { flex: 1 1 0; min-width: 0; box-sizing: content-box; height: 2.8vh; line-height: 2.8vh; padding: 0.6vh 0 0.6vh 0; font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; font-size: 2.2vh; color: var(--whiteColor); background: none; border-width: 0; border-style: none; outline: none; user-select: text; pointer-events: auto; }
-.mp-chat-prompt { position: absolute; left: 0.8rem; top: 0.45rem; font-size: 2vh; color: var(--grayColor); pointer-events: none; }
-.mp-chat-left { flex-shrink: 0; margin-left: 1.2vh; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1.8vh; color: var(--lightGrayColor); }
-.mp-chat-note { min-height: 2.2vh; margin-top: 0.8vh; font-size: 1.6vh; color: var(--grayColor); }
+.mp-chat-input { flex: 1 1 0; min-width: 0; box-sizing: border-box; height: 2.2222rem; line-height: 2.2222rem; padding: 0; font-family: ParagraphFont, MpParagraphRu, MpParagraphJp; font-size: 1.1111rem; color: var(--whiteColor); background: none; border-width: 0; border-style: none; outline: none; user-select: text; pointer-events: auto; }
+.mp-chat-prompt { position: absolute; left: 0.6667rem; top: 0; height: 2.2222rem; line-height: 2.2222rem; font-size: 1.1111rem; white-space: nowrap; color: var(--grayColor); pointer-events: none; }
+.mp-chat-left { flex-shrink: 0; margin-left: 0.6667rem; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 1rem; color: var(--lightGrayColor); }
+.mp-chat-quick .mp-chat-input, .mp-chat-quick .mp-chat-prompt, .mp-chat-panel-race .mp-chat-input, .mp-chat-panel-race .mp-chat-prompt { font-size: 1rem; }
+.mp-chat-phrases { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 0.3333rem; }
+.mp-chat-phrase { margin-right: 1.1111rem; padding: 0.1111rem 0 0.1111rem 0; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 0.8889rem; white-space: nowrap; color: var(--lightGrayColor); border-bottom: 0.1111rem solid transparent; cursor: pointer; pointer-events: auto; }
+.mp-chat-phrase:hover, .mp-chat-phrase-on { color: var(--whiteColor); border-bottom: 0.1111rem solid var(--whiteColor); }
+.mp-chat-note { margin-top: 0.3333rem; font-size: 0.9444rem; color: var(--grayColor); }
 .mp-chat-note.mp-tone-lost { color: var(--negative); }
+.mp-chat-error { display: flex; flex-direction: row; align-items: flex-end; flex-shrink: 0; margin-bottom: 0.6667rem; }
+.mp-chat-error .mp-chat-note { flex: 1 1 0; min-width: 0; margin-top: 0; }
+.mp-chat-again { flex-shrink: 0; margin-left: 0.6667rem; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: 0.9444rem; border-bottom: 0.1111rem solid var(--whiteColor); cursor: pointer; pointer-events: auto; }
 
-/* Between the driver panels stand the speed, "Hide UI", up to three speed suggestions and the room's own line: a message stands above them all.
-   Out of the flow, so it doesn't push that line up. */
-.mp-chat-live { position: absolute; left: 50%; bottom: 15.2rem; display: flex; flex-direction: column; width: 32rem; margin-left: -16rem; pointer-events: none; }
-.mp-chat-radio { margin-top: 0.3333rem; }
-.mp-chat-radio > .PanelWithFocusableChildren_root { padding: 0.5rem 0.9rem 0.6rem 1.1rem; overflow: hidden; }
+.mp-chat-players { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+.mp-chat-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin-bottom: 0.8889rem; pointer-events: auto; }
+.mp-chat-item { flex-shrink: 0; }
+.mp-chat-item .mp-row-main { overflow: hidden; }
+
+.mp-chat-passing { position: relative; flex-shrink: 0; margin-top: 0.2222rem; padding: 0.3333rem 0.8889rem 0.4444rem 0.8889rem; background-color: rgba(var(--panel-triplet), 0.85); overflow: hidden; }
 .mp-chat-edge { position: absolute; left: 0; top: 0; bottom: 0; }
-.mp-chat-radio-head { display: flex; flex-direction: row; align-items: center; }
-.mp-chat-radio-label { font-family: F1Font, MpF1Ru, MpF1Jp; }
-.mp-chat-wave { flex-shrink: 0; width: 9vh; height: 1.8vh; margin-left: 1.2vh; background-repeat: no-repeat; background-size: contain; background-position: left center; opacity: 0.35; }
-.mp-chat-radio-text { max-height: 5.4vh; overflow: hidden; }
-.mp-chat-quick { margin-top: 0.3333rem; }
-.mp-chat-quick > .PanelWithFocusableChildren_root { padding: 0 0.9rem 0.5rem 0.9rem; }
+.mp-chat-unsent { font-family: F1Font, MpF1Ru, MpF1Jp; }
+.mp-chat-passing-text { max-height: 2.7rem; overflow: hidden; }
 
 .mp-chat-entry { pointer-events: auto; }
 .mp-chat-entry-hub { position: absolute; left: 54.5rem; bottom: 0.4444rem; }
 .mp-chat-entry-hub .IconButton_root { box-sizing: border-box; width: 2.3333rem; height: 2.3333rem; border: 0.1111rem solid rgba(var(--whiteColor-triplet), 0.3); }
 .mp-chat-entry-race { position: absolute; right: 22rem; top: 2.3333rem; }
+/* Between that button and the game's date and money, which take 31.2rem from the right. */
+.mp-chat-heard { position: absolute; left: 57.6rem; bottom: 0.4444rem; display: flex; flex-direction: row; align-items: center; box-sizing: border-box; height: 2.3333rem; max-width: 16.5rem; padding: 0 0.6667rem 0 0.6667rem; font-size: 1rem; white-space: nowrap; background-color: var(--panel); overflow: hidden; cursor: pointer; pointer-events: auto; }
+.mp-chat-heard .mp-name { flex-shrink: 0; max-width: 7rem; }
+.mp-chat-heard-text { flex-shrink: 1; min-width: 0; margin-left: 0.6667rem; overflow: hidden; text-overflow: ellipsis; }

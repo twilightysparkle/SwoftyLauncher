@@ -202,7 +202,7 @@ void Overlay::draw_frame(IDXGISwapChain3 *sc, const render::d3d12::Swapchain *kn
     const bool ffx = hud::arm_policy::ffx_loader(c.fg);
     const bool fg_named = !c.fg.empty() && !ffx;
     const hud::arm_policy::Gate gate =
-        hud::arm_policy::gate_for_swapchain(c.fg, c.streamline, c.armed_late, [&] { return fg_watch.frame_gen_off(now); });
+        hud::arm_policy::gate_for_swapchain(c.fg, c.streamline, c.armed_late, [&] { return fg_watch.frame_gen_off(); });
     const UINT color_space = c.color_space_set ? c.color_space : hud::arm_policy::COLOR_SPACE_UNSET;
     if (!hud::arm_policy::draws_at_present(gate)) {
         if (!hud::arm_policy::draws_before_present(gate, device_hooked)) {
@@ -439,6 +439,7 @@ void Overlay::setup()
         swofty::log("[overlay] the overlay feature is experimental and off; the HUD present hook is not armed");
         return;
     }
+    hud::hardware_settings::read_at_load();
     std::string rival = device_hook_rival();
     if (hud::arm_policy::present_hook_yields(reasons, rival, settings().rival_forced)) {
         if (reasons.menu_only())

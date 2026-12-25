@@ -834,10 +834,11 @@ impl Multiplayer {
         }
         let host = self.state.as_ref().is_some_and(|s| s.host);
         self.notice = Some(exit_notice(host).to_owned());
-        diag::line(format!(
-            "launcher: F1 25 exited; leaving the room ({})",
-            exit_notice(host)
-        ));
+        diag::line(if host {
+            "launcher: F1 25 exited; leaving the room (F1 25 closed, so your room closed.)"
+        } else {
+            "launcher: F1 25 exited; leaving the room (F1 25 closed, so you left the room.)"
+        });
         self.leave()
     }
 

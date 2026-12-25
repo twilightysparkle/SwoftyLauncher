@@ -73,7 +73,7 @@ impl Shell {
             .and_then(|a| a.room.as_ref())
             .filter(|r| r.joinable)
             .filter(|r| match r.shared_career() {
-                true => shown == GameId::F1Manager24 && !self.manager_in_room(),
+                true => shown == GameId::F1Manager24 && self.room_code_in(shown).is_none(),
                 false => shown == GameId::F1_25 && !self.rooms.in_room(),
             })
             .and_then(|r| Some((r.code.clone()?, r.shared_career())));

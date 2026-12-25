@@ -233,50 +233,45 @@ test("a long drop takes the screen once, and the line stays after OK", () => {
     assert.equal(w.at(141000, down()).dialog, null, "not again within five minutes");
 });
 
-test("three drops in three minutes are a weak connection, for a minute after the last", () => {
-    const w = watch();
-    let t = 0;
-    for (let i = 0; i < 3; i++, t += 20000) {
-        w.at(t, down());
-        w.at(t + 1000, room());
-        w.at(t + 2600, room());
-    }
-    assert.equal(w.at(44000, room()).line.id, "weak");
-    assert.equal(w.at(99000, room()).line.id, "weak");
-    w.at(100001, room());
-    assert.equal(w.at(103002, room()).line, null);
-});
+const slowRoom = (more) => room({ members: [member("a", "Ari", { host: true, ping_ms: 900 }), member("b", "Bea", { ping_ms: 900 })] }, more);
 
-test("a slow ping does not flicker around its limit", () => {
-    const w = watch();
-    const ping = (ms) => room({ members: [member("a", "Ari", { host: true, ping_ms: ms }), member("b", "Bea")] });
-    w.at(0, ping(320));
-    assert.equal(w.at(2000, ping(280)).line.id, "weak");
-    assert.equal(w.at(4000, ping(310)).line.id, "weak");
-    w.at(6000, ping(150));
-    assert.equal(w.at(9100, ping(250)).line, null);
-});
-
-test("a career on its way is no weak connection: not by its ping, not by its drops, nor right after it", () => {
-    const slow = (change) => room({ members: [member("a", "Ari", { host: true, ping_ms: 900 }), member("b", "Bea")], ...change });
-    const load = { not_live: "this game is taking the host's career", not_live_kind: "importing" };
-    const id = (r) => r.line && r.line.id;
+test("a weak connection is never said: not a slow one, nor one that dropped often", () => {
+    const quiet = { line: null, dialog: null, due: null };
     let w = watch();
-    for (let t = 0; t <= 6000; t += 500)
-        assert.notEqual(id(w.at(t, slow(load))), "weak");
-    for (let t = 6500; t <= 25500; t += 500)
-        assert.notEqual(id(w.at(t, slow())), "weak");
-    w.at(26500, slow());
-    assert.equal(id(w.at(28500, slow())), "weak", "a connection that stays slow is still said");
+    for (let t = 0; t <= 180000; t += 500)
+        assert.deepEqual(w.at(t, slowRoom()), quiet);
     w = watch();
     let t = 0;
-    for (let i = 0; i < 3; i++, t += 8000) {
-        w.at(t, room(load));
-        w.at(t + 1000, down());
-        w.at(t + 2000, room(load));
+    for (let i = 0; i < 6; i++, t += 20000) {
+        assert.equal(w.at(t, down()).line, null);
+        assert.equal(w.at(t + 1000, slowRoom()).line, null);
+        assert.deepEqual(w.at(t + 2600, slowRoom()), quiet, "and nothing says it is back");
     }
-    for (; t <= 60000; t += 500)
-        assert.notEqual(id(w.at(t, room())), "weak");
+    for (; t <= 300000; t += 500)
+        assert.deepEqual(w.at(t, slowRoom()), quiet);
+});
+
+test("a weak connection that is lost says so as fast as any other, and says once that it is back", () => {
+    const weak = watch();
+    const good = watch();
+    for (let t = 0; t < 60000; t += 20000) {
+        weak.at(t, down());
+        weak.at(t + 1000, slowRoom());
+        weak.at(t + 2600, slowRoom());
+    }
+    weak.at(60000, slowRoom());
+    good.at(60000, room());
+    const lost = (t) => {
+        const got = weak.at(t, slowRoom({ link: { state: "down" } }));
+        assert.deepEqual(got, good.at(t, room({}, { link: { state: "down" } })));
+        return got;
+    };
+    assert.deepEqual([lost(61000).line, lost(63499).line, lost(63500).line.key], [null, null, "lost:"]);
+    assert.ok(lost(91000).dialog, "the box comes after the same 30 seconds");
+    weak.at(92000, slowRoom());
+    const back = weak.at(93500, slowRoom());
+    assert.equal(back.line.key, "back:room");
+    assert.deepEqual(weak.at(93500 + back.due, slowRoom()), { line: null, dialog: null, due: null });
 });
 
 test("no sheet takes a limit of the game's off with none, which the game's page keeps", () => {
@@ -295,13 +290,43 @@ test("the host gone: line, then the screen, then what happens to the career", ()
     const idle = watch();
     const racing = room({ host_left: true, race: { session: "race" } });
     idle.at(0, racing);
-    assert.equal(idle.at(4000, racing).line.text, "The room waits for them");
+    const way = "Leave the room in the launcher to go on alone.";
+    assert.equal(idle.at(4000, racing).line.text, way);
+    assert.ok(idle.at(25000, racing).dialog.body.endsWith(way));
     w.ok(26000, d.key);
     const alone = w.at(300000, gone([{ id: "9", kind: "host", text: "The host has been gone for 5 minutes, so Continue works in your game again.", at: 1 }]));
     assert.equal(alone.dialog, null);
     assert.match(alone.line.text, /these days are lost/);
     w.at(310000, room());
     assert.equal(w.at(311500, room()).line.text, "The host is here again");
+});
+
+test("whatever the line says, a guest whose race stands reads the way out in it", () => {
+    const way = "Leave the room in the launcher to go on alone.";
+    const last = (live, over, now = 60_000) => {
+        const w = watch();
+        const s = room(live, over);
+        w.at(0, s);
+        return w.at(now, s);
+    };
+    const race = { session: "race" };
+    const host = room({}).live.members.find((x) => x.host).id;
+    const stands = [{ race: { ...race, frames_stale: true } }, { race, host_left: true }, { race: { ...race, at_lights: true } },
+        { race: { ...race, paused: { by: host } } }, { race: { ...race, paused: { by: host }, stand: { by: host, why: "pause" } } }];
+    const troubles = [[{}, { link: { state: "down" } }], [{ not_live: "the host's game has not started the live session" }, {}],
+        [{ paused: { member: "x", name: "Bea", capability: "race.read" } }, {}]];
+    for (const live of stands)
+        for (const [more, over] of troubles)
+            for (const now of [7000, 60_000, 300_000]) {
+                const v = last({ ...live, ...more }, over, now);
+                const said = JSON.stringify([live, more, now, v]);
+                assert.ok(v.line, said);
+                assert.equal(v.line.text, way, said);
+                assert.equal(v.long, null, said);
+                assert.ok(!v.dialog || v.dialog.body.endsWith(way), said);
+            }
+    assert.notEqual(last({ race }, { link: { state: "down" } }, 7000).line.text, way, "the host's race still comes");
+    assert.notEqual(last({ race: { ...race, frames_stale: true } }, { link: { state: "closed", why: "the room closed" } }).line.text, way, "its game is free");
 });
 
 test("a room that is over says why at once and offers the way on", () => {
@@ -756,25 +781,17 @@ test("in the race a red flag goes before all but real trouble, and only trouble 
     }
 });
 
-test("a weak connection waits for the end of a pause, and a lost one doesn't", () => {
-    const slow = room({ members: [member("a", "Ari", { host: true, ping_ms: 900 }), member("b", "Bea", { ping_ms: 900 })] });
+test("a lost connection doesn't wait for the end of a pause, and a weak one leaves the pause its place", () => {
+    const slow = slowRoom();
     const s = stage(slow, false);
     s.std.screen = { view: "RaceWeekend", current: "weekend", is: (id) => id === "weekend" };
     const poll = (ms) => { s.run(ms); s.listeners.poll(); s.run(1000); };
     try {
         s.listeners.screen({ id: "weekend" });
-        for (let i = 0; i < 10 && !s.line(); i++) { s.set(slow); poll(10000); }
-        assert.equal(s.line().id, "weak");
-        assert.deepEqual([place.claimed("weak"), place.claimed("note")], [true, false], "so the pause may stand");
         place.claim("strip", "line");
-        poll(0);
+        poll(30000);
         assert.equal(s.line(), null);
-        poll(120000);
-        assert.equal(s.line(), null);
-        place.claim("strip", null);
-        poll(0);
-        assert.equal(s.line().id, "weak", "still weak when the race goes on");
-        place.claim("strip", "line");
+        assert.deepEqual(["trouble", "note"].map((what) => place.claimed(what)), [false, false]);
         s.set({ ...slow, link: { state: "down" } });
         poll(5000);
         assert.equal(s.line().id, "lost");

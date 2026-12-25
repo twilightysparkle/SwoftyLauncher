@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{WindowExt, h_flex, v_flex};
@@ -207,8 +208,7 @@ impl Shell {
                         .child(row(tr("Free there").to_owned(), free))
                         .child(div().pt(px(6.)).text_color(p.text_muted).child(note)),
                 )
-                .ok_text(tr("Move"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Move")))
                 .on_ok(move |_, window, cx| {
                     let plan = plan.clone();
                     shell.update(cx, |s, cx| s.start_data_move(plan, window, cx)).ok();

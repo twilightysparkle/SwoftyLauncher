@@ -115,6 +115,7 @@ public:
     bool unsubscribe(uint32_t token);
 
 private:
+    friend struct CoreCalls;
     // A capability method that passed its checks, on Live.
     void run(const Call &call, Reply reply);
     // The core methods (capability ""): hello, capabilities, local_command, serve, emit.

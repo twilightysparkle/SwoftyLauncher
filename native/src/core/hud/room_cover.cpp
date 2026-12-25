@@ -1,3 +1,4 @@
+#include "core/runtime/off_thread.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include "core/hud/room_cover.hpp"
@@ -30,10 +31,26 @@ constexpr uint32_t TRACK = 0x272b35ffu;
 
 constexpr int SHOW_KEY = VK_F8;
 constexpr const char *SHOW_KEY_LINE = "Press F8 to see the game";
-constexpr uint64_t REQUEST_POLL_MS = 500;
+constexpr uint64_t REQUEST_POLL_MS = 500, REQUEST_KEEP_MS = 2000;
 
 // Written by the launcher's Show F1 25 button.
 std::wstring show_request() { return runtime::under_swofty("show_game"); }
+
+std::atomic<bool> show_asked{false};
+
+// Looked for on a thread of its own, so a drive that hangs holds up no frame; the file is gone once it is seen.
+runtime::OffThread &show_requests()
+{
+    static auto *watch = new runtime::OffThread(
+        [file = show_request()] {
+            if (GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES)
+                return;
+            DeleteFileW(file.c_str());
+            show_asked.store(true);
+        },
+        REQUEST_POLL_MS, REQUEST_KEEP_MS);
+    return *watch;
+}
 
 uint32_t with_alpha(uint32_t rgba, float k)
 {
@@ -93,7 +110,7 @@ private:
     Hand hand;
     Unblock unblock;
     std::atomic<bool> device{false}, unblock_due{false};
-    uint64_t up_at = 0, request_at = 0;
+    uint64_t up_at = 0;
     char last_screen[64] = {}, last_message[64] = {};
 };
 
@@ -207,11 +224,8 @@ void CoverScreen::message(const char *id)
 Lift CoverScreen::lift_due(uint64_t now)
 {
     bool asked = key.pressed((GetAsyncKeyState(SHOW_KEY) & 0x8000) != 0 && runtime::game_in_front());
-    if (!asked && now - request_at >= REQUEST_POLL_MS) {
-        request_at = now;
-        asked = GetFileAttributesW(show_request().c_str()) != INVALID_FILE_ATTRIBUTES;
-    }
-    if (asked)
+    show_requests().want();
+    if (asked || show_asked.load())
         return Lift::asked;
     if (device.load())
         return Lift::device;
@@ -228,7 +242,7 @@ void CoverScreen::lift(Lift why, uint64_t now)
     else
         hud::overlay::joy::want();
     runtime::pad::Stats pad = runtime::pad::stats();
-    DeleteFileW(show_request().c_str());
+    show_asked.store(false);
     swofty::log(
         "[cover] room launch cover lifted after %llu s: %s; step '%s' (%d%%), no new screen or step for %llu s, last screen "
         "'%s', last game message '%s', title %s, main menu %s, virtual pad %s (%llu read(s) of a press by the game), the game is "
@@ -247,7 +261,7 @@ void CoverScreen::take(Lift why, uint64_t now)
     if (!hand.take(why))
         return;
     runtime::pad::gate().block(true);
-    DeleteFileW(show_request().c_str());
+    show_asked.store(false);
     swofty::log("[cover] room launch: the player has the game after %llu s: %s; nothing presses buttons for them any more",
                 (unsigned long long)((now - up_at) / 1000), why == Lift::stalled ? "they pressed something" : lift_name(why));
 }

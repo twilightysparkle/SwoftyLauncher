@@ -6,13 +6,76 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
     const KEY = /^team\.(\d{1,3})$/;
     const SUFFIXES = ["", "-filter", "-triplet", "-fanfare1", "-fanfare1-filter", "-fanfare1-triplet", "-fanfare2", "-fanfare2-filter", "-fanfare2-triplet"];
 
+    // The game's own sheets write these backgrounds of Red Bull's and Sauber's slots as fixed colours, not as the slot's variables.
+    const FIXED_SLOTS = [3, 9];
+    const FIXED_TILES = [
+        ".TeamLabel_teamIconContainer.team#",
+        ".TeamIconToggle_teamColorBackground.focused.team#",
+        ".TeamIconToggle_teamColorBackground.toggled.team#",
+        ".TeamIconToggle_teamColorBackground.casStyle.toggled.team#",
+        ".TeamIconToggle_iconBackground.toggled.team#",
+        ".CASTeamIcon_teamColorBackground.focused.team#",
+        ".CASTeamIcon_teamColorBackground.toggled.team#",
+        ".DescriptionButton_iconContainer.focused.saveDataAutoSave.team#",
+        ".DescriptionButton_iconContainer.mouseOnly.hover.saveDataAutoSave.team#",
+    ];
+    const FIXED_BAR = ".RaceStandingsRow_teamColor.isInCamera.team#";
+
+    // Slots whose logo the game paints in one fixed colour on the team's tile, with the record's colour of that tile.
+    const PAINTED_LOGOS = { 2: "primary", 5: "primary", 6: "primary", 7: "primary", 8: "fanfare2", 10: "primary" };
+
     let Color = null;
     let target = null;
+    let addSheet = null;
+    let sheet = null;
+    let sheetCss = "";
     const stacks = new Map();
 
-    function install(colorFactory, body) {
+    function install(colorFactory, body, addStyle) {
         Color = typeof colorFactory === "function" ? colorFactory : null;
         target = body && body.style ? body.style : null;
+        addSheet = typeof addStyle === "function" ? addStyle : null;
+        sheet = null;
+        sheetCss = "";
+    }
+
+    function luminance(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => v / 255 <= 0.04045 ? v / 255 / 12.92 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    // Black or white, whichever has the higher contrast ratio on the tile.
+    function logoRule(slot) {
+        const stack = stacks.get(slot);
+        const data = stack[stack.length - 1].data;
+        const tile = data[PAINTED_LOGOS[slot]] || data.fanfare1 || data.primary;
+        if (!/^#[0-9A-F]{6}$/i.test(tile))
+            return "";
+        const l = luminance(tile);
+        const ink = (l + 0.05) / 0.05 > 1.05 / (l + 0.05) ? "black" : "white";
+        return "body .TeamLogo_root.hasTeamColorBackground.team" + slot + " { filter: var(--" + ink + "Color-filter); }";
+    }
+
+    // "body " puts each rule above the game's, whose sheets may load after this one.
+    function refreshTiles() {
+        const css = FIXED_SLOTS.filter((slot) => stacks.has(slot)).map((slot) => {
+            const at = (selector) => "body " + selector.replace("#", slot);
+            return FIXED_TILES.map(at).join(", ") + " { background-color: var(--team" + slot + "-fanfare1); }\n"
+                + at(FIXED_BAR) + " { background-color: var(--team" + slot + "); }";
+        }).concat(Object.keys(PAINTED_LOGOS).map(Number).filter((slot) => stacks.has(slot)).map(logoRule)).filter(Boolean).join("\n");
+        if (!addSheet || css === sheetCss)
+            return;
+        try {
+            if (sheet)
+                sheet.set(css);
+            else
+                sheet = addSheet(css, "core-colours");
+            sheetCss = css;
+        }
+        catch (e) {
+            log.core.error("cannot set the team tile colours", e);
+        }
     }
 
     function slotOf(key) {
@@ -45,9 +108,17 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
         if (!stack || !stack.length) {
             stacks.delete(slot);
             clear(slot);
-            return;
         }
-        write(slot, stack[stack.length - 1].data);
+        else {
+            write(slot, stack[stack.length - 1].data);
+        }
+        refreshTiles();
+    }
+
+    // The colour the slot's record gives it now, as #RRGGBB, or null for the stock one.
+    function primary(slot) {
+        const stack = stacks.get(slot);
+        return stack && stack.length ? String(stack[stack.length - 1].data.primary).toUpperCase() : null;
     }
 
     function set(key, data, owner) {
@@ -85,6 +156,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
 
     exports.install = install;
     exports.set = set;
+    exports.primary = primary;
     exports.slotOf = slotOf;
     exports.SUFFIXES = SUFFIXES;
     exports.active = () => Array.from(stacks.keys());

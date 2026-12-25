@@ -185,7 +185,7 @@ pub fn track_limit(
     let shipped = originals::Shipped::new(&store.root, game);
     start::trackless_options(store, &shipped, &p, &order, &addons, &mut on);
     let ops = tracks::track_ops(store, &p, &on, &order, &addons, std16)?;
-    let fit = tracks::fit_tracks(store, game, &addons, &order, std16, ops)?;
+    let fit = tracks::fit_tracks(store, game, &addons, &order, std16, &p, ops)?;
     check.fitted = true;
     check.limit = fit.limit;
     check.fitting = fitting.elapsed();

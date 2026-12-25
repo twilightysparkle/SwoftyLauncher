@@ -2,7 +2,7 @@
 // set-up screens take no input until the load is over, and the game's own start button says why. It opens as soon as
 // anything is unclear: no room, no link, no word from the launcher, or a load that takes too long. The options menu and
 // every dialog of the game stay usable, and so does all that lies over the game's page, such as the chat.
-define(["./kit", "./native", "./note"], function (Kit, Native, Note) {
+define(["./kit", "./native", "./note", "./words"], function (Kit, Native, Note, Words) {
     "use strict";
 
     // The core gives a load's wait up after 100 s.
@@ -11,11 +11,6 @@ define(["./kit", "./native", "./note"], function (Kit, Native, Note) {
     var UNHEARD_MS = 10000;
     var LOOK_MS = 500;
     var SAY_AGAIN_MS = 6000;
-    var SAVING = 2;
-    var LAST_DIALOG = 11;
-    // Up for as long as the page is, unless the game says that no tutorial is on.
-    var TUTORIAL = 9;
-    var TUTORIAL_SHOWS = ["TutorialComms_root", "HelpScreen_root"];
     var CONTINUE = "project/components/ContinueButton";
     var INPUT = "common/core/Input";
     var OWN_INPUT = "project/utils/VoltaInput";
@@ -25,7 +20,6 @@ define(["./kit", "./native", "./note"], function (Kit, Native, Note) {
     var SCREENS = ["PreSession", "CarSetup", "PreSessionDriverSetup", "PreSessionCarStrategy", "StrategyViewSelection", "StrategyViewEditor",
         "Warehouse", "WarehouseAerodynamicPart", "WarehousePowerTrainPart", "WarehouseManufacture", "WarehouseNewDesign"];
     var MOUSE = ["mousedown", "click", "dblclick"];
-    var TITLE = "The host's career is loading";
     var TEXT = "Set up your cars when it is in your game";
     var REPLACED = "It replaces what you changed here";
     // Over the game's page: the mounts of every addon, and the menu page opened by itself.
@@ -62,17 +56,6 @@ define(["./kit", "./native", "./note"], function (Kit, Native, Note) {
         };
     }
 
-    // A menu, dialog or help page of the game over the screen. The line it shows while it saves is none.
-    function covered() {
-        var box = document.getElementsByClassName("LayerCollection")[0];
-        return Array.prototype.some.call((box && box.children) || [], function (layer) {
-            var p = Number(layer.getAttribute("layerPriority"));
-            if (p === TUTORIAL)
-                return TUTORIAL_SHOWS.some(function (name) { return layer.getElementsByClassName(name).length > 0; });
-            return p <= LAST_DIALOG && p !== SAVING;
-        });
-    }
-
     function within(element, name) {
         for (var e = element; e; e = e.parentNode)
             if (e.classList && e.classList.contains(name))
@@ -105,6 +88,11 @@ define(["./kit", "./native", "./note"], function (Kit, Native, Note) {
         var changed = false;
         var loading = false;
 
+        function title() {
+            var live = store.get() && store.get().live;
+            return Words.loading(((live && live.members) || []).filter(function (m) { return m.host; })[0]);
+        }
+
         function word() {
             var age = Date.now() - store.heardAt();
             return age >= -UNHEARD_MS && age <= UNHEARD_MS ? said(store.get()) : null;
@@ -136,7 +124,7 @@ define(["./kit", "./native", "./note"], function (Kit, Native, Note) {
         }
 
         function holds() {
-            return look() && !(std.menu && std.menu.isOpen) && !covered();
+            return look() && !(std.menu && std.menu.isOpen) && !Native.covered();
         }
 
         // The keys of someone who writes in the chat are no try to set a car up.
@@ -155,7 +143,7 @@ define(["./kit", "./native", "./note"], function (Kit, Native, Note) {
                 return;
             toldAt = clock();
             try {
-                toasts.show(TITLE, 0, LOCK_ICON, undefined, Note.description(std, text), { duration: SAY_AGAIN_MS });
+                toasts.show(title(), 0, LOCK_ICON, undefined, Note.description(std, text), { duration: SAY_AGAIN_MS });
             } catch (e) {
                 toasts = null;
                 std.log.warn("loadlock: the game's toast failed", e);
@@ -181,7 +169,7 @@ define(["./kit", "./native", "./note"], function (Kit, Native, Note) {
         var button = native.wrap(CONTINUE, "_ContinueButton", {
             when: function () { return locked; },
             props: function (props) {
-                props.label = Kit.model.gameText(TITLE);
+                props.label = Kit.model.gameText(title());
                 props.subLabel = Kit.model.gameText(TEXT);
                 props.disabled = true;
                 return props;

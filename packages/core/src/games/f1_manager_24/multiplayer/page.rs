@@ -13,6 +13,7 @@ pub struct LivePage {
     pub phase: u8,
     /// This player's account id.
     pub me: String,
+    #[serde(deserialize_with = "readable")]
     pub members: Vec<PageMember>,
     pub day: Option<Day>,
     pub race: Option<Race>,
@@ -29,6 +30,23 @@ pub struct LivePage {
     pub blocked: Option<String>,
     /// The module's code for `blocked`.
     pub blocked_kind: Option<String>,
+}
+
+/// The members this launcher can read. One it can't is left out with a line in the log, and the page stands.
+fn readable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<PageMember>, D::Error> {
+    let members = Option::<Vec<serde_json::Value>>::deserialize(d)?.unwrap_or_default();
+    Ok(members
+        .into_iter()
+        .filter_map(|member| match serde_json::from_value(member) {
+            Ok(member) => Some(member),
+            Err(e) => {
+                super::lock(&super::LINES).add(format!(
+                    "a player on the room's live page is not what the launcher reads: {e}"
+                ));
+                None
+            }
+        })
+        .collect())
 }
 
 /// The players a refused start names, and what is wrong with each one's game: none when the room only has no report of it.
@@ -128,8 +146,8 @@ pub struct PageMember {
     pub connected: bool,
     /// Whether this player pressed Continue for the day.
     pub ready: bool,
-    /// Whether this player watches the room without a team.
-    pub spectator: bool,
+    /// Whether this player watches the room without a team; none while this player's game doesn't know yet.
+    pub spectator: Option<bool>,
     pub ping_ms: Option<u32>,
     /// Why this player's game can't play the room live, when it can't.
     pub blocked: Option<String>,
@@ -142,6 +160,11 @@ pub struct PageMember {
 }
 
 impl PageMember {
+    /// Whether this player is known to watch the room without a team.
+    pub fn watches(&self) -> bool {
+        self.spectator == Some(true)
+    }
+
     /// Whether this player's game is on its way into the room.
     pub fn is_starting(&self) -> bool {
         self.starting || is_starting(self.blocked_kind.as_deref(), self.blocked.as_deref())
@@ -150,7 +173,7 @@ impl PageMember {
     /// Whether nothing is known of this player's game yet: their launcher sent no check and their game isn't in the room.
     pub fn is_silent(&self) -> bool {
         let heard = self.live.is_some() || self.blocked.is_some() || self.ping_ms.is_some() || self.ready;
-        !heard && !self.host && !self.spectator && !self.is_starting()
+        !heard && !self.host && !self.watches() && !self.is_starting()
     }
 
     /// What the room can't play with in this player's game; none while it is only starting.
@@ -315,7 +338,7 @@ impl LivePage {
     pub fn faults(&self) -> Vec<(&PageMember, Fault)> {
         self.members
             .iter()
-            .filter(|m| !m.spectator && m.id != self.me)
+            .filter(|m| !m.watches() && m.id != self.me)
             .filter_map(|m| Some((m, m.fault()?)))
             .collect()
     }
@@ -325,7 +348,7 @@ impl LivePage {
         let gate = self.race.as_ref().and_then(|r| r.gate.as_ref());
         let waits = |ids: &[String]| ids.contains(&member.id);
         let blocked = member.fault().is_some() || (member.id == self.me && self.own_fault().is_some());
-        if member.spectator {
+        if member.watches() {
             Seat::Spectating
         } else if !member.connected {
             Seat::Away
@@ -373,6 +396,44 @@ mod tests {
             page.not_live.as_deref(),
             Some("the host's game hasn't started the room's live session yet")
         );
+    }
+
+    #[test]
+    fn a_player_without_a_team_whose_part_is_not_known_yet_keeps_the_page() {
+        let page: LivePage = serde_json::from_value(serde_json::json!({
+            "phase": 2,
+            "me": "u1",
+            "members": [
+                { "id": "u0", "name": "Hana", "team": 1, "host": true, "connected": true, "ready": true, "spectator": false },
+                { "id": "u1", "name": "Ari", "team": null, "host": false, "connected": true, "ready": false, "spectator": null },
+                { "id": "u2", "name": "Bo", "team": -1, "host": false, "connected": true, "ready": false, "spectator": true },
+            ],
+        }))
+        .unwrap();
+        assert_eq!(page.members.len(), 3);
+        assert_eq!(page.members[1].spectator, None);
+        assert_eq!(page.seat(&page.members[0]), Seat::Ready);
+        assert_eq!(page.seat(&page.members[1]), Seat::InGame, "not said to watch");
+        assert_eq!(page.seat(&page.members[2]), Seat::Spectating);
+    }
+
+    #[test]
+    fn a_player_the_launcher_cannot_read_does_not_take_the_page_with_them() {
+        let page: LivePage = serde_json::from_value(serde_json::json!({
+            "phase": 2,
+            "me": "u0",
+            "members": [
+                { "id": "u0", "name": "Hana", "host": true, "connected": true, "ready": true },
+                { "id": "u1", "name": "Ari", "connected": "perhaps" },
+            ],
+            "day": { "date": "2026-03-01", "waiting_for": ["u1"] },
+        }))
+        .unwrap();
+        let ids: Vec<&str> = page.members.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["u0"]);
+        assert_eq!(page.day.unwrap().waiting_for, ["u1"]);
+        let none: LivePage = serde_json::from_value(serde_json::json!({ "members": null })).unwrap();
+        assert!(none.members.is_empty());
     }
 
     #[test]
@@ -485,7 +546,7 @@ mod tests {
         });
         let silent = member("u-cy");
         let mut spectating = member("u-di");
-        spectating.spectator = true;
+        spectating.spectator = Some(true);
         spectating.live = lacking.live.clone();
         let mut tracks = member("u-ed");
         tracks.blocked =
@@ -569,7 +630,7 @@ mod tests {
         };
         page.members[0].ready = true;
         page.members[1].connected = false;
-        page.members[2].spectator = true;
+        page.members[2].spectator = Some(true);
         page.members[3].connected = true;
         page.members[4].connected = true;
         page.day = Some(Day {

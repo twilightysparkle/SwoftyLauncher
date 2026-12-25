@@ -52,6 +52,7 @@ mod row_ids;
 mod setup;
 mod stale;
 mod tracks;
+mod tyre_presets;
 
 pub(super) struct Rows(pub(super) AddonManifest);
 

@@ -21,9 +21,9 @@
 
 .f1m-orders-reason { font-family: F1Font, MpF1Ru, MpF1Jp; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
 
-/* Before a session it stands beside "Car 1" and "Car 2" on the game's own set-up screens. */
-.f1m-orders-car { display: flex; flex-direction: row; align-items: center; min-width: 0; }
+/* Before a session it stands beside "Car 1" and "Car 2" on the game's own set-up screens, never wider than their row. */
+.f1m-orders-box { min-width: 0; overflow: hidden; }
+.f1m-orders-car { display: flex; flex-direction: row; align-items: center; min-width: 0; overflow: hidden; }
 .f1m-orders-name { flex-shrink: 0; }
-.f1m-orders-status.early { min-width: 0; margin-left: 0.8888888889rem; margin-right: 0; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: var(--fontSize18); text-transform: none; }
-.f1m-orders-status.early .f1m-orders-title { flex-shrink: 0; }
-.f1m-orders-why { min-width: 0; margin-left: 0.5555555556rem; overflow: hidden; text-overflow: ellipsis; opacity: 0.6; }
+.f1m-orders-status.early { flex: 1 1 0; justify-content: flex-start; min-width: 0; overflow: hidden; margin-left: 0.8888888889rem; margin-right: 0; font-family: F1Font, MpF1Ru, MpF1Jp; font-size: var(--fontSize18); text-transform: none; }
+.f1m-orders-why { flex: 1 1 0; min-width: 0; margin-left: 0.8888888889rem; overflow: hidden; color: var(--text); font-family: F1Font, MpF1Ru, MpF1Jp; font-size: var(--fontSize16); text-overflow: ellipsis; white-space: nowrap; opacity: 0.6; }

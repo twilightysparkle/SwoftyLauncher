@@ -299,14 +299,16 @@ static void table()
 {
     using namespace f1m;
     const auto &defs = capability_defs();
-    expect(defs.size() == 30,
-           "thirty capabilities (std-native 1.0, career.import_file, career.import_in_place, race.control.no_pause, "
-           "race.control.practice_drivers, race.control.line_up, race.control.session_setup, race.puppet.writes, "
-           "race.puppet.knowledge, race.puppet.events, "
-           "race.puppet.replays, race.puppet.laps, "
+    expect(defs.size() == 39,
+           "thirty-nine capabilities (std-native 1.0, career.import_file, career.import_in_place, race.control.no_pause, "
+           "race.control.practice_drivers, race.control.line_up, race.control.session_setup, "
+           "race.control.start_tyres, race.control.practice_setups, race.puppet.writes, "
+           "race.puppet.knowledge, race.puppet.feedback, race.puppet.events, "
+           "race.puppet.replays, race.puppet.laps, race.puppet.start, race.puppet.weather, race.puppet.tyres, "
+           "race.puppet.stints, race.puppet.restart_camera, "
            "track.ai_base, "
            "career.looks, career.guard, track.guard, "
-           "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock and string.guard)");
+           "heap.guard, sql.guard, track.entry, track.fallback, career.advance_lock, career.flow.after_save and string.guard)");
     auto *slots = capability_def("track.slots");
     expect(slots && !slots->needs_grant("list") && slots->rows.size() == 1 && slots->rows[0] == "track.slots.enum_params",
            "track.slots: no grant, its one row and none of the game's");
@@ -656,12 +658,14 @@ static void core_start()
         swofty::json::Error err;
         const swofty::json::Value hello = swofty::json::parse(c.hello_json(), &err);
         expect(err.ok() && hello["capabilities"]["race.control"].as_string() == "unavailable: ue.guobjectarray" &&
-                   hello["capabilities"]["race.control.session_setup"].as_string() ==
-                       "unavailable: not proven in a race weekend yet",
-               "no room is told that another player's car can be set up between runs");
-        for (const char *kept : {"race.puppet.knowledge", "race.puppet.laps"})
-            expect(hello["capabilities"][kept].as_string() == "unavailable: it would stay in a career a guest saves",
-                   "nor that a guest's game takes what its save would keep");
+                   hello["capabilities"]["race.control.session_setup"].as_string() == "unavailable: ue.guobjectarray",
+               "a room is told that another player's car can be set up between runs wherever its addresses are found");
+        expect(hello["capabilities"]["race.puppet.knowledge"].as_string() == "unavailable: ue.guobjectarray",
+               "and that a guest's game shows what practice taught its cars");
+        expect(hello["capabilities"]["race.puppet.feedback"].as_string() == "unavailable: ue.guobjectarray",
+               "and what their drivers say of the set-ups");
+        expect(hello["capabilities"]["race.puppet.laps"].as_string() == "unavailable: ue.guobjectarray",
+               "and the wear of their finished laps");
         expect(hello["capabilities"]["race.puppet.replays"].as_string() ==
                    (*replays ? "unavailable: SWOFTY_F1M_REPLAYS turns it off" : "unavailable: ue.guobjectarray"),
                "the environment turns the shared replays off");
@@ -711,6 +715,8 @@ static void core_start()
         expect(hello["import_args"].size() == 2 && hello["import_args"][0].as_string() == "career" &&
                    hello["import_args"][1].as_string() == "own",
                "the hello lists what the imports take besides the image");
+        expect(!hello["advance_args"].is_array() && hello["capabilities"]["career.flow.after_save"].is_string(),
+               "and no after_save where the game's autosaves cannot be told");
         expect(hello["stands"].as_bool(), "the hello tells that a guest can stop with the host's session");
         expect(hello["track_slots"].is_array() && hello["track_slots"].size() == 0,
                "the hello lists no track names while track.slots is not ok");

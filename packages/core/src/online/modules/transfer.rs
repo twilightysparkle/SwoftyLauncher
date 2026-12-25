@@ -1,10 +1,12 @@
 //! Gets the bytes of one signed file over a line of any speed. There is no limit on how long a file may take while
 //! data arrives, short of [`Limits::total`]; a transfer that stands still for [`Limits::idle`] or breaks is tried
-//! again, from where it stopped when the server can do that. What arrived is only bytes: [`super::fetch`] checks the
-//! size, the hash and the signatures.
+//! again, from where it stopped when the server can do that, also by a later start of the launcher ([`Partial`]).
+//! What arrived is only bytes: [`super::fetch`] checks the size, the hash and the signatures.
 
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -15,8 +17,11 @@ use super::fetch::{Retry, retryable};
 use crate::game_folder::baseline::sha256_bytes;
 use crate::online::server::api::{ApiError, no_way};
 
-/// The most requests one download makes while each goes on from where the last one stopped.
+/// The most requests of one download that may bring nothing new. The ones that do are not counted, so a line that
+/// drops every connection after a while still gets the file, within [`Limits::total`].
 const TRIES: usize = 8;
+/// How many new bytes are kept in memory only while they arrive.
+const KEEP_EVERY: usize = 256 * 1024;
 const SAY_EVERY: Duration = Duration::from_secs(5);
 const REFUSAL_MAX: u64 = 64 * 1024;
 
@@ -85,6 +90,71 @@ pub(crate) fn progress(what: &str) -> Option<Progress> {
     running().get(what).copied()
 }
 
+/// What has arrived of one file, on disk for the next start. It is only ever the beginning of the file whose hash is in
+/// its name, and only where to go on from: the whole file is checked like one that came in a single piece.
+struct Partial {
+    path: PathBuf,
+    saved: usize,
+}
+
+impl Partial {
+    /// The partial file of `version` with `sha256` in `folder`, with its bytes; the ones of other files are removed.
+    fn open(folder: &Path, version: &str, sha256: &str, size: u64) -> (Self, Vec<u8>) {
+        let name = format!("{version}-{sha256}");
+        for other in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            if other.file_name().to_str() != Some(&name) {
+                std::fs::remove_file(other.path()).ok();
+            }
+        }
+        let path = folder.join(name);
+        let part = std::fs::metadata(&path).is_ok_and(|m| (1..size).contains(&m.len()));
+        let have = part.then(|| std::fs::read(&path).ok()).flatten();
+        let mut new = Self { path, saved: 0 };
+        match have {
+            Some(have) => {
+                new.saved = have.len();
+                (new, have)
+            }
+            None => {
+                new.discard();
+                (new, Vec::new())
+            }
+        }
+    }
+
+    /// Writes what `have` has more than the file. A file that can't be written is given up.
+    fn save(&mut self, have: &[u8]) {
+        if have.len() < self.saved {
+            self.discard();
+        }
+        if have.len() > self.saved {
+            match self.write(have) {
+                Ok(()) => self.saved = have.len(),
+                Err(_) => self.discard(),
+            }
+        }
+    }
+
+    /// The bytes go to their own place in the file, so two launchers that load the same file write the same.
+    fn write(&self, have: &[u8]) -> std::io::Result<()> {
+        if let Some(folder) = self.path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let mut file: File = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&self.path)?;
+        file.seek(SeekFrom::Start(self.saved as u64))?;
+        file.write_all(&have[self.saved..])
+    }
+
+    fn discard(&mut self) {
+        std::fs::remove_file(&self.path).ok();
+        self.saved = 0;
+    }
+}
+
 /// The file wanted and who hears about it.
 pub(crate) struct Download<'a> {
     pub what: &'a str,
@@ -93,6 +163,7 @@ pub(crate) struct Download<'a> {
     pub limits: Limits,
     /// Whether the server said it can send the rest of a file.
     resumes: bool,
+    partial: Option<(Partial, Vec<u8>)>,
     started: Instant,
     said: Instant,
     out: &'a dyn Fn(&str),
@@ -119,12 +190,21 @@ impl<'a> Download<'a> {
             sha256,
             limits,
             resumes: false,
+            partial: None,
             started: now,
             said: now,
             out,
         };
         new.note(0);
         new
+    }
+
+    /// Keeps what arrives in `folder`, and goes on from what an earlier start left there of the same file.
+    pub(crate) fn keeping(mut self, folder: &Path, version: &str) -> Self {
+        let (partial, have) = Partial::open(folder, version, self.sha256, self.size);
+        self.note(have.len() as u64);
+        self.partial = Some((partial, have));
+        self
     }
 
     fn note(&self, done: u64) -> Progress {
@@ -153,28 +233,43 @@ impl<'a> Download<'a> {
     }
 
     /// The file from the requests `ask` makes. A failed one is followed by another after the waits of `retry`: as
-    /// many in a row as it has waits when they bring nothing new, and at most [`TRIES`] in all. Bytes of a server
-    /// that cannot send the rest are lost with the request: the file starts over once per [`Limits::restarts`].
+    /// many in a row as it has waits when they bring nothing new, and at most [`TRIES`] such in all. Bytes of a server
+    /// that cannot send the rest are lost with the request: the file starts over once per [`Limits::restarts`]. Parts
+    /// that do not go together are thrown away once.
     pub(crate) fn tried(
         &mut self,
         retry: &Retry,
         ask: impl Fn() -> Result<RequestBuilder<WithoutBody>, ApiError>,
     ) -> Result<Vec<u8>, ApiError> {
-        let mut have = Vec::new();
-        let (mut most, mut fruitless) = (0, 0);
+        let (mut partial, mut have) = match self.partial.take() {
+            Some((partial, have)) => (Some(partial), have),
+            None => (None, Vec::new()),
+        };
+        self.resumes = !have.is_empty();
+        let (mut most, mut fruitless, mut wasted, mut thrown) = (have.len(), 0, 0, false);
         let mut restarts = self.limits.restarts.into_iter();
-        for n in 1.. {
-            let e = match ask().and_then(|request| self.once(request, &mut have, self.limits.total)) {
+        loop {
+            let e = match ask()
+                .and_then(|request| self.once(request, &mut have, self.limits.total, partial.as_mut()))
+            {
                 Ok(()) => return Ok(have),
                 Err(e) => e,
             };
+            if let Some(partial) = &mut partial {
+                partial.save(if self.resumes { &have } else { &[] });
+            }
             if have.len() > most {
                 (most, fruitless) = (have.len(), 0);
             } else {
-                fruitless += 1;
+                (fruitless, wasted) = (fruitless + 1, wasted + 1);
             }
-            let again =
-                !retry.backoff.is_empty() && retryable(&e) && !(retry.online_only && e.offline) && n < TRIES;
+            if have.is_empty() && self.resumes && most > 0 && !thrown {
+                (most, thrown) = (0, true);
+            }
+            let again = !retry.backoff.is_empty()
+                && retryable(&e)
+                && !(retry.online_only && e.offline)
+                && wasted < TRIES;
             let lost = !have.is_empty() && !self.resumes;
             let wait = match (again, lost) {
                 (false, _) => None,
@@ -182,7 +277,8 @@ impl<'a> Download<'a> {
                 (true, false) => retry.backoff.get(fruitless.max(1) - 1).copied(),
             };
             let Some(wait) = wait.filter(|wait| self.left() > *wait) else {
-                return Err(self.told(e, most as u64));
+                let goes_on = partial.is_some_and(|p| p.saved > 0);
+                return Err(self.told(e, most as u64, goes_on));
             };
             (self.out)(&format!(
                 "{}: downloading it failed at {} ({}); trying again in {} s",
@@ -199,11 +295,10 @@ impl<'a> Download<'a> {
             }
             std::thread::sleep(wait);
         }
-        unreachable!("the loop returns")
     }
 
-    /// `e` as the player reads it once no try is left.
-    fn told(&self, e: ApiError, most: u64) -> ApiError {
+    /// `e` as the player reads it once no try is left; `goes_on` when the next start has the bytes of this one.
+    fn told(&self, e: ApiError, most: u64, goes_on: bool) -> ApiError {
         if e.status != 0 || most == 0 {
             return e;
         }
@@ -211,11 +306,13 @@ impl<'a> Download<'a> {
             done: most,
             size: self.size,
         };
+        let next = if goes_on {
+            "the next try goes on from there. If it keeps stopping, check your internet connection"
+        } else {
+            "check your internet connection"
+        };
         ApiError {
-            message: format!(
-                "the download stopped at {at} ({}); check your internet connection",
-                e.message
-            ),
+            message: format!("the download stopped at {at} ({}); {next}", e.message),
             ..e
         }
     }
@@ -223,17 +320,19 @@ impl<'a> Download<'a> {
     /// The file from one request to another place than the server, which gets a quarter of the time at most.
     pub(crate) fn elsewhere(&mut self, request: RequestBuilder<WithoutBody>) -> Result<Vec<u8>, ApiError> {
         let mut have = Vec::new();
-        self.once(request, &mut have, self.limits.total / 4)?;
+        self.once(request, &mut have, self.limits.total / 4, None)?;
         Ok(have)
     }
 
     /// One request of at most `most`, for the bytes after the ones in `have`. What arrives is added to them, also when
-    /// the request fails; an answer with the whole file, or bytes that do not go together, start `have` over.
+    /// the request fails; an answer with the whole file, or bytes that do not go together, start `have` over. `partial`
+    /// follows it on disk when the server can send the rest later.
     fn once(
         &mut self,
         request: RequestBuilder<WithoutBody>,
         have: &mut Vec<u8>,
         most: Duration,
+        mut partial: Option<&mut Partial>,
     ) -> Result<(), ApiError> {
         let left = self.left().min(most);
         if left.is_zero() {
@@ -312,6 +411,12 @@ impl<'a> Download<'a> {
                 )));
             }
             self.arrived(have.len() as u64);
+            if let Some(partial) = &mut partial
+                && self.resumes
+                && (have.len() < partial.saved || have.len() - partial.saved >= KEEP_EVERY)
+            {
+                partial.save(have);
+            }
         }
         if continues && (have.len() as u64 != self.size || sha256_bytes(have) != self.sha256) {
             have.clear();

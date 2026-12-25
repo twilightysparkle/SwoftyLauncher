@@ -24,6 +24,7 @@ use swofty_i18n::{tr, trf, trn};
 use crate::features::browser::Browser;
 use crate::shell::Shell;
 use crate::shell::notices::Notification;
+use crate::ui::Answers;
 use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{label, tag};
@@ -520,9 +521,7 @@ impl Shell {
                     "One of your levels uses it, and won't play until you install it again.",
                     "{count} of your levels use it, and won't play until you install it again.",
                 ))
-                .ok_text(tr("Uninstall"))
-                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
-                .show_cancel(true)
+                .footer(Answers::danger(tr("Uninstall")))
                 .on_ok(move |_, window, cx| {
                     shell
                         .update(cx, |s, cx| s.uninstall_side_addon(&id, window, cx))

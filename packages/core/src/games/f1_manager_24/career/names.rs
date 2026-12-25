@@ -9,6 +9,9 @@ const EPOCH_DAY: i64 = 25_569;
 /// How the game writes a name that is text rather than a key: `[STRING_LITERAL:Value=|Custom|]`.
 const LITERAL: (&str, &str) = ("[STRING_LITERAL:Value=|", "|]");
 
+/// How the season packs end the name keys of their own drivers: `[StaffName_Surname_Sutil_sw]`.
+const PACK_NAME: &str = "_sw";
+
 /// The text a name key such as `[StaffName_Forename_Male_Lewis]` stands for: the game's spelling when it differs
 /// from the key, else its last part, with a driver code in capitals. A literal comes back as its text, and text that isn't a key as it is.
 pub fn pretty(key: &str) -> String {
@@ -36,6 +39,10 @@ pub fn pretty(key: &str) -> String {
     if let Ok(i) = NAMES.binary_search_by(|(k, _)| (*k).cmp(inner)) {
         return NAMES[i].1.to_owned();
     }
+    let last = match inner.strip_suffix(PACK_NAME) {
+        Some(own) => own.rsplit('_').next().unwrap_or(own),
+        None => last,
+    };
     let name = match last.trim_end_matches(|c: char| c.is_ascii_digit()) {
         "" => last,
         trimmed => trimmed,
@@ -290,6 +297,10 @@ mod tests {
         assert_eq!(pretty("[StaffName_Forename_Male_AndreaKimi]"), "Andrea Kimi");
         assert_eq!(pretty("[StaffName_Forename_Male_Theo1]"), "Théo");
         assert_eq!(pretty("[StaffName_Forename_Male_Theo2]"), "Theo");
+        assert_eq!(pretty("[StaffName_Forename_Male_Adrian_sw]"), "Adrian");
+        assert_eq!(pretty("[StaffName_Surname_Sutil_sw]"), "Sutil");
+        assert_eq!(pretty("[StaffName_Surname_diGrassi_sw]"), "di Grassi");
+        assert_eq!(pretty("[StaffName_Forename_Male_JeanÉric_sw]"), "Jean-Éric");
         assert!(NAMES.windows(2).all(|w| w[0].0 < w[1].0));
         assert_eq!(pretty("[TeamName_F1_AlphaTauri]"), "RB");
         assert_eq!(pretty("[TeamName_F1_AlfaRomeoRacing]"), "Kick Sauber");

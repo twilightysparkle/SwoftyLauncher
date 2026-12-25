@@ -33,7 +33,7 @@ static const hs::Spec &spec(const char *name)
 int main()
 {
     const hs::Spec &audio = spec("AUDIO_BUNDLE"), &save = spec("SAVE_TEMP_ALLOC"), &game = spec("GAME_DEFAULT"),
-                   &param = spec("PARAMETER_STUDIO"), &race = spec("RACE");
+                   &param = spec("PARAMETER_STUDIO"), &race = spec("RACE"), &actor = spec("ACTOR_MISC_POOL");
     constexpr uint64_t M = hs::kMiB;
 
     CHECK(audio.stock == 45088768);
@@ -43,6 +43,8 @@ int main()
     CHECK(!std::strcmp(param.env, "SWOFTY_PARAMETER_STUDIO_MB"));
     CHECK(race.stock == 20971520 && race.frame && !std::strcmp(race.frame, "RACE"));
     CHECK(!std::strcmp(race.env, "SWOFTY_RACE_HEAP_MB"));
+    CHECK(actor.stock == 25165824 && actor.frame && !std::strcmp(actor.frame, "ACTOR_MISC_P"));
+    CHECK(!std::strcmp(actor.env, "SWOFTY_ACTOR_MISC_MB"));
     CHECK(!std::strcmp(audio.env, "SWOFTY_AUDIO_BUNDLE_MB"));
     CHECK(!std::strcmp(save.env, "SWOFTY_SAVE_TEMP_MB"));
     CHECK(!std::strcmp(game.env, "SWOFTY_GAME_HEAP_MB"));
@@ -89,6 +91,19 @@ int main()
     CHECK(!hs::find(F::plain, 20 * M, {0, 100, 0}, "RACE"));
     CHECK(!hs::find(F::internal, 20 * M, {1, 100, 0}, "RACE"));
     CHECK(!hs::find(F::plain, 10 * M, {1, 100, 0}, "RACE"));
+
+    CHECK(hs::find(F::plain, 24 * M, {1, 100, 0}, "ACTOR_MISC_P") == &actor);
+    CHECK(!hs::find(F::plain, 24 * M, {1, 100, 0}, "ACTOR_BULK"));
+    CHECK(!hs::find(F::plain, 24 * M, {1, 100, 0}));
+    CHECK(!hs::find(F::plain, 24 * M, {0, 100, 0}, "ACTOR_MISC_P"));
+    CHECK(!hs::find(F::plain, 12 * M, {1, 100, 0}, "ACTOR_MISC_P"));
+    {
+        hs::Choice c = hs::choose(actor, nullptr, 32 * GiB);
+        CHECK(c.raised(actor) && c.bytes == 64 * M && c.source == hs::Source::ram);
+        CHECK(hs::choose(actor, nullptr, 8 * GiB).bytes == 64 * M);
+        CHECK(hs::choose(actor, nullptr, 32 * GiB, true).bytes == 64 * M);
+        CHECK(!hs::choose(actor, "off", 32 * GiB).raised(actor) && !hs::choose(actor, "24", 32 * GiB).raised(actor));
+    }
     {
         hs::Choice c = hs::choose(race, nullptr, 32 * GiB);
         CHECK(c.raised(race) && c.bytes == 64 * M && c.source == hs::Source::ram);

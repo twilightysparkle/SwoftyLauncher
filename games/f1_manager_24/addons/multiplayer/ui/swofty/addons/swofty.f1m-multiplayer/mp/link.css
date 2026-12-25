@@ -1,4 +1,6 @@
 .f1m-link { display: flex; flex-direction: column; align-items: center; max-width: 36vw; pointer-events: none; }
+/* The way out of a race that stands is never cut. */
+.f1m-link-way { max-width: 54rem; }
 /* The race view: under the game's banner, its toasts and its replay prompt. The slot starts at 2vh: 6.8rem more is 8rem. */
 .f1m-link-low { margin-top: 6.8rem; }
 /* Over a page of the game: the banner's own place, while that is empty. */

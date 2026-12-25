@@ -1,4 +1,5 @@
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use gpui_kit::component::WindowExt;
 use gpui_kit::*;
 use swofty_core::profile::VANILLA;
@@ -22,9 +23,7 @@ impl Shell {
                 .width(px(480.))
                 .title(notice_title())
                 .description(notice_body())
-                .ok_text(tr("Show me"))
-                .cancel_text(tr("OK"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Show me")).keep(tr("OK")))
                 .on_ok(move |_, _, cx| {
                     shell.update(cx, |s, cx| s.open_saves(None, cx)).ok();
                     true
@@ -60,8 +59,7 @@ impl Shell {
                 .width(px(480.))
                 .title(title.clone())
                 .description(text.clone())
-                .ok_text(if steam { tr("Import") } else { tr("Copy") })
-                .show_cancel(true)
+                .footer(Answers::new(if steam { tr("Import") } else { tr("Copy") }))
                 .on_ok(move |_, window, cx| {
                     shell
                         .update(cx, |s, cx| s.copy_save(&from, &from_name, &to, window, cx))
@@ -115,8 +113,7 @@ impl Shell {
                 .width(px(480.))
                 .title(title.clone())
                 .description(text.clone())
-                .ok_text(tr("Export"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Export")))
                 .on_ok(move |_, window, cx| {
                     shell.update(cx, |s, cx| s.export_save(&profile, window, cx)).ok();
                     true
@@ -205,7 +202,7 @@ impl Shell {
         cx.notify();
     }
 
-    pub(crate) fn restore_mode(
+    pub(super) fn restore_mode(
         &mut self,
         source: &str,
         mode: &str,
@@ -214,8 +211,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let root = self.store.root.clone();
-        let plain = swofty_core::saves::plain::Plain::of_source(&root, source);
-        let note = match plain.restore_mode(generation, mode, vault::now()) {
+        let asked = swofty_core::saves::plain::ask_restore(&root, source, generation, mode, vault::now());
+        let note = match asked {
             Ok(asked) => {
                 crate::app::app_log::note(&format!(
                     "saves: asked the core to restore {} from generation {generation} at the next Play",
@@ -247,16 +244,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.saves.game_running {
-            return;
-        }
         let root = self.store.root.clone();
         let plain = swofty_core::saves::plain::Plain::of_source(&root, source);
-        let note = match plain
-            .newest()
-            .ok_or_else(|| swofty_core::Error::Other("the plain store has no generation".to_owned()))
-            .and_then(|m| plain.remove_mode(m.generation, mode, vault::now()))
-        {
+        let note = match swofty_core::saves::plain::ask_remove(&root, source, mode, vault::now()) {
             Ok(asked) => {
                 crate::app::app_log::note(&format!(
                     "saves: asked the core to remove {} at the next Play, after a backup in {}",

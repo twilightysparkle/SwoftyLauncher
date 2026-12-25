@@ -68,6 +68,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
     let stageNames = null;
     let sender = null;
     let teamImage = null;
+    let ownColour = () => null;
     let textOf = (raw) => ({ value: typeof raw === "string" && raw !== "" ? raw : null, ok: true });
     const initialSession = {
         stage: null,
@@ -121,6 +122,11 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
 
     function setTeamImage(fn) {
         teamImage = typeof fn === "function" ? fn : null;
+    }
+
+    // The #RRGGBB an addon's record gives a team now, or null.
+    function setTeamColour(fn) {
+        ownColour = typeof fn === "function" ? fn : () => null;
     }
 
     function setText(fn) {
@@ -208,8 +214,9 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
         if (id === null || id === undefined)
             return null;
         const key = String(id);
+        const own = ownColour(Number(key));
         let t = teams.get(key);
-        if (t)
+        if (t && (!own || t.colourHex === own))
             return t;
         const v = data.getMany(["Teams", "TeamsList", key], TEAM_PROPS);
         if (v.teamName === undefined)
@@ -222,7 +229,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
             name: text.t(v.teamName),
             nameKey: str(v.teamName),
             colour: "var(--team" + tid + ")",
-            colourHex: colourHex(tid),
+            colourHex: own || colourHex(tid),
             className: "team" + tid,
             formula: num(v.formula),
             driverIds: Object.freeze([num(v.driver1ID), num(v.driver2ID)].filter((x) => x !== null)),
@@ -605,6 +612,7 @@ define(["require", "exports", "../lib/data"], function (require, exports, data) 
     exports.flagFrom = flagFrom;
     exports.setStageNames = setStageNames;
     exports.setTeamImage = setTeamImage;
+    exports.setTeamColour = setTeamColour;
     exports.setText = setText;
     exports.setSender = (fn) => { sender = typeof fn === "function" ? fn : null; };
     exports.kindOf = kindOf;

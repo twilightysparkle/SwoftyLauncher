@@ -37,7 +37,7 @@ An addon that ships a `race.rules` record lists `"native": ["race.rules"]` in it
 `race.rules` is a [std-native capability](/f1-manager-2024/std/native). It writes through reflection on the race sim's own objects, on the engine tick, and keeps them while the rules are set:
 
 - DRS: the track component's DRS detection, start and end arrays are emptied, and the race control data asset's wet-track DRS limit is put below zero.
-- ERS: the sim data asset's ERS acceleration multiplier is made equal to the one without deployment, and the battery charge and deploy rates are zero.
+- ERS: the sim data asset's ERS acceleration multiplier is made equal to the one without deployment, and the battery charge and deploy rates are zero. The ERS units don't wear, also in sessions you let the game simulate.
 
 A stock value is put back only into the object it was read from: an object the game has freed, or whose memory now holds something else, is left alone.
 

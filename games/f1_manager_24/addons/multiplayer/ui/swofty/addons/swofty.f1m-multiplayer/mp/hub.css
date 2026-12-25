@@ -1,5 +1,9 @@
 .mp-hub-none { display: none; }
 
+/* The label over the room's own tab: one line, in the middle of the tab, in a box six tabs wide instead of three. */
+.mp-hub-tab .NavTab_labelBox { left: -250%; width: 600%; pointer-events: none; }
+.mp-hub-tab .NavTab_label { white-space: nowrap; }
+
 /* A second row on top of the game's status bar, drawn with that bar's own classes. It ends before the game's tabs and settings button begin. */
 .mp-hub-row { position: absolute; right: 0; bottom: 2.2222222222rem; width: 52rem; display: flex; flex-direction: row; justify-content: flex-end; pointer-events: none; }
 .mp-hub-row .mp-hub-line { flex: 0 1 auto; min-width: 0; pointer-events: auto; cursor: pointer; }

@@ -117,26 +117,19 @@ std::vector<std::string> loaded_modules()
     return mods;
 }
 
-bool FgWatch::frame_gen_off(ULONGLONG now)
+bool FgWatch::frame_gen_off()
 {
     if (tripped)
         return false;
-    if (!poll.due(now))
-        return !setting.on();
-    const std::wstring &path = poll.file_path();
-    WIN32_FILE_ATTRIBUTE_DATA fa{};
-    if (path.empty() || !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa)) {
-        setting = {};
-    } else if (CompareFileTime(&fa.ftLastWriteTime, &at) || !told) {
-        at = fa.ftLastWriteTime;
-        setting = hud::hardware_settings::frame_gen(path);
-    }
+    if (!file.refresh())
+        return told && !setting.on();
+    setting = file.value.fg;
     bool off = !setting.on();
     if (!told) {
         told = true;
         swofty::log("[overlay] the game's hardware settings (%s) have frame generation %s (frame_gen mode %d, "
                     "multi_frame_gen %d)",
-                    runtime::narrow(path).c_str(),
+                    runtime::narrow(file.value.path).c_str(),
                     !setting.known ? "unknown"
                     : off          ? "off"
                                    : "on",
@@ -151,25 +144,16 @@ bool FgWatch::frame_gen_off(ULONGLONG now)
     return off;
 }
 
-int HdrWatch::mode(ULONGLONG now)
+int HdrWatch::mode()
 {
-    if (!poll.due(now))
-        return value;
-    const std::wstring &path = poll.file_path();
-    WIN32_FILE_ATTRIBUTE_DATA fa{};
-    if (!path.empty() && GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa) &&
-        CompareFileTime(&fa.ftLastWriteTime, &at)) {
-        at = fa.ftLastWriteTime;
-        value = hud::arm_policy::hdr_mode(runtime::read_file(path, 1 << 20));
-    }
+    if (file.refresh() && file.value.found)
+        value = file.value.hdr;
     return value;
 }
 
 UINT OutputMode::pick(IDXGISwapChain3 *sc, DXGI_FORMAT fmt, UINT color_space)
 {
-    int game = color_space == hud::arm_policy::COLOR_SPACE_UNSET && fmt == DXGI_FORMAT_R10G10B10A2_UNORM
-                   ? hdr.mode(GetTickCount64())
-                   : -1;
+    int game = color_space == hud::arm_policy::COLOR_SPACE_UNSET && fmt == DXGI_FORMAT_R10G10B10A2_UNORM ? hdr.mode() : -1;
     auto out = hud::arm_policy::output_for(int(fmt), color_space, game);
     if (told_sc != sc || told_out != out) {
         told_sc = sc;

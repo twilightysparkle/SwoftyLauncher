@@ -198,6 +198,33 @@ test("a wrap can draw with another state without changing the instance's own", a
     assert.equal(text(c), "undefined");
 });
 
+test("a wrap whose state breaks the game's drawing gives way to the game's own, and is off after three times", async () => {
+    class Label { render(_props, state) { if (state.on === null) throw new Error("broken"); return h("div", {}, h("span", {}, "" + state.on + this.state.on)); } }
+    const w = world({ m: { Label } });
+    const c = w.mount(Label, {});
+    c.state = { on: 1 };
+    const own = c.state;
+    const x = w.n.wrap("m", "Label", { state: () => ({ on: null }) });
+    await new Promise(setImmediate);
+    assert.equal(text(c), "11");
+    assert.equal(c.state, own);
+    c.forceUpdate();
+    c.forceUpdate();
+    assert.equal(text(c), "11");
+    assert.equal(x.state(), "failed");
+});
+
+test("the game's drawing reads the wrap's state from this.state as well", async () => {
+    class Label { render(_props, state) { return h("div", {}, h("span", {}, state.on + this.state.on)); } }
+    const w = world({ m: { Label } });
+    const c = w.mount(Label, {});
+    c.state = { on: "a" };
+    w.n.wrap("m", "Label", { state: (s) => Object.assign(s, { on: "b" }) });
+    await new Promise(setImmediate);
+    assert.equal(text(c), "bb");
+    assert.deepEqual(c.state, { on: "a" });
+});
+
 test("a mark the core left on a render it wrapped is still there under a wrap", async () => {
     const Label = label();
     Label.prototype.render.__swofty = true;

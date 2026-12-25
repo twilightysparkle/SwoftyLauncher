@@ -270,7 +270,7 @@ impl Shell {
                     Btn::new(
                         "mp-copy-code",
                         if m.copied.is_some() {
-                            "Copied".to_owned()
+                            tr("Copied").to_owned()
                         } else {
                             code
                         },
@@ -334,7 +334,7 @@ impl Shell {
         let cars = content_check(state).filter(|_| listed).map(|(owns, text)| {
             v_flex()
                 .gap(px(8.))
-                .child(self.section_head("CARS".to_owned(), p))
+                .child(self.section_head(tr("CARS"), p))
                 .child(
                     h_flex()
                         .px(px(16.))
@@ -507,8 +507,8 @@ impl Shell {
                         self.person_name("mp-member", &who, (14., p.text), p, cx)
                             .font_weight(FontWeight::MEDIUM),
                     )
-                    .when(m.host, |d| d.child(tag("Host", p)))
-                    .when(m.me, |d| d.child(tag("You", p))),
+                    .when(m.host, |d| d.child(tag(tr("Host"), p)))
+                    .when(m.me, |d| d.child(tag(tr("You"), p))),
             )
             .children(add)
             .children(round_trip_ms(m).map(|ms| {

@@ -102,6 +102,11 @@ inline bool picker_routes_in(std::string_view customisation_routes)
 
 inline bool needs_picker(const Choice &c) { return c.step == STEP_TEAM_ICONS; }
 
+// What is known of those routes. A choice that needs them is not ready until they are known to be there.
+enum class Routes { unknown, missing, present };
+
+inline bool ready(const Choice &c, Routes r) { return !needs_picker(c) || r == Routes::present; }
+
 // A fired route runs through Vm_Run_Route once, and a route the screen's group has runs its first sub-route (close or
 // open) inside that call. Exactly one run means no route of that name; no run at all means the hook does not count.
 inline bool route_found(uint64_t runs_before, uint64_t runs_after) { return runs_after != runs_before + 1; }

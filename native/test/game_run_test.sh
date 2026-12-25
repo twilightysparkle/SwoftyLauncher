@@ -126,6 +126,39 @@ want_rc "the second failure's exit code is returned" 1
 want_calls "there is one retry, no more" "run start-fail:  FOO=|$SETTLE|run start-fail:  FOO=|$SETTLE"
 has "the second failure is named" err '^game_run: wine start failure again: '
 
+cat >"$T/bin/ask" <<'EOF'
+#!/usr/bin/env bash
+answer=$(head -n 1 "$ASK_PLAN")
+sed -i 1d "$ASK_PLAN"
+echo "ask $*" >>"${ASK_PLAN%/plan}/calls"
+[[ $answer == fail ]] && { echo "wine client error:0: recvmsg: Connection reset by peer" >&2; exit 1; }
+[[ $answer == nothing ]] || printf '%s\r\n' "$answer"
+EOF
+chmod +x "$T/bin/ask"
+export ASK_PLAN=$T/plan
+
+scenario "a path from Wine" 'Z:\some folder'
+play 'game_ask ask -w "a b"'
+want_rc "an answer returns 0" 0
+want_calls "the command runs once" "ask -w a b"
+has "the answer has no carriage return" out '^Z:.some folder$'
+
+for first in fail nothing; do
+    scenario "a path from Wine after: $first" $first 'Z:\x'
+    play 'v=$(game_ask ask -w x); echo "got $v"'
+    want_rc "the second answer counts" 0
+    want_calls "the wineserver is stopped and waited for in between" "ask -w x|$SETTLE|ask -w x"
+    has "only the answer reaches the caller" out '^got Z:.x$'
+    has "the retry is announced" err "^game_run: retrying: 'ask -w x' gave no answer$"
+done
+
+scenario "no path from Wine twice" fail nothing 'Z:\x'
+play 'v=$(game_ask ask -w x); echo "got $v"'
+want_rc "the script stops" 1
+want_calls "there is one retry, no more" "ask -w x|$SETTLE|ask -w x"
+has "the second failure is named" err "^game_run: 'ask -w x' gave no answer again$"
+lacks "nothing goes on without a path" out 'got'
+
 scenario "a game exit after the loader attached" "exit 5" "exit 0"
 play 'game_run "'"$T"'/game/F1_25.exe"'
 want_rc "the game's exit code is returned" 5

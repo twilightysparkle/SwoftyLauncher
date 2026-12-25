@@ -13,6 +13,10 @@ pub const APPLYING: &str = "inject.applying.json";
 pub const WITHDRAWN: &str = "F1 25 stopped while this restore was applied, so the launcher withdrew it; the next \
                              Play loads the save without it";
 
+/// The answer to a restore the launcher withdrew because the save had no copy to go back to.
+pub const NO_COPY: &str = "the launcher could not keep a copy of the save as it was, so it restored nothing; your \
+                           careers are as you left them";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Request {
     pub id: String,
@@ -27,6 +31,13 @@ pub struct Request {
     /// loaded container that hashes the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_sha256: Option<String>,
+}
+
+impl Request {
+    /// A restore somebody asked for, not a removal and not the launcher's own rewrite of a container.
+    pub fn is_restore(&self) -> bool {
+        self.replace && !self.remove && self.base_sha256.is_none()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +100,71 @@ pub fn withdraw_unanswered(root: &Path) -> Result<Vec<Request>> {
     write_json(&root.join(INJECTED), &Answers { schema: 1, results })?;
     std::fs::remove_file(&path).map_err(crate::io_err(&path))?;
     Ok(requests)
+}
+
+/// The restores the launcher took back because it could not copy the save first. The launcher shows them until the
+/// player closes the message, also after a restart.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refused {
+    /// When the restores were asked for, which tells one refusal from the next.
+    pub at: f64,
+    pub modes: Vec<String>,
+}
+
+impl Refused {
+    pub fn path(data: &Path) -> std::path::PathBuf {
+        data.join("state").join("restore-refused.json")
+    }
+
+    pub fn read(data: &Path) -> Option<Self> {
+        let path = Self::path(data);
+        let requests = read_json::<Requests>(&path).ok()?.requests;
+        let mut modes: Vec<String> = requests
+            .iter()
+            .filter(|r| r.is_restore())
+            .map(|r| super::mode_of(&r.container))
+            .collect();
+        modes.sort();
+        modes.dedup();
+        let at = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
+        let at = at.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs_f64();
+        (!modes.is_empty()).then_some(Self { at, modes })
+    }
+
+    pub fn clear(data: &Path) {
+        std::fs::remove_file(Self::path(data)).ok();
+    }
+}
+
+/// Take back the restores that wait for the next profile load, answer them with [`NO_COPY`] and leave them for
+/// [`Refused`]; how many there were. The request file is moved, not written again: a full disk is the likely reason the
+/// save has no copy, and it takes no new file.
+pub fn refuse_restores(data: &Path, root: &Path) -> Result<usize> {
+    let (restores, rest): (Vec<Request>, Vec<Request>) =
+        pending(root).into_iter().partition(Request::is_restore);
+    if restores.is_empty() {
+        return Ok(0);
+    }
+    let refused = Refused::path(data);
+    if let Some(dir) = refused.parent() {
+        std::fs::create_dir_all(dir).ok();
+    }
+    if std::fs::rename(root.join(INJECT), &refused).is_err() {
+        hold(root, INJECT, Vec::new())?;
+        let requests = restores.clone();
+        write_json(&refused, &Requests { schema: 1, requests }).ok();
+    }
+    let rewrites = rest.iter().any(|r| r.base_sha256.is_some());
+    if hold(root, INJECT, rest).is_err() && rewrites {
+        super::rewrite::check_again(root);
+    }
+    let answers = restores.iter().map(|r| Answer {
+        id: r.id.clone(),
+        ok: false,
+        detail: NO_COPY.to_owned(),
+    });
+    answer(root, answers.collect()).ok();
+    Ok(restores.len())
 }
 
 /// The requests `file` of `root` holds: [`INJECT`] or [`APPLYING`].

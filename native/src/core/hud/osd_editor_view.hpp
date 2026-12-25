@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,8 @@ struct Ui {
     Rect settle_box;
     uint64_t settle_until = 0, reveal_until = 0;
     float tool_scroll = 0;
+    std::set<std::string> folded;
+    std::string scroll_to;
     bool left_open = true, right_open = true;
     bool renaming = false;
     std::string rename_id, rename_text;
@@ -112,8 +115,11 @@ inline std::string fit(const dl::TextStyle &st, const std::string &t, float max_
     if (width_of(st, t) <= max_w)
         return t;
     std::string s = t;
-    while (!s.empty() && width_of(st, s + "...") > max_w)
+    while (!s.empty() && width_of(st, s + "...") > max_w) {
+        while (s.size() > 1 && (uint8_t(s.back()) & 0xc0) == 0x80)
+            s.pop_back();
         s.pop_back();
+    }
     return s + "...";
 }
 
@@ -219,15 +225,6 @@ inline const Item *item(const Model &m, const std::string &comp)
 }
 
 inline bool on_canvas(const Item &it) { return it.editable && it.place.enabled && it.has_box && !it.hidden; }
-
-inline std::vector<const Item *> hidden_items(const Model &m)
-{
-    std::vector<const Item *> out;
-    for (const Item &it : m.items)
-        if (it.editable && it.place.enabled && it.hidden)
-            out.push_back(&it);
-    return out;
-}
 
 inline void cmd_hide(const std::string &comp, bool hide)
 {
@@ -417,13 +414,122 @@ inline void draw_tabs(dl::Frame &f, Ui &s, const Pointer &p, bool click)
     }
 }
 
-inline std::vector<const Item *> toolbox_items(const Model &m)
+struct Group {
+    Source source;
+    std::vector<const Item *> items;
+    size_t on = 0, hidden = 0;
+};
+
+// The elements by who put them on the HUD: the game's own first, then each addon's by name. In a group the elements on the
+// HUD come before those off it.
+inline std::vector<Group> groups(const Model &m)
 {
-    std::vector<const Item *> out;
-    for (const Item &it : m.items)
-        if (it.editable && !it.place.enabled)
-            out.push_back(&it);
+    std::vector<Group> out;
+    for (const Item &it : m.items) {
+        if (!it.editable)
+            continue;
+        auto g = std::find_if(out.begin(), out.end(), [&](const Group &x) { return x.source.id == it.source.id; });
+        if (g == out.end())
+            g = out.insert(out.end(), Group{it.source, {}});
+        g->items.push_back(&it);
+        g->on += it.place.enabled;
+        g->hidden += it.place.enabled && it.hidden;
+    }
+    for (Group &g : out)
+        std::stable_partition(g.items.begin(), g.items.end(), [](const Item *it) { return it->place.enabled; });
+    std::sort(out.begin(), out.end(), [](const Group &a, const Group &b) {
+        if (a.source.id.empty() != b.source.id.empty())
+            return a.source.id.empty();
+        std::string x = upper(a.source.name), y = upper(b.source.name);
+        return x != y ? x < y : a.source.id < b.source.id;
+    });
     return out;
+}
+
+inline std::string group_id(const Group &g) { return g.source.id.empty() ? "game" : g.source.id; }
+
+inline void group_row(dl::Frame &f, Ui &s, const Group &g, const Rect &rr, const Pointer &p, bool hot, bool click, bool visible)
+{
+    float u = s.u;
+    std::string id = group_id(g);
+    bool folded = s.folded.count(id) != 0;
+    Rect eye = rect_xywh(rr.x1 - 30 * u, rr.y0, 26 * u, rr.h());
+    bool eye_hot = hot && g.on && inside(eye, p.x, p.y), all_hidden = g.on && g.hidden == g.on;
+    dl::rect(f, rr.x0 + 4 * u, rr.y0, rr.w() - 8 * u, u, LINE);
+    if (folded)
+        chevron(f, rr.x0 + 14 * u, rr.cy(), 7 * u, true, hot ? TEXT : MUTED, u);
+    else
+        icon_button(f, s, rect_xywh(rr.x0 + 6 * u, rr.cy() - 8 * u, 16 * u, 16 * u), "down", false, true, u);
+    dl::TextStyle count = style(13 * u, MUTED);
+    std::string n = std::to_string(g.on) + " of " + std::to_string(g.items.size());
+    float nx = eye.x0 - 8 * u - width_of(count, n);
+    text_at(f, nx, rr.cy(), count, n);
+    dl::TextStyle name = style(16 * u, TEXT, true, 0.03f);
+    text_at(f, rr.x0 + 30 * u, rr.cy(), name, fit(name, g.source.id.empty() ? "F1 25" : g.source.name, nx - rr.x0 - 40 * u));
+    if (g.on)
+        eye_glyph(f, eye.cx(), eye.cy(), 8 * u, all_hidden, eye_hot ? TEXT : all_hidden ? FAINT : MUTED, u);
+    if (visible) {
+        if (g.on)
+            add_hit(s, "group.eye." + id, eye);
+        add_hit(s, "group." + id, rr);
+    }
+    if (!click || !hot)
+        return;
+    if (eye_hot) {
+        for (const Item *it : g.items)
+            if (it->place.enabled && it->hidden == all_hidden)
+                cmd_hide(it->comp, !all_hidden);
+    } else if (folded) {
+        s.folded.erase(id);
+    } else {
+        s.folded.insert(id);
+    }
+}
+
+inline void element_row(dl::Frame &f, Ui &s, const Item &it, const Rect &rr, const Pointer &p, bool hot, bool click, bool visible)
+{
+    float u = s.u;
+    bool off = !it.place.enabled, dragging = s.drag == Drag::toolbox && s.drag_comp == it.comp;
+    bool selected = !off && s.selected == it.comp;
+    Rect eye = rect_xywh(rr.x1 - 30 * u, rr.y0, 26 * u, rr.h());
+    bool eye_hot = hot && !off && inside(eye, p.x, p.y);
+    if (hot || dragging || selected || (!off && s.hovered == it.comp))
+        dl::rect_rounded(f, rr.x0, rr.y0, rr.w(), rr.h(), 4 * u, dragging || selected ? ROW_ACTIVE : ROW_HOVER);
+    if (selected)
+        dl::rect(f, rr.x0, rr.y0 + 4 * u, 3 * u, rr.h() - 8 * u, RED);
+    if (off)
+        for (int gy = 0; gy < 3; gy++)
+            for (int gx = 0; gx < 2; gx++)
+                dl::circle(f, rr.x0 + 14 * u + float(gx) * 6 * u, rr.cy() - 6 * u + float(gy) * 6 * u, 1.6f * u,
+                           hot ? TEXT : FAINT);
+    else
+        eye_glyph(f, eye.cx(), eye.cy(), 8 * u, it.hidden, eye_hot ? TEXT : it.hidden ? FAINT : MUTED, u);
+    dl::TextStyle st = style(16 * u, hot || selected ? TEXT : off || it.hidden ? FAINT : 0xe2e3eaffu);
+    text_at(f, rr.x0 + 30 * u, rr.cy(), st, fit(st, it.label, rr.w() - (off ? 40 : 66) * u));
+    if (visible) {
+        if (!off)
+            add_hit(s, "eye." + it.comp, eye);
+        add_hit(s, (off ? "toolbox." : it.hidden ? "hidden." : "list.") + it.comp, rr);
+    }
+    if (!click || !hot)
+        return;
+    if (off) {
+        s.drag = Drag::toolbox;
+        s.drag_comp = it.comp;
+        s.sx = p.x;
+        s.sy = p.y;
+        s.moved = false;
+    } else if (it.hidden) {
+        cmd_hide(it.comp, false);
+        s.selected = it.comp;
+        s.reveal_until = s.now + REVEAL_MS;
+    } else if (eye_hot) {
+        cmd_hide(it.comp, true);
+        if (selected)
+            s.selected.clear();
+    } else {
+        s.selected = it.comp;
+    }
 }
 
 inline void draw_toolbox(dl::Frame &f, Ui &s, const Pointer &p, bool click, bool removing)
@@ -432,93 +538,85 @@ inline void draw_toolbox(dl::Frame &f, Ui &s, const Pointer &p, bool click, bool
     if (!s.left_open) {
         Rect r = rect_xywh(20 * u, 84 * u, 150 * u, 40 * u);
         s.left = r;
-        collapsed_tab(f, s, r, "Toolbox", "toggle.toolbox", false, p);
+        collapsed_tab(f, s, r, "Layers", "toggle.toolbox", false, p);
         if (click && inside(r, p.x, p.y))
             s.left_open = true;
         return;
     }
-    Rect r = rect_xywh(20 * u, 84 * u, 310 * u, s.H - 84 * u - 120 * u);
+    Rect r = rect_xywh(20 * u, 84 * u, 350 * u, s.H - 84 * u - 120 * u);
     s.left = r;
     draw_panel(f, r, u);
     if (removing)
         dl::rect_rounded_outline(f, r.x0, r.y0, r.w(), r.h(), 6 * u, 3 * u, RED_HI);
-    auto items = toolbox_items(s.m);
-    auto hidden = hidden_items(s.m);
-    std::string sub = items.empty() ? "Every element is on the HUD" : std::to_string(items.size()) + " off the HUD";
-    sub += hidden.empty() ? (items.empty() ? "" : " - drag one on") : ", " + std::to_string(hidden.size()) + " hidden";
-    float y = header(f, s, r, "Toolbox", sub, "toggle.toolbox", false, p, click, s.left_open);
+    auto list_groups = groups(s.m);
+    size_t on = 0, off = 0, hidden = 0;
+    for (const Group &g : list_groups) {
+        on += g.on;
+        off += g.items.size() - g.on;
+        hidden += g.hidden;
+    }
+    std::string sub = std::to_string(on) + " on the HUD";
+    if (hidden)
+        sub += ", " + std::to_string(hidden) + " hidden here";
+    if (off)
+        sub += ", " + std::to_string(off) + " off";
+    float y = header(f, s, r, "Layers", sub, "toggle.toolbox", false, p, click, s.left_open);
     add_hit(s, "panel.toolbox", r);
-    Rect list = {r.x0 + 8 * u, y, r.x1 - 8 * u, r.y1 - 10 * u};
+    Rect list = {r.x0 + 8 * u, y, r.x1 - 12 * u, r.y1 - 10 * u};
     if (removing) {
         dl::TextStyle st = style(18 * u, RED_HI, true, 0.08f);
         text_center(f, list, st, "DROP TO REMOVE");
         return;
     }
-    float row = 40 * u;
-    size_t group = hidden.empty() ? 0 : 1;
-    size_t rows = items.size() + group + hidden.size();
-    float max_scroll = std::max(0.0f, float(rows) * row - list.h());
+    struct Row {
+        const Group *group;
+        const Item *item;
+    };
+    float row = 36 * u;
+    std::vector<Row> rows;
+    size_t reveal = size_t(-1);
+    for (const Group &g : list_groups) {
+        bool here = false;
+        for (const Item *it : g.items)
+            here = here || (!s.scroll_to.empty() && it->comp == s.scroll_to);
+        if (here)
+            s.folded.erase(group_id(g));
+        rows.push_back({&g, nullptr});
+        if (s.folded.count(group_id(g)))
+            continue;
+        for (const Item *it : g.items) {
+            if (here && it->comp == s.scroll_to)
+                reveal = rows.size();
+            rows.push_back({&g, it});
+        }
+    }
+    s.scroll_to.clear();
+    float max_scroll = std::max(0.0f, float(rows.size()) * row - list.h());
+    if (reveal != size_t(-1)) {
+        float top = float(reveal) * row;
+        if (top < s.tool_scroll || top + row > s.tool_scroll + list.h())
+            s.tool_scroll = top - list.h() * 0.4f;
+    }
     if (inside(list, p.x, p.y) && p.wheel != 0)
-        s.tool_scroll = std::clamp(s.tool_scroll - p.wheel * row * 2, 0.0f, max_scroll);
+        s.tool_scroll -= p.wheel * row * 2;
     s.tool_scroll = std::clamp(s.tool_scroll, 0.0f, max_scroll);
     size_t first = 0, count = 0;
-    visible_rows(rows, row, list.h(), s.tool_scroll, first, count);
+    visible_rows(rows.size(), row, list.h(), s.tool_scroll, first, count);
     dl::push_clip(f, list.x0, list.y0, list.w(), list.h());
-    dl::TextStyle name = style(16 * u, TEXT);
-    for (size_t i = first; i < first + count && i < rows; i++) {
+    for (size_t i = first; i < first + count && i < rows.size(); i++) {
         Rect rr = rect_xywh(list.x0, list.y0 + float(i) * row - s.tool_scroll, list.w(), row - 2 * u);
-        bool visible = rr.y1 > list.y0 && rr.y0 < list.y1;
+        bool visible = rr.cy() > list.y0 && rr.cy() < list.y1;
         bool hot = inside(rr, p.x, p.y) && inside(list, p.x, p.y) && s.drag == Drag::none;
-        if (i >= items.size()) {
-            if (i == items.size()) {
-                dl::rect(f, rr.x0 + 4 * u, rr.y0 + 8 * u, rr.w() - 8 * u, u, LINE);
-                eye_glyph(f, rr.x0 + 17 * u, rr.cy() + 4 * u, 8 * u, true, FAINT, u);
-                dl::TextStyle h = style(13 * u, MUTED, true, 0.12f);
-                text_at(f, rr.x0 + 34 * u, rr.cy() + 4 * u, h, "HIDDEN - CLICK TO SHOW");
-                if (visible)
-                    add_hit(s, "toolbox.hidden", rr);
-                continue;
-            }
-            const Item &it = *hidden[i - items.size() - group];
-            if (hot)
-                dl::rect_rounded(f, rr.x0, rr.y0, rr.w(), rr.h(), 4 * u, ROW_HOVER);
-            eye_glyph(f, rr.x0 + 17 * u, rr.cy(), 8 * u, !hot, hot ? TEXT : FAINT, u);
-            dl::TextStyle st = name;
-            st.rgba = hot ? TEXT : MUTED;
-            text_at(f, rr.x0 + 34 * u, rr.cy(), st, fit(st, it.label, rr.w() - 44 * u));
-            if (visible)
-                add_hit(s, "hidden." + it.comp, rr);
-            if (click && hot) {
-                cmd_hide(it.comp, false);
-                s.selected = it.comp;
-                s.reveal_until = s.now + REVEAL_MS;
-            }
-            continue;
-        }
-        const Item &it = *items[i];
-        bool dragging = s.drag == Drag::toolbox && s.drag_comp == it.comp;
-        if (hot || dragging)
-            dl::rect_rounded(f, rr.x0, rr.y0, rr.w(), rr.h(), 4 * u, dragging ? ROW_ACTIVE : ROW_HOVER);
-        for (int gy = 0; gy < 3; gy++)
-            for (int gx = 0; gx < 2; gx++)
-                dl::circle(f, rr.x0 + 14 * u + float(gx) * 6 * u, rr.cy() - 6 * u + float(gy) * 6 * u, 1.6f * u,
-                           hot ? TEXT : FAINT);
-        text_at(f, rr.x0 + 34 * u, rr.cy(), name, fit(name, it.label, rr.w() - 44 * u));
-        if (visible)
-            add_hit(s, "toolbox." + it.comp, rr);
-        if (click && hot) {
-            s.drag = Drag::toolbox;
-            s.drag_comp = it.comp;
-            s.sx = p.x;
-            s.sy = p.y;
-            s.moved = false;
-        }
+        if (rows[i].item)
+            element_row(f, s, *rows[i].item, rr, p, hot, click, visible);
+        else
+            group_row(f, s, *rows[i].group, rr, p, hot, click, visible);
     }
     dl::pop_clip(f);
     if (max_scroll > 0) {
         float th = list.h() * list.h() / (list.h() + max_scroll);
         float ty = list.y0 + (list.h() - th) * (s.tool_scroll / max_scroll);
-        dl::rect_rounded(f, list.x1 - 3 * u, ty, 3 * u, th, 1.5f * u, 0xffffff40u);
+        dl::rect_rounded(f, r.x1 - 9 * u, ty, 3 * u, th, 1.5f * u, 0xffffff40u);
     }
 }
 
@@ -562,7 +660,7 @@ inline void draw_layers(dl::Frame &f, Ui &s, const Pointer &p, bool click)
     if (!s.right_open) {
         Rect r = rect_xywh(s.W - 20 * u - 140 * u, 84 * u, 140 * u, 40 * u);
         s.right = r;
-        collapsed_tab(f, s, r, "Layers", "toggle.layers", true, p);
+        collapsed_tab(f, s, r, "Presets", "toggle.layers", true, p);
         if (click && inside(r, p.x, p.y))
             s.right_open = true;
         return;
@@ -572,7 +670,7 @@ inline void draw_layers(dl::Frame &f, Ui &s, const Pointer &p, bool click)
     draw_panel(f, r, u);
     int prof = s.m.profile;
     std::string sub = prof >= 0 ? std::string("Stack for ") + kProfiles[prof].label + " - top wins" : "No session layout";
-    float y = header(f, s, r, "Layers", sub, "toggle.layers", true, p, click && s.menu == Ui::Menu::none, s.right_open);
+    float y = header(f, s, r, "Presets", sub, "toggle.layers", true, p, click && s.menu == Ui::Menu::none, s.right_open);
     add_hit(s, "panel.layers", r);
     if (prof < 0)
         return;
@@ -694,7 +792,8 @@ inline void draw_layers(dl::Frame &f, Ui &s, const Pointer &p, bool click)
         dl::rect(f, r.x0 + 12 * u, y, r.w() - 24 * u, u, LINE);
         y += 12 * u;
         dl::TextStyle h = style(13 * u, MUTED, true, 0.12f);
-        dl::text(f, x0 + 4 * u, y, h, "SELECTED");
+        dl::text(f, x0 + 4 * u, y, h,
+                 fit(h, sel->source.id.empty() ? "SELECTED" : "FROM " + upper(sel->source.name), x1 - x0 - 8 * u));
         dl::TextStyle nm = style(19 * u, TEXT, true, 0.04f);
         dl::text(f, x0 + 4 * u, y + 20 * u, nm, fit(nm, upper(sel->label), x1 - x0 - 8 * u));
         y += 54 * u;
@@ -720,7 +819,7 @@ inline void draw_layers(dl::Frame &f, Ui &s, const Pointer &p, bool click)
         hint.line_height = 1.35f;
         dl::text(f, x0 + 4 * u, y, hint,
                  "Click an element to select it. Drag to move, drag a corner or scroll to resize, Shift+scroll for "
-                 "opacity. The eye hides it here so you can work under it. Delete or drag it onto the toolbox to take it "
+                 "opacity. The eye hides it here so you can work under it. Delete or drag it onto the layers to take it "
                  "off the HUD. Ctrl+Z undoes, Ctrl+Y redoes.");
     }
 
@@ -809,11 +908,14 @@ inline void draw_selection(dl::Frame &f, Ui &s, const Pointer &p, const Rect &b,
         dl::rect_outline(f, b.x0, b.y0, b.w(), b.h(), hovered ? 1.5f * u : u, hovered ? OUTLINE_HOVER : OUTLINE);
         if (hovered) {
             dl::TextStyle st = style(14 * u, TEXT, true, 0.06f);
-            std::string t = upper(it.label);
-            float w = width_of(st, t) + 16 * u;
+            dl::TextStyle by = style(12 * u, MUTED, true, 0.04f);
+            std::string t = upper(it.label), from = upper(it.source.name);
+            float tw = width_of(st, t), w = tw + 16 * u + (from.empty() ? 0 : width_of(by, from) + 10 * u);
             float ty = b.y0 - 24 * u < 70 * u ? b.y1 + 2 * u : b.y0 - 24 * u;
             dl::rect_rounded(f, b.x0, ty, w, 22 * u, 2 * u, 0x000000c0u);
             text_at(f, b.x0 + 8 * u, ty + 11 * u, st, t);
+            if (!from.empty())
+                text_at(f, b.x0 + 18 * u + tw, ty + 11 * u, by, from);
         }
         return;
     }
@@ -923,6 +1025,10 @@ inline void frame(Ui &s, Env &env, dl::Frame &f, const hud::input::Snapshot &in,
         if (hovered_index >= 0)
             s.hovered = placed[size_t(hovered_index)]->comp;
     }
+    if (over_left && s.drag == Drag::none)
+        for (const Hit &h : s.prev)
+            if (h.name.compare(0, 5, "list.") == 0 && inside(h.r, p.x, p.y))
+                s.hovered = h.name.substr(5);
 
     if (click && !over_ui) {
         int sel_index = -1;
@@ -942,6 +1048,7 @@ inline void frame(Ui &s, Env &env, dl::Frame &f, const hud::input::Snapshot &in,
             begin_gesture(s);
         } else if (hovered_index >= 0) {
             s.selected = placed[size_t(hovered_index)]->comp;
+            s.scroll_to = s.selected;
             s.drag = Drag::move;
             s.drag_comp = s.selected;
             s.start = placed[size_t(hovered_index)]->place;

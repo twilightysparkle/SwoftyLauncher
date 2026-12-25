@@ -1,3 +1,4 @@
+#include "core/diagnostics/net_trace/buffer_logic.hpp"
 #include "core/diagnostics/net_trace/trace.hpp"
 
 #include "core/runtime/imports.hpp"
@@ -20,8 +21,8 @@
 // (DirtySock bind/sendto/connect among them) call through. Both are hooked in the IAT. WSASendTo and
 // WSAEventSelect are not imported, so they are hooked inline on the ws2_32 exports.
 // SWOFTY_NET_TRACE=inline hooks every export inline instead, and SWOFTY_NET_TRACE_BYTES=<n> logs up to
-// n payload bytes instead of 16. Every hook calls the original with the caller's arguments, returns its
-// result and restores the thread's last error before returning.
+// n payload bytes instead of 16. A thread of its own writes the lines (buffer_logic.hpp). Every hook calls the
+// original with the caller's arguments, returns its result and restores the thread's last error before returning.
 
 namespace net_trace {
 
@@ -55,22 +56,52 @@ NameFn p_getsockname, p_getpeername;
 OptFn p_getsockopt;
 LARGE_INTEGER qpf, qpc0;
 long long hex_max = 16;
-uint64_t written, cap = 64ull << 20;
+uint64_t cap = 64ull << 20;
+
+constexpr DWORD WRITE_MS = 50, FLUSH_WAIT_MS = 500;
+constexpr size_t ROOM = size_t(1) << 20;
+SRWLOCK out_lock = SRWLOCK_INIT;
+Buffer out;
+HANDLE out_wake;
+std::atomic<uint64_t> out_put, out_done;
 
 void write_line(const char *s, size_t n)
 {
-    DWORD w;
     if (file == INVALID_HANDLE_VALUE || capped.load(std::memory_order_relaxed))
         return;
-    if (written + n > cap) {
-        char last[96];
-        int k = snprintf(last, sizeof last, "# log cap of %llu bytes reached; trace stopped\n", (unsigned long long)cap);
-        WriteFile(file, last, DWORD(k), &w, nullptr);
+    AcquireSRWLockExclusive(&out_lock);
+    bool more = out.put({s, n});
+    out_put.fetch_add(1, std::memory_order_release);
+    ReleaseSRWLockExclusive(&out_lock);
+    if (!more)
         capped.store(true, std::memory_order_relaxed);
-        return;
+}
+
+DWORD WINAPI writer(void *)
+{
+    std::string lines;
+    for (;;) {
+        WaitForSingleObject(out_wake, WRITE_MS);
+        AcquireSRWLockExclusive(&out_lock);
+        uint64_t put = out_put.load(std::memory_order_relaxed);
+        out.take(lines);
+        ReleaseSRWLockExclusive(&out_lock);
+        DWORD w;
+        if (!lines.empty())
+            WriteFile(file, lines.data(), DWORD(lines.size()), &w, nullptr);
+        out_done.store(put, std::memory_order_release);
     }
-    WriteFile(file, s, DWORD(n), &w, nullptr);
-    written += n;
+}
+
+void flush()
+{
+    if (file == INVALID_HANDLE_VALUE)
+        return;
+    uint64_t put = out_put.load(std::memory_order_acquire);
+    ULONGLONG began = GetTickCount64();
+    SetEvent(out_wake);
+    while (out_done.load(std::memory_order_acquire) < put && GetTickCount64() - began < FLUSH_WAIT_MS)
+        Sleep(1);
 }
 
 void raw(const char *fmt, ...)
@@ -84,9 +115,7 @@ void raw(const char *fmt, ...)
         return;
     size_t len = std::min<size_t>(size_t(n), sizeof line - 2);
     line[len++] = '\n';
-    AcquireSRWLockExclusive(&lock);
     write_line(line, len);
-    ReleaseSRWLockExclusive(&lock);
 }
 
 uint16_t be16(uint16_t v) { return uint16_t((v >> 8) | (v << 8)); }
@@ -145,9 +174,7 @@ void trace_as(Call c, SOCKET s, const std::string *desc, void *ra, int ret, DWOR
                        hooks[c].name, n, sd.c_str(), body, ret, err, who.c_str());
     if (len <= 0)
         return;
-    AcquireSRWLockExclusive(&lock);
     write_line(line, std::min<size_t>(size_t(len), sizeof line - 1));
-    ReleaseSRWLockExclusive(&lock);
 }
 
 }
@@ -440,6 +467,16 @@ void setup()
     p_getsockname = reinterpret_cast<NameFn>(hooks[C_GETSOCKNAME].target);
     p_getpeername = reinterpret_cast<NameFn>(GetProcAddress(ws, "getpeername"));
     p_getsockopt = reinterpret_cast<OptFn>(GetProcAddress(ws, "getsockopt"));
+    out.open(ROOM, cap);
+    out_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    HANDLE t = out_wake ? CreateThread(nullptr, 64 << 10, writer, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr) : nullptr;
+    if (!t) {
+        swofty::log("[net-trace] no thread to write swofty\\net-trace.log (%lu); socket trace off", GetLastError());
+        CloseHandle(file);
+        file = INVALID_HANDLE_VALUE;
+        return;
+    }
+    CloseHandle(t);
     raw("# swofty net trace: exe timestamp 0x%08lx size 0x%lx, mode %s, first %lld data bytes, cap %llu bytes; per "
         "(call, socket) the first 200 calls are logged, then every 100th",
         nt->FileHeader.TimeDateStamp, nt->OptionalHeader.SizeOfImage, all_inline ? "inline" : "iat", hex_max,
@@ -467,5 +504,6 @@ void setup()
 namespace runtime {
 
 void net_trace_setup() { net_trace::setup(); }
+void net_trace_flush() { net_trace::flush(); }
 
 }

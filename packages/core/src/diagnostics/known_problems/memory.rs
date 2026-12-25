@@ -28,9 +28,8 @@ pub(super) fn heap_error(e: &Evidence) -> Option<(u32, String)> {
         })
 }
 
-/// How full Windows' memory commit was in the newest `[perf]` minute line that reports it, as a percentage of the
-/// commit limit.
-pub(super) fn commit_percent(e: &Evidence) -> Option<u32> {
+/// Windows' memory commit and its limit in MiB, in the newest `[perf]` minute line that reports them.
+fn commit(e: &Evidence) -> Option<(u64, u64)> {
     let line = e
         .loader
         .lines()
@@ -40,7 +39,18 @@ pub(super) fn commit_percent(e: &Evidence) -> Option<u32> {
     let (used, rest) = rest.split_once('/')?;
     let limit: String = rest.chars().take_while(char::is_ascii_digit).collect();
     let (used, limit) = (used.trim().parse::<u64>().ok()?, limit.parse::<u64>().ok()?);
-    (limit > 0).then(|| (used * 100 / limit).min(100) as u32)
+    (limit > 0).then_some((used, limit))
+}
+
+/// How full Windows' memory commit was at the last check, as a percentage of the commit limit.
+pub(super) fn commit_percent(e: &Evidence) -> Option<u32> {
+    commit(e).map(|(used, limit)| (used * 100 / limit).min(100) as u32)
+}
+
+/// Whether Windows had less than 1 GB left to give at the last check. F1 25 takes more than that within seconds of
+/// a load, so an allocation that failed then failed for want of Windows' memory.
+pub(super) fn commit_used_up(e: &Evidence) -> bool {
+    commit(e).is_some_and(|(used, limit)| limit.saturating_sub(used) < 1024)
 }
 
 /// Whether F1 25 used more of a graphics card's memory than Windows' budget for it in the newest `[perf]` minute line

@@ -14,8 +14,15 @@ struct Frame;
 
 namespace hud::osd {
 
+// Who put an element on the HUD: the addon's id and name, both empty for the game's own.
+struct Source {
+    std::string id, name;
+    bool operator==(const Source &) const = default;
+};
+
 struct Item {
     std::string comp, label;
+    Source source;
     uint32_t key = 0;
     Place place;
     bool editable = false, has_box = false, hidden = false;

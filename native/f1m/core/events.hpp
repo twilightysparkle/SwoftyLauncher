@@ -59,7 +59,7 @@ inline constexpr uintptr_t MANAGER_SIM = 0x440;
 // The pause layer a message holds or slows the race with until it is answered (rva 0x22bb760).
 inline constexpr uint8_t MESSAGE_LAYER = 3;
 
-// The most messages a guest's game is given in a second, whatever the host sends.
+// The most messages a guest's game is given in a second and after a jump, whatever the host sends.
 inline constexpr unsigned MAX_MESSAGES = 16;
 
 // Whether a guest's game is given the event for its messages. Its own session's
@@ -91,20 +91,42 @@ private:
     std::deque<Kept> kept_;
 };
 
+// The guest's race went from `from` to `to`, and the host's seconds between them never went in.
+struct Jump {
+    int64_t from = 0, to = 0;
+};
+
+// An event whose second the guest's race has reached. `told`: it is one of those the game's messages have room for.
+// `shown`: its second went in, so a replay of it has something to show.
+struct Reached {
+    Event event;
+    bool told = false, shown = true;
+};
+
 // The guest's side. Game thread.
 class Receiver {
 public:
     // Takes a host frame's "events", all of them or, when one is not as expected, none (`why` says it). `shown` is the
     // second this game's race has reached.
     void take(Platform &p, uintptr_t sim, std::string_view frame_json, int64_t shown, std::string *why);
-    // The events whose second is reached and which were not handed out before.
-    std::vector<Event> reached(int64_t shown);
+    // The events whose second is reached and which were not handed out before, oldest first. Those more than KEPT_SECONDS
+    // old are left out, but after a jump the ones that still hold are not: the red flag or the safety car that is out, the
+    // end of one that was out before the jump, the chequered flag, and what became of a car of the player's own. When
+    // `room` is less than there are messages, those go first, then by rank, then the newest.
+    std::vector<Reached> reached(int64_t shown, std::optional<Jump> jump = {}, unsigned room = MAX_MESSAGES);
     size_t waiting() const { return waiting_.size(); }
 
 private:
+    struct Waiting {
+        Event event;
+        // It is of a car of the player's own.
+        bool own = false;
+    };
+    static bool holds(const std::vector<Waiting> &all, size_t i);
+
     int64_t run_ = 0, last_ = 0;
     std::deque<int64_t> old_runs_;
-    std::deque<Event> waiting_;
+    std::deque<Waiting> waiting_;
 };
 
 } // namespace f1m::events

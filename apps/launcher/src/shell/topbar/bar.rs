@@ -33,15 +33,15 @@ impl Shell {
         let who = self
             .account
             .display_name()
-            .map(|n| (n.chars().count(), status.chars().count()));
+            .map(|n| (fit::letters(&n), fit::letters(&status)));
         let parts = fit::Parts {
-            labels: tabs.iter().map(|t| t.label().chars().count()).collect(),
+            labels: tabs.iter().map(|t| fit::letters(t.label())).collect(),
             locked: if signed_in {
                 0
             } else {
                 tabs.iter().filter(|t| t.needs_session()).count()
             },
-            game: self.games.active.info().name.chars().count(),
+            game: fit::letters(self.games.active.info().name),
             play: self.play_width(),
             who,
         };

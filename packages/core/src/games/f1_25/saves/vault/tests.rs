@@ -1131,3 +1131,27 @@ fn a_renamed_career_whose_save_slot_is_gone_is_still_a_drop() {
     );
     assert!(kinds(&v).contains(&EventKind::CareersMissing));
 }
+
+#[test]
+fn only_the_newest_restore_copies_stay_pinned_and_other_pins_are_left_alone() {
+    let root = tmp("restore-copies");
+    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let v = vault(&root, &loc);
+    let day = 86_400;
+    let ids: Vec<String> = (0..5)
+        .map(|n| {
+            std::fs::write(loc.dir.join(DATA), vec![n as u8 + 2; 900]).unwrap();
+            let meta = Meta::new(Reason::BeforeSession).pin(BEFORE_RESTORE);
+            new(v.snapshot(&loc, meta, T0 + n * day).unwrap()).id
+        })
+        .collect();
+    v.pin(&ids[0], "pinned", T0 + 4 * day).unwrap();
+    v.prune(T0 + 400 * day).unwrap();
+    let left = v.list().unwrap();
+    let pins = |id: &str| left.iter().find(|s| s.id == id).map(|s| s.pinned.clone());
+    assert_eq!(pins(&ids[0]).unwrap(), ["pinned"], "the player's own pin stays");
+    assert_eq!(pins(&ids[1]), None, "an older restore copy is thinned out");
+    for id in &ids[2..] {
+        assert_eq!(pins(id).unwrap(), [BEFORE_RESTORE]);
+    }
+}

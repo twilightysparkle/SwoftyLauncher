@@ -170,7 +170,7 @@ impl fmt::Display for Went<'_> {
 
 /// The log's line for an invite made while `game` was on screen. It never names the friend, the account or the room.
 struct InviteLine<'a> {
-    to: Option<&'a InviteTo>,
+    to: &'a InviteTo,
     game: GameId,
     online: bool,
     went: &'a Went<'a>,
@@ -179,8 +179,8 @@ struct InviteLine<'a> {
 impl fmt::Display for InviteLine<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let what = match self.to {
-            Some(InviteTo::Game(_)) => "game invite",
-            _ => "room invite",
+            InviteTo::Game(_) => "game invite",
+            InviteTo::Room(_) => "room invite",
         };
         let friend = if self.online { "online" } else { "offline" };
         let (game, went) = (self.game.info().name, self.went);
@@ -188,7 +188,7 @@ impl fmt::Display for InviteLine<'_> {
     }
 }
 
-fn invite_line(to: Option<&InviteTo>, game: GameId, online: bool, went: &Went<'_>) -> String {
+fn invite_line(to: &InviteTo, game: GameId, online: bool, went: &Went<'_>) -> String {
     InviteLine {
         to,
         game,
@@ -290,7 +290,7 @@ impl Shell {
                 .shown_room()
                 .filter(|_| self.rooms.in_room())
                 .map(|r| r.code.clone()),
-            GameId::F1Manager24 => self.manager.view.room.as_ref().map(|r| r.code.clone()),
+            GameId::F1Manager24 => self.manager.view.open_room().map(|r| r.code.clone()),
             _ => None,
         }
     }
@@ -310,8 +310,8 @@ impl Shell {
         self.send_invite(user, InviteTo::Game(game), cx);
     }
 
-    /// Logs what became of an invite to the friend `user`; `to` is None when there was no room to invite to.
-    pub(super) fn note_invite(&self, user: &str, to: Option<&InviteTo>, went: &Went<'_>) {
+    /// Logs what became of an invite to the friend `user`.
+    fn note_invite(&self, user: &str, to: &InviteTo, went: &Went<'_>) {
         let online = self
             .social
             .data
@@ -323,7 +323,7 @@ impl Shell {
     fn send_invite(&mut self, user: String, to: InviteTo, cx: &mut Context<Self>) {
         let now = Instant::now();
         if self.social.invites.invited(&user, &to, now) {
-            self.note_invite(&user, Some(&to), &Went::Not("invited within the last minute"));
+            self.note_invite(&user, &to, &Went::Not("invited within the last minute"));
             return;
         }
         let key = to.key(&user);
@@ -342,7 +342,7 @@ impl Shell {
             self.social
                 .invites
                 .refused(key, tr("Sign in to invite friends.").to_owned());
-            self.note_invite(&user, Some(&to), &Went::Not("signed out"));
+            self.note_invite(&user, &to, &Went::Not("signed out"));
             return;
         };
         cx.spawn(async move |this, cx| {
@@ -359,7 +359,7 @@ impl Shell {
                 .await;
             this.update(cx, |s, cx| {
                 let went = done.as_ref().map_or_else(Went::Failed, |_| Went::Sent);
-                s.note_invite(&friend, Some(&to), &went);
+                s.note_invite(&friend, &to, &went);
                 match (done, &to) {
                     (Ok(_), InviteTo::Game(game)) => {
                         s.account
@@ -628,7 +628,7 @@ mod tests {
             SocialError::Api(e)
         };
         let to = InviteTo::Room("F1-ABC123".into());
-        let line = |online, went: Went<'_>| invite_line(Some(&to), GameId::F1Manager24, online, &went);
+        let line = |online, went: Went<'_>| invite_line(&to, GameId::F1Manager24, online, &went);
         assert_eq!(
             line(true, Went::Sent),
             "social: room invite in F1 Manager 2024, friend online: sent"
@@ -642,8 +642,8 @@ mod tests {
             "social: room invite in F1 Manager 2024, friend offline: failed: no connection"
         );
         assert_eq!(
-            invite_line(None, GameId::F1Manager24, true, &Went::Not("no room is open")),
-            "social: room invite in F1 Manager 2024, friend online: not sent: no room is open"
+            line(true, Went::Not("signed out")),
+            "social: room invite in F1 Manager 2024, friend online: not sent: signed out"
         );
     }
 
@@ -750,6 +750,15 @@ mod tests {
             p.status = Status::Invisible;
         }
         assert_eq!(invite_for(GameId::Overcooked2, None, &hidden), None, "invisible");
+    }
+
+    #[test]
+    fn with_no_room_open_a_game_with_rooms_shows_no_invite() {
+        for friend in &mock::friends(1_765_500_000).friends {
+            for game in [GameId::F1_25, GameId::F1Manager24] {
+                assert_eq!(invite_for(game, None, &friend.user), None, "{}", friend.user.name);
+            }
+        }
     }
 
     #[test]

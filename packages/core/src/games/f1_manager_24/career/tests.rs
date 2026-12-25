@@ -1559,6 +1559,36 @@ fn describing_a_save_the_game_wrote_without_a_day_gives_it_the_database_day() {
 }
 
 #[test]
+fn a_description_keeps_a_race_weekend_only_while_the_career_may_have_one_open() {
+    let table = "CREATE TABLE Save_Weekend (RaceID INTEGER, WeekendStage INTEGER);";
+    let open = format!("{table} INSERT INTO Save_Weekend VALUES (3, 9);");
+    for (sql, kept) in [(table, false), (open.as_str(), true), ("", true)] {
+        let db = fixture_db();
+        let mut save = Save::parse(&career_file([&db, b"older", b"oldest"])).unwrap();
+        for name in ["MetaData", "m_metadataBackup"] {
+            let Some(Value::Struct(props)) = save.gvas.get_mut(name, 0).map(|p| &mut p.value) else {
+                panic!("no {name}");
+            };
+            let mut stage = props.iter().find(|p| p.name == "TeamID").unwrap().clone();
+            for field in ["RaceWeekendInProgress", "SessionInProgress", "WeekendStage"] {
+                stage.name = field.into();
+                props.push(stage.clone());
+            }
+        }
+        let career = Db::open(&db).unwrap();
+        career.conn.execute_batch(sql).unwrap();
+        describe(&career, &mut save).unwrap();
+        let back = Save::parse(&save.to_bytes()).unwrap();
+        for field in ["RaceWeekendInProgress", "SessionInProgress", "WeekendStage"] {
+            let has = |name| back.gvas.get(name, 0).unwrap().field(field).is_some();
+            assert_eq!(has("MetaData"), kept, "{field} after `{sql}`");
+            assert!(has("m_metadataBackup"), "{field} of the older copy");
+        }
+        assert_eq!(back.meta().unwrap().team_id, save.meta().unwrap().team_id);
+    }
+}
+
+#[test]
 fn bad_edits_are_refused_and_change_nothing() {
     let (root, path) = fixture("refuse");
     let mut career = Career::open(&path).unwrap();

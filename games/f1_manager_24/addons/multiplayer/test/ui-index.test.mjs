@@ -310,7 +310,7 @@ test("no sheet of the addon animates forever", () => {
 
 test("every module of the table has its files, and every file in mp/ is known", () => {
     const files = fs.readdirSync(path.join(root, "mp"));
-    const shared = ["clock", "index", "kit", "motion", "native", "note", "place", "store", "teams"];
+    const shared = ["clock", "index", "kit", "motion", "native", "note", "place", "store", "table", "teams", "words"];
     for (const m of Frame.MODULES) {
         assert.ok(files.includes(m.id + ".js"), m.id);
         if (m.css !== false) assert.ok(files.includes(m.id + ".css"), m.id + ".css");
@@ -322,6 +322,15 @@ test("every module of the table has its files, and every file in mp/ is known", 
     const rust = fs.readFileSync(path.join(here, "../../../../../packages/core/src/games/f1_manager_24/multiplayer/host.rs"), "utf8");
     for (const f of files)
         assert.ok(rust.includes(`"ui/swofty/addons/swofty.f1m-multiplayer/mp/${f}"`), f + " is not in host.rs FILES, so the game would never get it");
+});
+
+test("the launcher has every file of the pages, also those outside mp/", () => {
+    const addon = path.join(here, "..");
+    const rust = fs.readFileSync(path.join(addon, "../../../../packages/core/src/games/f1_manager_24/multiplayer/host.rs"), "utf8");
+    const files = (dir) => fs.readdirSync(path.join(addon, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+    const pages = files("ui");
+    assert.ok(pages.includes("ui/swofty/addons/swofty.f1m-multiplayer/main.js"));
+    assert.deepEqual(pages.filter((f) => !rust.includes(`addon_file!("${f}")`)), []);
 });
 
 test("screens change the game's components only through mp/native.js, asked for under one name", () => {

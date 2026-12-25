@@ -14,6 +14,7 @@
 
 namespace render::postfx {
 
+class FileWatch;
 class Pipeline;
 
 // The passes and textures the pipeline runs: the profile's own (assets.json, "legacy"), then the instances of the
@@ -32,15 +33,13 @@ public:
     ActiveSpec active;
     Plan plan;
     std::unordered_map<std::string, ID3D12PipelineState *> effect_psos;
-    std::wstring active_file;
-    FILETIME active_at{};
-    ULONGLONG active_checked = 0;
-    bool active_told = false, shaders_off = false, shader_key_down = false;
+    bool shaders_off = false, shader_key_down = false;
     int shader_vk = 0;
 
     bool load_passes();
     void load_effects();
-    void check_active(ULONGLONG now, bool force);
+    // Applies swofty/shaders/active.json when the file watch read a new one.
+    void check_active(FileWatch &files);
     void apply_active(ActiveSpec next);
     // Replaces the instance passes and textures with a new plan's, keeping the textures of instances that
     // run the same effect where they did.
@@ -48,7 +47,8 @@ public:
     // Options the passes read live, their on/off options and the addons' toggle keys, from the settings
     // ADDON SETTINGS changes in game.
     void refresh_live();
-    void poll_toggles();
+    // held: a menu screen holds the passes off, so a key press could not be seen and changes nothing.
+    void poll_toggles(bool held);
     std::vector<int> live_passes(const frontend::view::State &v, unsigned *idle = nullptr);
     bool addon_off(const std::string &id);
     std::string describe(const RenderPass &p);

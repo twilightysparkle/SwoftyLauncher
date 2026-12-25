@@ -90,22 +90,19 @@ void hook_flow_frame(double dt, void *user) { pipeline.flow_frame(dt, user); }
 
 }
 
-// Frame generation from the game's hardware settings, read every two seconds; on while unknown.
-bool Pipeline::frame_gen_on(ULONGLONG now)
+// Frame generation from the game's hardware settings; on while unknown.
+bool Pipeline::frame_gen_on()
 {
-    if (frame_gen_poll.due(now))
-        frame_gen = hud::hardware_settings::frame_gen(frame_gen_poll.file_path()).on();
+    if (game_settings.refresh())
+        frame_gen = game_settings.value.fg.on();
     return frame_gen;
 }
 
 bool Pipeline::killed_now()
 {
-    ULONGLONG now = GetTickCount64();
-    if (now - last_check < 1000)
-        return killed;
-    last_check = now;
+    files.want();
     bool was = killed;
-    killed = GetFileAttributesW(off_file.c_str()) != INVALID_FILE_ATTRIBUTES;
+    killed = files.off();
     if (killed != was) {
         publish_stock_lens();
         swofty::log(killed ? "[postfx] swofty/postfx.off exists; every pass is off"
@@ -144,25 +141,19 @@ void Pipeline::subscribe_rule_events()
     rules.subscribe(ev);
 }
 
-void Pipeline::check_trace_file(ULONGLONG now)
+void Pipeline::check_requests()
 {
-    if (now - trace_checked < 1000)
-        return;
-    trace_checked = now;
-    std::wstring order_file = swofty_root_dir + L"postfx.order";
-    if (GetFileAttributesW(order_file.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        std::string text = runtime::read_file(order_file, 64);
-        DeleteFileW(order_file.c_str());
+    files.want();
+    std::string text;
+    if (files.take(REQ_ORDER, text)) {
         unsigned lists = unsigned(std::strtoul(text.c_str(), nullptr, 10));
         placement.order_left = lists ? lists : 200;
         swofty::log("[postfx] logging the barrier order of the next %u list(s) that draw the picture", placement.order_left);
     }
-    clip.check_file();
-    burst.check_file(swofty_root_dir);
-    if (GetFileAttributesW(trace_file.c_str()) == INVALID_FILE_ATTRIBUTES)
+    clip.check_request(files);
+    burst.check_request(files);
+    if (!files.take(REQ_TRACE, text))
         return;
-    std::string text = runtime::read_file(trace_file, 64);
-    DeleteFileW(trace_file.c_str());
     unsigned frames = unsigned(std::strtoul(text.c_str(), nullptr, 10));
     report.trace_next(frames ? frames : 600);
     d3d12::depth_writer_trace_next(frames ? std::min(frames, 20u) * 32 : 600);
@@ -216,7 +207,7 @@ void Pipeline::poll_broken_stock_lens(ULONGLONG now)
     if (!stock_lens_ready)
         return;
     killed_now();
-    config.poll_toggles();
+    config.poll_toggles(menu_hold.holds(on_menu_screen(), now));
     if (now - live_at >= 250) {
         live_at = now;
         config.refresh_live();
@@ -227,10 +218,10 @@ void Pipeline::poll_broken_stock_lens(ULONGLONG now)
 // The toggle keys, the live settings, the shader config and the rules.
 void Pipeline::tick(ULONGLONG now)
 {
-    check_trace_file(now);
-    config.poll_toggles();
-    config.check_active(now, false);
-    rules.live_frame(now, swofty_root_dir);
+    check_requests();
+    config.poll_toggles(menu_hold.holds(on_menu_screen(), now));
+    config.check_active(files);
+    rules.live_frame(now, files);
     rules.frame(frontend::view::current(), now, config.active, config.plan, config.passes);
     if (now - live_at >= 250) {
         live_at = now;
@@ -289,7 +280,7 @@ void Pipeline::present_fallback(IDXGISwapChain3 *sc, const d3d12::Swapchain *kno
     } else {
         D3D12_RESOURCE_DESC a = shown->GetDesc(), b = waiting->back->GetDesc();
         bool same_shape = a.Width == b.Width && a.Height == b.Height && a.Format == b.Format;
-        bool generating = frame_gen_on(GetTickCount64());
+        bool generating = frame_gen_on();
         if (!std::exchange(told_copied, true))
             swofty::log("[postfx] swapchain %p shows buffer %p, which is not the back buffer %p the game drew into "
                         "(a frame generation swapchain copies the game's frames into its own); frame generation is "
@@ -325,7 +316,7 @@ void Pipeline::on_present(IDXGISwapChain3 *sc, const d3d12::Swapchain *known, vo
         poll_broken_stock_lens(now);
         return;
     }
-    fg_on = !known || !known->queue || !known->fg.empty() || (known->streamline && frame_gen_on(GetTickCount64()));
+    fg_on = !known || !known->queue || !known->fg.empty() || (known->streamline && frame_gen_on());
     std::string by = own_frames_by(known, caller);
     bool generated = !by.empty();
     report.stats.generated += generated;
@@ -413,23 +404,24 @@ void Pipeline::setup()
         swofty::log("[postfx] SWOFTY_POSTFX=0; every pass is off");
         return;
     }
-    off_file = runtime::swofty_root() + L"postfx.off";
-    trace_file = runtime::swofty_root() + L"postfx.trace";
-    swofty_root_dir = runtime::swofty_root();
+    hud::hardware_settings::read_at_load();
+    files.open(runtime::swofty_root());
     bool legacy = config.load_passes();
     config.load_effects();
-    config.active_file = runtime::swofty_root() + L"shaders\\active.json";
-    if (!legacy && config.effects.empty() && GetFileAttributesW(config.active_file.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    const std::wstring active_file = runtime::swofty_root() + L"shaders\\active.json";
+    if (!legacy && config.effects.empty() && GetFileAttributesW(active_file.c_str()) == INVALID_FILE_ATTRIBUTES) {
         swofty::log("[postfx] the postfx feature is on, but assets.json names no usable pass and there is no shader config");
         return;
     }
-    config.check_active(GetTickCount64(), true);
+    config.check_active(files);
     subscribe_rule_events();
     if (GetEnvironmentVariableA("SWOFTY_POSTFX_CAPTURE", v, sizeof v) && v[0]) {
-        capture.configure(v, runtime::swofty_root() + L"postfx.capture");
+        capture.configure(v);
+        files.listen(REQ_CAPTURE, runtime::swofty_root() + L"postfx.capture");
     }
     if (GetEnvironmentVariableA("SWOFTY_POSTFX_CLIP", v, sizeof v) && v[0]) {
-        clip.configure(v, runtime::swofty_root() + L"postfx.clip");
+        clip.configure(v);
+        files.listen(REQ_CLIP, runtime::swofty_root() + L"postfx.clip");
     }
     if (GetEnvironmentVariableA("SWOFTY_POSTFX_BURST_DUMP", v, sizeof v) && v[0])
         burst.configure(v);
@@ -437,6 +429,7 @@ void Pipeline::setup()
         report.trace_next(unsigned(std::strtoul(v, nullptr, 10)));
     if (GetEnvironmentVariableA("SWOFTY_POSTFX_ORDER", v, sizeof v) && v[0])
         placement.order_left = unsigned(std::strtoul(v, nullptr, 10));
+    files.start();
     config.refresh_live();
     const bool declared_spray =
         std::any_of(config.passes.begin(), config.passes.end(), [](const auto &pass) { return pass.spray_exposure; });

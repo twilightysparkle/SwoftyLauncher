@@ -697,11 +697,19 @@ pub(crate) fn update_from_career(
     if kept.is_empty() {
         return Ok(offered(candidates, first));
     }
-    ids.extend(kept);
+    let set = diag::career_set(token, career_id)?.unwrap_or_default();
+    ids.extend(in_set_order(kept, &set));
     ids.sort_by_key(|id| load_rank(id));
     let candidates = make(&ids)?;
     let update = diag::update_set(token, career_id, &candidates, true)?;
     Ok(offered(candidates, update))
+}
+
+/// `kept`, the ids a career keeps from its `set`, in the order the set has them, so an update never changes which of
+/// two of its addons loads first.
+pub(super) fn in_set_order(mut kept: Vec<String>, set: &[SetCandidate]) -> Vec<String> {
+    kept.sort_by_key(|id| set.iter().position(|c| c.id == *id).unwrap_or(set.len()));
+    kept
 }
 
 /// "This career needs SWOFTY 2009, which isn't in the Addon Browser."

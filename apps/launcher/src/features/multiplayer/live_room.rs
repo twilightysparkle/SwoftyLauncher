@@ -10,15 +10,19 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::games::f1_manager_24::career::names;
-use swofty_core::games::f1_manager_24::multiplayer::{self as mp, LivePage, Member, PageMember, Room, Seat};
+use swofty_core::games::f1_manager_24::multiplayer::{
+    self as mp, Link, LivePage, Member, PageMember, Room, Seat,
+};
 use swofty_i18n::{tr, trf};
 
 use super::manager::{SEATS, Work, ago, can_free_team};
+use super::manager_other::Other;
 use super::manager_page::hint;
 use super::manager_shown::team_colour;
 use super::manager_start::{Way, fault_text, log_notices, own_fault_text};
 use crate::app::app_log::note;
 use crate::shell::Shell;
+use crate::ui::format::game_day;
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{Callout, SeatCard, Toggle, fit_columns, rail_card, rail_note, team_mark};
@@ -75,6 +79,17 @@ fn lost_line(name: &str, until: Option<u64>, now: u64) -> Option<String> {
     ))
 }
 
+/// The line under a player's name: the host's or your own word, never both, then the ping.
+fn seat_note(host: bool, me: bool, ping: Option<String>) -> Option<String> {
+    let role = match (host, me) {
+        (true, _) => Some(tr("Host").to_owned()),
+        (false, true) => Some(tr("You").to_owned()),
+        (false, false) => None,
+    };
+    let parts: Vec<String> = role.into_iter().chain(ping).collect();
+    (!parts.is_empty()).then(|| parts.join(" \u{00b7} "))
+}
+
 /// The state of `seat` and the live document's copy of the player. `online` lists who is in the room and whether their
 /// launcher is connected to it; it says where a player is while no game runs the room's session.
 pub(super) fn seat_of(
@@ -97,7 +112,7 @@ pub(super) fn seat_of(
 /// doesn't say.
 pub(super) fn loads_line(room: &Room) -> Option<String> {
     let loads = room.loads.as_ref()?;
-    let date = loads.date.as_deref().and_then(names::day).map(names::shown);
+    let date = loads.date.as_deref().and_then(names::day).map(game_day);
     Some(match date {
         Some(date) => trf!(
             "Play opens the room's career by itself: {team}, {date} or later ({save}). You don't need to load it in the game.",
@@ -111,6 +126,37 @@ pub(super) fn loads_line(room: &Room) -> Option<String> {
             save = loads.slot
         ),
     })
+}
+
+/// What the room's card says of Play. While the room's game runs in another launcher, `other` says where: the career
+/// doesn't open here then.
+pub(super) fn career_line(room: &Room, link: Option<&Link>, other: Option<Other>) -> String {
+    if let Some(there) = other.and_then(Other::game_there) {
+        return there.to_owned();
+    }
+    let closed = matches!(link, Some(Link::Closed(_)));
+    match (loads_line(room).filter(|_| !closed), room.host) {
+        (Some(line), _) => line,
+        (None, true) => tr("You run the career: the host's game plays the room.").to_owned(),
+        (None, false) => tr("The host's game plays the room. Keep yours open.").to_owned(),
+    }
+}
+
+/// What a change between the room's sessions waits for: the room's game in another launcher, or the one here (`running`).
+pub(super) fn session_open(running: bool, other: Option<Other>) -> Option<&'static str> {
+    other
+        .and_then(Other::game_there)
+        .or_else(|| running.then(|| tr("Close F1 Manager 2024 first")))
+}
+
+/// Whether the room's game runs neither here (`running`) nor in another launcher.
+pub(super) fn between_sessions(running: bool, other: Option<Other>) -> bool {
+    session_open(running, other).is_none()
+}
+
+/// Whether the host can open the career of the room, which is still open, in the DB Editor now.
+pub(super) fn can_edit(running: bool, link: Option<&Link>, other: Option<Other>) -> bool {
+    between_sessions(running, other) && !matches!(link, Some(Link::Closed(_)))
 }
 
 impl Shell {
@@ -130,7 +176,8 @@ impl Shell {
         let date = page
             .and_then(|g| g.day.as_ref())
             .and_then(|d| d.date.clone())
-            .or_else(|| room.day.map(names::shown));
+            .map(|d| names::day(&d).map(game_day).unwrap_or(d))
+            .or_else(|| room.day.map(game_day));
         let day = match date {
             Some(date) => trf!("Day {date}", date = date),
             None => tr("The career starts on the host's game").to_owned(),
@@ -327,31 +374,19 @@ impl Shell {
                     .ghost()
                     .icon(IconName::Database)
                     .label(tr("Edit in DB Editor"))
-                    .disabled(
-                        self.manager_running()
-                            || matches!(
-                                m.view.link,
-                                Some(swofty_core::games::f1_manager_24::multiplayer::Link::Closed(_))
-                            ),
-                    )
+                    .disabled(!can_edit(
+                        self.manager_running(),
+                        m.view.link.as_ref(),
+                        m.view.other,
+                    ))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_page(crate::shell::Page::SaveEditor, cx);
                         this.open_career(slot.clone(), window, cx);
                     }))
             });
-        let update = super::manager::can_update_addons(room).then(|| {
-            Button::new("f1m-mp-update-addons")
-                .ghost()
-                .icon(IconName::Package)
-                .label(tr("Update room addons"))
-                .tooltip(tr(
-                    "Make the addons you have on now the room's, between sessions. The players get them before the next one.",
-                ))
-                .loading(m.working == Some(Work::UpdateAddons))
-                .disabled(m.working.is_some() || self.manager_running())
-                .on_click(cx.listener(|this, _, _, cx| this.manager_update_room_addons(cx)))
-        });
-        let closed = matches!(m.view.link, Some(mp::Link::Closed(_)));
+        let update = self
+            .manager_update_button("f1m-mp-update-addons", cx)
+            .map(|b| b.ghost().icon(IconName::Package));
         if !room.live {
             card = card.child(
                 div()
@@ -376,15 +411,7 @@ impl Shell {
                         .min_w(px(200.))
                         .text_size(font_px(13.))
                         .text_color(p.text_muted)
-                        .child(match (loads_line(room).filter(|_| !closed), room.host) {
-                            (Some(line), _) => line,
-                            (None, true) => {
-                                tr("You run the career: the host's game plays the room.").to_owned()
-                            }
-                            (None, false) => {
-                                tr("The host's game plays the room. Keep yours open.").to_owned()
-                            }
-                        }),
+                        .child(career_line(room, m.view.link.as_ref(), m.view.other)),
                 )
                 .children(edit)
                 .children(update),
@@ -457,7 +484,7 @@ impl Shell {
             let state = match m.start.way() {
                 // What this launcher last heard of the room is from before the other one took it.
                 _ if own && m.view.other.is_some() => Shown::Elsewhere,
-                Some(Way::Starting | Way::Slow) if own && state == Shown::InRoom => {
+                Some(Way::Starting | Way::Again | Way::Slow) if own && state == Shown::InRoom => {
                     Shown::Live(Seat::Starting)
                 }
                 _ if own && state == Shown::Live(Seat::Blocked) && m.start.unsettled() => {
@@ -505,13 +532,16 @@ impl Shell {
                 true => card.action(self.manager_free_action(seat, p, cx)),
                 false => card,
             };
-            let card = match member.as_ref().and_then(|x| x.ping_ms) {
-                Some(ms) if state != Shown::Live(Seat::Away) => card.tag(trf!("{ms} ms", ms = ms)),
-                _ => card,
-            };
-            let card = if seat.host { card.tag(tr("Host")) } else { card };
-            let card = if who.me { card.tag(tr("You")) } else { card };
-            card.into_any_element()
+            let ping = member
+                .as_ref()
+                .and_then(|x| x.ping_ms)
+                .filter(|_| state != Shown::Live(Seat::Away));
+            card.note(seat_note(
+                seat.host,
+                who.me,
+                ping.map(|ms| trf!("{ms} ms", ms = ms)),
+            ))
+            .into_any_element()
         });
         let open: Vec<AnyElement> = match &room.open_seats {
             Some(seats) => seats
@@ -718,7 +748,18 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::lost_line;
+    use super::{lost_line, seat_note, tr};
+
+    #[test]
+    fn the_line_under_a_name_says_host_or_you_but_not_both() {
+        let ping = || Some("42 ms".to_owned());
+        let host = format!("{} \u{00b7} 42 ms", tr("Host"));
+        assert_eq!(seat_note(true, true, ping()), Some(host.clone()));
+        assert_eq!(seat_note(true, false, ping()), Some(host));
+        assert_eq!(seat_note(false, true, None), Some(tr("You").to_owned()));
+        assert_eq!(seat_note(false, false, ping()), ping());
+        assert_eq!(seat_note(false, false, None), None);
+    }
 
     #[test]
     fn a_lost_launcher_is_waited_for_until_its_time_has_passed() {

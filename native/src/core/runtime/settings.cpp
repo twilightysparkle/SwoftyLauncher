@@ -278,6 +278,7 @@ void settings_attach(SwoftyApi *a, const std::wstring &dir)
                 if (jo["graph"].type == json::Value::Obj)
                     frontend::graphs::wanted.store(true);
         m.active = on;
+        m.name = jm["name"].str(m.id.c_str());
         for (auto &r : jm["mfd"]["rows"].a)
             for (size_t j = 0; on && j < m.options.size(); j++)
                 if (m.options[j].id == r.str() && mfd_rows.size() < 8)
@@ -316,6 +317,19 @@ bool settings_mfd_step(size_t row, int dir)
     std::string command = n ? o.states[(at + n + (dir < 0 ? n - 1 : 1)) % n].command : std::string();
     ReleaseSRWLockExclusive(&lock);
     return !command.empty() && settings_command(djb2(command));
+}
+
+std::vector<SettingsAddonName> settings_addon_names()
+{
+    std::vector<SettingsAddonName> out;
+    if (!loaded)
+        return out;
+    AcquireSRWLockShared(&lock);
+    for (const auto &a : addons)
+        if (a.active)
+            out.push_back({a.id, a.name});
+    ReleaseSRWLockShared(&lock);
+    return out;
 }
 
 std::string settings_addon(const void *from, std::string &dll)

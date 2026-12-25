@@ -203,6 +203,7 @@ impl Render for PersonCard {
             )
             .child(
                 h_flex()
+                    .flex_wrap()
                     .gap(px(6.))
                     .items_center()
                     .children(action)

@@ -770,7 +770,7 @@ impl Career {
 }
 
 /// Brings the save's `MetaData` up to date with its database: the manager, the team, the day and the next race, for
-/// the load screen.
+/// the load screen, and no race weekend when the database surely has none open.
 pub fn describe(db: &Db, save: &mut Save) -> Result<()> {
     let one = |q: &str| -> Result<Option<Cell>> {
         match db.conn.query_row(q, [], |r| r.get_ref(0).map(Cell::of)) {
@@ -820,5 +820,15 @@ pub fn describe(db: &Db, save: &mut Save) -> Result<()> {
             save.set_meta("CurrentRace", Value::Int8(r));
         }
     }
+    if no_weekend_open(db) {
+        save.clear_race_meta();
+    }
     Ok(())
+}
+
+/// Whether the database surely has no race weekend open: it holds the game's table of the open one, without a row.
+pub(crate) fn no_weekend_open(db: &Db) -> bool {
+    db.conn
+        .query_row("SELECT count(*) FROM Save_Weekend", [], |r| r.get::<_, i64>(0))
+        .is_ok_and(|open| open == 0)
 }

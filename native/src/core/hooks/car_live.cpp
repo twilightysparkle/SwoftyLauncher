@@ -33,6 +33,7 @@
 #include "core/hooks/pit_hold.hpp"
 #include "core/hooks/player_facts.hpp"
 #include "core/hooks/setup_layout_hooks.hpp"
+#include "core/hooks/setup_wire_hooks.hpp"
 #include "core/hooks/race_fuel_rules.hpp"
 #include "core/frontend/view_state.hpp"
 #include "core/hooks/session_points.hpp"
@@ -421,10 +422,10 @@ const car_profile::OwnerContent &owned(const std::string &owner)
         for (const char *registry : {"career.mode", "career.content"})
             for (const std::string &id : store.list(registry, owner + "/")) {
                 auto rec = store.get(registry, id);
-                const swofty::json::Value &group = rec.value["data_group"];
-                if (rec.status == swofty_core::registry::Status::ok && group.is_string() && !group.as_string().empty() &&
-                    rec.value["kind"].as_string() != "online_career")
-                    o.groups.emplace_back(group.as_string());
+                if (rec.status != swofty_core::registry::Status::ok)
+                    continue;
+                if (std::string group = car_profile::owned_group(rec.value); !group.empty())
+                    o.groups.push_back(std::move(group));
             }
     }
     return g_owned[owner] = std::move(o);
@@ -1105,6 +1106,7 @@ void arm_car_points()
         g_setup->install(false, "the core");
     }
     setup_layout_hooks::arm();
+    setup_wire_hooks::arm();
 }
 
 }

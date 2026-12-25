@@ -60,6 +60,7 @@ pub(super) const DIALOGS: &[&str] = &[
 pub(super) const EDITS: &[&str] = &[
     "edits",
     "edits-changes",
+    "edits-waiting",
     "edits-swap",
     "edits-missed",
     "edits-no-report",

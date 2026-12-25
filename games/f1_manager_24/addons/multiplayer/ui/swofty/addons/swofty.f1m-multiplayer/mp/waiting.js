@@ -1,7 +1,7 @@
 // The race weekend up to the start of each session: who is ready, who is not, what happens next, and a shared start.
 // The game's own Continue button says it. What it has no room for stands in the game's own right column: under the session's
 // details on the overview, as the last panel on the set-up screen. Nothing here moves while a player waits.
-define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Native, Note) {
+define(["./kit", "./motion", "./native", "./note", "./words", "./table"], function (Kit, Motion, Native, Note, Words, Table) {
     "use strict";
 
     var LONG_MS = 60000;
@@ -11,11 +11,17 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
     var SAID_MS = 6000;
     var LIGHTS_MS = 1500;
     var LIGHTS_REDUCED_MS = 900;
+    var PRESS_MS = 5000;
+    var START_MS = 60000;
+    var KEPT_MS = 500;
+    var OUT_TRIES = 20;
+    var NAME_CUTS = [16, 12, 8, 5, 3];
     var PARTS_MIN = 3;
     var ROWS = { overview: 4, setup: 3 };
     var NAVIGATION = "project/utils/RaceWeekendNavigation";
     var SCREENS = "project/data/RaceWeekendScreens";
     var CONTINUE = "project/components/ContinueButton";
+    var LOCALISATION = "common/core/Localisation";
     var TOASTS = "project/utils/NotificationsService";
     var TOAST_BOX = "project/modules/teamManagement/NotificationsContainer";
     var SETUP_VIEW = "project/modules/raceWeekend/PreSessionView";
@@ -27,6 +33,9 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
     var OVERVIEW = ["SessionOverview", "SessionOverviewPostPractice", "SessionOverviewDriverGoals", "SessionOverviewPreRace"];
     var SETUP = ["PreSession"];
     var CHOICE = ["SessionOptions"];
+    // The last page of a session's results: its Continue leaves the session.
+    var LAST = ["PostPracticeSummary", "PostQualifyingSummary"];
+    var PARTS_BUTTON = /PRE_SESSION_CAR_X_COMPONENTS/;
     // Pages of the set-up where the game's Continue isn't there to say it.
     var INSIDE = ["CarSetup", "PreSessionDriverSetup", "PreSessionCarStrategy", "StrategyViewSelection", "StrategyViewEditor", "Warehouse",
         "WarehouseAerodynamicPart", "WarehousePowerTrainPart", "WarehouseManufacture", "WarehouseNewDesign", "SessionOverviewCircuitInfo"];
@@ -37,6 +46,8 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
     var CODES = { P1: 1, P2: 2, P3: 4, Q1: 5, Q2: 6, Q3: 7, RACE: 9, SPRINT: 12, SQ1: 14, SQ2: 15, SQ3: 16 };
     var NEVER = /can't|are off in your game/;
     var TIGHT = [5, 6, 7, 14, 15, 16];
+    // The parts of a qualifying that another one comes after.
+    var PARTS = [5, 6, 14, 15];
     var ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
     function list(v) {
@@ -145,7 +156,21 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
     function iAmReady(r) {
         if (r.isHost)
             return !!r.gate || r.kept;
-        return r.gate ? r.gate.ready === true && !has(r.gate.waiting_for, r.me.id) : r.kept;
+        return r.gate ? r.gate.ready === true && !has(r.gate.waiting_for, r.me.id) : r.kept && !(r.race && r.race.session_ready === false);
+    }
+
+    // Who the start stands still for: players who still change their set-up. An older room names none.
+    function working(r) {
+        return r.waited.filter(function (m) { return m.id !== r.me.id && has(r.gate.working, m.id); });
+    }
+
+    // Why the start waits, in one line.
+    function waitLine(r, others) {
+        if (r.gate.stopped)
+            return (r.isHost ? "You" : r.hostName) + " stopped the countdown";
+        var busy = working(r);
+        return busy.length ? names(busy) + (busy.length > 1 ? " are" : " is") + " still on the set-up"
+            : (others.length === 1 && Words.says(others[0], r.isHost)) || "Waiting for " + names(others);
     }
 
     function setupOf(r, id) {
@@ -167,6 +192,8 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         if (r.gate) {
             if (partsOf(r, m.id).length)
                 return { tone: "warning", text: "Needs parts" };
+            if (r.gate.stopped && m.host)
+                return { tone: "waiting", text: "Stopped it" };
             var waits = mine ? !iAmReady(r) : has(r.gate.waiting_for, m.id);
             return waits ? { tone: "waiting", text: "Setting up" } : { tone: "ready", text: "Ready" };
         }
@@ -222,6 +249,8 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         var g = r.gate;
         var others = r.waited.filter(function (m) { return m.id !== r.me.id; });
         var mine = partsOf(r, r.me.id);
+        if (g.stopped && r.isHost)
+            return say("stopped", "waiting", waitLine(r, others), "The session starts once you let it go on.", { actions: [{ id: "ready", label: "Let it go on" }] });
         if (!r.waited.length)
             return null;
         if (r.me.spectator)
@@ -243,18 +272,25 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         var held = asking.filter(function (m) { return !has(g.can_start_without, m.id); });
         if (r.isHost && held.length)
             text.push("You can start without " + names(held) + " " + PARTS_MIN + " minutes after their game asked for parts.");
-        return say("gate", "waiting", "Waiting for " + names(others), text.join(" "), {
-            countdown: !r.isHost || !timed.length ? null : asking.length ? names(timed) : "them",
+        return say("gate", "waiting", waitLine(r, others), text.join(" "), {
+            countdown: !r.isHost || !timed.length || working(r).length ? null : asking.length ? names(timed) : "them",
             help: r.isHost ? "Ask " + names(others) + " what they need" + (may.length ? ", or start without them." : ".")
                 : "Ask " + names(others) + " what they need. " + r.hostName + " can also start without them.",
-            actions: r.isHost ? [] : [{ id: "unready", label: "I'm not ready yet" }]
+            actions: r.isHost ? g.can_stop ? [{ id: "unready", label: "Stop the countdown" }] : [] : [{ id: "unready", label: "I'm not ready yet" }]
         });
+    }
+
+    // Whether the host's career comes to this guest by itself.
+    function comes(r) {
+        return !r.isHost && (!!(r.race && r.race.follow) || r.me.career === "loading" || r.me.career === "coming" || r.live.not_live_kind === "importing");
     }
 
     function hostRuns(r) {
         var name = stageName(r.hostStage);
         if (r.me.spectator)
             return say("watching", "live", cap(name) + " is running", "You're watching. You don't need to do anything.", { people: false });
+        if (r.ahead > 0 && comes(r))
+            return say("behind", "live", r.hostName + " is in " + name, r.hostName + "'s career is on its way to your game. You don't need to do anything.", { people: false });
         if (r.ahead > 0) {
             var missed = between(r.ctx.order, r.stage, r.hostStage);
             return say("behind", "live", r.hostName + " is in " + name,
@@ -268,7 +304,7 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
     }
 
     function beforeStart(r) {
-        if (r.isHost || r.me.spectator || !r.kept)
+        if (r.isHost || r.me.spectator || !iAmReady(r))
             return null;
         return say("forhost", "waiting", "Waiting for " + r.hostName, "", { later: true,
             help: "This takes long. Ask " + r.hostName + " how far they are: only they can start the session." });
@@ -307,8 +343,11 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         var r = read(state, ctx);
         if (!r || !r.others.length || r.live.host_left || r.live.paused || r.live.not_live || r.members.some(cannotRace))
             return null;
-        if (r.isHost)
-            return "Manage it and everyone races with you. Simulate it and it's skipped for everyone.";
+        if (r.isHost) {
+            var open = r.others.filter(function (m) { return !m.spectator && setupOf(r, m.id) === "working"; });
+            return (open.length ? names(open) + (open.length > 1 ? " are" : " is") + " still setting up. " : "")
+                + "Manage it and everyone races with you. Simulate it and it's skipped for everyone.";
+        }
         if (ctx.led || r.me.spectator || r.ahead > 0)
             return null;
         return r.ahead === 0 ? cap(stageName(r.hostStage)) + " already runs. Press Manage session, not Simulate, to join it."
@@ -358,45 +397,241 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
 
     // The room starts by itself without those whose set-up asks for nothing. Only the host's launcher knows when.
     function startsIn(r, others, left) {
-        return r.isHost && left && !others.some(function (m) { return partsOf(r, m.id).length; }) ? ", starts in " + left + " s" : "";
+        return r.isHost && left && !working(r).length && !others.some(function (m) { return partsOf(r, m.id).length; }) ? ", starts in " + left + " s" : "";
+    }
+
+    // How many of the players are ready, for every player the same, or null when the room doesn't say.
+    function count(r) {
+        var players = r.members.filter(function (m) { return !m.spectator && (m.connected || m.id === r.me.id); });
+        if (players.length < 2 || !(r.gate || (r.race && r.race.setup)))
+            return null;
+        var ready = players.filter(function (m) {
+            if (m.id === r.me.id)
+                return iAmReady(r);
+            return r.gate ? !has(r.gate.waiting_for, m.id) : setupOf(r, m.id) === "ready";
+        });
+        return ready.length + " of " + players.length;
+    }
+
+    // What the player who isn't ready gets to press, and what the one who is has said.
+    function counted(r, word) {
+        var n = count(r);
+        return n ? word + ", " + n : word;
+    }
+
+    function nextStage(ctx) {
+        var all = list(ctx.order).length ? ctx.order : ORDER;
+        var i = all.indexOf(ctx.stage);
+        return i < 0 ? null : all.slice(i + 1).filter(function (s) { return !!STAGES[s]; })[0] || null;
+    }
+
+    // The guest's button while the host's career is on its way: it takes no press. Without a word of the room on where the
+    // career is, module loadlock decides how long the page is locked.
+    function coming(r) {
+        var follow = r.race && r.race.follow;
+        if (!follow && !r.me.career)
+            return { subLabel: Words.loading(r.host) };
+        var loads = r.me.career === "loading" || r.live.not_live_kind === "importing" || (follow && follow.step === "loading");
+        var next = follow && stageOf(follow.to);
+        return { label: loads ? Words.loading(r.host) : Words.forHost(r.host), disabled: true,
+            subLabel: next ? "Next is " + stageName(next) : loads ? "Your cars wait until it is in" : Words.says(r.host) || "The career comes by itself" };
+    }
+
+    // What this page saw of the start this player pressed: { stage, kept, lost, since }. `since`: the room let it go, and the
+    // race isn't there yet. The game forgets the press as the start goes through, and the room's word on it goes soon after.
+    function startSeen(was, state, ctx, now) {
+        var r = read(state, ctx);
+        if (!r || r.me.spectator || r.live.host_left || !r.others.length || r.ahead > 0)
+            return null;
+        var t = was && (r.stage === null || was.stage === r.stage) ? was : { stage: r.stage, kept: false, lost: null, since: null };
+        var lost = r.kept ? null : t.kept ? now : t.lost;
+        var pressed = r.kept || (lost !== null && now - lost < PRESS_MS);
+        var open = !!r.gate && (r.gate.stopped || r.waited.length > 0);
+        return { stage: t.stage, kept: r.kept, lost: lost, since: open ? null : t.since !== null ? t.since : r.gate && pressed ? now : null };
+    }
+
+    // A start that never comes gives the button back after a minute.
+    function starting(seen, now) {
+        return !!seen && seen.since !== null && now - seen.since < START_MS;
+    }
+
+    // The room with every player's name cut to `most` letters.
+    function withShortNames(state, most) {
+        var members = list(state.live.members).map(function (m) {
+            var letters = Array.from(String(m.name || ""));
+            return letters.length > most ? Object.assign({}, m, { name: letters.slice(0, most - 1).join("").trim() + "\u2026" }) : m;
+        });
+        return Object.assign({}, state, { live: Object.assign({}, state.live, { members: members }) });
+    }
+
+    // The button's words, with the names cut only where the second row has no room for them: what the player does counts more.
+    function button(state, ctx) {
+        return NAME_CUTS.reduce(function (said, most) {
+            return said && said.subLabel && Words.width(said.subLabel) > Words.ROW ? wordsOf(withShortNames(state, most), ctx) : said;
+        }, wordsOf(state, ctx));
+    }
+
+    // Which teams of a qualifying session's table still have a car in, once its first or second part is over: { left, field }.
+    // Null on any other page, and while the table isn't there.
+    function knockout(std, screen, stage) {
+        var type = screen === "PostQualifyingSummary" ? Table.typeAt(screen, stage) : null;
+        var part = type === null ? 3 : Table.TABLES[type].part;
+        if (part > 2 || !std.race)
+            return null;
+        var rows = Table.read(std, type);
+        var teams = rows.map(function (r) { return (std.race.driver(r.id) || {}).teamId; });
+        if (teams.some(function (t) { return typeof t !== "number"; }) || !rows.some(function (r) { return r.gone === part; }))
+            return null;
+        return { left: teams.filter(function (t, i) { return !rows[i].gone; }), field: teams };
+    }
+
+    // The game simulates the rest of qualifying once both cars of its own player are out, whoever else is still in. Whose
+    // game does: "all" when it is the host's, "own" when it is only this player's and another one is in. Null when it goes on.
+    function simulates(r, out) {
+        if (!out || r.live.not_live || r.live.host_left || !r.host || !r.others.length)
+            return null;
+        var racing = r.members.filter(function (m) { return !m.spectator && (m.connected || m.id === r.me.id) && !cannotRace(m) && has(out.field, m.team); });
+        var gone = function (m) { return has(racing, m) && !has(out.left, m.team); };
+        if (gone(r.host))
+            return "all";
+        return gone(r.me) && racing.some(function (m) { return has(out.left, m.team); }) ? "own" : null;
+    }
+
+    // That line, as a text of the add-on's in the game's language. Null where this game has no words for it.
+    function simulated(r, ctx) {
+        var whose = has(PARTS, ctx.stage) ? simulates(r, ctx.out) : null;
+        var key = whose && "[F1M_SIMULATES_" + whose.toUpperCase() + "_" + ctx.stage + "]";
+        return key && (!ctx.reads || ctx.reads(key)) ? key : null;
     }
 
     // The words of the game's own start button, or null to leave them alone. `ready`: what a press tells the room, for a
-    // player whose start the room already has.
-    function button(state, ctx) {
+    // player whose start the room already has. `disabled`: a press does nothing now, and the button looks like it.
+    function wordsOf(state, ctx) {
         var r = read(state, ctx);
-        if (!r || (r.kind !== "setup" && r.kind !== "overview") || (r.live.not_live && !r.gate) || r.live.host_left || r.me.spectator || ctx.silent)
+        if (!r || r.me.spectator || ctx.silent || linkOnly(state, ctx))
             return null;
-        if (!r.gate && (!r.others.length || r.members.some(cannotRace)))
+        var leaves = leaving && leaving.screen === ctx.screen ? leaving : null;
+        if (ctx.view === WEEKEND_VIEW && !ctx.raceView && (leaves || has(LAST, ctx.screen))) {
+            var next = r.others.length ? nextStage(ctx) : null;
+            var shared = leaves && Words.leaving(r, leaves, next && stageName(next));
+            var line = !(leaves && leaves.kept) && simulated(r, ctx);
+            if (line)
+                return Object.assign({}, shared, { subLabel: line });
+            if (shared)
+                return shared;
+            return next ? { subLabel: "Next is " + stageName(next) } : null;
+        }
+        if (r.kind !== "setup" && r.kind !== "overview")
+            return null;
+        if (r.live.host_left)
+            return state.alone || r.kind === "overview" ? null : { label: r.kept ? "Ready" : "I'm ready", subLabel: r.hostName + " is away", disabled: r.kept || undefined };
+        if (comes(r) && !r.gate)
+            return coming(r);
+        if ((ctx.starting || (r.race && r.race.scene)) && r.kind === "setup")
+            return { label: Words.fit(Words.TITLE_ROW, ["Starting " + stageName(r.stage), "Starting the session"]), subLabel: "Everyone is ready", disabled: true };
+        if (r.live.not_live && !r.gate)
+            return offLive(r);
+        if (!r.gate && !r.others.length)
             return null;
         var others = r.waited.filter(function (m) { return m.id !== r.me.id; });
+        if (r.gate && r.gate.stopped && r.isHost)
+            return r.kind === "overview" ? { subLabel: waitLine(r, others) } : { label: "Go on", subLabel: waitLine(r, others), ready: true };
         if (r.gate && !r.waited.length)
             return null;
         if (r.kind === "overview")
-            return r.gate ? { subLabel: iAmReady(r) ? "Waiting for " + names(others) : r.hostName + " waits for you" }
+            return r.gate ? { subLabel: iAmReady(r) ? waitLine(r, others) : r.hostName + " waits for you" }
                 : !r.isHost && r.ahead === 0 ? { subLabel: cap(stageName(r.hostStage)) + " is running, join it now" } : null;
-        if (iAmReady(r) && r.gate)
-            return others.length ? { label: "Ready", subLabel: "Waiting for " + names(others) + startsIn(r, others, ctx.left), ready: r.isHost ? undefined : false } : null;
-        if (!r.isHost && r.ahead !== null && r.ahead > 0)
+        return r.gate ? atStart(r, others, ctx) : r.isHost ? hostSetup(r) : guestSetup(r);
+    }
+
+    // The room isn't live in this game: the press is the game's own, and only a press the core already has does nothing more.
+    function offLive(r) {
+        if (r.kind !== "setup")
             return null;
-        if (!r.isHost && r.ahead === 0)
-            return r.kept ? { label: "Ready", subLabel: "Joining " + stageName(r.hostStage) } : joinsIn ? { label: "Joining in " + joinsIn, subLabel: cap(stageName(r.hostStage)) + " already runs" }
+        var why = r.ahead > 0 ? r.hostName + " is in " + stageName(r.hostStage) : "Not live yet";
+        return r.kept ? { label: r.isHost ? "Ready" : Words.forHost(r.host), subLabel: why, disabled: true } : { subLabel: why };
+    }
+
+    // On the set-up while a session start is open.
+    function atStart(r, others, ctx) {
+        if (iAmReady(r))
+            return others.length ? { label: counted(r, "Ready"), subLabel: waitLine(r, others) + startsIn(r, others, ctx.left), ready: r.isHost ? undefined : false,
+                disabled: r.isHost || undefined } : null;
+        var again = r.kept && !partsOf(r, r.me.id).length && !r.isHost;
+        return { label: counted(r, "I'm ready"), subLabel: r.hostName + " waits for you", ready: again ? true : undefined };
+    }
+
+    function unable(r) {
+        var who = r.members.filter(function (m) { return !m.spectator && (m.connected || m.id === r.me.id) && cannotRace(m); });
+        if (!who.length)
+            return null;
+        return has(who, r.me) ? "Your game can't play live" : names(who) + " can't play live";
+    }
+
+    function hostSetup(r) {
+        var open = r.others.filter(function (m) { return setupOf(r, m.id) !== "ready"; });
+        var says = unable(r) || (!open.length ? "Everyone else is ready" : (open.length === 1 && Words.says(open[0], true)) || "Then waits for " + names(open));
+        return r.kept ? { label: counted(r, "Ready"), subLabel: unable(r) || "Opening " + stageName(r.stage) } : { label: counted(r, "I'm ready"), subLabel: says };
+    }
+
+    function sessions(stage, to) {
+        return to ? "up to " + stageName(to) : stageName(stage);
+    }
+
+    // The room's vote on simulating this session, or null: { yes, of, mine, host, decided, what, missing }.
+    function vote(r) {
+        var c = r.race && r.race.choice;
+        if (!c || !c.by || (r.stage !== null && stageOf(c.stage) !== r.stage))
+            return null;
+        var asked = r.members.filter(function (m) { return has(c.asked, m.id); });
+        var yes = asked.filter(function (m) { return c.by[m.id] === "simulate"; });
+        return { yes: yes.length, of: asked.length, mine: c.by[r.me.id] === "simulate", host: !!r.host && c.by[r.host.id] === "simulate", counts: has(asked, r.me),
+            decided: c.decided === "simulate", go: c.go === true, id: c.id, to: stageOf(c.to), what: sessions(stageOf(c.stage), stageOf(c.to)),
+            missing: asked.filter(function (m) { return !has(yes, m); }) };
+    }
+
+    // The guest's button once the host wants to simulate. `vote`: what a press says.
+    function guestVote(r) {
+        var v = vote(r);
+        if (!v || !v.host)
+            return null;
+        if (v.decided || !v.counts)
+            return { label: "Simulating", subLabel: Words.fit(Words.ROW, [r.hostName + " simulates " + v.what, "The host simulates " + v.what]), disabled: true };
+        var n = v.yes + " of " + v.of;
+        return v.mine ? { label: "Simulate, " + n, subLabel: v.missing.length ? Words.waiting(v.missing, false) : "Everyone agrees", vote: null }
+            : { label: "Simulate too, " + n, subLabel: Words.fit(Words.ROW, [r.hostName + " wants to simulate " + v.what, "The host wants to simulate " + v.what]), vote: "simulate" };
+    }
+
+    function guestSetup(r) {
+        var race = r.race || {};
+        var voting = r.ahead === null || r.ahead < 0 ? guestVote(r) : null;
+        if (voting)
+            return voting;
+        var doing = Words.says(r.host);
+        if (r.ahead > 0) {
+            var where = r.hostName + " is in " + stageName(r.hostStage);
+            return r.kept ? { label: Words.forHost(r.host), subLabel: where, disabled: true } : { subLabel: where };
+        }
+        if (r.ahead === 0)
+            return r.kept ? { label: "Ready", subLabel: "Joining " + stageName(r.hostStage), disabled: true } : joinsIn ? { label: "Joining in " + joinsIn, subLabel: cap(stageName(r.hostStage)) + " already runs" }
                 : { subLabel: "Join it now, it already runs" };
-        if (r.kept && r.gate && !partsOf(r, r.me.id).length && !r.isHost)
-            return { label: "I'm ready", subLabel: r.hostName + " waits for you", ready: true };
+        var cant = unable(r);
+        if (r.kept && race.session_ready === false)
+            return { label: counted(r, "I'm ready"), subLabel: cant || doing || "Tell " + r.hostName + " when your cars are set", ready: true };
         if (r.kept)
-            return r.isHost ? null : { label: "Ready", subLabel: "Waiting for " + r.hostName };
-        if (r.gate)
-            return { subLabel: r.hostName + " waits for you" };
-        var open = r.isHost ? r.others.filter(function (m) { return setupOf(r, m.id) !== "ready"; }) : [];
-        return { subLabel: r.isHost && !open.length ? "Everyone else is ready" : "Then waits for " + (r.isHost ? names(open) : r.hostName) };
+            return { label: counted(r, "Ready"), subLabel: cant || doing || Words.fit(Words.ROW, ["Waiting for " + r.hostName + " to start", "Waiting for " + r.hostName]), ready: race.session_ready === true ? false : undefined,
+                disabled: race.session_ready === true ? undefined : true };
+        // The room says when a press counts. One that doesn't know has no such field.
+        if (race.follow !== undefined && race.session_ready === null)
+            return { label: Words.forHost(r.host), subLabel: cant || (r.host && r.host.step === "options" ? "Choosing: manage or simulate" : doing) || "Not ready for you yet", disabled: true };
+        return { label: counted(r, "I'm ready"), subLabel: cant || doing || "Then waits for " + r.hostName };
     }
 
     // What the start lights compare from one change to the next.
     function startMark(state) {
         var race = (state && state.room && state.live && state.live.race) || null;
         var gate = (race && race.gate) || null;
-        return { gate: !!gate, clear: !!gate && !list(gate.waiting_for).length, stage: gate ? stageOf(gate.session) : null,
+        return { gate: !!gate, clear: !!gate && !gate.stopped && !list(gate.waiting_for).length, stage: gate ? stageOf(gate.session) : null,
             session: race ? stageOf(race.session) : null, running: !!race && race.in_session !== false };
     }
 
@@ -409,6 +644,12 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         return now.running && before.stage !== null && now.session === before.stage ? before.stage : null;
     }
 
+    // After a while without the host the core lets a guest's game go on by itself.
+    function alone(state) {
+        var said = list(state.notices).filter(function (n) { return n && n.kind === "host"; })[0];
+        return !!said && /continue works/i.test(String(said.text || ""));
+    }
+
     function pickState(state) {
         if (!state || !state.room)
             return null;
@@ -416,16 +657,18 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         var race = l && l.race;
         var gate = race && race.gate;
         return {
-            room: true, link: state.link || null, silent: /isn't answering/.test(String(state.error || "")),
+            room: true, alone: alone(state), link: state.link || null, silent: /isn't answering/.test(String(state.error || "")),
             live: l ? {
-                me: l.me, not_live: l.not_live || null, host_left: !!l.host_left, paused: l.paused || null,
+                me: l.me, not_live: l.not_live || null, not_live_kind: l.not_live_kind || null, host_left: !!l.host_left, paused: l.paused || null,
                 members: list(l.members).map(function (m) {
                     return { id: m.id, name: m.name, team: m.team, host: !!m.host, connected: m.connected !== false, spectator: !!m.spectator,
-                        blocked: m.blocked || null, live: m.live ? { missing: m.live.missing, capabilities: m.live.capabilities } : null };
+                        where: m.where || null, step: m.step || null, career: m.career || null, blocked: m.blocked || null, live: m.live ? { missing: m.live.missing, capabilities: m.live.capabilities } : null };
                 }),
                 race: race ? {
-                    session: stageOf(race.session), in_session: race.in_session, setup: race.setup || null,
-                    gate: gate ? { session: stageOf(gate.session), waiting_for: gate.waiting_for, parts: gate.parts, ready: gate.ready, can_start_without: gate.can_start_without } : null
+                    session: stageOf(race.session), in_session: race.in_session, setup: race.setup || null, session_ready: race.session_ready, follow: race.follow, choice: race.choice,
+                    chooses: race.chooses, scene: race.scene || null, together: race.together || null,
+                    gate: gate ? { session: stageOf(gate.session), waiting_for: gate.waiting_for, parts: gate.parts, ready: gate.ready, can_start_without: gate.can_start_without,
+                        working: gate.working, stopped: gate.stopped === true, can_stop: gate.can_stop === true } : null
                 } : null
             } : null
         };
@@ -450,6 +693,8 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
     var says = { here: false, options: false };
     // The seconds until module options presses the start for a guest whose host's session already runs, or null.
     var joinsIn = null;
+    // The results page module together shares with the room, { stage, screen, kept }, or null.
+    var leaving = null;
     var redrawWords = null;
 
     function explains(on, who) {
@@ -596,7 +841,6 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         var countdown = null;
         var busy = false;
         var error = null;
-        var pressed = [];
         var said = null;
         var saidTimer = null;
         var secondTimer = null;
@@ -605,6 +849,9 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         var places = {};
         var words = null;
         var picked = null;
+        var seen = null;
+        var startTimer = null;
+        var keptTimer = null;
         var mark = null;
         var nav = null;
         var navScreen = null;
@@ -626,10 +873,33 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         });
         var Line = buildLine(std);
         var Lights = buildLights(std);
+        var outs = {};
+        var outTimer = null;
+
+        // Read once for each page. A table that isn't there yet is looked for again.
+        function outOf(screen) {
+            var at = screen + " " + stage;
+            if (outs.at !== at)
+                outs = { at: at, tries: 0, out: null };
+            if (!outs.out && !outTimer && data && screen === "PostQualifyingSummary" && outs.tries < OUT_TRIES) {
+                outs.tries += 1;
+                outs.out = knockout(std, screen, stage);
+                if (!outs.out)
+                    outTimer = setTimeout(function () { outTimer = null; redrawButton(); }, Table.READ_MS);
+            }
+            return outs.out;
+        }
+
+        function reads(key) {
+            var words = std.game.peek && std.game.peek(LOCALISATION);
+            var text = words && typeof words.translate === "function" ? words.translate(key) : null;
+            return typeof text === "string" && !!text && text.indexOf(key.slice(1, -1)) < 0;
+        }
 
         function context() {
-            return { view: std.screen.view, screen: navScreen || std.screen.weekend, raceView: std.screen.current === "weekend", stage: stage, order: order, kept: !!(std.gate && std.gate.kept), silent: silent,
-                led: !!(std.shows && std.shows("options")),
+            var screen = navScreen || std.screen.weekend;
+            return { view: std.screen.view, screen: screen, out: outOf(screen), reads: reads, raceView: std.screen.current === "weekend", stage: stage, order: order, kept: !!(std.gate && std.gate.kept), silent: silent,
+                starting: starting(seen, Date.now()), led: !!(std.shows && std.shows("options")),
                 left: typeof store.gateLeft === "function" ? store.gateLeft() : gateLeft(store.get()) };
         }
 
@@ -660,7 +930,7 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
             var next = weekend ? button(picked, context()) : null;
             if (next && / in \d+ s$/.test(next.subLabel))
                 secondTimer = setTimeout(redrawButton, 1000);
-            if (next && said)
+            if (next && said && !next.disabled)
                 next = Object.assign({}, next, { subLabel: said });
             var text = JSON.stringify(next);
             if (text === JSON.stringify(words))
@@ -670,29 +940,28 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
                 patch.redraw();
         }
 
-        // The game's button answers a click and a key through its own onSelect, and reads what to do from the screen above it.
-        function takePress(button) {
-            if (!button || typeof button.onSelect !== "function" || pressed.some(function (p) { return p.button === button; }))
-                return;
-            var stock = button.onSelect;
-            var ours = function () {
-                return !gone && words && typeof words.ready === "boolean" ? setReady(words.ready) : stock.apply(button, arguments);
-            };
-            button.onSelect = ours;
-            pressed.push({ button: button, ours: ours });
+        // Parts are missing: that button of the game leads to them and keeps its press and its second row.
+        function toParts(props) {
+            return PARTS_BUTTON.test(String((props && props.subLabel) || ""));
         }
 
-        function givePresses() {
-            pressed.splice(0).forEach(function (p) {
-                if (p.button.onSelect === p.ours)
-                    delete p.button.onSelect;
-            });
-        }
+        var presses = Native.presses(function (button) {
+            if (!words || toParts(button.props))
+                return null;
+            if (words.disabled)
+                return function () { };
+            if (words.vote !== undefined)
+                return function () { if (!busy) send(act.choice({ choice: words.vote, to: picked.live.race.choice.to, alone: false })); };
+            return typeof words.ready === "boolean" ? function () { setReady(words.ready); } : null;
+        });
 
         // A press on the game's button while the room has this player's start: it takes the ready back or gives it again.
         function setReady(ready) {
-            if (busy)
-                return;
+            if (!busy)
+                send(act.ready({ ready: ready }));
+        }
+
+        function send(asked) {
             busy = true;
             said = null;
             clearTimeout(saidTimer);
@@ -704,7 +973,7 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
                 saidTimer = setTimeout(function () { said = null; redrawButton(); }, SAID_MS);
                 redrawButton();
             };
-            Promise.resolve(act.ready({ ready: ready })).then(done, function () { done(null); });
+            Promise.resolve(asked).then(done, function () { done(null); });
         }
 
         // The game shows one toast after another and has no way to take one back: ours is skipped the moment it is on screen
@@ -782,10 +1051,34 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
             }
         }
 
+        // The gate tells nobody when the kept start goes, and a button that says "Ready" would stay locked on it. It gets a
+        // second look before that counts: a start that goes through is in the room's next word.
+        function watchKept(missed) {
+            clearTimeout(keptTimer);
+            keptTimer = null;
+            if (missed || (std.gate && std.gate.kept))
+                keptTimer = setTimeout(function () {
+                    keptTimer = null;
+                    var kept = !!(std.gate && std.gate.kept);
+                    if (!kept && missed)
+                        draw();
+                    else
+                        watchKept(!kept);
+                }, KEPT_MS);
+        }
+
         function draw() {
             if (gone)
                 return;
+            watchKept(false);
+            seen = startSeen(seen, picked, context(), Date.now());
             var at = context();
+            if (!at.starting) {
+                clearTimeout(startTimer);
+                startTimer = null;
+            }
+            else if (startTimer === null)
+                startTimer = setTimeout(function () { startTimer = null; draw(); }, START_MS - (Date.now() - seen.since));
             watchTurn(at);
             var v = lights ? null : view(picked, at);
             var key = v ? v.key : null;
@@ -898,10 +1191,14 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
             }));
         if (weekend && std.game && std.game.require)
             patch = native.wrap(CONTINUE, "_ContinueButton", {
-                when: function () { return !!words && !!screenKind(context()); },
+                when: function () { return !!words && !!button(picked, context()); },
                 props: function (props, self) {
-                    takePress(self);
+                    presses.take(self);
+                    if (toParts(props))
+                        return Object.assign(props, { label: Kit.model.gameText("Fit the parts") });
                     ["label", "subLabel"].forEach(function (k) { if (words[k]) props[k] = Kit.model.gameText(words[k]); });
+                    if (words.disabled)
+                        props.disabled = true;
                     props.rootClassName = Kit.cls(props.rootClassName, "f1m-wait-continue");
                     return props;
                 }
@@ -962,8 +1259,11 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
             clearTimeout(silentTimer);
             clearTimeout(clockTimer);
             clearTimeout(secondTimer);
+            clearTimeout(startTimer);
+            clearTimeout(keptTimer);
+            clearTimeout(outTimer);
             clearTimeout(saidTimer);
-            givePresses();
+            presses.give();
             if (turn)
                 clearTimeout(turn.timer);
             turn = null;
@@ -991,7 +1291,7 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         id: "waiting",
         model: {
             view: view, button: button, choice: choice, reminder: reminder, pickState: pickState, stageOf: stageOf, stageName: stageName, compare: compare, between: between,
-            cannotRace: cannotRace, names: names, startMark: startMark, lightsFor: lightsFor, read: read, linkOnly: linkOnly,
+            cannotRace: cannotRace, names: names, vote: vote, guestVote: guestVote, sessions: sessions, startMark: startMark, lightsFor: lightsFor, read: read, linkOnly: linkOnly, startSeen: startSeen, starting: starting, knockout: knockout,
             isSession: function (stage) { return !!STAGES[stage]; }
         },
         band: bandFlag,
@@ -999,6 +1299,11 @@ define(["./kit", "./motion", "./native", "./note"], function (Kit, Motion, Nativ
         also: function (on) { explains(on, "options"); },
         joining: function (seconds) {
             joinsIn = seconds;
+            if (redrawWords)
+                redrawWords();
+        },
+        leaving: function (page) {
+            leaving = page;
             if (redrawWords)
                 redrawWords();
         },

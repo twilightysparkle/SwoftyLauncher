@@ -45,10 +45,12 @@ const COOP_OVERVIEW: usize = 2;
 /// How many levels the overview shows before the Levels tab takes over.
 const LEVELS_OVERVIEW: usize = 3;
 
-/// The ten 2025 teams a player can pick as their favourite: key, name and colour.
+/// The 2025 and 2026 teams a player can pick as their favourite: key, name and colour.
 pub(crate) const TEAMS: &[(&str, &str, u32)] = &[
     ("alpine", "Alpine", 0x0093cc),
     ("aston_martin", "Aston Martin", 0x229971),
+    ("audi", "Audi", 0xff2d00),
+    ("cadillac", "Cadillac", 0xaaaadd),
     ("ferrari", "Ferrari", 0xe8002d),
     ("haas", "Haas", 0xb6babd),
     ("kick_sauber", "Kick Sauber", 0x52e252),
@@ -1849,7 +1851,9 @@ mod tests {
 
     #[test]
     fn every_team_has_a_name_and_colour() {
-        assert_eq!(TEAMS.len(), 10);
+        assert_eq!(TEAMS.len(), 12);
+        assert_eq!(team("audi").map(|t| t.0), Some("Audi"));
+        assert_eq!(team("cadillac").map(|t| t.0), Some("Cadillac"));
         assert_eq!(team("mclaren").map(|t| t.0), Some("McLaren"));
         assert!(team("lotus").is_none());
     }

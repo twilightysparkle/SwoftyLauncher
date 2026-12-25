@@ -590,7 +590,7 @@ fn the_free_space_check_counts_only_the_files_the_link_cache_lacks() {
     };
     assert_eq!(inst.linking(&plan, &mut hashes(&f)), Some((empty, copying)));
     assert_eq!(
-        inst.need(&plan, &baseline, &mut hashes(&f)),
+        inst.need(&plan, &baseline, inst.linking(&plan, &mut hashes(&f))),
         Some(inst.space(&plan, &baseline)),
         "an empty cache needs room for every copy"
     );
@@ -644,12 +644,18 @@ fn files_linked_straight_from_the_build_need_no_room_on_the_game_drive() {
         copy_only: true,
         ..installer(&f, &game, &out)
     };
-    assert_eq!(copy_only.need(&plan, &baseline, &mut hashes(&f)), None);
+    assert_eq!(
+        copy_only.need(&plan, &baseline, copy_only.linking(&plan, &mut hashes(&f))),
+        None
+    );
     let unknown = Installer {
         volume: |_| None,
         ..installer(&f, &game, &out)
     };
-    assert_eq!(unknown.need(&plan, &baseline, &mut hashes(&f)), None);
+    assert_eq!(
+        unknown.need(&plan, &baseline, unknown.linking(&plan, &mut hashes(&f))),
+        None
+    );
 }
 
 fn no_links(_: &Path) -> Option<String> {
@@ -722,7 +728,9 @@ fn a_play_the_drive_cannot_hold_is_refused_with_the_drive_what_it_needs_and_what
         ..installer(&f, &game, &out)
     };
     let baseline = inst.baseline().unwrap();
-    let need = inst.need(&plan, &baseline, &mut hashes(&f)).unwrap();
+    let need = inst
+        .need(&plan, &baseline, inst.linking(&plan, &mut hashes(&f)))
+        .unwrap();
     let (_, volume, bytes) = need[0].clone();
     FREE.store(bytes - 1, std::sync::atomic::Ordering::SeqCst);
     match inst.apply(&plan).unwrap_err() {
@@ -757,6 +765,178 @@ fn a_play_the_drive_cannot_hold_is_refused_with_the_drive_what_it_needs_and_what
     FREE.store(bytes, std::sync::atomic::Ordering::SeqCst);
     inst.apply(&plan).unwrap();
     assert_eq!(f.read(SECOND).as_deref(), Some("second"));
+}
+
+static LEFT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn left(_: &Path) -> Option<u64> {
+    Some(LEFT.load(std::sync::atomic::Ordering::SeqCst))
+}
+
+#[test]
+fn an_install_that_leaves_f1_25_too_little_room_to_start_changes_nothing_and_says_how_much_is_missing() {
+    let f = Fixture::new("space-start");
+    let game = f.game();
+    let original = f.snapshot();
+    let mut plan = f.plan();
+    plan.data.insert(GVDB.into(), f.built(GVDB, "db-modded"));
+    plan.added.insert(SECOND.into(), f.loose(SECOND, "second"));
+    let out = |_: &str| {};
+    let keep = crate::data::space::GAME_NEEDS;
+    let inst = Installer {
+        copy_only: true,
+        free_space: left,
+        keep_free: Some((game.dir.clone(), keep)),
+        ..installer(&f, &game, &out)
+    };
+    let baseline = inst.baseline().unwrap();
+    let writes: u64 = inst.space(&plan, &baseline).iter().map(|(_, _, n)| n).sum();
+    LEFT.store(keep + writes - 1, std::sync::atomic::Ordering::SeqCst);
+    match inst.apply(&plan).unwrap_err() {
+        Error::NoRoomToStart { drive, left, short } => {
+            assert_eq!((drive.as_str(), left, short), ("one", keep - 1, 1))
+        }
+        e => panic!("{e}"),
+    }
+    assert_eq!(f.snapshot(), original);
+    assert!(Journal::open(&f.data).unwrap().is_empty());
+    LEFT.store(keep + writes, std::sync::atomic::Ordering::SeqCst);
+    inst.apply(&plan).unwrap();
+    assert_eq!(f.read(SECOND).as_deref(), Some("second"));
+}
+
+/// What `inst` says stays free on the game's drive after it installs `plan`.
+fn stays_free(inst: &Installer, plan: &Plan, f: &Fixture, stash: bool) -> i128 {
+    let baseline = inst.baseline().unwrap();
+    let linking = inst.linking(plan, &mut hashes(f));
+    inst.left_on(&f.game, plan, &baseline, linking, stash).unwrap().1
+}
+
+fn tight(_: &Path) -> Option<u64> {
+    Some(1 << 30)
+}
+
+/// The state files an install of `files` files writes in the data folder.
+fn state(files: u64) -> i128 {
+    i128::from(files * crate::install::apply::STATE_PER_FILE)
+}
+
+#[test]
+fn originals_replaced_by_direct_links_count_as_freed_unless_they_are_kept() {
+    let f = Fixture::new("left-direct");
+    let game = f.game();
+    let original = "x".repeat(1 << 20);
+    put(&f.game.join(GVDB), &original);
+    let mut plan = f.plan();
+    plan.data.insert(GVDB.into(), f.built(GVDB, "db-modded"));
+    let out = |_: &str| {};
+    let inst = Installer {
+        free_space: tight,
+        ..installer(&f, &game, &out)
+    };
+    let (free, size) = (1i128 << 30, original.len() as i128);
+    assert_eq!(
+        stays_free(&inst, &plan, &f, false),
+        free - state(1),
+        "the first backup takes what deleting the original frees"
+    );
+    let roomy = installer(&f, &game, &out);
+    roomy.apply(&plan).unwrap();
+    roomy.roll_back(false).unwrap();
+    assert_eq!(stays_free(&inst, &plan, &f, false), free + size - state(1));
+    assert_eq!(stays_free(&inst, &plan, &f, true), free - state(1));
+    let keeping = |keep: i128| Installer {
+        keep_free: Some((f.game.clone(), keep as u64)),
+        free_space: tight,
+        ..installer(&f, &game, &out)
+    };
+    assert!(matches!(
+        keeping(free + size - state(1) + 1).apply(&plan).unwrap_err(),
+        Error::NoRoomToStart { short: 1, .. }
+    ));
+    keeping(free + size - state(1)).apply(&plan).unwrap();
+}
+
+#[test]
+fn a_cache_no_file_goes_through_any_more_counts_as_freed() {
+    let f = Fixture::new("left-stale");
+    let game = f.game();
+    let mut plan = f.plan();
+    plan.added.insert(FIRST.into(), f.built(FIRST, "first"));
+    put(&crate::cache::link::root(&game.dir).join(SECOND), "stale");
+    let out = |_: &str| {};
+    let inst = Installer {
+        free_space: tight,
+        ..installer(&f, &game, &out)
+    };
+    assert_eq!(stays_free(&inst, &plan, &f, false), (1 << 30) + 5 - state(1));
+}
+
+#[test]
+fn a_partly_filled_cache_takes_what_it_lacks_or_every_copy_when_that_has_no_room() {
+    let f = Fixture::new("left-partly");
+    let game = f.game();
+    let mut plan = f.plan();
+    plan.data.insert(GVDB.into(), f.built(GVDB, "db-modded"));
+    plan.added.insert(FIRST.into(), f.built(FIRST, "first"));
+    let out = |_: &str| {};
+    let roomy_drive = Installer {
+        volume: apart,
+        ..installer(&f, &game, &out)
+    };
+    roomy_drive.apply(&plan).unwrap();
+    roomy_drive.roll_back(false).unwrap();
+    plan.added.insert(SECOND.into(), f.built(SECOND, "second"));
+    assert_eq!(stays_free(&roomy_drive, &plan, &f, false), (1 << 40) - 6 + 5);
+    assert_eq!(stays_free(&roomy_drive, &plan, &f, true), (1 << 40) - 6);
+    let tight_drive = Installer {
+        volume: apart,
+        free_space: tight,
+        ..installer(&f, &game, &out)
+    };
+    assert_eq!(
+        stays_free(&tight_drive, &plan, &f, false),
+        (1 << 30) - (9 + 5 + 6) + 5
+    );
+}
+
+#[test]
+fn an_install_on_another_drive_leaves_the_start_drive_as_it_is() {
+    let f = Fixture::new("space-elsewhere");
+    let game = f.game();
+    let mut plan = f.plan();
+    plan.added.insert(SECOND.into(), f.loose(SECOND, "second"));
+    let out = |_: &str| {};
+    let inst = |at: &str, keep: u64| Installer {
+        volume: |p| {
+            Some(Volume {
+                id: p.ends_with("profile").to_string(),
+                name: "C:".into(),
+            })
+        },
+        free_space: |_| Some(5 << 30),
+        keep_free: Some((f.root.join(at), keep)),
+        ..installer(&f, &game, &out)
+    };
+    assert!(matches!(
+        inst("game", 5 << 30).apply(&plan).unwrap_err(),
+        Error::NoRoomToStart { .. }
+    ));
+    inst("profile", 5 << 30).apply(&plan).unwrap();
+}
+
+#[test]
+fn the_missing_room_to_start_is_rounded_up_and_what_is_left_down() {
+    let mb = |n: u64| n << 20;
+    let said = Error::NoRoomToStart {
+        drive: "C:".into(),
+        left: mb(2047),
+        short: mb(1),
+    };
+    assert_eq!(
+        said.to_string(),
+        "Free up at least 0.1 GB on C: to start F1 25. It needs 2.0 GB free there and would find 1.9 GB"
+    );
 }
 
 #[test]

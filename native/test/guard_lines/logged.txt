@@ -496,6 +496,10 @@
 
 [log session/empty_stints_guard.cpp]
 [session] race strategy: car %u has no stints, so its strategy updates are skipped and it gets no pit calls
+[session] empty stint list guard: car %u has no stints, so %s takes its no stint path
+[session] empty stint list guard: %s: the code before the loop is not the one read, left unhooked
+[session] empty stint list guard: %s: the hook failed: %s
+[session] empty stint list guard: %s: the hook failed: %s
 [session] empty stint list guard: the pit stop prediction is not found on this build, so it is not guarded
 [session] empty stint list guard: %s: the hook failed: %s
 
@@ -529,6 +533,10 @@
 [replay] overtake log guard off: this build does not resolve its sites
 [replay] overtake log guard off: a hook failed, the ones placed are removed: %s
 [replay] overtake log guard armed: more overtakes than a replay can hold no longer overwrite the game's memory%s
+
+[log session/pit_route_guard.cpp]
+[session] pit stop route: the finish line lies inside it, so %.0f m to the pit entry and %.0f m from the pit exit became %.0f m and %.0f m%s
+[session] pit stop route guard off: needs %s, which this build does not resolve
 
 [log session/penalty_car_guard.cpp]
 [session] penalty car: a penalty for car %u, which this session has not made, is left out of the multiple warnings penalty
@@ -684,6 +692,9 @@
 [tracks] track tabs %s
 [tracks] grand prix track tabs %s
 [tracks] track select guard %s
+
+[log tracks/track_space_gap_guard.cpp]
+[trackspace] a position is outside the track's track space, so %s%s
 
 [log tracks/trackinfo_count_guard.cpp]
 [trackinfo] the track info wheel samples take the first %u of the vehicle table's %u cars; the other %u get none%s

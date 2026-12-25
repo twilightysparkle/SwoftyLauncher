@@ -39,17 +39,21 @@ impl GameState {
 
     pub(crate) fn text(self) -> &'static str {
         match self {
-            Self::NotRunning => "F1 25 isn't running",
-            Self::MainMenu => "F1 25 is on the main menu",
-            Self::LanLobby => "F1 25 is in a lobby",
-            Self::Busy => "F1 25 is busy",
+            Self::NotRunning => tr("F1 25 isn't running"),
+            Self::MainMenu => tr("F1 25 is on the main menu"),
+            Self::LanLobby => tr("F1 25 is in a lobby"),
+            Self::Busy => tr("F1 25 is busy"),
         }
     }
 }
 
 /// The room row's second line: host and players.
 pub(crate) fn room_meta_players(room: &RoomSummary) -> String {
-    format!("{}/{} players", room.members, room.max_members)
+    trf!(
+        "{members}/{seats} players",
+        members = room.members,
+        seats = room.max_members
+    )
 }
 
 /// This player's side as a room's status reads it: the own profile's digest and gameplay addons when that
@@ -759,8 +763,8 @@ pub(super) fn own_room(start: Start, me: Option<&str>, rooms: &[RoomSummary]) ->
 /// The restart dialog's button: what pressing it does.
 pub(super) fn restart_ok_text(start: &Start) -> &'static str {
     match start {
-        Start::Create(_) => "Create room and join",
-        Start::Join(_) | Start::Return(_) => "Join room",
+        Start::Create(_) => tr("Create room and join"),
+        Start::Join(_) | Start::Return(_) => tr("Join room"),
     }
 }
 
@@ -802,18 +806,19 @@ pub(crate) fn fit_room_name(
 }
 
 /// The name the create form starts with: the player's room, or "Your room" while the player's name isn't known.
+/// In English in every language, as the room server gets it and every player sees it.
 pub(crate) fn default_room_name(player: Option<&str>) -> String {
-    let nameless = || tr("Your room").to_owned();
+    let nameless = || "Your room".to_owned();
     player.map_or_else(nameless, |name| {
-        fit_room_name(name, |n| trf!("{name}'s room", name = n), nameless)
+        fit_room_name(name, |n| format!("{n}'s room"), nameless)
     })
 }
 
 pub(crate) fn exit_notice(host: bool) -> &'static str {
     if host {
-        "F1 25 closed, so your room closed."
+        tr("F1 25 closed, so your room closed.")
     } else {
-        "F1 25 closed, so you left the room."
+        tr("F1 25 closed, so you left the room.")
     }
 }
 
@@ -839,15 +844,16 @@ pub(crate) fn refusal_text(why: &str) -> String {
 /// One member's state as the room lists it: what their game is doing. Only a game in the lobby counts as joined.
 pub(crate) fn member_word(m: &MemberState) -> (&'static str, Tone) {
     if !m.connected {
-        return ("Disconnected", Tone::Blocked);
+        return (tr("Disconnected"), Tone::Blocked);
     }
     if m.frozen {
-        return ("Game seems to have frozen", Tone::Blocked);
+        return (tr("Game seems to have frozen"), Tone::Blocked);
     }
     match m.stage {
-        Some(MemberStage::InLobby) => (MemberStage::InLobby.word(), Tone::Good),
-        Some(stage) => (stage.word(), Tone::Working),
-        None => ("Joining\u{2026}", Tone::Working),
+        Some(MemberStage::InLobby) => (tr("In the lobby"), Tone::Good),
+        Some(MemberStage::Loading) => (tr("Loading"), Tone::Working),
+        Some(MemberStage::Starting) => (tr("Starting the game"), Tone::Working),
+        None => (tr("Joining\u{2026}"), Tone::Working),
     }
 }
 
@@ -964,7 +970,7 @@ pub(crate) fn round_trip_ms(m: &MemberState) -> Option<u32> {
 /// A member's word when the host picked the F1 2026 cars and their game says it doesn't have that content.
 pub(crate) fn content_word(content: &RoomContent, m: &MemberState) -> Option<(&'static str, Tone)> {
     (m.connected && content.needs_f1_2026() && content.owns_f1_2026.get(&m.id) == Some(&false))
-        .then_some(("No F1 2026 content", Tone::Blocked))
+        .then_some((tr("No F1 2026 content"), Tone::Blocked))
 }
 
 /// This player's row for the host's F1 2026 cars: whether their game has the content, `None` until the host
@@ -978,9 +984,9 @@ pub(crate) fn content_check(state: &SessionState) -> Option<(Option<bool>, &'sta
     Some((
         owns,
         match owns {
-            Some(true) => "You have the F1 2026 content",
-            Some(false) => "Your copy of F1 25 doesn't have the F1 2026 content",
-            None => "F1 25 hasn't said yet whether you have it",
+            Some(true) => tr("You have the F1 2026 content"),
+            Some(false) => tr("Your copy of F1 25 doesn't have the F1 2026 content"),
+            None => tr("F1 25 hasn't said yet whether you have it"),
         },
     ))
 }

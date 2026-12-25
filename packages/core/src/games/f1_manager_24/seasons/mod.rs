@@ -10,6 +10,9 @@ mod allocation_tests;
 mod bonuses;
 #[cfg(test)]
 mod bonuses_tests;
+mod cadillac;
+#[cfg(test)]
+mod cadillac_tests;
 pub mod custom_team;
 pub mod dates;
 pub mod engineers;

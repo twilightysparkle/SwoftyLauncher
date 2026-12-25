@@ -143,6 +143,14 @@ impl Property {
         }
     }
 
+    /// The value of a boolean property, which Unreal keeps in the tag.
+    pub fn flag(&self) -> Option<bool> {
+        match self.kind.as_str() {
+            "BoolProperty" => self.tag.first().map(|b| *b != 0),
+            _ => None,
+        }
+    }
+
     /// Replaces the value of the struct field `name` when it has one of the same kind.
     pub fn set_field(&mut self, name: &str, value: Value) -> bool {
         let Value::Struct(props) = &mut self.value else {
@@ -539,6 +547,16 @@ pub(crate) mod build {
             index,
             tag,
             value,
+        }
+    }
+
+    pub fn flag(name: &str, on: bool) -> Property {
+        Property {
+            name: name.into(),
+            kind: "BoolProperty".into(),
+            index: 0,
+            tag: vec![u8::from(on), 0],
+            value: Value::Raw(Vec::new()),
         }
     }
 

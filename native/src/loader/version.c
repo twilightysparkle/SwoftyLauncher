@@ -67,14 +67,8 @@ static void emit(HANDLE h, const char *body)
     char buf[ALOG_LINE];
     if (h == log_file && log_async) {
         if (alog_push(body, m, &now, tid)) {
-            if (!strncmp(body, "[crash]", 7))
+            if (alog_urgent(body))
                 alog_flush();
-            return;
-        }
-        if (alog_lock_bounded(&alog_state, ALOG_FLUSH_WAIT_MS)) {
-            alog_drain_locked(&alog_state);
-            WriteFile(h, buf, (DWORD)alog_format_line(buf, body, m, &now, tid), &w, NULL);
-            LeaveCriticalSection(&alog_state.drain_lock);
             return;
         }
     }

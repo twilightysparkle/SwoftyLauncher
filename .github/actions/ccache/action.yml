@@ -1,9 +1,10 @@
 name: Set up ccache
 description: >
-  ccache 4.14.2 (the static Linux build) on PATH as zig, checked against its release archive's SHA-256. Every compile
+  ccache 4.14.2 (the static Linux build) on PATH as zig and c++, checked against its release archive's SHA-256. Every compile
   the native build and test graphs run is looked up in the cache first; links and other zig commands run as they are.
   It runs after mlugg/setup-zig, since its folder has to come first on PATH. Entries are keyed by the Zig version, not
-  by the zig binary's modification time, which the copy into the runner's tool cache sets anew on every job.
+  by the zig binary's modification time, which the copy into the runner's tool cache sets anew on every job. Those of the
+  host's c++ are keyed by the compiler's contents.
 
 inputs:
   dir:
@@ -24,6 +25,8 @@ runs:
         mkdir -p "$bin"
         tar xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$bin" --strip-components 1 ccache-4.14.2-linux-x86_64-musl-static/ccache
         ln -sf ccache "$bin/zig"
+        printf '#!/bin/sh\nCCACHE_COMPILERCHECK=content exec ccache %s "$@"\n' "$(command -v c++)" > "$bin/c++"
+        chmod +x "$bin/c++"
         version=$(zig version)
         echo "$bin" >> "$GITHUB_PATH"
         {

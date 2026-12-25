@@ -10,13 +10,13 @@ use swofty_i18n::{tr, trf};
 
 use super::format::{self, Line};
 use super::friends::{banned_line, display_name};
-use super::invite::{InviteTo, Start, Went, game_invite_sent, has_rooms, invite_for};
+use super::invite::{InviteTo, Start, game_invite_sent, invite_for};
 use super::room_chat::manager_lobby;
 use super::session::{now_ms, now_secs};
 use super::state::{Conversation, Load};
 use crate::features::multiplayer::SEATS;
+use crate::shell::Shell;
 use crate::shell::games::SideState;
-use crate::shell::{Page, Shell};
 use crate::ui::kit::{Btn, DisplayText, Look, count_badge, find, surface, tab};
 use crate::ui::motion::{self, Enter, Motion};
 use crate::ui::scale::{font_px, px};
@@ -145,7 +145,7 @@ impl Shell {
         let code = self.room_code_in(game)?;
         Some(match game {
             GameId::F1Manager24 => {
-                let room = self.manager.view.room.as_ref()?;
+                let room = self.manager.view.open_room()?;
                 let members = manager_lobby(room, &self.manager.view.online);
                 Lobby {
                     code,
@@ -782,16 +782,16 @@ impl Shell {
                 false => game == GameId::F1_25 && room.is_none(),
             })
             .and_then(|r| Some((r.code.clone()?, r.shared_career())));
-        let invite = (!dim && joinable.is_none()).then(|| {
-            let to = invite_for(game, room.as_deref(), &f.user);
-            let sent = to
-                .as_ref()
-                .is_some_and(|to| self.social.invites.invited(&id, to, std::time::Instant::now()));
-            (to, sent)
-        });
+        let invite = (!dim && joinable.is_none())
+            .then(|| invite_for(game, room.as_deref(), &f.user))
+            .flatten()
+            .map(|to| {
+                let sent = self.social.invites.invited(&id, &to, std::time::Instant::now());
+                (to, sent)
+            });
         let failed = invite
             .as_ref()
-            .and_then(|(to, _)| self.social.invites.failed(&id, to.as_ref()?))
+            .and_then(|(to, _)| self.social.invites.failed(&id, to))
             .map(str::to_owned);
         let open = id.clone();
         let button = match (joinable, invite) {
@@ -804,7 +804,7 @@ impl Shell {
                         this.social_join_room(code.clone(), shared, window, cx);
                     })),
             ),
-            (None, Some((Some(to), sent))) => {
+            (None, Some((to, sent))) => {
                 let friend = id.clone();
                 let tip = match &to {
                     InviteTo::Game(g) => Some(game_invite_sent(*g)),
@@ -831,24 +831,7 @@ impl Shell {
                     })),
                 )
             }
-            (None, Some((None, _))) if has_rooms(game) && room.is_none() && shows_invite(&f.user) => Some(
-                Btn::new(SharedString::from(format!("dock-invite-{id}")), tr("Invite"), p)
-                    .small()
-                    .tooltip(tr("Open a room to invite friends"))
-                    .on_click(cx.listener({
-                        let friend = id.clone();
-                        move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.note_invite(
-                                &friend,
-                                None,
-                                &Went::Not("no room is open, so its page opened"),
-                            );
-                            this.open_page(Page::Multiplayer, cx);
-                        }
-                    })),
-            ),
-            _ => None,
+            (None, None) => None,
         };
         let unread = f.unread as usize;
         h_flex()
@@ -1366,10 +1349,6 @@ impl Shell {
                 )
             })
     }
-}
-
-fn shows_invite(user: &swofty_core::social::UserCard) -> bool {
-    super::state::shows_online(user)
 }
 
 fn ban_line(ban: &Ban) -> String {

@@ -56,7 +56,7 @@ private:
     grade::Lut look;
     float strength = 1;
     std::string addon;
-    std::wstring settings_path;
+    hud::hardware_settings::Watch game_settings;
 
     // The graded copy, a copy source for good. Copies it replaced stay alive, as lists the GPU has not
     // run yet may still read them.
@@ -77,9 +77,8 @@ Grader grader;
 // The game's HDR switch, `<hdr mode="0">` in its hardware settings; off when the file is missing.
 bool Grader::hdr_on()
 {
-    std::string xml = runtime::read_file(settings_path, size_t(1) << 20);
-    size_t at = xml.find("<hdr mode=\"");
-    return at != std::string::npos && atoi(xml.c_str() + at + 11) != 0;
+    game_settings.refresh();
+    return game_settings.value.hdr > 0;
 }
 
 // A texture shaped like the game's LUT, without its UAV flag, filled from tight rows through an
@@ -383,7 +382,9 @@ void Grader::setup()
     const json::Value &st = s["strength"];
     strength = st.type == json::Value::Num ? std::clamp(float(st.n), 0.0f, 1.0f) : 1.0f;
     addon = s["addon"].str("an addon");
-    settings_path = hud::hardware_settings::path();
+    hud::hardware_settings::read_at_load();
+    game_settings.refresh();
+    const std::wstring &settings_path = game_settings.value.path;
     render::d3d12::on_setname([](ID3D12Object *o, LPCWSTR name) { grader.on_setname(o, name); });
     render::d3d12::on_barrier([](ID3D12GraphicsCommandList *list, UINT n, const D3D12_RESOURCE_BARRIER *barriers) {
         return grader.on_barrier(list, n, barriers);

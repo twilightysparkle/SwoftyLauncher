@@ -36,6 +36,7 @@ Four more season crashes the launcher names, which come later than the boot:
 | `+0xa7c41eb`, `+0xa7c4225`, `+0xab01ec5` | Team HQ's standings tab | A `session_standing_preset` row whose `stat_id` isn't its row number | Give every row you add a `stat_id` equal to its index | Read |
 | `+0xc1577b`, `+0xc14cbb` | `Game_CarSetupVm_BuildSetupGroupList` | A setup layout with a tab that has no rows | Give every tab a row | Read |
 | `Ne heap error 0xc in heap 'RACE'` | As the session loads | Drivers' own heads, helmets and name textures fill the race heap | Use fewer, or raise `SWOFTY_RACE_HEAP_MB` | Read |
+| `Ne heap error 0xc in heap 'ACTOR_MISC_POOL'` | In a multiplayer lobby, as the drivers of the front end scene are made | The actors of scenes, garages and pit stops fill 24 MiB; what filled it is not known | swofty.core gives it 64 MiB; raise `SWOFTY_ACTOR_MISC_MB` for more | Suspected |
 
 To find a reference without a row, compare the built database with the stock one: every id value your addon adds needs a row with that `_metadata_` label.
 
@@ -74,7 +75,7 @@ These crashed the game too. The in-game core now steps in, so they only matter w
 | More than 256 AI markers on one channel of a lane (a very long track) | `+0x677b5c` or `+0x67fabc` (on 1.0.141, `+0x677b1c` or `+0x67fa7c`) as the session loads |
 | A career with a 13th team at the season's grid reveal | `+0x23f96a` |
 | A car just retired, with no tyre object, in a lap time estimate, such as at the end of the race | `+0x2e83270`, `+0x2e80ce0` |
-| A race strategy without stints | `+0x369b70e` |
+| A race strategy without stints | `+0x369b70e`, `+0x1d61cfc` |
 | More than 255 elements directly under one element of a UI screen, such as an add-on's wheel screen | `+0x133db6e2` or `+0x43700c6` (`+0x11b3d2eb` on the EA app) as a session ends |
 
 ## Not the addon

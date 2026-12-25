@@ -291,6 +291,14 @@ int main()
     cp::OwnerContent nothing;
     expect(cp::in_scope(unscoped, nothing, &elsewhere) && cp::in_scope(unscoped, nothing, nullptr),
            "an addon that owns no box or career mode applies everywhere");
+    auto content = swofty::json::parse(R"({"title":"1990","data_group":"a_career_group_longer_than_the_small_string"})");
+    const auto as_read = swofty::json::dump(content);
+    expect(cp::owned_group(content) == "a_career_group_longer_than_the_small_string" && swofty::json::dump(content) == as_read,
+           "a career.content record has no kind: its data group is read and the record stays as it is");
+    expect(cp::owned_group(swofty::json::parse(R"({"data_group":"g","kind":"online_career"})")).empty() &&
+               cp::owned_group(swofty::json::parse(R"({"data_group":"g","kind":"driver_career"})")) == "g" &&
+               cp::owned_group(swofty::json::parse(R"({"data_group":7})")).empty(),
+           "an online career's mode and a data group that is no text name no group");
     cp::OwnerContent own_group;
     own_group.groups = {"f1_career_1990"};
     auto career = facts_of("", "career", "race");

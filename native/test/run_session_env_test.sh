@@ -17,7 +17,7 @@ mkdir -p "$GAME/swofty"
 "${PIN[@]}" zig cc -target x86_64-windows-gnu -O2 -o "$GAME/F1_25.exe" fake_session_env.c -lversion
 cp ../dist/version.dll "$GAME/"
 export WINEPREFIX="$OUT/prefix" WINEDLLOVERRIDES="version=n,b;mscoree,mshtml=;winemenubuilder.exe,winedbg.exe=d" WINEDEBUG=-all
-LOCAL=$(winepath -u "$(wine cmd /c 'echo %LOCALAPPDATA%' | tr -d '\r')")
+LOCAL=$(game_local_appdata)
 FALLBACK=$LOCAL/Swofty/state/loader-fallback.log
 FILE=$GAME/swofty/session_env.json
 LOG=$GAME/swofty/loader.log

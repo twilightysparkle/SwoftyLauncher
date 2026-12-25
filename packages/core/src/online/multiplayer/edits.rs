@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::addons::storage;
 use crate::launcher::ProfileTrack;
+use crate::profile::CareerCalendar;
 
 /// The addon that applies the edits, and where under the game folder it writes each career's report.
 pub const EDITOR_ADDON: &str = "swofty.coop-career-editor";
@@ -16,6 +18,9 @@ const REPORTS_DIR: &str = "careers";
 /// The most ops one batch carries, and the longest label the server keeps.
 pub const MAX_OPS: usize = 200;
 const MAX_LABEL: usize = 200;
+const CALENDAR_OPS: &str = "season.calendar.";
+const SET_ROUND: &str = "season.calendar.set_round";
+const REORDER: &str = "season.calendar.reorder";
 const MAX_NUMBER: u8 = 99;
 
 /// One op in a batch, as the server keeps it.
@@ -47,6 +52,12 @@ pub struct EditBatch {
     pub applied_version: Option<u64>,
 }
 
+impl EditBatch {
+    pub fn changes_calendar(&self) -> bool {
+        self.ops.iter().any(|o| o.op.starts_with(CALENDAR_OPS))
+    }
+}
+
 /// A career's batches as the server lists them.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct CareerEdits {
@@ -72,6 +83,132 @@ impl CareerEdits {
         out.sort_by_key(|b| b.seq);
         out
     }
+
+    /// The weekends these changes put on the career's calendar, by the names the game gives them: the rounds of the
+    /// newest change first, each change in the order it races them, and a weekend another took the round of last.
+    /// Only a change a save took in is in the career, so only that one's rounds are its calendar's now. Both players'
+    /// launchers read the same list, so both builds keep the same tracks; `report`, the one this PC's game wrote last,
+    /// only says which rounds the career really races.
+    pub fn calendar(&self, report: Option<&CareerReport>) -> CareerCalendar {
+        let mut batches: Vec<&EditBatch> = self.batches.iter().filter(|b| b.changes_calendar()).collect();
+        batches.sort_by_key(|b| b.seq);
+        let mut out: Vec<String> = Vec::new();
+        let mut rounds: BTreeMap<u64, String> = BTreeMap::new();
+        // The newest order of the rounds; the rounds set since then are in `rounds`.
+        let mut ordered: Vec<String> = Vec::new();
+        let mut racing: Vec<String> = Vec::new();
+        let mut waiting: Vec<String> = Vec::new();
+        let mut unsure: Vec<String> = Vec::new();
+        for b in batches {
+            let mut set: BTreeMap<u64, String> = BTreeMap::new();
+            let mut order: Vec<String> = Vec::new();
+            for op in &b.ops {
+                match op.op.as_str() {
+                    SET_ROUND => {
+                        if let (Some(round), Some(weekend)) =
+                            (op.args["round"].as_u64(), op.args["weekend"].as_str())
+                        {
+                            set.insert(round, weekend.to_owned());
+                        }
+                    }
+                    REORDER => {
+                        let names = op.args["order"].as_array().into_iter().flatten();
+                        order = names.filter_map(Value::as_str).map(str::to_owned).collect();
+                    }
+                    _ => {}
+                }
+            }
+            for (round, weekend) in &set {
+                if let Some(was) = rounds.insert(*round, weekend.clone())
+                    && let Some(i) = out.iter().position(|w| *w == was)
+                {
+                    let was = out.remove(i);
+                    out.push(was);
+                }
+            }
+            if !order.is_empty() {
+                rounds.clear();
+                ordered.clone_from(&order);
+            }
+            let mut now: Vec<String> = Vec::new();
+            for weekend in order.into_iter().chain(set.into_values()) {
+                if !now.contains(&weekend) {
+                    now.push(weekend);
+                }
+            }
+            if b.applied_version.is_some() || b.seq <= self.applied {
+                racing = ordered.iter().chain(rounds.values()).cloned().collect();
+                // An order names no round numbers, so a round set after it took the place of one of its weekends, and
+                // nothing here says which.
+                unsure = match rounds.is_empty() {
+                    true => Vec::new(),
+                    false => ordered.clone(),
+                };
+                unsure.retain(|w| !rounds.values().any(|r| r == w));
+            } else {
+                waiting.extend(now.iter().cloned());
+            }
+            out.retain(|w| !now.contains(w));
+            now.append(&mut out);
+            out = now;
+        }
+        let (racing, others): (Vec<String>, Vec<String>) = out.into_iter().partition(|w| racing.contains(w));
+        waiting.retain(|w| others.contains(w));
+        if let Some(calendar) = report
+            .filter(|r| !self.is_outdated(r))
+            .and_then(|r| r.calendar.as_ref())
+            .filter(|c| !c.rounds.is_empty())
+        {
+            unsure = racing.clone();
+            unsure.retain(|w| !calendar.rounds.iter().any(|r| r.weekend == *w));
+        }
+        CareerCalendar {
+            racing,
+            others,
+            waiting,
+            unsure,
+        }
+    }
+
+    /// Why the calendar in the game's last `report` can't take another change. A round is named by its number, so a
+    /// change made over an older order would reach another race.
+    pub fn calendar_hold(&self, report: &CareerReport) -> Option<CalendarHold> {
+        let waiting = self.pending().into_iter().rfind(|b| b.changes_calendar());
+        if let Some(b) = waiting {
+            return Some(CalendarHold::Waiting(b.seq));
+        }
+        self.is_outdated(report).then_some(CalendarHold::Outdated)
+    }
+
+    /// Whether `report` isn't of the career's calendar ([`CalendarHold::Outdated`]).
+    fn is_outdated(&self, report: &CareerReport) -> bool {
+        let made = |b: &BatchOutcome| {
+            b.ops
+                .iter()
+                .any(|o| o.applied() && o.op.starts_with(CALENDAR_OPS))
+        };
+        let shown = u64::try_from(report.version).unwrap_or(0);
+        let unsaved = shown == self.version && report.results.iter().any(|b| b.seq > self.applied && made(b));
+        let behind = report.applied < self.applied && shown < self.taken_in();
+        unsaved || behind
+    }
+
+    /// The save version that took in the last applied batch. The server keeps only the newest batches, so without that
+    /// one it is the career's own.
+    fn taken_in(&self) -> u64 {
+        let last = self.batches.iter().find(|b| b.seq == self.applied);
+        last.and_then(|b| b.applied_version).unwrap_or(self.version)
+    }
+}
+
+/// Why a career's calendar takes no further change for now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarHold {
+    /// The newest batch with calendar changes that no save has taken in.
+    Waiting(u64),
+    /// The report isn't of the career's calendar: it shows changes that no save took in and that aren't queued any
+    /// more, or it is from before a save took in the last batch.
+    Outdated,
 }
 
 /// How one op of a batch went in a game.
@@ -214,18 +351,22 @@ fn report_name(career_id: &str) -> String {
     }
 }
 
+fn report_file(career_id: &str) -> String {
+    format!("{REPORTS_DIR}/{}.json", report_name(career_id))
+}
+
 pub fn report_path(game_dir: &Path, career_id: &str) -> PathBuf {
     game_dir
         .join("swofty/addons")
         .join(EDITOR_ADDON)
-        .join(REPORTS_DIR)
-        .join(format!("{}.json", report_name(career_id)))
+        .join(report_file(career_id))
 }
 
-/// The career's report from this game folder; `None` when the game hasn't written one for it, or wrote one this
-/// launcher can't read.
-pub fn read_report(game_dir: &Path, career_id: &str) -> Option<CareerReport> {
-    let text = std::fs::read_to_string(report_path(game_dir, career_id)).ok()?;
+/// The career's report the game wrote last, in the game folder or in the data folder's addon storage, where a session's
+/// end moves it; `None` when the game hasn't written one for it, or wrote one this launcher can't read.
+pub fn read_report(data: &Path, game_dir: &Path, career_id: &str) -> Option<CareerReport> {
+    let path = storage::newest(data, game_dir, EDITOR_ADDON, &report_file(career_id))?;
+    let text = std::fs::read_to_string(path).ok()?;
     serde_json::from_str::<CareerReport>(&text)
         .ok()
         .filter(|r| r.career_id == career_id)
@@ -442,6 +583,11 @@ impl Draft {
 
     pub fn is_empty(&self) -> bool {
         self.changes.is_empty()
+    }
+
+    pub fn changes_calendar(&self) -> bool {
+        let calendar = |c: &Change| matches!(c, Change::Move { .. } | Change::Track { .. });
+        self.changes.iter().any(calendar)
     }
 
     pub fn has_calendar(&self) -> bool {
@@ -745,7 +891,7 @@ impl Draft {
         tracks.sort_by_key(|(r, _, _)| *r);
         for (round, pick, label) in tracks {
             out.push(EditOp {
-                op: "season.calendar.set_round".into(),
+                op: SET_ROUND.into(),
                 args: json!({
                     "round": round,
                     "weekend": pick.weekend,
@@ -861,6 +1007,135 @@ mod tests {
         }
     }
 
+    fn batch(seq: u64, ops: Value) -> EditBatch {
+        serde_json::from_value(json!({ "seq": seq, "ops": ops })).unwrap()
+    }
+
+    fn set_round(round: u32, weekend: &str) -> Value {
+        json!({ "op": "season.calendar.set_round", "args": { "round": round, "weekend": weekend } })
+    }
+
+    #[test]
+    fn the_calendars_weekends_come_newest_change_first_and_the_same_from_any_order_of_batches() {
+        let reorder = json!({ "op": "season.calendar.reorder",
+                              "args": { "order": ["rw_kyalami_26", "rw_monza_26", "rw_sochi_26"] } });
+        let calendar = |racing: &[&str], others: &[&str]| CareerCalendar {
+            racing: racing.iter().map(|w| (*w).to_owned()).collect(),
+            others: others.iter().map(|w| (*w).to_owned()).collect(),
+            ..CareerCalendar::default()
+        };
+        let mut edits = CareerEdits {
+            applied: 3,
+            batches: vec![
+                batch(
+                    1,
+                    json!([set_round(3, "rw_mugello_26"), set_round(5, "rw_sochi_26")]),
+                ),
+                batch(2, json!([{ "op": "drivers.swap", "args": { "a": 1, "b": 2 } }])),
+                batch(3, json!([set_round(3, "rw_kyalami_26")])),
+            ],
+            ..CareerEdits::default()
+        };
+        let want = calendar(&["rw_kyalami_26", "rw_sochi_26"], &["rw_mugello_26"]);
+        assert_eq!(
+            edits.calendar(None),
+            want,
+            "the one whose round went to another comes last"
+        );
+        edits.batches.reverse();
+        assert_eq!(edits.calendar(None), want);
+        edits.applied = 1;
+        assert_eq!(
+            edits.calendar(None),
+            CareerCalendar {
+                waiting: vec!["rw_kyalami_26".to_owned()],
+                ..calendar(&["rw_sochi_26", "rw_mugello_26"], &["rw_kyalami_26"])
+            },
+            "a change that waits hasn't taken the round yet"
+        );
+        edits.batches.push(batch(4, json!([reorder])));
+        edits.applied = 4;
+        assert_eq!(
+            edits.calendar(None),
+            calendar(
+                &["rw_kyalami_26", "rw_monza_26", "rw_sochi_26"],
+                &["rw_mugello_26"]
+            )
+        );
+        assert!(CareerEdits::default().calendar(None).is_empty());
+    }
+
+    #[test]
+    fn a_weekend_that_may_have_lost_its_round_is_unsure_until_the_games_report_decides() {
+        let reorder = json!({ "op": "season.calendar.reorder",
+                              "args": { "order": ["rw_a", "rw_b", "rw_c"] } });
+        let edits = CareerEdits {
+            career_id: "7".into(),
+            version: 5,
+            applied: 2,
+            batches: vec![
+                batch(1, json!([reorder])),
+                batch(2, json!([set_round(3, "rw_d")])),
+                batch(3, json!([set_round(4, "rw_e")])),
+            ],
+        };
+        let names = |w: &[&str]| -> Vec<String> { w.iter().map(|w| (*w).to_owned()).collect() };
+        let c = edits.calendar(None);
+        assert_eq!(c.racing, names(&["rw_d", "rw_a", "rw_b", "rw_c"]));
+        assert_eq!(c.unsure, names(&["rw_a", "rw_b", "rw_c"]));
+        assert_eq!((&c.others, &c.waiting), (&names(&["rw_e"]), &names(&["rw_e"])));
+        let report = |applied: u64, rounds: &[&str]| -> CareerReport {
+            let rounds: Vec<Value> = rounds
+                .iter()
+                .enumerate()
+                .map(|(i, w)| json!({ "round": i + 1, "weekend": w }))
+                .collect();
+            serde_json::from_value(json!({ "career_id": "7", "version": 4, "applied": applied,
+                                           "calendar": { "rounds": rounds } }))
+            .unwrap()
+        };
+        let seen = edits.calendar(Some(&report(2, &["rw_a", "rw_d", "rw_c"])));
+        assert_eq!(seen.unsure, names(&["rw_b"]), "the change took round 2");
+        assert_eq!(seen.weekends(), c.weekends(), "both PCs keep the same tracks");
+        let refused = edits.calendar(Some(&report(2, &["rw_a", "rw_b", "rw_c"])));
+        assert_eq!(refused.unsure, names(&["rw_d"]), "a change the game refused");
+        assert_eq!(edits.calendar(Some(&report(2, &[]))), c);
+    }
+
+    #[test]
+    fn a_calendar_changed_by_one_saved_batch_races_all_its_rounds() {
+        let weekends = [
+            (2, "rw_bahrain"),
+            (3, "rw_montreal"),
+            (4, "rw_austria"),
+            (5, "rw_silveac"),
+            (6, "rw_spa_francorchamps"),
+            (7, "rw_triohon"),
+            (8, "rw_mugello"),
+            (9, "rw_madrid"),
+            (10, "rw_baku"),
+            (11, "rw_singapore"),
+            (12, "rw_anderst"),
+            (13, "rw_brazil"),
+            (14, "rw_hockenheim_2001"),
+            (15, "rw_sochi"),
+            (16, "rw_abu_dhabi"),
+        ];
+        let mut ops: Vec<Value> = weekends.iter().map(|(r, w)| set_round(*r, w)).collect();
+        ops.push(json!({ "op": "drivers.swap", "args": { "a": 1, "b": 2 } }));
+        let mut one = batch(1, json!(ops));
+        one.applied_version = Some(16);
+        let edits = CareerEdits {
+            version: 32,
+            applied: 1,
+            batches: vec![one],
+            ..CareerEdits::default()
+        };
+        let calendar = edits.calendar(None);
+        assert_eq!(calendar.racing, weekends.map(|(_, w)| w));
+        assert!(calendar.others.is_empty());
+    }
+
     #[test]
     fn report_reads_and_names_its_file() {
         let r = report();
@@ -880,10 +1155,83 @@ mod tests {
         let path = report_path(&dir, "c-1");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, r#"{"career_id":"c-2"}"#).unwrap();
-        assert!(read_report(&dir, "c-1").is_none());
+        assert!(read_report(&dir.join("data"), &dir, "c-1").is_none());
         std::fs::write(&path, r#"{"career_id":"c-1","calendar":null,"drivers":null}"#).unwrap();
-        assert!(read_report(&dir, "c-1").is_some());
+        assert!(read_report(&dir.join("data"), &dir, "c-1").is_some());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_report_still_reads_once_the_sessions_end_moved_it_out_of_the_game_folder() {
+        let root = std::env::temp_dir().join(format!("career-edits-kept-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let (data, game) = (root.join("data"), root.join("game"));
+        let path = report_path(&game, "c-1");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"career_id":"c-1","version":3}"#).unwrap();
+        storage::keep(&data, &game, EDITOR_ADDON, &Default::default()).unwrap();
+        assert!(!path.exists());
+        assert_eq!(read_report(&data, &game, "c-1").map(|r| r.version), Some(3));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The file a session's game writes for `career` at save `version`, `age` seconds ago.
+    fn game_writes(game: &Path, career: &str, version: i64, age: u64) {
+        let path = report_path(game, career);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = json!({ "career_id": career, "version": version }).to_string();
+        std::fs::write(&path, text).unwrap();
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(at).unwrap();
+    }
+
+    #[test]
+    fn the_newest_report_of_this_career_wins_over_several_sessions() {
+        let root = std::env::temp_dir().join(format!("career-edits-newest-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let (data, game) = (root.join("data"), root.join("game"));
+        let read = |career: &str| read_report(&data, &game, career).map(|r| r.version);
+        let end = || storage::keep(&data, &game, EDITOR_ADDON, &Default::default()).unwrap();
+        let play = || storage::put_back(&data, &game, EDITOR_ADDON, &Default::default()).unwrap();
+
+        game_writes(&game, "c-1", 1, 400);
+        end();
+        assert_eq!((read("c-1"), read("c-2")), (Some(1), None));
+        play();
+        assert_eq!(read("c-1"), Some(1), "while the next session runs");
+        game_writes(&game, "c-1", 2, 300);
+        game_writes(&game, "c-2", 9, 100);
+        end();
+        assert_eq!((read("c-1"), read("c-2")), (Some(2), Some(9)));
+
+        game_writes(&game, "c-1", 1, 350);
+        assert_eq!(read("c-1"), Some(2), "an older copy left in the game folder");
+        game_writes(&game, "c-1", 3, 50);
+        assert_eq!(read("c-1"), Some(3), "a newer copy in the game folder");
+        assert_eq!(read("c-3"), None);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The server's tests (tests/test_coop_edit_path.py) queue these ops, and the add-on's (native/test/path_test.cpp)
+    /// apply what the server then hands the games: change all three together.
+    #[test]
+    fn a_modded_track_goes_out_as_the_server_and_the_addon_take_it() {
+        let mut d = Draft::new(&report());
+        d.set_track(4, pick("rw_hockenheim_26", 43, "Hockenheim"))
+            .unwrap();
+        d.move_round(5, 3).unwrap();
+        assert_eq!(
+            serde_json::to_value(d.ops()).unwrap(),
+            json!([
+                { "op": "season.calendar.set_round",
+                  "args": { "round": 4, "weekend": "rw_hockenheim_26", "verified": true, "track_stat_id": 43 },
+                  "label": "Hockenheim instead of Monza" },
+                { "op": "season.calendar.reorder",
+                  "args": { "order": ["rw_abu_dhabi_26", "rw_monaco_26", "rw_hockenheim_26"] },
+                  "label": "New order for rounds 3 to 5" }
+            ])
+        );
     }
 
     #[test]
@@ -1051,6 +1399,89 @@ mod tests {
         assert_eq!(
             d.ops()[0].args["expect"],
             json!({ "aTeamStatId": 1, "bTeamStatId": null })
+        );
+    }
+
+    #[test]
+    fn the_calendar_waits_only_until_a_save_took_its_batch() {
+        let edits = |version: u64, applied: u64, batches: Value| -> CareerEdits {
+            serde_json::from_value(json!({
+                "career_id": "c-1", "version": version, "applied": applied, "batches": batches,
+            }))
+            .unwrap()
+        };
+        let batch = |seq: u64, op: &str, saved: Option<u64>| json!({ "seq": seq, "base_version": 4, "ops": [{ "op": op, "args": {} }], "applied_version": saved });
+        let (order, swap) = ("season.calendar.reorder", "drivers.swap");
+        let mut r = report();
+        assert_eq!((r.version, r.applied), (4, 2));
+        let hold = |r: &CareerReport, e: CareerEdits| e.calendar_hold(r);
+
+        assert_eq!(hold(&r, edits(4, 2, json!([batch(3, swap, None)]))), None);
+        let two = json!([batch(3, order, None), batch(4, swap, None), batch(5, order, None)]);
+        assert_eq!(hold(&r, edits(4, 2, two)), Some(CalendarHold::Waiting(5)));
+
+        let went = |op: &str, result: &str| -> Vec<BatchOutcome> {
+            let ops = json!([{ "op": op, "label": "", "result": result }]);
+            serde_json::from_value(json!([{ "seq": 3, "ok": result == "ok", "ops": ops }])).unwrap()
+        };
+        r.applied = 3;
+        r.results = went(order, "refused");
+        let waits = edits(4, 2, json!([batch(3, order, None)]));
+        assert_eq!(hold(&r, waits), Some(CalendarHold::Waiting(3)), "no save yet");
+        let saved = edits(5, 3, json!([batch(3, order, Some(5))]));
+        assert_eq!(hold(&r, saved), None, "a refused batch is taken in as well");
+        r.role = "partner".into();
+        let saved = edits(5, 3, json!([batch(3, order, Some(5))]));
+        assert_eq!(hold(&r, saved), None, "the other player hosted");
+
+        assert_eq!(
+            hold(&r, edits(4, 2, json!([]))),
+            None,
+            "refused, so nothing moved"
+        );
+        r.results = went(swap, "ok");
+        assert_eq!(hold(&r, edits(4, 2, json!([]))), None, "only seats changed");
+        r.results = went(order, "ok");
+        let dropped = edits(4, 2, json!([]));
+        assert_eq!(hold(&r, dropped), Some(CalendarHold::Outdated));
+        assert_eq!(hold(&r, edits(6, 2, json!([]))), None, "a later save ends it");
+    }
+
+    #[test]
+    fn a_report_from_before_the_last_saved_batch_holds_the_calendar() {
+        let edits = |version: u64, batches: Value| -> CareerEdits {
+            serde_json::from_value(json!({
+                "career_id": "c-1", "version": version, "applied": 3, "batches": batches,
+            }))
+            .unwrap()
+        };
+        let kept = json!([{
+            "seq": 3, "base_version": 4, "applied_version": 5,
+            "ops": [{ "op": "season.calendar.reorder", "args": {} }],
+        }]);
+        let mut r = report();
+        assert_eq!((r.version, r.applied), (4, 2));
+        let held = Some(CalendarHold::Outdated);
+        assert_eq!(edits(5, kept.clone()).calendar_hold(&r), held);
+        assert_eq!(
+            edits(5, json!([])).calendar_hold(&r),
+            held,
+            "the server let go of it"
+        );
+
+        r.version = 5;
+        assert_eq!(
+            edits(7, kept).calendar_hold(&r),
+            None,
+            "it loaded the save with it"
+        );
+        assert_eq!(edits(5, json!([])).calendar_hold(&r), None);
+        r.version = 4;
+        r.applied = 3;
+        assert_eq!(
+            edits(5, json!([])).calendar_hold(&r),
+            None,
+            "it made the change itself"
         );
     }
 

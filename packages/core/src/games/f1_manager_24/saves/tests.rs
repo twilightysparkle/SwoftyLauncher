@@ -511,6 +511,115 @@ fn a_saves_career_type_comes_from_its_marker_then_the_index_then_stock_and_is_ca
     std::fs::remove_dir_all(&t).ok();
 }
 
+/// The database `name` of a career, as the room module leaves it: with its table, and with a row in it when `row`.
+fn rooms_db(dir: &Path, name: &str, marker: bool, row: bool) -> Vec<u8> {
+    sqlite(dir, name, marker);
+    let path = dir.join(name);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE Swofty_Lineage (CareerID TEXT NOT NULL, BaseMD5 TEXT NOT NULL, Version INTEGER NOT NULL, \
+         TeamID INTEGER NOT NULL, Day INTEGER NOT NULL);",
+    )
+    .unwrap();
+    if row {
+        conn.execute_batch("INSERT INTO Swofty_Lineage VALUES ('AA', 'md5', 1, 2, 45354);")
+            .unwrap();
+    }
+    drop(conn);
+    std::fs::read(&path).unwrap()
+}
+
+/// Which of the saves in `dir` are a room's, by name.
+fn rooms_in(root: &Path, dir: &Path) -> BTreeMap<String, bool> {
+    career_type::typed(root, list(dir))
+        .into_iter()
+        .map(|l| (l.name, l.room))
+        .collect()
+}
+
+#[test]
+fn a_rooms_career_is_told_by_the_modules_table_in_any_slot_and_season() {
+    let t = temp("room-careers");
+    let (dir, root) = (t.join("SaveGames"), t.join("data"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let plain = sqlite(&t, "plain.db", false);
+    let season = sqlite(&t, "season.db", true);
+    let hosted = rooms_db(&t, "hosted.db", false, true);
+    let hosted_season = rooms_db(&t, "hosted-season.db", true, true);
+    for (name, db) in [
+        ("save1", &plain),
+        ("save2", &season),
+        ("save3", &hosted),
+        ("save4", &hosted_season),
+        ("autosave", &hosted),
+    ] {
+        std::fs::write(dir.join(format!("{name}.sav")), career_file([db, &plain, &plain])).unwrap();
+    }
+    let rooms = |save1| {
+        BTreeMap::from(
+            [
+                ("save1", save1),
+                ("save2", false),
+                ("save3", true),
+                ("save4", true),
+                ("autosave", true),
+            ]
+            .map(|(n, r)| (n.to_owned(), r)),
+        )
+    };
+    assert_eq!(rooms_in(&root, &dir), rooms(false));
+    assert_eq!(rooms_in(&root, &dir), rooms(false), "from the cache");
+
+    // A launcher that didn't look for rooms wrote the cache: its entries are read again.
+    let cache = root.join(career_type::DIR).join("marker-cache.json");
+    let mut held: serde_json::Value = crate::read_json(&cache).unwrap();
+    for entry in held.as_object_mut().unwrap().values_mut() {
+        assert!(entry.as_object_mut().unwrap().remove("room").is_some());
+    }
+    crate::write_json(&cache, &held).unwrap();
+    assert_eq!(rooms_in(&root, &dir), rooms(false));
+
+    std::fs::write(dir.join("save1.sav"), career_file([&hosted, &hosted, &plain])).unwrap();
+    assert_eq!(rooms_in(&root, &dir), rooms(true), "a room took the slot");
+    std::fs::remove_dir_all(&t).ok();
+}
+
+#[test]
+fn a_players_own_save_used_for_a_room_stays_the_players() {
+    let t = temp("room-own-save");
+    let (dir, root) = (t.join("SaveGames"), t.join("data"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let own = sqlite(&t, "own.db", false);
+    let room = rooms_db(&t, "room.db", false, true);
+    // The room's copy goes into a slot of its own and keeps the CareerID.
+    std::fs::write(dir.join("save1.sav"), career_file_of([&own, &own, &own], "AA")).unwrap();
+    std::fs::write(dir.join("save2.sav"), career_file_of([&room, &own, &own], "AA")).unwrap();
+    assert_eq!(
+        rooms_in(&root, &dir),
+        BTreeMap::from([("save1".to_owned(), false), ("save2".to_owned(), true)])
+    );
+    std::fs::remove_dir_all(&t).ok();
+}
+
+#[test]
+fn a_save_that_cannot_be_told_stays_the_players() {
+    let t = temp("room-unknown");
+    let (dir, root) = (t.join("SaveGames"), t.join("data"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let empty = rooms_db(&t, "empty.db", false, false);
+    let plain = sqlite(&t, "plain.db", false);
+    std::fs::write(dir.join("save1.sav"), career_file([&empty, &plain, &plain])).unwrap();
+    let junk = b"no database".to_vec();
+    std::fs::write(dir.join("save2.sav"), career_file([&junk, &plain, &plain])).unwrap();
+    let mut cut = career_file([&plain, &plain, &plain]);
+    cut.truncate(cut.len() - 40);
+    std::fs::write(dir.join("save3.sav"), cut).unwrap();
+    let got = rooms_in(&root, &dir);
+    assert_eq!(got.len(), 3);
+    assert!(got.values().all(|room| !room), "{got:?}");
+    std::fs::remove_dir_all(&t).ok();
+}
+
 #[test]
 fn stamping_a_save_writes_the_marker_with_a_new_checksum_a_backup_and_an_index_entry() {
     let t = temp("stamp");
@@ -675,6 +784,105 @@ fn a_save_that_lost_its_marker_stays_stock_and_an_unreadable_one_is_noted_and_no
     std::fs::write(dir.join("autosave.sav"), &season).unwrap();
     assert_eq!(ids(&root)["autosave"].1, career_type::Origin::Marker);
     std::fs::remove_dir_all(&t).ok();
+}
+
+/// A player's saves folder with a save of the room, `room`, and a newer career of the player's own, `own`: each a
+/// season's when true, a stock career's when false. Gives the data folder, the saves folder and the room's save.
+fn room_and_own(name: &str, room: Option<bool>, own: Option<bool>) -> (PathBuf, PathBuf, Option<PathBuf>) {
+    let t = temp(name);
+    let (root, dir) = (t.join("data"), t.join("SaveGames"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |file: &str, season: bool, age: u64| {
+        let db = sqlite(&t, &format!("{file}.db"), season);
+        let path = dir.join(format!("{file}.sav"));
+        std::fs::write(&path, career_file_of([&db, &db, &db], file)).unwrap();
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
+        let opened = std::fs::File::options().write(true).open(&path).unwrap();
+        opened.set_modified(at).unwrap();
+        path
+    };
+    let slot = room.map(|season| write("save4", season, 7200));
+    if let Some(season) = own {
+        write("autosave", season, 60);
+    }
+    (root, dir, slot)
+}
+
+fn rooms_look(root: &Path, dir: &Path, slot: Option<&Path>, said: Option<&look::Kind>) -> look::Look {
+    look::start_as(root, Some(look::Look::of_room(root, slot, said)));
+    let got = look::current(root, dir);
+    look::start_as(root, None);
+    got
+}
+
+#[test]
+fn a_guest_with_a_newer_season_save_plays_a_stock_room_with_the_stock_look() {
+    let (root, dir, slot) = room_and_own("look-stock-room", Some(false), Some(true));
+    assert_eq!(look::current(&root, &dir).id_or_stock(), "s.season/2021");
+    let look = rooms_look(&root, &dir, slot.as_deref(), None);
+    assert_eq!(look.id_or_stock(), career_type::STOCK);
+    assert_eq!(look.why, "the room's save save4 is career stock");
+    assert_eq!(
+        look::current(&root, &dir).id_or_stock(),
+        "s.season/2021",
+        "their own career after the room"
+    );
+}
+
+#[test]
+fn a_guest_with_a_newer_stock_save_plays_a_season_room_with_that_seasons_look() {
+    let (root, dir, slot) = room_and_own("look-season-room", Some(true), Some(false));
+    assert_eq!(look::current(&root, &dir).id_or_stock(), career_type::STOCK);
+    let look = rooms_look(&root, &dir, slot.as_deref(), None);
+    assert_eq!(look.id_or_stock(), "s.season/2021");
+    assert!(!look.custom_team);
+}
+
+#[test]
+fn a_guest_without_saves_plays_with_the_look_the_room_names_or_none() {
+    let (root, dir, _) = room_and_own("look-no-saves", None, None);
+    let said = look::Kind {
+        id: "s.season/2021".to_owned(),
+        custom_team: true,
+    };
+    let look = rooms_look(&root, &dir, None, Some(&said));
+    assert_eq!((look.id_or_stock(), look.custom_team), ("s.season/2021", true));
+    let look = rooms_look(&root, &dir, None, None);
+    assert_eq!(look.id_or_stock(), career_type::STOCK);
+    assert!(look.why.contains("isn't known"), "{}", look.why);
+
+    let (root, dir, _) = room_and_own("look-no-room-save", None, Some(true));
+    let look = rooms_look(&root, &dir, None, None);
+    assert_eq!(
+        look.id_or_stock(),
+        career_type::STOCK,
+        "an own career says nothing about the room's"
+    );
+}
+
+#[test]
+fn a_rooms_save_that_cant_be_read_is_not_taken_for_a_stock_career_when_the_room_names_one() {
+    let (root, dir, slot) = room_and_own("look-unreadable", Some(true), Some(false));
+    let slot = slot.unwrap();
+    std::fs::write(&slot, b"not a save").unwrap();
+    let said = look::Kind {
+        id: "s.season/2021".to_owned(),
+        custom_team: false,
+    };
+    assert_eq!(
+        rooms_look(&root, &dir, Some(&slot), Some(&said)).id_or_stock(),
+        "s.season/2021"
+    );
+}
+
+#[test]
+fn a_rooms_new_career_is_built_with_its_own_look() {
+    let (root, dir, _) = room_and_own("look-new", None, Some(true));
+    look::start_as(&root, Some(look::Look::of_new(None)));
+    assert_eq!(look::current(&root, &dir).id_or_stock(), career_type::STOCK);
+    look::start_as(&root, Some(look::Look::of_new(Some("a.b/2026"))));
+    assert_eq!(look::current(&root, &dir).id_or_stock(), "a.b/2026");
+    look::start_as(&root, None);
 }
 
 #[test]

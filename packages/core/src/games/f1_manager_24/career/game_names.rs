@@ -1,8 +1,8 @@
 //! Names the game spells differently from their key: the English text F1 Manager 2024 shows for a
 //! `StaffName_` key, wherever that isn't the key's own last part, and for every `TeamName_` key. Taken from the
-//! game's English string table.
+//! game's English string table. Keys ending in `_sw` are the season packs' own drivers.
 
-pub(super) const NAMES: [(&str, &str); 187] = [
+pub(super) const NAMES: [(&str, &str); 196] = [
     ("StaffName_Forename_Female_Amelia1", "Amélia"),
     ("StaffName_Forename_Female_Angela1", "Ángela"),
     ("StaffName_Forename_Female_AnneMarie", "Anne-Marie"),
@@ -69,6 +69,7 @@ pub(super) const NAMES: [(&str, &str); 187] = [
     ("StaffName_Forename_Male_JeanPhilippe", "Jean-Philippe"),
     ("StaffName_Forename_Male_JeanPierre", "Jean-Pierre"),
     ("StaffName_Forename_Male_JeanYves", "Jean-Yves"),
+    ("StaffName_Forename_Male_JeanÉric_sw", "Jean-Éric"),
     ("StaffName_Forename_Male_Joao1", "João"),
     ("StaffName_Forename_Male_Joaquin1", "Joaquín"),
     ("StaffName_Forename_Male_JooWon", "Joo-won"),
@@ -113,12 +114,15 @@ pub(super) const NAMES: [(&str, &str); 187] = [
     ("StaffName_Surname_Bolukbasi1", "Bölükbaşı"),
     ("StaffName_Surname_Buhler", "Bühler"),
     ("StaffName_Surname_CoulstockCockeram", "Coulstock-Cockeram"),
+    ("StaffName_Surname_DAmbrosio_sw", "D'Ambrosio"),
     ("StaffName_Surname_DAngelo", "D'Angelo"),
     ("StaffName_Surname_DallAra", "Dall'Ara"),
     ("StaffName_Surname_Dallara", "Dall'Ara"),
     ("StaffName_Surname_DeLaRosa", "de la Rosa"),
     ("StaffName_Surname_DeVos", "De Vos"),
     ("StaffName_Surname_DeZordo", "De Zordo"),
+    ("StaffName_Surname_DiGrassi_sw", "Di Grassi"),
+    ("StaffName_Surname_DiResta_sw", "Di Resta"),
     ("StaffName_Surname_Druckenmuller1", "Druckenmüller"),
     ("StaffName_Surname_Durksen", "Dürksen"),
     ("StaffName_Surname_Florsch1", "Flörsch"),
@@ -158,6 +162,7 @@ pub(super) const NAMES: [(&str, &str); 187] = [
     ("StaffName_Surname_OrtizPoveda", "Ortiz Poveda"),
     ("StaffName_Surname_Perez", "Pérez"),
     ("StaffName_Surname_Perez1", "Pérez"),
+    ("StaffName_Surname_PiquetJr_sw", "Piquet Jr."),
     ("StaffName_Surname_Raikkonen1", "Räikkönen"),
     ("StaffName_Surname_Rodriguez1", "Rodríguez"),
     ("StaffName_Surname_Schafer1", "Schäfer"),
@@ -178,6 +183,7 @@ pub(super) const NAMES: [(&str, &str); 187] = [
     ("StaffName_Surname_Wache1", "Waché"),
     ("StaffName_Surname_Weiss1", "Weiß"),
     ("StaffName_Surname_Wisnicki1", "Wiśnicki"),
+    ("StaffName_Surname_dAmbrosio_sw", "d'Ambrosio"),
     ("StaffName_Surname_daSilva", "da Silva"),
     ("StaffName_Surname_deAngelis", "de Angelis"),
     ("StaffName_Surname_deBeer", "de Beer"),
@@ -186,10 +192,13 @@ pub(super) const NAMES: [(&str, &str); 187] = [
     ("StaffName_Surname_deLuca", "de Luca"),
     ("StaffName_Surname_deSantis", "de Santis"),
     ("StaffName_Surname_deVries", "de Vries"),
+    ("StaffName_Surname_diGrassi_sw", "di Grassi"),
+    ("StaffName_Surname_diResta_sw", "di Resta"),
     ("StaffName_Surname_dosSantos", "dos Santos"),
     ("StaffName_Surname_vanHoepen", "van Hoepen"),
     ("StaffName_Surname_vanLeeuwen", "van Leeuwen"),
     ("StaffName_Surname_vanderEijk", "van der Eijk"),
+    ("StaffName_Surname_vanderGarde_sw", "van der Garde"),
 ];
 
 /// The name the game shows for each team's `TeamName_` key, sorted by key: the 2024 names (RB, Kick Sauber, Rodin

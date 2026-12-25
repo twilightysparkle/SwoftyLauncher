@@ -406,7 +406,9 @@ pub(super) fn out_of_graphics_memory(c: &Crash) -> Option<Diagnosis> {
     // E_OUTOFMEMORY alone when the last system sample shows very little headroom.
     if let Some(percent) = super::memory::commit_percent(e).filter(|p| *p >= 90) {
         let mut d = super::memory::windows_memory(e);
-        d.title = "F1 25 couldn't allocate memory for graphics".to_owned();
+        if !super::memory::commit_used_up(e) {
+            d.title = "F1 25 couldn't allocate memory for graphics".to_owned();
+        }
         d.what = format!(
             "Windows had already committed {percent}% of its memory limit at the last check. \
              F1 25 then failed to allocate a graphics resource. Close memory-heavy apps before trying again."

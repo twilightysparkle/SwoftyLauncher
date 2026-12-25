@@ -1,7 +1,9 @@
 #include "state.hpp"
 
+#include <algorithm>
 #include <swofty/json.hpp>
 
+#include "race.hpp"
 #include "ue.hpp"
 
 namespace f1m {
@@ -165,6 +167,66 @@ std::string state_json(const GameState &s, const std::string &build)
     o["weekend_stage"] = opt(s.weekend_stage);
     o["session_state"] = opt(s.session_state);
     o["in_session"] = s.in_session();
+    return swofty::json::dump(Value(std::move(o)));
+}
+
+std::string session_start_json(Platform &p, const GameState &s)
+{
+    using swofty::json::Value;
+    if (!s.weekend)
+        return {};
+    auto byte = [&](uintptr_t at) {
+        uint8_t v = 0;
+        return p.get(at, &v) ? Value(static_cast<int64_t>(v)) : Value();
+    };
+    auto flag = [&](uintptr_t at) {
+        uint8_t v = 0;
+        return p.get(at, &v) ? Value(v != 0) : Value();
+    };
+    swofty::json::Object o;
+    o["pressed"] = flag(s.weekend + state::WEEKEND_PRESSED);
+    o["step"] = byte(s.weekend + state::WEEKEND_STEP);
+    o["entered"] = flag(s.weekend + state::WEEKEND_ENTERED);
+    o["session"] = byte(s.weekend + state::WEEKEND_SESSION);
+    o["screen"] = byte(s.weekend + state::WEEKEND_SCREEN);
+    o["phase"] = byte(s.weekend + state::WEEKEND_PHASE);
+    o["weekend_stage"] = s.weekend_stage ? Value(*s.weekend_stage) : Value();
+    o["session_state"] = s.session_state ? Value(*s.session_state) : Value();
+    int32_t step = 0;
+    o["stage_step"] = p.get(s.weekend + state::WEEKEND_STAGES + state::STAGES_STEP, &step) ? Value(int64_t{step}) : Value();
+
+    uintptr_t events = 0, cinematics = 0, view = 0;
+    int32_t days = 0;
+    uint8_t busy = 0, playing = 0, next = 0;
+    const bool counted = p.get(s.weekend + state::WEEKEND_EVENT_MANAGER, &events) && events &&
+                         p.get(events + state::EVENT_MANAGER_DAYS_LEFT, &days) &&
+                         p.get(events + state::EVENT_MANAGER_BUSY, &busy);
+    o["days_left"] = counted ? Value(int64_t{days}) : Value();
+    const bool seen = p.get(s.weekend + state::WEEKEND_CINEMATICS, &cinematics) && cinematics &&
+                      p.get(cinematics + state::CINEMATICS_STATE, &playing);
+    const bool plays = playing != 0 && playing != state::CINEMATIC_OVER;
+    o["cinematic"] = seen ? Value(plays) : Value();
+    const bool viewless = p.get(s.weekend + state::WEEKEND_VIEW, &view) && !view;
+    p.get(s.weekend + state::WEEKEND_STEP, &next);
+
+    swofty::json::Array loading;
+    const unsigned cars = s.sim ? std::min(car_count(p, s.sim), cardata::MAX_ACTORS) : 0;
+    for (unsigned i = 0; i < cars; i++) {
+        uintptr_t actor = 0;
+        uint8_t loaded = 0;
+        if (p.get(s.sim + cardata::CAR_ACTORS + i * 8, &actor) && actor && p.get(actor + state::ACTOR_LOADED, &loaded) &&
+            (loaded & state::ACTOR_ALL_LOADED) != state::ACTOR_ALL_LOADED)
+            loading.push_back(int64_t{i});
+    }
+    uint8_t entered = 1;
+    p.get(s.weekend + state::WEEKEND_ENTERED, &entered);
+    o["waits_for"] = !entered                                       ? Value("not_entered")
+                     : viewless                                     ? Value("no_view")
+                     : days > 0 || busy                             ? Value("days")
+                     : !loading.empty()                             ? Value("cars")
+                     : plays && next == state::STEP_AFTER_CINEMATIC ? Value("cinematic")
+                                                                    : Value();
+    o["cars_loading"] = std::move(loading);
     return swofty::json::dump(Value(std::move(o)));
 }
 

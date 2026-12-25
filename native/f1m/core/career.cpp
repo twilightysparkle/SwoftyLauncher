@@ -856,6 +856,19 @@ std::string slot_for(std::string_view name)
     return career::SLOT_PREFIX + std::string(name);
 }
 
+Saving saving(Platform &p, uintptr_t handler)
+{
+    uint8_t state = 0, on = 0;
+    int32_t asked = 0;
+    if (!handler || !p.get(handler + career::HANDLER_SAVE_STATE, &state))
+        return Saving::no;
+    if (state != 0)
+        return Saving::busy;
+    bool waits = p.get(handler + career::HANDLER_AUTOSAVE, &on) && on &&
+                 p.get(handler + career::HANDLER_AUTOSAVE_REQUESTS, &asked) && asked > 0;
+    return waits ? Saving::asked : Saving::no;
+}
+
 Status start_save(Platform &p, const SlotSites &s, uintptr_t handler, const std::string &slot)
 {
     uint8_t state = 0;

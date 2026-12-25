@@ -1,6 +1,7 @@
 //! The draft addon's details: name, version, author, category and description.
 
 use crate::shell::notices::{Notification, Notify};
+use crate::ui::Answers;
 use crate::ui::scale::{Hit, font_px, px};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{WindowExt, h_flex, v_flex};
@@ -70,8 +71,7 @@ impl Shell {
                                 .child(trf!("ID {id} · versions look like 1.2.0", id = id)),
                         ),
                 )
-                .ok_text(tr("Save details"))
-                .show_cancel(true)
+                .footer(Answers::new(tr("Save details")))
                 .on_ok(move |_, window, cx| {
                     let [name, version, author, description] = fields.read(cx);
                     let category = fields.category.get();

@@ -511,7 +511,9 @@ $ swofty saves restore-career driver_career_progressive --generation 37
 
 A mode whose containers the newest generation holds as kept ones (no loaded mode claimed them) and that no installed addon gives (its setup pages, hub tab and the career index's recorded owner name no installed addon) shows the pill **From an add-on that isn't installed** and a **Remove** button. The splice keeps such containers forever, and the game's own Delete cannot reach them, so **Remove** is the way to drop one. The in-game Resume Career list marks the same careers **From an add-on that isn't installed** and does not load them (`loadable: false`).
 
-**Remove** does not need F1 25 to be closed once the game is not running, and it works like a restore. It pins the newest generation (`pins.json`, reason `removed`), copies both halves into `plain/removed/<time>-<mode>/` and writes a request for each half with `remove: true`; `generation` names the backed up one and nothing is read from it:
+The page reads such careers from the kept bytes, because the manifest lists no slots for them, and shows the game's own careers from the index beside them when the store holds none (the EA build).
+
+**Remove** takes the whole mode, so it asks first and names the careers it can show. It is refused while F1 25 runs or starts, and it works like a restore. It pins the newest generation (`pins.json`, reason `removed`), copies both halves into `plain/removed/<time>-<mode>/` and writes a request for each half with `remove: true`; `generation` names the backed up one and nothing is read from it:
 
 ```json
 {"schema":1,"requests":[

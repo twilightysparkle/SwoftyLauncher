@@ -458,6 +458,8 @@ A track's data row names its mandatory preset in `TyreData_0.mandatory_tyres`, a
                       "SprintShootout1": "0,0,0,0,0", "SprintShootout2": "0,0,0,0,0", "SprintShootout3": "0,0,0,0,0" } } ] }
 ```
 
+The build picks the row's `stat_id`. The game keeps allocation and mandatory presets in one array indexed by it, so the added rows of both tables are numbered together, after the stock ids, and an id an addon sets that another preset of either table holds is replaced.
+
 Then set `TyreData_0.mandatory_tyres` to `no_mandatory` in every data set the track races in (the stock F1 sets name `TyresPerSessionPreset` or `TyresPerSessionSprintPreset`). A Grand Prix box can do the same for all its races with `rules.mandatory_tyre_change: false` ([Rules per box](/std/content#rules-per-box)).
 
 How the game applies it:

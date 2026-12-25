@@ -72,6 +72,9 @@ void list_observer_setup();
 // Whether a swapchain whose present queue cannot be read waits for a direct queue to execute command lists.
 bool learning(void *sc);
 
+// The window the game presents to; null before its first Present.
+HWND game_window();
+
 bool arm_swapchain();
 bool arm_device();
 bool arm_srv_clamp();

@@ -37,6 +37,9 @@ use crate::{Error, Result, io_err};
 
 pub const DIR: &str = "career-vault";
 pub const DEFAULT_CAP_MB: u64 = 500;
+/// The pin of the snapshot from right before a career restore. Only the newest [`RESTORE_COPIES`] keep it.
+pub const BEFORE_RESTORE: &str = "before-career-restore";
+pub const RESTORE_COPIES: usize = 3;
 const NOTICE: &str = "state/vault-notice.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -900,8 +903,27 @@ impl Vault {
         self.prune_locked(now)
     }
 
+    /// Takes the restore pin off all but the newest snapshots that have it; any other pin on them stays.
+    fn release_restore_copies(&self, snaps: &mut [Snapshot], now: i64) {
+        let has = |s: &Snapshot| s.pinned.iter().any(|p| p == BEFORE_RESTORE);
+        let mut held: Vec<&mut Snapshot> = snaps.iter_mut().filter(|s| has(s)).collect();
+        held.sort_by_key(|s| std::cmp::Reverse(s.at));
+        for s in held.into_iter().skip(RESTORE_COPIES) {
+            let mut released = s.clone();
+            released.pinned.retain(|p| p != BEFORE_RESTORE);
+            if self.write_snapshot(&released).is_ok() {
+                self.log(
+                    &Event::new(now, EventKind::Unpinned)
+                        .snapshot(&s.id)
+                        .detail(BEFORE_RESTORE),
+                );
+                *s = released;
+            }
+        }
+    }
+
     fn prune_locked(&self, now: i64) -> Result<Vec<String>> {
-        let (snaps, unreadable) = self.list_all();
+        let (mut snaps, unreadable) = self.list_all();
         if !unreadable.is_empty() {
             self.log(&Event::new(now, EventKind::Other).detail(format!(
                 "prune skipped: could not read {}; their blobs stay",
@@ -909,6 +931,7 @@ impl Vault {
             )));
             return Ok(Vec::new());
         }
+        self.release_restore_copies(&mut snaps, now);
         let items: Vec<retention::Item> = snaps
             .iter()
             .map(|s| retention::Item {

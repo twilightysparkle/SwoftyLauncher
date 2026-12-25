@@ -4304,6 +4304,80 @@ fn stuck_feeder_save(d: &Dir) -> PathBuf {
     path
 }
 
+const RACE_CLAIM: [&str; 3] = ["RaceWeekendInProgress", "SessionInProgress", "WeekendStage"];
+const NO_WEEKEND: &str = "CREATE TABLE Save_Weekend (RaceID INTEGER, WeekendStage INTEGER);";
+const OPEN_WEEKEND: &str = "CREATE TABLE Save_Weekend (RaceID INTEGER, WeekendStage INTEGER);
+     INSERT INTO Save_Weekend VALUES (3, 9);";
+const DESCRIPTIONS: [(&str, i32); 3] = [("MetaData", 0), ("m_metadataBackup", 0), ("m_metadataBackup", 1)];
+
+fn claim_a_race(save: &mut saves::Save, on: bool) {
+    use crate::games::f1_manager_24::saves::gvas::{Value, build};
+    for (meta, index) in DESCRIPTIONS {
+        let Some(Value::Struct(fields)) = save.gvas.get_mut(meta, index).map(|p| &mut p.value) else {
+            panic!("no {meta} {index}");
+        };
+        fields.push(build::flag(RACE_CLAIM[0], on));
+        fields.push(build::flag(RACE_CLAIM[1], on));
+        fields.push(build::prop(RACE_CLAIM[2], Value::Int8(9)));
+    }
+}
+
+fn claims(save: &saves::Save) -> [bool; 3] {
+    DESCRIPTIONS.map(|(meta, index)| {
+        let has = RACE_CLAIM.map(|field| save.gvas.get(meta, index).unwrap().field(field).is_some());
+        assert!(has == [has[0]; 3], "{meta} {index}: {has:?}");
+        has[0]
+    })
+}
+
+fn with_sql(db: &[u8], sql: &str) -> Vec<u8> {
+    let db = Db::open(db).unwrap();
+    db.conn.execute_batch(sql).unwrap();
+    db.bytes().unwrap()
+}
+
+#[test]
+fn a_new_season_describes_the_older_copy_it_replaced_like_the_career() {
+    use crate::games::f1_manager_24::{career::tests::fixture_db, saves::tests::career_file};
+    for (sql, left) in [(NO_WEEKEND, false), (OPEN_WEEKEND, true), ("", true)] {
+        let bytes = with_sql(&fixture_db(), sql);
+        let mut save = saves::Save::parse(&career_file([&bytes, &bytes, b"oldest"])).unwrap();
+        claim_a_race(&mut save, true);
+        super::start::refresh(&Db::open(&bytes).unwrap(), &mut save).unwrap();
+        let back = saves::Save::parse(&save.to_bytes()).unwrap();
+        assert_eq!(claims(&back), [left, left, true], "after `{sql}`");
+    }
+}
+
+#[test]
+fn a_repair_takes_a_race_weekend_only_from_a_description_whose_database_has_none_open() {
+    let d = Dir::new("feeder-claim");
+    let path = stuck_feeder_save(&d);
+    let stuck = saves::read(&path).unwrap();
+    let all = [NO_WEEKEND, OPEN_WEEKEND, ""];
+    for (on, [main, first, second], left) in [
+        (true, all, [false, true, true]),
+        (true, [OPEN_WEEKEND, "", NO_WEEKEND], [true, true, false]),
+        (true, ["", NO_WEEKEND, OPEN_WEEKEND], [true, false, true]),
+        (false, [NO_WEEKEND; 3], [true; 3]),
+    ] {
+        let mut save = stuck.clone();
+        save.db = with_sql(&stuck.db, main);
+        save.older = [
+            with_sql(&stuck.older[0], first),
+            with_sql(&stuck.older[1], second),
+        ];
+        claim_a_race(&mut save, on);
+        std::fs::write(&path, save.to_bytes()).unwrap();
+        assert_eq!(claims(&saves::read(&path).unwrap()), [true; 3]);
+        assert!(super::start::repair_feeder(&d.0, &path).unwrap());
+        let back = saves::read(&path).unwrap();
+        assert_eq!(claims(&back), left, "said on: {on}, main `{main}`");
+        assert_ne!(back.db, save.db);
+        assert_eq!(back.meta().unwrap().day, save.meta().unwrap().day);
+    }
+}
+
 #[test]
 fn no_save_is_repaired_while_the_game_runs() {
     let d = Dir::new("feeder-running");

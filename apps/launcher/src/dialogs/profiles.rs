@@ -1,10 +1,10 @@
 use crate::services::library::ProfileItem;
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{Prompt, Shell};
+use crate::ui::Answers;
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::{Palette, palette};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::{Icon, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -178,9 +178,7 @@ impl Shell {
                 .width(px(480.))
                 .title(trf!("Delete profile {name}?", name = name))
                 .child(deletion_summary(&plan, store.is_side(), p))
-                .ok_text(tr("Delete profile"))
-                .ok_variant(ButtonVariant::Danger)
-                .show_cancel(true)
+                .footer(Answers::danger(tr("Delete profile")))
                 .on_ok(move |_, window, cx| {
                     let busy = shell.upgrade().is_some_and(|s| s.read(cx).profiles_busy());
                     let result = if busy {

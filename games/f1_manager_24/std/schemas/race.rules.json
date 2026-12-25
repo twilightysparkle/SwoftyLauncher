@@ -11,7 +11,7 @@
     },
     "ers": {
       "type": "boolean",
-      "description": "false: no car deploys ERS or harvests energy for it"
+      "description": "false: no car deploys ERS or harvests energy for it, and the ERS units don't wear, in a race or in a session the game works out for the player"
     },
     "when": {
       "type": "object",

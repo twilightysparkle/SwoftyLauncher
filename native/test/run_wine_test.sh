@@ -245,7 +245,7 @@ json.dump({'features': ['file', 'telemetry'], 'overlay_off': ['example.sample-mo
 EOF
     ro_skip=
     if [[ $mode == assets_ro ]]; then
-        LOCAL=$(winepath -u "$(wine cmd /c 'echo %LOCALAPPDATA%' | tr -d '\r')")
+        LOCAL=$(game_local_appdata)
         KEPT=$LOCAL/Swofty/addon-storage/example.sample-mod
         rm -rf "$KEPT"
         chmod -R a-w "$OUT/game/swofty/addons/example.sample-mod"
@@ -256,7 +256,8 @@ EOF
         rm -rf "$STATE_DIR" "$OUT/game/swofty/registry/ids.json" "$OUT/game/swofty/registry/room.json"
         mkdir -p "$OUT/game/swofty/registry"
         printf '{"version":1,"ids":{"track":{"wine.state/old":{"id":4242}}}}' >"$OUT/game/swofty/registry/ids.json"
-        python3 - "$OUT/game/swofty/state.json" "$(winepath -w "$STATE_DIR" | tr -d '\r')" <<'EOF'
+        win_state=$(game_ask winepath -w "$STATE_DIR")
+        python3 - "$OUT/game/swofty/state.json" "$win_state" <<'EOF'
 import json, sys
 json.dump({'version': 1, 'state_dir': sys.argv[2]}, open(sys.argv[1], 'w'))
 EOF
@@ -794,7 +795,7 @@ rm -rf "$WINEPREFIX"/drive_c/users/*/AppData/Local/Swofty/sessions
 }
 case_perf_ro() {
 echo "==== perf_ro"
-PERF_FALLBACK=$(winepath -u "$(wine cmd /c 'echo %LOCALAPPDATA%' | tr -d '\r')")/Swofty/state/perf-fallback.log
+PERF_FALLBACK=$(game_local_appdata)/Swofty/state/perf-fallback.log
 rm -f "$SW/perf.log" "$PERF_FALLBACK"
 : >"$LOG"
 chmod a-w "$SW"

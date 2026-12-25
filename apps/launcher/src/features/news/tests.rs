@@ -1,5 +1,10 @@
 use super::feed::{Fetched, Post, Trouble, embedded, format_date, image_format, merge, parse};
 use super::state::{News, NewsScroll, StackedRow};
+use super::view::{changelog_head, tight_hero};
+use crate::ui::scale::{MIN_WINDOW_HEIGHT, PC_SCALE, px};
+use gpui_kit::{
+    Context, InteractiveElement, IntoElement, ParentElement, Render, Styled, TestAppContext, Window, div,
+};
 
 fn post(id: &str, date: &str) -> Post {
     Post {
@@ -98,6 +103,14 @@ fn knows_image_formats() {
 }
 
 #[test]
+fn the_smallest_window_makes_the_banner_compact_only_under_a_status_strip() {
+    let height = MIN_WINDOW_HEIGHT / PC_SCALE;
+    assert!(!tight_hero(height, false));
+    assert!(tight_hero(height - 65., false));
+    assert!(!tight_hero(900. / PC_SCALE - 65., false));
+}
+
+#[test]
 fn stacked_sync_tracks_banner_visibility() {
     let news = News::load(std::path::Path::new("/nonexistent"));
     let mut scroll = NewsScroll::default();
@@ -139,4 +152,62 @@ fn a_news_check_bumps_the_revision_only_when_the_posts_change() {
     });
     assert_eq!(news.revision, revision.wrapping_add(1));
     assert_eq!(news.posts.len(), 1);
+}
+
+struct ChangelogCard {
+    title: &'static str,
+    releases: &'static str,
+    width: f32,
+}
+
+impl Render for ChangelogCard {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = crate::ui::theme::palette(cx);
+        let refresh = div()
+            .debug_selector(|| "changelog-refresh".into())
+            .flex_shrink_0()
+            .size(px(34.));
+        div().flex().child(
+            div()
+                .debug_selector(|| "changelog-card".into())
+                .flex_shrink_0()
+                .w(px(self.width))
+                .child(changelog_head(self.title, self.releases.to_owned(), p, refresh)),
+        )
+    }
+}
+
+/// Text in a test is as wide as in a font whose every letter takes 0.6 of its size.
+#[gpui_kit::test]
+fn the_changelog_heading_stays_in_its_card_in_every_language(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::ui::theme::init(cx);
+    });
+    let texts = [
+        ("Changelogs", "505 releases"),
+        ("Changelogs", "505 Releases"),
+        ("Registros de cambios", "505 versiones"),
+        ("Notas de versão", "505 versões"),
+        ("Изменения", "Выпусков: 505"),
+    ];
+    for (title, releases) in texts {
+        for width in [280., 380.] {
+            let (_, cx) = cx.add_window_view(|_, _| ChangelogCard {
+                title,
+                releases,
+                width,
+            });
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let card = cx.debug_bounds("changelog-card").unwrap();
+            for part in ["changelog-title", "changelog-count", "changelog-refresh"] {
+                let at = cx.debug_bounds(part).unwrap();
+                assert!(
+                    at.left() >= card.left() && at.right() <= card.right() - px(24.),
+                    "{part} of {title:?} leaves a card {width} wide"
+                );
+            }
+        }
+    }
 }
