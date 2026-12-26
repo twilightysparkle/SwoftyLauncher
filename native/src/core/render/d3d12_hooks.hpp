@@ -75,6 +75,10 @@ bool learning(void *sc);
 // The window the game presents to; null before its first Present.
 HWND game_window();
 
+// Whether `thread` is inside the game's Present, or in the core's work before it, and for how long. Takes no lock.
+bool thread_in_present(DWORD thread, uint64_t now, uint64_t &ms);
+bool thread_in_paint(DWORD thread, uint64_t now, uint64_t &ms);
+
 bool arm_swapchain();
 bool arm_device();
 bool arm_srv_clamp();

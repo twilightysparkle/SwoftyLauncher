@@ -50,6 +50,19 @@ public:
         return false;
     }
 
+    // How long `thread` has been inside; false when it is not.
+    bool inside(uint32_t thread, uint64_t now, uint64_t &ms) const
+    {
+        for (const Slot &s : slots) {
+            uint64_t since = s.since.load();
+            if (thread && s.thread.load() == thread && since) {
+                ms = now > since ? now - since : 0;
+                return true;
+            }
+        }
+        return false;
+    }
+
 private:
     struct Slot {
         std::atomic<uint32_t> thread{0};

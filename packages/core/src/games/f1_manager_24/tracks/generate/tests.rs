@@ -848,6 +848,202 @@ fn every_real_line_splices_back_into_itself_and_reverses_into_a_valid_line() {
     assert!(report.is_empty(), "{}", report.join("\n"));
 }
 
+/// The pit limiter zone as the game works it out when a level loads: over the pit nodes from the entry copy to the
+/// one before the exit copy, the slowest speed so far, the last node it starts at and the last it ends at.
+fn game_limiter(c: &Component) -> (Option<usize>, Option<usize>) {
+    let (t, p) = (c.track_nodes as usize, c.pit_nodes as usize);
+    let (mut slowest, mut start, mut end) = (400.0_f32, None, None);
+    for k in t + 1..t + p - 2 {
+        let speed = c.nodes[k].max_speed;
+        if speed > 0.0 {
+            slowest = slowest.min(speed);
+        }
+        if speed != slowest {
+            continue;
+        }
+        if c.nodes[k + 1].max_speed > slowest {
+            end = Some(if c.nodes[k].node_type == 0 { k } else { k + 1 });
+        }
+        if c.nodes[k - 1].max_speed > slowest {
+            start = Some(k);
+        }
+    }
+    (start, end)
+}
+
+/// The pit limiter zone the nodes are marked with: the run at the lowest speed among those that hold one.
+fn marked_limiter(c: &Component) -> (Option<usize>, Option<usize>) {
+    let t = c.track_nodes as usize;
+    let holding = |k: &usize| c.nodes[*k].node_type == 2;
+    let low = (t..c.nodes.len())
+        .filter(holding)
+        .map(|k| c.nodes[k].max_speed)
+        .fold(f32::INFINITY, f32::min);
+    let limited = |k: usize| c.nodes.get(k).is_some_and(|n| n.max_speed == low);
+    let Some(start) = (t..c.nodes.len()).filter(holding).find(|&k| limited(k)) else {
+        return (None, None);
+    };
+    let mut last = start;
+    while limited(last + 1) {
+        last += 1;
+    }
+    let end = if c.nodes[last].node_type == 0 {
+        last
+    } else {
+        last + 1
+    };
+    (Some(start), Some(end))
+}
+
+/// How far (metres) into the pit lane the game stands pit lane starter `n`, 7.8 m apart back from the line's own
+/// pit lane start or else from the end of the limiter zone. The game's pit lane begins at the entry copy, the second
+/// pit node: under 0 is on the lap.
+fn pit_lane_starter(c: &Component, n: usize) -> f64 {
+    let line = line_of(c);
+    let from = match (c.pit_lane_starts.first(), game_limiter(c).1) {
+        (Some(q), _) => line.arc(idx(q.node), q.distance as f64, false),
+        (None, Some(end)) => line.arc(end, 0.0, false),
+        (None, None) => f64::NEG_INFINITY,
+    };
+    from - line.arc(c.track_nodes as usize + 1, 0.0, false) - 2.9 - 7.8 * (n - 1) as f64
+}
+
+/// What is wrong with the pit limiter zone the game makes of `c`.
+fn limiter_faults(c: &Component) -> Vec<String> {
+    let mut faults = Vec::new();
+    let (game, marked) = (game_limiter(c), marked_limiter(c));
+    if game != marked || game.0.is_none() || game.1.is_none() {
+        faults.push(format!("the game's limiter zone is {game:?}, not {marked:?}"));
+    }
+    for n in [1, 22] {
+        let at = pit_lane_starter(c, n);
+        if at < 0.0 {
+            faults.push(format!(
+                "pit lane starter {n} stands on the lap, {:.1} m before the pit lane",
+                -at
+            ));
+        }
+    }
+    faults
+}
+
+/// The oval with a long pit lane that leaves the lap in a corner of `exit_speed` and has `inner` as its nodes'
+/// speeds and types between the copies.
+fn oval_with_pit_exit_in_a_corner(exit_speed: f32, after_exit: f32, inner: &[(f32, u8)]) -> Component {
+    let mut c = oval();
+    let t = c.track_nodes as usize;
+    let (entry, exit) = (c.nodes[t..t + 2].to_vec(), c.nodes[c.nodes.len() - 2..].to_vec());
+    let host = c.nodes[t + 2];
+    c.nodes.truncate(t);
+    c.nodes[idx(c.pit_exit)].max_speed = exit_speed;
+    c.nodes[idx(c.pit_exit) + 1].max_speed = after_exit;
+    c.nodes.extend(entry);
+    for (n, &(max_speed, node_type)) in inner.iter().enumerate() {
+        c.nodes.push(Node {
+            pos: [6000.0 + 6000.0 * n as f64, -2000.0, 0.0],
+            max_speed,
+            node_type,
+            ..host
+        });
+    }
+    c.nodes.extend(exit);
+    let last = c.nodes.len() - 1;
+    c.nodes[last - 1].max_speed = exit_speed;
+    c.nodes[last].max_speed = after_exit;
+    c.pit_nodes = (c.nodes.len() - t) as i32;
+    c
+}
+
+#[test]
+fn a_reversed_pit_lane_entered_in_a_corner_slower_than_the_limiter_keeps_its_limiter_zone() {
+    let free = [
+        (400.0, 0),
+        (400.0, 2),
+        (80.0, 2),
+        (80.0, 2),
+        (80.0, 2),
+        (80.0, 0),
+        (220.0, 1),
+    ];
+    let touching = [(80.0, 2); 7];
+    for (what, exit_speed, after_exit, inner, zone) in [
+        ("a corner under the limiter", 78.0, 400.0, free, 3..=6),
+        ("a corner at the limiter", 80.0, 400.0, free, 3..=6),
+        ("a corner just over the limiter", 81.0, 400.0, free, 3..=6),
+        ("a corner over the limiter", 120.0, 400.0, free, 3..=6),
+        ("a limiter from the first node", 78.0, 400.0, touching, 2..=8),
+        ("the same, slower before it", 78.0, 60.0, touching, 2..=8),
+    ] {
+        let line = oval_with_pit_exit_in_a_corner(exit_speed, after_exit, &inner);
+        let t = line.track_nodes as usize;
+        let back = super::super::reverse::reverse(&line);
+        assert_eq!(
+            game_limiter(&back),
+            (Some(t + zone.start()), Some(t + zone.end())),
+            "{what}"
+        );
+        assert_eq!(limiter_faults(&back), Vec::<String>::new(), "{what}");
+    }
+}
+
+#[test]
+fn a_slow_node_before_the_limiter_zone_is_no_part_of_it_on_the_reversed_line() {
+    let pit_lane = |slow: f32| {
+        let inner = [
+            (400.0, 2),
+            (400.0, 0),
+            (slow, 0),
+            (400.0, 0),
+            (80.0, 2),
+            (80.0, 2),
+            (80.0, 2),
+            (80.0, 0),
+            (220.0, 1),
+        ];
+        oval_with_pit_exit_in_a_corner(120.0, 400.0, &inner)
+    };
+    let without = super::super::reverse::reverse(&pit_lane(400.0));
+    let t = without.track_nodes as usize;
+    for slow in [78.0, 80.0, 81.0] {
+        let line = pit_lane(slow);
+        let mut back = super::super::reverse::reverse(&line);
+        assert_eq!(game_limiter(&back), (Some(t + 3), Some(t + 6)), "{slow}");
+        assert_eq!(limiter_faults(&back), Vec::<String>::new(), "{slow}");
+        assert_eq!(back.nodes[t + 8].max_speed, 81.0, "{slow}");
+        back.nodes[t + 8].max_speed = 400.0;
+        assert_eq!(back, without, "{slow}: only the slow node may differ");
+    }
+}
+
+#[test]
+fn every_real_line_and_its_reverse_keep_the_limiter_zone_the_game_works_out() {
+    let mut report = Vec::new();
+    let (mut tested, mut all) = (0, 0);
+    for slot in super::super::SLOTS.iter().filter(|s| s.raced) {
+        all += 1;
+        let Some(line) = real_line(&slot.level()) else {
+            continue;
+        };
+        tested += 1;
+        let back = super::super::reverse::reverse(&line);
+        println!(
+            "{}: limiter {:?}, reversed {:?}",
+            slot.key,
+            game_limiter(&line),
+            game_limiter(&back)
+        );
+        for (what, c) in [("stock", &line), ("reversed", &back)] {
+            report.extend(
+                limiter_faults(c)
+                    .into_iter()
+                    .map(|f| format!("{} {what}: {f}", slot.key)),
+            );
+        }
+    }
+    println!("tested {tested} of {all} real lines and their reverses");
+    assert!(report.is_empty(), "{}", report.join("\n"));
+}
+
 #[test]
 fn a_built_pit_lane_mapping_runs_past_the_last_pit_node_and_so_does_its_reverse() {
     let host = oval();

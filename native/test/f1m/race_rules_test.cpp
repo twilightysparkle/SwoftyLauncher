@@ -1,5 +1,7 @@
 // Host unit test of race.rules (native/f1m/core/race_rules.cpp) over a fake game: a name pool, an object array, the
 // track component with its three DRS arrays, the race control and sim data assets with their floats.
+#include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -355,7 +357,32 @@ struct Skipped {
     float at(World &w, uintptr_t i, uint32_t field) const { return w.get<float>(tracks + i * STRIDE + VALUE + IN_TRACK + field); }
 };
 
-void ers_off_stops_the_wear_of_skipped_sessions()
+// The laps a unit can still do before a simulated race, as the game works them out: twice the laps less a half, rounded to
+// an int (the lowest one when it doesn't fit), halved, and 16 bits of it kept.
+uint16_t laps_left(float condition, float wear)
+{
+    const float twice = condition / wear * 2.0f - 0.5f;
+    const int32_t whole = std::fabs(twice) < 2147483648.0f ? static_cast<int32_t>(std::lrint(twice)) : INT32_MIN;
+    return static_cast<uint16_t>(whole >> 1);
+}
+
+bool laps_right(float condition, float wear)
+{
+    const uint16_t laps = laps_left(condition, wear);
+    return laps > 0 && std::fabs(double(laps) - double(condition) / wear) <= 1;
+}
+
+void the_wear_of_simulated_sessions_gives_laps_the_game_can_count()
+{
+    expect(laps_left(1.0f, 0.0f) == 0, "no wear at all comes out as no laps");
+    expect(!laps_right(1.0f, 0.00001f), "too little wear comes out as a wrong number of laps");
+    // The game multiplies the wear by a factor of the car; under 0.31 the laps of a new unit no longer fit.
+    for (float car : {0.31f, 0.5f, 1.0f, 2.0f})
+        for (float condition : {1.0f, 0.5f, 0.01f})
+            expect(laps_right(condition, race_rules::SKIPPED_WEAR * car), "every car has the laps of its unit's condition");
+}
+
+void ers_off_almost_stops_the_wear_of_simulated_sessions()
 {
     Game g;
     Skipped s(g);
@@ -363,8 +390,11 @@ void ers_off_stops_the_wear_of_skipped_sessions()
     r.set("{\"drs\":false}", nullptr);
     expect(s.at(g.w, 0, s.WEAR) == 0.25f, "a rule for DRS leaves the wear");
     r.set("{\"ers\":false}", nullptr);
-    expect(s.at(g.w, 0, s.WEAR) == 0 && s.at(g.w, 0, s.SPREAD) == 0 && s.at(g.w, 2, s.WEAR) == 0 && s.at(g.w, 2, s.SPREAD) == 0,
-           "no track has ERS wear in a skipped session");
+    for (uintptr_t i : {0, 2})
+        expect(s.at(g.w, i, s.WEAR) == race_rules::SKIPPED_WEAR && s.at(g.w, i, s.SPREAD) == 0 &&
+                   laps_right(1.0f, s.at(g.w, i, s.WEAR)),
+               "every track has a little ERS wear, never none");
+    expect(g.w.get<float>(g.sim + 0x48) == 0.0f, "the race itself has no ERS wear");
     expect(s.at(g.w, 1, s.WEAR) == 1.25f, "a free element of the map is left alone");
     expect(s.at(g.w, 0, 0) == 0.5f && s.at(g.w, 2, 0) == 0.5f, "the engine wears as before");
     int before = g.w.writes;
@@ -373,6 +403,17 @@ void ers_off_stops_the_wear_of_skipped_sessions()
     expect(r.restore(nullptr).ok() && s.at(g.w, 0, s.WEAR) == 0.25f && s.at(g.w, 2, s.WEAR) == 2.25f &&
                s.at(g.w, 2, s.SPREAD) == 0.05f,
            "restore puts the wear back");
+}
+
+void the_wear_of_simulated_sessions_can_be_left_to_the_game()
+{
+    Game g;
+    Skipped s(g);
+    RaceRules r(g.w, g.w.reflection());
+    r.stock_skipped_wear(true);
+    r.set("{\"ers\":false}", nullptr);
+    expect(s.at(g.w, 0, s.WEAR) == 0.25f && s.at(g.w, 2, s.SPREAD) == 0.05f, "every track keeps the game's wear");
+    expect(g.w.get<float>(g.sim + 0x48) == 0.0f, "the race itself still has no ERS wear");
 }
 
 void a_map_that_moved_is_written_anew_and_its_old_memory_left_alone()
@@ -385,9 +426,10 @@ void a_map_that_moved_is_written_anew_and_its_old_memory_left_alone()
     s.tracks = Skipped::fill(g.w);
     g.w.set<uintptr_t>(s.map + ue::MAP_DATA, s.tracks);
     r.tick(race_rules::SCAN_MS * 2);
-    expect(s.at(g.w, 0, s.WEAR) == 0, "the moved map has no ERS wear");
+    expect(s.at(g.w, 0, s.WEAR) == race_rules::SKIPPED_WEAR, "the moved map has the low ERS wear");
     expect(r.restore(nullptr).ok() && s.at(g.w, 0, s.WEAR) == 0.25f, "restore puts the moved map back");
-    expect(g.w.get<float>(old + s.VALUE + s.IN_TRACK + s.WEAR) == 0, "the memory it had before is not written again");
+    expect(g.w.get<float>(old + s.VALUE + s.IN_TRACK + s.WEAR) == race_rules::SKIPPED_WEAR,
+           "the memory it had before is not written again");
 }
 
 void a_map_of_another_layout_is_left_alone()
@@ -420,7 +462,9 @@ int main()
     an_object_freed_and_its_memory_zeroed_is_not_written_on_restore();
     memory_reused_by_another_object_is_not_written_on_restore();
     a_serial_number_given_after_the_write_still_restores();
-    ers_off_stops_the_wear_of_skipped_sessions();
+    the_wear_of_simulated_sessions_gives_laps_the_game_can_count();
+    ers_off_almost_stops_the_wear_of_simulated_sessions();
+    the_wear_of_simulated_sessions_can_be_left_to_the_game();
     a_map_that_moved_is_written_anew_and_its_old_memory_left_alone();
     a_map_of_another_layout_is_left_alone();
     return check::done("f1m race rules");

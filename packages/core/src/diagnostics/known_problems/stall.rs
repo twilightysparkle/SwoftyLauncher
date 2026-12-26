@@ -3,8 +3,8 @@ use crate::store::Store;
 
 use super::Diagnosis;
 use super::evidence::{Evidence, evidence};
-use super::missing_files::missing_files;
 use super::slow_init::slow_addon_init;
+use super::stuck_loading::{save_not_loaded, stuck_loading};
 use super::withdrawn::{noted, withdrawn_stall};
 use super::wording::name;
 
@@ -139,13 +139,12 @@ pub(super) fn minutes(secs: f64) -> String {
 /// recognises it, and else the addon that held up its start. A diagnosis that
 /// is not about the withdrawn addons that are on ends with a step naming them.
 pub fn stalled(e: &Evidence) -> Option<Diagnosis> {
-    let d = match boot_stall(e) {
-        Some((addon, secs)) => known_stall(&addon, secs),
-        None => withdrawn_stall(e)
-            .or_else(|| stalled_save(e))
-            .or_else(|| slow_addon_init(e))
-            .or_else(|| missing_files(e))?,
-    };
+    let d = save_not_loaded(e)
+        .or_else(|| boot_stall(e).map(|(addon, secs)| known_stall(&addon, secs)))
+        .or_else(|| withdrawn_stall(e))
+        .or_else(|| stalled_save(e))
+        .or_else(|| slow_addon_init(e))
+        .or_else(|| stuck_loading(e))?;
     Some(noted(d, e))
 }
 

@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <utility>
 
 namespace hud::room_cover {
 
@@ -80,16 +81,21 @@ public:
     Snapshot snapshot();
     void set_subtitle(const char *text);
     bool setup();
-    bool active() { return armed.load(); }
+    bool active() { return armed.load() || save_held.load(); }
     void reveal_dialog() { dialog.store(true); }
     void screen_opened(const char *name);
     void message(const char *id);
     void profile_failed();
+    void profile_waited();
+    void profile_loaded();
     void paint(hud::drawlist::Frame &f, uint64_t now);
 
 private:
     void draw(hud::drawlist::Frame &f, uint64_t now, float alpha);
     void draw_line(hud::drawlist::Frame &f);
+    void draw_notice(hud::drawlist::Frame &f, SaveNotice n);
+    void paint_cover(hud::drawlist::Frame &f, uint64_t now);
+    void paint_notice(hud::drawlist::Frame &f, uint64_t now);
     Lift lift_due(uint64_t now);
     void lift(Lift why, uint64_t now);
     void take(Lift why, uint64_t now);
@@ -114,6 +120,9 @@ private:
     Unblock unblock;
     Questions questions;
     std::atomic<bool> unblock_due{false};
+    SaveWait save_wait;
+    SaveNotice notice_up = SaveNotice::none;
+    std::atomic<bool> save_due{false}, save_held{false};
     uint64_t up_at = 0;
     char last_screen[64] = {}, last_message[64] = {};
 };
@@ -189,6 +198,21 @@ void CoverScreen::draw_line(hud::drawlist::Frame &f)
     hud::drawlist::text(f, (W - text_width(st, line)) * 0.5f, H - 74 * u, st, line);
 }
 
+void CoverScreen::draw_notice(hud::drawlist::Frame &f, SaveNotice n)
+{
+    hud::drawlist::reset_state(f);
+    float W = f.width, H = f.height, u = H / 1080.0f, row = 42 * u;
+    float top = H - 74 * u - row * float(SAVE_LINES - 1), fade = 90 * u;
+    hud::drawlist::rect_gradient(f, 0, top - fade - 24 * u, W, fade, 0, with_alpha(BG_TOP, 0), with_alpha(BG_TOP, 0.94f), 0);
+    hud::drawlist::rect_gradient(f, 0, top - 24 * u, W, H - top + 24 * u, 0, with_alpha(BG_TOP, 0.94f), with_alpha(BG_TOP, 0.94f),
+                                 0);
+    for (size_t i = 0; i < SAVE_LINES; i++) {
+        hud::drawlist::TextStyle st = style(28 * u, i ? MUTED : TEXT, 0.02f);
+        std::string line = save_line(n, i);
+        hud::drawlist::text(f, (W - text_width(st, line)) * 0.5f, top + row * float(i), st, line);
+    }
+}
+
 void CoverScreen::screen_opened(const char *name)
 {
     if (!name || (!armed.load() && !unblock_due.load()))
@@ -213,9 +237,10 @@ void CoverScreen::screen_opened(const char *name)
 
 void CoverScreen::message(const char *id)
 {
-    if (!id || (!armed.load() && !unblock_due.load()))
+    if (!id || (!armed.load() && !unblock_due.load() && !save_due.load()))
         return;
     std::lock_guard<std::mutex> g(lock);
+    save_wait.message(id, GetTickCount64());
     if (kind == Kind::none || (!armed.load() && !unblock_due.load()))
         return;
     snprintf(last_message, sizeof last_message, "%s", id);
@@ -226,8 +251,28 @@ void CoverScreen::message(const char *id)
 void CoverScreen::profile_failed()
 {
     std::lock_guard<std::mutex> g(lock);
+    save_wait.failed(GetTickCount64());
     if ((armed.load() || unblock_due.load()) && questions.save_failed(watch.menus()))
         stop_presses("the profile load failed");
+}
+
+void CoverScreen::profile_waited()
+{
+    std::lock_guard<std::mutex> g(lock);
+    if (!save_due.load())
+        return;
+    save_wait.held(GetTickCount64());
+    save_held.store(true);
+}
+
+void CoverScreen::profile_loaded()
+{
+    std::lock_guard<std::mutex> g(lock);
+    save_wait.loaded();
+    save_due.store(false);
+    save_held.store(false);
+    if (std::exchange(notice_up, SaveNotice::none) != SaveNotice::none)
+        swofty::log("[cover] %s: the save has loaded after all; the start goes on", name());
 }
 
 void CoverScreen::stop_presses(const char *why)
@@ -240,6 +285,8 @@ void CoverScreen::stop_presses(const char *why)
 
 Lift CoverScreen::lift_due(uint64_t now)
 {
+    if (save_wait.notice(now) != SaveNotice::none)
+        return Lift::save;
     Lift asks = questions.lift(watch.stalled(now), cover.lifted());
     if (kind != Kind::room)
         return asks;
@@ -331,11 +378,16 @@ void CoverScreen::step(const char *what, float fraction, float ceiling)
 Snapshot CoverScreen::snapshot()
 {
     Snapshot out;
-    if (!armed.load())
+    if (!active())
         return out;
     std::lock_guard<std::mutex> g(lock);
+    SaveNotice n = save_wait.notice(GetTickCount64());
+    if (!armed.load() && n == SaveNotice::none)
+        return out;
     out.active = true;
-    out.label = cover.lifted() && hand.taken() ? std::string(LIFTED_STEP) : progress.label();
+    out.label = n != SaveNotice::none            ? std::string(save_step(n))
+                : cover.lifted() && hand.taken() ? std::string(LIFTED_STEP)
+                                                 : progress.label();
     out.percent = progress.target_percent();
     return out;
 }
@@ -373,6 +425,12 @@ bool CoverScreen::setup()
         subtitle = tt ? "Starting a Time Trial" : "Starting a Grand Prix session";
     }
     if (k == Kind::room) {
+        char told[8] = {};
+        bool tells = !(GetEnvironmentVariableA("SWOFTY_ROOM_SAVE_NOTICE", told, sizeof told) && told[0] == '0');
+        if (!tells)
+            swofty::log("[cover] SWOFTY_ROOM_SAVE_NOTICE=0: a room start that gets no profile waits without telling the player");
+        save_wait.begin(tells);
+        save_due.store(tells);
         DeleteFileW(show_request().c_str());
         json::Value v;
         bool read = json::parse(text, v);
@@ -389,8 +447,27 @@ bool CoverScreen::setup()
 
 void CoverScreen::paint(hud::drawlist::Frame &f, uint64_t now)
 {
-    if (!armed.load())
+    if (armed.load())
+        paint_cover(f, now);
+    if (save_held.load())
+        paint_notice(f, now);
+}
+
+// Goes on after the cover has ended, for as long as the start is held.
+void CoverScreen::paint_notice(hud::drawlist::Frame &f, uint64_t now)
+{
+    std::lock_guard<std::mutex> g(lock);
+    SaveNotice n = save_wait.notice(now);
+    if (n == SaveNotice::none || cover.up())
         return;
+    if (n != std::exchange(notice_up, n))
+        swofty::log("[cover] %s: the player is told: %s; the game is held before the main menu, last game message '%s'", name(),
+                    save_step(n), last_message[0] ? last_message : "none");
+    draw_notice(f, n);
+}
+
+void CoverScreen::paint_cover(hud::drawlist::Frame &f, uint64_t now)
+{
     std::lock_guard<std::mutex> g(lock);
     if (kind == Kind::room && dialog.load()) {
         over();
@@ -432,7 +509,7 @@ void CoverScreen::paint(hud::drawlist::Frame &f, uint64_t now)
         over();
         return;
     }
-    if (cover.lifted())
+    if (cover.lifted() && save_wait.notice(now) == SaveNotice::none)
         draw_line(f);
     if (alpha <= 0)
         return;
@@ -460,6 +537,10 @@ void screen(const char *name) { cover_screen.screen_opened(name); }
 void message(const char *id) { cover_screen.message(id); }
 
 void profile_failed() { cover_screen.profile_failed(); }
+
+void profile_waited() { cover_screen.profile_waited(); }
+
+void profile_loaded() { cover_screen.profile_loaded(); }
 
 void paint(hud::drawlist::Frame &f, uint64_t now) { cover_screen.paint(f, now); }
 

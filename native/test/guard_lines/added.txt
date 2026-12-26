@@ -290,3 +290,9 @@ off [career] scene head guard off (SWOFTY_SCENE_HEAD_GUARD=%s)
 unresolved [career] scene head guard off: needs site_Game_CareerEvent_ShowHeadWorld, site_Game_CareerEvent_HideHeadWorld and site_Game_CareerEvent_OnEventKeyReturn, which this build does not resolve
 armed [career] scene head guard armed: a career scene that shows or hides the driver's head without a world skips that step instead of faulting
 not_installed [career] scene head guard did not install (see the [core] lines)
+
+[lobby_tab]
+off [lobby] tab guard off (SWOFTY_LOBBY_TAB_GUARD=%s)
+unresolved [lobby] tab guard off: needs site_Game_FrontendLobbyTab_ReleaseData and site_Game_FrontendLobbyTab_ReleaseMode, which this build does not resolve
+armed [lobby] tab guard armed: a lobby tab that closes before it has its data skips releasing it instead of faulting
+not_installed [lobby] tab guard did not install (see the [core] lines)

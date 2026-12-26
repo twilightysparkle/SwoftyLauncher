@@ -31,6 +31,7 @@ namespace {
 namespace udp_tel = runtime::udp_tel;
 
 using swofty::tel::feed_begin;
+using swofty::tel::feed_clear;
 using swofty::tel::feed_copy;
 using swofty::tel::feed_end;
 using swofty::tel::feed_init;
@@ -102,10 +103,8 @@ void set_live(bool live, const char *why)
         std::lock_guard<std::mutex> g(write_lock);
         feed_begin(&master);
         if (!live) {
-            uint64_t frame = master.frame;
-            feed_init(&master);
+            feed_clear(&master);
             session_clock.reset();
-            master.frame = frame;
         }
         feed_end(&master);
         publish();

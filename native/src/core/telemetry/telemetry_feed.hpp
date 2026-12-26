@@ -27,16 +27,27 @@ static_assert(offsetof(SwoftyTelemetryFeed, participants) == 4712);
 constexpr uint32_t FEED_CARS = 24;
 constexpr uint32_t FEED_PARTICIPANTS = 24;
 
-inline void feed_init(SwoftyTelemetryFeed *f)
+// Empties the session, cars and participants of a feed that is in use, between feed_begin and feed_end. The header,
+// seq and frame stay: a seq set back to 0 inside a write ends odd, and no read succeeds from then on.
+inline void feed_clear(SwoftyTelemetryFeed *f)
 {
-    std::memset(f, 0, sizeof *f);
-    f->version = SWOFTY_TELEMETRY_VERSION;
-    f->size = uint32_t(sizeof(SwoftyTelemetryFeed));
+    std::memset(&f->session, 0, sizeof f->session);
+    std::memset(f->cars, 0, sizeof f->cars);
+    std::memset(f->participants, 0, sizeof f->participants);
     f->session.version = SWOFTY_TELEMETRY_VERSION;
     for (auto &c : f->cars)
         c.version = SWOFTY_TELEMETRY_VERSION;
     for (auto &p : f->participants)
         p.version = SWOFTY_TELEMETRY_VERSION;
+}
+
+// Sets up a feed nobody reads yet.
+inline void feed_init(SwoftyTelemetryFeed *f)
+{
+    std::memset(f, 0, sizeof *f);
+    f->version = SWOFTY_TELEMETRY_VERSION;
+    f->size = uint32_t(sizeof(SwoftyTelemetryFeed));
+    feed_clear(f);
 }
 
 inline void feed_begin(SwoftyTelemetryFeed *f)

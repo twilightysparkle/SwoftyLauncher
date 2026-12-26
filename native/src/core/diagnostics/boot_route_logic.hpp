@@ -82,6 +82,8 @@ template <class Read> bool locate(Read &&read, uint64_t fn, Where &w)
 struct Snapshot {
     bool off = false;
     char why[256] = {};
+    // What the launcher's own start holds StateFTUE for after its update, or null.
+    const char *hold = nullptr;
     uint64_t base = 0;
     Where at;
     bool proven = false;
@@ -249,6 +251,8 @@ inline size_t text(const Snapshot &s, char *out, size_t cap, Namer name)
     else
         o.put("  +0xa8   flag not readable\n");
     o.put("  %s\n", verdict_text(verdict(s)));
+    if (s.hold)
+        o.put("  but the launcher's own start holds StateFTUE before the main menu: %s\n", s.hold);
     if (s.proven && s.job_read && s.job) {
         if (!s.listeners_read)
             o.put("  job +0x100 listeners not readable\n");

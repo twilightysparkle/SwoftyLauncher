@@ -1,0 +1,131 @@
+{
+ "schema": 1,
+ "name": "site_Game_FrontendLobbyTab_ReleaseData",
+ "table": "globals",
+ "author": "lobby-tab-close",
+ "row": {
+  "addr": "0x14221650e",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own capstone disasm 0x1422164e0-0x1422165ab;xref:0x1457753e8",
+  "notes": "cmp qword ptr [rdi+0x68],0 in Game_FrontendLobbyTabVm_ReleaseOwnedObjects (0x1422164e0): rdi = the lobby tab's data object, just read from this+0x6a8 and not checked, rsi = the tab. onScreenActivated creates it only when there is a multiplayer context. Without one, without an activation before, or after an earlier release it can be null, and closing the tab then faults here reading 0x68."
+ },
+ "signature": {
+  "id": "game.frontend_lobby_tab_release_data",
+  "section": ".xtls",
+  "pattern": "48 89 74 24 28 48 83 7F 68 00 74 2A",
+  "match": "0x142216509",
+  "anchor": "0x5",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14221650e",
+  "kind": "mid",
+  "expect": "48 83 7F 68 00",
+  "names": [
+   "site_Game_FrontendLobbyTab_ReleaseData"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-27",
+    "by": "lobby-tab-close",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/frontend/lobby_tab_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-27",
+   "verifier": "save-pool-blind",
+   "kind": "global",
+   "item": "site_Game_FrontendLobbyTab_ReleaseData",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x1422164e0-0x1422165ac;xref:0x1457753e8",
+   "notes": "V290005 Agree at L2. Addresses 1.0.141. rdi = [this+0x6a8], the only one of the four pointers the function uses (+0x6a0, +0x6a8, +0x6b0, +0x6b8) that it reads through without a null check. The screen event dispatcher (case at 0x14431d58d) tail-calls this slot without testing the activated bit 0x10 of this+0x25c, so a deactivation without an activation gets here with null; the teardown path tests it. Which path a crash took is not shown. Derived blind (result.md sha256 2869f46e15674122, written before the record was opened). Pattern matches once in Steam 1.0.141 and 1.0.145 and two EA dumps (1789128892, 1794315435); the whole function matches once in each, calls and rip operands masked. Another agent on the same account, not a second person. Code reading only, nothing run."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "lobby-tab-close",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142216509",
+    "target": "0x14221650e"
+   },
+   "sigcheck": "passed",
+   "digest": "968609a242926872ebaf1fb9af3528802c26c9bd35cfb82580a6685c72384a46"
+  },
+  {
+   "by": "lobby-tab-close",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142218109",
+    "target": "0x14221810e"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "cd48915a03290e7313924f1483bf8c0ed8fc5df122f94144508f4331d73e7071"
+  },
+  {
+   "by": "save-pool-blind",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142216509",
+    "target": "0x14221650e"
+   },
+   "sigcheck": "passed",
+   "digest": "968609a242926872ebaf1fb9af3528802c26c9bd35cfb82580a6685c72384a46"
+  },
+  {
+   "by": "save-pool-blind",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142218109",
+    "target": "0x14221810e"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "cd48915a03290e7313924f1483bf8c0ed8fc5df122f94144508f4331d73e7071"
+  }
+ ]
+}

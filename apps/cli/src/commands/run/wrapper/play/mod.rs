@@ -20,7 +20,7 @@ use swofty_core::store::Store;
 use self::end::{EA_UNREAD, Played, end_session, why_no_code};
 use self::env::{game_env, game_link};
 use self::loader_watch::LoaderWatch;
-use super::copies::{RESTART_WAIT, running_copy, wait_relaunched};
+use super::copies::{RESTART_WAIT, ended_at, running_copy, wait_relaunched};
 use super::loader::check_loader;
 use super::platform::link;
 use super::{Refused, Round};
@@ -123,16 +123,11 @@ pub(crate) fn play(
             (status.code(), why_no_code(status))
         }
     };
+    let exited = now_secs();
+    let ran = launched.elapsed().unwrap_or_default();
     watch.ended();
-    if updated.is_none() {
-        wait_relaunched(
-            game,
-            dir,
-            &copies_before,
-            code,
-            launched.elapsed().unwrap_or_default(),
-        );
-    }
+    let second = updated.is_none() && wait_relaunched(game, dir, &copies_before, code, ran);
+    let ended = ended_at(exited, second, now_secs());
     crate::commands::laps::end(laps, game);
     keep_game_logs(&store.root, game, dir, session.before.as_ref(), launched);
     let closed = updated.as_ref().map(|_| crate::stores::ea::CLOSED);
@@ -145,6 +140,7 @@ pub(crate) fn play(
             unread,
             via_ea,
             closed,
+            ended,
         },
         launched,
         usage,

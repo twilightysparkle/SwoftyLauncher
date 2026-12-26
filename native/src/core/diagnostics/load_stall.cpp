@@ -6,6 +6,7 @@
 #include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/session_freeze.hpp"
 #include "core/diagnostics/session_freeze_logic.hpp"
+#include "core/diagnostics/start_watch_logic.hpp"
 #include "core/diagnostics/window_watch_logic.hpp"
 #include "core/frontend/view_state.hpp"
 #include "core/render/d3d12_hooks.hpp"
@@ -44,6 +45,9 @@
 //
 // And it logs the game window's changes: in front or not, minimised, place and size (window_watch_logic.hpp).
 //
+// While the game starts it logs a window that has stopped answering Windows (start_watch_logic.hpp).
+// SWOFTY_START_WATCH=0 turns that off.
+//
 // SWOFTY_LOAD_STALL=0 turns it all off; SWOFTY_LOAD_STALL_MS sets the loading-screen threshold (tests). The test-only
 // SWOFTY_TEST_LOAD_STALL=<seconds> holds the first game thread that moves a flow to Exiting on a loading screen other
 // than the boot's splash_transition outside a session load, which is where the 1.9.9 load stopped, for that long;
@@ -61,6 +65,8 @@ ls::FrontendStall boot_front;
 namespace sf = runtime::session_freeze;
 sf::Watch freeze;
 bool freeze_on = false;
+bool start_on = false;
+std::atomic<bool> started{false};
 uint64_t freeze_hold_ms = 0;
 std::atomic<uint64_t> freeze_hold_at{0};
 uint64_t frontend_ms = ls::kFrontendMs;
@@ -155,6 +161,48 @@ void look_at_window()
         swofty::log("%s", line);
 }
 
+BOOL CALLBACK own_window(HWND wnd, LPARAM found)
+{
+    DWORD pid = 0;
+    GetWindowThreadProcessId(wnd, &pid);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(wnd) || GetWindow(wnd, GW_OWNER))
+        return TRUE;
+    *reinterpret_cast<HWND *>(found) = wnd;
+    return FALSE;
+}
+
+// Sends the window nothing and takes no lock of the game's threads, which a frozen game may hold.
+void look_at_start()
+{
+    namespace sw = runtime::start_watch;
+    static sw::Watch start;
+    if (!start_on || start.over())
+        return;
+    if (started.load(std::memory_order_relaxed)) {
+        start.end();
+        return;
+    }
+    // The start's longest silence can come before the first Present, which is what names the game's window.
+    HWND wnd = render::d3d12::game_window();
+    if (!wnd)
+        EnumWindows(own_window, reinterpret_cast<LPARAM>(&wnd));
+    if (!wnd)
+        return;
+    sw::Look l;
+    l.now = GetTickCount64();
+    l.window = true;
+    l.hung = IsHungAppWindow(wnd) != FALSE;
+    l.front = GetForegroundWindow() == wnd;
+    DWORD thread = GetWindowThreadProcessId(wnd, nullptr);
+    if (render::d3d12::thread_in_present(thread, l.now, l.place_ms))
+        l.place = sw::Place::present;
+    else if (render::d3d12::thread_in_paint(thread, l.now, l.place_ms))
+        l.place = sw::Place::paint;
+    char line[320];
+    if (start.line(l, line, sizeof line))
+        swofty::log("%s", line);
+}
+
 void tell_frozen(bool reported)
 {
     if (reported)
@@ -187,6 +235,7 @@ DWORD WINAPI loop(void *)
         else
             Sleep(1000);
         look_at_window();
+        look_at_start();
         runtime::graphics_heap_poll();
         ls::Due d;
         bool front = false;
@@ -272,6 +321,8 @@ void load_stall_flow(uint32_t hash, uint32_t to, const char *name)
         watch.flow(hash, to, name, GetTickCount64());
         boot_front.flow(hash, to, name, GetTickCount64());
         sf::flow(freeze, sf::beats, to, name, GetTickCount64());
+        if (freeze.running())
+            started.store(true, std::memory_order_relaxed);
         if (freeze_hold_ms && freeze.running() && to == ls::Updating && name && !std::strcmp(name, "StateSession")) {
             freeze_hold_at.store(GetTickCount64() + 20000);
             sf::beats.hold.store(true);
@@ -295,6 +346,8 @@ void load_stall_screen(const char *name)
 {
     if (!armed.load(std::memory_order_relaxed))
         return;
+    if (name && runtime::start_watch::start_over(name))
+        started.store(true, std::memory_order_relaxed);
     std::lock_guard<std::mutex> g(lock);
     watch.screen(name, GetTickCount64());
 }
@@ -318,6 +371,7 @@ void load_stall_setup()
     freeze_hold_ms = env_number("SWOFTY_TEST_SESSION_FREEZE", 0) * 1000;
     freeze.silent_ms = std::max<uint64_t>(2000, env_number("SWOFTY_SESSION_FREEZE_MS", sf::kSilentMs));
     freeze_on = env_number("SWOFTY_SESSION_FREEZE", 1) != 0;
+    start_on = env_number("SWOFTY_START_WATCH", 1) != 0;
     DWORD at_n = GetEnvironmentVariableA("SWOFTY_TEST_LOAD_STALL_AT", test_hold_at, sizeof test_hold_at);
     if (!at_n || at_n >= sizeof test_hold_at)
         test_hold_at[0] = 0;
@@ -354,6 +408,8 @@ void load_stall_setup()
                     double(freeze.silent_ms) / 1000, double(freeze.paused_ms) / 1000, sf::kMaxReports);
     else
         swofty::log("[stall] session freeze watch off (SWOFTY_SESSION_FREEZE=0)");
+    if (!start_on)
+        swofty::log("[start] window watch off (SWOFTY_START_WATCH=0)");
 }
 
 }

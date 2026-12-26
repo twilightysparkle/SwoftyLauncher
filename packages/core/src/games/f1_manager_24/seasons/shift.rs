@@ -1449,6 +1449,7 @@ pub const REALIGN: &str = "realign";
 pub const POWERTRAINS: &str = "powertrains";
 pub const CADILLAC: &str = "cadillac";
 pub const CADILLAC_GAPS: &str = "cadillac_gaps";
+pub const FEEDER_EXPIRED: &str = "feeder_expired";
 pub const FEEDER_DUPLICATES: &str = "feeder_duplicates";
 pub const FEEDER_SEASON: &str = "feeder_season";
 pub const SEAT_STANDINGS: &str = "seat_standings";
@@ -1516,6 +1517,10 @@ pub fn repair_save_facts(
             facts.extend(seen);
             n
         }),
+        (
+            FEEDER_EXPIRED,
+            guarded(conn, FEEDER_EXPIRED, skipped, repair_feeder_expired)?,
+        ),
         (
             FEEDER_DUPLICATES,
             guarded(conn, FEEDER_DUPLICATES, skipped, repair_feeder_duplicates)?,
@@ -1861,11 +1866,13 @@ pub fn repair_cadillac_gaps(conn: &Connection) -> Result<usize> {
     Ok((conn.total_changes() - before) as usize)
 }
 
+const FEEDER_EXPIRED_REPAIR: &str = include_str!("feeder_expired_repair.sql");
 const FEEDER_DUPLICATES_REPAIR: &str = include_str!("feeder_duplicates_repair.sql");
 const FEEDER_DUPLICATES_UPDATE: &str = include_str!("feeder_duplicates_update.sql");
 const FEEDER_DUPLICATES_NUMBERS: &str = include_str!("feeder_duplicates_numbers.sql");
 
-pub fn repair_feeder_duplicates(conn: &Connection) -> Result<usize> {
+/// Whether `conn` is a career of the 2026 season with the tables the junior seats are kept in.
+fn has_feeder_seats(conn: &Connection) -> Result<bool> {
     for t in [
         "Staff_Contracts",
         "Staff_DriverData",
@@ -1875,7 +1882,7 @@ pub fn repair_feeder_duplicates(conn: &Connection) -> Result<usize> {
         MARKER,
     ] {
         if !exists(conn, "main", t)? {
-            return Ok(0);
+            return Ok(false);
         }
     }
     let career: Option<String> = conn
@@ -1885,7 +1892,29 @@ pub fn repair_feeder_duplicates(conn: &Connection) -> Result<usize> {
             |r| r.get(0),
         )
         .ok();
-    if career.as_deref() != Some(POWERTRAIN_CAREER) {
+    Ok(career.as_deref() == Some(POWERTRAIN_CAREER))
+}
+
+/// Ends the junior race contracts that ran out before this season where another driver has the seat with a
+/// contract that still runs. A seat whose only driver has a contract that ran out keeps the driver, and a
+/// career in a race weekend is left alone until a later Play.
+pub fn repair_feeder_expired(conn: &Connection) -> Result<usize> {
+    if !has_feeder_seats(conn)? || !exists(conn, "main", "Races")? {
+        return Ok(0);
+    }
+    conn.execute_batch("DROP TABLE IF EXISTS temp.feeder_expired;")
+        .map_err(sql)?;
+    let run = conn
+        .execute_batch(FEEDER_EXPIRED_REPAIR)
+        .map_err(sql)
+        .and_then(|()| one(conn, "SELECT count(*) FROM temp.feeder_expired"));
+    conn.execute_batch("DROP TABLE IF EXISTS temp.feeder_expired;")
+        .map_err(sql)?;
+    Ok(run? as usize)
+}
+
+pub fn repair_feeder_duplicates(conn: &Connection) -> Result<usize> {
+    if !has_feeder_seats(conn)? {
         return Ok(0);
     }
     if one(

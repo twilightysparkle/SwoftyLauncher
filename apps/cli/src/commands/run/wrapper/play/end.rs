@@ -11,7 +11,6 @@ use swofty_core::store::Store;
 use crate::commands::run::wrapper::copies::other_copies;
 use crate::console::output::{info, say};
 use crate::signals::ending;
-use crate::time::now_secs;
 
 /// How the game's run ended, as the wait saw it.
 pub(super) struct Played {
@@ -20,6 +19,8 @@ pub(super) struct Played {
     pub(super) via_ea: bool,
     /// Why the session closed the game itself, before the player saw it.
     pub(super) closed: Option<&'static str>,
+    /// When the game ended, in Unix seconds. The wait for a second start comes after it.
+    pub(super) ended: f64,
 }
 
 /// Settle how the session ended, record it in the session folder, and stop
@@ -54,7 +55,7 @@ pub(super) fn end_session(
     let code = end.exit_code.unwrap_or(-1);
     end.write(dir)?;
     std::fs::write(dir.join("exit_code"), format!("{code}\n"))?;
-    std::fs::write(dir.join("game_end"), format!("{}\n", now_secs()))?;
+    std::fs::write(dir.join("game_end"), format!("{}\n", played.ended))?;
     note_known_problem(store, game, dir, end.end == swofty_core::session::Ending::Crash);
     for g in game_processes()
         .into_iter()

@@ -620,6 +620,102 @@ pub(super) fn relay_silent(text: &str) -> Option<&'static str> {
     })
 }
 
+/// The room module's sentences for tracks whose number may not be the same in every game of the room (`warning_text`
+/// and `missing_text` in its `track_numbers.rs`), in the player's language; `None` for any other sentence. They are
+/// matched by their exact words, so one changed there has to change here, in the locales and in the test on each side
+/// that lists them.
+pub(super) fn track_numbers(text: &str) -> Option<String> {
+    // The ones that say what the host should do come first: the shorter ones would take that for part of the name.
+    let known = [
+        (
+            "{track} may have a different track number on another player's PC. Don't pick it for this room.",
+            tr(
+                "{track} may have a different track number on another player's PC. Don't pick it for this room.",
+            ),
+        ),
+        (
+            "{tracks} may have different track numbers on another player's PC. Don't pick them for this room.",
+            tr(
+                "{tracks} may have different track numbers on another player's PC. Don't pick them for this room.",
+            ),
+        ),
+        (
+            "{track} may have a different track number on the host's PC. Ask the host not to pick it.",
+            tr("{track} may have a different track number on the host's PC. Ask the host not to pick it."),
+        ),
+        (
+            "{tracks} may have different track numbers on the host's PC. Ask the host not to pick them.",
+            tr("{tracks} may have different track numbers on the host's PC. Ask the host not to pick them."),
+        ),
+        (
+            "{track} may have a different track number on the host's PC. If it is on the calendar, you may not be able to join this career.",
+            tr(
+                "{track} may have a different track number on the host's PC. If it is on the calendar, you may not be able to join this career.",
+            ),
+        ),
+        (
+            "{tracks} may have different track numbers on the host's PC. If one of them is on the calendar, you may not be able to join this career.",
+            tr(
+                "{tracks} may have different track numbers on the host's PC. If one of them is on the calendar, you may not be able to join this career.",
+            ),
+        ),
+        (
+            "{track} may have a different track number on another player's PC. If it is on the calendar, that player may not be able to join this career.",
+            tr(
+                "{track} may have a different track number on another player's PC. If it is on the calendar, that player may not be able to join this career.",
+            ),
+        ),
+        (
+            "{tracks} may have different track numbers on another player's PC. If one of them is on the calendar, that player may not be able to join this career.",
+            tr(
+                "{tracks} may have different track numbers on another player's PC. If one of them is on the calendar, that player may not be able to join this career.",
+            ),
+        ),
+        (
+            "The host's track, {track}, isn't on this PC. The host should pick another track.",
+            tr("The host's track, {track}, isn't on this PC. The host should pick another track."),
+        ),
+        (
+            "The host's track isn't on this PC. It is probably {track}. The host should pick another track.",
+            tr(
+                "The host's track isn't on this PC. It is probably {track}. The host should pick another track.",
+            ),
+        ),
+        (
+            "The host's track isn't on this PC. The host should pick another track.",
+            tr("The host's track isn't on this PC. The host should pick another track."),
+        ),
+        (
+            "The host's track, {track}, isn't on this PC.",
+            tr("The host's track, {track}, isn't on this PC."),
+        ),
+        (
+            "The host's track isn't on this PC. It is probably {track}.",
+            tr("The host's track isn't on this PC. It is probably {track}."),
+        ),
+        (
+            "The host's track isn't on this PC.",
+            tr("The host's track isn't on this PC."),
+        ),
+    ];
+    known.into_iter().find_map(|(said, translated)| {
+        let (start, end) = match said.split_once("{track}") {
+            Some(around) => around,
+            None => match said.split_once("{tracks}") {
+                Some(around) => around,
+                None => return (text == said).then(|| translated.to_owned()),
+            },
+        };
+        let named = text.strip_prefix(start)?.strip_suffix(end)?;
+        // The module joins the names in English.
+        let listed = match named.rsplit_once(" and ") {
+            Some((first, last)) => format!("{first}, {last}"),
+            None => named.to_owned(),
+        };
+        Some(translated.replace("{tracks}", &listed).replace("{track}", named))
+    })
+}
+
 /// `problem` with the sentences the launcher knows of the room server and the room module in the player's language.
 /// Every other one stays as the module says it.
 fn in_language(mut problem: Problem) -> Problem {
@@ -631,6 +727,8 @@ fn in_language(mut problem: Problem) -> Problem {
         );
     } else if let Some(text) = relay_silent(&problem.text) {
         problem.text = text.into();
+    } else if let Some(text) = track_numbers(&problem.text) {
+        problem.text = text;
     }
     problem
 }

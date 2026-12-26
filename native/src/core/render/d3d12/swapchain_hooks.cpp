@@ -166,6 +166,7 @@ void PresentLog::count(IDXGISwapChain3 *sc, void *caller, const char *how)
 using WaitFn = DWORD(WINAPI *)(HANDLE, DWORD);
 
 constinit window_wait::Presents presents;
+constinit window_wait::Presents paints;
 std::atomic<WaitFn> wait_original;
 std::atomic<DWORD> window_thread;
 std::atomic<IDXGISwapChain3 *> window_chain;
@@ -329,8 +330,10 @@ HRESULT dispatch_present(IDXGISwapChain3 *sc, UINT sync, UINT flags, void *calle
         bool known = swapchains.at_present(sc, pfg, c);
         if (!known)
             known = swapchains.learn(sc, caller, pfg, c);
+        int paint = paints.enter(GetCurrentThreadId(), GetTickCount64());
         for (int i = 0, n = subscribers.presents.n.load(); i < n; i++)
             subscribers.presents.fns[i](sc, known ? &c : nullptr, caller);
+        paints.leave(paint);
         in_present.store(false);
     }
     follow_window(sc);
@@ -444,6 +447,10 @@ using CreateFactoryFn = HRESULT(WINAPI *)(REFIID, void **);
 bool learning(void *sc) { return swapchains.learning(sc); }
 
 HWND game_window() { return window_handle.load(); }
+
+bool thread_in_present(DWORD thread, uint64_t now, uint64_t &ms) { return presents.inside(thread, now, ms); }
+
+bool thread_in_paint(DWORD thread, uint64_t now, uint64_t &ms) { return paints.inside(thread, now, ms); }
 
 uint64_t frames_presented() { return present_log.frames(); }
 

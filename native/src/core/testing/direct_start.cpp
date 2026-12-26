@@ -266,12 +266,15 @@ std::atomic<bool> session_screen{false};
 // started updating when neither screen opens.
 constexpr uint64_t SESSION_SCREEN_WAIT_MS = 60000;
 ds::Phase logged = ds::Phase::off;
+// The phase the first-run state is held for, for the load-stall report's thread, which takes no lock here.
+std::atomic<ds::Phase> held_for{ds::Phase::off};
 
 void note_phase()
 {
     if (driver.phase == logged)
         return;
     logged = driver.phase;
+    held_for = ds::Phase::off;
     if (driver.phase == ds::Phase::failed)
         start_failed = true;
     if (driver.phase == ds::Phase::failed)
@@ -757,6 +760,11 @@ void link_mid(safetyhook::Context &c)
         }
     } else
         out = driver.on_update(hash, link, child);
+    if (hash == ds::STATE_FTUE) {
+        ds::Phase holds = ds::held_by(driver.phase, hash, link, out);
+        if (held_for.exchange(holds) != holds && holds == ds::Phase::profile)
+            hud::room_cover::profile_waited();
+    }
     if (diag_on && hash == STATE_LOAD_SESSION && !diag_load_told.exchange(true))
         diag_snapshot("StateLoadSession enters");
     if (diag_on && driver.phase == ds::Phase::left)
@@ -1557,6 +1565,12 @@ void direct_start_register_time_trial(DirectStartSetup setup) { time_trial_setup
 
 std::string direct_start_request_text() { return request_text; }
 
+const char *direct_start_hold()
+{
+    ds::Phase p = held_for.load();
+    return p == ds::Phase::off ? nullptr : ds::phase_name(p);
+}
+
 int direct_start_cover_signal()
 {
     if (!setup_ran.load())
@@ -1628,6 +1642,7 @@ void direct_start_profile_loaded(bool ok)
             hud::room_cover::profile_failed();
         return;
     }
+    hud::room_cover::profile_loaded();
     hud::room_cover::step("Profile loaded", 0.4f, 0.54f);
     driver.profile_loaded();
     note_phase();

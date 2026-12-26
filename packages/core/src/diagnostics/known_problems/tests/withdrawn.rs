@@ -40,7 +40,11 @@ fn a_stall_with_a_withdrawn_addon_on_names_it() {
         None,
         "30 s is a normal load"
     );
-    assert_eq!(stalled(&stuck(408, &[BMW])), None, "not withdrawn");
+    assert_eq!(
+        stalled(&stuck(408, &[BMW])).unwrap().id,
+        "stuck_loading",
+        "not withdrawn"
+    );
 }
 
 #[test]

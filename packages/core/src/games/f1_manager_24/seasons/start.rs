@@ -788,6 +788,9 @@ pub(super) fn repair_notice(by_repair: &[(&'static str, Vec<String>)], skipped: 
         shift::FEEDER_SEASON => {
             "gave this season's Formula 2 and 3 drivers the standings the season rollover did not create, so the game no longer crashes advancing after the second Formula 2 round or on the April scouting email"
         }
+        shift::FEEDER_EXPIRED => {
+            "took drivers whose Formula 2 or 3 contract had run out before this season off seats that another driver has now, so Formula 2 and 3 should no longer race with too many cars. Results already saved are not changed"
+        }
         shift::FEEDER_DUPLICATES => {
             "gave the Formula 2 and 3 seats that the season rollover filled with one driver again and again their own drivers, so the game no longer crashes when the next day or the first Formula 3 weekend starts. If the game rolls into 2027 during a session, close it and press Play again to repair the save"
         }

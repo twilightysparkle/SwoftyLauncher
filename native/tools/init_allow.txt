@@ -117,6 +117,7 @@ src/core/guards/engine/watchdog_grace.cpp: guards::SiteGuard guard{
 src/core/guards/frontend/fe_tile_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::fe_tile_guard,
 src/core/guards/frontend/gp_continue_guard.cpp: ContinueGuard guard;
 src/core/guards/frontend/leaderboard_guard.cpp: LeaderboardGuard guard;
+src/core/guards/frontend/lobby_tab_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::lobby_tab,
 src/core/guards/frontend/theatre_list.cpp: TheatreListGuard guard;
 src/core/guards/frontend/tile_list_select_guard.cpp: TileListSelectGuard guard;
 src/core/guards/garage/garage_crew.cpp: CrewGuard guard;

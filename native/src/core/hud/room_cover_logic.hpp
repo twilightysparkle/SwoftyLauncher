@@ -36,7 +36,7 @@ inline const char *lift_name(Lift l)
 inline const char *lift_line(Lift l, bool menus_reached, bool taken)
 {
     if (l == Lift::save && !menus_reached)
-        return "F1 25 has a problem with your save. Read its question and choose yourself, then the start goes on.";
+        return "F1 25 has a problem with your save. Read its message and choose an answer yourself.";
     if (l == Lift::question && !menus_reached)
         return "F1 25 asks you something. Read it and choose yourself, then the start goes on.";
     if (menus_reached)
@@ -282,6 +282,85 @@ private:
     bool saves_ = true;
     Lift asked_ = Lift::none;
 };
+
+// What a room start tells the player once the game gets no profile.
+enum class SaveNotice { none, failed, waiting };
+
+constexpr uint64_t SAVE_FAILED_MS = 15000, SAVE_WAIT_MS = 120000;
+
+// A room start holds the front end before the main menu until the profile has loaded (direct_start.cpp). A save the game
+// can't read at all never reaches the load the core sees, so neither a load nor a failed one follows. The game asks
+// load_retry_confirmation_msg and then save_disable_msg, and wants to go on without the save. After a load that failed it
+// offers to overwrite the save and goes on without another load. Either, together with the hold, is a load that won't come;
+// alone it is a question the player can still go back from. A load that comes after all ends the notice, and the start goes
+// on. In the logs of 295 room starts that reached the main menu the profile had loaded before the game wanted to go on in
+// every one, so none was ever held here.
+class SaveWait {
+public:
+    // on: false for any start but a room's, and with SWOFTY_ROOM_SAVE_NOTICE=0.
+    void begin(bool on) { on_ = on; }
+
+    void message(std::string_view id, uint64_t now)
+    {
+        if (id == "save_disable_msg")
+            failed(now);
+    }
+
+    // The game goes on without the save, or the load it did failed.
+    void failed(uint64_t now)
+    {
+        without_ = true;
+        without_at_ = now;
+    }
+
+    // The game wants to go on to the main menu and is held for the profile.
+    void held(uint64_t now)
+    {
+        if (!held_)
+            held_at_ = now;
+        held_ = true;
+    }
+
+    void loaded() { loaded_ = true; }
+
+    SaveNotice notice(uint64_t now) const
+    {
+        if (!on_ || !held_ || loaded_)
+            return SaveNotice::none;
+        if (without_ && now >= std::max(held_at_, without_at_) + SAVE_FAILED_MS)
+            return SaveNotice::failed;
+        return now >= held_at_ + SAVE_WAIT_MS ? SaveNotice::waiting : SaveNotice::none;
+    }
+
+private:
+    bool on_ = false, held_ = false, without_ = false, loaded_ = false;
+    uint64_t held_at_ = 0, without_at_ = 0;
+};
+
+constexpr size_t SAVE_LINES = 3;
+
+inline const char *save_line(SaveNotice n, size_t i)
+{
+    constexpr const char *FAILED[SAVE_LINES] = {
+        "F1 25 didn't load your save, so the room can't start.",
+        "Close F1 25 with Alt+F4 or with Stop in Swofty Launcher, then start it once without a room.",
+        "Check your careers. If one is missing, don't play on, and press Send logs in Swofty Launcher."};
+    constexpr const char *WAITING[SAVE_LINES] = {
+        "F1 25 hasn't loaded your save yet, so the room can't start yet.", "If F1 25 asks you something, answer it.",
+        "If nothing changes, close F1 25 with Alt+F4 or with Stop in Swofty Launcher, then start it once without a room."};
+    if (n == SaveNotice::none || i >= SAVE_LINES)
+        return "";
+    return n == SaveNotice::failed ? FAILED[i] : WAITING[i];
+}
+
+// The step a room's status names while the notice stands; the launcher knows both by this text (SAVE_STEPS in
+// packages/core).
+inline const char *save_step(SaveNotice n)
+{
+    return n == SaveNotice::failed    ? "F1 25 didn't load your save"
+           : n == SaveNotice::waiting ? "F1 25 hasn't loaded your save yet"
+                                      : "";
+}
 
 inline const char *why_name(Why w)
 {

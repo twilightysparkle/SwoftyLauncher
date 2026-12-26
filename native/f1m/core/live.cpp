@@ -3296,6 +3296,7 @@ RaceRules *Live::rules()
 {
     if (!rules_ && p_ && resolved("ue.guobjectarray") && resolved("ue.name_pool")) {
         rules_ = std::make_unique<RaceRules>(*p_, Reflection(*p_, row("ue.guobjectarray"), row("ue.name_pool")));
+        rules_->stock_skipped_wear(stock_skipped_wear_);
         rules_->on_log([this](const std::string &line) {
             if (log_)
                 log_(line);

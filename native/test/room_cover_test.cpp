@@ -555,11 +555,109 @@ int main()
                            "delete_save_warning_msg", "load_retry_confirmation_msg", "load_prev_save_confirmation_msg",
                            "cc_load_retry_confirmation_msg"})
         expect(rc::ask_of(id) == rc::Ask::save, id);
+    // A room start on a save the game can't read: both questions, then the game wants to go on and is held.
+    {
+        rc::SaveWait w;
+        w.begin(true);
+        w.message("load_retry_confirmation_msg", 1000);
+        w.message("save_disable_msg", 3000);
+        expect(w.notice(600000) == rc::SaveNotice::none, "the questions alone tell the player nothing");
+        w.held(23000);
+        w.held(27000);
+        expect(w.notice(37999) == rc::SaveNotice::none && w.notice(38000) == rc::SaveNotice::failed,
+               "held after going on without the save, the player is told after 15 s");
+        expect(w.notice(23000 + 3600000) == rc::SaveNotice::failed, "for as long as the hold lasts");
+        w.loaded();
+        expect(w.notice(38001) == rc::SaveNotice::none && w.notice(23000 + 3600000) == rc::SaveNotice::none,
+               "a load that comes after all takes the notice away");
+    }
+    {
+        rc::SaveWait w;
+        w.begin(true);
+        w.message("load_retry_confirmation_msg", 1000);
+        w.message("save_disable_msg", 3000);
+        w.loaded();
+        w.held(23000);
+        expect(w.notice(600000) == rc::SaveNotice::none, "a retry that loads the save tells nothing");
+    }
+    // A load that failed: the game asks about the damaged save, and goes on without loading again.
+    for (bool again : {false, true}) {
+        rc::SaveWait w;
+        w.begin(true);
+        w.failed(1000);
+        for (const char *id : {"corrupt_save_recover_msg", "corrupt_save_confirmation_msg", "corrupt_overwrite_save_msg"})
+            w.message(id, 2000);
+        expect(w.notice(600000) == rc::SaveNotice::none, "a failed load alone tells the player nothing");
+        if (again)
+            w.loaded();
+        w.held(700000);
+        expect(w.notice(714999) == rc::SaveNotice::none &&
+                   w.notice(715000) == (again ? rc::SaveNotice::none : rc::SaveNotice::failed),
+               "held after it, the player is told; a second load that works tells nothing");
+    }
+    for (const char *id : {"", "load_retry_confirmation_msg"}) {
+        rc::SaveWait w;
+        w.begin(true);
+        if (*id)
+            w.message(id, 1000);
+        w.held(2000);
+        expect(w.notice(2000 + 119999) == rc::SaveNotice::none && w.notice(2000 + 120000) == rc::SaveNotice::waiting,
+               "without the second question the player is told after 2 minutes");
+        w.message("save_disable_msg", 200000);
+        expect(w.notice(214999) == rc::SaveNotice::waiting && w.notice(215000) == rc::SaveNotice::failed,
+               "and gets the clear text once they go on without the save");
+    }
+    {
+        rc::SaveWait w;
+        w.begin(false);
+        w.message("save_disable_msg", 1000);
+        w.held(2000);
+        expect(w.notice(600000) == rc::SaveNotice::none, "a test session or the off switch tells nothing");
+    }
+    for (rc::SaveNotice n : {rc::SaveNotice::failed, rc::SaveNotice::waiting}) {
+        std::string all;
+        for (size_t i = 0; i < rc::SAVE_LINES; i++)
+            all += std::string(rc::save_line(n, i)) + "\n";
+        expect(all.find("the room can't start") != std::string::npos && all.find("Alt+F4") != std::string::npos &&
+                   all.find("Stop in Swofty Launcher") != std::string::npos && all.find("without a room") != std::string::npos,
+               "the notice says what is wrong, how to get out and what to do next");
+        expect(*rc::save_step(n) && std::string(rc::save_step(n)) != rc::LIFTED_STEP, "and the room's status names it");
+    }
+    expect(!*rc::save_line(rc::SaveNotice::none, 0) && !*rc::save_line(rc::SaveNotice::failed, rc::SAVE_LINES), "no line else");
+    // The whole start: the hold, the notice, a retry that works, and on into the room.
+    {
+        Start s;
+        rc::SaveWait w;
+        w.begin(true);
+        uint64_t t = 0;
+        auto until = [&](uint64_t end) {
+            for (; t < end; t += 50)
+                s.frame(t);
+        };
+        until(2050);
+        for (const char *id : {"load_retry_confirmation_msg", "save_disable_msg"}) {
+            s.message(id);
+            w.message(id, t);
+        }
+        until(10000);
+        w.held(t);
+        until(30000);
+        expect(w.notice(t) == rc::SaveNotice::failed && s.cover.lifted() && s.gate.blocked(),
+               "the notice stands over the shown game and nothing is pressed");
+        w.loaded();
+        s.watch.step(t);
+        until(35000);
+        s.screen("fe_home", t);
+        s.signal = rc::Signal::shown;
+        until(36000);
+        expect(w.notice(t) == rc::SaveNotice::none && !s.cover.drawing() && !s.gate.blocked() && s.cover.why() == rc::Why::shown,
+               "a load after the notice starts the room as always");
+    }
     {
         std::string save = rc::lift_line(rc::Lift::save, false, true);
-        expect(save.find("save") != std::string::npos && save.find("choose yourself") != std::string::npos &&
-                   save.find("press") == std::string::npos,
-               "the line names the save, leaves the choice to the player and recommends nothing");
+        expect(save.find("save") != std::string::npos && save.find("choose an answer yourself") != std::string::npos &&
+                   save.find("press") == std::string::npos && save.find("goes on") == std::string::npos,
+               "the line names the save, leaves the choice to the player, recommends and promises nothing");
         expect(std::string(rc::lift_line(rc::Lift::save, true, true)) == rc::lift_line(rc::Lift::asked, true, true),
                "and goes at the main menu");
     }

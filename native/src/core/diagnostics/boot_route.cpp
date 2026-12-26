@@ -83,6 +83,7 @@ size_t boot_route_report(char *out, size_t cap, void (*name)(char *out, size_t c
     br::Snapshot &s = snapshot;
     s = br::Snapshot{};
     s.off = off.load();
+    s.hold = runtime::direct_start_hold();
     std::snprintf(s.why, sizeof s.why, "%s", off_why);
     s.base = swofty::api ? swofty::api->module_base() : 0;
     s.at.fn = fn_at.load();

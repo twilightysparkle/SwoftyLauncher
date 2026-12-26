@@ -423,6 +423,18 @@ static void test_unproven_and_off()
     }
 }
 
+static void test_hold()
+{
+    Game g;
+    g.m.put<uint32_t>(Game::job + br::kStatus, 0);
+    br::Snapshot &s = g.run();
+    CHECK(br::verdict(s) == br::LeavesIdle);
+    CHECK(!has(text_of(s), "launcher's own start"));
+    s.hold = "waiting for the profile load";
+    CHECK(has(text_of(s), "StateFTUE leaves on its next update\n  but the launcher's own start holds StateFTUE before the main "
+                          "menu: waiting for the profile load\n"));
+}
+
 static void test_small_buffer()
 {
     Game g;
@@ -447,6 +459,7 @@ int main()
     test_name();
     test_listeners();
     test_unproven_and_off();
+    test_hold();
     test_small_buffer();
     if (g_fail) {
         std::printf("boot_route: %d failure(s)\n", g_fail);

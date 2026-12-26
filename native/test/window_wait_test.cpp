@@ -100,6 +100,11 @@ int main()
         p.leave(b);
         p.leave(own);
         check(!p.stuck(9, 100000), "nothing is left after every Present returned");
+        uint64_t ms = 0;
+        int in = p.enter(WINDOW, 3000);
+        check(p.inside(WINDOW, 3700, ms) && ms == 700 && !p.inside(PACER, 3700, ms), "a thread's own time inside is known");
+        p.leave(in);
+        check(!p.inside(WINDOW, 4000, ms), "and ends with its Present");
         for (int i = 0; i < 4; i++)
             p.enter(10 + i, 1);
         int none = p.enter(20, 1);

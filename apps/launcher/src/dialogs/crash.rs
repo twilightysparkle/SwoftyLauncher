@@ -31,6 +31,14 @@ use crate::ui::theme::Palette;
 /// A crash newer than this opens the modal by itself; an older one only shows
 /// in the play bar.
 pub(crate) const FRESH_SECS: f64 = 15. * 60.;
+/// The diagnoses of a session that ended while F1 25 was stuck.
+const STUCK_IDS: [&str; 5] = [
+    "boot_stall",
+    "save_not_loaded",
+    "stalled_save",
+    "stuck_loading",
+    "stuck_weekend",
+];
 const DISMISSED_MARKER: &str = "crash-dialog-dismissed";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +52,7 @@ impl Kicker {
     fn of(crashed: bool, diagnosis: Option<&Diagnosis>) -> Self {
         match diagnosis {
             _ if crashed => Self::Crashed,
-            Some(d) if !matches!(d.id, "boot_stall" | "stalled_save" | "stuck_weekend") => Self::Found,
+            Some(d) if !STUCK_IDS.contains(&d.id) => Self::Found,
             _ => Self::Stuck,
         }
     }
@@ -669,7 +677,7 @@ mod tests {
 
     use swofty_core::diagnostics::known_problems::Diagnosis;
 
-    use super::{AutoSend, CrashView, Crashes, Diagnosed, Kicker, Plan};
+    use super::{AutoSend, CrashView, Crashes, Diagnosed, Kicker, Plan, STUCK_IDS};
 
     fn found(dir: &str, summary: Result<String, StartFailure>, crashed: bool, fresh: bool) -> Diagnosed {
         Diagnosed {
@@ -965,7 +973,7 @@ mod tests {
 
     #[test]
     fn a_stall_or_stuck_clean_exit_keeps_its_stuck_kicker() {
-        for id in ["boot_stall", "stalled_save", "stuck_weekend"] {
+        for id in STUCK_IDS {
             assert_eq!(Kicker::of(false, Some(&diagnosis(id))), Kicker::Stuck, "{id}");
         }
         assert_eq!(Kicker::of(false, None), Kicker::Stuck);

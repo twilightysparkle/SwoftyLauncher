@@ -70,6 +70,9 @@ struct Env {
     // SWOFTY_F1M_ERS_LIMIT from the environment: "off" or "0" leaves the grid penalties for ERS units to the game, also in
     // a season without ERS.
     std::string ers_limit_env;
+    // SWOFTY_F1M_ERS_WEAR from the environment: "off" or "0" leaves the wear of ERS units in simulated sessions to the
+    // game, also in a season without ERS.
+    std::string ers_wear_env;
     // SWOFTY_F1M_RELEASE_CARDS from the environment: "off" or "0" lets the game note another player's car sent out on the
     // pit card of its player's second car, as it does alone.
     std::string release_cards_env;

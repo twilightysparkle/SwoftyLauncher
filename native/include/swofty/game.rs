@@ -25703,6 +25703,16 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_FrontendLobbyTab_ReleaseData: Binding = Binding {
+        id: "site_Game_FrontendLobbyTab_ReleaseData",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_FrontendLobbyTab_ReleaseMode: Binding = Binding {
+        id: "site_Game_FrontendLobbyTab_ReleaseMode",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_GarageCrew_SceneRead: Binding = Binding {
         id: "site_Game_GarageCrew_SceneRead",
         kind: "site",

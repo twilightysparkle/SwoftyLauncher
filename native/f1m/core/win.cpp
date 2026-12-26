@@ -814,7 +814,8 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreStart(const SwoftyF1mBoot *boot)
         env.looks_env = looks_env;
     for (auto [name, into] :
          {std::pair{"SWOFTY_F1M_MESSAGES", &env.messages_env}, std::pair{"SWOFTY_F1M_REPLAYS", &env.replays_env},
-          std::pair{"SWOFTY_F1M_ERS_LIMIT", &env.ers_limit_env}, std::pair{"SWOFTY_F1M_RELEASE_CARDS", &env.release_cards_env}}) {
+          std::pair{"SWOFTY_F1M_ERS_LIMIT", &env.ers_limit_env}, std::pair{"SWOFTY_F1M_ERS_WEAR", &env.ers_wear_env},
+          std::pair{"SWOFTY_F1M_RELEASE_CARDS", &env.release_cards_env}}) {
         char value[16] = {};
         if (GetEnvironmentVariableA(name, value, sizeof value) < sizeof value)
             *into = value;

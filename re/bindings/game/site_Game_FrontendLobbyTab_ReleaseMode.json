@@ -1,0 +1,131 @@
+{
+ "schema": 1,
+ "name": "site_Game_FrontendLobbyTab_ReleaseMode",
+ "table": "globals",
+ "author": "lobby-tab-close",
+ "row": {
+  "addr": "0x14221656a",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own capstone disasm 0x1422164e0-0x1422165ab;xref:0x14221653d,0x142216554",
+  "notes": "mov rdi,[rsi+0x6b8] in Game_FrontendLobbyTabVm_ReleaseOwnedObjects (0x1422164e0): the release of the tab's second object, where the function itself goes on when the first object is null on the second read, after the delegate at its +0x68 was removed (0x14221653d), or when its allocator is null (0x142216554). rsi = the tab. Checks its object and allocator for null."
+ },
+ "signature": {
+  "id": "game.frontend_lobby_tab_release_mode",
+  "section": ".xtls",
+  "pattern": "48 89 FA FF 50 38 48 8B BE B8 06 00 00 48 C7 86 B8 06 00 00 00 00 00 00",
+  "match": "0x142216564",
+  "anchor": "0x6",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14221656a",
+  "kind": "mid",
+  "expect": "48 8B BE B8 06 00 00",
+  "names": [
+   "site_Game_FrontendLobbyTab_ReleaseMode"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-27",
+    "by": "lobby-tab-close",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/frontend/lobby_tab_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-27",
+   "verifier": "save-pool-blind",
+   "kind": "global",
+   "item": "site_Game_FrontendLobbyTab_ReleaseMode",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x1422164e0-0x1422165ac;xref:0x14221653d,0x142216554",
+   "notes": "V290006 Agree at L2. Addresses 1.0.141. From here the function needs rsi = this and its own rsp only: rdi is loaded here and rbx is only popped. With a null first object the target of the function's own je, 0x14221653f, is not safe: it goes on to destroy and free null when the allocator is set. Derived blind (result.md sha256 2869f46e15674122, written before the record was opened). Pattern matches once in Steam 1.0.141 and 1.0.145 and two EA dumps (1789128892, 1794315435); the whole function matches once in each, calls and rip operands masked. Another agent on the same account, not a second person. Code reading only, nothing run."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "lobby-tab-close",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142216564",
+    "target": "0x14221656a"
+   },
+   "sigcheck": "passed",
+   "digest": "325ff8dc1c45b118dbd3806dbda815dc3efbbf3a171087c94f428c0d65825d18"
+  },
+  {
+   "by": "lobby-tab-close",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142218164",
+    "target": "0x14221816a"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "57d5a54e35815ffe0c1704b983b0107cb06b0df88b6b07143a86fe2d7f4b15e0"
+  },
+  {
+   "by": "save-pool-blind",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142216564",
+    "target": "0x14221656a"
+   },
+   "sigcheck": "passed",
+   "digest": "325ff8dc1c45b118dbd3806dbda815dc3efbbf3a171087c94f428c0d65825d18"
+  },
+  {
+   "by": "save-pool-blind",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142218164",
+    "target": "0x14221816a"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "57d5a54e35815ffe0c1704b983b0107cb06b0df88b6b07143a86fe2d7f4b15e0"
+  }
+ ]
+}

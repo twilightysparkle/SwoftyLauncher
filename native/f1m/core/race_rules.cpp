@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <functional>
+#include <utility>
 
 namespace f1m {
 
@@ -98,7 +99,7 @@ bool RaceRules::write_float_at(Saved s, float value, float *before)
     return first;
 }
 
-bool RaceRules::stop_skipped_wear(const Owner &o)
+bool RaceRules::lower_skipped_wear(const Owner &o)
 {
     crash::Writing writing("race rules");
     uintptr_t track = 0;
@@ -119,16 +120,18 @@ bool RaceRules::stop_skipped_wear(const Owner &o)
     int wrote = 0;
     float before = 0, most = 0;
     for (const MapEntry &t : *tracks)
-        for (const auto &value : {*wear, *spread}) {
+        for (const auto &[value, to] :
+             {std::pair{*wear, race_rules::SKIPPED_WEAR}, std::pair{*spread, race_rules::SKIPPED_SPREAD}}) {
             s.at = t.value + skipped->offset + value.offset;
-            if (write_float_at(s, 0.0f, &before)) {
+            if (write_float_at(s, to, &before)) {
                 wrote++;
                 most = std::max(most, before);
             }
         }
     if (wrote)
-        say("race.rules: ERS wear of skipped sessions -> 0 on " + std::to_string(tracks->size()) + " tracks, " +
-            std::to_string(wrote) + " values, the highest was " + std::to_string(most));
+        say("race.rules: ERS wear of simulated sessions -> " + std::to_string(race_rules::SKIPPED_WEAR) + " a lap on " +
+            std::to_string(tracks->size()) + " tracks, " + std::to_string(wrote) + " values, the highest was " +
+            std::to_string(most));
     return true;
 }
 
@@ -206,7 +209,7 @@ void RaceRules::scan()
             write_float(owner_of(i, obj), "MaxWaterOnTrackForDRS_MM", race_rules::WATER_LIMIT_OFF);
             drs++;
         } else if (ers_off_ && skipped) {
-            if (!is_default(r_, obj) && stop_skipped_wear(owner_of(i, obj)))
+            if (!stock_skipped_wear_ && !is_default(r_, obj) && lower_skipped_wear(owner_of(i, obj)))
                 ers++;
         } else if (ers_off_ && c == classes_[2]) {
             auto inactive = r_.find_property(c, "ERSAccelerationMultiplier_Inactive");

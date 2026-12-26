@@ -54,6 +54,36 @@ static void test_copy()
     check(feed_read(&dst, &out) && out.frame == 42 && out.cars[7].rpm == 12000.0f, "feed_read sees the copy");
 }
 
+// A session that ends empties the feed in place, and the next session's reads have to work.
+static void test_clear_between_sessions()
+{
+    static SwoftyTelemetryFeed f;
+    SwoftyTelemetryFeed out;
+    feed_init(&f);
+    for (uint32_t session = 1; session <= 3; session++) {
+        feed_begin(&f);
+        f.frame++;
+        f.session.total_laps = 50 + session;
+        f.cars[7].rpm = 12000.0f;
+        f.participants[3].position = 4;
+        feed_end(&f);
+        check(feed_read(&f, &out) && out.session.total_laps == 50 + session, "a session's values can be read");
+
+        uint64_t seq = f.seq;
+        feed_begin(&f);
+        feed_clear(&f);
+        feed_end(&f);
+        check(f.seq == seq + 2, "feed_clear leaves seq to feed_begin and feed_end");
+        check(feed_read(&f, &out), "the feed can be read after the session ended");
+        check(out.frame == session, "feed_clear keeps the frame");
+        check(out.session.total_laps == 0 && out.cars[7].rpm == 0 && out.participants[3].position == 0,
+              "feed_clear empties the session, cars and participants");
+        check(out.version == 2 && out.size == 6920 && out.session.version == 2 && out.cars[23].version == 2 &&
+                  out.participants[23].version == 2,
+              "feed_clear keeps the versions");
+    }
+}
+
 static void test_seqlock()
 {
     static SwoftyTelemetryFeed shared;
@@ -103,6 +133,7 @@ int main()
 {
     test_layout();
     test_copy();
+    test_clear_between_sessions();
     test_seqlock();
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

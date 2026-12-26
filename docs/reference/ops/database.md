@@ -220,7 +220,7 @@ warning: My Helmet: its database changes are left out: with them the line-ups na
 
 ### Missing entrants
 
-A line-up entry (`entrants.entrant_lists.entrant_list_N.entrant_N`) takes the fields it leaves empty from the row of `entrants.entrant_lists.entrants` that its `entrant_reference` names. The game does not check that the row exists, and crashes before the main menu when it doesn't. After every addon's ops, waiting ones included, the build looks for such entries in the lists the game reads at start-up: the ones a content set offers or the database marks as `available`, and the ones their `entrant_list_references` name. An entrant a later addon adds counts, and an entry with every field of its own is left alone. The database stays as the addons made it, with one warning per addon:
+A line-up entry (`entrants.entrant_lists.entrant_list_N.entrant_N`) takes the fields it leaves empty from the row of `entrants.entrant_lists.entrants` that its `entrant_reference` names. The game does not check that the row exists, and crashes before the main menu when it doesn't. After every addon's ops, waiting ones included, the build looks for such entries in the lists the game reads at start-up: the ones a content set offers or the database marks as `available`, and the ones their `entrant_list_references` name. An entrant a later addon adds counts, and so does one the core adds in game for a driver of a `content.package` record in an addon's `registry/` files. An entry with every field of its own is left alone. The database stays as the addons made it, with one warning per addon:
 
 ```text
 warning: My Mod: the line-up(s) f1_2026 name entrants that no row has: dm_208; F1 25 crashes on them before the main menu

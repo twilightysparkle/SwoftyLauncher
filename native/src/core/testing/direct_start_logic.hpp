@@ -106,6 +106,14 @@ struct Driver {
     }
 };
 
+// The phase whose wait keeps the first-run state from going on to the main menu, from one update of a state: `link` is what
+// the state returned, `out` what the driver made of it. Phase::off when nothing holds it.
+inline Phase held_by(Phase phase, uint32_t state, uint32_t link, uint32_t out)
+{
+    bool waits = phase == Phase::profile || phase == Phase::setup;
+    return waits && state == STATE_FTUE && link != LINK_STAY && out == LINK_STAY ? phase : Phase::off;
+}
+
 // The flow link hook has work while the start drives the flow (profile, setup, leave) and, for a session target, until the
 // session's screen is up or the cover's wait ran out. After that, and after a failed start, it returns at once.
 inline bool link_needed(Phase phase, bool session_target, bool session_screen, uint64_t session_at, uint64_t now,

@@ -410,6 +410,9 @@
 [leaderboard] time trial reference log guard %s
 [leaderboard] time trial reference list guard %s
 
+[log frontend/lobby_tab_guard.cpp]
+[lobby] the lobby tab closed before it had its data, so there was none to release%s
+
 [log frontend/mfd_pip_guard.cpp]
 [mfd] pip guard: MFD page %zu has no pip on the HUD; nothing is lit for it
 [mfd] pip guard off (SWOFTY_MFD_PIP_GUARD=%s)

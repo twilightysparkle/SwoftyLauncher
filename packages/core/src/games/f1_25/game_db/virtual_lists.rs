@@ -36,7 +36,7 @@ fn set_text(db: &mut Gvdb, path: &str, tag: u8, value: &str) {
     }
 }
 
-fn items(value: &str) -> Vec<String> {
+pub(super) fn items(value: &str) -> Vec<String> {
     value
         .split(',')
         .map(str::trim)

@@ -6,6 +6,7 @@ pub mod heads;
 pub mod livery_kits;
 pub mod missing_entrants;
 pub mod owned;
+pub mod record_entrants;
 pub mod rnd_budget;
 pub mod row_keys;
 pub mod season_limits;

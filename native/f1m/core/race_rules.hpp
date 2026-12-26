@@ -17,6 +17,9 @@ namespace f1m {
 namespace race_rules {
 inline constexpr uint64_t SCAN_MS = 3000;
 inline constexpr float WATER_LIMIT_OFF = -1.0f;
+// Before a simulated race the game divides a unit's condition by its wear of a lap for the laps it can still do, and keeps
+// 16 bits of them: a wear of 0 comes out as no laps for any car, and one under about 0.000016 as a wrong number.
+inline constexpr float SKIPPED_WEAR = 0.00005f, SKIPPED_SPREAD = 0.0f;
 // A car's count of used units is a byte and has to reach the limit for a penalty.
 inline constexpr uint8_t NO_LIMIT = 255;
 // ErsLimit in Regulations_Enum_Changes.
@@ -33,6 +36,8 @@ public:
     Status probe(std::string_view json, std::string *result);
     bool active() const { return drs_off_ || ers_off_; }
     bool ers_off() const { return ers_off_; }
+    // Leaves the ERS wear of simulated sessions to the game, also without ERS.
+    void stock_skipped_wear(bool on) { stock_skipped_wear_ = on; }
     void tick(uint64_t now_ms);
     void on_log(std::function<void(const std::string &)> f) { log_ = std::move(f); }
 
@@ -61,7 +66,7 @@ private:
     void write_float(const Owner &o, std::string_view prop, float value);
     bool write_float_at(Saved s, float value, float *before);
     // The wear of a session the game works out instead of racing it, for every track.
-    bool stop_skipped_wear(const Owner &o);
+    bool lower_skipped_wear(const Owner &o);
     void write_array_empty(const Owner &o, std::string_view prop);
     void note(Saved s);
     void put_back(std::vector<std::string> *failed);
@@ -70,7 +75,7 @@ private:
     Platform &p_;
     Reflection r_;
     std::function<void(const std::string &)> log_;
-    bool drs_off_ = false, ers_off_ = false;
+    bool drs_off_ = false, ers_off_ = false, stock_skipped_wear_ = false;
     uint64_t last_scan_ms_ = 0;
     std::map<uintptr_t, Saved> saved_;
     int drs_targets_ = 0, ers_targets_ = 0;

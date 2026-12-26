@@ -49,8 +49,8 @@ fn a_stall_right_after_the_profile_load_points_at_the_save() {
     quick.loader = load.into();
     assert_eq!(stalled(&quick), None, "30 s is a normal load");
     assert_eq!(
-        stalled(&stuck(SPLASH, 408, &[])),
-        None,
+        stalled(&stuck(SPLASH, 408, &[])).unwrap().id,
+        "stuck_loading",
         "no profile load, no save to blame"
     );
     let mut addon = stuck(SPLASH, 408, &[LIVERY]);
@@ -82,8 +82,10 @@ fn a_boot_stuck_on_loading_names_the_addon_known_to_cause_it() {
             SPLASH,
             408,
             &[("giggles.helmet-exchange", "Helmet Exchange")]
-        )),
-        None
+        ))
+        .unwrap()
+        .id,
+        "stuck_loading"
     );
     assert_eq!(
         stalled(&stuck(SPLASH, 120, &[LIVERY])),
@@ -92,7 +94,7 @@ fn a_boot_stuck_on_loading_names_the_addon_known_to_cause_it() {
     );
     let mut off = stuck(SPLASH, 408, &[LIVERY]);
     off.enabled = vec!["giggles.helmet-exchange".into()];
-    assert_eq!(stalled(&off), None, "installed but off");
+    assert_eq!(stalled(&off).unwrap().id, "stuck_loading", "installed but off");
     let menu = [
         SPLASH[2],
         "00:05:21        653       31      0         50      11.96  screen fe_home (current)",
@@ -101,64 +103,105 @@ fn a_boot_stuck_on_loading_names_the_addon_known_to_cause_it() {
 }
 
 const MISSING_ASSETS: &str = "\
-2026-12-20 21:31:50.876 [ 1848] [title] engaged (StateIntro+0xef4 set by the title's request callback) after 5 press(es) of the virtual pad's a; the front end comes next
 2026-12-20 21:32:01.808 [35064] [game] ACTOR_ERROR_VERBOSE (error): eaid://animation_package/animations_ui/driver_select/idf/driver_idle_test_2019.idf?context=animset NOT FOUND
-2026-12-20 21:32:01.808 [35064] [game] ACTOR_ERROR_VERBOSE (error): eaid://animation_package/animation_paddockpass/podium_emotes/emotes/idf/pod_emote_04_onspot.idf?context=animset NOT FOUND
 2026-12-20 21:32:01.808 [35064] [game] (format \"%s NOT FOUND\" logged 100 times; further repeats are suppressed)
-2026-12-20 21:32:01.931 [ 1848] [popup] message system 00000002E954A330 (first message 'device_not_supported_msg')
 2026-12-20 21:32:01.931 [ 1848] [popup] game message 'device_not_supported_msg'
 ";
 
+const STALLED: &str = "\
+2026-12-26 23:29:51.896 [16008] [stall] boot route: a load-stall report names the route, its job and their state
+2026-12-26 23:31:41.462 [ 5356] [stall] load-stall report 1 of at most 2: the load has not moved for 45.2 s
+";
+
+const HELD: &str = "\
+2026-12-26 23:29:51.894 [16008] [direct] room start: waiting for the profile load
+2026-12-26 23:31:00.438 [16008] [direct] state 04fc8ffa is done and is held before the main menu: waiting for the profile load
+";
+
 #[test]
-fn a_boot_stall_with_missing_game_files_says_to_verify_them() {
-    let mut e = stuck(SPLASH, 408, &[]);
+fn a_start_stuck_on_loading_gets_a_first_step_and_no_guess() {
+    for loader in ["", MISSING_ASSETS] {
+        let mut e = stuck(SPLASH, 408, &[]);
+        e.loader = loader.into();
+        let d = stalled(&e).unwrap();
+        assert_eq!(d.id, "stuck_loading");
+        assert!(d.what.contains("for 5 minutes"), "{}", d.what);
+        let text = d.text();
+        for guess in [
+            "game files",
+            "device",
+            "Verify",
+            "Repair",
+            "not to an addon",
+            "room",
+        ] {
+            assert!(!text.contains(guess), "{guess}: {text}");
+        }
+        assert!(d.steps[0].contains("Press Play again") && d.steps[1].contains("Send Logs"));
+    }
+    let mut room = stuck(SPLASH, 408, &[]);
+    room.loader = "[direct] room start: waiting for the profile load\n".into();
+    let d = stalled(&room).unwrap();
+    assert_eq!(d.id, "stuck_loading");
+    assert!(d.steps[0].contains("without a room"), "{}", d.steps[0]);
+}
+
+#[test]
+fn a_start_the_player_quit_early_counts_as_stuck_with_a_stall_report() {
+    let mut e = stuck(SPLASH, 150, &[]);
     e.loader = MISSING_ASSETS.into();
+    assert_eq!(stalled(&e), None, "61 s can be a slow load");
+    e.loader.push_str(STALLED.lines().next().unwrap());
+    assert_eq!(stalled(&e), None, "the watch's own set-up line is no report");
+    e.loader = STALLED.into();
     let d = stalled(&e).unwrap();
-    assert_eq!(d.id, "missing_game_files");
-    assert!(d.what.contains("for 5 minutes"), "{}", d.what);
-    assert!(
-        d.what.contains("could not find game animation and asset files"),
-        "{}",
-        d.what
-    );
-    assert!(d.what.contains("\"device not supported\" message"), "{}", d.what);
-    assert!(d.steps[0].contains("Verify integrity of game files") && d.steps[0].contains("Repair"));
-
-    let mut popup_only = stuck(SPLASH, 408, &[]);
-    popup_only.loader = "[popup] game message 'device_not_supported_msg'\n".into();
-    let d = stalled(&popup_only).unwrap();
-    assert_eq!(d.id, "missing_game_files");
-    assert!(!d.what.contains("animation"), "{}", d.what);
-
-    let mut assets_only = stuck(SPLASH, 408, &[]);
-    assets_only.loader = MISSING_ASSETS
-        .lines()
-        .filter(|l| !l.contains("device_not_supported_msg"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert_eq!(stalled(&assets_only).unwrap().id, "missing_game_files");
-
-    let few = MISSING_ASSETS
-        .lines()
-        .filter(|l| l.contains("NOT FOUND") && l.contains("eaid://"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut two = stuck(SPLASH, 408, &[]);
-    two.loader = few;
-    assert_eq!(stalled(&two), None, "two missing assets are not a burst");
-
+    assert_eq!(d.id, "stuck_loading");
+    assert!(d.what.contains("61 seconds"), "{}", d.what);
     let mut quick = stuck(SPLASH, 120, &[]);
-    quick.loader = MISSING_ASSETS.into();
+    quick.loader = STALLED.into();
     assert_eq!(stalled(&quick), None, "30 s is a normal load");
-    let mut menu = stuck(&SPLASH[..2], 408, &[]);
-    menu.loader = MISSING_ASSETS.into();
-    assert_eq!(stalled(&menu), None, "no stall on the start screen");
+    let menu = [
+        SPLASH[2],
+        "00:05:21        653       31      0         50      11.96  screen fe_home (current)",
+    ];
+    for uptime in [330, 3000] {
+        let mut e = stuck(&menu, uptime, &[]);
+        e.loader = format!("{STALLED}{MISSING_ASSETS}");
+        assert_eq!(stalled(&e), None, "the main menu came after all");
+    }
+}
 
-    let mut addon = stuck(SPLASH, 408, &[LIVERY]);
-    addon.loader = MISSING_ASSETS.into();
+#[test]
+fn a_room_start_held_for_the_save_says_so() {
+    let mut e = stuck(SPLASH, 408, &[LIVERY]);
+    e.loader = format!("{HELD}{MISSING_ASSETS}");
+    let d = stalled(&e).unwrap();
+    assert_eq!(d.id, "save_not_loaded", "before the addon known to stall a boot");
+    assert!(d.what.contains("for 5 minutes"), "{}", d.what);
+    assert!(d.steps[0].contains("without a room") && d.steps[1].contains("don't play on"));
+    assert!(d.steps[2].contains("try the room again"));
+
+    let mut failed = stuck(SPLASH, 408, &[]);
+    failed.loader = format!("[saves] profile load 1: the game could not read the file (returned 1)\n{HELD}");
     assert_eq!(
-        stalled(&addon).unwrap().id,
-        "boot_stall",
-        "the known addon comes first"
+        stalled(&failed).unwrap().id,
+        "save_not_loaded",
+        "a load that failed is no save that stalls"
+    );
+
+    let mut late = stuck(SPLASH, 408, &[]);
+    late.loader = format!("{HELD}[direct] room start: setting up the target\n");
+    assert_eq!(
+        stalled(&late).unwrap().id,
+        "stuck_loading",
+        "the save loaded after all"
+    );
+
+    let mut session = stuck(SPLASH, 408, &[]);
+    session.loader = HELD.replace("room start", "session start");
+    assert_eq!(
+        stalled(&session).unwrap().id,
+        "stuck_loading",
+        "no room, no room text"
     );
 }

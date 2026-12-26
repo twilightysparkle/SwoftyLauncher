@@ -836,6 +836,40 @@ fn the_room_modules_sentences_for_a_silent_relay_are_known() {
     assert_eq!(relay_silent("Couldn't reach the relay."), None);
 }
 
+// The room module's tests hold these same sentences (`track_numbers.rs`: `the_warning_names_the_tracks_and_says_not_to_pick_them`
+// and `the_failed_join_names_the_track_only_as_surely_as_it_is_known`): change both sides together.
+#[test]
+fn the_room_modules_sentences_about_track_numbers_are_known() {
+    use super::model::track_numbers;
+    for text in [
+        "Hockenheim may have a different track number on another player's PC. Don't pick it for this room.",
+        "Hockenheim may have a different track number on the host's PC. Ask the host not to pick it.",
+        "Hockenheim may have a different track number on the host's PC. If it is on the calendar, you may not be able to join this career.",
+        "Hockenheim may have a different track number on another player's PC. If it is on the calendar, that player may not be able to join this career.",
+        "The host's track, Hockenheim, isn't on this PC. The host should pick another track.",
+        "The host's track isn't on this PC. It is probably Hockenheim. The host should pick another track.",
+        "The host's track isn't on this PC. The host should pick another track.",
+        "The host's track, Hockenheim, isn't on this PC.",
+        "The host's track isn't on this PC. It is probably Hockenheim.",
+        "The host's track isn't on this PC.",
+    ] {
+        assert_eq!(track_numbers(text).as_deref(), Some(text));
+    }
+    for text in [
+        "Hockenheim and Sepang may have different track numbers on another player's PC. Don't pick them for this room.",
+        "Hockenheim and Sepang may have different track numbers on the host's PC. Ask the host not to pick them.",
+        "Hockenheim and Sepang may have different track numbers on the host's PC. If one of them is on the calendar, you may not be able to join this career.",
+        "Hockenheim and Sepang may have different track numbers on another player's PC. If one of them is on the calendar, that player may not be able to join this career.",
+    ] {
+        assert_eq!(
+            track_numbers(text),
+            Some(text.replace("Hockenheim and Sepang", "Hockenheim, Sepang")),
+            "no English word between the names in another language"
+        );
+    }
+    assert_eq!(track_numbers("F1 25 left the lobby."), None);
+}
+
 #[test]
 fn the_headline_shows_above_the_steps_only_for_what_no_step_says() {
     use super::tracker::{Banner, banner};
@@ -2822,6 +2856,13 @@ mod career {
         let cover = state.game.as_mut().and_then(|g| g.cover.as_mut()).unwrap();
         cover.step = swofty_core::online::multiplayer::types::LIFTED_STEP.into();
         assert!(!shows_game_button(&state), "the player already sees the game");
+        for step in swofty_core::online::multiplayer::types::SAVE_STEPS {
+            state.game.as_mut().and_then(|g| g.cover.as_mut()).unwrap().step = step.into();
+            assert!(
+                !shows_game_button(&state),
+                "{step}: the player sees the game and its notice"
+            );
+        }
         state.game = Some(game("main_menu", false, false));
         assert!(!shows_game_button(&state), "the start is over");
     }

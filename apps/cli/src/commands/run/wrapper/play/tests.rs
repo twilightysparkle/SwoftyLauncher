@@ -203,12 +203,19 @@ fn a_game_the_session_closed_for_an_ea_update_ends_stopped_and_is_no_failed_laun
         unread: String::new(),
         via_ea: true,
         closed: Some(crate::stores::ea::CLOSED),
+        ended: 120.0,
     };
     assert_eq!(
         end_session(&store, &game, &dir, played, SystemTime::now(), None).unwrap(),
         0
     );
-    let end = SessionRecord::read(&dir).end.unwrap();
+    let record = SessionRecord::read(&dir);
+    assert_eq!(
+        record.ended,
+        Some(120.0),
+        "the time the game ended, not the time it was recorded"
+    );
+    let end = record.end.unwrap();
     assert_eq!(end.end, Ending::Stopped);
     assert!(
         end.reason.starts_with(crate::stores::ea::CLOSED),
@@ -221,6 +228,7 @@ fn a_game_the_session_closed_for_an_ea_update_ends_stopped_and_is_no_failed_laun
         unread: String::new(),
         via_ea: true,
         closed: None,
+        ended: 240.0,
     };
     end_session(&store, &game, &dir, quit, SystemTime::now(), None).unwrap();
     assert!(

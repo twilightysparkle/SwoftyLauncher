@@ -76,6 +76,22 @@ int main()
     expect(r.on_update(ds::STATE_ONLINE_FRONTEND, ds::LINK_STAY, false) == ds::LINK_STAY,
            "a room target lets home take the lobby link itself");
 
+    {
+        ds::Driver h;
+        h.arm(ds::room_target());
+        auto holds = [&](uint32_t link) {
+            ds::Phase before = h.phase;
+            return ds::held_by(before, ds::STATE_FTUE, link, h.on_update(ds::STATE_FTUE, link, false));
+        };
+        expect(holds(ds::LINK_STAY) == ds::Phase::off, "a first-run state still busy is not held by the start");
+        expect(holds(FTUE_DONE) == ds::Phase::profile, "one that is done is held for the profile");
+        expect(ds::held_by(h.phase, ds::STATE_INTRO, FTUE_DONE, ds::LINK_STAY) == ds::Phase::off, "no other state counts");
+        h.profile_loaded();
+        expect(holds(FTUE_DONE) == ds::Phase::setup, "then for the room's set-up");
+        h.setup_result(ds::Setup::done);
+        expect(holds(FTUE_DONE) == ds::Phase::off, "and then for nothing");
+    }
+
     expect(ds::link_needed(ds::Phase::profile, true, false, 0, 0, 60000, false) &&
                ds::link_needed(ds::Phase::setup, false, false, 0, 0, 60000, false) &&
                ds::link_needed(ds::Phase::leave, false, false, 0, 0, 60000, false),

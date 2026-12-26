@@ -1,7 +1,9 @@
-// Host unit test for core/diagnostics/crash/stall_limit_logic.hpp and core/diagnostics/window_watch_logic.hpp: the
-// load-stall report resumes every thread it suspends exactly once, also while its own read hangs, and the game
-// window's changes are logged once each. native/test/run_tests.sh stall_limit builds and runs it.
+// Host unit test for core/diagnostics/crash/stall_limit_logic.hpp, core/diagnostics/window_watch_logic.hpp and
+// core/diagnostics/start_watch_logic.hpp: the load-stall report resumes every thread it suspends exactly once, also
+// while its own read hangs, the game window's changes are logged once each, and a window that stops answering during
+// the start is logged a few times at most. native/test/run_tests.sh stall_limit builds and runs it.
 #include "core/diagnostics/crash/stall_limit_logic.hpp"
+#include "core/diagnostics/start_watch_logic.hpp"
 #include "core/diagnostics/window_watch_logic.hpp"
 
 #include <atomic>
@@ -12,6 +14,7 @@
 
 namespace sl = runtime::stall_limit;
 namespace ww = runtime::window_watch;
+namespace sw = runtime::start_watch;
 
 static int failed = 0;
 static void expect(bool ok, const char *what)
@@ -101,12 +104,54 @@ static void window()
     expect(lines == ww::kMaxLines - 4, "a window that keeps changing runs out of lines");
 }
 
+static void start()
+{
+    char line[320];
+    auto has = [&](const char *text) { return std::strstr(line, text) != nullptr; };
+    {
+        sw::Watch w;
+        expect(!w.line({1000, false, true}, line, sizeof line), "no window, no line");
+        expect(!w.line({2000, true, false}, line, sizeof line), "a window that answers has no line");
+        expect(w.line({8000, true, true, true, sw::Place::present, 5200}, line, sizeof line) &&
+                   has("last seen answering 6 s ago") && has("in front") && has("in the game's Present for 5.2 s"),
+               "a window that stopped is logged at once, with its thread's place");
+        expect(!w.line({9000, true, true}, line, sizeof line), "not every second");
+        expect(w.line({13000, true, true, false, sw::Place::paint, 700}, line, sizeof line) && has("behind another window") &&
+                   has("in the overlay's paint for 0.7 s"),
+               "again after 5 s");
+        expect(!w.line({22000, true, true}, line, sizeof line) && w.line({23000, true, true}, line, sizeof line) &&
+                   has("not in Present or the overlay's paint"),
+               "then after 10 s");
+        expect(w.line({24000, true, false}, line, sizeof line) && has("answers again after 22 s"),
+               "and once when it answers again");
+        expect(!w.line({25000, true, false}, line, sizeof line), "which is logged once");
+    }
+    {
+        sw::Watch w;
+        int lines = 0;
+        uint64_t now = 1000;
+        for (int i = 0; i < 100; i++) {
+            lines += w.line({now += 1000, true, true}, line, sizeof line) != 0;
+            lines += w.line({now += 1000, true, false}, line, sizeof line) != 0;
+        }
+        expect(lines == sw::kMaxLines && w.over() && has("does not respond"),
+               "a start has a few lines, the last for a silent window");
+    }
+    {
+        sw::Watch w;
+        w.end();
+        expect(w.over() && !w.line({9000, true, true}, line, sizeof line), "nothing after the start");
+        expect(sw::start_over("fe_home") && !sw::start_over("splash"), "the main menu ends the start, the title does not");
+    }
+}
+
 int main()
 {
     hold();
     race();
     limits();
     window();
+    start();
     if (failed) {
         std::printf("%d check(s) failed\n", failed);
         return 1;

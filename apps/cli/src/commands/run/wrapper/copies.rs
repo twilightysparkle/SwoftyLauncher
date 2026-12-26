@@ -19,13 +19,22 @@ const RELAUNCH_CAP: Duration = Duration::from_secs(12 * 3600);
 /// still holds the staged files, so the session waits for it before the
 /// game files are rolled back. A launch that failed quickly gets longer for
 /// the relaunch to appear. Another copy's game is not waited for, and only
-/// a game that is this copy's is closed.
-pub(crate) fn wait_relaunched(game: &Path, dir: &Path, before: &[u32], code: Option<i32>, ran: Duration) {
-    let settle = if code.is_some_and(|c| c != 0) && ran < SHORT_RUN {
-        RELAUNCH_AFTER_FAILURE
-    } else {
-        RELAUNCH_SETTLE
-    };
+/// a game that is this copy's is closed. Returns whether a second game ran.
+pub(crate) fn wait_relaunched(
+    game: &Path,
+    dir: &Path,
+    before: &[u32],
+    code: Option<i32>,
+    ran: Duration,
+) -> bool {
+    let settle = settle_after(code, ran);
+    if settle > RELAUNCH_SETTLE {
+        info(&format!(
+            "F1 25 exited {:.1} s after its start; its files stay in place up to {} s more in case it starts again",
+            ran.as_secs_f64(),
+            settle.as_secs()
+        ));
+    }
     let start = Instant::now();
     let until = start + settle;
     let mut seen: Vec<u32> = Vec::new();
@@ -53,14 +62,14 @@ pub(crate) fn wait_relaunched(game: &Path, dir: &Path, before: &[u32], code: Opt
             info(
                 "stopped waiting for the second F1 25 process after 12 hours; rolling the game files back now",
             );
-            return;
+            return true;
         }
         let phase = session_stop(dir);
         if phase == StopPhase::GiveUp && !others.is_empty() {
             info(
                 "the F1 25 started outside this session is still open after Stop; rolling the game files back now",
             );
-            return;
+            return true;
         }
         if !asked && phase != StopPhase::Running && !others.is_empty() {
             asked = true;
@@ -79,6 +88,20 @@ pub(crate) fn wait_relaunched(game: &Path, dir: &Path, before: &[u32], code: Opt
     if !seen.is_empty() {
         say("info", "the second F1 25 process has closed");
     }
+    !seen.is_empty()
+}
+
+fn settle_after(code: Option<i32>, ran: Duration) -> Duration {
+    if code.is_some_and(|c| c != 0) && ran < SHORT_RUN {
+        RELAUNCH_AFTER_FAILURE
+    } else {
+        RELAUNCH_SETTLE
+    }
+}
+
+/// When the session's game ended: as `exited`, unless a second game ran after it, which has ended by `now`.
+pub(crate) fn ended_at(exited: f64, second: bool, now: f64) -> f64 {
+    if second { now } else { exited }
 }
 
 /// A copy of F1 25 still running after `wait`.
@@ -109,5 +132,25 @@ pub(crate) fn other_copies(ours: Option<u32>) -> Vec<u32> {
             return others;
         }
         std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_quick_failure_gets_the_long_wait_for_a_second_start() {
+        let secs = Duration::from_secs;
+        assert_eq!(settle_after(Some(-805306369), secs(21)), RELAUNCH_AFTER_FAILURE);
+        assert_eq!(settle_after(Some(-805306369), secs(60)), RELAUNCH_SETTLE);
+        assert_eq!(settle_after(Some(0), secs(21)), RELAUNCH_SETTLE);
+        assert_eq!(settle_after(None, secs(21)), RELAUNCH_SETTLE);
+    }
+
+    #[test]
+    fn the_wait_for_a_second_start_is_not_part_of_the_games_time() {
+        assert_eq!(ended_at(120.0, false, 140.0), 120.0);
+        assert_eq!(ended_at(120.0, true, 900.0), 900.0);
     }
 }
