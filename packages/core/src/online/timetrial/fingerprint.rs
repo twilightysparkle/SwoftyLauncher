@@ -8,7 +8,9 @@ use std::time::{Duration, Instant, SystemTime};
 use serde_json::{Value, json};
 
 use crate::addons::builtin::{CORE_DLL, CORE_ID, loader_dir};
+use crate::catalog;
 use crate::game_folder::baseline::Identity;
+use crate::manifest::{AddonManifest, Multiplayer};
 use crate::online::multiplayer::fingerprint::{self as addon_set, Fingerprint, OUTPUTS_FILE, Source};
 use crate::store::Store;
 
@@ -34,11 +36,7 @@ pub fn wire(fp: &Fingerprint) -> Value {
             } else {
                 (LOCAL, None)
             };
-            let mut doc = json!({"id": a.id, "version": a.version.to_string(), "source": source});
-            if let Some(sha) = registry {
-                doc["registry"] = sha.into();
-            }
-            doc
+            entry(&a.id, &a.version, source, registry)
         })
         .collect();
     json!({
@@ -47,6 +45,23 @@ pub fn wire(fp: &Fingerprint) -> Value {
         "game_build": fp.game_build.exe_sha256,
         "addons": addons,
     })
+}
+
+fn entry(id: &str, version: &semver::Version, source: &str, registry: Option<String>) -> Value {
+    let mut doc = json!({"id": id, "version": version.to_string(), "source": source});
+    if let Some(sha) = registry {
+        doc["registry"] = sha.into();
+    }
+    doc
+}
+
+/// `doc`, a [`wire`], with `code`, the [`Setup::cosmetic_native`] addons, as `cosmetic_native`; without the key when
+/// there are none. They stay out of `addons` and the digest: the server judges a lap by those.
+pub fn with_cosmetic_native(mut doc: Value, code: &[Value]) -> Value {
+    if !code.is_empty() {
+        doc["cosmetic_native"] = code.into();
+    }
+    doc
 }
 
 /// How long a lap may wait for the session start's fingerprint before the run log says so.
@@ -59,6 +74,9 @@ pub trait Setup: Send + Sync + 'static {
     fn inputs(&self) -> Inputs;
     /// The fingerprint as it is now, hashing the addon files; `None` when it can't be made.
     fn fingerprint(&self) -> Option<Fingerprint>;
+    /// The addons the profile plays that the fingerprint leaves out as cosmetic but that load a DLL into the game,
+    /// each as [`wire`] has an addon. Such a DLL can change the car.
+    fn cosmetic_native(&self) -> Vec<Value>;
     /// The core's stat ids as they are now: it writes new ones while the game starts.
     fn registry_ids(&self) -> Value;
 }
@@ -114,6 +132,30 @@ impl Setup for Played {
         addon_set::fingerprint(&self.store, &p, &self.game_build, None).ok()
     }
 
+    fn cosmetic_native(&self) -> Vec<Value> {
+        let (Ok(p), Ok(installed)) = (self.store.profile(&self.profile), self.store.addons()) else {
+            return Vec::new();
+        };
+        let Ok(plan) = crate::profile::resolver::resolve(&p, &installed) else {
+            return Vec::new();
+        };
+        let left_out =
+            |m: &&AddonManifest| m.multiplayer() == Multiplayer::Cosmetic && !m.operations.native.is_empty();
+        plan.order
+            .iter()
+            .filter_map(|id| installed.get(id))
+            .filter(left_out)
+            .map(|m| {
+                if self.store.is_builtin(&m.id) {
+                    return entry(&m.id, &m.version, BUILTIN, None);
+                }
+                let registry = catalog::installed_from(&self.store, m);
+                let source = if registry.is_some() { REGISTRY } else { LOCAL };
+                entry(&m.id, &m.version, source, registry)
+            })
+            .collect()
+    }
+
     fn registry_ids(&self) -> Value {
         addon_set::registry_ids(&self.store.root)
     }
@@ -158,6 +200,7 @@ enum Slot {
 struct Made {
     inputs: Inputs,
     print: Option<Fingerprint>,
+    cosmetic_native: Vec<Value>,
     /// Whether it stands without one: the session start's `None` is tried again by the first lap.
     settled: bool,
 }
@@ -167,9 +210,11 @@ impl Made {
         let started = Instant::now();
         let inputs = setup.inputs();
         let print = setup.fingerprint();
+        let cosmetic_native = setup.cosmetic_native();
         let made = Self {
             inputs,
             print,
+            cosmetic_native,
             settled,
         };
         (made, started.elapsed())
@@ -257,7 +302,9 @@ impl Session {
             return None;
         };
         let ids = s.setup.registry_ids();
-        made.print.clone().map(|p| wire(&p.with_registry_ids(&ids)))
+        made.print
+            .clone()
+            .map(|p| with_cosmetic_native(wire(&p.with_registry_ids(&ids)), &made.cosmetic_native))
     }
 }
 
@@ -376,6 +423,10 @@ mod tests {
             drop(held);
             let n = self.0.made.fetch_add(1, SeqCst);
             (n > 0 || !self.0.fail_first.load(SeqCst)).then(|| made_print(self.0.inputs.load(SeqCst)))
+        }
+
+        fn cosmetic_native(&self) -> Vec<Value> {
+            Vec::new()
         }
 
         fn registry_ids(&self) -> Value {
@@ -542,6 +593,57 @@ mod tests {
         let second = session.get();
         assert_eq!(second, fresh());
         assert_ne!(second.unwrap()["digest"], first.unwrap()["digest"]);
+        std::fs::remove_dir_all(&store.root).ok();
+    }
+
+    fn native(store: &Store, id: &str, extra: Value) {
+        let dir = store.addons_dir().join(id);
+        std::fs::create_dir_all(dir.join("native")).unwrap();
+        std::fs::write(dir.join("native/a.dll"), "a").unwrap();
+        let mut manifest = json!({
+            "schema_version": 1,
+            "id": id,
+            "name": id,
+            "version": "1.3.0",
+            "author": "a",
+            "compat": { "game": "f1_25" },
+            "kind": ["native"],
+            "operations": { "native": [{ "dll": "native/a.dll" }] },
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            manifest[key] = value.clone();
+        }
+        std::fs::write(dir.join(crate::manifest::MANIFEST_FILE), manifest.to_string()).unwrap();
+    }
+
+    #[test]
+    fn a_lap_names_the_cosmetic_addons_that_load_a_dll_beside_its_addon_set() {
+        let store = store("cosmetic-native");
+        native(&store, "t.physics", json!({ "category": "performance" }));
+        native(&store, "t.off", json!({ "category": "performance" }));
+        native(
+            &store,
+            "t.matched",
+            json!({ "category": "performance", "multiplayer": "gameplay" }),
+        );
+        native(
+            &store,
+            "t.look",
+            json!({ "category": "shaders", "kind": ["database"], "operations": { "database": ["db/ops.json"] } }),
+        );
+        install(&store, "t.a", "1");
+        enable(&store, &["t.a", "t.matched"]);
+        let without = Session::start(played(&store), |_| {}).get().unwrap();
+        assert!(without.get("cosmetic_native").is_none());
+
+        enable(&store, &["t.a", "t.matched", "t.physics", "t.look"]);
+        let mut with = Session::start(played(&store), |_| {}).get().unwrap();
+        assert_eq!(
+            with["cosmetic_native"],
+            json!([{ "id": "t.physics", "version": "1.3.0", "source": "local" }])
+        );
+        with.as_object_mut().unwrap().remove("cosmetic_native");
+        assert_eq!(with, without, "the addon set and its digest stay as they were");
         std::fs::remove_dir_all(&store.root).ok();
     }
 }

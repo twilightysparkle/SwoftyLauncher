@@ -43,7 +43,11 @@ See the [development guide](https://launcher.swofty.net/reference/development) f
 
 ## Licence
 
-Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Copyright Swofty Pty Ltd (ACN 665 787 244).
+Licensed under the [Swofty Noncommercial Attribution License 1.0](LICENSE). Copyright Swofty Pty Ltd (ACN 665 787 244).
+
+If you share the launcher or anything based on it, credit it where users can see it: "Based on Swofty Launcher by Swofty Pty Ltd", with a link to this repository.
+
+Versions released under the PolyForm Noncommercial License 1.0.0 stay available under it. Code contributed by others before 26 December 2026 also stays under the terms it was contributed under.
 
 The plugin SDK in `packages/sdk` and the addon template in `templates/addon` use the MIT licence. The docs theme adapts MIT-licensed CSS from the Geode docs, Swofty UI's texture decoder is ported from MIT-licensed bcdec_rs and bcdec; see [THIRD_PARTY.md](THIRD_PARTY.md).
 

@@ -125,6 +125,7 @@ fn play_passes_a_profile_that_starts_with_a_dash_as_the_profiles_value() {
         Path::new("/games/F1 25"),
         LaunchMode::Normal,
         false,
+        false,
     );
     assert_eq!(
         args,
@@ -136,7 +137,14 @@ fn play_passes_a_profile_that_starts_with_a_dash_as_the_profiles_value() {
             "--game=/games/F1 25"
         ]
     );
-    let vr = run_args(Path::new("/data"), "grid", Path::new("/g"), LaunchMode::Vr, true);
+    let vr = run_args(
+        Path::new("/data"),
+        "grid",
+        Path::new("/g"),
+        LaunchMode::Vr,
+        true,
+        true,
+    );
     assert_eq!(
         vr,
         [
@@ -146,6 +154,7 @@ fn play_passes_a_profile_that_starts_with_a_dash_as_the_profiles_value() {
             "--apply",
             "--vr",
             "--steam-saves-once",
+            "--ask-missing-entrants",
             "--game=/g"
         ]
     );

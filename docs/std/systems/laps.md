@@ -302,7 +302,7 @@ The launcher asks for the session nonce with the sha256 of the game's exe, `{"ga
 
 ## In-game boards
 
-The Time Trial plugin shows addon content on the game's own Time Trial leaderboard screen, the Time Trial track select's View Leaderboards. It is off until the launcher writes `"tt_bridge": true` into `swofty/tt.json`, which it does when Time Trial boards in the game is on. Each step logs one `[boards]` line.
+The Time Trial plugin shows addon content on the game's own Time Trial leaderboard screen, the Time Trial track select's View Leaderboards. It is off until the launcher writes `"tt_bridge": true` into `swofty/tt.json`, which it does when Time Trial boards in the game is on. It leaves the key out of a start from a room or a co-op career, where the multiplayer plugin already holds the hook the requests are answered through. Laps are recorded there as usual. Each step logs one `[boards]` line.
 
 The game names a board `LBV` + the descriptor id (2 digits) + the track (2 digits) + `D` or `W`: `LBV0605D` is descriptor 6, track 5, dry. Descriptors 0 to 5 are the game's own. Descriptors 6 and up are addon boards.
 

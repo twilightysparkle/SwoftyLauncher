@@ -1037,6 +1037,94 @@ pub(crate) fn is_coop_room(room: Option<&RoomInfo>, from_coop: bool) -> bool {
     room.map_or(from_coop, RoomInfo::is_career)
 }
 
+/// What asking to join a room by its code does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum JoinAnswer {
+    Joins,
+    /// It is the room this launcher is in, so its page shows.
+    Shows,
+    /// The launcher has another room, and this line says what to do about it.
+    Says(&'static str),
+}
+
+/// The room this launcher has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RoomHeld {
+    None,
+    Opening,
+    In,
+    /// It ended or didn't open, and its page still says so.
+    Over,
+    Leaving,
+}
+
+impl RoomHeld {
+    /// Whether another room can be opened: there is none, or it is over and is left for the other.
+    pub(crate) fn makes_way(self) -> bool {
+        matches!(self, Self::None | Self::Over)
+    }
+}
+
+/// The room of a launcher that is `busy` with one: being left (`leaving`), not begun yet (`starting`), or as its
+/// session's `state` says.
+pub(crate) fn room_held(busy: bool, leaving: bool, starting: bool, state: Option<&SessionState>) -> RoomHeld {
+    match state {
+        _ if !busy => RoomHeld::None,
+        _ if leaving => RoomHeld::Leaving,
+        _ if starting => RoomHeld::Opening,
+        Some(s) if s.phase.is_over() => RoomHeld::Over,
+        Some(s) if s.room.is_some() => RoomHeld::In,
+        _ => RoomHeld::Opening,
+    }
+}
+
+/// What asking to join a room does while the launcher has `held`, which is the asked room itself when `own`.
+pub(crate) fn join_answer(own: bool, held: RoomHeld) -> JoinAnswer {
+    match held {
+        RoomHeld::Leaving => JoinAnswer::Says(tr("Leaving the room…")),
+        RoomHeld::Over => JoinAnswer::Joins,
+        _ if own => JoinAnswer::Shows,
+        RoomHeld::None => JoinAnswer::Joins,
+        RoomHeld::Opening => {
+            JoinAnswer::Says(tr("A room is already opening. Wait a moment, then join again."))
+        }
+        RoomHeld::In => JoinAnswer::Says(tr("Leave your room first, then join this one.")),
+    }
+}
+
+/// How long the next room waits for the one that is over to be left.
+const CHANGE_WAIT: Duration = Duration::from_secs(15);
+
+/// What the change from a room that is over to the next one does now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChangeStep {
+    Wait,
+    Open,
+    /// An F1 25 runs that the player hasn't been asked about.
+    Ask,
+    /// Leaving takes too long, which the player is told.
+    Late,
+    /// The player opened another room meanwhile.
+    Drop,
+}
+
+/// Whether an F1 25 runs that isn't one of those the player `agreed` to close.
+pub(crate) fn game_unasked(running: &[u32], agreed: &[u32]) -> bool {
+    running.iter().any(|pid| !agreed.contains(pid))
+}
+
+/// The change's step with `held` as the launcher's room, `waited` after it began to leave the one that is over.
+/// `unasked` is an F1 25 that the next room would close without a yes ([`game_unasked`]).
+pub(crate) fn change_step(held: RoomHeld, waited: Duration, unasked: bool) -> ChangeStep {
+    match held {
+        RoomHeld::None if unasked => ChangeStep::Ask,
+        RoomHeld::None => ChangeStep::Open,
+        RoomHeld::Leaving if waited < CHANGE_WAIT => ChangeStep::Wait,
+        RoomHeld::Leaving => ChangeStep::Late,
+        _ => ChangeStep::Drop,
+    }
+}
+
 /// Where the player goes when the Online page their room lives under changes from `was` to `home` while they
 /// look at the room on `page`: to its new page. Nowhere when they stepped out of the room (`away`) or are on
 /// another page.

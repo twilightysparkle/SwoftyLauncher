@@ -24,6 +24,18 @@ struct Emit {
     int64_t reason = END_EXITED;
 };
 
+// What a session's end sets off, in this order: the lap recorder closes, the add-ons' handlers run, telemetry ends. The
+// first two still read the session's telemetry: the recorder puts its clock on the last lap. A restart leaves telemetry
+// on, since the session that took over has already started it.
+template <class Recorder, class Handlers, class Telemetry>
+void run_end(int64_t reason, Recorder &&recorder, Handlers &&handlers, Telemetry &&telemetry)
+{
+    recorder();
+    handlers();
+    if (reason != END_RESTART)
+        telemetry();
+}
+
 class Lifecycle {
 public:
     bool on_start()

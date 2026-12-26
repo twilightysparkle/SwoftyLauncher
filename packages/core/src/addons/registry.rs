@@ -7,6 +7,7 @@ use swofty_addon::launcher::{
     ProfileInfo, StateStore,
 };
 
+use crate::addons::build_tracks::BuildTracks;
 use crate::addons::builtin::CORE_ID;
 use crate::addons::helper::HelperAddon;
 use crate::game_folder::baseline::{Baseline, FileRecord, Objects};
@@ -283,6 +284,9 @@ pub struct GameDir {
     game: Game,
     objects: Objects,
     files: BTreeMap<String, FileRecord>,
+    /// The build whose hook asks, and that hook's addon: it answers `profile_tracks` in place of the profile's
+    /// last build.
+    build: Option<(Arc<BuildTracks>, String)>,
 }
 
 impl GameDir {
@@ -294,6 +298,7 @@ impl GameDir {
                 root: store.root.join("baseline/objects"),
             },
             files: Baseline::load_or_new(&store.root, &game.identity)?.files,
+            build: None,
         })
     }
 }
@@ -356,7 +361,10 @@ impl GameFiles for GameDir {
         &self,
         profile: &str,
     ) -> swofty_addon::Result<Option<swofty_addon::launcher::ProfileTracks>> {
-        crate::tracks::for_profile(&self.data, &self.game, profile)
+        let last = || crate::tracks::for_profile(&self.data, &self.game, profile);
+        self.build
+            .as_ref()
+            .map_or_else(last, |(build, addon)| build.answer(addon, last))
             .map(Some)
             .map_err(other)
     }
@@ -408,6 +416,14 @@ impl Host {
 
     pub fn read_only(mut self, on: bool) -> Self {
         self.state.read_only = on;
+        self
+    }
+
+    /// The host of a build hook, whose `profile_tracks` calls `tracks` answers.
+    pub fn for_build(mut self, tracks: &Arc<BuildTracks>) -> Self {
+        if let Some(game) = &mut self.game {
+            game.build = Some((tracks.clone(), self.addon.clone()));
+        }
         self
     }
 

@@ -414,11 +414,15 @@ void session_emit(const session_life::Emit &e)
         tyre_models_drop();
     }
     if (e.end) {
-        lap_host::session_end();
-        swofty::log("[events] session.end (%s)", e.reason == session_life::END_RESTART  ? "restart"
-                                                 : e.reason == session_life::END_UNLOAD ? "ended as the unload began"
-                                                                                        : "StateSession exited");
-        events_fire(SWOFTY_EVENT_SESSION_END, e.reason, 0, nullptr);
+        session_life::run_end(
+            e.reason, [] { lap_host::session_end(); },
+            [&e] {
+                swofty::log("[events] session.end (%s)", e.reason == session_life::END_RESTART  ? "restart"
+                                                         : e.reason == session_life::END_UNLOAD ? "ended as the unload began"
+                                                                                                : "StateSession exited");
+                events_fire(SWOFTY_EVENT_SESSION_END, e.reason, 0, nullptr);
+            },
+            [] { telemetry_session_end(); });
     }
     if (e.unload) {
         badge_images::session_unloaded();

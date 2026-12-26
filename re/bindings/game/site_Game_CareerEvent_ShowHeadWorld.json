@@ -1,0 +1,93 @@
+{
+ "schema": 1,
+ "name": "site_Game_CareerEvent_ShowHeadWorld",
+ "table": "globals",
+ "author": "career-scene-head",
+ "row": {
+  "addr": "0x140c80067",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own capstone disasm 0x140c7fe50-0x140c8042b;xref:0x140c80f3c",
+  "notes": "lea r8,[rsp+0x20] in Game_CareerEvent_OnEventKey, key SHOWDRIVERHEAD: rcx = the career event's world, just read from 0x14605a9b8 and not checked. The call behind it (0x14018d840, an actor of the world by type) reads rcx+0xa0 and faults on a null world."
+ },
+ "signature": {
+  "id": "game.career_event_show_head_world",
+  "section": ".xtls",
+  "pattern": "4C 8D 44 24 20 45 31 C9 E8 ?? ?? ?? ?? 84 C0 75 23 48 8B 0D ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 4C 8D 44 24 20 45 31 C9 E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 8B 74 24 20 48 8B 06 48 89 F1 FF 50 08",
+  "match": "0x140c80067",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140c80067",
+  "kind": "mid",
+  "expect": "4C 8D 44 24 20",
+  "names": [
+   "site_Game_CareerEvent_ShowHeadWorld"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-26",
+    "by": "career-scene-head",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/scene_head_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-26",
+   "verifier": "scene-head-blind",
+   "kind": "global",
+   "item": "site_Game_CareerEvent_ShowHeadWorld",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x140c7fe50-0x140c8042b,0x14018d840;xref:0x140c80059,0x140c80078",
+   "notes": "V291000 Agree. rcx holds the driver scene just read from 0x14605a9b8, not tested; the call behind reads rcx+0xa0. lea r8,[rsp+0x20] is 5 bytes, not rip relative, no branch into it. Derived blind (result.md sha256 099ea17a63e56d48, sealed before the PR was opened), pattern matches once in Steam 1.0.141 and 1.0.145 (signature check passed on 1.0.141, skipped on 1.0.145: not the KB build). Another agent on the same GitHub account as the author, not a second person. Code reading only, nothing run; EA builds not scanned by me."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "career-scene-head",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c80067",
+    "target": "0x140c80067"
+   },
+   "sigcheck": "passed",
+   "digest": "732bc33a361164eae9fcb9767354e6d91cf54ba8981ea5ee0072d6b15687ba1b"
+  },
+  {
+   "by": "career-scene-head",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c80b27",
+    "target": "0x140c80b27"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "98b9a7b9ba3683740f9181dd9adf6d65bef3e82af854faf8291779120cdc23ec"
+  }
+ ]
+}

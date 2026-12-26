@@ -2,14 +2,14 @@ use std::collections::BTreeMap;
 
 use super::Built;
 use super::buildhash::BuildHash;
-use super::hooks::{self, Hooks};
+use super::hooks::Hooks;
 use super::op_files::{
     core_intro, leave_out_other_game, package_ops, refuse_by, refuse_placements, render_file, unbuilt,
 };
 use super::registry::added_tables;
 use super::run::Run;
 use crate::addons::builtin::{CORE_DB, CORE_ID, core_db_ops};
-use crate::addons::registry::{Host, Registry};
+use crate::addons::registry::Registry;
 use crate::addons::settings::when_holds;
 use crate::asset::Features;
 use crate::asset::{AssetOp, FileKind, Op, OpFile, Origin, Root, Source};
@@ -238,15 +238,7 @@ impl Gather<'_, '_, '_> {
         let Some(entry) = self.registry.get(id).filter(|e| !e.declared) else {
             return Ok(());
         };
-        let reply = match self.hooks.take(id, self.features) {
-            Some(reply) => reply,
-            None => {
-                let host = Host::new(run.store, id, run.settings, Some(run.game))?.read_only(run.checking);
-                let kept = super::inputs::hook_reply_path(run.store, run.profile, id);
-                hooks::call(entry, &host, &hooks::options(run, id), self.features, &kept, id)
-            }
-        };
-        let (batch, ran) = reply?;
+        let (batch, ran) = self.hooks.reply(run, entry, self.features, id)?;
         if let Some(ran) = ran {
             crate::diagnostics::phases::note(format!("hook {id} {ran}"));
         }
@@ -255,7 +247,8 @@ impl Gather<'_, '_, '_> {
             self.hash.json(&batch.fields);
         }
         let ops: Vec<AssetOp> = batch.ops.iter().map(|op| op.op.clone()).collect();
-        self.hash.sources(run.store, id, &ops)?;
+        let sources = self.hash.sources(run.store, id, &ops)?;
+        self.hooks.keep(id, &batch, sources);
         for line in &batch.lines {
             out.line(line);
         }

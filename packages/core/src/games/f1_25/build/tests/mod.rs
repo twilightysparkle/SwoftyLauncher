@@ -45,12 +45,14 @@ mod cars;
 mod database;
 mod digests;
 mod failure;
+mod missing_entrants;
 mod picture;
 mod registry;
 mod reuse;
 mod row_ids;
 mod setup;
 mod stale;
+pub(super) mod told_tracks;
 mod tracks;
 mod tyre_presets;
 

@@ -167,7 +167,7 @@ The game reserves its value map for the records in the database file before it l
 
 ### The grid
 
-The game has 32 vehicle slots, a 27-car clamp at session enter, an AI table of 30, and a per-vehicle map that rehashes at the 26th car. The real caps are lower on some tracks and code paths:
+The game has 32 vehicle slots, a 27-car clamp at session enter, an AI table of 30 (the core names the cars past it), and a per-vehicle map that rehashes at the 26th car. The real caps are lower on some tracks and code paths:
 
 - 28 cars crashed a Grand Prix at session enter on a community track.
 - Replay holders are sized for 22 to 24 cars (`PitStopMG` 0x1800, `CannedEventsSystem` 1024 with an unchecked memcpy at 0x1445d1741).

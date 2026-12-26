@@ -340,7 +340,7 @@ The game's own packet ids are `0..=16`. Overlays that don't know packet id 200 s
 "experimental_features": ["telemetry"]
 ```
 
-With the feature on, the core drives the feed from the events module's frame-tick and session-start hooks and hooks the results finalise itself. A session is live from `Game_GameModule_OnSessionEnter` until the results are finalised; in it the feed's `frame` and `session.session_time` advance.
+With the feature on, the core drives the feed from the events module. A session is live from [`session.start`](./events) until `session.end`; in it `session.session_time` advances, starting at zero. Handlers of `session.end` can still read the session. After them every read returns `unavailable` and the feed's values are zero until the next session starts. A restart keeps the session live. `SWOFTY_TELEMETRY_SESSION_END=0` keeps it live after its end.
 
 Each field group has two writers, and the core picks one per field:
 

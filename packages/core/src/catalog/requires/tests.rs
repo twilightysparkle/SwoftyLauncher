@@ -551,6 +551,68 @@ fn updates_a_shader_only_addon_whose_download_nests_its_older_package() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+#[test]
+fn a_room_keeps_an_edited_addon_whatever_later_rooms_install() {
+    let root = std::env::temp_dir().join(format!("swofty-requires-room-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let store = Store::new(&root);
+    let zip = |v: &str| {
+        let manifest = shader_only(v, None);
+        zip_of(&[(MANIFEST_FILE, manifest.as_bytes()), ("look.swfx", v.as_bytes())])
+    };
+    let zips = ["1.0.0", "1.1.0", "1.2.0"].map(|v| (v, zip(v)));
+    let base = serve(zips.iter().map(|(v, z)| (format!("/{v}"), z.clone())).collect());
+    let versions = zips.iter().map(|(v, z)| Version {
+        version: v.parse().unwrap(),
+        ..hosted(&base, &format!("/{v}"), z, Some(&[]))
+    });
+    let listed = addon("t.look", versions.collect());
+    let catalog = vec![listed.clone()];
+    let look = |dir: &Path| std::fs::read_to_string(dir.join("look.swfx")).unwrap();
+    let here = store.addons_dir().join("t.look");
+    let find = |v: &str| {
+        listed
+            .versions
+            .iter()
+            .find(|l| l.version.to_string() == v)
+            .unwrap()
+    };
+    let room = |v: &str| {
+        let kept = std::cell::RefCell::new(Vec::new());
+        let tell = |name: &str, at| kept.borrow_mut().push((name.to_owned(), at));
+        install_for_room(&store, &catalog, &listed, find(v), &tell, &|_| {}).unwrap();
+        assert_eq!(look(&here), v, "the room's");
+        kept.into_inner()
+    };
+
+    install(&store, &catalog, &listed, find("1.1.0"), &|_| {}).unwrap();
+    std::fs::write(here.join("look.swfx"), "mine").unwrap();
+    let kept = room("1.0.0");
+    let [(name, first)] = kept.as_slice() else {
+        panic!("the player hears where it is: {kept:?}");
+    };
+    assert_eq!(name, "Look");
+    assert!(first.starts_with(crate::store::replaced::dir(&root, "f1_25")));
+    assert!(room("1.2.0").is_empty(), "the host updated: the room's own went");
+    std::fs::write(here.join("look.swfx"), "mine again").unwrap();
+    let again = room("1.1.0");
+    assert!(room("1.0.0").is_empty());
+    assert_eq!(
+        (look(first), look(&again[0].1)),
+        ("mine".into(), "mine again".into())
+    );
+
+    store.migrate().unwrap();
+    assert_eq!(store.addons().unwrap()["t.look"].version.to_string(), "1.0.0");
+    assert_eq!(
+        (look(first), look(&again[0].1)),
+        ("mine".into(), "mine again".into())
+    );
+    store.install_addon(first).unwrap();
+    assert_eq!(look(&here), "mine");
+    std::fs::remove_dir_all(&root).ok();
+}
+
 /// Serves `files` from a thread per request. Each response ends with a
 /// write shutdown and a read to the end, so Windows closes the socket
 /// without a reset that drops the body.

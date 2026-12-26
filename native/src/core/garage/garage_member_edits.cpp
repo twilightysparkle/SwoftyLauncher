@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: LicenseRef-Swofty-Noncommercial-Attribution-1.0
 #include "core/garage/garage_edits.hpp"
 
 namespace garage::edits {

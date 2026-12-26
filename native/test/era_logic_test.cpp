@@ -6,8 +6,10 @@
 
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <set>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace era = runtime::era;
@@ -673,6 +675,103 @@ static bool holds(Node &n, const era::Handle &h)
         if (p == &h)
             return true;
     return false;
+}
+
+static void coop_tests()
+{
+    const uint64_t LIST = 0x3b7b786e0;
+    era::CoopLoad load;
+    expect(!load.stops(0), "co-op list: nothing stops before a session loads");
+    load.begin("online_career");
+    expect(load.stops(0), "co-op list: a Co-op career without a list stops");
+    expect(!load.stops(LIST), "co-op list: a Co-op career with a list goes on, also when the list came after the load began");
+    for (const char *mode : {"driver_career", "my_team", "grand_prix", "online_custom", "time_trial", ""}) {
+        era::CoopLoad other;
+        other.begin(mode);
+        expect(!other.stops(0), std::string("co-op list: no other mode stops: ") + mode);
+    }
+    load.begin("driver_career");
+    expect(!load.stops(0), "co-op list: the load after a Co-op career's does not stop");
+    expect(std::string(era::COOP_STOP).find("Co-op career load stopped: ") == 0,
+           "co-op list: the launcher finds the stop by its first words");
+}
+
+static void coop_rows_tests()
+{
+    std::map<uintptr_t, uint8_t> bytes;
+    auto put = [&](uintptr_t at, uint64_t value, size_t size) {
+        for (size_t i = 0; i < size; ++i)
+            bytes[at + i] = uint8_t(value >> (8 * i));
+    };
+    auto read = [&](uintptr_t at, auto &value) {
+        uint64_t got = 0;
+        for (size_t i = 0; i < sizeof value; ++i) {
+            auto b = bytes.find(at + i);
+            if (b == bytes.end())
+                return false;
+            got |= uint64_t(b->second) << (8 * i);
+        }
+        value = static_cast<std::remove_reference_t<decltype(value)>>(got);
+        return true;
+    };
+    const uintptr_t MANAGER = 0x10000, SYSTEM = 0x20000, ENTRANTS = 0x30000, TEAMS = 0x40000, CARS = 0x50000;
+    auto table = [&](uintptr_t at, uintptr_t slots, uint16_t count, std::set<uint16_t> loaded) {
+        put(at + 0x8, slots, 8);
+        put(at + 0x10, slots + count * 0x10u, 8);
+        for (uint16_t id = 0; id < count; ++id)
+            put(slots + id * 0x10u + 0x8, loaded.count(id) ? 0x99000 : 0, 8);
+    };
+    struct Seat {
+        uint16_t team, car;
+        uint8_t team_kind = 0, car_kind = 0;
+    };
+    auto grid = [&](const std::vector<Seat> &seats) {
+        put(MANAGER + 0x2e0, ENTRANTS, 8);
+        put(MANAGER + 0x2e8, ENTRANTS + seats.size() * 0x88, 8);
+        for (size_t i = 0; i < seats.size(); ++i) {
+            put(ENTRANTS + i * 0x88 + 0x58, seats[i].team_kind, 1);
+            put(ENTRANTS + i * 0x88 + 0x5a, seats[i].team, 2);
+            put(ENTRANTS + i * 0x88 + 0x5c, seats[i].car_kind, 1);
+            put(ENTRANTS + i * 0x88 + 0x5e, seats[i].car, 2);
+        }
+    };
+    auto line = [&] { return era::coop_rows_line("StateLoadSession Entering", era::coop_rows(read, MANAGER)); };
+    put(MANAGER + 0xf78, SYSTEM, 8);
+    put(SYSTEM + 0x2c8, TEAMS, 8);
+    put(SYSTEM + 0x328, CARS, 8);
+    table(TEAMS, 0x60000, 660, {476, 477, 659});
+    table(CARS, 0x70000, 700, {208, 209, 644});
+
+    grid({{476, 208}, {477, 209}, {659, 644}, {16383, 16383}});
+    std::string l = line();
+    expect(l == "co-op rows StateLoadSession Entering: entrants 4, not loaded on this PC: 0 of 3 teams, 0 of 3 cars",
+           "co-op rows: a career whose rows are all here counts none, and an empty seat is never counted: " + l);
+    grid({{476, 893}, {477, 894}, {693, 904}, {693, 904}, {16383, 16383}});
+    l = line();
+    expect(l == "co-op rows StateLoadSession Entering: entrants 5, not loaded on this PC: 2 of 4 teams (693), 4 of 4 cars "
+                "(893,894,904)",
+           "co-op rows: ids past the table's end are missing, counted per entrant and named once: " + l);
+    grid({{478, 210}, {476, 208}});
+    l = line();
+    expect(l.find("1 of 2 teams (478), 1 of 2 cars (210)") != std::string::npos,
+           "co-op rows: an empty slot inside the table is missing: " + l);
+    grid({{900, 900, 1, 1}, {476, 208}});
+    l = line();
+    expect(l.find("0 of 1 teams, 0 of 1 cars") != std::string::npos, "co-op rows: a custom team or car is no row: " + l);
+    std::vector<Seat> many;
+    for (uint16_t i = 0; i < 26; ++i)
+        many.push_back({476, uint16_t(800 + i)});
+    grid(many);
+    l = line();
+    expect(l.find("26 of 26 cars (800,") != std::string::npos && l.find(",823 and 2 more)") != std::string::npos,
+           "co-op rows: the line names at most 24 ids: " + l);
+    grid({{476, 208}});
+    put(SYSTEM + 0x328, 0xdead0000, 8);
+    l = line();
+    expect(l.find("0 of 1 teams, 0 of 1 cars [1 not read]") != std::string::npos,
+           "co-op rows: a table that can't be read is not a missing car: " + l);
+    put(MANAGER + 0x2e8, ENTRANTS + 1, 8);
+    expect(line().find("entrants -, ") != std::string::npos, "co-op rows: a broken entrants vector is not walked");
 }
 
 static void continue_tests()
@@ -1452,6 +1551,206 @@ static void replays_of_a_room()
            "a replay with none of its teams is not the room's");
 }
 
+// The memory a restored replay leaves: the setup manager with its list, the championship down to the weekend's sessions,
+// each with its own list, and the entrants system's vehicle table.
+struct RestoredReplay {
+    struct Car {
+        uint16_t team, vehicle, driver;
+        uint8_t kind = 0;
+    };
+    using List = std::vector<uint8_t>;
+
+    std::vector<uint8_t> setup = std::vector<uint8_t>(0x1100), champ = setup, season = setup, round = setup, system = setup,
+                         table = setup, records;
+    std::vector<uint64_t> seasons = std::vector<uint64_t>(4), rounds = std::vector<uint64_t>(3), slots;
+    List manager;
+    std::vector<List> sessions;
+
+    static uintptr_t at(const void *p) { return reinterpret_cast<uintptr_t>(p); }
+    template <class T> static void put(std::vector<uint8_t> &m, size_t off, T v) { std::memcpy(m.data() + off, &v, sizeof v); }
+
+    static List list(const std::vector<Car> &cars)
+    {
+        List out(cars.size() * era::ENTRANT_RECORD);
+        for (size_t i = 0; i < cars.size(); ++i) {
+            const size_t e = i * era::ENTRANT_RECORD;
+            const std::pair<size_t, uint16_t> ids[] = {{era::ENTRANT_TEAM, cars[i].team},
+                                                       {era::ENTRANT_VEHICLE_ID, cars[i].vehicle},
+                                                       {era::ENTRANT_DRIVER, cars[i].driver}};
+            for (auto &[off, id] : ids) {
+                out[e + off - 2] = cars[i].kind;
+                put(out, e + off, id);
+            }
+        }
+        return out;
+    }
+
+    RestoredReplay(const std::vector<Car> &grid, const std::vector<std::vector<Car>> &of_sessions, uint32_t current,
+                   const std::vector<uint16_t> &vehicles, size_t table_slots = 700)
+        : records(of_sessions.size() * era::SESSION_RECORD), slots(table_slots * 2), manager(list(grid))
+    {
+        for (auto &cars : of_sessions)
+            sessions.push_back(list(cars));
+        for (size_t i = 0; i < sessions.size(); ++i) {
+            put(records, i * era::SESSION_RECORD + era::SESSION_ENTRANTS_BEGIN, at(sessions[i].data()));
+            put(records, i * era::SESSION_RECORD + era::SESSION_ENTRANTS_END, at(sessions[i].data() + sessions[i].size()));
+        }
+        for (uint16_t v : vehicles)
+            slots[size_t(v) * 2 + 1] = 1;
+        put(round, era::ROUND_SESSIONS_BEGIN, at(records.data()));
+        put(round, era::ROUND_SESSIONS_END, at(records.data() + records.size()));
+        put(round, era::ROUND_SESSION, current);
+        rounds[1] = at(round.data());
+        put(season, era::SEASON_ROUNDS_BEGIN, at(rounds.data()));
+        put(season, era::SEASON_ROUNDS_END, at(rounds.data() + rounds.size()));
+        put(season, era::SEASON_ROUND, uint32_t(1));
+        seasons[3] = at(season.data());
+        put(champ, era::CHAMP_SEASONS_BEGIN, at(seasons.data()));
+        put(champ, era::CHAMP_SEASONS_END, at(seasons.data() + seasons.size()));
+        put(champ, era::CHAMP_SEASON, uint32_t(1));
+        put(table, era::TABLE_BEGIN, at(slots.data()));
+        put(table, era::TABLE_END, at(slots.data() + slots.size()));
+        put(system, era::SYSTEM_VEHICLES, at(table.data()));
+        put(setup, era::SETUP_CHAMPIONSHIP, at(champ.data()));
+        put(setup, era::SETUP_ENTRANTS_SYSTEM, at(system.data()));
+    }
+    RestoredReplay(const RestoredReplay &) = delete;
+
+    static era::EntrantSpan span(const List &l) { return {at(l.data()), at(l.data() + l.size())}; }
+    static bool read(uintptr_t from, void *to, size_t n)
+    {
+        std::memcpy(to, reinterpret_cast<const void *>(from), n);
+        return true;
+    }
+
+    era::ReplaySessions found() const { return era::replay_sessions(at(setup.data()), reader); }
+    era::VehicleCheck check(const era::IdAliases *ids = nullptr) const
+    {
+        return era::missing_vehicles(at(setup.data()), found().now(), ids, reader);
+    }
+    // As the core does it for a load: the manager's list, and the sessions' with it.
+    era::MappedSessions map(const era::IdAliases &ids, uint32_t &in_manager)
+    {
+        const auto teams = era::database_ids(span(manager), era::ENTRANT_TEAM, reader);
+        in_manager = era::map_database_ids(span(manager), ids, reader, writer);
+        return era::map_sessions(found(), teams, span(manager), ids, reader, writer);
+    }
+
+    static constexpr auto reader = [](uintptr_t from, auto &to) { return read(from, &to, sizeof to); };
+    static constexpr auto writer = [](uintptr_t to, uint16_t id) {
+        std::memcpy(reinterpret_cast<void *>(to), &id, sizeof id);
+        return true;
+    };
+};
+
+static void replay_session_ids()
+{
+    using R = RestoredReplay;
+    // The host's 510 and 511 are 512 and 513 here, and his 512 is 514: the map chains.
+    era::IdAliases ids;
+    ids.teams = {{500, 502}, {501, 503}, {502, 504}};
+    ids.vehicles = {{510, 512}, {511, 513}, {512, 514}};
+    ids.drivers = {{241, 230}, {230, 231}};
+    const std::vector<R::Car> grid{{500, 510, 241}, {501, 511, 1}, {500, 510, 230}};
+    const std::vector<R::Car> here{{502, 512, 230}, {503, 513, 1}, {502, 512, 231}};
+    uint32_t n = 0;
+
+    {
+        R r(grid, {grid, grid, {}}, 1, {512, 513});
+        expect(r.found().why.empty() && r.found().lists.size() == 3 && r.found().now() == R::span(r.sessions[1]),
+               "the current session's list is found through the championship, its season and the weekend");
+        expect(r.check().known && r.check().entrants == 3 && r.check().missing == 3 && r.check().stops(),
+               "with the host's ids the game builds no car of the session");
+        expect(!r.check(&ids).stops(), "and before the ids are mapped the check knows what they become");
+        const era::MappedSessions m = r.map(ids, n);
+        expect(n == 8 && m.ids == 16 && m.lists == 2 && m.entrants == 6 && !m.left,
+               "the manager's list and every session's list of the weekend are mapped");
+        expect(r.manager == R::list(here) && r.sessions[0] == R::list(here) && r.sessions[1] == R::list(here),
+               "each once, also where one id becomes another of the map");
+        expect(r.check().missing == 0 && !r.check().stops(), "then every entrant of the session has its car");
+    }
+    {
+        R r(grid, {grid}, 0, {512, 513});
+        era::map_database_ids(R::span(r.manager), ids, R::reader, R::writer);
+        expect(r.check().missing == 3 && r.sessions[0] == R::list(grid),
+               "with the manager's list mapped alone the session still has none of its cars");
+    }
+    {
+        R r(grid, {grid}, 0, {512, 513});
+        R::put(r.records, era::SESSION_ENTRANTS_BEGIN, R::at(r.manager.data()));
+        R::put(r.records, era::SESSION_ENTRANTS_END, R::at(r.manager.data() + r.manager.size()));
+        expect(!r.map(ids, n).lists && r.manager == R::list(here), "a session on the manager's own list does not map it again");
+    }
+    {
+        std::vector<R::Car> kinds = grid;
+        kinds[0].kind = 1;
+        kinds[1].kind = 2;
+        R r(kinds, {kinds}, 0, {512, 513});
+        const era::MappedSessions m = r.map(ids, n);
+        std::vector<R::Car> want = kinds;
+        want[2] = here[2];
+        expect(n == 3 && m.ids == 3 && r.sessions[0] == R::list(want),
+               "only ids of the database are mapped, not those of user made or network rows");
+        expect(r.check().entrants == 1 && !r.check().stops(), "and only those are looked for in its table");
+    }
+    {
+        const std::vector<R::Car> own{{502, 512, 230}, {503, 513, 1}};
+        R r(own, {own}, 0, {512, 513});
+        const era::MappedSessions m = r.map({}, n);
+        expect(!n && !m.ids && r.sessions[0] == R::list(own) && !r.check().stops(), "a replay of the own room stays as it is");
+        const std::vector<R::Car> stock{{1, 2, 3}, {4, 5, 6}};
+        R s(stock, {stock}, 0, {2, 5});
+        const era::MappedSessions k = s.map(ids, n);
+        expect(!n && !k.ids && s.sessions[0] == R::list(stock) && !s.check(&ids).stops(),
+               "and so does one of another player's room with the game's own teams");
+    }
+    {
+        const std::vector<R::Car> other{{640, 512, 230}};
+        R r(grid, {other, grid}, 1, {512, 513});
+        const era::MappedSessions m = r.map(ids, n);
+        expect(m.left == 1 && m.lists == 1 && r.sessions[0] == R::list(other) && r.sessions[1] == R::list(here),
+               "a session list with a team the replay does not have is left");
+    }
+    {
+        std::vector<R::Car> all;
+        for (uint16_t i = 0; i < 20; ++i)
+            all.push_back({uint16_t(i / 2), i, i});
+        const std::vector<R::Car> drove(all.begin(), all.begin() + 16);
+        std::vector<uint16_t> cars;
+        for (const R::Car &c : drove)
+            cars.push_back(c.vehicle);
+        R r(all, {drove}, 0, cars);
+        expect(r.check().known && r.check().entrants == 16 && !r.check().stops(),
+               "a session of 16 in a grid of 20 is whole: only its own list counts");
+        expect(era::cars_stop(r.check(), r.found(), true, true).empty() &&
+                   era::cars_stop(r.check(), r.found(), false, false).empty(),
+               "so it opens, from another player's room too");
+    }
+    {
+        R r(grid, {grid}, 0, {}, 511);
+        expect(r.check().missing == 3 && r.check().ids == "510,511,510" &&
+                   era::missing_text(r.check()).find("no car for 3 of the 3") != std::string::npos,
+               "an id past the table's end has no car");
+        expect(!era::cars_stop(r.check(), r.found(), true, false).empty() &&
+                   era::cars_stop(r.check(), r.found(), false, false).empty(),
+               "that stops a replay of another player's room and no other");
+        R::put(r.table, era::TABLE_END, uintptr_t(0));
+        expect(!r.check().known && !r.check().stops() && !era::cars_stop(r.check(), r.found(), true, true).empty() &&
+                   era::cars_stop(r.check(), r.found(), true, false).empty(),
+               "a table that does not read stops a replay whose ids were mapped, and no other");
+        R::put(r.round, era::ROUND_SESSION, uint32_t(1));
+        const era::MappedSessions m = r.map(ids, n);
+        expect(r.found().why == "no current session" && !m.lists && r.sessions[0] == R::list(grid),
+               "with no current session the session lists are left");
+        expect(era::cars_stop(r.check(), r.found(), true, true).find("no current session") != std::string::npos &&
+                   era::cars_stop(r.check(), r.found(), true, false).empty() &&
+                   era::cars_stop(r.check(), r.found(), false, true).empty(),
+               "and a room's replay whose mapping found no session does not go on");
+        R::put(r.setup, era::SETUP_CHAMPIONSHIP, uintptr_t(0));
+        expect(r.found().why == "no championship" && !r.found().now().first, "and so are they without a championship");
+    }
+}
+
 static void replay_then_grand_prix()
 {
     era::ReplayHold hold;
@@ -1490,6 +1789,7 @@ int main()
     replay_again_and_after_a_press();
     replay_after_a_press();
     replays_of_a_room();
+    replay_session_ids();
     replay_then_grand_prix();
     std::vector<era::Box> have;
 
@@ -2036,6 +2336,8 @@ int main()
     time_limit_swap_tests();
     weekend_swap_tests();
     stored_mode_tests();
+    coop_tests();
+    coop_rows_tests();
     continue_tests();
     setup_guard_tests();
     grid_limit_tests();

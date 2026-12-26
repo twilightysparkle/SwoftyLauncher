@@ -21,7 +21,8 @@ mod tests;
 
 use self::lines::stat_row;
 pub use self::lines::{
-    kept_lists_line, moved_stat_id_line, stock_removals_line, track_removals_line, waiting_lines,
+    kept_lists_line, lost_entrants_line, moved_stat_id_line, stock_removals_line, track_removals_line,
+    waiting_lines,
 };
 
 pub const FEATURES_FILE: &str = "swofty/addons/core/features.json";

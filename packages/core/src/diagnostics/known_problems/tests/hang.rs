@@ -23,6 +23,22 @@ fn the_hang_watchdog_is_a_freeze() {
     assert_eq!(diagnose(&ev(&other, &["F1_25.exe"])), None);
 }
 
+#[test]
+fn only_a_freeze_on_windows_gets_the_page_file_step() {
+    let log = format!(
+        "2026-10-27 14:59:50.000 [3376] [perf] last 60 s: memory: RAM 26442/32648 MiB used, commit 54391/57024 MiB used\n{WATCHDOG}"
+    );
+    let page_file = |log: &str| {
+        let d = diagnose(&ev(log, &["F1_25.exe"])).unwrap();
+        assert_eq!(d.id, "hang_watchdog");
+        assert!(d.what.contains("it had 95% of its memory limit"), "{}", d.what);
+        d.steps.iter().any(|s| s.contains("page file"))
+    };
+    assert!(page_file(&log));
+    let wine = "2026-10-27 14:41:59.600 [1] [offline] module: winex11.drv @ 0x6ffffde80000\n";
+    assert!(!page_file(&format!("{wine}{log}")));
+}
+
 fn busy_log(tag: &str) -> String {
     let mut log = String::new();
     for s in 0..8 {

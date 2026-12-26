@@ -278,3 +278,15 @@ off [cutscene] car guard off (SWOFTY_CUTSCENE_CAR_GUARD=%s)
 unresolved [cutscene] car guard off: needs site_Game_CutScene_SpawnDriverVehicle, site_Game_CutScene_PartOptions_VehicleRead and site_Game_CutScene_PartOptions_Return, which this build does not resolve
 armed [cutscene] car guard armed: a scene driver whose car is not loaded skips its part options instead of faulting
 not_installed [cutscene] car guard did not install (see the [core] lines)
+
+[coop_list]
+off [era] co-op list guard off (SWOFTY_COOP_LIST_GUARD=%s)
+unresolved [era] co-op list guard off: needs site_Sess_GarageSlots_ListStandings and site_Sess_GarageSlots_ListAssignments, which this build does not resolve
+armed [era] co-op list guard armed: a Co-op career whose list of cars is not on this PC stops with a message instead of faulting in the garage step
+not_installed [era] co-op list guard did not install (see the [core] lines)
+
+[scene_head]
+off [career] scene head guard off (SWOFTY_SCENE_HEAD_GUARD=%s)
+unresolved [career] scene head guard off: needs site_Game_CareerEvent_ShowHeadWorld, site_Game_CareerEvent_HideHeadWorld and site_Game_CareerEvent_OnEventKeyReturn, which this build does not resolve
+armed [career] scene head guard armed: a career scene that shows or hides the driver's head without a world skips that step instead of faulting
+not_installed [career] scene head guard did not install (see the [core] lines)

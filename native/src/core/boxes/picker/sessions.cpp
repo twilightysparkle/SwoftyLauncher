@@ -11,8 +11,10 @@
 #include "core/boxes/box_options.hpp"
 #include "core/boxes/options_store.hpp"
 #include "core/boxes/tt_loaded_logic.hpp"
+#include "core/guards/guard.hpp"
 #include "core/guards/session/option_condition_logic.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <ctime>
 #include <optional>
@@ -120,6 +122,8 @@ int entrant_vector_entry(void *vector, void *bag)
                                ids_of(begin, end, logic::ENTRANT_DRIVER)))
         return result;
     uint32_t n = remap_entrants(begin, end, aliases);
+    if (n && runtime::option_condition::replay.reading.load() > 0)
+        replay_guard.read_mapped = true;
     if (n && lines.career_remap.note())
         swofty::log("[era] career load: mapped %u saved entrant id(s) to the ids the rows have now", n);
     return result;
@@ -405,6 +409,84 @@ bool read_replay(uintptr_t ctx, ReplayLoad &r, bool left_out = false)
     return true;
 }
 
+constexpr const char *SESSION_IDS_ENV = "SWOFTY_REPLAY_SESSION_IDS";
+
+const auto read_memory = [](uintptr_t at, auto &value) { return mem::read(at, value); };
+
+// Off: only the setup manager's list is mapped, and a replay without its cars is not refused.
+bool session_ids_on()
+{
+    char off[16] = {};
+    return !swofty_core::guards::env_off(SESSION_IDS_ENV, off);
+}
+
+logic::ReplayIds list_of(const ReplayLoad &r)
+{
+    const uintptr_t list = r.pick.index >= 0 ? reinterpret_cast<uintptr_t>(r.ptrs[size_t(r.pick.index)]) : r.list;
+    uintptr_t begin = 0, end = 0;
+    if (!list || !mem::read(list + logic::LIST_ENTRANTS_BEGIN, begin) || !mem::read(list + logic::LIST_ENTRANTS_END, end))
+        return {};
+    return replay_ids(begin, end);
+}
+
+// Once for a load (ReplayHold::take), so no list is mapped twice.
+void map_replay(const ReplayLoad &r, const logic::IdAliases &ids, bool sessions_too, const char *whose)
+{
+    if (!session_ids_on()) {
+        uint32_t n = remap_entrants(r.begin, r.end, ids);
+        swofty::log("[era] replay load: %u entrant id(s) of %s mapped to this install's; the session's list is left (%s=0)", n,
+                    whose, SESSION_IDS_ENV);
+        return;
+    }
+    auto write = [](uintptr_t at, uint16_t id) {
+        ref<uint16_t>(reinterpret_cast<void *>(at), 0) = id;
+        return true;
+    };
+    const logic::EntrantSpan manager{r.begin, r.end};
+    const std::vector<uint16_t> teams = logic::database_ids(manager, logic::ENTRANT_TEAM, read_memory);
+    const uint32_t n = logic::map_database_ids(manager, ids, read_memory, write);
+    if (!sessions_too) {
+        swofty::log("[era] replay load: %u entrant id(s) of %s mapped to this install's; the session's list was as it was read",
+                    n, whose);
+        return;
+    }
+    const logic::ReplaySessions sessions = logic::replay_sessions(r.setup, read_memory);
+    const logic::MappedSessions m = logic::map_sessions(sessions, teams, manager, ids, read_memory, write);
+    swofty::log("[era] replay load: %u entrant id(s) of %s mapped to this install's in the grid's list of %lld, and %u in %zu of "
+                "%zu session list(s) of the weekend with %zu entrant(s)%s%s%s",
+                n, whose, static_cast<long long>(logic::entrant_count(r.begin, r.end)), m.ids, m.lists, sessions.lists.size(),
+                m.entrants, sessions.why.empty() ? "" : ": ", sessions.why.c_str(),
+                m.left ? "; a list with other teams is left" : "");
+}
+
+// What the game will find for the session's cars, once the ids are this install's. A room's replay it would build cars
+// short for does not go on: what the replay restores next writes past the lists of a session with fewer cars.
+void check_replay_cars(const ReplayLoad &r)
+{
+    if (!session_ids_on())
+        return;
+    const logic::ReplaySessions sessions = logic::replay_sessions(r.setup, read_memory);
+    const logic::EntrantSpan now = sessions.now();
+    const logic::VehicleCheck v = logic::missing_vehicles(r.setup, now, nullptr, read_memory);
+    if (!v.known)
+        swofty::log("[era] replay load: the vehicle table does not read, so the session's cars are not checked");
+    const std::vector<uint16_t> listed = list_of(r).vehicles;
+    size_t other = 0;
+    for (uint16_t id : logic::database_ids(now, logic::ENTRANT_VEHICLE_ID, read_memory))
+        other += !listed.empty() && std::find(listed.begin(), listed.end(), id) == listed.end();
+    if (v.known && (v.missing || other || replay_guard.room))
+        swofty::log(
+            "[era] replay load: the session has %lld entrant(s); this install has a car for %zu of %zu%s%s, and %zu drive a "
+            "car the loaded list does not have",
+            static_cast<long long>(logic::entrant_count(now.first, now.second)), v.entrants - v.missing, v.entrants,
+            v.missing ? ", none for vehicle id " : "", v.ids.c_str(), other);
+    const std::string why = logic::cars_stop(v, sessions, replay_guard.room.has_value(), r.translate);
+    if (!why.empty())
+        stop_session_load(logic::replay_stop(why));
+}
+
+void replay_pick(ReplayLoad &r);
+
 // For a load the game's Theatre made.
 void replay_load(uintptr_t ctx)
 {
@@ -420,14 +502,16 @@ void replay_load(uintptr_t ctx)
                 restore_lists();
             }))
         return;
-    if (r.translate) {
-        uint32_t n = remap_entrants(r.begin, r.end, replay_guard.room->ids);
-        swofty::log("[era] replay load: %u entrant id(s) of the room's host mapped to this install's", n);
-    }
-    if (r.aliased) {
-        uint32_t n = remap_entrants(r.begin, r.end, id_aliases());
-        swofty::log("[era] replay load: mapped %u saved entrant id(s) to the ids the rows have now", n);
-    }
+    if (r.translate)
+        map_replay(r, replay_guard.room->ids, true, "the room's host");
+    if (r.aliased)
+        map_replay(r, id_aliases(), !replay_guard.read_mapped, "an earlier addon set");
+    replay_pick(r);
+    check_replay_cars(r);
+}
+
+void replay_pick(ReplayLoad &r)
+{
     if (r.pick.index < 0) {
         if (r.selected_holds()) {
             const char *n = name_of(reinterpret_cast<void *>(r.list), LIST_NAME);
@@ -487,6 +571,17 @@ void replay_finished(void *progress, uint64_t read)
                                     r.setup_mode,
                                     r.room_refused};
         replay_guard.refused = logic::replay_refused(state);
+        std::string why = r.pick.line;
+        if (!replay_guard.refused && state.entrants_changed && replay_guard.room && session_ids_on()) {
+            const logic::EntrantSpan now = logic::replay_sessions(r.setup, read_memory).now();
+            const std::vector<uint16_t> teams = logic::database_ids(now, logic::ENTRANT_TEAM, read_memory);
+            const logic::VehicleCheck v =
+                logic::missing_vehicles(r.setup, now, r.translate ? &replay_guard.room->ids : nullptr, read_memory);
+            if (v.stops() && logic::replays_own(teams, r.replay.teams, replay_guard.room->ids)) {
+                replay_guard.refused = true;
+                why = logic::missing_text(v);
+            }
+        }
         swofty::log("[era] replay read: teams %s, setup mode %s (list kind %u), entrants %s, list %s, %s",
                     logic::team_text(logic::distinct_teams(r.replay.teams)).c_str(),
                     r.setup_mode.empty() ? "?" : r.setup_mode.c_str(), unsigned(r.list_kind),
@@ -494,7 +589,7 @@ void replay_finished(void *progress, uint64_t read)
                     state.list_found ? "one holds its teams" : "none holds its teams");
         if (replay_guard.refused) {
             replay_guard.last_refused = r.replay;
-            swofty::log("[era] %s", logic::replay_refusal(r.pick.line).c_str());
+            swofty::log("[era] %s", logic::replay_refusal(why).c_str());
         }
     }
     replay_guard.finished(progress, replay_guard.refused ? 0 : read);
@@ -740,8 +835,11 @@ using namespace era_picker;
 
 namespace runtime {
 
+void era_stop_session_load(const std::string &why) { stop_session_load(why); }
+
 void era_session_load()
 {
+    coop_list_load(swofty_core::apply::moments::session_mode_track().first);
     LoadSeen seen;
     std::set<std::string> room_addons;
     seen.room_set = online_career_room_set(room_addons);
@@ -867,8 +965,10 @@ uint64_t replay_load_entry(void *manager, void *path, uint64_t keep_slot, uint64
     auto &read = runtime::option_condition::replay;
     read.reading += full;
     uint64_t result = 0;
-    if (full)
+    if (full) {
         replay_guard.room = replay_room(path);
+        replay_guard.read_mapped = false;
+    }
     {
         ProgressWatch watch(progress, full);
         result = replay_guard.orig(manager, path, keep_slot, deserialise, header, info, progress);

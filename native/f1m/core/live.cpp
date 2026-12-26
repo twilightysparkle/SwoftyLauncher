@@ -70,6 +70,7 @@ struct Need {
 };
 
 constexpr const char *PRACTICE_SETUPS = "race.control.practice_setups";
+constexpr const char *RELEASE_CARDS = "race.control.release_cards";
 
 const std::vector<Need> &needs()
 {
@@ -90,6 +91,9 @@ const std::vector<Need> &needs()
         {Hook::controller_for, "race.control.controller_for", {"race.control", "race.control.no_pause"}},
         {Hook::start_tyre, "race.control.start_tyre", {"race.control.start_tyres"}},
         {Hook::practice_setup, "race.control.practice_setup", {PRACTICE_SETUPS}},
+        {Hook::release_card, "race.control.release_card", {RELEASE_CARDS}},
+        {Hook::ers_limit, "race.rules.ers_limit_call", {"race.rules.ers_limit"}},
+        {Hook::warned_limit, "race.rules.part_limit_warning", {"race.rules.ers_limit"}},
         {Hook::time_scale_push, "race.time_scale_push", {"race.control", "race.control.no_pause"}},
         {Hook::race_event, "race.puppet.events", {"race.puppet.events"}},
         {Hook::practice_pick, "race.practice.pick", {"race.control.practice_drivers"}},
@@ -150,6 +154,12 @@ const char *hook_name(Hook h)
         return "RaceTeamStrategy_FirstTyreSet";
     case Hook::practice_setup:
         return "RaceWeekend_PickPracticeSetup";
+    case Hook::release_card:
+        return "RaceScreens_CarSentOut";
+    case Hook::ers_limit:
+        return "the grid penalty check's ERS limit";
+    case Hook::warned_limit:
+        return "the penalty warning's part limit";
     case Hook::time_scale_push:
         return "RaceSimManager::SetLayerTimeScale";
     case Hook::race_event:
@@ -280,6 +290,7 @@ void Live::install_hooks(bool first)
         else if (n.hook == Hook::ai_team_filter && it->second.address != row("career.humans.ai_team_filter"))
             why = "the lea does not load career.humans.ai_team_filter";
         else if (n.hook == Hook::controller_for || n.hook == Hook::start_tyre || n.hook == Hook::practice_setup ||
+                 n.hook == Hook::release_card || n.hook == Hook::ers_limit || n.hook == Hook::warned_limit ||
                  n.hook == Hook::ai_team_filter || n.hook == Hook::team_data_build || n.hook == Hook::team_row_copy)
             why = p_->hook(n.hook, it->second.site, it->second.address, it->second.thunk);
         else
@@ -1284,6 +1295,17 @@ bool Live::keeps_setup(uint8_t car)
     if (log_)
         log_("race.control.practice_setups: car " + std::to_string(car) + " keeps its player's set-up in this practice");
     return true;
+}
+
+bool Live::shows_release(uint8_t car)
+{
+    const uintptr_t s = sim();
+    if (!s || !orders::others_car(*p_, s, car))
+        return true;
+    if (log_)
+        log_("race.control.release_cards: car " + std::to_string(car) +
+             " was sent out by another player, the pit card of the own second car stays as it is");
+    return false;
 }
 
 Status Live::practice_setups(bool on, uint64_t conn)
@@ -3282,6 +3304,21 @@ RaceRules *Live::rules()
     return rules_.get();
 }
 
+uint8_t Live::on_ers_limit(uint8_t game_value)
+{
+    if (!ers_rules_off_)
+        return game_value;
+    if (!ers_limit_told_.exchange(true) && log_)
+        log_("race.rules: the season has no ERS, so its ERS units count towards no limit (the game's is " +
+             std::to_string(game_value) + ")");
+    return race_rules::NO_LIMIT;
+}
+
+int32_t Live::on_warned_limit(uint8_t change, int32_t game_value)
+{
+    return change == race_rules::ERS_LIMIT_CHANGE && ers_rules_off_ ? race_rules::NO_LIMIT : game_value;
+}
+
 Status Live::rules_set(std::string json, Done done)
 {
     if (!p_)
@@ -3290,6 +3327,8 @@ Status Live::rules_set(std::string json, Done done)
         RaceRules *r = rules();
         std::string result;
         Status st = r ? r->set(json, &result) : Status::unavailable("ue.guobjectarray");
+        ers_rules_off_ = r && r->ers_off();
+        ers_limit_told_ = false;
         done(st, std::move(result));
     });
 }
@@ -3302,6 +3341,7 @@ Status Live::rules_restore(Done done)
         RaceRules *r = rules();
         std::string result;
         Status st = r ? r->restore(&result) : Status::good();
+        ers_rules_off_ = r && r->ers_off();
         if (log_)
             log_("race.rules restore: " + text(st) + (result.empty() ? "" : " " + result));
         done(st, std::move(result));

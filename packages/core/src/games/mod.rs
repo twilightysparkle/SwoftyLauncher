@@ -1113,7 +1113,14 @@ pub fn recover_interrupted_installs(root: &Path) -> Vec<String> {
         .map(|s| s.addons_dir(root))
         .chain([levels])
         .collect();
-    let mut notes: Vec<String> = parents.iter().flat_map(|d| store::folders::recover(d)).collect();
+    let mut notes: Vec<String> = ALL
+        .iter()
+        .filter_map(|d| Some((d.info.id, d.addons?.addons_dir(root))))
+        .flat_map(|(game, addons)| {
+            crate::store::replaced::settle(root, game, &addons, crate::time::now_secs())
+        })
+        .collect();
+    notes.extend(parents.iter().flat_map(|d| store::folders::recover(d)));
     let downloads = shelves.map(|s| s.dir(root).join(store::DOWNLOADS_DIR));
     notes.extend(
         parents

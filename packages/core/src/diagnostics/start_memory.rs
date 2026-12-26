@@ -232,28 +232,44 @@ fn shortage(
     })
 }
 
+#[cfg(windows)]
+fn growth_now(status: &super::live_memory::MemoryStatus) -> Option<Growth> {
+    use crate::platform::{disk, registry};
+
+    const KEY: &str = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
+    let key = registry::read(KEY, registry::Ask::default())?;
+    let list = |name| match key.value(name) {
+        Some(registry::Data::MultiSz(items)) => Some(items.clone()),
+        _ => None,
+    };
+    let files = page_files(
+        &list("PagingFiles")?,
+        &list("ExistingPageFiles").unwrap_or_default(),
+    )?;
+    let used = status.total_page_file.saturating_sub(status.total_phys);
+    growth(&files, used, status.total_phys, |drive| {
+        disk::space(std::path::Path::new(&format!(r"{drive}:\")))
+    })
+}
+
+/// The letter of the drive whose lack of room keeps the page file from growing now.
+#[cfg(windows)]
+pub(crate) fn full_drive() -> Option<char> {
+    growth_now(&super::live_memory::status()?)?.full_drive
+}
+
+#[cfg(not(windows))]
+pub(crate) fn full_drive() -> Option<char> {
+    None
+}
+
 /// The shortage for `game` at the moment, None when there is enough or it can't be told; `before` is the last
 /// answer.
 #[cfg(windows)]
 pub fn now(game: GameId, before: Option<&Shortage>) -> Option<Shortage> {
-    use crate::platform::{disk, registry};
-
-    const KEY: &str = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
     let status = super::live_memory::status()?;
     shortage(game, status.avail_page_file, status.avail_phys, before, || {
-        let key = registry::read(KEY, registry::Ask::default())?;
-        let list = |name| match key.value(name) {
-            Some(registry::Data::MultiSz(items)) => Some(items.clone()),
-            _ => None,
-        };
-        let files = page_files(
-            &list("PagingFiles")?,
-            &list("ExistingPageFiles").unwrap_or_default(),
-        )?;
-        let used = status.total_page_file.saturating_sub(status.total_phys);
-        growth(&files, used, status.total_phys, |drive| {
-            disk::space(std::path::Path::new(&format!(r"{drive}:\")))
-        })
+        growth_now(&status)
     })
 }
 

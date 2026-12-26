@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: LicenseRef-Swofty-Noncommercial-Attribution-1.0
 #include "core/runtime/loader/core_sets.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/apply/moments.hpp"

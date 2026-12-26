@@ -30,6 +30,7 @@ pub use self::older::{
     write_older,
 };
 use self::profile::Rows;
+pub(crate) use self::profile::of_overlay;
 pub use self::profile::{SetTracks, for_addons, for_profile, list, stock};
 pub use self::records::{
     BuildTrack, RecordTrack, TRACK_REGISTRY, keep_track_folders, record_package, record_packages,

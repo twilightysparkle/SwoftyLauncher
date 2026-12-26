@@ -2014,3 +2014,56 @@ fn an_install_of_an_addon_another_launcher_is_changing_is_refused_before_its_sta
     drop(lock);
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn a_room_keeps_the_old_addon_on_another_disk_too() {
+    let root = tmp("keep-disk");
+    let (addons, disk) = (root.join("addons"), root.join("disk"));
+    let (dest, staging) = (addons.join("a.one"), addons.join(".installing-a.one"));
+    let folder = |dir: &Path, text: &str| {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("a.txt"), text).unwrap();
+    };
+    let text = |dir: &Path| std::fs::read_to_string(dir.join("a.txt")).unwrap();
+    folder(&dest, "mine");
+    folder(&staging, "room");
+    std::fs::create_dir_all(&disk).unwrap();
+    std::fs::write(disk.join("full"), b"").unwrap();
+    let swap = |kept: &Path| {
+        super::swap::swap_in_keeping_held(
+            &staging,
+            &dest,
+            "One",
+            Some(kept),
+            &mut |from, to| match to.starts_with(&disk) {
+                true => Err(std::io::ErrorKind::CrossesDevices.into()),
+                false => std::fs::rename(from, to),
+            },
+            &mut |d| std::fs::remove_dir_all(d),
+        )
+    };
+    assert!(swap(&disk.join("full/kept")).is_err());
+    assert_eq!(text(&dest), "mine", "a copy that fails replaces nothing");
+    swap(&disk.join("kept")).unwrap();
+    assert_eq!(
+        (text(&disk.join("kept")), text(&dest)),
+        ("mine".into(), "room".into())
+    );
+    assert_eq!(std::fs::read_dir(&addons).unwrap().count(), 1);
+
+    folder(&staging, "next");
+    let failed = super::swap::swap_in_keeping_held(
+        &staging,
+        &dest,
+        "One",
+        Some(&root.join("kept")),
+        &mut |from, to| match from == staging {
+            true => Err(std::io::Error::other("stopped")),
+            false => std::fs::rename(from, to),
+        },
+        &mut |d| std::fs::remove_dir_all(d),
+    );
+    assert!(failed.is_err());
+    assert_eq!(text(&dest), "room", "put back");
+    std::fs::remove_dir_all(&root).ok();
+}

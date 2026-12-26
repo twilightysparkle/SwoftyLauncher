@@ -44,6 +44,13 @@ bool own_car(Platform &p, uintptr_t sim, unsigned car)
            team == player;
 }
 
+bool others_car(Platform &p, uintptr_t sim, unsigned car)
+{
+    uint8_t team = 0, player = 0;
+    return car < sim::MAX_CARS && p.get(sim + sim::CARS + car * sim::CAR_STRIDE + sim::CAR_TEAM, &team) &&
+           p.get(sim + sim::PLAYER_TEAM, &player) && team != player;
+}
+
 bool before_session(Platform &p, uintptr_t sim)
 {
     uint8_t state = 0;

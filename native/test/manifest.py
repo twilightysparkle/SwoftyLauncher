@@ -336,6 +336,7 @@ UNITS = [
     Unit('stock_lens', 'Camera-scoped stock lens suppression request unit test'),
     Unit('pause_edge', 'Pause edge unit test', 'zig'),
     Unit('telemetry_feed', 'Telemetry feed unit test', 'zig'),
+    Unit('session_clock', 'Session clock unit test', 'zig'),
     Unit('save_diag', 'Save diagnostics log formatting unit test', 'zig'),
 ]
 

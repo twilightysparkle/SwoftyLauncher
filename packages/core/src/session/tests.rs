@@ -184,6 +184,19 @@ fn profiles_are_on_unless_turned_off() {
 }
 
 #[test]
+fn a_rooms_addons_are_installed_by_themselves_unless_turned_off() {
+    assert!(serde_json::from_str::<Config>("{}").unwrap().room_addons_auto);
+    let json = serde_json::to_string(&Config::default()).unwrap();
+    assert!(!json.contains("room_addons_auto"));
+    let off = Config {
+        room_addons_auto: false,
+        ..Config::default()
+    };
+    let json = serde_json::to_string(&off).unwrap();
+    assert!(!serde_json::from_str::<Config>(&json).unwrap().room_addons_auto);
+}
+
+#[test]
 fn off_addons_are_left_out_of_updates_unless_turned_on() {
     assert!(!Config::default().update_off_addons);
     assert!(!serde_json::from_str::<Config>("{}").unwrap().update_off_addons);

@@ -8,6 +8,7 @@
 
 mod broken_addons;
 mod career;
+mod coop_list;
 mod crash_record;
 mod dll_blocked;
 mod evidence;
@@ -40,6 +41,7 @@ mod tests;
 
 use std::path::Path;
 
+use crate::diagnostics::{memory_end, start_memory};
 use crate::session::SessionRecord;
 use crate::store::Store;
 
@@ -57,6 +59,7 @@ use career::{
     retirement_driver_crash, sent_to_team_hq, sent_to_team_hq_crash, sequencer_record_crash, third_car_line,
     third_car_line_crash, weekends_track_crash, weekends_track_record_bad_index,
 };
+pub use coop_list::{NO_COOP_LIST, no_coop_list};
 pub(crate) use crash_record::stamp as log_time;
 use crash_record::{Fatal, fatal, loaded_modules, wine};
 pub use dll_blocked::dll_blocked;
@@ -82,9 +85,10 @@ pub use tyres::unplaced_tyres;
 use withdrawn::{noted, withdrawn_crash};
 
 /// The markers in a loader log that the notices computed after a run match on, for the lines Send Logs keeps from
-/// a part of a long log it leaves out: the tyre check, the team logo cache, the profile save writes and load, the
-/// stuck weekend line, the game's fatal exception line, the hang watchdog's register and the game's missing
-/// asset and unsupported device lines. Left out, because they are
+/// a part of a long log it leaves out: the tyre check, the team logo cache, the Co-op career
+/// load that was stopped, the profile save writes and load, the
+/// stuck weekend line, the game's fatal exception line, the hang watchdog's register, the refused graphics
+/// memory line and the game's missing asset and unsupported device lines. Left out, because they are
 /// matched by their order or their count in the whole log, not by one line: the weekend and session-load flow lines
 /// (a session load clears a stuck weekend), the module, hardware and overlay lines (read from the start, which is
 /// always kept), the pitlane, addon init timing and thread-stamp checks, and the indented lines of a crash record.
@@ -92,12 +96,14 @@ pub fn log_needles() -> &'static [&'static str] {
     &[
         tyres::TYRES_UNPLACED,
         logos::LOGOS_UNWRITABLE,
+        coop_list::COOP_STOPPED,
         saves::KEPT_WRITE_FAILED,
         saves::HIGHLIGHTS_PUT_BACK,
         stall::PROFILE_LOAD,
         weekend::NEVER_RAN,
         crash_record::FATAL_LINE,
         hang::WATCHDOG_MS,
+        memory_end::HEAP_FAILURE,
         missing_files::UNSUPPORTED_DEVICE,
         missing_files::NOT_FOUND_SUPPRESSED,
     ]
@@ -123,7 +129,8 @@ impl Diagnosis {
     }
 
     /// Whether Windows had no memory left: the game reported it, or a graphics allocation failed with less than
-    /// 1 GB left. One that failed with more left has a title of its own and doesn't count.
+    /// 1 GB left, or with more left but nearly full, when the game was refused a whole graphics heap and
+    /// its log doesn't show the graphics card over its budget. Any other has a title of its own and doesn't count.
     pub fn windows_ran_out(&self) -> bool {
         self.title == memory::WINDOWS_MEMORY
     }
@@ -132,7 +139,9 @@ impl Diagnosis {
 /// The cause of the crash `session` ended with, when a rule recognises it.
 pub fn crash(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Option<Diagnosis> {
     let addons = store.addons().unwrap_or_default();
-    diagnose(&evidence_with(session, game, store, &addons).with_packed(store, &addons))
+    let mut e = evidence_with(session, game, store, &addons).with_packed(store, &addons);
+    e.full_drive = start_memory::full_drive();
+    diagnose(&e)
 }
 
 /// Why `session`, which ended without a crash, never got going, when a rule
@@ -186,6 +195,12 @@ pub fn overlay_hidden(session: &SessionRecord, game: Option<&Path>, store: &Stor
         .map(|m| m.name.clone())
         .collect();
     hidden_overlay(&e, &painters)
+}
+
+/// Why the core closed F1 25 at the session load of a Co-op career in `session`: this PC has no
+/// entrant list for it.
+pub fn coop_list_missing(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Option<Diagnosis> {
+    no_coop_list(&evidence(session, game, store))
 }
 
 /// Why `session` ran without a DLL Swofty placed, when its log says Windows blocked loading it.
@@ -255,7 +270,7 @@ const RULES: &[Rule] = &[
         track_data::track_info_heap(code, &message)
             .then(|| track_data::track_info_tiles(c.evidence, Some(&c.fatal)))
     },
-    |c| hang_watchdog(c.evidence, &c.fatal).then(|| hang(c.evidence, &c.fatal, &c.mods)),
+    |c| hang_watchdog(c.evidence, &c.fatal).then(|| hang(c.evidence, &c.fatal, &c.mods, c.on_windows)),
     |c| pitlane_crash(c.evidence, &c.fatal).then(|| pitlane(c.evidence)),
     |c| td_wheel_off_crash(c.evidence, &c.fatal).then(|| td_wheel_off(c.evidence)),
     |c| tyre_curve_crash(c.evidence, &c.fatal).then(tyre_curve_nan),
@@ -289,6 +304,7 @@ const RULES: &[Rule] = &[
     graphics::driver_crash,
     graphics::frame_generation_crash,
     |c| over_grid_crash(c.evidence, &c.fatal).then(|| career_over_grid(c.evidence, &c.fatal)),
+    memory::froze_nearly_full,
 ];
 
 fn matched(e: &Evidence) -> Option<Diagnosis> {

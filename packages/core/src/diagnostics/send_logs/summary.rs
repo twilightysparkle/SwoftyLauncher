@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::collect::{DATA_MOVE_DIR, Sources, files_under};
 use super::crashes::{CrashFound, crash_excerpt};
 use super::files::{file_name, modified, read_ends, read_head};
+use super::not_found::NotFound;
 use super::system::{hardware, smoothness_lines, system_lines};
 use super::{
     Bundle, LAUNCH_LOGS, LOADER_HEAD, OVERLAY_READ, PERF_LINES, PERF_READ, Report, has_session, perf,
@@ -15,7 +16,8 @@ use crate::session::LOADER_LOG;
 
 /// Whether a session's loader.log shows the loader running. One with only the
 /// offline play stub's lines means version.dll never loaded in the game. A
-/// loader the game folder refused logged to the data folder, and says why.
+/// loader the game folder refused logged to the data folder, and says why. Then
+/// what the core did not find in the game.
 pub(super) fn loader_line(label: &str, log: &Path) -> Vec<String> {
     let Ok(head) = read_head(log, LOADER_HEAD) else {
         return Vec::new();
@@ -31,6 +33,10 @@ pub(super) fn loader_line(label: &str, log: &Path) -> Vec<String> {
         crate::diagnostics::quarantine::refused(&head)
             .map(|why| format!("  {:40} logged in the data folder: {why}", "")),
     );
+    if let Ok(text) = read_head(log, OVERLAY_READ) {
+        let not_found = NotFound::read(&String::from_utf8_lossy(&text));
+        out.extend(not_found.lines().iter().map(|l| format!("  {:40} {l}", "")));
+    }
     out
 }
 

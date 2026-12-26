@@ -123,6 +123,11 @@ impl RoomRef {
     pub fn shared_career(&self) -> bool {
         self.mode == "shared_career" || self.game.as_deref() == Some(MANAGER_GAME)
     }
+
+    /// Whether the room plays a 2-Player Career of F1 25, which the launcher has under Co-op.
+    pub fn coop(&self) -> bool {
+        self.mode == "coop" && !self.shared_career()
+    }
 }
 
 /// The server's id for F1 Manager 2024, whose rooms play a shared career.

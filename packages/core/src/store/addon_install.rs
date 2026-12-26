@@ -1,13 +1,17 @@
 //! Installing addons from a file, the catalog or a managed release into the addons folder and a profile, and
 //! removing them.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use super::Store;
 use super::config::warn;
 use super::profiles::{load_profile, profile_write};
+use super::replaced::{self, GAME};
 use super::scan::Unreadable;
-use super::swap::{SCRATCH_PREFIX, STAGING_PREFIX, Scratch, delete_addon_dir, swap_in_held, swap_lock_for};
+use super::swap::{
+    SCRATCH_PREFIX, STAGING_PREFIX, Scratch, delete_addon_dir, swap_in_keeping_held, swap_lock_for,
+};
 use crate::manifest::{AddonManifest, MANIFEST_FILE};
 use crate::profile;
 use crate::{Error, Result, io_err};
@@ -21,8 +25,20 @@ pub(super) enum InstallFrom<'a> {
     Helper(&'a str),
     /// A download the catalog lists as this id and version.
     Catalog(&'a str, &'a semver::Version),
+    /// The same for a multiplayer room: the copy it replaces is kept, in the folder this names then.
+    Room(&'a str, &'a semver::Version, &'a RefCell<Option<PathBuf>>),
     /// A release of the addon the launcher manages.
     ManagedRelease,
+}
+
+impl<'a> InstallFrom<'a> {
+    /// The id and version the catalog lists it as.
+    fn listed(self) -> Option<(&'a str, &'a semver::Version)> {
+        match self {
+            Self::Catalog(id, version) | Self::Room(id, version, _) => Some((id, version)),
+            _ => None,
+        }
+    }
 }
 
 pub(super) fn copy_dir(src: &Path, dest: &Path) -> Result<()> {
@@ -110,6 +126,24 @@ impl Store {
         )
     }
 
+    /// [`Store::install_listed`] for a room. The copy it replaces is kept ([`replaced`]), and where it is comes with
+    /// the addon.
+    pub(crate) fn install_for_room(
+        &self,
+        src: &Path,
+        id: &str,
+        version: &semver::Version,
+    ) -> Result<(AddonManifest, Option<PathBuf>)> {
+        let kept = RefCell::new(None);
+        let m = self.install_addon_target(
+            src,
+            &crate::updates::release::current_version(),
+            None,
+            InstallFrom::Room(id, version, &kept),
+        )?;
+        Ok((m, kept.into_inner()))
+    }
+
     /// Install a release of the addon the launcher manages.
     pub(crate) fn install_managed_release(
         &self,
@@ -161,7 +195,7 @@ impl Store {
         if self.is_builtin(&m.id) {
             return Err(Error::Other(format!("{} is built in", m.id)));
         }
-        if let InstallFrom::Catalog(id, version) = from
+        if let Some((id, version)) = from.listed()
             && (m.id != id || m.version != *version)
         {
             return Err(Error::Other(format!(
@@ -169,7 +203,7 @@ impl Store {
                 m.id, m.version
             )));
         }
-        if matches!(from, InstallFrom::Catalog(..)) {
+        if from.listed().is_some() {
             crate::addons::imported::refuse_listed(self, &m)?;
         }
         let id = match from {
@@ -258,13 +292,36 @@ impl Store {
             _ => None,
         };
         let _pause = (!fresh).then(|| self.helpers.pause_besides(caller));
-        swap_in_held(
-            &staging,
-            &dest,
-            &m.name,
-            &mut |from, to| std::fs::rename(from, to),
-            &mut |d| std::fs::remove_dir_all(d),
-        )?;
+        let swap = |kept: Option<&Path>| {
+            swap_in_keeping_held(
+                &staging,
+                &dest,
+                &m.name,
+                kept,
+                &mut |from, to| std::fs::rename(from, to),
+                &mut |d| std::fs::remove_dir_all(d),
+            )
+        };
+        if let InstallFrom::Room(_, _, at) = from {
+            let version =
+                AddonManifest::load(&dest).map_or_else(|_| "unread".to_owned(), |m| m.version.to_string());
+            let room = replaced::Swap {
+                id: &id,
+                version: &version,
+                staging: &staging,
+                dest: &dest,
+                now: crate::time::now_secs(),
+            };
+            let kept = replaced::put_for_room(&self.root, GAME, &room, swap).inspect_err(|_| {
+                // Without it the next start wouldn't put an old copy back that couldn't go back now.
+                if fresh || dest.exists() {
+                    std::fs::remove_dir_all(&staging).ok();
+                }
+            })?;
+            *at.borrow_mut() = kept;
+        } else {
+            swap(None)?;
+        }
         std::fs::remove_file(self.registry_install_path(&m.id)).ok();
         if fresh {
             self.add_to_install_profile(&m.id, profile);

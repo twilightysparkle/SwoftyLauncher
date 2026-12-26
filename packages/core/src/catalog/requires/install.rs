@@ -1,7 +1,7 @@
 //! Installing an addon from the Addon Browser with everything it requires, replanning until the downloads and
 //! the store agree.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::downloads::{Zips, fetch, release};
 use super::manifest::requires_in;
@@ -35,7 +35,7 @@ pub fn install(
     v: &Version,
     progress: &dyn Fn(Event),
 ) -> Result<Vec<AddonManifest>> {
-    install_target(store, catalog, addon, v, None, progress)
+    install_target(store, catalog, addon, v, To::Profile(None), progress)
 }
 
 /// Install a catalog job into the profile from which it was requested.
@@ -47,7 +47,48 @@ pub fn install_in_profile(
     profile: &str,
     progress: &dyn Fn(Event),
 ) -> Result<Vec<AddonManifest>> {
-    install_target(store, catalog, addon, v, Some(profile), progress)
+    install_target(store, catalog, addon, v, To::Profile(Some(profile)), progress)
+}
+
+/// [`install`] for a multiplayer room: each copy it replaces is kept ([`crate::store::replaced`]), and `kept` is told
+/// the addon's name and where the copy is.
+pub fn install_for_room(
+    store: &Store,
+    catalog: &[Addon],
+    addon: &Addon,
+    v: &Version,
+    kept: &dyn Fn(&str, PathBuf),
+    progress: &dyn Fn(Event),
+) -> Result<Vec<AddonManifest>> {
+    install_target(store, catalog, addon, v, To::Room(kept), progress)
+}
+
+/// What an install is for.
+#[derive(Clone, Copy)]
+pub(super) enum To<'a> {
+    Profile(Option<&'a str>),
+    Room(&'a dyn Fn(&str, PathBuf)),
+}
+
+impl To<'_> {
+    fn install(
+        self,
+        store: &Store,
+        path: &Path,
+        addon: &Addon,
+        version: &semver::Version,
+    ) -> Result<AddonManifest> {
+        match self {
+            Self::Profile(profile) => store.install_listed(path, profile, &addon.id, version),
+            Self::Room(tell) => {
+                let (m, kept) = store.install_for_room(path, &addon.id, version)?;
+                if let Some(kept) = kept {
+                    tell(&m.name, kept);
+                }
+                Ok(m)
+            }
+        }
+    }
 }
 
 pub(super) fn install_target(
@@ -55,12 +96,12 @@ pub(super) fn install_target(
     catalog: &[Addon],
     addon: &Addon,
     v: &Version,
-    profile: Option<&str>,
+    to: To,
     progress: &dyn Fn(Event),
 ) -> Result<Vec<AddonManifest>> {
     let dir = downloads_dir(store)?;
     let zips = Zips::default();
-    let result = install_with(store, catalog, addon, v, profile, (&dir, &zips), progress);
+    let result = install_with(store, catalog, addon, v, to, (&dir, &zips), progress);
     release(zips);
     result
 }
@@ -70,7 +111,7 @@ pub(super) fn install_with(
     catalog: &[Addon],
     addon: &Addon,
     v: &Version,
-    profile: Option<&str>,
+    to: To,
     downloads: (&Path, &Zips),
     progress: &dyn Fn(Event),
 ) -> Result<Vec<AddonManifest>> {
@@ -156,7 +197,7 @@ pub(super) fn install_with(
                 }
                 progress(Event::Stage(Stage::Installing));
                 let installed = requires_in(&path, &s.addon, &s.version)
-                    .and_then(|_| store.install_listed(&path, profile, &s.addon.id, &s.version.version));
+                    .and_then(|_| to.install(store, &path, &s.addon, &s.version.version));
                 if let Ok(m) = &installed
                     && m.id == s.addon.id
                     && let Err(e) = crate::catalog::record_install(store, &m.id, &s.version)

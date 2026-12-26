@@ -35,6 +35,8 @@ Use the switch on a row to turn an addon on or off in the active [profile](/usin
 
 An addon with an update shows its own **Update** button beside its switch. Select it to install the new version.
 
+A multiplayer room installs the host's version of an addon over yours. The launcher then keeps yours for 14 days in `$DATA/set-aside/replaced-addons/f1_25/` and says so. A version that the launcher itself installed for an earlier room, and that you haven't changed, isn't kept. To get yours back, leave the room, close the game and drop its folder on the launcher.
+
 Some addons, such as Driver Manager, change what your careers store. Turning one of those off asks first: careers you played with it may not load without it. Select **Turn off anyway** to go ahead, or **Cancel** to leave it on.
 
 **Turn off all**, in the **More** menu beside **Install from computer**, turns off every addon except those that show **Always on** and those that would ask about your saves; the launcher names those. **Undo** on the message that follows turns the same addons back on in their old order.

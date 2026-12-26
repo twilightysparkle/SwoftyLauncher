@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use crate::services::play_checks;
+use crate::services::play_checks::{self, missing_entrants_text, missing_entrants_title};
 use crate::shell::notices::Notification;
+use crate::ui::Answers;
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
@@ -18,6 +20,7 @@ use swofty_core::saves::vault::careers::mode_label;
 use swofty_core::saves::{self, SavesWarning};
 
 use super::Shell;
+use super::play::Launching;
 use swofty_i18n::{tr, trf};
 
 pub(super) fn section_label(title: &'static str, p: Palette) -> impl IntoElement {
@@ -108,7 +111,15 @@ pub(super) fn show_mods_blocked(
 
 /// A launch that failed without a crash: F1 25 was already running, or the
 /// game closed itself as it started. The dialog says why and what to do.
-pub(super) fn show_launch_failed(f: &launch::Failure, window: &mut Window, cx: &mut App) {
+pub(super) fn show_launch_failed(
+    f: &launch::Failure,
+    shell: WeakEntity<Shell>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if let launch::Cause::MissingEntrants { addons, entrants } = &f.cause {
+        return ask_missing_entrants(addons, entrants, shell, window, cx);
+    }
     let (title, text) = match &f.cause {
         launch::Cause::RunAsAdmin(r) => (
             crate::dialogs::admin_needed::run_as_admin_title(),
@@ -122,6 +133,33 @@ pub(super) fn show_launch_failed(f: &launch::Failure, window: &mut Window, cx: &
             .title(title)
             .description(text.clone())
             .ok_text(tr("OK"))
+    });
+}
+
+/// A start stopped because the build's line-ups name entrants no row has, which crashes F1 25 before its main menu.
+/// The player can start it anyway.
+fn ask_missing_entrants(
+    addons: &BTreeSet<String>,
+    entrants: &BTreeSet<String>,
+    shell: WeakEntity<Shell>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let text = missing_entrants_text(addons, entrants);
+    window.open_alert_dialog(cx, move |alert, _, _| {
+        let shell = shell.clone();
+        alert
+            .width(px(560.))
+            .title(missing_entrants_title())
+            .description(text.clone())
+            .footer(Answers::new(tr("Play anyway")))
+            .on_ok(move |_, window, cx| {
+                window.close_dialog(cx);
+                shell
+                    .update(cx, |s, cx| Launching::play_with_missing_entrants(s, window, cx))
+                    .ok();
+                false
+            })
     });
 }
 
@@ -182,6 +220,9 @@ pub(super) fn show_restore_refused(r: &Refused, data: PathBuf, window: &mut Wind
 pub(super) fn launch_headline(f: &launch::Failure) -> String {
     match &f.cause {
         launch::Cause::RunAsAdmin(r) => crate::dialogs::admin_needed::run_as_admin_headline(r),
+        launch::Cause::MissingEntrants { .. } => {
+            tr("F1 25 was not started: its line-ups name drivers that are missing").to_owned()
+        }
         _ => f.headline(),
     }
 }

@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 
 use super::host::{ADDON_ID, FILES, answer, install, set_bridge};
 use super::{
-    AddonAt, Career, Here, Keep, LastDays, Link, Listed, ListedCareer, Live, Look, MissingAddon, NotGot,
+    AddonAt, Career, Got, Here, Keep, LastDays, Link, Listed, ListedCareer, Live, Look, MissingAddon, NotGot,
     OpenSeat, REPLACED, Refusal, Room, RoomAddons, RoomCareer, START_GRACE, SUMMARY_MAX, SaveAt, Standing,
-    choose_args, edit_summary, get_room_addon, missing_room_addons, off_in_room, play_own, play_room_set,
-    session_set, stated_addons,
+    choose_args, edit_summary, get_room_addon, get_room_addon_from, missing_room_addons, off_in_room,
+    play_own, play_room_set, session_set, stated_addons,
 };
 use crate::games::f1_manager_24::addons::{OPTIONS_FILE, Store};
 use crate::games::f1_manager_24::career::Db;
@@ -618,7 +618,10 @@ fn a_room_addon_installed_here_at_the_rooms_version_is_left_as_it_is() {
         have: None,
     };
     assert_eq!(
-        get_room_addon(&data, None, &missing, &|got| panic!("nothing to get: {got:?}")).unwrap(),
+        get_room_addon(&data, None, &missing, false, &|got| panic!(
+            "nothing to get: {got:?}"
+        ))
+        .unwrap(),
         "a.track 0.1.4 is here already"
     );
     assert!(store.on().is_empty(), "the player's own profile stays as it was");
@@ -629,6 +632,196 @@ fn a_room_addon_installed_here_at_the_rooms_version_is_left_as_it_is() {
     }))
     .unwrap();
     assert_eq!(read.missing[0].have.as_deref(), Some("0.1.3"));
+}
+
+#[test]
+fn the_rooms_older_version_goes_in_for_a_newer_one_and_touches_no_other_addon() {
+    let data = temp("mp-room-older").join("data");
+    installed(&data, "a.track", "0.1.5");
+    installed(&data, "own.hud", "4.0.0");
+    let store = Store::new(&data);
+    store.set_enabled("own.hud", true).unwrap();
+    let set = [at("a.track", "0.1.4")];
+    assert_eq!(missing_room_addons(&data, &set)[0].have.as_deref(), Some("0.1.5"));
+    installed(&data, "a.track", "0.1.4");
+    assert!(missing_room_addons(&data, &set).is_empty());
+    let own = [at("own.hud", "4.0.0")];
+    assert!(missing_room_addons(&data, &own).is_empty());
+    let on: Vec<String> = store.on().into_iter().map(|a| a.manifest.id).collect();
+    assert_eq!(on, ["own.hud"]);
+}
+
+#[test]
+fn a_copy_the_registry_does_not_have_is_replaced_only_on_a_click() {
+    use crate::catalog::{Addon, Trouble};
+    let data = temp("mp-room-own").join("data");
+    installed(&data, "a.track", "0.1.5");
+    let main = Store::new(&data)
+        .addons_dir()
+        .join("a.track/ui/swofty/addons/a.track/main.js");
+    std::fs::write(&main, b"mine").unwrap();
+    let lists = |versions: &[&str]| -> Addon {
+        let versions: Vec<Value> = versions
+            .iter()
+            .map(|v| json!({ "version": v, "size": 9, "sha256": "00", "url": "http://127.0.0.1:1/a.zip" }))
+            .collect();
+        serde_json::from_value(json!({ "id": "a.track", "name": "A", "versions": versions })).unwrap()
+    };
+    let get = |clicked: bool, says: Result<Addon, Trouble>| {
+        let found = std::cell::Cell::new(false);
+        let lacks = missing_room_addons(&data, &[at("a.track", "0.1.4")]).remove(0);
+        let got = get_room_addon_from(
+            &data,
+            &lacks,
+            clicked,
+            &|got| found.set(found.get() || matches!(got, Got::Found { .. })),
+            || says,
+        );
+        assert_eq!(std::fs::read(&main).unwrap(), b"mine");
+        (got.unwrap_err(), found.get())
+    };
+
+    let (why, download) = get(false, Ok(lists(&["0.1.4", "0.1.3"])));
+    assert!(matches!(&why, NotGot::Own(e) if e.contains("0.1.5")), "{why:?}");
+    assert!(!download);
+    let (why, download) = get(false, Err(Trouble::Offline("no answer".into())));
+    assert!(
+        matches!(why, NotGot::Offline(_)) && !download,
+        "nobody can say whose it is"
+    );
+    let (why, download) = get(false, Err(Trouble::Failed("http://x: HTTP 404".into())));
+    assert!(matches!(why, NotGot::Unlisted(_)) && !download);
+
+    let (why, download) = get(true, Ok(lists(&["0.1.4"])));
+    assert!(!matches!(why, NotGot::Own(_)) && download, "the click: {why:?}");
+    let (why, download) = get(false, Ok(lists(&["0.1.4", "0.1.5"])));
+    assert!(
+        !matches!(why, NotGot::Own(_)) && download,
+        "the registry's own: {why:?}"
+    );
+
+    std::fs::write(Store::new(&data).addons_dir().join("a.track/swofty.json"), b"{").unwrap();
+    let (why, download) = get(false, Ok(lists(&["0.1.4", "0.1.5"])));
+    assert!(
+        matches!(why, NotGot::Own(_)) && !download,
+        "half written: {why:?}"
+    );
+}
+
+/// A zip of the F1 Manager 2024 addon `id` at `version`, whose code is `code`.
+fn zipped(id: &str, version: &str, code: &[u8]) -> Vec<u8> {
+    let manifest = json!({
+        "id": id, "name": id, "version": version, "author": "swofty",
+        "compat": { "game": "f1_manager_24" }, "kind": ["ui"],
+    });
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, bytes) in [
+        ("swofty.json".to_owned(), manifest.to_string().as_bytes()),
+        (format!("ui/swofty/addons/{id}/main.js"), code),
+    ] {
+        z.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut z, bytes).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+/// Serves `body` to every request, and gives its address.
+fn serve(body: Vec<u8>) -> String {
+    use std::io::{BufRead, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/a.zip", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap_or(0) > 2 {
+                line.clear();
+            }
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).ok();
+            stream.write_all(&body).ok();
+            stream.shutdown(std::net::Shutdown::Write).ok();
+            std::io::copy(&mut reader, &mut std::io::sink()).ok();
+        }
+    });
+    url
+}
+
+#[test]
+fn an_edited_copy_with_a_listed_number_survives_every_later_version_of_a_room() {
+    let data = temp("mp-room-edited").join("data");
+    installed(&data, "a.track", "0.1.5");
+    let store = Store::new(&data);
+    let here = store.addons_dir().join("a.track");
+    let main = |dir: &Path| dir.join("ui/swofty/addons/a.track/main.js");
+    let code = |dir: &Path| String::from_utf8(std::fs::read(main(dir)).unwrap()).unwrap();
+    let edit = |code: &str| std::fs::write(main(&here), code).unwrap();
+    let listed = |v: &str| {
+        let zip = zipped("a.track", v, v.as_bytes());
+        json!({
+            "version": v, "size": zip.len(),
+            "sha256": crate::game_folder::baseline::sha256_bytes(&zip),
+            "url": serve(zip),
+        })
+    };
+    let addon = json!({
+        "id": "a.track", "name": "A",
+        "versions": [listed("0.1.4"), listed("0.1.5"), listed("0.1.6")],
+    });
+    let room = |v: &str| {
+        let lacks = missing_room_addons(&data, &[at("a.track", v)]).remove(0);
+        let kept = std::cell::RefCell::new(None);
+        let report = |got| {
+            if let Got::Kept(at) = got {
+                *kept.borrow_mut() = Some(at);
+            }
+        };
+        let fetch = || Ok(serde_json::from_value(addon.clone()).unwrap());
+        get_room_addon_from(&data, &lacks, false, &report, fetch).unwrap();
+        assert_eq!(code(&here), v, "the room's");
+        kept.into_inner()
+    };
+
+    edit("mine");
+    let first = room("0.1.4").expect("the player hears where it is");
+    assert_eq!(
+        first.parent(),
+        Some(&*crate::store::replaced::dir(&data, "f1_manager_24"))
+    );
+    assert_eq!(room("0.1.6"), None, "the host updated: the room's own went");
+    assert_eq!(room("0.1.5"), None, "a second room");
+    assert_eq!(code(&first), "mine");
+
+    edit("mine again");
+    let second = room("0.1.6").expect("edited since");
+    assert_eq!(room("0.1.4"), None);
+    assert_eq!((&*code(&first), &*code(&second)), ("mine", "mine again"));
+
+    let (addons, unreadable) = store.read();
+    assert!(unreadable.is_empty() && addons.len() == 1, "no addon of its own");
+    assert!(missing_room_addons(&data, &[at("a.track", "0.1.4")]).is_empty());
+    crate::games::recover_interrupted_installs(&data);
+    assert_eq!((&*code(&first), &*code(&second)), ("mine", "mine again"));
+
+    store.install_folder(&first, None).unwrap();
+    assert_eq!(code(&here), "mine");
+    assert_eq!(store.read().0[0].manifest.version.to_string(), "0.1.5");
+}
+
+#[test]
+fn a_newer_version_here_is_told_by_its_number() {
+    let lacks = |have: Option<&str>| MissingAddon {
+        id: "a".into(),
+        version: "1.9.0".into(),
+        have: have.map(str::to_owned),
+    };
+    assert!(lacks(Some("1.10.0")).newer_here());
+    assert!(!lacks(Some("1.8.9")).newer_here());
+    assert!(!lacks(None).newer_here());
 }
 
 #[test]
@@ -645,6 +838,10 @@ fn why_a_room_addon_did_not_get_here_is_told_by_kind() {
     assert!(matches!(
         NotGot::of(&io(std::io::ErrorKind::PermissionDenied)),
         NotGot::Failed(_)
+    ));
+    assert!(matches!(
+        NotGot::of(&io(std::io::ErrorKind::CrossesDevices)),
+        NotGot::Own(_)
     ));
     let broke = crate::Error::Other(format!("{}\n(host: reset)", crate::updates::transfer::ADVICE));
     assert!(matches!(NotGot::of(&broke), NotGot::Offline(_)));

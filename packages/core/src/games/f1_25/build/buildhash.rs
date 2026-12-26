@@ -14,6 +14,9 @@ use crate::manifest::AddonManifest;
 use crate::store::Store;
 use crate::{Result, io_err};
 
+/// What the build hash counts of each source the ops of one addon read.
+pub(super) type SourceStamps = HashMap<PathBuf, Vec<u8>>;
+
 /// Sources at most this big are stamped by their bytes: build hooks rewrite small generated files on every
 /// build, which moves their modified time without changing them.
 const CONTENT_STAMP_MAX: u64 = 1 << 20;
@@ -122,16 +125,16 @@ impl BuildHash {
         Ok(())
     }
 
-    /// The files `ops` of `addon` read, by size and modified time.
-    pub fn sources(&mut self, store: &Store, addon: &str, ops: &[AssetOp]) -> Result<()> {
+    /// The files `ops` of `addon` read, by size and modified time, and each one's stamp.
+    pub fn sources(&mut self, store: &Store, addon: &str, ops: &[AssetOp]) -> Result<SourceStamps> {
         crate::diagnostics::phases::time_part("build.hash_sources", || self.sources_of(store, addon, ops))
     }
 
-    fn sources_of(&mut self, store: &Store, addon: &str, ops: &[AssetOp]) -> Result<()> {
+    fn sources_of(&mut self, store: &Store, addon: &str, ops: &[AssetOp]) -> Result<SourceStamps> {
         // Many resource edits read the same archive or directory. Inspect each source
         // once per batch, but feed every occurrence into the digest in its original order.
         // Keep this local: a helper can change cache/data sources before the next batch.
-        let mut stamps = HashMap::<PathBuf, Vec<u8>>::new();
+        let mut stamps = SourceStamps::new();
         for src in ops.iter().flat_map(AssetOp::sources) {
             let path = src.resolve(&super::source_dir(store, addon, src.root))?;
             if !stamps.contains_key(&path) {
@@ -152,7 +155,7 @@ impl BuildHash {
             self.update(b"|");
             self.update(&stamps[&path]);
         }
-        Ok(())
+        Ok(stamps)
     }
 
     /// What a build depends on without reading it through an op: the game and pipeline versions, the

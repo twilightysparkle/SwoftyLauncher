@@ -392,12 +392,21 @@ test("the launch state follows a start and tells who listens", async () => {
 });
 
 // The page's own wiring, with the launcher and the game's screens played.
-async function wired(view, screen) {
-    const posts = [], loads = [], heard = [], timers = new Map();
+async function wired(view, screen, { down = 0, engine = null, loadGame = null, data = undefined } = {}) {
+    const posts = [], loads = [], heard = [], lines = [], timers = new Map();
+    const bridge = { down, asked: 0 };
     let factory = null, serial = 0;
     class XMLHttpRequest {
         open(method, url) { this.method = method; this.path = url.replace("http://launcher", ""); }
         send(body) {
+            if (this.path === "/room/launch")
+                bridge.asked += 1;
+            if (this.path === "/room/launch" ? bridge.asked <= bridge.down : bridge.silent) {
+                Promise.resolve().then(() => this.onerror());
+                return;
+            }
+            if (this.path === "/room/trace")
+                lines.push(JSON.parse(body).line);
             if (this.method === "POST" && this.path !== "/room/trace")
                 posts.push([this.path, JSON.parse(body)]);
             this.status = 200;
@@ -411,15 +420,16 @@ async function wired(view, screen) {
     });
     const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
     const at = { view, current: screen, is: (id) => at.current === id };
-    factory().wire({
+    const launch = factory().wire({
         options: { bridge: "http://launcher" }, screen: at, log: { info() {}, error(e) { throw new Error(e); } },
         events: { on: (_n, fn) => { heard.push(fn); return { remove() { heard.splice(heard.indexOf(fn), 1); } }; } },
-        career: { newCareer: () => Promise.resolve({}), loadGame: (slot) => { loads.push(slot); return Promise.resolve(); } },
+        game: { require: () => Promise.resolve(engine), data },
+        career: { newCareer: () => Promise.resolve({}), loadGame: (slot, o) => { loads.push(slot); return loadGame ? loadGame(o) : Promise.resolve(); } },
     });
     await settle();
     return {
-        posts, loads,
-        async go(id) { at.current = id; heard.slice().forEach((fn) => fn({ id, view })); await settle(); },
+        posts, loads, lines, bridge, launch,
+        async go(id, weekend = null) { at.current = id; heard.slice().forEach((fn) => fn({ id, view, weekend })); await settle(); },
         async pass(ms) { const due = [...timers].filter(([, t]) => t.ms <= ms); due.forEach(([id, t]) => { timers.delete(id); t.fn(); }); await settle(); },
     };
 }
@@ -446,6 +456,291 @@ test("the career's own page reports the load, whether its home is up already or 
     assert.deepEqual(plain(late.posts), []);
     await late.go("hub");
     assert.deepEqual(plain(late.posts), [["/room/loaded", { slot: "save7" }]]);
+});
+
+const anEngine = () => ({ sent: [], sendEvent(...a) { this.sent.push(a); } });
+
+test("a launcher that didn't answer is asked again with growing gaps, and the save is loaded once", async () => {
+    const w = await wired("Frontend", "mainmenu", { down: 2, engine: anEngine() });
+    await w.pass(1500);
+    assert.equal(w.bridge.asked, 1);
+    await w.pass(2999);
+    assert.equal(w.bridge.asked, 1, "not before the first gap is over");
+    await w.pass(3000);
+    await w.pass(1500);
+    assert.equal(w.bridge.asked, 2);
+    await w.pass(3000);
+    assert.equal(w.bridge.asked, 2, "the second gap is longer");
+    await w.pass(6000);
+    await w.pass(1500);
+    assert.deepEqual(w.loads, ["save7"]);
+    for (const ms of [12000, 24000, 1500]) await w.pass(ms);
+    assert.equal(w.bridge.asked, 3);
+    assert.deepEqual(w.loads, ["save7"], "nothing is loaded twice");
+    assert.ok(w.lines.some((l) => l.startsWith("launcher not asked, try 1 of 5: ")), w.lines.join());
+});
+
+test("the launcher is not asked for ever", async () => {
+    const w = await wired("Frontend", "mainmenu", { down: 99, engine: anEngine() });
+    for (let i = 0; i < 12; i++) { await w.pass(24000); }
+    assert.equal(w.bridge.asked, 5);
+    assert.deepEqual(w.loads, []);
+});
+
+test("a save the player opened meanwhile is not loaded over, whether before the launcher is asked again or while it answers", async () => {
+    for (const early of [true, false]) {
+        const engine = anEngine();
+        const w = await wired("Frontend", "mainmenu", { down: 1, engine });
+        await w.pass(1500);
+        if (early)
+            engine.sendEvent("LoadGame", "save3");
+        await w.pass(3000);
+        engine.sendEvent("ContinueGame");
+        await w.pass(1500);
+        assert.deepEqual(w.loads, []);
+        assert.equal(w.bridge.asked, early ? 1 : 2);
+        assert.equal(engine.sent.length, early ? 2 : 1, "the game still hears its own events");
+    }
+});
+
+test("a press the game didn't act on leaves the room's button free, and that loads the save once", async () => {
+    const engine = anEngine();
+    const w = await wired("Frontend", "mainmenu", { engine });
+    engine.sendEvent("ContinueGame");
+    await w.pass(1500);
+    assert.deepEqual(w.loads, []);
+    assert.equal(w.launch.info().state, "none");
+    assert.ok(w.lines.some((l) => l.startsWith("load: something opened a career first")), w.lines.join());
+    w.launch.open("save7");
+    for (let i = 0; i < 60; i++) await Promise.resolve();
+    assert.deepEqual(w.loads, ["save7"]);
+});
+
+test("without a way to see what the player opens the launcher is not asked again by itself", async () => {
+    const w = await wired("Frontend", "mainmenu", { down: 1 });
+    for (let i = 0; i < 6; i++) await w.pass(24000);
+    assert.equal(w.bridge.asked, 1);
+});
+
+test("a load the game never gets ready for ends with a reason and is not sent afterwards", async () => {
+    let wanted = null;
+    const w = await wired("Frontend", "mainmenu", { engine: anEngine(), loadGame: (o) => { wanted = o.wanted; return new Promise(() => {}); } });
+    await w.pass(1500);
+    assert.equal(wanted(), true);
+    await w.pass(29999);
+    assert.deepEqual(plain(w.posts), []);
+    await w.pass(30000);
+    assert.equal(wanted(), false, "one that gets ready late is given up");
+    assert.equal(w.posts[0][0], "/room/failed");
+    assert.equal(w.posts[0][1].step, "prepare");
+    assert.match(w.posts[0][1].why, /didn't get ready to open the save/);
+});
+
+test("a load that was sent and changed nothing is written down once, and is not sent again", async () => {
+    const w = await wired("Frontend", "mainmenu", { engine: anEngine() });
+    await w.pass(1500);
+    await w.pass(30000);
+    const said = w.lines.filter((l) => l.startsWith("load: save7 was sent, and the game is still at its main menu"));
+    assert.equal(said.length, 1);
+    assert.deepEqual(w.loads, ["save7"]);
+});
+
+// The game's side of a load: busy with its saves until `freeAt`, it throws the first `lost` loads away. One it takes makes
+// it busy for `reads` and brings up the career's home `opensAfter` later. `seen`: whether looks catch that work, else only
+// the listener does.
+function saves({ freeAt = 0, lost = 0, reads = 300, opensAfter = 2000, readable = true, seen = true, stall = null, over = {} } = {}) {
+    const g = { now: 0, sent: [], lines: [], taken: null, begun: 0, menu: true, opens: 0, listeners: new Set() };
+    const reading = () => g.taken !== null && g.now < g.taken + reads;
+    const busy = () => g.now < freeAt || reading();
+    let due = [], home = [], ticking = false;
+    const tick = () => {
+        g.now += stall && g.now >= stall && !g.stalled ? (g.stalled = 5000) : 10;
+        if (g.at)
+            g.at(g);
+        if (g.taken !== null && g.now >= g.taken + opensAfter && g.menu) {
+            g.menu = false;
+            home.splice(0).forEach((f) => f(true));
+        }
+        const ready = due.filter((d) => d.until <= g.now);
+        due = due.filter((d) => d.until > g.now);
+        ready.forEach((d) => d.done());
+        ticking = due.length > 0;
+        if (ticking)
+            setImmediate(tick);
+    };
+    const after = (ms, done) => {
+        due.push({ until: g.now + ms, done });
+        if (!ticking) {
+            ticking = true;
+            setImmediate(tick);
+        }
+    };
+    const r = rig({ action: "load", slot: "save7" }, {
+        atMenu: () => g.menu,
+        wait: (ms) => new Promise((done) => after(ms, done)),
+        clock: () => g.now,
+        saveBusy: () => (readable ? g.now < freeAt || (seen && reading()) : null),
+        onSaveBusy: (f) => { g.listeners.add(f); return { remove: () => g.listeners.delete(f) }; },
+        opens: () => g.opens,
+        watched: () => true,
+        trace: (l) => g.lines.push(l),
+        waitHub: (ms) => new Promise((done) => { home.push(done); after(ms, () => done(false)); }),
+        api: () => ({ load: async (_slot, wanted) => {
+            if (g.onPrepare)
+                await g.onPrepare(g, after);
+            if (!wanted())
+                throw new Error("given up");
+            g.sent.push(g.now);
+            g.opens += 1;
+            if (g.taken !== null && g.menu)
+                g.twice = true;
+            if (!busy() && g.sent.length > lost && g.taken === null) {
+                g.taken = g.now;
+                g.begun += 1;
+                [...g.listeners].forEach((f) => f());
+            }
+        } }),
+        ...over,
+    });
+    return Object.assign(g, { launch: r.launch, posts: r.calls.posts });
+}
+
+test("a load waits while the game is busy with its saves, and is then sent once", async () => {
+    const g = saves({ freeAt: 7000 });
+    assert.equal(await g.launch.run(), "loaded");
+    assert.equal(g.sent.length, 1);
+    assert.ok(g.sent[0] >= 7000, String(g.sent));
+    assert.equal(g.lines.filter((l) => l === "save handler busy, waiting").length, 1);
+    assert.ok(g.lines.includes("save handler free after 6 s"), g.lines.join());
+    assert.ok(g.lines.includes("load sent (1)"));
+});
+
+test("a game that stays busy for ever gets no load, and the start ends with a reason and a free button", async () => {
+    const g = saves({ freeAt: Infinity });
+    assert.equal(await g.launch.run(), "failed");
+    assert.deepEqual(g.sent, []);
+    assert.ok(g.now >= 120000 && g.now < 125000, String(g.now));
+    assert.ok(g.lines.includes("save handler still busy after 120 s, save7 is not sent"), g.lines.join());
+    assert.equal(g.posts[0][0], "/room/failed");
+    assert.match(g.posts[0][1].why, /still busy with its saves/);
+    assert.match((await g.launch.open("save7")).reason, /still busy with its saves/, "the button tries again and isn't blocked");
+});
+
+test("a game that gets busy while the load is prepared gets it afterwards, and that counts as one", async () => {
+    let until = 0;
+    const g = saves({ over: { saveBusy: () => g.now < until || (g.taken !== null && g.now < g.taken + 300) } });
+    g.onPrepare = (self) => { if (!until) until = self.now + 4000; };
+    assert.equal(await g.launch.run(), "loaded");
+    assert.equal(g.sent.length, 1);
+    assert.ok(g.sent[0] >= until, String(g.sent));
+    assert.ok(g.lines.includes("load sent (1)") && !g.lines.includes("load sent (2)"));
+});
+
+test("a load the free game lost is sent again, three times at most", async () => {
+    const once = saves({ lost: 1 });
+    assert.equal(await once.launch.run(), "loaded");
+    assert.equal(once.sent.length, 2);
+    assert.ok(once.sent[1] - once.sent[0] >= 30000, String(once.sent));
+    assert.equal(once.begun, 1);
+    assert.ok(once.lines.includes("load (1) was lost: the game never began it"), once.lines.join());
+    assert.ok(once.lines.includes("loadGame save7 (2)") && once.lines.includes("load sent (2)"));
+    const never = saves({ lost: 99 });
+    assert.equal(await never.launch.run(), "failed");
+    assert.equal(never.sent.length, 3);
+});
+
+test("a load the game began is never sent again, however long its menu stays", async () => {
+    for (const reads of [120, 300, 45000]) {
+        const g = saves({ reads, opensAfter: 100000 });
+        assert.equal(await g.launch.run(), "loaded", String(reads));
+        assert.equal(g.sent.length, 1, String(reads));
+        assert.equal(g.begun, 1);
+        assert.ok(!g.twice);
+    }
+    const unseen = saves({ seen: false, opensAfter: 100000 });
+    assert.equal(await unseen.launch.run(), "loaded");
+    assert.equal(unseen.sent.length, 1, "the listener heard what no look saw");
+    assert.equal(unseen.listeners.size, 0);
+    const stalled = saves({ lost: 99, stall: 12000 });
+    assert.equal(await stalled.launch.run(), "failed");
+    assert.equal(stalled.sent.length, 1, "a page that stood still may have missed it");
+});
+
+test("nothing is sent again once the player opened something or left the menu", async () => {
+    const opened = saves({ lost: 99 });
+    opened.at = (g) => { if (g.now >= 5000 && g.opens === 1) g.opens = 2; };
+    assert.equal(await opened.launch.run(), "failed");
+    assert.equal(opened.sent.length, 1);
+    const left = saves({ lost: 99 });
+    left.at = (g) => { if (g.now >= 5000) g.menu = false; };
+    assert.equal(await left.launch.run(), "handed");
+    assert.equal(left.sent.length, 1);
+    const early = saves({ freeAt: 9000 });
+    early.at = (g) => { if (g.now >= 5000 && g.opens === 0) g.opens = 1; };
+    assert.equal(await early.launch.run(), "left");
+    assert.deepEqual(early.sent, []);
+});
+
+test("a menu left while the load still waits gets it when it is back", async () => {
+    const g = saves({ freeAt: 9000 });
+    g.at = () => { g.menu = g.now < 5000 && g.menu; };
+    assert.equal(await g.launch.run(), "skipped");
+    assert.deepEqual(g.sent, []);
+    g.at = null;
+    g.menu = true;
+    assert.equal(await g.launch.run(), "loaded");
+    assert.equal(g.sent.length, 1);
+});
+
+test("a game that doesn't say what it does with its saves, or a room that has this off, gets one load as before", async () => {
+    const mute = saves({ lost: 99, readable: false });
+    assert.equal(await mute.launch.run(), "failed");
+    assert.equal(mute.sent.length, 1);
+    assert.ok(mute.lines.some((l) => l.includes("doesn't say whether it is busy with its saves")), mute.lines.join());
+    const off = saves({ freeAt: 7000, over: { offs: (name) => name === "load_again" } });
+    assert.equal(await off.launch.run(), "failed");
+    assert.deepEqual(off.sent.map((at) => at < 7000), [true], "sent at once, and lost as before");
+});
+
+test("the page reads the game's own save state", async () => {
+    const game = { isBusy: true };
+    const w = await wired("Frontend", "mainmenu", { engine: anEngine(), data: { get: (_at, name) => game[name], watch: () => ({ remove() {} }) } });
+    await w.pass(1500);
+    for (let i = 0; i < 20; i++) await w.pass(100);
+    assert.deepEqual(w.loads, []);
+    assert.ok(w.lines.includes("save handler busy, waiting"), w.lines.join());
+    game.isBusy = false;
+    for (let i = 0; i < 6; i++) await w.pass(100);
+    assert.deepEqual(w.loads, ["save7"]);
+});
+
+test("another screen in the main menu's place is written down by its name", async () => {
+    const w = await wired("Frontend", "legal", { engine: anEngine() });
+    await w.pass(60000);
+    assert.ok(w.lines.includes("no main menu after 60 s, the game shows legal"), w.lines.join());
+    const fine = await wired("Frontend", "other", { engine: anEngine() });
+    await fine.go("mainmenu");
+    await fine.pass(60000);
+    assert.ok(!fine.lines.some((l) => l.startsWith("no main menu")));
+});
+
+test("a weekend's screens are written down by the game's own names", async () => {
+    const w = await wired("RaceWeekend", "weekend", { engine: anEngine() });
+    await w.go("other", "PitOptions");
+    await w.go("weekend", "Race");
+    await w.go("other");
+    const said = w.lines.filter((l) => l.startsWith("screen "));
+    assert.deepEqual(said, ["screen other (view RaceWeekend, at PitOptions)", "screen weekend (view RaceWeekend, at Race)", "screen other (view RaceWeekend)"]);
+});
+
+test("what the launcher didn't hear is told with the next line it hears", async () => {
+    const w = await wired("Frontend", "other", { engine: anEngine() });
+    w.bridge.silent = true;
+    await w.go("legal");
+    assert.ok(!w.lines.some((l) => l.includes("screen legal")));
+    w.bridge.silent = false;
+    await w.go("news");
+    assert.equal(w.lines.filter((l) => /^late, \d+ s ago: screen legal/.test(l)).length, 1, w.lines.join());
 });
 
 function calmRig(answer, calm = () => true) {

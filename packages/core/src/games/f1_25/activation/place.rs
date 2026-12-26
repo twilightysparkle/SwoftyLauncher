@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use md5::{Digest as _, Md5};
 use swofty_formats::bxml::Document;
@@ -15,7 +15,7 @@ use super::collision;
 use super::grid;
 use super::instances;
 use super::limits;
-use super::season_ai::{self, LATER_AI, SeasonAi};
+use super::season_ai::{self, LATER_AI, SeasonAi, Shape};
 use crate::content::track_package::TrackPackage;
 use crate::tools::archive::safe_component;
 use crate::{Error, Result, io_err};
@@ -832,7 +832,7 @@ fn stamp(input: &PlaceInput) -> Result<String> {
                     s.package,
                     s.team,
                     r.track,
-                    at(&r.season)
+                    at(&r.season.path)
                 ),
             );
             for (team, original) in &r.stock {
@@ -856,15 +856,69 @@ enum TeamAi {
     },
 }
 
+type DonorShape = Arc<OnceLock<Option<Arc<Shape>>>>;
+
+/// The AI data of a track that its stand-ins are made from, with what they all need to know of it.
+struct Donors<'a> {
+    file: &'a ErpFile,
+    code: &'a str,
+    /// By `<package>/<team>`.
+    shapes: Mutex<BTreeMap<String, DonorShape>>,
+    #[cfg(test)]
+    try_all: bool,
+    #[cfg(test)]
+    tries: AtomicUsize,
+}
+
+impl<'a> Donors<'a> {
+    fn new(file: &'a ErpFile, code: &'a str) -> Self {
+        Self {
+            file,
+            code,
+            shapes: Mutex::default(),
+            #[cfg(test)]
+            try_all: TRY_ALL.with(std::cell::Cell::get),
+            #[cfg(test)]
+            tries: AtomicUsize::new(0),
+        }
+    }
+
+    /// The shape every team's stand-in from this folder has, read once. None when it can't be read or could
+    /// change with the team it is renamed to.
+    fn shape(&self, package: &str, from: &str) -> Option<Arc<Shape>> {
+        #[cfg(test)]
+        if self.try_all {
+            return None;
+        }
+        let shape = {
+            let mut shapes = self.shapes.lock().unwrap_or_else(|e| e.into_inner());
+            shapes.entry(format!("{package}/{from}")).or_default().clone()
+        };
+        let read = || {
+            let src = ai_dir(self.code, package, from);
+            let of_team = self
+                .file
+                .erp
+                .resources
+                .iter()
+                .filter(|r| r.name.starts_with(&src));
+            let data: Vec<Resource> = of_team.map(|r| self.file.load(r).ok()).collect::<Option<_>>()?;
+            let shape = Shape::of(&data);
+            (!shape.names(from)).then(|| Arc::new(shape))
+        };
+        shape.get_or_init(read).clone()
+    }
+}
+
 /// The AI data an added track takes for `team`, at the season's pace where a reference fits.
 fn team_ai(
-    file: &ErpFile,
-    code: &str,
+    donors: &Donors,
     team: &AiTeam,
     seasons: &[SeasonAi],
     season_lap: Option<f32>,
     packer: &Packer,
 ) -> Result<TeamAi> {
+    let (file, code) = (donors.file, donors.code);
     let own = ai_dir(code, &team.package, &team.team);
     if file.erp.resources.iter().any(|r| r.name.starts_with(&own)) {
         return Ok(TeamAi::Own);
@@ -884,13 +938,21 @@ fn team_ai(
         .iter()
         .find(|s| s.package == team.package && s.team == team.team)
     {
-        scaled = season_ai::apply(&mut standins, season, from, season_lap, packer)?;
+        let shape = donors.shape(from_package, from);
+        scaled = season_ai::apply(&mut standins, season, from, shape.as_deref(), season_lap, packer)?;
         if scaled.is_none() && !season.later.is_empty() {
             let own = std::iter::once(&team.from).chain(&team.or).map(String::as_str);
             for later_from in own.chain(season_ai::STOCK_TEAMS.iter().copied()) {
+                let shape = donors.shape(LATER_AI, later_from);
+                let shape = shape.as_deref();
+                if shape.is_some_and(|shape| !season_ai::later_may_fit(season, later_from, shape)) {
+                    continue;
+                }
+                #[cfg(test)]
+                donors.tries.fetch_add(1, Ordering::Relaxed);
                 let mut later = team_stand_ins(file, code, team, LATER_AI, later_from, packer)?;
                 if let Some(track) =
-                    season_ai::apply_later(&mut later, season, later_from, season_lap, packer)?
+                    season_ai::apply_later(&mut later, season, later_from, shape, season_lap, packer)?
                 {
                     (from, from_package, standins) = (later_from, LATER_AI, later);
                     scaled = Some(track);
@@ -1029,10 +1091,13 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
         true => None,
         false => main_lap_metres(&file, code),
     };
+    let donors = Donors::new(&file, code);
     let stand_ins = in_parallel(input.ai_teams, stand_in_threads(), |team| {
         (input.cancel)()?;
-        team_ai(&file, code, team, input.season_ai, season_lap, packer)
+        team_ai(&donors, team, input.season_ai, season_lap, packer)
     });
+    #[cfg(test)]
+    TRIES.with(|n| n.set(donors.tries.load(Ordering::Relaxed)));
     for (team, made) in input.ai_teams.iter().zip(stand_ins) {
         let key = format!("{}/{}", team.package, team.team);
         match made? {
@@ -1324,6 +1389,14 @@ thread_local! {
 
 #[cfg(test)]
 thread_local! {
+    /// Makes this test thread's placements try every donor, as if nothing were known about any.
+    static TRY_ALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// How many stand-ins of the later data this test thread's last placement made.
+    static TRIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
     /// How many track archives this test thread has opened to place them.
     static OPENED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -1528,6 +1601,8 @@ mod tests {
 
     use super::*;
     use crate::activation::season_ai::{Original, Reference};
+
+    mod season_pace;
 
     #[test]
     fn slot_paths_match_the_game_layout() {
@@ -2051,11 +2126,11 @@ mod tests {
         SeasonAi {
             package: "sw_2013_vehicle_package".into(),
             team: "cater".into(),
-            refs: vec![Reference {
-                track: "melbourne".into(),
-                season: dir.join("season.erp"),
-                stock: vec![("lotus".into(), Original::new(dir.join("stock.erp")))],
-            }],
+            refs: vec![Reference::new(
+                "melbourne".into(),
+                Original::new(dir.join("season.erp")),
+                vec![("lotus".into(), Original::new(dir.join("stock.erp")))],
+            )],
             later: Vec::new(),
         }
     }

@@ -212,6 +212,22 @@ When an addon's ops rename one of the stock lists, remove it, lower `_entrant_li
 warning: My Mod: renames or removes the entrant list(s) f2_2026; F2 menus may crash with it
 ```
 
+A line-up row names its entrant by label (`entrant_reference`), and the game crashes before the main menu when no row of `entrants.entrant_lists.entrants` has that label. After every addon's ops, the build looks for such references that were not there before. When the changes of an addon the mod importer made cause one, the build starts again without any of that addon's database changes and keeps its other files. Play shows **Part of a mod is left out**, and the build warns:
+
+```text
+warning: My Helmet: its database changes are left out: with them the line-ups name lando_norris, which no row has, and the game would crash before the main menu. Its other files are still used
+```
+
+### Missing entrants
+
+A line-up entry (`entrants.entrant_lists.entrant_list_N.entrant_N`) takes the fields it leaves empty from the row of `entrants.entrant_lists.entrants` that its `entrant_reference` names. The game does not check that the row exists, and crashes before the main menu when it doesn't. After every addon's ops, waiting ones included, the build looks for such entries in the lists the game reads at start-up: the ones a content set offers or the database marks as `available`, and the ones their `entrant_list_references` name. An entrant a later addon adds counts, and an entry with every field of its own is left alone. The database stays as the addons made it, with one warning per addon:
+
+```text
+warning: My Mod: the line-up(s) f1_2026 name entrants that no row has: dm_208; F1 25 crashes on them before the main menu
+```
+
+The addon is the one whose change came last: it wrote the reference, renamed or removed the row, or lowered the table's row count below it. On Play, the launcher asks before it starts the game with such a build. In a multiplayer room, where the other players can't see the question, it starts the game and shows the same text as a notice. A start from Steam or `swofty run` only gets the warning. Set the environment variable `SWOFTY_ENTRANT_CHECK` to `0` for the launcher to start without asking.
+
 ### Track layer overrides
 
 A row of `content_sets.content_set_N.track_layer_override_N` names two track layers (`track_data.track_layers`) by label: after the track database loads, the game copies the `override` layer's world onto the `target` layer, for every game setup mode. The game checks neither label. After every addon's ops, the build drops each override row whose `target` or `override` names no track layer row, moves the rows after it down and lowers the count, with one line per row:

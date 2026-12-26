@@ -153,6 +153,10 @@ void session_trace(const std::string &where, int64_t vehicles)
     }
     time_trial_guard.trace_lines++;
     swofty::log("[era] %s", logic::session_trace_line(t).c_str());
+    if (setup && swofty_core::apply::facts::mode_of(t.mode) == "online_career") {
+        auto read = [](uintptr_t address, auto &value) { return mem::read(address, value); };
+        swofty::log("[era] %s", logic::coop_rows_line(where, logic::coop_rows(read, setup)).c_str());
+    }
     last_participants = t.gm_session;
     std::string mismatch = logic::budget_mismatch(t);
     if (!mismatch.empty())

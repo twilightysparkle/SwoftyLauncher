@@ -2729,7 +2729,7 @@ fn kept_for_known_problems(text: &str) -> Vec<&str> {
     let got: Vec<&str> = text.split_inclusive('\n').collect();
     let mut kept = Vec::new();
     for (i, l) in got.iter().enumerate() {
-        if l.starts_with("[swofty: ") && l.contains("kept for known problems]") {
+        if l.starts_with("[swofty: ") && l.contains("from the part left out, kept for known problems") {
             let n: usize = l["[swofty: ".len()..].split(' ').next().unwrap().parse().unwrap();
             assert_eq!(got[i + 1..].iter().take(n).copied().collect::<Vec<_>>().len(), n);
             kept.extend(&got[i + 1..i + 1 + n]);
@@ -2832,6 +2832,111 @@ fn the_known_problem_lines_a_cut_loader_log_keeps_stay_within_their_limit() {
         let room = EVIDENCE_KEEP.min((cap - cap / 2 - GAP_NOTE) / 4) as usize;
         assert!(!kept.is_empty() && bytes <= room, "{cap}: {bytes} over {room}");
         assert!(text.contains("more such lines were left out"), "{cap}");
+        assert!(text.ends_with(lines.last().unwrap()));
+    }
+}
+
+/// One line of each kind around a session load, as the loader writes them.
+const SESSION_LINES: [&str; 13] = [
+    "2026-11-22 23:00:00.000 [ 1892] [career] flow \"StateLoadSession\" Entering -> Updating\n",
+    "2026-11-22 23:00:00.001 [ 1892] [game] NETWORK: [makeTyreAllocationExitDecision] is playing false, \
+     areAnyLocalSpectators true, should show screen false, showing screen false\n",
+    "2026-11-22 23:00:00.002 [ 1892] [game] NETWORK: setMyRaceStatus: LoadingSession\n",
+    "2026-11-22 23:00:00.003 [ 1892] [game] NETWORK-READY: sendPlayerReady: playerIx: 0, player ready: 1, \
+     monitor policy: 12, apocalypse time  60.0\n",
+    "2026-11-22 23:00:00.004 [ 1892] [game] NETWORK-READY: handlePlayerMessage: MESSAGE Player IX 25 monitor 12 \
+     ready 1 at time +274.184, apocalypse time 60.0\n",
+    "2026-11-22 23:00:00.005 [ 1892] [game] NETWORK-READY: Policy triggers super-ready for time +285.883: \
+     network time: +255.883\n",
+    "2026-11-22 23:00:00.006 [ 1892] [game] NETWORK: Ready System reports an Apocalypse: kicking timed-out \
+     players.\n",
+    "2026-11-22 23:00:00.007 [ 1892] [game] NETWORK: [presence(1), hash(1)] is not in monitor. Kicking ...\n",
+    "2026-11-22 23:00:00.008 [ 1892] [game] NETWORK: GameSessionManager::onConnectionLeft(1)\n",
+    "2026-11-22 23:00:00.009 [ 1892] [game] NETWORK: Handling eSystemMessageID_KickRequest\n",
+    "2026-11-22 23:00:00.010 [ 1892] [game] NETWORK: onLeavingSession: reason: 12, custom kick reason 11.\n",
+    "2026-11-22 23:00:00.011 [ 1892] [stall] load-stall report 1 of at most 3: a load sits still\n",
+    "2026-11-22 23:00:00.012 [ 1892] [career] flow \"StateSession\" None -> Entering\n",
+];
+
+#[test]
+fn a_cut_loader_log_keeps_the_session_load_lines_of_the_part_it_leaves_out() {
+    for needle in SESSION_LOAD {
+        assert_eq!(
+            SESSION_LINES.iter().filter(|l| l.contains(needle)).count(),
+            1,
+            "{needle}"
+        );
+    }
+    let dir = tmp("loader-session-load");
+    let path = dir.join("loader.log");
+    let mut lines: Vec<String> = (0..4000)
+        .map(|i| format!("line {i:04} of the loader log\n"))
+        .collect();
+    for (i, line) in SESSION_LINES.iter().enumerate() {
+        lines[1800 + 10 * i] = (*line).to_owned();
+    }
+    lines[1855] = TYRE_LINE.to_owned();
+    lines[1856] = "2026-11-22 23:00:00.006 [ 1892] [stall] thread 7, priority 8, waiting\n".to_owned();
+    put(&path, lines.concat());
+    let cap = 40_000;
+    let (data, cut) = read_cut(&path, cap, kept_head(&path, cap)).unwrap();
+    assert!(data.len() as u64 <= cap, "{} over {cap}", data.len());
+    assert!(matches!(cut, Cut::Middle { .. }));
+    let text = String::from_utf8(data).unwrap();
+    let mut wanted = SESSION_LINES.to_vec();
+    wanted.insert(6, TYRE_LINE);
+    assert_eq!(kept_for_known_problems(&text), wanted);
+    assert!(text.contains(
+        "[swofty: 14 line(s) from the part left out, kept for known problems and session loads]\n"
+    ));
+    assert!(text.ends_with(lines.last().unwrap()));
+}
+
+#[test]
+fn a_cut_loader_log_keeps_the_session_load_lines_of_both_parts_around_its_window_stage() {
+    let dir = tmp("loader-session-load-window");
+    let path = dir.join("loader.log");
+    let mut lines = staged_log(400, 12, 400);
+    let stage = lines.iter().position(|l| l == STAGE_LINE).unwrap();
+    lines[150] = SESSION_LINES[0].to_owned();
+    lines[stage + 200] = SESSION_LINES[12].to_owned();
+    put(&path, lines.concat());
+    let cap = 9000;
+    let (data, cut) = read_cut(&path, cap, kept_head(&path, cap)).unwrap();
+    assert!(data.len() as u64 <= cap, "{} over {cap}", data.len());
+    assert!(matches!(cut, Cut::Window { .. }));
+    let text = String::from_utf8(data).unwrap();
+    assert_eq!(
+        kept_for_known_problems(&text),
+        [SESSION_LINES[0], SESSION_LINES[12]]
+    );
+}
+
+#[test]
+fn many_session_loads_leave_the_known_problem_lines_their_room() {
+    let dir = tmp("loader-session-load-cap");
+    let path = dir.join("loader.log");
+    let mut lines: Vec<String> = (0..9000)
+        .map(|i| format!("line {i:04} of the loader log\n"))
+        .collect();
+    for line in lines.iter_mut().take(8000).skip(1000) {
+        *line = SESSION_LINES[3].to_owned();
+    }
+    lines[7000] = TYRE_LINE.to_owned();
+    put(&path, lines.concat());
+    for cap in [40_000, 400_000] {
+        let (data, _) = read_cut(&path, cap, kept_head(&path, cap)).unwrap();
+        assert!(data.len() as u64 <= cap, "{} over {cap}", data.len());
+        let text = String::from_utf8(data).unwrap();
+        let kept = kept_for_known_problems(&text);
+        let bytes: usize = kept
+            .iter()
+            .filter(|l| **l == SESSION_LINES[3])
+            .map(|l| l.len())
+            .sum();
+        assert!(bytes > 0 && bytes as u64 <= SESSION_KEEP, "{cap}: {bytes}");
+        assert_eq!(kept.iter().filter(|l| **l == TYRE_LINE).count(), 1, "{cap}");
+        assert!(text.contains("limit for session loads was reached"), "{cap}");
         assert!(text.ends_with(lines.last().unwrap()));
     }
 }
@@ -3864,7 +3969,7 @@ fn bundles_the_two_newest_live_session_logs_and_the_launch_trace() {
     let root = tmp("f1m-live-logs");
     let (store, game) = fake_data(&root);
     let mp = store.root.join("games/f1_manager_24/mp");
-    let base = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    let base = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 60 * 60);
     for (i, name) in ["old", "mid", "new"].iter().enumerate() {
         let path = mp.join(format!("live/{name}.jsonl"));
         put(&path, format!(r#"{{"at":{i},"kind":"event"}}"#));
@@ -3876,12 +3981,206 @@ fn bundles_the_two_newest_live_session_logs_and_the_launch_trace() {
             .unwrap();
     }
     put(&mp.join("launch-trace.log"), "1 hub: launcher asks create\n");
+    put(&mp.join("launch-trace.1.log"), "1 loadGame save0\n");
+    put(&mp.join("launch-trace.3.log"), "1 loadGame save0\n");
     let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
     let names: Vec<&str> = bundle.entries.iter().map(|e| e.path.as_str()).collect();
     assert!(names.contains(&"f1_manager_24/live/new.jsonl"), "{names:?}");
     assert!(names.contains(&"f1_manager_24/live/mid.jsonl"), "{names:?}");
     assert!(!names.contains(&"f1_manager_24/live/old.jsonl"), "{names:?}");
-    assert!(names.contains(&"f1_manager_24/launch-trace.log"), "{names:?}");
+    for trace in ["launch-trace.log", "launch-trace.1.log", "launch-trace.3.log"] {
+        let name = format!("f1_manager_24/{trace}");
+        assert!(names.contains(&name.as_str()), "{name}: {names:?}");
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// One line of each kind [`ROOM_LINES`] names, as the module writes them.
+const ROOM_SAID: [&str; 16] = [
+    r#"{"at_ms":1,"dir":"received","from":"a","msg":{"car":4,"command":"release","id":7,"kind":"command","second":2.5}}"#,
+    r#"{"at_ms":2,"dir":"sent","msg":{"id":7,"kind":"command_result","reason":null,"status":"ok"},"to":"a"}"#,
+    r#"{"at_ms":3,"data":{"car":5,"command":"pit"},"dir":"event","event":"race.local_command"}"#,
+    r#"{"at_ms":4,"dir":"notice","notice":{"kind":"stuck","text":"x"}}"#,
+    r#"{"at_ms":5,"dir":"sent","msg":{"kind":"notice","notice":{"text":"x"}},"to":"all"}"#,
+    r#"{"at_ms":6,"dir":"sent","msg":{"kind":"starting","stage":4},"to":"all"}"#,
+    r#"{"at_ms":7,"dir":"sent","msg":{"kind":"session","session":{}},"to":"all"}"#,
+    r#"{"at_ms":8,"dir":"sent","msg":{"kind":"session_end","session":{}},"to":"all"}"#,
+    r#"{"at_ms":9,"dir":"sent","msg":{"kind":"stage","past":false,"stage":5},"to":"all"}"#,
+    r#"{"at_ms":10,"dir":"sent","msg":{"day":45340,"kind":"career","round":3},"to":"all"}"#,
+    r#"{"at_ms":11,"dir":"received","from":"a","msg":{"kind":"bye"}}"#,
+    r#"{"at_ms":12,"data":{},"dir":"event","event":"state_changed"}"#,
+    r#"{"at_ms":13,"data":{},"dir":"event","event":"weekend_stage_changed"}"#,
+    r#"{"at_ms":14,"data":{},"dir":"event","event":"session_ended"}"#,
+    r#"{"at_ms":15,"data":{},"dir":"event","event":"day_advanced"}"#,
+    r#"{"at_ms":16,"counts":true,"dir":"press","loaded":true,"stage":5,"why":null}"#,
+];
+
+/// A long room's log of `boards` boards, with `said` at the places it names.
+fn room_log(boards: usize, said: impl Fn(usize) -> Option<String>) -> Vec<String> {
+    let filler = "x".repeat(900);
+    (0..boards)
+        .map(|i| {
+            said(i).unwrap_or_else(|| {
+                format!(
+                    r#"{{"at_ms":{i},"dir":"sent","msg":{{"board":{{"command":null,"x":"{filler}"}},"kind":"board"}}}}"#
+                )
+            }) + "\n"
+        })
+        .collect()
+}
+
+#[test]
+fn a_cut_room_log_keeps_the_orders_notices_and_stages_of_the_part_it_leaves_out() {
+    for needle in ROOM_LINES {
+        assert_eq!(
+            ROOM_SAID.iter().filter(|l| l.contains(needle)).count(),
+            1,
+            "{needle}"
+        );
+    }
+    let root = tmp("f1m-room-lines");
+    let (store, game) = fake_data(&root);
+    let lines = room_log(4000, |i| {
+        (i >= 500 && i % 100 == 0)
+            .then(|| ROOM_SAID.get(i / 100 - 5))
+            .flatten()
+            .map(|l| (*l).to_owned())
+    });
+    put(
+        &store.root.join("games/f1_manager_24/mp/live/room.jsonl"),
+        lines.concat(),
+    );
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    let sent = bundle
+        .entries
+        .iter()
+        .find(|e| e.path == "f1_manager_24/live/room.jsonl")
+        .unwrap();
+    assert!(sent.data.len() <= 1 << 20, "{}", sent.data.len());
+    assert!(
+        sent.data.len() > (1 << 20) - (8 << 10),
+        "the few kept lines cost the log's end no more than their own room: {}",
+        sent.data.len()
+    );
+    let text = std::str::from_utf8(&sent.data).unwrap();
+    assert!(text.starts_with(lines[0].as_str()));
+    assert!(text.ends_with(lines.last().unwrap()));
+    assert!(text.contains(
+        "[swofty: 16 line(s) from the part left out, kept for known problems and the room's orders, notices \
+         and stages]\n"
+    ));
+    let kept: Vec<&str> = kept_for_known_problems(text)
+        .iter()
+        .map(|l| l.trim_end())
+        .collect();
+    assert_eq!(kept, ROOM_SAID);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_room_log_full_of_orders_stays_within_its_limit_and_keeps_its_known_problems() {
+    let dir = tmp("f1m-room-lines-cap");
+    let path = dir.join("room.jsonl");
+    let order = ROOM_SAID[0].to_owned();
+    let mut lines = room_log(12_000, |i| (i % 2 == 0).then(|| order.clone()));
+    lines[5001] = TYRE_LINE.to_owned();
+    put(&path, lines.concat());
+    for cap in [40_000, 1 << 20] {
+        let (data, ..) = read_cut_within(&path, cap, 4096, SCAN, &ROOM_LINES).unwrap();
+        assert!(data.len() as u64 <= cap, "{} over {cap}", data.len());
+        let text = String::from_utf8(data).unwrap();
+        let kept = kept_for_known_problems(&text);
+        let orders: usize = kept.iter().filter(|l| **l != TYRE_LINE).map(|l| l.len()).sum();
+        assert!(orders > 0 && orders as u64 <= ROOM_KEEP, "{cap}: {orders}");
+        assert_eq!(kept.iter().filter(|l| **l == TYRE_LINE).count(), 1, "{cap}");
+        assert!(text.contains("limit for the room's lines was reached"), "{cap}");
+        assert!(text.ends_with(lines.last().unwrap()));
+    }
+    let (data, ..) = read_cut_within(&path, 40_000, 4096, SCAN, &[]).unwrap();
+    let text = String::from_utf8(data).unwrap();
+    assert_eq!(
+        kept_for_known_problems(&text),
+        [TYRE_LINE],
+        "another log keeps no such lines"
+    );
+}
+
+#[test]
+fn bundles_every_room_log_of_the_last_day_up_to_the_limit() {
+    let root = tmp("f1m-day-of-rooms");
+    let (store, game) = fake_data(&root);
+    let f1m = store.root.join("games/f1_manager_24");
+    put(&f1m.join("sessions/20261225-090000/exit_code"), "0\n");
+    let live = f1m.join("mp/live");
+    let room = |name: &str, hours: u64, text: &str| {
+        let path = live.join(format!("{name}.jsonl"));
+        put(&path, text);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(hours * 60 * 60))
+            .unwrap();
+    };
+    let sent = || {
+        let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+        let rooms: Vec<String> = bundle
+            .entries
+            .iter()
+            .filter_map(|e| e.path.strip_prefix("f1_manager_24/live/"))
+            .map(str::to_owned)
+            .collect();
+        (rooms, bundle)
+    };
+    room("d", 0, "{}");
+    room("a", 1, "{}");
+    room("b", 2, "{}");
+    room("c", 3, r#"{"url":"http://127.0.0.1:4000/?t=0123456789abcdef"}"#);
+    room("day-before", 25, "{}");
+    let (rooms, bundle) = sent();
+    assert_eq!(rooms, ["d.jsonl", "a.jsonl", "b.jsonl", "c.jsonl"]);
+    assert_eq!(
+        entry(&bundle.zip().unwrap(), "f1_manager_24/live/c.jsonl"),
+        r#"{"url":"http://127.0.0.1:4000/?t=[redacted]"}"#
+    );
+    let at = |start: &str| {
+        bundle
+            .entries
+            .iter()
+            .rposition(|e| e.path.starts_with(start))
+            .unwrap()
+    };
+    assert!(at("f1_manager_24/live/a.jsonl") < at("sessions/"));
+    assert!(at("f1_manager_24/live/b.jsonl") > at("sessions/"));
+    let summary = summary_of(&bundle);
+    assert!(!summary.contains("more room log(s)"), "{summary}");
+
+    for i in 0..10 {
+        room(&format!("big{i}"), 4 + i, &"x".repeat(3 << 20));
+    }
+    let (rooms, bundle) = sent();
+    let summary = summary_of(&bundle);
+    let big: Vec<&str> = rooms
+        .iter()
+        .map(String::as_str)
+        .filter(|r| r.starts_with("big"))
+        .collect();
+    assert_eq!(
+        big,
+        [
+            "big0.jsonl",
+            "big1.jsonl",
+            "big2.jsonl",
+            "big3.jsonl",
+            "big4.jsonl",
+            "big5.jsonl",
+            "big6.jsonl"
+        ]
+    );
+    assert!(
+        summary.contains("3 more room log(s) of the last 24 hours, left out"),
+        "{summary}"
+    );
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -3987,7 +4286,7 @@ fn a_log_without_line_breaks_is_searched_within_the_limits() {
     put(&path, "x".repeat(8000));
     let within = |line, bytes| {
         let scan = Scan { line, bytes };
-        read_cut_within(&path, 1024, 128, scan).unwrap()
+        read_cut_within(&path, 1024, 128, scan, &[]).unwrap()
     };
     let (data, _, missed) = within(64, 1 << 20);
     assert!(data.len() <= 1024);

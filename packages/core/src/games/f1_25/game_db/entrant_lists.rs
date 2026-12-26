@@ -9,6 +9,8 @@ const TABLE: &str = "entrants.entrant_lists";
 const ROW: &str = "entrant_list";
 const SCOPES: [&str; 3] = [TABLE, "entrants.entrant_setup_modes", "content_sets"];
 const MAX_ROWS: usize = 256;
+/// More entrants than any database has: a mod can write any count.
+pub const MAX_ENTRANTS: usize = 65536;
 
 /// The game's entrant lists and the fields that name them, from the stock database.
 pub struct StockLists {
@@ -49,6 +51,38 @@ fn items(value: &str) -> Vec<String> {
 
 fn in_scope(path: &str) -> bool {
     SCOPES.iter().any(|s| path.starts_with(s))
+}
+
+/// The entrants table, whose rows line-ups name by label.
+pub const ENTRANTS: &str = "entrants.entrant_lists.entrants";
+
+/// An `entrant_reference` that names an entrant no row of the entrants table has. The game reads it without a check
+/// and crashes before the main menu.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Dangling {
+    pub entrant: String,
+    /// The path of the reference's record.
+    pub path: String,
+}
+
+/// The references of the line-ups and of the entrants table, below each table's count, to entrants no row has.
+pub fn dangling(db: &Gvdb) -> BTreeSet<Dangling> {
+    let entrants = |table: &str| count(db, table, "entrant").min(MAX_ENTRANTS);
+    let rows = entrants(ENTRANTS);
+    let known: HashSet<String> = (0..rows)
+        .filter_map(|i| text(db, &format!("{ENTRANTS}.entrant_{i}._metadata_")))
+        .collect();
+    let lists = (0..count(db, TABLE, ROW).min(MAX_ROWS)).map(|i| format!("{TABLE}.{ROW}_{i}"));
+    lists
+        .map(|list| (entrants(&list), list))
+        .chain([(rows, ENTRANTS.to_owned())])
+        .flat_map(|(n, table)| (0..n).map(move |i| format!("{table}.entrant_{i}.entrant_reference")))
+        .filter_map(|path| {
+            let entrant = text(db, &path)?;
+            Some(Dangling { entrant, path })
+        })
+        .filter(|d| !d.entrant.is_empty() && !known.contains(&d.entrant))
+        .collect()
 }
 
 impl StockLists {
@@ -254,6 +288,50 @@ mod tests {
         )
         .unwrap();
         assert!(lists.missing(&db, &before).is_empty());
+    }
+
+    #[test]
+    fn names_the_entrants_no_row_has() {
+        let mut records = vec![
+            rec("entrants.entrant_lists._entrant_list_instancecount_", 0, "1"),
+            rec(
+                "entrants.entrant_lists.entrant_list_0._entrant_instancecount_",
+                0,
+                "2",
+            ),
+            rec("entrants.entrant_lists.entrants._entrant_instancecount_", 0, "2"),
+            rec(
+                "entrants.entrant_lists.entrants.entrant_0._metadata_",
+                4,
+                "norris",
+            ),
+            rec(
+                "entrants.entrant_lists.entrants.entrant_1._metadata_",
+                4,
+                "piastri",
+            ),
+        ];
+        for (i, name) in ["norris", "piastri", "hidden_by_the_count"]
+            .into_iter()
+            .enumerate()
+        {
+            records.push(rec(
+                &format!("entrants.entrant_lists.entrant_list_0.entrant_{i}.entrant_reference"),
+                4,
+                name,
+            ));
+        }
+        let mut db = Gvdb::new(records);
+        assert!(dangling(&db).is_empty());
+        db.set(
+            "entrants.entrant_lists.entrants.entrant_1._metadata_",
+            "old_name",
+            None,
+        )
+        .unwrap();
+        let path = "entrants.entrant_lists.entrant_list_0.entrant_1.entrant_reference".to_owned();
+        let entrant = "piastri".to_owned();
+        assert_eq!(dangling(&db), BTreeSet::from([Dangling { entrant, path }]));
     }
 
     #[test]

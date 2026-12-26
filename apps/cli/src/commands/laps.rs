@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -12,6 +13,7 @@ use swofty_core::online::timetrial::fingerprint::{self, Played, Session, Setup};
 use swofty_core::online::timetrial::queue::{Entry, Folder, Limits, Queue, unix_now};
 use swofty_core::online::timetrial::upload::{self, Watcher};
 use swofty_core::online::timetrial::{self, token};
+use swofty_core::session::{Config, LaunchRequest};
 use swofty_core::store::Store;
 
 use crate::commands::{Execute, Invocation};
@@ -223,7 +225,9 @@ fn send(store: &Store, profile: &str, file: Option<PathBuf>) -> Result<()> {
                 profile: profile.to_owned(),
                 game_build: g.identity,
             };
-            played.fingerprint().map(|f| fingerprint::wire(&f))
+            played
+                .fingerprint()
+                .map(|f| fingerprint::with_cosmetic_native(fingerprint::wire(&f), &played.cosmetic_native()))
         })
         .unwrap_or(Value::Null);
     let queue = Queue::new(&store.root);
@@ -264,9 +268,26 @@ fn send(store: &Store, profile: &str, file: Option<PathBuf>) -> Result<()> {
     Ok(())
 }
 
+/// The settings a start records its laps with. A start from a room or a co-op career leaves the boards out of the
+/// game: its in-game plugin takes the board requests' hook, so the Time Trial plugin can't answer them. Laps are
+/// recorded and uploaded as ever.
+fn start_config<'a>(config: &'a Config, request: &LaunchRequest, out: &dyn Fn(&str)) -> Cow<'a, Config> {
+    if request.netplay.is_none() || !config.time_trial_ingame {
+        return Cow::Borrowed(config);
+    }
+    out(ROOM_LINE);
+    Cow::Owned(Config {
+        time_trial_ingame: false,
+        ..config.clone()
+    })
+}
+
+const ROOM_LINE: &str = "in-game leaderboards: off, as this is a multiplayer start; laps are still recorded";
+
 pub fn begin(
     store: &Store,
-    config: &swofty_core::session::Config,
+    config: &Config,
+    request: &LaunchRequest,
     profile: &str,
     g: &Game,
 ) -> Option<Watcher> {
@@ -276,6 +297,7 @@ pub fn begin(
         timetrial::clear_session_keys(&g.dir);
         return None;
     };
+    let config = &*start_config(config, request, &|line| say("laps", line));
     let played = Played {
         store: store.clone(),
         profile: profile.to_owned(),
@@ -383,4 +405,72 @@ pub fn end(watcher: Option<Watcher>, game: &std::path::Path) {
     }
     barred::write_session(game, &[]).ok();
     hand_over_integrity(game, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use serde_json::json;
+    use swofty_core::online::server::api::Nonce;
+
+    use super::*;
+
+    /// What a start leaves in the session file for the plugin, and the lines it logs.
+    fn started(name: &str, config: &Config, request: &LaunchRequest) -> (Value, Vec<String>) {
+        let game = std::env::temp_dir().join(format!("swofty-laps-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&game).ok();
+        let lines = RefCell::new(Vec::new());
+        let config = start_config(config, request, &|l| lines.borrow_mut().push(l.to_owned()));
+        assert!(config.time_trial_boards);
+        let nonce = Nonce {
+            nonce: "n1".into(),
+            expires: 0,
+            challenge: None,
+        };
+        timetrial::write_session_keys(&game, Some(&nonce), config.time_trial_ingame).unwrap();
+        let file = std::fs::read(game.join(timetrial::SESSION_FILE)).unwrap();
+        std::fs::remove_dir_all(&game).ok();
+        (serde_json::from_slice(&file).unwrap(), lines.into_inner())
+    }
+
+    fn room() -> LaunchRequest {
+        LaunchRequest {
+            netplay: Some(r#"[["SWOFTY_NETPLAY","armed"]]"#.into()),
+            ..LaunchRequest::default()
+        }
+    }
+
+    #[test]
+    fn a_room_start_records_laps_with_the_in_game_boards_off() {
+        let (keys, lines) = started("room", &Config::default(), &room());
+        assert_eq!(keys, json!({"tt_boards": true, "tt_nonce": "n1"}));
+        assert_eq!(lines, [ROOM_LINE]);
+    }
+
+    #[test]
+    fn a_coop_career_start_records_laps_with_the_in_game_boards_off() {
+        let career = LaunchRequest {
+            row_ids: Some(PathBuf::from("ids.json")),
+            ..room()
+        };
+        let (keys, lines) = started("coop", &Config::default(), &career);
+        assert_eq!(keys, json!({"tt_boards": true, "tt_nonce": "n1"}));
+        assert_eq!(lines, [ROOM_LINE]);
+    }
+
+    #[test]
+    fn any_other_start_keeps_the_in_game_boards_as_the_player_set_them() {
+        let on = json!({"tt_boards": true, "tt_nonce": "n1", "tt_bridge": true, "tt_ghost": true});
+        let alone = LaunchRequest::default();
+        assert_eq!(started("alone", &Config::default(), &alone), (on, vec![]));
+        let turned_off = Config {
+            time_trial_ingame: false,
+            ..Config::default()
+        };
+        let off = json!({"tt_boards": true, "tt_nonce": "n1"});
+        for request in [alone, room()] {
+            assert_eq!(started("off", &turned_off, &request), (off.clone(), vec![]));
+        }
+    }
 }

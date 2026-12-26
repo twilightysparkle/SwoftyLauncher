@@ -67,6 +67,12 @@ struct Env {
     // SWOFTY_F1M_MESSAGES and SWOFTY_F1M_REPLAYS from the environment: "off" or "0" keeps this game from telling what
     // happens in the host's race, or from sharing replays, whatever a room asks for.
     std::string messages_env, replays_env;
+    // SWOFTY_F1M_ERS_LIMIT from the environment: "off" or "0" leaves the grid penalties for ERS units to the game, also in
+    // a season without ERS.
+    std::string ers_limit_env;
+    // SWOFTY_F1M_RELEASE_CARDS from the environment: "off" or "0" lets the game note another player's car sent out on the
+    // pit card of its player's second car, as it does alone.
+    std::string release_cards_env;
     // Scans the rows (only those named, when given) in place of the exe's image, for the host tests.
     std::function<std::vector<RowResult>(const std::set<std::string> *only)> scan;
     // A row with a signature for this build that did not match is scanned again every retry_interval_ms for up to

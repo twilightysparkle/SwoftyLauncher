@@ -388,6 +388,7 @@ PY
         rm -rf "$STATE_DIR" "$OUT/game/swofty/state.json"
         ;;
     trigger)
+        once "the core logs its version" '\[core\] version [0-9]+\.[0-9]+\.[0-9]+'
         once "hook pool: the loader reserves it next to the image at attach" 'hook pool: 8192 KB reserved at [0-9A-Fa-f]+ \((above|below) the image\)'
         once "hook pool: the core adopts its share" '\[core\] hook pool: 4096 KB at 0x[0-9a-f]+ \(base[-+]0x[0-9a-f]+\), reserved at loader attach'
         once "hook pool: the core keeps the rest for addons" '\[core\] hook pool: 4096 KB after it for addons. hook libraries \(SwoftyCoreHookMemory\)'

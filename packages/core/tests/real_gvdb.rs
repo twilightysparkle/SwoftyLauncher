@@ -408,3 +408,22 @@ fn the_real_track_lists_hold_35_stock_tracks() {
     let listed = swofty_core::tracks::ListedTracks::of(&Gvdb::parse(&data).unwrap());
     assert_eq!(listed.stock(), 35);
 }
+
+#[test]
+fn the_games_own_line_ups_name_no_missing_entrant_until_their_table_is_emptied() {
+    use swofty_core::game_db::missing_entrants::missing;
+    let Some(dir) = std::env::var_os("F1_25_DIR").map(PathBuf::from) else {
+        eprintln!("F1_25_DIR is not set; skipping");
+        return;
+    };
+    let Ok(data) = std::fs::read(dir.join("game_package/gamedatabases/gamedatabases.2025.bin")) else {
+        eprintln!("no gamedatabases.2025.bin under F1_25_DIR; skipping");
+        return;
+    };
+    let stock = Gvdb::parse(&data).unwrap();
+    assert_eq!(missing(&stock, &Gvdb::default()), []);
+    let mut emptied = stock.clone();
+    let count = "entrants.entrant_lists.entrants._entrant_instancecount_";
+    emptied.set(count, "0", None).unwrap();
+    assert!(!missing(&emptied, &stock).is_empty());
+}

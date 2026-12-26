@@ -13,6 +13,7 @@ pub mod one_start;
 mod own_saves;
 mod page;
 pub mod report;
+pub(super) mod room_save;
 mod session;
 pub mod switch;
 #[cfg(test)]
@@ -626,6 +627,15 @@ pub struct MissingAddon {
     pub have: Option<String>,
 }
 
+impl MissingAddon {
+    /// Whether the version here is newer than the room's.
+    pub fn newer_here(&self) -> bool {
+        let read = |v: &str| semver::Version::parse(v).ok();
+        let (here, room) = (self.have.as_deref().and_then(read), read(&self.version));
+        here.zip(room).is_some_and(|(here, room)| here > room)
+    }
+}
+
 /// The room's addons next to this computer's, as the module reads them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
@@ -657,6 +667,8 @@ pub enum Got {
     Held,
     /// The download is here and is checked, unpacked and put in place.
     Installing,
+    /// The copy it replaced is in this folder now.
+    Kept(PathBuf),
 }
 
 /// Why a room addon didn't get here, with the error behind it for the log.
@@ -666,6 +678,9 @@ pub enum NotGot {
     Offline(String),
     /// The registry has no such version of it.
     Unlisted(String),
+    /// Only the player's click replaces the copy here: it isn't the registry's, so it may be their own work, or it is
+    /// on another disk and has to be copied to be kept.
+    Own(String),
     DiskFull(String),
     Failed(String),
 }
@@ -674,7 +689,7 @@ impl NotGot {
     /// The error behind it.
     pub fn detail(&self) -> &str {
         match self {
-            Self::Offline(e) | Self::Unlisted(e) | Self::DiskFull(e) | Self::Failed(e) => e,
+            Self::Offline(e) | Self::Unlisted(e) | Self::Own(e) | Self::DiskFull(e) | Self::Failed(e) => e,
         }
     }
 
@@ -683,6 +698,9 @@ impl NotGot {
         match e {
             crate::Error::NoSpace { .. } => Self::DiskFull(text),
             crate::Error::Io { source, .. } if crate::platform::disk::is_full(source) => Self::DiskFull(text),
+            crate::Error::Io { source, .. } if source.kind() == std::io::ErrorKind::CrossesDevices => {
+                Self::Own(text)
+            }
             _ if text.contains(": HTTP 404") => Self::Unlisted(text),
             _ if text.starts_with(crate::updates::transfer::ADVICE)
                 || text.starts_with("the download from ")
@@ -698,12 +716,50 @@ impl NotGot {
 /// Gets the room addon `m` into the data folder `root` at the room's version from the registry (asked as `token`,
 /// for an addon it shows only to some accounts), for room sessions, which turn it on ([`play_room_set`]), and tells
 /// `report` how far it is. One installed here at that version is left as it is, and a new one stays off in the
-/// player's own profile. A download that breaks off goes on from there the next time. Gives a line for the log.
+/// player's own profile. A download that breaks off goes on from there the next time. A copy of it the registry doesn't
+/// have is replaced only when the player `clicked`, and any copy it replaces is kept for a while
+/// ([`crate::store::replaced`]). Gives a line for the log.
 pub fn get_room_addon(
     root: &Path,
     token: Option<&str>,
     m: &MissingAddon,
+    clicked: bool,
     report: &dyn Fn(Got),
+) -> Result<String, NotGot> {
+    get_room_addon_from(root, m, clicked, report, || {
+        crate::catalog::fetch_one_as(root, &m.id, token)
+    })
+}
+
+/// What the player has of `addon` that the registry doesn't, for the log: a version it never had, or a folder that
+/// can't be read. None when nothing is here, or a version of the registry's.
+fn own_copy(store: &super::addons::Store, addon: &crate::catalog::Addon) -> Option<String> {
+    let (here, unreadable) = store.read();
+    if let Some(u) = unreadable.iter().find(|u| u.id == addon.id) {
+        return Some(format!("the {} here can't be read: {}", u.id, u.reason));
+    }
+    let have = &here.iter().find(|a| a.manifest.id == addon.id)?.manifest.version;
+    let mut known = addon.versions.iter().chain(&addon.latest);
+    (!known.any(|v| v.version == *have))
+        .then(|| format!("the registry has no {} {have}, which is here", addon.id))
+}
+
+/// Says, for the log, that the copy of `id` here is on another disk than the data folder `root`.
+fn on_another_disk(root: &Path, store: &super::addons::Store, id: &str) -> Option<String> {
+    let dir = std::fs::canonicalize(store.addons_dir()).ok()?;
+    let disk = |p: &Path| Some(crate::platform::disk::volume(p)?.id);
+    let (addons, data) = (disk(&dir)?, disk(&std::fs::canonicalize(root).ok()?)?);
+    (dir.join(id).exists() && addons != data)
+        .then(|| format!("the {id} here is on another disk, in {}", dir.display()))
+}
+
+/// [`get_room_addon`] with what the registry says about the addon from `fetch`.
+fn get_room_addon_from(
+    root: &Path,
+    m: &MissingAddon,
+    clicked: bool,
+    report: &dyn Fn(Got),
+    fetch: impl FnOnce() -> Result<crate::catalog::Addon, crate::catalog::Trouble>,
 ) -> Result<String, NotGot> {
     use crate::catalog::{Stage, Trouble, requires::Event};
     let store = super::addons::Store::new(root);
@@ -716,7 +772,7 @@ pub fn get_room_addon(
         return Ok(format!("{} {} is here already", m.id, m.version));
     }
     let was_on = store.on().iter().any(|a| a.manifest.id == m.id);
-    let addon = crate::catalog::fetch_one_as(root, &m.id, token).map_err(|t| match t {
+    let addon = fetch().map_err(|t| match t {
         Trouble::Failed(e) if e.contains("HTTP 404") => NotGot::Unlisted(e),
         Trouble::Offline(e) | Trouble::Failed(e) => NotGot::Offline(e),
     })?;
@@ -725,12 +781,15 @@ pub fn get_room_addon(
         .into_iter()
         .find(|v| v.version.to_string() == m.version)
         .ok_or_else(|| NotGot::Unlisted(format!("the registry has no {} {}", m.id, m.version)))?;
+    if !clicked && let Some(why) = own_copy(&store, &addon).or_else(|| on_another_disk(root, &store, &m.id)) {
+        return Err(NotGot::Own(why));
+    }
     report(Got::Found {
         name: addon.name.clone(),
         size: v.size,
     });
-    store
-        .install_listed(root, &addon, v, &|e| {
+    let kept = store
+        .install_for_room(root, &addon, v, clicked, &|e| {
             if let Event::Stage(stage) = e {
                 report(match stage {
                     Stage::Downloading(n) => Got::Bytes(n),
@@ -746,7 +805,15 @@ pub fn get_room_addon(
             .set_enabled(&m.id, false)
             .map_err(|e| NotGot::Failed(format!("{}: {e}", m.id)))?;
     }
-    Ok(format!("installed {} {}", m.id, m.version))
+    let mut line = format!("installed {} {}", m.id, m.version);
+    if let Some(kept) = kept {
+        line += &format!(
+            ", kept the copy it replaced as {}",
+            kept.file_name().unwrap_or_default().display()
+        );
+        report(Got::Kept(kept));
+    }
+    Ok(line)
 }
 
 /// The room's addons `set` the data folder `root` hasn't installed at the room's version, with the version it has.
@@ -1382,6 +1449,7 @@ impl Client {
     /// run New Career for the room and save it into a new slot. Set it after the room is open and before
     /// [`Client::session_start`]; it replaces an earlier intent and forgets its outcome.
     pub fn set_launch_intent(&self, intent: &launch::LaunchIntent) -> Result<(), String> {
+        launch::keep_trace(&self.data.join("games").join("f1_manager_24"));
         self.call("launch.set", json!({ "intent": intent }))?;
         if let launch::LaunchIntent::Create { career, .. } = intent {
             look::start_as(&self.data, Some(look::Look::of_new(career.as_deref())));
@@ -1477,6 +1545,7 @@ impl Client {
     /// From here to [`Client::session_exited`], a module that runs live sessions may ask `native.grant` for the room.
     /// Gives a line for anything that went wrong, and refuses the start of a room session the module can't make live.
     pub fn session_start(&self, game_dir: &Path) -> Result<Vec<String>, String> {
+        room_save::forget();
         self.window
             .open(grant::Opened::of(self.room().as_ref(), game_dir));
         if let Some(room) = self.room().filter(|r| !r.host)
@@ -1487,6 +1556,8 @@ impl Client {
         match self.read::<Lines>("session.start", Value::Null) {
             Ok(mut a) => {
                 a.lines.extend(self.play_rooms_look());
+                a.lines
+                    .extend(room_save::ready(self.room().and_then(|r| r.slot).as_deref()));
                 Ok(a.lines)
             }
             Err(e) if self.room().is_some() => Err(e),
@@ -1529,6 +1600,7 @@ impl Client {
             .read::<Lines>("session.exited", Value::Null)
             .map_or_else(|e| vec![e], |a| a.lines);
         look::start_as(&self.data, None);
+        room_save::forget();
         own_saves::told(&self.data);
         lines.extend(self.end_first_start());
         lines.extend(self.window.end());

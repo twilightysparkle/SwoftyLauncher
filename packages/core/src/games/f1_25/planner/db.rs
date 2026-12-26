@@ -1,10 +1,12 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use swofty_formats::gvdb::Gvdb;
+use swofty_formats::gvdb::{Gvdb, instance_count_path};
+use swofty_formats::hash::fnv1a64;
 
 use crate::asset::Origin;
 use crate::dbedit::deps::Copy;
+use crate::game_db::entrant_lists::{Dangling, ENTRANTS, MAX_ENTRANTS};
 use crate::game_db::owned::{self, Added};
 use crate::game_db::row_keys::{Names, RowKeys};
 use crate::ops::{
@@ -169,6 +171,93 @@ impl<'a> Planner<'a> {
         }
         self.row_ids = row_ids;
         Ok(added)
+    }
+
+    /// Leaves out every database op of `addons`.
+    pub fn leave_out_db(&mut self, addons: &BTreeMap<String, Vec<String>>) {
+        self.db.retain(|(origin, _)| !addons.contains_key(&origin.addon));
+    }
+
+    /// The imported mod to build without because of the `broken` references, with the entrants it left without a row;
+    /// the last one in load order when several did.
+    pub fn entrant_breaker(
+        &self,
+        db: &Gvdb,
+        broken: &BTreeSet<Dangling>,
+        imported: &dyn Fn(&str) -> bool,
+    ) -> Option<(String, Vec<String>)> {
+        let mut blamed = self.blamed(db, broken);
+        blamed.retain(|rank, _| imported(&self.ranks[*rank].addon));
+        let (rank, references) = blamed.pop_last()?;
+        let entrants: BTreeSet<String> = references.into_iter().map(|d| d.entrant).collect();
+        Some((self.ranks[rank].addon.clone(), entrants.into_iter().collect()))
+    }
+
+    /// The addon that broke each of the `broken` references. One that came with an added row is the doing of the
+    /// addon that added the row.
+    pub fn entrant_blame(
+        &self,
+        db: &Gvdb,
+        broken: &BTreeSet<Dangling>,
+    ) -> BTreeMap<Option<String>, BTreeSet<Dangling>> {
+        let mut left = broken.clone();
+        let mut out: BTreeMap<Option<String>, BTreeSet<Dangling>> = BTreeMap::new();
+        for (rank, references) in self.blamed(db, broken) {
+            left.retain(|d| !references.contains(d));
+            out.entry(Some(self.ranks[rank].addon.clone()))
+                .or_default()
+                .extend(references);
+        }
+        for d in left {
+            let holds = |row: &str| d.path.strip_prefix(row).is_some_and(|rest| rest.starts_with('.'));
+            let row = self
+                .copies
+                .iter()
+                .filter(|c| holds(&c.row))
+                .max_by_key(|c| c.row.len());
+            let by = row
+                .map(|c| c.addon.as_str())
+                .or_else(|| self.record_writer(fnv1a64(&d.path)));
+            out.entry(by.map(str::to_owned)).or_default().insert(d);
+        }
+        out
+    }
+
+    /// The `broken` references by the rank of the addon that broke each: the one whose change last wrote it, gave the
+    /// entrant's row another label or lowered the count below the row.
+    fn blamed(&self, db: &Gvdb, broken: &BTreeSet<Dangling>) -> BTreeMap<usize, BTreeSet<Dangling>> {
+        let label = |i: usize| format!("{ENTRANTS}.entrant_{i}._metadata_");
+        let count_key = fnv1a64(instance_count_path(ENTRANTS, "entrant"));
+        let number = |v: &Option<String>| v.as_deref().and_then(|v| v.trim().parse::<usize>().ok());
+        let highest = self
+            .rewrites
+            .iter()
+            .filter(|(_, r)| r.key == count_key)
+            .flat_map(|(_, r)| [number(&r.was), number(&r.now)])
+            .flatten()
+            .chain(
+                db.get_text(&instance_count_path(ENTRANTS, "entrant"))
+                    .and_then(|t| t.trim().parse().ok()),
+            )
+            .max()
+            .unwrap_or(0)
+            .min(MAX_ENTRANTS);
+        let labels: HashSet<u64> = (0..highest).map(|i| fnv1a64(label(i))).collect();
+        let hidden: HashSet<String> = (0..highest).filter_map(|i| db.get_text(&label(i))).collect();
+        let mut blamed: BTreeMap<usize, BTreeSet<Dangling>> = BTreeMap::new();
+        for d in broken {
+            let path = fnv1a64(&d.path);
+            let did = |r: &Rewrite| {
+                r.key == path
+                    || (labels.contains(&r.key) && r.was.as_deref() == Some(d.entrant.as_str()))
+                    || (r.key == count_key && number(&r.now) < number(&r.was) && hidden.contains(&d.entrant))
+            };
+            let by = self.rewrites.iter().rev().find(|(_, r)| did(r));
+            if let Some((rank, _)) = by {
+                blamed.entry(*rank).or_default().insert(d.clone());
+            }
+        }
+        blamed
     }
 
     fn retry(

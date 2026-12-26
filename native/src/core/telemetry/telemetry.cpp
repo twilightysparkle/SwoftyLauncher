@@ -1,9 +1,9 @@
 #include "core/runtime/runtime.hpp"
+#include "core/telemetry/session_clock.hpp"
 #include "core/telemetry/telemetry_feed.hpp"
 #include "core/live/live_telemetry_fill.hpp"
 #include "core/telemetry/udp_telemetry_logic.hpp"
 
-#include <safetyhook.hpp>
 #include <swofty/mixin.hpp>
 
 #include <algorithm>
@@ -13,15 +13,11 @@
 #include <string>
 #include <vector>
 
-namespace runtime {
-std::string hook_error(const safetyhook::MidHook::Error &e);
-}
-
 // Typed read access to live session and car state, and the shared-memory feed external tools
 // read. The table stays unavailable until the telemetry feature is on (experimental) and a
-// session is live. The per-frame tick and the session start are driven from the events module's
-// flow-tick and session-enter hooks (events.cpp), and the results finalise has its own mid hook, so the
-// feed's frame counter and session clock advance in a running game. The
+// session is live. The per-frame tick, the session start and the session end are driven from the events module
+// (events.cpp), so the feed's frame counter and session clock advance in a running game, and the clock starts at
+// zero in each session. SWOFTY_TELEMETRY_SESSION_END=0 keeps the session live after its end. The
 // car, participant and session fields fill from the game's memory (live_state.cpp) for every group the
 // live state has verified, and from the game's own UDP packets, decoded in the sendto hook (udp_ids.cpp,
 // udp_telemetry_logic.hpp), for the rest. A value the memory read has wins over the UDP value. Overtake
@@ -40,27 +36,13 @@ using swofty::tel::feed_end;
 using swofty::tel::feed_init;
 using swofty::tel::feed_read;
 
-// The handler's first 0x116 bytes, its system lookups stored at +8..+0x30, with rip-relative operands and branch
-// targets wildcarded: a shorter head is shared with other message handlers.
-const runtime::Sig S_RESULTS{"Game_SessionStateFinaliseResultsSync_OnResultsFinalised",
-                             "56 57 53 48 83 EC 30 4C 89 C7 48 89 D0 48 89 CE 4C 8B 02 48 8D 15 ?? ?? ?? ?? 48 89 C1 41 FF "
-                             "50 28 48 89 46 08 48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 44 24 28 48 8D 54 24 "
-                             "28 48 89 F9 E8 ?? ?? ?? ?? 48 C1 E0 04 48 03 47 18 48 3B 47 20 0F 84 ?? ?? ?? ?? 48 8B 40 08 "
-                             "48 89 46 10 48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 44 24 28 48 8D 54 24 28 48 "
-                             "89 F9 E8 ?? ?? ?? ?? 48 C1 E0 04 48 03 47 18 48 3B 47 20 0F 84 ?? ?? ?? ?? 48 8B 40 08 48 89 "
-                             "46 18 48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 44 24 28 48 8D 54 24 28 48 89 F9 "
-                             "E8 ?? ?? ?? ?? 48 C1 E0 04 48 03 47 18 48 3B 47 20 0F 84 ?? ?? ?? ?? 48 8B 40 08 48 89 46 20 "
-                             "48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 44 24 28 48 8D 54 24 28 48 89 F9 E8 ?? "
-                             "?? ?? ?? 48 C1 E0 04 48 03 47 18 48 3B 47 20 0F 84 ?? ?? ?? ?? 48 8B 40 08 48 89 46 30 48 85 "
-                             "C0",
-                             0x9d2b20};
-
 constexpr const char *FEED_NAME = "Local\\SwoftyTelemetry";
 
 bool g_on;
 std::atomic<bool> g_live;
 std::mutex write_lock;
 SwoftyTelemetryFeed master;
+runtime::telemetry::SessionClock session_clock;
 
 std::mutex map_lock;
 std::atomic<bool> feed_on;
@@ -70,7 +52,7 @@ SwoftyTelemetryFeed *view;
 std::vector<udp_tel::Event> pending;
 std::atomic<uint64_t> first_seen[3];
 
-safetyhook::MidHook h_results;
+bool ends_with_session = true;
 LARGE_INTEGER qpc_freq, qpc_last;
 
 double tick_seconds()
@@ -97,7 +79,7 @@ void flow_tick()
         feed_begin(&master);
         master.frame++;
         if (g_live.load(std::memory_order_relaxed)) {
-            master.session.session_time += float(dt);
+            master.session.session_time = session_clock.add(dt);
             runtime::live_fill_feed(master);
         }
         feed_end(&master);
@@ -122,6 +104,7 @@ void set_live(bool live, const char *why)
         if (!live) {
             uint64_t frame = master.frame;
             feed_init(&master);
+            session_clock.reset();
             master.frame = frame;
         }
         feed_end(&master);
@@ -137,7 +120,7 @@ void set_live(bool live, const char *why)
 
 void session_enter() { set_live(true, "Game_GameModule_OnSessionEnter"); }
 
-void on_results(safetyhook::Context &) { set_live(false, "Game_SessionStateFinaliseResultsSync_OnResultsFinalised"); }
+void session_end() { set_live(false, "session.end"); }
 
 int tel_available() { return g_on && g_live.load(std::memory_order_acquire); }
 
@@ -246,21 +229,6 @@ void udp_first(const udp_tel::Spec *sp)
 
 const SwoftyTelemetry table = {tel_available, tel_session, tel_car, tel_participant, tel_shared_memory};
 
-void hook(safetyhook::MidHook &slot, const runtime::Sig &sig, safetyhook::MidHookFn fn)
-{
-    uintptr_t at = runtime::find(sig, "telemetry");
-    if (!at)
-        return;
-    auto h = safetyhook::MidHook::create(reinterpret_cast<void *>(at), fn);
-    if (!h) {
-        swofty::log("[telemetry] mid hook on %s at base+0x%llx failed: %s", sig.what,
-                    (unsigned long long)(at - swofty::api->module_base()), runtime::hook_error(h.error()).c_str());
-        return;
-    }
-    slot = std::move(*h);
-    swofty::log("[telemetry] %s hooked at base+0x%llx", sig.what, (unsigned long long)(at - swofty::api->module_base()));
-}
-
 void setup()
 {
     if (!runtime::enabled("telemetry", nullptr))
@@ -268,13 +236,14 @@ void setup()
     feed_init(&master);
     QueryPerformanceFrequency(&qpc_freq);
     QueryPerformanceCounter(&qpc_last);
-    hook(h_results, S_RESULTS, on_results);
+    char end[4] = {};
+    ends_with_session = !(GetEnvironmentVariableA("SWOFTY_TELEMETRY_SESSION_END", end, sizeof end) && end[0] == '0');
     g_on = true;
-    swofty::log("[telemetry] on; frame tick %s, session witnesses %s/%s; car, participant and session fields fill from "
+    swofty::log("[telemetry] on; frame tick %s, session start %s, off %s; car, participant and session fields fill from "
                 "the game's memory where the live state has verified it, else from the UDP packets while the game's UDP "
                 "telemetry output is on",
                 runtime::events_flow_armed() ? "hooked" : "unresolved", runtime::events_session_enter_armed() ? "on" : "off",
-                h_results ? "on" : "off");
+                ends_with_session ? "after session.end" : "never (SWOFTY_TELEMETRY_SESSION_END=0)");
 }
 
 }
@@ -338,6 +307,12 @@ void telemetry_session_enter()
 {
     if (g_on)
         session_enter();
+}
+
+void telemetry_session_end()
+{
+    if (g_on && ends_with_session)
+        session_end();
 }
 
 }

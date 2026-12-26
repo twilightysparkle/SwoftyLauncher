@@ -881,6 +881,10 @@ mod tests {
             Some(counted_print())
         }
 
+        fn cosmetic_native(&self) -> Vec<Value> {
+            Vec::new()
+        }
+
         fn registry_ids(&self) -> Value {
             Value::Null
         }

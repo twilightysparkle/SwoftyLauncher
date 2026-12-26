@@ -4,12 +4,14 @@
 //! meets a file still briefly in use (an antivirus reading the files just copied) is tried again first.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
+use crate::store::replaced;
 use crate::store::swap::{SwapLock, swap_lock_for};
-use crate::{Error, Result, waiting_out_locks};
+use crate::{Error, Result, io_err, waiting_out_locks};
 
 /// The folder a swap is replacing, which is the only copy until the new one has its name.
 const REPLACED: &str = ".prev-";
@@ -230,17 +232,52 @@ type Rename<'a> = &'a mut dyn FnMut(&Path, &Path) -> std::io::Result<()>;
 
 /// Puts the folder `staging` at `dest`, replacing the folder there.
 pub fn swap_in(staging: &Path, dest: &Path) -> Result<()> {
-    swap_in_with(staging, dest, &mut |from, to| std::fs::rename(from, to))
+    swap_in_with(staging, dest, None, &mut |from, to| std::fs::rename(from, to))
 }
 
-fn swap_in_with(staging: &Path, dest: &Path, rename: Rename) -> Result<()> {
+/// [`swap_in`] that moves the folder there to `kept` for good. With `may_copy`, one that can't be moved because `kept`
+/// is on another disk is copied there first.
+pub(crate) fn swap_in_keeping(staging: &Path, dest: &Path, kept: &Path, may_copy: bool) -> Result<()> {
+    swap_in_keeping_with(staging, dest, kept, may_copy, &mut |from, to| {
+        std::fs::rename(from, to)
+    })
+}
+
+fn swap_in_keeping_with(
+    staging: &Path,
+    dest: &Path,
+    kept: &Path,
+    may_copy: bool,
+    rename: Rename,
+) -> Result<()> {
+    match swap_in_with(staging, dest, Some(kept), rename) {
+        Err(Error::Io { source, .. }) if may_copy && source.kind() == ErrorKind::CrossesDevices => {
+            replaced::copy_whole(dest, kept)
+                .and_then(|()| swap_in_with(staging, dest, None, rename))
+                .inspect_err(|_| {
+                    // While `dest` is missing this may be the only whole copy.
+                    if dest.exists() {
+                        std::fs::remove_dir_all(kept).ok();
+                    }
+                })
+        }
+        done => done,
+    }
+}
+
+fn swap_in_with(staging: &Path, dest: &Path, kept: Option<&Path>, rename: Rename) -> Result<()> {
     let parent = dest.parent().unwrap_or(dest);
     let name = file_name(dest);
     let held = swap_lock_for(&locks(parent).join(&name), &name)?;
-    let old = dest.exists().then(|| aside(dest, REPLACED));
+    let old = dest
+        .exists()
+        .then(|| kept.map_or_else(|| aside(dest, REPLACED), Path::to_path_buf));
     if let Some(old) = &old
         && let Err(e) = waiting_out_locks(|| rename(dest, old))
     {
+        if e.kind() == ErrorKind::CrossesDevices {
+            return Err(io_err(dest)(e));
+        }
         return Err(in_use("replace", dest, &e));
     }
     if let Err(e) = waiting_out_locks(|| rename(staging, dest)) {
@@ -249,7 +286,7 @@ fn swap_in_with(staging: &Path, dest: &Path, rename: Rename) -> Result<()> {
         }
         return Err(in_use("replace", dest, &e));
     }
-    if let Some(old) = old {
+    if let Some(old) = old.filter(|_| kept.is_none()) {
         discard(&old, parent, &name).ok();
     }
     drop(held);
@@ -310,7 +347,7 @@ mod tests {
         let incoming = parent.join("incoming");
         folder(&incoming, "new.txt");
         let mut renames = 0;
-        let failed = swap_in_with(&incoming, &dest, &mut |from, to| {
+        let failed = swap_in_with(&incoming, &dest, None, &mut |from, to| {
             renames += 1;
             match renames {
                 1 => std::fs::rename(from, to),
@@ -321,6 +358,39 @@ mod tests {
         assert!(!dest.exists());
         assert_eq!(recover(&parent).len(), 1);
         assert!(dest.join("old.txt").is_file());
+        done(&parent);
+    }
+
+    #[test]
+    fn a_folder_kept_on_another_disk_is_copied_there_only_when_asked() {
+        let parent = tmp("other-disk");
+        let dest = parent.join("a.season");
+        installed(&dest, "old.txt");
+        folder(&dest.join("data/empty"), "deep.txt");
+        let incoming = parent.join("incoming");
+        folder(&incoming, "new.txt");
+        let disk = parent.with_file_name("disk");
+        std::fs::create_dir_all(&disk).unwrap();
+        let mut rename = |from: &Path, to: &Path| match to.starts_with(&disk) {
+            true => Err(std::io::Error::from(ErrorKind::CrossesDevices)),
+            false => std::fs::rename(from, to),
+        };
+        let unchanged = || dest.join("old.txt").is_file() && incoming.join("new.txt").is_file();
+
+        let kept = disk.join("kept");
+        let refused = swap_in_keeping_with(&incoming, &dest, &kept, false, &mut rename).unwrap_err();
+        assert!(matches!(&refused, Error::Io { source, .. } if source.kind() == ErrorKind::CrossesDevices));
+        assert!(unchanged() && !kept.exists());
+
+        std::fs::write(disk.join("full"), b"").unwrap();
+        let no_room = disk.join("full/kept");
+        assert!(swap_in_keeping_with(&incoming, &dest, &no_room, true, &mut rename).is_err());
+        assert!(unchanged(), "a copy that fails replaces nothing");
+
+        swap_in_keeping_with(&incoming, &dest, &kept, true, &mut rename).unwrap();
+        assert!(kept.join("old.txt").is_file() && kept.join("data/empty/deep.txt").is_file());
+        assert!(dest.join("new.txt").is_file() && !dest.join("old.txt").exists());
+        assert_eq!(entries(&parent), ["a.season"]);
         done(&parent);
     }
 

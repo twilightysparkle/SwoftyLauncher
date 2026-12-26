@@ -68,8 +68,7 @@ a session or the flow machine is running.
 
 Hooks: the per-frame tick is `Vm_Update_FlowStateMachine` 0x144423ce0. Lifecycle events come from
 `Game_GameModule_OnSessionEnter` 0x14080c300 (`session.start`), `Sess_Weekend_Start` 0x140af0460,
-`Game_ChampionshipFormationLapComponent_OnRaceStarted` 0x140b808a0 (`race.start`),
-`Game_SessionStateFinaliseResultsSync_OnResultsFinalised` 0x1409d2b20 (`results`), and the
+`Game_ChampionshipFormationLapComponent_OnRaceStarted` 0x140b808a0 (`race.start`), and the
 `*_OnStateUpdate` functions (`Game_StateCareerDataSync_OnStateUpdate` 0x1436b0700,
 `Game_SessionStateFinaliseResultsSync_OnStateUpdate` 0x142d5c9b0) for `state`, `screen` and
 `session.end`. The `lap`, `flag`, `pause` and `resume` sources are found in the events lane.

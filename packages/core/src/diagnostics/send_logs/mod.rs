@@ -13,6 +13,7 @@ mod collect;
 mod crashes;
 mod f1_manager_24;
 mod files;
+mod not_found;
 mod overcooked_2;
 pub mod perf;
 mod redact;
@@ -68,6 +69,11 @@ const WINDOW_KEEP: u64 = 512 << 10;
 /// The most a cut loader.log keeps, in all its left-out parts together, of the lines the known-problem checks match
 /// on ([`crate::diagnostics::known_problems::log_needles`]), so a notice's evidence line is in the bundle.
 const EVIDENCE_KEEP: u64 = 64 << 10;
+/// The same for the lines around its session loads ([`files::SESSION_LOAD`]).
+const SESSION_KEEP: u64 = 64 << 10;
+/// The same for the orders, notices and stages of a cut room log ([`files::ROOM_LINES`]). In a
+/// race with three players that is about two hours.
+const ROOM_KEEP: u64 = 256 << 10;
 const GAP_NOTE: u64 = 128;
 const PERF_READ: u64 = 1 << 20;
 // The relay checks uncompressed bytes, even for a dump that compresses to a tiny ZIP.

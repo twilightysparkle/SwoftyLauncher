@@ -184,6 +184,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     let retained = if apply {
         say("info", &format!("installing profile {profile}"));
         let hash = crate::commands::build::install_session(store, &profile, g, true, reuse, &info)?;
+        ask_missing_entrants(store, &profile, &request)?;
         if reuse && !hash.is_empty() {
             Installer::new(&store.root, g)
                 .current_session()?
@@ -242,6 +243,27 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     out
 }
 
+/// Stops a start the launcher made for its player alone when the line-ups of the profile's build name entrants no row
+/// has, and records it for the launcher, which asks before it starts the game anyway. A room's start is never
+/// stopped: the other players could not see the question.
+fn ask_missing_entrants(store: &Store, profile: &str, request: &LaunchRequest) -> Result<()> {
+    if !request.ask_missing_entrants || request.netplay.is_some() || request.row_ids.is_some() {
+        return Ok(());
+    }
+    let missing = swofty_core::profile::conflicts::last(store, profile)
+        .map(|r| r.missing_entrants)
+        .unwrap_or_default();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let failure = launch::Failure::new(launch::Cause::MissingEntrants {
+        addons: missing.iter().filter_map(|m| m.name.clone()).collect(),
+        entrants: missing.into_iter().flat_map(|m| m.entrants).collect(),
+    });
+    failure.write(&store.root)?;
+    bail!("{}", failure.text())
+}
+
 const UNSUPPORTED_LAUNCH: &str = "launching it stock";
 
 /// A game build the launcher has no table entry for launches stock: the vanilla profile, nothing applied,
@@ -267,6 +289,7 @@ pub(crate) fn gate_unsupported_build(
                     apply: false,
                     row_ids: None,
                     steam_saves_once: false,
+                    ask_missing_entrants: false,
                     ..request
                 },
             )
@@ -527,6 +550,7 @@ pub(crate) fn age_out(request: &mut LaunchRequest, fresh: bool) {
         request.netplay = None;
         request.row_ids = None;
         request.steam_saves_once = false;
+        request.ask_missing_entrants = false;
     }
 }
 
@@ -561,12 +585,13 @@ mod tests {
             id: "x".into(),
             apply: true,
             steam_saves_once: true,
+            ask_missing_entrants: true,
             row_ids: Some(PathBuf::from("ids.json")),
             ..LaunchRequest::default()
         };
         let (profile, out) = gate_unsupported_build(Some("1.0.145.2472".into()), "grid".into(), request);
         assert_eq!(profile, swofty_core::profile::VANILLA);
-        assert!(!out.apply && out.row_ids.is_none() && !out.steam_saves_once);
+        assert!(!out.apply && out.row_ids.is_none() && !out.steam_saves_once && !out.ask_missing_entrants);
         assert_eq!(out.id, "x");
     }
 
@@ -635,11 +660,60 @@ mod tests {
     }
 
     #[test]
+    fn missing_entrants_stop_only_a_start_whose_launcher_asks() {
+        use swofty_core::profile::conflicts::{MissingEntrants, Report, path};
+        let root = std::env::temp_dir().join(format!("swofty-missing-entrants-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let store = Store::new(&root);
+        let asks = LaunchRequest {
+            ask_missing_entrants: true,
+            ..LaunchRequest::default()
+        };
+        ask_missing_entrants(&store, "grid", &asks).unwrap();
+        let mut report = Report::default();
+        swofty_core::write_json(&path(&store, "grid"), &report).unwrap();
+        ask_missing_entrants(&store, "grid", &asks).unwrap();
+        assert_eq!(launch::Failure::read(&root), None);
+        report.missing_entrants.push(MissingEntrants {
+            addon: Some("t.season".into()),
+            name: Some("Season".into()),
+            lists: ["f1_2026".to_owned()].into(),
+            entrants: ["dm_208".to_owned()].into(),
+        });
+        swofty_core::write_json(&path(&store, "grid"), &report).unwrap();
+        let armed = LaunchRequest {
+            netplay: Some("armed".into()),
+            ..asks.clone()
+        };
+        let lent = LaunchRequest {
+            row_ids: Some(PathBuf::from("ids.json")),
+            ..asks.clone()
+        };
+        for quiet in [LaunchRequest::default(), armed, lent] {
+            ask_missing_entrants(&store, "grid", &quiet).unwrap();
+            assert_eq!(launch::Failure::read(&root), None, "{quiet:?}");
+        }
+        let e = ask_missing_entrants(&store, "grid", &asks)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("dm_208") && e.contains("Season"), "{e}");
+        assert_eq!(
+            launch::Failure::read(&root).unwrap().cause,
+            launch::Cause::MissingEntrants {
+                addons: ["Season".to_owned()].into(),
+                entrants: ["dm_208".to_owned()].into(),
+            }
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
     fn an_old_launch_request_plays_on_launcher_saves_again() {
         let asked = || LaunchRequest {
             netplay: Some("armed".into()),
             row_ids: Some(PathBuf::from("row_ids.json")),
             steam_saves_once: true,
+            ask_missing_entrants: true,
             ..LaunchRequest::default()
         };
         let mut fresh = asked();
@@ -648,6 +722,7 @@ mod tests {
         let mut old = asked();
         age_out(&mut old, false);
         assert!(!old.steam_saves_once);
+        assert!(!old.ask_missing_entrants);
         assert_eq!(old.netplay, None);
         assert_eq!(old.row_ids, None);
     }

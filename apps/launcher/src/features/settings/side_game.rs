@@ -65,9 +65,29 @@ impl Shell {
             .maybe(start);
         std::iter::once(starting)
             .chain(self.settings_side_launch_option(side, cx))
+            .chain(self.settings_side_rooms(side, cx))
             .chain(self.settings_side_native_note(side))
             .chain(self.settings_side_kept_files(side, cx))
             .collect()
+    }
+
+    /// F1 Manager 2024's multiplayer settings, shown once the player is signed in.
+    fn settings_side_rooms(&self, side: &Side, cx: &mut Context<Self>) -> Option<Group> {
+        if side.game() != GameId::F1Manager24 || !self.signed_in() {
+            return None;
+        }
+        let auto = Switch::new("settings-room-addons-auto")
+            .checked(self.prefs.room_addons_auto)
+            .on_click(cx.listener(|this, on: &bool, window, cx| this.set_room_addons_auto(*on, window, cx)));
+        Some(
+            Group::new(tr("Multiplayer")).row(
+                SettingRow::new(tr("Install a room's addons automatically"))
+                    .description(tr(
+                        "On by default. When you join a room, the launcher installs the addon versions the room plays with, also over a newer version you have. Your own copy of an addon stays until you press Get room addons. When off, Get room addons on the Multiplayer page installs them",
+                    ))
+                    .control(auto),
+            ),
+        )
     }
 
     /// A way to point the launcher at a copy it didn't find, by the folder that holds the game's exe.

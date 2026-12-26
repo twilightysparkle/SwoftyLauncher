@@ -52,7 +52,7 @@ const LAYOUT: &str = "\
 ";
 
 #[test]
-fn an_empty_setup_tab_fault_names_the_layouts_addon_on_both_builds() {
+fn an_empty_setup_tab_fault_names_the_layouts_addon_on_every_build() {
     for at in EMPTY_SETUP_TAB_AT {
         let d = diagnose(&season_on(&fault_log(LAYOUT, at, "reading 0xc0be595b60"))).unwrap();
         assert_eq!(d.id, "setup_layout_empty_tab", "{at:#x}");
@@ -90,7 +90,7 @@ fn a_fault_near_but_not_at_a_season_address_is_not_named() {
 }
 
 #[test]
-fn a_missing_row_fault_names_its_table_on_both_builds() {
+fn a_missing_row_fault_names_its_table_on_every_build() {
     for c in ROW_CRASHES {
         for at in c.at {
             let d = diagnose(&season_on(&fault_log("", at, "reading 0xffffffffffffffff"))).unwrap();
@@ -102,9 +102,16 @@ fn a_missing_row_fault_names_its_table_on_both_builds() {
 }
 
 #[test]
+fn the_ea_apps_entrant_reference_crash_is_named() {
+    let d = diagnose(&season_on(&fault_log("", 0x24d9396, "reading 0x161000005c"))).unwrap();
+    assert_eq!(d.id, "season_entrant_reference");
+}
+
+#[test]
 fn row_crash_addresses_and_ids_are_unique() {
     let mut at: Vec<u64> = ROW_CRASHES.iter().flat_map(|c| c.at).collect();
     at.extend(DRIVER_BODY_AT);
+    at.extend(EMPTY_SETUP_TAB_AT);
     let mut ids: Vec<&str> = ROW_CRASHES.iter().map(|c| c.id).collect();
     let (n, m) = (at.len(), ids.len());
     at.sort_unstable();

@@ -10,6 +10,7 @@ mod addon_install;
 mod config;
 mod migrate;
 mod profiles;
+pub mod replaced;
 mod scan;
 pub(crate) mod swap;
 

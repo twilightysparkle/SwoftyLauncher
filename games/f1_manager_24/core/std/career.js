@@ -1362,15 +1362,28 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
         });
     }
 
+    let loads = 0;
+
+    // `opts.wanted` is asked right before the game is told to load: one that got ready after its caller gave it up is not sent.
     function load(slot, opts) {
+        const wanted = opts && typeof opts.wanted === "function" ? opts.wanted : () => true;
+        const mine = ++loads;
+        const given = () => new Error("the load was given up before the game got ready for it");
         const show = !opts || opts.show !== false;
         const named = slot === undefined || slot === null ? null : String(slot);
         return startClear(named === null ? "ContinueGame" : "LoadGame " + named).then((clear) => {
             if (!clear)
                 throw new Error("the season is still being put into the new career");
+            if (!wanted())
+                throw given();
             opensCareer();
             return modules();
         }).then((M) => {
+            if (!wanted()) {
+                if (mine === loads)
+                    opening = false;
+                throw given();
+            }
             quiet.hold("career load", LOAD_QUIET_MS);
             const wait = new Promise((resolve) => setTimeout(() => resolve(true), LOAD_WAIT_MS));
             return Promise.race([forgetCreated().then(() => prepareLoad(named)), wait]).then((ok) => {
@@ -1380,6 +1393,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                         ui.blocked(STUCK_TITLE, STUCK_MESSAGE);
                     throw new Error(STUCK_MESSAGE);
                 }
+                if (!wanted())
+                    throw given();
                 const go = () => sendRaw(M, named === null ? "ContinueGame" : "LoadGame", named === null ? undefined : named);
                 const wrong = lookMismatch(current.type);
                 if (wrong)
@@ -1394,8 +1409,10 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
                 else
                     go();
             }).catch((e) => {
-                opening = false;
-                quiet.release("career load");
+                if (mine === loads) {
+                    opening = false;
+                    quiet.release("career load");
+                }
                 throw e;
             });
         });

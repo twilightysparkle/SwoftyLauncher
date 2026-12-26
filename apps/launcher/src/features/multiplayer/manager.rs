@@ -471,13 +471,24 @@ pub(crate) fn host_edit_news(was: Option<&Room>, now: Option<&Room>) -> Option<S
 }
 
 /// What a player is told when the room they are in plays with other addons than it did: the host updated them. `lacks`:
-/// some of them aren't here yet. There is nothing to get after the host only took one out.
-pub(crate) fn room_addons_news(was: Option<&Room>, now: Option<&Room>, lacks: bool) -> Option<String> {
+/// some of them aren't here yet, and the launcher gets them by itself (`auto`) or the player does. There is nothing to get
+/// after the host only took one out.
+pub(crate) fn room_addons_news(
+    was: Option<&Room>,
+    now: Option<&Room>,
+    lacks: bool,
+    auto: bool,
+) -> Option<String> {
     let (was, now) = (was?, now?);
     let (had, has) = (was.played_set(), now.played_set());
-    (!now.host && was.code == now.code && !had.is_empty() && had != has).then(|| match lacks {
-        true => tr("The host updated the room's addons. Get them before the next session.").to_owned(),
-        false => tr("The host updated the room's addons. You have every addon you need.").to_owned(),
+    (!now.host && was.code == now.code && !had.is_empty() && had != has).then(|| match (lacks, auto) {
+        (true, true) => {
+            tr("The host updated the room's addons. The launcher installs them for you.").to_owned()
+        }
+        (true, false) => {
+            tr("The host updated the room's addons. Get them before the next session.").to_owned()
+        }
+        (false, _) => tr("The host updated the room's addons. You have every addon you need.").to_owned(),
     })
 }
 
@@ -794,7 +805,7 @@ impl Shell {
             let lacks = missing.as_ref().is_some_and(|m| !m.is_empty());
             for text in [
                 host_edit_news(was, view.room.as_ref()),
-                room_addons_news(was, view.room.as_ref(), lacks),
+                room_addons_news(was, view.room.as_ref(), lacks, self.prefs.room_addons_auto),
             ]
             .into_iter()
             .flatten()
@@ -822,6 +833,7 @@ impl Shell {
             cx.notify();
         }
         self.manager_missing_check(cx);
+        self.manager_addons_auto(cx);
         self.manager_addons_check(cx);
         self.manager_off_check(cx);
         self.manager_start_tick(cx);
@@ -960,8 +972,9 @@ impl Shell {
         .detach();
     }
 
-    /// Whether the launcher is taking up a game an earlier one left open, which a Play would end; says so.
-    pub(crate) fn manager_taking_up(&self, cx: &mut Context<Self>) -> bool {
+    /// Whether Play waits for now, and says why: the launcher is taking up a game an earlier one left open, which a Play
+    /// would end, or it gets the room's addons first.
+    pub(crate) fn manager_taking_up(&mut self, cx: &mut Context<Self>) -> bool {
         if self.manager.attaching {
             post(
                 Notification::info(tr(
@@ -989,7 +1002,11 @@ impl Shell {
         if let Some(why) = there {
             post(Notification::warning(why), cx);
         }
-        self.manager.attaching || bringing || held.is_some() || there.is_some()
+        self.manager.attaching
+            || bringing
+            || held.is_some()
+            || there.is_some()
+            || self.manager_addons_first(cx)
     }
 
     /// Goes on with the room's game when an earlier launcher left it open: the module's session starts around it and the

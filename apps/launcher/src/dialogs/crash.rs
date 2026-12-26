@@ -58,6 +58,21 @@ impl Kicker {
     }
 }
 
+/// The text of the [`known_problems::NO_COOP_LIST`] diagnosis in the launcher's language.
+fn no_coop_list_text() -> (String, String, Vec<String>) {
+    (
+        tr("This Co-op career can't load on this PC").to_owned(),
+        tr("F1 25 can't find this career's list of cars on this PC. It was closed before the session started, because it would have crashed.").to_owned(),
+        vec![
+            tr("If you were hosting, ask the other player to host this career instead.").to_owned(),
+            trf!(
+                "If the other player was hosting, or that doesn't help, press {button} and say which career it is.",
+                button = send_logs::label()
+            ),
+        ],
+    )
+}
+
 /// What the crash modal shows for one crashed session, or one that ended stuck.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CrashView {
@@ -255,6 +270,9 @@ impl Crashes {
                         let facts = CrashFacts::read(&session, fresh);
                         if !crashed {
                             let stall = known_problems::blocked(&session, game_dir.as_deref(), &store)
+                                .or_else(|| {
+                                    known_problems::coop_list_missing(&session, game_dir.as_deref(), &store)
+                                })
                                 .or_else(|| known_problems::stall(&session, game_dir.as_deref(), &store))
                                 .or_else(|| known_problems::stuck(&session, game_dir.as_deref(), &store))
                                 .or_else(|| known_problems::tyres(&session, game_dir.as_deref(), &store))
@@ -482,6 +500,7 @@ impl Shell {
         let auto = view.auto_shown(self.account.allowed());
         let covered = auto.is_some_and(AutoSend::covers);
         let (title, what, steps) = match &view.diagnosis {
+            Some(d) if d.id == known_problems::NO_COOP_LIST => no_coop_list_text(),
             Some(d) => (d.title.clone(), d.what.clone(), d.steps.clone()),
             None if covered => (
                 tr("We couldn't tell why it crashed").to_owned(),

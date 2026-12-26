@@ -236,6 +236,8 @@ struct ReplayGuard {
     logic::ReplayIds last_refused;
     // The ids of the room the replay was recorded in; none for any other replay.
     std::optional<logic::RoomMap> room;
+    // The saved ids of the load that runs or ran last were mapped as its entrant lists were read.
+    std::atomic<bool> read_mapped{};
 };
 
 extern ReplayGuard replay_guard;

@@ -162,11 +162,38 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         return id === "hub" && !!std.screen && std.screen.view !== "Frontend";
     }
 
+    // Whether the game is at work with its saves, null where it doesn't say.
+    function savesBusy(std) {
+        try {
+            var said = std.game.data.get(["Save"], "isBusy", null);
+            return typeof said === "boolean" ? said : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
     var SLOT = /^[A-Za-z0-9_-]{1,32}$/;
     var MENU_SETTLE_MS = 1500;
     var HUB_WAIT_MS = 120000;
     var CREATED_WAIT_MS = 180000;
     var FETCH_TRIES = 5;
+    var ASK_AGAIN_MS = [3000, 6000, 12000, 24000];
+    var PREPARE_MS = 30000;
+    var SILENT_MS = 30000;
+    // The game throws a load away without a word while it is at work with its saves, as it is from its start until it has
+    // read them all. The room's load waits for that to be over, and one that was lost all the same is sent again.
+    var SAVE_LOOK_MS = 100;
+    var FREE_LOOKS = 5;
+    var BUSY_MS = 120000;
+    var STALL_MS = 1000;
+    var SENDS = 3;
+    var AGAIN_SWITCH = "load_again";
+    var NO_MENU_MS = 60000;
+    var ENGINE = "common/core/Engine";
+    var OPENS_CAREER = ["LoadGame", "ContinueGame", "NewCareer", "StartScenario"];
+    var KEPT_LINES = 30;
+    var STILL_BUSY = "The game is still busy with its saves. Wait a moment, then try again.";
+    var NOT_READY = "The game didn't get ready to open the save. Try again, or close the game and press Play on the room page.";
 
     function bridgeCall(bridge, method, path, body) {
         return new Promise(function (resolve, reject) {
@@ -219,8 +246,8 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
                     },
                 });
             },
-            load: function (slot) {
-                return career.loadGame(slot, { show: false });
+            load: function (slot, wanted) {
+                return career.loadGame(slot, { show: false, wanted: wanted });
             },
             seasons: typeof career.seasonFlow === "function",
             seasonFlow: typeof career.seasonFlow === "function" ? function () { return career.seasonFlow(); } : null,
@@ -236,12 +263,18 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         });
     }
 
+    var LOST = {};
+
     function createLaunch(deps) {
         var started = false;
         var tries = 0;
         var busy = false;
         var resumed = false;
         var trace = deps.trace || function () {};
+        var after = deps.after || function () {};
+        // Whether something opened a career on this page already, and whether that can be told at all.
+        var opened = deps.opened || function () { return false; };
+        var watched = deps.watched || function () { return true; };
         var info = { state: "pending", action: null, slot: null, step: null, why: null };
 
         function now(state, more) {
@@ -267,14 +300,130 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         function load(intent, api) {
             if (!SLOT.test(String(intent.slot || "")))
                 return fail("load", "the launcher named no slot");
-            trace("loadGame " + intent.slot);
-            return Promise.resolve().then(function () { return api.load(intent.slot); })
-                .then(function () { return deps.waitHub(HUB_WAIT_MS); })
+            if (!deps.saveBusy || switchedOff())
+                return send(intent, api, 1, false);
+            return whenFree(intent, api, 1, deps.clock());
+        }
+
+        function switchedOff() {
+            return !!deps.offs && deps.offs(AGAIN_SWITCH);
+        }
+
+        // Sends the load once the game is done with its saves. `from` is when the wait for that began.
+        function whenFree(intent, api, nth, from) {
+            var before = deps.opens();
+            var free = 0;
+            var said = false;
+            function look() {
+                if (!deps.atMenu()) {
+                    trace("load: the main menu was left before " + intent.slot + " was sent");
+                    started = false;
+                    now("none");
+                    return Promise.resolve("skipped");
+                }
+                if (deps.opens() !== before) {
+                    now("none");
+                    trace("load: something opened a career first, " + intent.slot + " is left to the button");
+                    return Promise.resolve("left");
+                }
+                var busyNow = deps.saveBusy();
+                if (busyNow === null) {
+                    trace("load: this game doesn't say whether it is busy with its saves, " + intent.slot + " is sent once");
+                    return send(intent, api, nth, false);
+                }
+                var waited = Math.round((deps.clock() - from) / 1000);
+                free = busyNow ? 0 : free + 1;
+                if (busyNow && !said) {
+                    said = true;
+                    trace("save handler busy, waiting");
+                }
+                if (free >= FREE_LOOKS) {
+                    if (said)
+                        trace("save handler free after " + waited + " s");
+                    return send(intent, api, nth, true, from);
+                }
+                if (deps.clock() - from >= BUSY_MS) {
+                    trace("save handler still busy after " + waited + " s, " + intent.slot + " is not sent");
+                    return fail("load", STILL_BUSY);
+                }
+                return deps.wait(SAVE_LOOK_MS).then(look);
+            }
+            return look();
+        }
+
+        // Whether the game surely took no load since it was sent: it never was at work with a save, still shows its main
+        // menu, nobody opened anything, and this page never stood still, so nothing went by unseen. Any doubt is a no.
+        function wasLost(began, over) {
+            var before = deps.opens();
+            var from = deps.clock();
+            var last = from;
+            function look() {
+                var at = deps.clock();
+                if (over() || began() || deps.saveBusy() !== false || at - last > STALL_MS || !deps.atMenu() || deps.opens() !== before || switchedOff())
+                    return Promise.resolve(false);
+                last = at;
+                if (at - from > SILENT_MS)
+                    return Promise.resolve(true);
+                return deps.wait(SAVE_LOOK_MS).then(look);
+            }
+            return look();
+        }
+
+        function send(intent, api, nth, guarded, from) {
+            trace("loadGame " + intent.slot + (nth > 1 ? " (" + nth + ")" : ""));
+            var wanted = true;
+            var waits = false;
+            var began = false;
+            var held = false;
+            var heard = guarded ? deps.onSaveBusy(function () { began = true; }) : null;
+            // Asked for the last time right before the load goes out.
+            function goes() {
+                began = false;
+                if (wanted && guarded && deps.saveBusy() !== false) {
+                    held = true;
+                    wanted = false;
+                }
+                return wanted;
+            }
+            function done() {
+                if (heard)
+                    heard.remove();
+                heard = null;
+            }
+            return within(Promise.resolve().then(function () { return api.load(intent.slot, goes); }), deps.prepareMs || PREPARE_MS)
+                .then(function (r) {
+                    if (r.timedOut) {
+                        // A load that gets ready after this is not sent any more: the player may have pressed again.
+                        wanted = false;
+                        return null;
+                    }
+                    waits = true;
+                    after(SILENT_MS, function () {
+                        if (waits && deps.atMenu())
+                            trace("load: " + intent.slot + " was sent, and the game is still at its main menu after " + SILENT_MS / 1000 + " s");
+                    });
+                    trace("load sent (" + nth + ")");
+                    var hub = deps.waitHub(HUB_WAIT_MS);
+                    if (!heard || nth >= SENDS || !watched())
+                        return hub;
+                    return Promise.race([hub, wasLost(function () { return began; }, function () { return !waits; }).then(function (lost) { return lost ? LOST : hub; })]);
+                })
                 .then(function (reached) {
+                    waits = false;
+                    done();
+                    if (reached === LOST) {
+                        trace("load (" + nth + ") was lost: the game never began it");
+                        return whenFree(intent, api, nth + 1, deps.clock());
+                    }
+                    if (reached === null)
+                        return deps.atMenu() ? fail("prepare", NOT_READY) : handed("load");
                     if (!reached)
                         return deps.atMenu() ? fail("load", "the career did not open") : handed("load");
                     return report("/room/loaded", intent.slot, "loaded");
                 }, function (e) {
+                    done();
+                    if (held)
+                        return whenFree(intent, api, nth, from);
                     return deps.atMenu() ? fail("load", (e && e.message) || e) : handed("load");
                 });
         }
@@ -372,8 +521,11 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
             if (!SLOT.test(name))
                 return Promise.resolve({ ok: false, reason: "The launcher named no save. Close the game and press Play on the room page." });
             busy = true;
+            started = true;
             return Promise.resolve().then(function () { return act({ action: "load", slot: name }); }).then(function (r) {
                 busy = false;
+                if (r === "skipped" || r === "left")
+                    return { ok: false, reason: r === "left" ? "Another career is opening." : "Go back to the main menu first." };
                 return r === "failed" ? { ok: false, reason: info.why } : { ok: true, reason: null };
             }, function (e) {
                 busy = false;
@@ -405,12 +557,29 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
                 if (!deps.atMenu())
                     return "skipped";
                 return deps.fetch().then(function (intent) {
+                    if (intent && intent.action === "load") {
+                        if (!deps.atMenu())
+                            return "skipped";
+                        if (opened()) {
+                            // The game may still stay at this menu, so the room's button has to be free.
+                            started = true;
+                            now("none");
+                            trace("load: something opened a career first, " + intent.slot + " is left to the button");
+                            return "left";
+                        }
+                    }
                     started = true;
                     return act(intent || { action: "none" });
                 }, function (e) {
                     tries += 1;
+                    trace("launcher not asked, try " + tries + " of " + FETCH_TRIES + ": " + ((e && e.message) || e));
                     if (tries >= FETCH_TRIES)
                         started = true;
+                    else if (watched())
+                        after(ASK_AGAIN_MS[tries - 1], function () {
+                            if (!started && !opened())
+                                (deps.again || run)();
+                        });
                     now("none");
                     deps.log("room launch not asked: " + ((e && e.message) || e));
                     return "unanswered";
@@ -425,10 +594,37 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         var bridge = String((std.options && std.options.bridge) || "").replace(/\/+$/, "");
         if (!bridge || !std.events)
             return null;
+        // What the launcher didn't hear is told with the next line it does hear.
+        var kept = [];
+        var tell = function (line, of) {
+            bridgeCall(bridge, "POST", "/room/trace", { line: line }).then(function () {
+                kept.splice(0).forEach(function (k) {
+                    tell("late, " + Math.round((Date.now() - k.at) / 1000) + " s ago: " + k.line, k);
+                });
+            }, function () {
+                kept.push(of);
+                if (kept.length > KEPT_LINES)
+                    kept.shift();
+            });
+        };
         var say = function (line) {
             std.log.info("room launch: " + line);
-            bridgeCall(bridge, "POST", "/room/trace", { line: line }).then(null, function () { return null; });
+            tell(line, { at: Date.now(), line: line });
         };
+        var opens = 0;
+        var watching = false;
+        if (std.game && typeof std.game.require === "function")
+            std.game.require(ENGINE).then(function (engine) {
+                if (!engine || typeof engine.sendEvent !== "function")
+                    return;
+                var send = engine.sendEvent;
+                engine.sendEvent = function (name) {
+                    if (OPENS_CAREER.indexOf(name) >= 0)
+                        opens += 1;
+                    return send.apply(this, arguments);
+                };
+                watching = true;
+            }, function () { return null; });
         var launch = createLaunch({
             atMenu: function () { return atMenu(std); },
             wait: function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); },
@@ -437,6 +633,21 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
             api: function () { return seasonsApi(std); },
             log: function (line) { std.log.info(line); },
             trace: say,
+            after: function (ms, f) { setTimeout(f, ms); },
+            opened: function () { return opens > 0; },
+            opens: function () { return opens; },
+            clock: function () { return Date.now(); },
+            saveBusy: function () { return savesBusy(std); },
+            onSaveBusy: function (f) {
+                try {
+                    return std.game.data.watch(["Save"], "isBusy", function (on) { if (on) f(); }, { immediate: false });
+                } catch (e) {
+                    return null;
+                }
+            },
+            offs: function (name) { return screensOff(std, client && client.doc).split(/[\s,]+/).indexOf(name) >= 0; },
+            watched: function () { return watching; },
+            again: function () { again(); },
             changed: function (info) {
                 if (client)
                     client.launch = info;
@@ -484,12 +695,20 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         var career = std.career || {};
         say("addon loaded, view " + (std.screen && std.screen.view) + ", screen " + (std.screen && std.screen.current) +
             ", newCareer " + (typeof career.newCareer) + ", created " + (typeof career.created));
+        var menuSeen = atMenu(std);
+        if (!menuSeen && std.screen && std.screen.view === "Frontend")
+            setTimeout(function () {
+                if (!menuSeen && std.screen.view === "Frontend")
+                    say("no main menu after " + NO_MENU_MS / 1000 + " s, the game shows " + (std.screen.current || "nothing known"));
+            }, NO_MENU_MS);
         std.events.on("screen", function (e) {
             if (!e)
                 return;
-            say("screen " + e.id + " (view " + e.view + ")");
-            if (e.id === "mainmenu")
+            say("screen " + e.id + " (view " + e.view + (e.weekend ? ", at " + e.weekend : "") + ")");
+            if (e.id === "mainmenu") {
+                menuSeen = true;
                 again();
+            }
             if (atCareer(std, e.id))
                 atHub();
         });

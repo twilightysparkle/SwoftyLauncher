@@ -1,6 +1,6 @@
 use super::*;
 
-fn record_track_game(root: &Path) -> Game {
+pub(super) fn record_track_game(root: &Path) -> Game {
     use swofty_formats::gvdb::Record;
     let dir = root.join("game");
     std::fs::create_dir_all(dir.join("game_package/gamedatabases")).unwrap();

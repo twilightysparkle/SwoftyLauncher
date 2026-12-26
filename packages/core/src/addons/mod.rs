@@ -1,6 +1,7 @@
 //! Installed addons on the launcher side: the registry, packages and imports, the built-in core addon,
 //! helper programs, addon storage and settings.
 
+pub mod build_tracks;
 pub mod builtin;
 pub mod files;
 pub mod helper;

@@ -901,6 +901,9 @@ pub fn start_with(
         )));
         placed.push(grant);
     }
+    for line in super::multiplayer::room_save::again("right before the start") {
+        note(ClientNote::Log(line));
+    }
     let since = SystemTime::now();
     match route {
         Route::Steam(install) => {
@@ -1002,6 +1005,9 @@ pub fn start_with(
         "F1 Manager 2024 started (pid {pid}) after {:.1} s",
         asked.elapsed().as_secs_f64()
     )));
+    for line in super::multiplayer::room_save::again("once the game runs") {
+        note(ClientNote::Log(line));
+    }
     if let Some(b) = &bridge {
         b.log_to(dir.join(BRIDGE_LOG));
     }

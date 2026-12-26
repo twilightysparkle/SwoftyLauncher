@@ -1597,6 +1597,9 @@ inline constexpr site<"site_Game_CameraTargetKeyReadC"> site_Game_CameraTargetKe
 inline constexpr site<"site_Game_CameraTargetKeyReadD"> site_Game_CameraTargetKeyReadD{}; // L2 experimental
 inline constexpr call<"site_Game_CareerContinue_DriverSlotTitle"> site_Game_CareerContinue_DriverSlotTitle{}; // L2 experimental
 inline constexpr call<"site_Game_CareerContinue_MyTeamSlotTitle"> site_Game_CareerContinue_MyTeamSlotTitle{}; // L2 experimental
+inline constexpr site<"site_Game_CareerEvent_HideHeadWorld"> site_Game_CareerEvent_HideHeadWorld{}; // L2 experimental
+inline constexpr site<"site_Game_CareerEvent_OnEventKeyReturn"> site_Game_CareerEvent_OnEventKeyReturn{}; // L2 experimental
+inline constexpr site<"site_Game_CareerEvent_ShowHeadWorld"> site_Game_CareerEvent_ShowHeadWorld{}; // L2 experimental
 inline constexpr site<"site_Game_CareerEventsSequencerFirstRecord"> site_Game_CareerEventsSequencerFirstRecord{}; // L2 experimental
 inline constexpr site<"site_Game_CareerEventsSequencerPlayerDriver"> site_Game_CareerEventsSequencerPlayerDriver{}; // L2 experimental
 inline constexpr site<"site_Game_CareerEventsSequencerPlayerDriverJoin"> site_Game_CareerEventsSequencerPlayerDriverJoin{}; // L2 experimental

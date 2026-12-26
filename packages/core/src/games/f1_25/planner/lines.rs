@@ -74,6 +74,19 @@ pub fn kept_lists_line(name: &str, lists: &[String]) -> String {
     )
 }
 
+/// The build warning for an imported mod whose database changes would leave line-ups without `lost` entrants.
+pub fn lost_entrants_line(name: &str, lost: &[String]) -> String {
+    let shown: Vec<&str> = lost.iter().take(8).map(String::as_str).collect();
+    let more = match lost.len() > shown.len() {
+        true => format!(" and {} more", lost.len() - shown.len()),
+        false => String::new(),
+    };
+    format!(
+        "{name}: its database changes are left out: with them the line-ups name {}{more}, which no row has, and the game would crash before the main menu. Its other files are still used",
+        shown.join(", ")
+    )
+}
+
 pub fn waiting_lines(waiting: &[Op], features: &Features) -> Vec<String> {
     let mut counts: BTreeMap<(String, Kind), usize> = BTreeMap::new();
     for op in waiting {

@@ -941,6 +941,8 @@ inline constexpr call<"site_Sess_AiVehicleRegisterCall"> site_Sess_AiVehicleRegi
 inline constexpr call<"site_Sess_ControllerSystem_ApplyRecordCall"> site_Sess_ControllerSystem_ApplyRecordCall{}; // L2 experimental
 inline constexpr site<"site_Sess_GarageSlots_Done"> site_Sess_GarageSlots_Done{}; // L2 experimental
 inline constexpr site<"site_Sess_GarageSlots_GarageLoad"> site_Sess_GarageSlots_GarageLoad{}; // L2 experimental
+inline constexpr site<"site_Sess_GarageSlots_ListAssignments"> site_Sess_GarageSlots_ListAssignments{}; // L2 experimental
+inline constexpr site<"site_Sess_GarageSlots_ListStandings"> site_Sess_GarageSlots_ListStandings{}; // L2 experimental
 inline constexpr call<"site_Sess_InGamePlayerFinishedAiCall"> site_Sess_InGamePlayerFinishedAiCall{}; // L2 experimental
 inline constexpr site<"site_Sess_InGameRaceRetirementDriver"> site_Sess_InGameRaceRetirementDriver{}; // L2 experimental
 inline constexpr site<"site_Sess_InGameRaceRetirementDriverJoin"> site_Sess_InGameRaceRetirementDriverJoin{}; // L2 experimental

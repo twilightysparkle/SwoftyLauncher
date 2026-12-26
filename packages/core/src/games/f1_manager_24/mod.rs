@@ -283,7 +283,8 @@ impl Launch for Play {
         let Some(folder) = saves::folder_for(Some(game_dir)) else {
             return crate::games::CareerFix::default();
         };
-        let (repaired, tutorial, log) = seasons::start::repair_slots(root, &folder, &saves::game_running);
+        let (repaired, tutorial, mut log) = seasons::start::repair_slots(root, &folder, &saves::game_running);
+        log.extend(multiplayer::room_save::again("after the launcher's own check"));
         crate::games::CareerFix {
             repaired,
             tutorial,

@@ -12,11 +12,8 @@
 #include "core/runtime/build.hpp"
 #include "core/runtime/files.hpp"
 #include "core/runtime/runtime.hpp"
+#include "core/runtime/version.hpp"
 #include "core/testing/save_sandbox_logic.hpp"
-
-#ifndef SWOFTY_CORE_VERSION
-#define SWOFTY_CORE_VERSION ""
-#endif
 
 namespace career::plain_saves {
 

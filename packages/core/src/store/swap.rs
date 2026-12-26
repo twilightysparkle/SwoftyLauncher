@@ -145,6 +145,38 @@ pub(super) fn swap_in_held(
     Ok(())
 }
 
+/// [`swap_in_held`] that moves the old folder to `kept` for good, when there is one, or copies it there when that is on
+/// another disk.
+pub(super) fn swap_in_keeping_held(
+    staging: &Path,
+    dest: &Path,
+    name: &str,
+    kept: Option<&Path>,
+    rename: Rename,
+    delete: Delete,
+) -> Result<()> {
+    let Some(kept) = kept else {
+        return swap_in_held(staging, dest, name, rename, delete);
+    };
+    if let Some(addons) = dest.parent() {
+        crate::platform::background::interrupt(addons);
+    }
+    match waiting_out_locks(|| rename(dest, kept)) {
+        Ok(()) => swap_in_held(staging, dest, name, &mut *rename, delete).inspect_err(|_| {
+            waiting_out_locks(|| rename(kept, dest)).ok();
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => super::replaced::copy_whole(dest, kept)
+            .and_then(|()| swap_in_held(staging, dest, name, rename, delete))
+            .inspect_err(|_| {
+                // While `dest` is missing this may be the only whole copy.
+                if dest.exists() {
+                    std::fs::remove_dir_all(kept).ok();
+                }
+            }),
+        Err(e) => Err(not_done(&format!("Couldn't update {name}"), &e)),
+    }
+}
+
 /// Deletes an addon's folder whole or not at all: it is moved aside first, so
 /// a file still in use stops the removal before anything is deleted. An old
 /// copy that can't be deleted yet is deleted on the next start.

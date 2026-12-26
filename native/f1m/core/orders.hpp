@@ -41,6 +41,8 @@ inline constexpr uintptr_t LAST_REPLY = 0x80;
 uintptr_t block(uintptr_t sim, unsigned car);
 // Whether the car is of the team this game's player runs.
 bool own_car(Platform &p, uintptr_t sim, unsigned car);
+// Whether the car is known to be another team's; false as well when that does not read.
+bool others_car(Platform &p, uintptr_t sim, unsigned car);
 // Whether no session runs: the set-up and tyres then go to the weekend's stored set-up instead of the pending block.
 bool before_session(Platform &p, uintptr_t sim);
 

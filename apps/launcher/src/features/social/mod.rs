@@ -34,6 +34,7 @@ use swofty_core::social::{ActivityKind, ActivityReport, Notification, RecentPlay
 use swofty_i18n::tr;
 
 use crate::shell::Shell;
+use invite::InvitedRoom;
 pub(crate) use state::{Data, Load};
 
 /// A message the server's screening turned down: the conversation, the text put back, and the server's sentence.
@@ -335,18 +336,16 @@ impl Social {
         cx: &mut Context<Shell>,
     ) {
         shell.social.read_notification(&notification.id, cx);
-        let shared = notification
-            .data
-            .get("room")
-            .and_then(|r| serde_json::from_value::<swofty_core::social::RoomRef>(r.clone()).ok())
-            .is_some_and(|r| r.shared_career());
-        if let Some(code) = notification
-            .data
-            .pointer("/room/code")
-            .and_then(serde_json::Value::as_str)
-        {
-            shell.social_join_room(code.to_owned(), shared, window, cx);
+        let Some((code, kind)) = invite::invited_room(notification) else {
+            return;
+        };
+        if kind == InvitedRoom::SharedCareer {
+            shell.social_join_room(code, true, window, cx);
+            return;
         }
+        shell.show_game_then(GameId::F1_25, window, cx, move |shell, window, cx| {
+            shell.join_from_invite(code, kind == InvitedRoom::Coop, window, cx);
+        });
     }
 
     /// Opens the addon comment a notification is about, in the addon's own game: a comment on an F1 Manager 2024

@@ -1,7 +1,7 @@
 //! Which addon overrides which in a profile's build: kept from the last
 //! build and checked on request without installing anything.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -31,12 +31,37 @@ pub struct Report {
     /// Per addon id, the game's entrant lists it renamed or removed that the build kept.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept_lists: BTreeMap<String, Vec<String>>,
+    /// The imported mods whose database changes the build left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out_db: Vec<LeftOutDb>,
     /// Addons whose database changes waited for rows another addon adds, so they load below it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits: Vec<Wait>,
+    /// The entrants the line-ups name and no row has, which crash the game before its main menu.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_entrants: Vec<MissingEntrants>,
     /// The composed HUD's warning that HUD customisation closes the game, for the player.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hud_editor: Option<String>,
+}
+
+/// An imported mod whose database changes would leave line-ups without `entrants`, which closes the game at its start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOutDb {
+    pub addon: String,
+    pub name: String,
+    pub entrants: Vec<String>,
+}
+
+/// Entrants without a row that line-ups name because of `addon`; none when no addon is on record for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingEntrants {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub lists: BTreeSet<String>,
+    pub entrants: BTreeSet<String>,
 }
 
 /// `addon` changes rows that `on` adds.
@@ -215,7 +240,9 @@ pub(crate) fn summarise(
         order: Vec::new(),
         stock_removals: BTreeMap::new(),
         kept_lists: BTreeMap::new(),
+        left_out_db: Vec::new(),
         waits: Vec::new(),
+        missing_entrants: Vec::new(),
         hud_editor: None,
     };
     (report, within)

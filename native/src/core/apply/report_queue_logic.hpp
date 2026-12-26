@@ -2,7 +2,9 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <exception>
 #include <mutex>
+#include <new>
 #include <string>
 
 namespace swofty_core::apply {
@@ -46,5 +48,26 @@ private:
     std::string when_;
     bool wanted_ = false;
 };
+
+// Runs a write of the reports. Both writers are threads of their own, where an exception nobody catches ends the game, and
+// the crash writer runs when the PC may have no memory left. `failed` gets the reason, and may fail itself.
+template <class Write, class Failed> bool run_report_write(Write &&write, Failed &&failed) noexcept
+{
+    const char *why = "an unknown error";
+    try {
+        write();
+        return true;
+    } catch (const std::bad_alloc &) {
+        why = "out of memory";
+    } catch (const std::exception &) {
+        why = "an error while writing";
+    } catch (...) {
+    }
+    try {
+        failed(why);
+    } catch (...) {
+    }
+    return false;
+}
 
 }

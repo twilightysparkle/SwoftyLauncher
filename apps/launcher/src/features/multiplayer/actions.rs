@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::shell::notices::{Notification, Notify};
+use crate::shell::notices::{Notification, Notify, post};
 use crate::ui::Answers;
 use crate::ui::scale::px;
 use gpui_kit::component::WindowExt;
@@ -52,6 +52,10 @@ impl Shell {
     }
 
     pub(super) fn room_begin(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
+        if self.room_held() == RoomHeld::Over {
+            self.room_change(start, window, cx);
+            return;
+        }
         if self.rooms.busy() || !Multiplayer::close_game(self, window, cx) {
             return;
         }
@@ -60,6 +64,54 @@ impl Shell {
         let start = self.own_start(start);
         Multiplayer::start(self, start, cx);
         self.rooms.home = self.rooms.starting.is_some().then(|| self.asked_home());
+    }
+
+    /// Leaves the room that is over, whose page is still open, and opens the one `start` names once it is left. An
+    /// F1 25 that still runs closes first: the player agreed to its restart. One they start while the room is being
+    /// left is asked about again.
+    fn room_change(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
+        let agreed = self.room_game_pids();
+        if !Multiplayer::close_game(self, window, cx) || !self.rooms.leave() {
+            return;
+        }
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let since = Instant::now();
+            loop {
+                cx.background_executor().timer(TICK).await;
+                let waits = this.update_in(cx, |s, window, cx| {
+                    let unasked = game_unasked(&s.room_game_pids(), &agreed);
+                    let step = change_step(s.room_held(), since.elapsed(), unasked);
+                    match step {
+                        ChangeStep::Wait => {}
+                        ChangeStep::Open => s.room_begin(start.clone(), window, cx),
+                        ChangeStep::Ask => s.room_ask_restart(start.clone(), window, cx),
+                        ChangeStep::Late => {
+                            crate::app::app_log::note(
+                                "multiplayer: didn't open the next room, as the last one isn't left",
+                            );
+                            let why = tr("Your last room is still closing. Try again in a moment.");
+                            window.notify(Notification::warning(why), cx);
+                        }
+                        ChangeStep::Drop => {}
+                    }
+                    step == ChangeStep::Wait
+                });
+                if !waits.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// The F1 25 processes of the game's folder.
+    fn room_game_pids(&self) -> Vec<u32> {
+        let Some(install) = &self.game.install else {
+            return Vec::new();
+        };
+        let games = self.game.processes.iter().filter(|g| g.is_in(&install.dir));
+        games.map(|g| g.pid).collect()
     }
 
     fn own_start(&self, start: Start) -> Start {
@@ -107,7 +159,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.rooms.busy() {
+        if !self.room_held().makes_way() {
             return;
         }
         let start = self.own_start(start);
@@ -138,6 +190,11 @@ impl Shell {
             self.room_begin(start, window, cx);
             return;
         }
+        self.room_ask_restart(start, window, cx);
+    }
+
+    /// Asks before an open F1 25 restarts for the room `start` names, and opens the room on a yes.
+    fn room_ask_restart(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
         let shell = cx.entity().downgrade();
         let ok = restart_ok_text(&start);
         // The dialog's builder runs on every frame it draws, so each run gets its own copy of the start.
@@ -365,9 +422,34 @@ impl Shell {
         }
     }
 
-    /// Joins the room with `code` the way typing the code does, as an invite or a friend's room asks.
+    /// Joins the room with `code` the way typing the code does, as an invite or a friend's room asks. The room this
+    /// launcher is in shows its page instead, and with any other room open or on its way a line says so. A room that
+    /// is over is left for it.
     pub(crate) fn room_join_by_code(&mut self, code: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.room_play(Start::Join(code), window, cx);
+        match self.room_join_answer(&code) {
+            JoinAnswer::Joins => self.room_play(Start::Join(code), window, cx),
+            JoinAnswer::Shows => self.room_step_in(cx),
+            JoinAnswer::Says(why) => {
+                crate::app::app_log::note(
+                    "multiplayer: didn't join a room, as this launcher has one already",
+                );
+                window.notify(Notification::info(why), cx);
+            }
+        }
+    }
+
+    /// Whether this launcher is in an F1 25 room or opening one, so that joining another opens no page.
+    pub(crate) fn room_taken(&self) -> bool {
+        !self.room_held().makes_way()
+    }
+
+    fn room_held(&self) -> RoomHeld {
+        let m = &self.rooms;
+        room_held(m.busy(), m.leaving, m.starting.is_some(), m.state.as_ref())
+    }
+
+    fn room_join_answer(&self, code: &str) -> JoinAnswer {
+        join_answer(self.rooms.is_own_room(code), self.room_held())
     }
 
     /// Takes a host whose launcher started again back into their room.
@@ -949,6 +1031,11 @@ impl Multiplayer {
                 })
                 .await;
             this.update(cx, |host, cx| {
+                let kept = job.take_kept();
+                if let Some(line) = fix::kept_line(&kept) {
+                    diag::line(format!("launcher: kept {} replaced addon(s)", kept.len()));
+                    post(Notification::info(line), cx);
+                }
                 let m = host.split().0;
                 if !m.fix.owns(&job) {
                     diag::line("launcher: discarded an addon match from a previous room");

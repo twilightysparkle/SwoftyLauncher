@@ -1,0 +1,112 @@
+{
+ "schema": 1,
+ "name": "site_Sess_GarageSlots_ListStandings",
+ "table": "globals",
+ "author": "coop-empty-list",
+ "row": {
+  "addr": "0x1424a953d",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "session",
+  "evidence": "decomp:own objdump 0x1424aa8f0-0x1424ad900 on Steam 1.0.145;xref:0x1424a953d,0x1424a9544,0x14d95f749",
+  "notes": "mov r15,[r15+0xe18] in Sess_Assign_GarageSlotsByClass, garage_assignment case 0 (game setup mode +0xf9): r15 = the entrants manager, +0xe18 its selected entrant list. The next instruction reads the list's previous season standings (+0x48, +0x40) with no null check."
+ },
+ "signature": {
+  "id": "session.garage_slots_list_standings",
+  "section": ".xtls",
+  "pattern": "4D 8B BF 18 0E 00 00 49 8B 57 48 49 8B 47 40",
+  "match": "0x1424a953d",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1424a953d",
+  "kind": "mid",
+  "expect": "4D 8B BF 18 0E 00 00",
+  "names": [
+   "site_Sess_GarageSlots_ListStandings"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-26",
+    "by": "coop-empty-list",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/coop_list_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-26",
+   "verifier": "review-a465",
+   "kind": "global",
+   "item": "site_Sess_GarageSlots_ListStandings",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own objdump 0x1424a8cf0-0x1424abc00;xref:0x1424a8d23,0x1424a94f8,0x1424a9517,0x1424a9519,0x1424a953d,0x1424a9544",
+   "notes": "gh:review-a465 Second derivation from the exe by an agent (id a465557b8879201bb), same GitHub account as the author; traced on both 1.0.141 (this proof) and Steam 1.0.145 (46009bd3). Switch over the byte at rbx+0xf9, jump table entry 0 is 0x1424a9519. r15 = rdx (second argument) from 0x1424a8d23 and not written again before the switch; the next instruction reads list+0x48 with no null check. No direct jump in the function lands inside the seven bytes."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "coop-empty-list",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1424a953d",
+    "target": "0x1424a953d"
+   },
+   "sigcheck": "passed",
+   "digest": "620ef4530e579a2e75473263a8fba1c3b3c9abd8d81bd80dda8a871add61861b"
+  },
+  {
+   "by": "coop-empty-list",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1424ab13d",
+    "target": "0x1424ab13d"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "2c4c3d67c5b894c923aa37c42ab926cbd3d295a1ee0ed327bd1145053601feda"
+  },
+  {
+   "by": "review-a465",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1424a953d",
+    "target": "0x1424a953d"
+   },
+   "sigcheck": "passed",
+   "digest": "620ef4530e579a2e75473263a8fba1c3b3c9abd8d81bd80dda8a871add61861b"
+  }
+ ]
+}

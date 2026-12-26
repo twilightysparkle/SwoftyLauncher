@@ -2,7 +2,7 @@
 //! started to play with the host uses. The player's own profiles stay as they are.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -365,15 +365,16 @@ pub fn install_all(
 
 /// Installs a listed version from the Addon Browser the way its page does, with what it requires, into no
 /// profile in particular: a new addon goes into every profile, off. The download is checked against the
-/// listing's SHA-256.
+/// listing's SHA-256. `kept` is told the name of each addon whose copy it replaced, and where that copy is now.
 pub fn install_listed(
     store: &Store,
     catalog: &[Addon],
     addon: &Addon,
     v: &catalog::Version,
+    kept: &dyn Fn(&str, PathBuf),
     bytes: &dyn Fn(u64),
 ) -> Result<(), String> {
-    catalog::requires::install(store, catalog, addon, v, &|e| {
+    catalog::requires::install_for_room(store, catalog, addon, v, kept, &|e| {
         if let Event::Stage(Stage::Downloading(n)) = e {
             bytes(n);
         }

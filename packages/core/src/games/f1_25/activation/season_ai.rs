@@ -1,5 +1,6 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use swofty_formats::bxml::{Document, Element};
 use swofty_formats::erp::{ErpFile, Packer, Resource, ZSTD_LEVEL};
@@ -7,6 +8,11 @@ use swofty_formats::pkg::{Node, Pkg, Val, Value, is_pkg};
 
 use crate::Result;
 use crate::games::f1_25::erp::pack::set_fragment_at;
+
+mod shape;
+
+pub use shape::Shape;
+use shape::{Corner, Lap};
 
 /// The AI folders of the game's own 2025 teams: the donors an addon's own folder is built from.
 pub const STOCK_TEAMS: &[&str] = &[
@@ -47,32 +53,46 @@ const VP_LEVEL: i32 = 3;
 
 /// A track the season ships AI data for that the game has its own 2025 data for too: the pair shows how the
 /// season's cars differ from the 2025 ones.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Reference {
     pub track: String,
-    pub season: PathBuf,
+    pub season: Original,
     pub stock: Vec<(String, Original)>,
+    tried: Arc<Tried>,
 }
 
-/// One of the game's own AI archives. Its clones share what was read from it, so a build that tries many
-/// teams against it opens it once.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One of the game's own AI archives or a season's. Its clones share what was read from it, so a build that
+/// tries many teams against it opens it once.
+#[derive(Debug, Clone)]
 pub struct Original {
     pub path: PathBuf,
     read: Arc<Opened>,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 struct Opened {
     brake: OnceLock<Vec<u8>>,
     tables: OnceLock<Tables>,
+    variation: OnceLock<Option<String>>,
+    corners: OnceLock<Option<Vec<Corner>>>,
+    laps: OnceLock<Option<Vec<Vec<Lap>>>>,
 }
 
 /// What a season's data is compared with, read only from an archive whose brake lines matched.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 struct Tables {
     copd: Option<Vec<u8>>,
     vp: Option<Vec<u8>>,
+}
+
+/// What earlier stand-ins found out about a reference. An original is named by its place in the reference's.
+#[derive(Debug, Default)]
+struct Tried {
+    same_brake_lines: Mutex<HashMap<(Fit, usize), bool>>,
+    /// The shapes that could not be scaled with an original.
+    misses: Mutex<Vec<(Fit, usize, Shape)>>,
+    #[cfg(test)]
+    scaled: std::sync::atomic::AtomicUsize,
 }
 
 impl Original {
@@ -83,37 +103,98 @@ impl Original {
         }
     }
 
-    /// The archive's tables, when `same` takes its brake lines for those of `brake`.
-    fn matching(&self, brake: &[u8], same: SameBrakeLines) -> Option<&Tables> {
-        let mut file = None;
-        let own = match self.read.brake.get() {
-            Some(own) => own,
-            None => {
-                let opened = file.insert(ErpFile::open(&self.path).ok()?);
-                let own = data_of(opened, "brakelinesettings")?;
-                self.read.brake.get_or_init(|| own)
-            }
-        };
-        if !same(brake, own) {
-            return None;
+    fn brake(&self) -> Option<&[u8]> {
+        if let Some(brake) = self.read.brake.get() {
+            return Some(brake);
         }
+        let file = ErpFile::open(&self.path).ok()?;
+        let brake = first_data(&loaded(&file, "brakelinesettings").ok()??)?;
+        Some(self.read.brake.get_or_init(|| brake))
+    }
+
+    fn tables(&self) -> Option<&Tables> {
         if let Some(tables) = self.read.tables.get() {
             return Some(tables);
         }
-        let file = match file {
-            Some(file) => file,
-            None => ErpFile::open(&self.path).ok()?,
-        };
+        let file = ErpFile::open(&self.path).ok()?;
+        let data = |ext: &str| Some(loaded(&file, ext).ok()?.as_ref().and_then(first_data));
         let tables = Tables {
-            copd: data_of(&file, "copd"),
-            vp: data_of(&file, "vp_times"),
+            copd: data("copd")?,
+            vp: data("vp_times")?,
         };
         Some(self.read.tables.get_or_init(|| tables))
+    }
+
+    /// What a season's archive has to scale with, None when it can't be read.
+    fn season_data(&self) -> Option<Vec<Resource>> {
+        let file = ErpFile::open(&self.path).ok()?;
+        let wanted = CAR_TABLES.iter().chain(&["copd", "vp_times"]);
+        let resources = wanted.filter_map(|ext| loaded(&file, ext).transpose());
+        resources.collect::<swofty_formats::Result<_>>().ok()
+    }
+}
+
+impl Reference {
+    pub fn new(track: String, season: Original, stock: Vec<(String, Original)>) -> Self {
+        Self {
+            track,
+            season,
+            stock,
+            tried: Arc::default(),
+        }
+    }
+
+    fn has_brake_lines_of(&self, original: usize, fit: Fit) -> bool {
+        let key = (fit, original);
+        let lines = &self.tried.same_brake_lines;
+        let known = lines.lock().unwrap_or_else(|e| e.into_inner()).get(&key).copied();
+        if let Some(same) = known {
+            return same;
+        }
+        let (Some(season), Some(stock)) = (self.season.brake(), self.stock[original].1.brake()) else {
+            return false;
+        };
+        let same = fit.same_brake_lines(season, stock);
+        lines.lock().unwrap_or_else(|e| e.into_inner()).insert(key, same);
+        same
+    }
+
+    /// The original the season's data was made from: the one of the team `from` before the others.
+    fn donor(&self, from: &str, fit: Fit) -> Option<usize> {
+        let of = |own: bool| (0..self.stock.len()).filter(move |i| (self.stock[*i].0 == from) == own);
+        of(true)
+            .chain(of(false))
+            .find(|i| self.has_brake_lines_of(*i, fit))
+    }
+
+    /// False only when scaling AI data of this shape from the team `from` is known to come to nothing.
+    fn may_fit(&self, from: &str, shape: &Shape, fit: Fit) -> bool {
+        if !shape.is_level_of(&self.season) {
+            return false;
+        }
+        let Some(donor) = self.donor(from, fit) else {
+            return false;
+        };
+        let missed = {
+            let misses = self.tried.misses.lock().unwrap_or_else(|e| e.into_inner());
+            misses
+                .iter()
+                .any(|(f, d, s)| (*f, *d) == (fit, donor) && s == shape)
+        };
+        !missed && shape.lines_up(&self.season, fit)
+    }
+
+    fn missed(&self, donor: usize, shape: Shape, fit: Fit) {
+        let mut misses = self.tried.misses.lock().unwrap_or_else(|e| e.into_inner());
+        let miss = (fit, donor, shape);
+        if !misses.contains(&miss) {
+            misses.push(miss);
+        }
     }
 }
 
 /// The AI team of an addon's own folder with the references to scale its data on an added track from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct SeasonAi {
     pub package: String,
     pub team: String,
@@ -426,19 +507,27 @@ fn named<'a>(file: &'a ErpFile, ext: &str) -> Option<&'a Resource> {
     file.erp.resources.iter().find(|r| r.name.ends_with(&end))
 }
 
-fn data_of(file: &ErpFile, ext: &str) -> Option<Vec<u8>> {
-    file.load(named(file, ext)?).ok()?.fragments.first()?.data().ok()
+/// The resource of this type, None when there is none. An error means the archive can't be read right now.
+fn loaded(file: &ErpFile, ext: &str) -> swofty_formats::Result<Option<Resource>> {
+    named(file, ext).map(|r| file.load(r)).transpose()
+}
+
+fn first_data(resource: &Resource) -> Option<Vec<u8>> {
+    resource.fragments.first()?.data().ok()
+}
+
+fn data_in(resources: &[Resource], ext: &str) -> Option<Vec<u8>> {
+    let end = format!(".{ext}");
+    first_data(resources.iter().find(|r| r.name.ends_with(&end))?)
 }
 
 fn pkg_from(data: &[u8]) -> Option<Pkg> {
     is_pkg(data).then(|| Pkg::parse(data).ok()).flatten()
 }
 
-fn pkg_of(file: &ErpFile, ext: &str) -> Option<Pkg> {
-    pkg_from(&data_of(file, ext)?)
+fn pkg_in(resources: &[Resource], ext: &str) -> Option<Pkg> {
+    pkg_from(&data_in(resources, ext)?)
 }
-
-type SameBrakeLines = fn(&[u8], &[u8]) -> bool;
 
 fn close(a: &[u8], b: &[u8]) -> bool {
     let number = |v: &[u8]| std::str::from_utf8(v).ok()?.trim().parse::<f32>().ok();
@@ -469,67 +558,64 @@ fn near_brake_lines(season: &[u8], stock: &[u8]) -> bool {
         )
 }
 
-fn stock_donor<'a>(
-    reference: &ErpFile,
-    r: &'a Reference,
-    from: &str,
-    same: SameBrakeLines,
-) -> Option<&'a Tables> {
-    let brake = data_of(reference, "brakelinesettings")?;
-    let first = r.stock.iter().filter(|(t, _)| t == from);
-    let rest = r.stock.iter().filter(|(t, _)| t != from);
-    first
-        .chain(rest)
-        .find_map(|(_, original)| original.matching(&brake, same))
-}
-
 struct Scaled {
     tables: Vec<(&'static str, Vec<u8>)>,
     copd: Vec<u8>,
     vp: Vec<u8>,
 }
 
-/// How closely a reference has to match: the data of the game's own year matches exactly.
-#[derive(Clone, Copy)]
-struct Fit {
-    same_brake_lines: SameBrakeLines,
-    resample_corners: bool,
+/// How closely a reference has to match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Fit {
+    /// The data of the game's own year matches exactly.
+    Same,
+    /// The originals of [`LATER_AI`] may differ in their corner modifiers and number of corner radii.
+    Later,
 }
 
+impl Fit {
+    fn same_brake_lines(self, season: &[u8], stock: &[u8]) -> bool {
+        match self {
+            Fit::Same => season == stock,
+            Fit::Later => near_brake_lines(season, stock),
+        }
+    }
+
+    fn resamples_corners(self) -> bool {
+        self == Fit::Later
+    }
+}
+
+/// `resources` scaled with a season's data and the original it was made from. Whether that works depends on
+/// nothing of theirs but their [`Shape`].
 fn scale_from(
     resources: &[Resource],
-    r: &Reference,
-    from: &str,
+    season: &[Resource],
+    stock: &Tables,
     lap_metres: Option<f32>,
     fit: Fit,
 ) -> Option<Scaled> {
-    let find = |ext: &str| {
-        let end = format!(".{ext}");
-        resources.iter().find(|x| x.name.ends_with(&end))
-    };
-    let added = |ext: &str| find(ext)?.fragments.first()?.data().ok();
+    let added = |ext: &str| data_in(resources, ext);
     let added_acpd = Pkg::parse(&added("acpd")?).ok()?;
-    let season = ErpFile::open(&r.season).ok()?;
-    let season_acpd = pkg_of(&season, "acpd")?;
+    let season_acpd = pkg_in(season, "acpd")?;
     if variation(&added_acpd)? != variation(&season_acpd)? {
         return None;
     }
-    let stock = stock_donor(&season, r, from, fit.same_brake_lines)?;
     let copd = corners(
         &Pkg::parse(&added("copd")?).ok()?,
-        &pkg_of(&season, "copd")?,
+        &pkg_in(season, "copd")?,
         &pkg_from(stock.copd.as_deref()?)?,
-        fit.resample_corners,
+        fit.resamples_corners(),
     )?;
     let vp = rescale_vp(
         &added("vp_times")?,
-        &data_of(&season, "vp_times")?,
+        &data_in(season, "vp_times")?,
         stock.vp.as_deref()?,
         lap_metres,
     )?;
     let tables = CAR_TABLES
         .iter()
-        .map(|ext| Some((*ext, data_of(&season, ext)?)))
+        .map(|ext| Some((*ext, data_in(season, ext)?)))
         .collect::<Option<Vec<_>>>()?;
     Some(Scaled {
         tables,
@@ -540,42 +626,50 @@ fn scale_from(
 
 /// Gives the AI data an added track's 2025 stand-in `resources` hold for a season team the season's own pace:
 /// the season's car tables of the same downforce level, corner speeds and velocity profile scaled from the
-/// 2025 data. `lap_metres` is the added track's lap length, when known. Returns the reference track it took
-/// them from, or None when no reference fits and the data stays at 2025 pace.
+/// 2025 data. `shape` is theirs, when known: references that can't fit it are passed over. `lap_metres` is the
+/// added track's lap length, when known. Returns the reference track it took them from, or None when no
+/// reference fits and the data stays at 2025 pace.
 pub fn apply(
     resources: &mut [Resource],
     team: &SeasonAi,
     from: &str,
+    shape: Option<&Shape>,
     lap_metres: Option<f32>,
     packer: &Packer,
 ) -> Result<Option<String>> {
-    let fit = Fit {
-        same_brake_lines: |a, b| a == b,
-        resample_corners: false,
-    };
-    apply_refs(resources, &team.refs, from, lap_metres, packer, fit)
+    apply_refs(resources, &team.refs, from, shape, lap_metres, packer, Fit::Same)
 }
 
-/// [`apply`] for the track's [`LATER_AI`] stand-in, whose originals may differ in their corner modifiers and
-/// whose corner tables may have another number of radii.
+/// [`apply`] for the track's [`LATER_AI`] stand-in.
 pub fn apply_later(
     resources: &mut [Resource],
     team: &SeasonAi,
     from: &str,
+    shape: Option<&Shape>,
     lap_metres: Option<f32>,
     packer: &Packer,
 ) -> Result<Option<String>> {
-    let fit = Fit {
-        same_brake_lines: near_brake_lines,
-        resample_corners: true,
-    };
-    apply_refs(resources, &team.later, from, lap_metres, packer, fit)
+    apply_refs(
+        resources,
+        &team.later,
+        from,
+        shape,
+        lap_metres,
+        packer,
+        Fit::Later,
+    )
+}
+
+/// False only when [`apply_later`] is known to find nothing for the [`LATER_AI`] data of the team `from`.
+pub fn later_may_fit(team: &SeasonAi, from: &str, shape: &Shape) -> bool {
+    team.later.iter().any(|r| r.may_fit(from, shape, Fit::Later))
 }
 
 fn apply_refs(
     resources: &mut [Resource],
     refs: &[Reference],
     from: &str,
+    shape: Option<&Shape>,
     lap_metres: Option<f32>,
     packer: &Packer,
     fit: Fit,
@@ -583,7 +677,21 @@ fn apply_refs(
     let mut refs: Vec<&Reference> = refs.iter().collect();
     refs.sort_by(|a, b| a.track.cmp(&b.track));
     for r in refs {
-        let Some(scaled) = scale_from(resources, r, from, lap_metres, fit) else {
+        if shape.is_some_and(|shape| !r.may_fit(from, shape, fit)) {
+            continue;
+        }
+        let Some(donor) = r.donor(from, fit) else {
+            continue;
+        };
+        let (Some(season), Some(stock)) = (r.season.season_data(), r.stock[donor].1.tables()) else {
+            continue;
+        };
+        #[cfg(test)]
+        r.tried.scaled.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let Some(scaled) = scale_from(resources, &season, stock, lap_metres, fit) else {
+            if shape.is_some() {
+                r.missed(donor, Shape::of(resources), fit);
+            }
             continue;
         };
         let mut set = |ext: &str, data: &[u8], level: i32| -> Result<bool> {
@@ -604,4 +712,4 @@ fn apply_refs(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

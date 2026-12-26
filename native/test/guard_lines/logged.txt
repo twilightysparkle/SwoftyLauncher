@@ -183,6 +183,9 @@
 [rnd] supplier budget: the model hook failed: %s
 [rnd] supplier budget armed: a team's R&D trees hold at most 384 / trees upgrade rows; past that only the team's own engine supplier's rows (then others while they fit) are loaded
 
+[log career/scene_head_guard.cpp]
+[career] scene key %s skipped: the career event has no world%s
+
 [log career/sequencer_records_guard.cpp]
 [career] events sequencer: the session's event record collects no matching record of the career event table (its track or calendar entry is missing); the team mate asset groups are left out
 [career] events sequencer: %s is not in the entrants system (%s); its driver morph assets are left out

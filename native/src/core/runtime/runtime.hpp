@@ -218,6 +218,11 @@ void era_press(const char *entrant_list);
 // The player chose a route on the home screen: a replay read earlier does not name the next session.
 void era_home_route();
 void era_session_load();
+// Logs why and closes the game at a session load it would crash on (exit code era::CONTINUE_STOP_EXIT).
+[[noreturn]] void era_stop_session_load(const std::string &why);
+// A session load begins in this game mode: the co-op list guard (guards/career/coop_list_guard.cpp) acts in a Co-op
+// career only.
+void coop_list_load(const std::string &game_mode);
 // Whether the Time Trial session being loaded holds a list no box names (its name in `list`): its laps get no board.
 bool era_session_unlisted(std::string &list);
 // The running session's points system (boxes/picker/sessions.cpp): era_points_capture reads it from the session's game
@@ -402,6 +407,7 @@ void postfx_setup();
 void telemetry_setup();
 void telemetry_tick();
 void telemetry_session_enter();
+void telemetry_session_end();
 bool telemetry_wants_udp();
 void telemetry_udp(const uint8_t *buf, size_t len);
 struct LiveEvent {

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use super::config::warn;
 use super::scan::{manifest_id, subdirs};
-use super::{DATA_VERSION, LEGACY_ADDONS_DIR, Store};
+use super::{DATA_VERSION, LEGACY_ADDONS_DIR, Store, replaced};
 use crate::addons::builtin::CORE_ID;
 use crate::manifest::{AddonManifest, MANIFEST_FILE};
 use crate::profile;
@@ -19,6 +19,13 @@ impl Store {
         if !self.root.is_dir() {
             return Ok(notes);
         }
+        let now = crate::time::now_secs();
+        notes.extend(replaced::settle(
+            &self.root,
+            replaced::GAME,
+            &self.addons_dir(),
+            now,
+        ));
         notes.extend(self.finish_swaps());
         notes.extend(self.sweep_unfinished());
         notes.extend(crate::games::recover_interrupted_installs(&self.root));

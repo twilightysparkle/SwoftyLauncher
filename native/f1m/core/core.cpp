@@ -252,6 +252,10 @@ int Core::start(const Env &env)
     const auto off = [](const std::string &v) { return v == "off" || v == "0"; };
     if (off(env.replays_env))
         in.held["race.puppet.replays"] = "SWOFTY_F1M_REPLAYS turns it off";
+    if (off(env.ers_limit_env))
+        in.held["race.rules.ers_limit"] = "SWOFTY_F1M_ERS_LIMIT turns it off";
+    if (off(env.release_cards_env))
+        in.held["race.control.release_cards"] = "SWOFTY_F1M_RELEASE_CARDS turns it off";
     live().allow_messages(!off(env.messages_env));
     if (off(env.messages_env))
         log().line("race.puppet: messages of the host's race are off: SWOFTY_F1M_MESSAGES");

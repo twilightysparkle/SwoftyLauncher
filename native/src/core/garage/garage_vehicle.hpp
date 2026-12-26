@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: LicenseRef-Swofty-Noncommercial-Attribution-1.0
 #pragma once
 #include "core/garage/garage_members.hpp"
 namespace garage::vehicle {

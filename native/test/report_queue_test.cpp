@@ -4,6 +4,9 @@
 #include <chrono>
 #include <cstdio>
 #include <future>
+#include <mutex>
+#include <new>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -12,6 +15,7 @@ namespace {
 
 using namespace std::chrono_literals;
 using swofty_core::apply::ReportQueue;
+using swofty_core::apply::run_report_write;
 
 int failures = 0;
 
@@ -93,6 +97,38 @@ void the_asker_never_waits_for_a_write()
     check(returned, "asking while a write runs returns without waiting for it");
 }
 
+void a_write_that_runs_out_of_memory_ends_no_thread()
+{
+    std::mutex files;
+    std::string why;
+    auto say = [&](const char *w) { why = w; };
+    bool ok = true;
+    std::thread([&] {
+        ok = run_report_write(
+            [&] {
+                std::lock_guard<std::mutex> g(files);
+                throw std::bad_alloc();
+            },
+            say);
+    }).join();
+    check(!ok && why == "out of memory", "a write without memory is refused with its reason");
+    check(files.try_lock(), "and leaves the files to the next writer");
+    files.unlock();
+
+    ok = run_report_write([] { throw std::runtime_error("disk"); }, say);
+    check(!ok && why == "an error while writing", "another error is refused too");
+    ok = run_report_write([] { throw 1; }, say);
+    check(!ok && why == "an unknown error", "and one that is no std::exception");
+
+    ok = run_report_write([] { throw std::bad_alloc(); }, [](const char *) { throw std::bad_alloc(); });
+    check(!ok, "a log line without memory ends nothing either");
+
+    why.clear();
+    int wrote = 0;
+    ok = run_report_write([&] { wrote++; }, say);
+    check(ok && wrote == 1 && why.empty(), "a write that works runs once and gives no reason");
+}
+
 }
 
 int main()
@@ -101,6 +137,7 @@ int main()
     asks_fold_into_the_newest();
     an_ask_during_a_write_writes_again();
     the_asker_never_waits_for_a_write();
+    a_write_that_runs_out_of_memory_ends_no_thread();
     if (failures) {
         std::printf("%d failure(s)\n", failures);
         return 1;

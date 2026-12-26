@@ -5,7 +5,7 @@
   "version": "0.2.15",
   "author": "Swofty",
   "description": "Adds core functionality for addon loading and customisation in Swofty Launcher",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "LicenseRef-Swofty-Noncommercial-Attribution-1.0",
   "kind": ["ui", "native"],
   "compat": { "game": "f1_25", "game_builds": [">=25251167"], "seasons": [] },
   "options": [

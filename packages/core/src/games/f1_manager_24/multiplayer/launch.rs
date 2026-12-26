@@ -2,7 +2,31 @@
 //! intent goes to the module before the game starts; the module serves it to the in-game page through the room
 //! bridge (`GET /room/launch`), and the page reports back (`POST /room/created|loaded|failed`).
 
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
+
+/// The trace of what the room page asked the game at its main menu and what it answered, under the game's data folder.
+pub const TRACE: &str = "mp/launch-trace.log";
+/// How many earlier starts' traces are kept beside it.
+pub const KEPT_TRACES: usize = 3;
+
+/// The trace of the start `back` starts ago, 1 for the last one.
+pub fn kept_trace(back: usize) -> String {
+    format!("mp/launch-trace.{back}.log")
+}
+
+/// Puts the last start's trace aside, before the module begins a new one. `dir` is the game's data folder.
+pub fn keep_trace(dir: &Path) {
+    let trace = dir.join(TRACE);
+    if !trace.is_file() {
+        return;
+    }
+    for back in (1..KEPT_TRACES).rev() {
+        let _ = std::fs::rename(dir.join(kept_trace(back)), dir.join(kept_trace(back + 1)));
+    }
+    let _ = std::fs::rename(trace, dir.join(kept_trace(1)));
+}
 
 /// A new career's settings, as the New Career screen has them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +81,25 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_new_start_keeps_the_traces_of_the_last_three() {
+        let dir = std::env::temp_dir().join(format!("f1m-kept-traces-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("mp")).unwrap();
+        keep_trace(&dir);
+        for start in 1..=5 {
+            std::fs::write(dir.join(TRACE), format!("start {start}")).unwrap();
+            keep_trace(&dir);
+            keep_trace(&dir);
+            assert!(!dir.join(TRACE).exists());
+        }
+        let kept: Vec<_> = (1..=4)
+            .map(|back| std::fs::read_to_string(dir.join(kept_trace(back))).ok())
+            .collect();
+        let said = |s: &str| Some(s.to_owned());
+        assert_eq!(kept, [said("start 5"), said("start 4"), said("start 3"), None]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn the_intent_serializes_as_the_contract_says() {

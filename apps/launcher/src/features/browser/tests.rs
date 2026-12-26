@@ -13,8 +13,8 @@ use super::jobs::{
 use super::model::{Activity, Batch, Job, Op, Progress, Verb};
 use super::state::Feed;
 use super::updates::{
-    due_updates, game_due, held_failure, playing_in_place, registry_installed, takes_updates, updated_addons,
-    updates_game, updates_line,
+    due_updates, game_due, held_failure, less_kept, playing_in_place, registry_installed, takes_updates,
+    updated_addons, updates_game, updates_line,
 };
 use crate::services::library::{AddonItem, Source};
 use crate::services::test_library::TestLibrary;
@@ -777,6 +777,15 @@ fn f1_manager_24s_update_all_takes_every_row_that_offers_update() {
     assert_eq!(update_all(F1Manager24, false, false), ["t.on", "t.off"]);
     assert_eq!(update_all(F1Manager24, false, true), ["t.on", "t.off"]);
     assert!(update_all(F1Manager24, true, false).is_empty());
+}
+
+#[test]
+fn an_addon_the_room_keeps_offers_no_update_until_the_player_leaves() {
+    let updates = [update("t.room", "1.1.0"), update("t.own", "1.1.0")];
+    let ids = |due: Vec<&Update>| due.iter().map(|u| u.id.clone()).collect::<Vec<_>>();
+    let due = || updates.iter().collect::<Vec<_>>();
+    assert_eq!(ids(less_kept(due(), |id| id == "t.room")), ["t.own"]);
+    assert_eq!(ids(less_kept(due(), |_| false)), ["t.room", "t.own"]);
 }
 
 #[test]

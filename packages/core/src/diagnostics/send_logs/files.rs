@@ -4,13 +4,58 @@
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
+use memchr::memmem::Finder;
+
 use crate::diagnostics::known_problems;
 
-use super::{EVIDENCE_KEEP, GAP_NOTE, LOADER_KEEP, WINDOW_KEEP, size};
+use super::{EVIDENCE_KEEP, GAP_NOTE, LOADER_KEEP, ROOM_KEEP, SESSION_KEEP, WINDOW_KEEP, size};
 
 /// The loader's line for the start of the window stage (native/src/loader/version.c stage_window).
 const WINDOW_STAGE: &[u8] = b"] stage: window (";
+/// What the loader and the game write around the load of a session, a practice, a qualifying or a race: the load and the
+/// session opening, each player's race status and ready reports, a player the host's game removed for not being ready
+/// in time, and the header of a load-stall report, whose stacks have a file of their own. They tell
+/// which player a multiplayer load waited for.
+pub(super) const SESSION_LOAD: [&str; 13] = [
+    "] flow \"StateLoadSession\" ",
+    "] flow \"StateSession\" ",
+    "NETWORK: setMyRaceStatus: ",
+    "[makeTyreAllocationExitDecision]",
+    "monitor policy: ",
+    "handlePlayerMessage: MESSAGE Player IX",
+    "Policy triggers super-ready",
+    "Ready System reports an Apocalypse",
+    "is not in monitor. Kicking",
+    "GameSessionManager::onConnectionLeft(",
+    "Handling eSystemMessageID_KickRequest",
+    "onLeavingSession: reason",
+    "[stall] load-stall report ",
+];
+/// What a live session log of the F1 Manager multiplayer module says of the orders, the notices, the career's days, the
+/// stages of a session and a start that is kept for the lights: few and short lines among its many frames and boards.
+/// The core's `command` calls are not among them, since each stands beside the order it carries out.
+pub(super) const ROOM_LINES: [&str; 16] = [
+    r#""kind":"command""#,
+    r#""kind":"command_result""#,
+    r#""event":"race.local_command""#,
+    r#""dir":"notice""#,
+    r#""kind":"notice""#,
+    r#""kind":"starting""#,
+    r#""kind":"session""#,
+    r#""kind":"session_end""#,
+    r#""kind":"stage""#,
+    r#""kind":"career""#,
+    r#""kind":"bye""#,
+    r#""event":"state_changed""#,
+    r#""event":"weekend_stage_changed""#,
+    r#""event":"session_ended""#,
+    r#""event":"day_advanced""#,
+    r#""dir":"press""#,
+];
 const SEARCH_CHUNK: u64 = 1 << 20;
+/// How often the end of a room's log makes way for just the lines kept so far, before it makes way for all that may be
+/// kept, as another log's does at once.
+const TAIL_TRIES: u32 = 4;
 const COMPARE_BLOCK: usize = 64 << 10;
 
 /// How much of a log's left-out part is searched: of each line its first `line` bytes, and of each stretch its
@@ -89,14 +134,17 @@ pub(super) fn kept_head(path: &Path, cap: u64) -> u64 {
 
 #[cfg(test)]
 pub(super) fn read_cut(path: &Path, cap: u64, head: u64) -> std::io::Result<(Vec<u8>, Cut)> {
-    read_cut_within(path, cap, head, SCAN).map(|(data, cut, _)| (data, cut))
+    read_cut_within(path, cap, head, SCAN, &[]).map(|(data, cut, _)| (data, cut))
 }
 
+/// The end of a log and what of the rest is worth its place: the known-problem lines, those of session loads and
+/// those that hold one of `also`.
 pub(super) fn read_cut_within(
     path: &Path,
     cap: u64,
     head: u64,
     scan: Scan,
+    also: &'static [&'static str],
 ) -> std::io::Result<(Vec<u8>, Cut, Missed)> {
     let len = std::fs::metadata(path)?.len();
     if len <= cap || head == 0 {
@@ -112,29 +160,23 @@ pub(super) fn read_cut_within(
     }
     let head = data.len() as u64;
     let rest = cap.saturating_sub(head + GAP_NOTE);
-    let room = EVIDENCE_KEEP.min(rest / 4);
+    let room = Room::of(rest, !also.is_empty());
     if let Some((at, window)) = window_stage(path, head, len, rest, scan.bytes)? {
         let end = at + window.len() as u64;
         let tail_cap = rest.saturating_sub(window.len() as u64 + GAP_NOTE);
         let (mut tail, _) = read_tail(path, tail_cap)?;
-        let mut first = Evidence::default();
-        let mut second = Evidence::default();
+        let mut first = Evidence::new(also);
+        let mut second = Evidence::new(also);
         first.scan(path, head, at, room, scan)?;
-        second.scan(
-            path,
-            end,
-            len - tail.len() as u64,
-            room - first.data.len() as u64,
-            scan,
-        )?;
+        second.scan(path, end, len - tail.len() as u64, room.less(first.used), scan)?;
         if !first.is_empty() || !second.is_empty() {
             let scanned = len - tail.len() as u64;
-            tail = read_tail(path, tail_cap.saturating_sub(room + 4 * GAP_NOTE))?.0;
+            tail = read_tail(path, tail_cap.saturating_sub(room.total() + 4 * GAP_NOTE))?.0;
             second.scan(
                 path,
                 scanned,
                 len - tail.len() as u64,
-                room - first.data.len() as u64 - second.data.len() as u64,
+                room.less(first.used),
                 scan,
             )?;
         }
@@ -159,18 +201,21 @@ pub(super) fn read_cut_within(
         ));
     }
     let (mut tail, _) = read_tail(path, rest)?;
-    let mut kept = Evidence::default();
+    let mut kept = Evidence::new(also);
     kept.scan(path, head, len - tail.len() as u64, room, scan)?;
-    if !kept.is_empty() {
+    let mut tries = 0;
+    while !kept.is_empty() && !tail.is_empty() && tail.len() as u64 + kept.len() + 2 * GAP_NOTE > rest {
+        // A room's log keeps as much of its end as it can. The part the end gives up can hold such lines too, so each
+        // try needs a little more room than the one before.
+        let reserved = if !also.is_empty() && tries < TAIL_TRIES {
+            kept.len()
+        } else {
+            room.total()
+        };
+        tries += 1;
         let scanned = len - tail.len() as u64;
-        tail = read_tail(path, rest.saturating_sub(room + 2 * GAP_NOTE))?.0;
-        kept.scan(
-            path,
-            scanned,
-            len - tail.len() as u64,
-            room - kept.data.len() as u64,
-            scan,
-        )?;
+        tail = read_tail(path, rest.saturating_sub(reserved + 2 * GAP_NOTE))?.0;
+        kept.scan(path, scanned, len - tail.len() as u64, room, scan)?;
     }
     let left = len.saturating_sub(head + tail.len() as u64);
     data.extend_from_slice(gap_note(left, len).as_bytes());
@@ -186,30 +231,77 @@ pub(super) fn read_cut_within(
     ))
 }
 
-/// The lines of a part of a loader log that Send Logs leaves out which the known-problem checks match on.
+/// Bytes of kept lines, of each kind. The kinds have a limit each, so the lines of many session loads never take the
+/// place of a known problem's.
+#[derive(Debug, Clone, Copy, Default)]
+struct Room {
+    problems: u64,
+    loads: u64,
+    also: u64,
+}
+
+impl Room {
+    fn of(rest: u64, also: bool) -> Self {
+        Self {
+            problems: EVIDENCE_KEEP.min(rest / 4),
+            loads: SESSION_KEEP.min(rest / 8),
+            also: if also { ROOM_KEEP.min(rest / 4) } else { 0 },
+        }
+    }
+
+    fn less(self, used: Self) -> Self {
+        Self {
+            problems: self.problems.saturating_sub(used.problems),
+            loads: self.loads.saturating_sub(used.loads),
+            also: self.also.saturating_sub(used.also),
+        }
+    }
+
+    fn total(self) -> u64 {
+        self.problems + self.loads + self.also
+    }
+}
+
+/// The lines of a part of a log that Send Logs leaves out which the known-problem checks match on, those of its
+/// session loads ([`SESSION_LOAD`]) and, of a room's log, those of `also` ([`ROOM_LINES`]), in the log's order.
 #[derive(Default)]
 struct Evidence {
     data: Vec<u8>,
     lines: usize,
-    capped: bool,
+    used: Room,
+    problems_capped: bool,
+    loads_capped: bool,
+    also: &'static [&'static str],
+    also_capped: bool,
     missed: Missed,
 }
 
 impl Evidence {
+    fn new(also: &'static [&'static str]) -> Self {
+        Self {
+            also,
+            ..Self::default()
+        }
+    }
+
+    fn len(&self) -> u64 {
+        self.data.len() as u64
+    }
+
     fn is_empty(&self) -> bool {
-        self.lines == 0 && !self.capped
+        self.lines == 0 && !self.problems_capped && !self.loads_capped && !self.also_capped
     }
 
     /// Adds the matching lines of `from..to`, a part of the file that starts and ends at a line start, while
-    /// they fit in `room` bytes more; reads the part line by line, never whole, as far as `limits` goes.
-    fn scan(&mut self, path: &Path, from: u64, to: u64, room: u64, limits: Scan) -> std::io::Result<()> {
-        if from >= to || self.capped {
+    /// all of this evidence fits in `room`; reads the part line by line, never whole, as far as `limits` goes.
+    fn scan(&mut self, path: &Path, from: u64, to: u64, room: Room, limits: Scan) -> std::io::Result<()> {
+        let also_done = self.also_capped || self.also.is_empty();
+        if from >= to || (self.problems_capped && self.loads_capped && also_done) {
             return Ok(());
         }
-        let needles: Vec<&[u8]> = known_problems::log_needles()
-            .iter()
-            .map(|n| n.as_bytes())
-            .collect();
+        let problems: Vec<Finder> = known_problems::log_needles().iter().map(Finder::new).collect();
+        let loads = SESSION_LOAD.map(Finder::new);
+        let also: Vec<Finder> = self.also.iter().map(Finder::new).collect();
         let mut f = std::fs::File::open(path)?;
         let start = from.max(to.saturating_sub(limits.bytes));
         f.seek(SeekFrom::Start(start))?;
@@ -218,7 +310,6 @@ impl Evidence {
             self.missed.bytes += start - from + reader.skip_until(b'\n')? as u64;
         }
         let mut line = Vec::new();
-        let mut used = 0_u64;
         loop {
             line.clear();
             if (&mut reader).take(limits.line).read_until(b'\n', &mut line)? == 0 {
@@ -230,17 +321,26 @@ impl Evidence {
             {
                 self.missed.long_lines += 1;
             }
-            if !needles.iter().any(|n| line.windows(n.len()).any(|w| w == *n)) {
+            let (used, room, capped) = if holds_any(&line, &problems) {
+                (&mut self.used.problems, room.problems, &mut self.problems_capped)
+            } else if holds_any(&line, &loads) {
+                (&mut self.used.loads, room.loads, &mut self.loads_capped)
+            } else if holds_any(&line, &also) {
+                (&mut self.used.also, room.also, &mut self.also_capped)
+            } else {
+                continue;
+            };
+            if *capped {
                 continue;
             }
             if line.last() != Some(&b'\n') {
                 line.push(b'\n');
             }
-            if used + line.len() as u64 > room {
-                self.capped = true;
-                return Ok(());
+            if *used + line.len() as u64 > room {
+                *capped = true;
+                continue;
             }
-            used += line.len() as u64;
+            *used += line.len() as u64;
             self.data.extend_from_slice(&line);
             self.lines += 1;
         }
@@ -250,24 +350,42 @@ impl Evidence {
         if self.is_empty() {
             return;
         }
+        let kinds = match (
+            self.used.loads > 0 || self.loads_capped,
+            self.used.also > 0 || self.also_capped,
+        ) {
+            (false, false) => "known problems",
+            (true, false) => "known problems and session loads",
+            (false, true) => "known problems and the room's orders, notices and stages",
+            (true, true) => "known problems, session loads and the room's orders, notices and stages",
+        };
         out.extend_from_slice(
             format!(
-                "[swofty: {} line(s) from the part left out, kept for known problems]\n",
+                "[swofty: {} line(s) from the part left out, kept for {kinds}]\n",
                 self.lines
             )
             .as_bytes(),
         );
         out.extend_from_slice(&self.data);
-        if self.capped {
-            out.extend_from_slice(
-                format!(
-                    "[swofty: more such lines were left out: the {} limit for them was reached]\n",
-                    size(EVIDENCE_KEEP)
-                )
-                .as_bytes(),
-            );
+        let reached: Vec<String> = [
+            (self.problems_capped, "them", EVIDENCE_KEEP),
+            (self.loads_capped, "session loads", SESSION_KEEP),
+            (self.also_capped, "the room's lines", ROOM_KEEP),
+        ]
+        .iter()
+        .filter(|(capped, ..)| *capped)
+        .map(|(_, what, keep)| format!("the {} limit for {what} was reached", size(*keep)))
+        .collect();
+        if reached.is_empty() {
+            return;
         }
+        let limit = reached.join(", ");
+        out.extend_from_slice(format!("[swofty: more such lines were left out: {limit}]\n").as_bytes());
     }
+}
+
+fn holds_any(line: &[u8], needles: &[Finder]) -> bool {
+    needles.iter().any(|n| n.find(line).is_some())
 }
 
 fn gap_note(left: u64, len: u64) -> String {

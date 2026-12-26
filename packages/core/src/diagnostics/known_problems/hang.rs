@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
+use crate::diagnostics::memory_end::NEARLY_FULL;
+
 use super::Diagnosis;
 use super::crash_record::{Fatal, crash_lines, module_at, raw_crash_lines, record_at, stamp, thread};
 use super::evidence::Evidence;
 use super::graphics::{DRIVERS, FRAME_GEN, FRAME_GEN_OFF, SMOOTH_MOTION, driver_steps, move_out, tools};
-use super::memory::{commit_percent, graphics_memory_over};
+use super::memory::{commit_percent, graphics_memory_over, page_file_step};
 use super::stall::boot_stall;
 use super::wording::{SEND_LOGS, name};
 
@@ -317,7 +319,12 @@ fn smooth_motion_hang() -> Diagnosis {
     }
 }
 
-pub(super) fn hang(e: &Evidence, f: &Fatal, mods: &[(&'static str, Vec<String>)]) -> Diagnosis {
+pub(super) fn hang(
+    e: &Evidence,
+    f: &Fatal,
+    mods: &[(&'static str, Vec<String>)],
+    on_windows: bool,
+) -> Diagnosis {
     let known = if stuck_in_fsr_frame_gen(e) {
         Some(frame_gen_hang(e, f))
     } else {
@@ -374,6 +381,14 @@ pub(super) fn hang(e: &Evidence, f: &Fatal, mods: &[(&'static str, Vec<String>)]
             "Close other programs while you play, especially ones that record or draw over the screen."
                 .to_owned(),
         );
+    }
+    if let Some(percent) = commit_percent(e).filter(|p| *p >= NEARLY_FULL) {
+        what.push_str(&format!(
+            " Windows was nearly out of memory: it had {percent}% of its memory limit in use at the last check."
+        ));
+        if on_windows {
+            steps.push(page_file_step(e));
+        }
     }
     Diagnosis {
         id: "hang_watchdog",

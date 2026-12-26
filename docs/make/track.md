@@ -291,7 +291,7 @@ The game's `config.xml` sets `Renderer.maxStaticInstances` to 24,500. A track fa
 
 Treat the number as a guide, not an exact limit. By track authors' counts, the files of the game's own Spa hold 24,878 objects and those of Bahrain 26,968, and both work. Keep your track at about 24,000 or less.
 
-Merge small objects that stand close together, such as spectators, trees and grass, into one model. A merged group counts as one object. Don't raise the setting: a test with 60,000 ended in a [crash during the session](/reference/crash-causes#native-addons). [Known limits](/reference/known-limits#rendering) explains what sets the real limit.
+Merge small objects that stand close together, such as spectators, trees and grass, into one model. A merged group counts as one object. Don't raise the setting: a test with 60,000 ended in a [crash as the session began](/reference/crash-causes#native-addons). [Known limits](/reference/known-limits#rendering) explains what sets the real limit.
 
 ### Place each tree model at most 3,900 times
 

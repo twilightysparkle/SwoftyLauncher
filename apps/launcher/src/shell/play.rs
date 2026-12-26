@@ -34,6 +34,10 @@ pub(crate) struct Launching {
     pub(crate) game_edited: Option<Edited>,
     pub(crate) steam_saves_once: bool,
     pub(crate) rtss_ack_once: bool,
+    /// The player chose to start the game though its line-ups name missing entrants.
+    pub(crate) entrants_ack_once: bool,
+    /// The last launch ran on Steam's saves for once, which its question about missing entrants keeps.
+    pub(crate) steam_saves_last: bool,
     pub(crate) played: bool,
 }
 
@@ -128,6 +132,30 @@ impl Launching {
         )
     }
 
+    /// The imported mods whose database changes the build this launch made left out, once the game shows up, unless
+    /// the Play press already showed it.
+    pub(crate) fn left_out_db_warning(&mut self, store: &Store) -> Option<String> {
+        let launch = self
+            .launch
+            .as_mut()
+            .filter(|l| l.saw_game && !l.left_out_checked)?;
+        launch.left_out_checked = true;
+        let last = swofty_core::profile::conflicts::last(store, &launch.profile);
+        play_checks::fresh_left_out_db(last.as_ref(), launch.at)
+    }
+
+    /// The missing entrants of the build a room's start made, once the game shows up, unless the Play press already
+    /// showed them.
+    pub(crate) fn missing_entrants_warning(&mut self, store: &Store) -> Option<String> {
+        let launch = self
+            .launch
+            .as_mut()
+            .filter(|l| l.saw_game && !l.entrants_checked)?;
+        launch.entrants_checked = true;
+        let last = swofty_core::profile::conflicts::last(store, &launch.profile);
+        play_checks::fresh_room_missing_entrants(last.as_ref(), launch.at)
+    }
+
     /// Clears a pending cancel once the build it waited for is gone. True when it just settled.
     pub(crate) fn cancel_settled(&mut self, was_building: bool, still_busy: bool) -> bool {
         let settled = self.cancelling && !still_busy && was_building;
@@ -189,6 +217,20 @@ impl Launching {
 
 /// How long Play waits for a session module load that is already running.
 const SESSION_MODULE_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// What the player already answered for one press of Play.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Acks {
+    steam_saves_once: bool,
+    rtss: bool,
+    entrants: bool,
+}
+
+/// Whether a start may stop to ask about line-ups that name missing entrants: not for a room, where the other
+/// players can't see the question, and not again once it is answered.
+fn asks_missing_entrants(room: bool, answered: bool) -> bool {
+    !room && !answered
+}
 
 /// What a press of Play comes to before the checks run.
 #[derive(Debug, Clone, PartialEq)]
@@ -438,6 +480,12 @@ impl Launching {
         // This press's ask only: a dialog, a cancel or a stale result must not hand it to the next Play.
         let steam_saves_once = std::mem::take(&mut launching.steam_saves_once);
         let rtss_ack = std::mem::take(&mut launching.rtss_ack_once);
+        let entrants_ack = std::mem::take(&mut launching.entrants_ack_once);
+        let acks = Acks {
+            steam_saves_once,
+            rtss: rtss_ack,
+            entrants: entrants_ack,
+        };
         cx.notify();
         let is_room = room.is_some();
         let (store, checking) = (inputs.store.clone(), inputs.profile.clone());
@@ -450,7 +498,7 @@ impl Launching {
                 if !host.split().0.play_pending.finish(generation) {
                     return;
                 }
-                let played = Self::play_checked(host, checked, room, steam_saves_once, rtss_ack, window, cx);
+                let played = Self::play_checked(host, checked, room, acks, window, cx);
                 if is_room && played != Played::Asking {
                     host.changed(PlayChange::RoomLaunched(played == Played::Started), cx);
                 }
@@ -479,8 +527,7 @@ impl Launching {
         host: &mut H,
         checked: play_checks::Checked,
         room: Option<RoomLaunch>,
-        steam_saves_once: bool,
-        rtss_ack: bool,
+        acks: Acks,
         window: &mut Window,
         cx: &mut Context<H>,
     ) -> Played {
@@ -490,9 +537,11 @@ impl Launching {
         }
         let (launching, needs) = host.split();
         let hud_noted = checked.hud_noted;
+        let left_out_noted = checked.left_out_noted;
+        let entrants_noted = checked.entrants_noted;
         let stale = played_profile(room.as_ref(), needs.profile) != checked.profile
             || needs.game.install.as_ref().map(|i| &i.dir) != Some(&checked.game);
-        let rtss = if rtss_ack { Vec::new() } else { checked.rtss };
+        let rtss = if acks.rtss { Vec::new() } else { checked.rtss };
         let step = Step::of(stale, checked.gate, checked.verdict, !rtss.is_empty());
         let Some(install) = needs.game.install.clone().filter(|_| step != Step::Dropped) else {
             crate::app::app_log::note("[play] dropped: the profile or game copy changed during the checks");
@@ -576,10 +625,14 @@ impl Launching {
             armed.as_deref(),
             room.as_ref().and_then(|r| r.row_ids.as_deref()),
             room.as_ref().map(|r| r.direct_start.as_str()),
-            steam_saves_once,
+            acks.steam_saves_once,
+            asks_missing_entrants(room.is_some(), acks.entrants),
         ) {
             Ok(mut l) => {
                 l.hud_checked = hud_noted;
+                l.left_out_checked = left_out_noted;
+                l.entrants_checked = entrants_noted || room.is_none();
+                launching.steam_saves_last = acks.steam_saves_once;
                 launching.launch = Some(l);
                 Played::Started
             }
@@ -591,6 +644,22 @@ impl Launching {
                 host.prompt(Prompt::Notice(failed), window, cx);
                 Played::Stopped
             }
+        }
+    }
+
+    /// Plays again after the question about missing entrants, on the saves the stopped start used.
+    pub(crate) fn play_with_missing_entrants<H: PromptHost<Launching>>(
+        host: &mut H,
+        window: &mut Window,
+        cx: &mut Context<H>,
+    ) {
+        let launching = host.split().0;
+        launching.entrants_ack_once = true;
+        launching.steam_saves_once = launching.steam_saves_last;
+        if !Self::play_for(host, None, window, cx) {
+            let launching = host.split().0;
+            launching.entrants_ack_once = false;
+            launching.steam_saves_once = false;
         }
     }
 
@@ -714,6 +783,13 @@ mod tests {
     use swofty_core::install::Source;
 
     use super::{Launching, Played, Press, Step, ended_without_notice};
+
+    #[test]
+    fn only_a_start_of_the_players_own_asks_about_missing_entrants_and_only_once() {
+        assert!(super::asks_missing_entrants(false, false));
+        assert!(!super::asks_missing_entrants(false, true));
+        assert!(!super::asks_missing_entrants(true, false));
+    }
 
     #[test]
     fn a_room_launch_plays_the_room_profile_and_others_the_active_one() {

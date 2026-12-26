@@ -374,6 +374,10 @@ pub struct Output {
     /// What the addon's build step said it made, as [`Detail::lines`] carries them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<String>,
+    /// The build left out the addon's database ops because they break the game's line-ups, so the game database
+    /// differs from that of a build that kept them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_out_db: bool,
 }
 
 /// A file or folder an [`Output`] reads, as the operation names it.
@@ -399,6 +403,10 @@ impl Output {
         if !self.row_ids.is_empty() {
             h.update(b"\nrow ids\0");
             h.update(serde_json::to_vec(&self.row_ids).expect("serialisable"));
+        }
+        if self.left_out_db {
+            h.update(b"\nleft out db");
+            detail.parts.insert("database left out".into(), "yes".into());
         }
         for r in &self.reads {
             let (root, rel) = (r.source.root, &r.source.path);
@@ -488,6 +496,7 @@ impl OutputBuilder {
                 .collect(),
             row_ids: BTreeMap::new(),
             lines: self.lines,
+            left_out_db: false,
         }
     }
 }
@@ -1279,6 +1288,25 @@ mod tests {
         let lent = with(vec![built(&store, &mut hashes, rebuilt)]);
         assert_eq!(lent.digest, host.digest);
         assert_eq!(*row_ids(&lent.addons[0]), ids);
+        std::fs::remove_dir_all(&store.root).ok();
+    }
+
+    #[test]
+    fn an_addon_whose_database_ops_were_left_out_prints_another_digest() {
+        let store = store("left-out");
+        let mut hashes = Hashes::open(store.root.join(HASHES_FILE));
+        let mut out = OutputBuilder::default();
+        out.made("Database", &"op");
+        let kept = out.finish();
+        assert!(!serde_json::to_string(&kept).unwrap().contains("left_out_db"));
+        let left_out = Output {
+            left_out_db: true,
+            ..kept.clone()
+        };
+        let (kept, _) = kept.digest(&store, "t.helmet", &mut hashes).unwrap();
+        let (other, detail) = left_out.digest(&store, "t.helmet", &mut hashes).unwrap();
+        assert_ne!(kept, other);
+        assert!(detail.parts.contains_key("database left out"), "{detail:?}");
         std::fs::remove_dir_all(&store.root).ok();
     }
 

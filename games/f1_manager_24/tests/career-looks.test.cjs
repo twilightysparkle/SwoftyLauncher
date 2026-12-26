@@ -139,3 +139,26 @@ test("a saved career of a closed type loads as that type, with its looks", async
     assert.strictEqual(career.current().id, "s/2022");
     assert.ok(calls.includes("s2022"));
 });
+
+test("a load that was given up before the game was ready is not sent, and the next one is", async () => {
+    const sent = [];
+    const log = { core: { info() {}, warn() {}, error() {}, debug() {} }, flush: () => Promise.resolve() };
+    const quiet = define(QUIET, { "./log": log });
+    const http = { stats: () => ({}), failure: (r) => new Error("HTTP " + r.status), request: () => Promise.resolve({ status: 200, json: { career: null } }) };
+    let ready = null;
+    const game = { loadAll: () => new Promise((resolve) => { ready = () => resolve({ "common/core/Engine": { sendEvent: (...a) => sent.push(a) }, "project/utils/FrontendNavigation": {}, "project/data/FrontendScreens": {} }); }) };
+    const career = define(CAREER, { "../lib/log": log, "../lib/quiet": quiet, "../lib/http": http, "../lib/game": game, "../lib/data": { get: () => undefined, getMany: () => ({}), children: () => [] } });
+    career.setup({ bridge: { career: "http://127.0.0.1:1/career" }, careers: [], records: {} }, { emit() {} });
+    let wanted = true;
+    const first = career.load("save2", { show: false, wanted: () => wanted });
+    await new Promise((resolve) => setImmediate(resolve));
+    wanted = false;
+    const second = career.load("save2", { show: false });
+    await new Promise((resolve) => setImmediate(resolve));
+    ready();
+    await assert.rejects(first, /given up/);
+    await second;
+    assert.deepStrictEqual(sent, [["LoadGame", "save2"]]);
+    assert.strictEqual(career.isOpening(), true, "the first one's end takes nothing from the second");
+    assert.strictEqual(quiet.held(), true);
+});

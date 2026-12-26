@@ -10,7 +10,7 @@ use swofty_core::online::multiplayer::client;
 use swofty_core::online::multiplayer::types::Career;
 use swofty_i18n::{tr, trf};
 
-use super::career::{Listing, Offer, Pick, career_title, outdated_lines, partner, pickable};
+use super::career::{Listing, Offer, Pick, career_title, open_elsewhere, outdated_lines, partner, pickable};
 use super::model::downloading;
 use super::rooms::{list_loading, list_note};
 use crate::features::online::look::top_line;
@@ -353,7 +353,7 @@ impl Shell {
                 .on_click(cx.listener(|this, _, _, cx| this.room_step_in(cx)))
         } else {
             let pick = Pick::Saved(id.to_owned());
-            Btn::new(
+            let go = Btn::new(
                 SharedString::from(format!("coop-continue-{id}")),
                 if starting {
                     tr("Starting\u{2026}")
@@ -367,7 +367,11 @@ impl Shell {
             .disabled(open || busy || elsewhere || careers.preparing.is_some())
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.coop_start(pick.clone(), window, cx);
-            }))
+            }));
+            match open_elsewhere(career, own) {
+                Some(why) => go.tooltip(why),
+                None => go,
+            }
         };
         let year = career
             .setup
@@ -533,6 +537,19 @@ mod tests {
         let page = content_width(window, scale) - 2. * GUTTER;
         let cols = f32::from(columns(page));
         (page - (cols - 1.) * CARD_GAP) / cols - COVER_W - 26.
+    }
+
+    #[test]
+    fn why_a_room_cant_be_joined_is_said_in_every_language() {
+        for (language, texts) in words([
+            "Leave your room first, then join this one.",
+            "A room is already opening. Wait a moment, then join again.",
+            "Your last room is still closing. Try again in a moment.",
+            "This career is open in room {code}. Join that room to play on.",
+        ]) {
+            assert!(texts.iter().all(|t| !t.is_empty()), "{language}");
+            assert!(texts[3].contains("{code}"), "{language}");
+        }
     }
 
     #[test]

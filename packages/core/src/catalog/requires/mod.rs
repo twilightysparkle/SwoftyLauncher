@@ -18,7 +18,7 @@ mod install;
 mod manifest;
 mod walk;
 
-pub use install::{Event, install, install_in_profile};
+pub use install::{Event, install, install_for_room, install_in_profile};
 pub use walk::{plan, preview};
 
 const ROUNDS: usize = 32;

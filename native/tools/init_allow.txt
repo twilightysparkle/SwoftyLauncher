@@ -89,6 +89,8 @@ src/core/guards/ai/ai_line_set_guard.cpp: guards::SiteGuard guard{guards::CoreSe
 src/core/guards/ai/ai_marker_cap_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_marker_cap,
 src/core/guards/ai/ai_merge_line_guard.cpp: MergeLineGuard guard{guards::CoreSetId::ai_merge_line_guard,
 src/core/guards/ai/ai_vehicle_slots_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::ai_vehicle_slots,
+src/core/guards/career/coop_list_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::coop_list,
+src/core/guards/career/scene_head_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::scene_head,
 src/core/guards/career/cutscene_car_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::cutscene_car,
 src/core/guards/career/myteam_vehicle_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::myteam_vehicle_guard,
 src/core/guards/career/myteam_vehicle_heal.cpp: HealGuard guard;

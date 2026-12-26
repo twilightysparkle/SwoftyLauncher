@@ -55,6 +55,8 @@ pub struct Evidence {
     pub plugins: BTreeMap<String, String>,
     /// The game's exit code, or the crash code the session recorded.
     pub code: Option<u32>,
+    /// The letter of the drive that is too full for the page file to grow; only a crash reads it.
+    pub full_drive: Option<char>,
     /// The game exe's version, when it can be read.
     pub game_version: Option<String>,
     /// The game exe's size and PE link timestamp, the pair that identifies a build.

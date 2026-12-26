@@ -86,7 +86,7 @@ pub(crate) fn play(
         game,
         installed.map(|_| profile),
     );
-    let laps = crate::commands::laps::begin(store, config, profile, g);
+    let laps = crate::commands::laps::begin(store, config, request, profile, g);
     let mut watch = LoaderWatch::new(store, g, &session, launched, placed_loader);
     session_env::remove_leftover(game);
     let _session_env = match args.via_ea {

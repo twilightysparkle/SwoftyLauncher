@@ -511,7 +511,11 @@ impl Browser {
 }
 
 impl Shell {
+    /// The update the addon's own row and page offer. None for one an F1 Manager 2024 room keeps at its own version.
     pub(crate) fn catalog_update(&self, id: &str) -> Option<&Update> {
+        if self.browser.game == swofty_core::game::GameId::F1Manager24 && self.manager_room_holds(id) {
+            return None;
+        }
         self.browser.updates.iter().find(|u| u.id == id)
     }
 

@@ -101,8 +101,8 @@ safetyhook::InlineHook g_engine_tick, g_race_tick, g_sim_step, g_car_update, g_p
     g_registrar, g_advance, g_day_end, g_can_advance, g_advance_days, g_stage, g_ai_setup, g_track_entry, g_track_fallback_data,
     g_track_fallback_autogen, g_car_setup, g_string_guard;
 std::vector<safetyhook::Allocation> g_relays;
-uintptr_t g_controller_leaf = 0, g_first_tyre = 0, g_practice_setup = 0, g_team_filter = 0, g_team_build = 0, g_team_copy = 0,
-          g_tryload = 0;
+uintptr_t g_controller_leaf = 0, g_first_tyre = 0, g_practice_setup = 0, g_release_card = 0, g_ers_limit = 0, g_warned_limit = 0,
+          g_team_filter = 0, g_team_build = 0, g_team_copy = 0, g_tryload = 0;
 
 struct EngineTickTag;
 struct RaceTickTag;
@@ -358,6 +358,23 @@ void practice_setup(void *weekend, uint8_t car, float share)
         reinterpret_cast<void (*)(void *, uint8_t, float)>(g_practice_setup)(weekend, car, share);
 }
 
+void release_card(void *screens, uint8_t car, float distance, float fuel, uint8_t controller, float now, uint8_t stage)
+{
+    if (f1m::live().shows_release(car))
+        reinterpret_cast<void (*)(void *, uint8_t, float, float, uint8_t, float, uint8_t)>(g_release_card)(
+            screens, car, distance, fuel, controller, now, stage);
+}
+
+uint8_t ers_limit(void *db, uint8_t change)
+{
+    return f1m::live().on_ers_limit(reinterpret_cast<uint8_t (*)(void *, uint8_t)>(g_ers_limit)(db, change));
+}
+
+int32_t warned_limit(void *db, uint8_t change)
+{
+    return f1m::live().on_warned_limit(change, reinterpret_cast<int32_t (*)(void *, uint8_t)>(g_warned_limit)(db, change));
+}
+
 constexpr uintptr_t SIM_STATE_TRACK_ID = 0x5d5df;
 
 // RaceAIStrategist_Setup takes the sim state in its fourth argument and the rest of its ten stack arguments through
@@ -592,6 +609,15 @@ public:
         case f1m::Hook::practice_setup:
             g_practice_setup = target;
             return redirect(at, 1, 5, reinterpret_cast<void *>(&practice_setup));
+        case f1m::Hook::release_card:
+            g_release_card = target;
+            return redirect(at, 1, 5, reinterpret_cast<void *>(&release_card));
+        case f1m::Hook::ers_limit:
+            g_ers_limit = target;
+            return redirect(at, 1, 5, reinterpret_cast<void *>(&ers_limit));
+        case f1m::Hook::warned_limit:
+            g_warned_limit = target;
+            return redirect(at, 1, 5, reinterpret_cast<void *>(&warned_limit));
         case f1m::Hook::ai_team_filter:
             g_team_filter = target;
             return redirect(at, 3, 7, reinterpret_cast<void *>(&ai_team_filter));
@@ -787,7 +813,8 @@ SWOFTY_F1M_EXPORT int SwoftyF1mCoreStart(const SwoftyF1mBoot *boot)
     if (GetEnvironmentVariableA("SWOFTY_F1M_LOOKS", looks_env, sizeof looks_env) < sizeof looks_env)
         env.looks_env = looks_env;
     for (auto [name, into] :
-         {std::pair{"SWOFTY_F1M_MESSAGES", &env.messages_env}, std::pair{"SWOFTY_F1M_REPLAYS", &env.replays_env}}) {
+         {std::pair{"SWOFTY_F1M_MESSAGES", &env.messages_env}, std::pair{"SWOFTY_F1M_REPLAYS", &env.replays_env},
+          std::pair{"SWOFTY_F1M_ERS_LIMIT", &env.ers_limit_env}, std::pair{"SWOFTY_F1M_RELEASE_CARDS", &env.release_cards_env}}) {
         char value[16] = {};
         if (GetEnvironmentVariableA(name, value, sizeof value) < sizeof value)
             *into = value;

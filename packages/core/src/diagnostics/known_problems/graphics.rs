@@ -1,9 +1,10 @@
+use crate::diagnostics::memory_end::MemoryEnd;
 use crate::diagnostics::overlay_guard::{Removal, SessionOverlay};
 use crate::games::TextureFault;
 
 use super::crash_record::{crash_holds, crash_line, stamp, thread};
 use super::evidence::Evidence;
-use super::memory::{KEEP_YEARS, needs_all_years};
+use super::memory::{KEEP_YEARS, NOT_RESPONDING, needs_all_years};
 use super::wording::{VERIFY, list, name};
 use super::{Crash, Diagnosis};
 
@@ -24,6 +25,8 @@ pub(super) fn gpu_removed(e: &Evidence) -> bool {
 pub(super) fn out_of_memory(e: &Evidence) -> bool {
     crash_holds(e, &["8007000e", "e_outofmemory"])
 }
+
+const NO_GRAPHICS_MEMORY: &str = "F1 25 couldn't allocate memory for graphics";
 
 /// The names of the addons that drew with Swofty's overlay in the session.
 pub(super) fn painters(e: &Evidence, overlay: &SessionOverlay) -> Vec<String> {
@@ -400,20 +403,30 @@ fn invalid_graphics_call(e: &Evidence, mods: &[(&'static str, Vec<String>)]) -> 
 
 pub(super) fn out_of_graphics_memory(c: &Crash) -> Option<Diagnosis> {
     let e = c.evidence;
-    if !c.on_windows || !out_of_memory(e) {
+    // A game that froze after it was refused graphics memory leaves no crash record.
+    let refused = MemoryEnd::read(&e.loader).refused();
+    let froze = refused && e.code == Some(NOT_RESPONDING);
+    if !c.on_windows || !(froze || out_of_memory(e)) {
         return None;
     }
     // A D3D allocation also needs Windows commit. Don't infer a full graphics card from
     // E_OUTOFMEMORY alone when the last system sample shows very little headroom.
     if let Some(percent) = super::memory::commit_percent(e).filter(|p| *p >= 90) {
         let mut d = super::memory::windows_memory(e);
-        if !super::memory::commit_used_up(e) {
-            d.title = "F1 25 couldn't allocate memory for graphics".to_owned();
+        if !super::memory::commit_used_up(e) && (!refused || super::memory::graphics_memory_over(e)) {
+            d.title = NO_GRAPHICS_MEMORY.to_owned();
         }
-        d.what = format!(
-            "Windows had already committed {percent}% of its memory limit at the last check. \
-             F1 25 then failed to allocate a graphics resource. Close memory-heavy apps before trying again."
-        );
+        d.what = if froze {
+            format!(
+                "Windows had {percent}% of its memory limit in use at the last check. F1 25 couldn't get memory for \
+                 its graphics, then stopped responding. That is probably why it froze."
+            )
+        } else {
+            format!(
+                "Windows had already committed {percent}% of its memory limit at the last check. \
+                 F1 25 then failed to allocate a graphics resource. Close memory-heavy apps before trying again."
+            )
+        };
         return Some(d);
     }
     let (causes, mut steps) = graphics_causes(e);
@@ -438,10 +451,22 @@ pub(super) fn out_of_graphics_memory(c: &Crash) -> Option<Diagnosis> {
     } else {
         causes.as_str()
     };
+    let (title, ended) = if froze {
+        (
+            NO_GRAPHICS_MEMORY,
+            "F1 25 couldn't get memory for its graphics (E_OUTOFMEMORY), then stopped responding. That is probably \
+             why it froze.",
+        )
+    } else {
+        (
+            "F1 25 ran out of graphics memory",
+            "The game couldn't get the memory it asked for (E_OUTOFMEMORY), so it closed.",
+        )
+    };
     Some(Diagnosis {
         id: "out_of_memory",
-        title: "F1 25 ran out of graphics memory".to_owned(),
-        what: format!("The game couldn't get the memory it asked for (E_OUTOFMEMORY), so it closed.{what}"),
+        title: title.to_owned(),
+        what: format!("{ended}{what}"),
         steps,
     })
 }

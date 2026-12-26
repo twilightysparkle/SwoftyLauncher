@@ -114,7 +114,7 @@ swofty::era::add_box({
 - `time_trial`: the entrant list the box selects on the Time Trial picker. Empty means `entrant_list`. A Time Trial session holds at most 23 cars of its list.
 - `only`: which picker shows the box. `Only::any` (the default) shows it on both, `Only::time_trial` on the Time Trial picker only, `Only::grand_prix` on the Grand Prix picker only ([One picker only](#one-picker-only)).
 
-`title` and `image` are at most 255 characters each. The strings are copied. Up to 64 boxes can be registered, across every addon.
+`title` and `image` are at most 255 characters each. The strings are copied. Up to 255 boxes can be registered, across every addon.
 
 | `add_box()` returns | When |
 |---|---|
@@ -127,7 +127,7 @@ A refused box logs the reason:
 ```text
 [era] box cs_f1_2016 from author.other refused: a box for this entrant list is already registered by swofty.classic-seasons
 [era] box my-list from author.other refused: entrant_list must be 1 to 63 letters, digits or underscores
-[era] box cs_f1_2099 from author.other refused: the core holds at most 64 boxes
+[era] box cs_f1_2099 from author.other refused: the core holds at most 255 boxes
 ```
 
 ## One picker only

@@ -7,7 +7,7 @@ description: Crashes an addon's own data or code causes in F1 25, each traced to
 
 Each row is a crash seen in game with a track, season or native addon. When the launcher recognises a crash, it shows the cause and the fix after the session. Use this page when you build an addon and the game closes without a message.
 
-The addresses are offsets from the start of `F1_25.exe`, as the crash report writes them: first Steam 1.0.145 (build 26566308), then Steam 1.0.141. The EA app's builds have other addresses.
+The addresses are offsets from the start of `F1_25.exe`, as the crash report writes them: first Steam 1.0.145 (build 26566308), then Steam 1.0.141. The EA app's builds have other addresses: where a third one is listed, it is the EA app's 1.0.145.
 
 **How sure** says what the cause rests on:
 
@@ -21,11 +21,11 @@ The game looks a row or one of its keys up by name. It checks that it got a resu
 
 | Fault | Where | Cause | Fix | How sure |
 |---|---|---|---|---|
-| `+0x1062e36`, `+0x1062176` | `Team_Load_Recognition` | A `team_modifiers` row in `recognition.RecognitionDataGroup` for a team without a place in the career | Add these rows only for the teams of the career's own list | Fixed |
-| `+0x24e0016`, `+0x24de416` | `Sess_Parse_EntrantTemplateRef` | A driver pool or entrant list with an `entrant_reference` to an entrant no row has | Add a row for every entrant the pools and lists refer to | Fixed |
-| `+0x611d12`, `+0x611cd2` | `Ai_Build_DataFileNamesFromRow`, as the session loads its cars | A vehicle package folder of your own without the table `ai.asset_data.<folder>` | Add the table, with one row for every car in the folder | Fixed |
-| `+0x12797c0`, `+0x1279180` | `Career_ActivityOnTrackCutscene_BuildFromGdb` | A copied `schedule.activities.activity_on_track_cutscene` row without all keys of its source | Copy every key, nested ones included | Fixed |
-| `+0x24679d2`, `+0x2465dd2` | `Ent_EntrantsSystem_LoadDriverRecordsFromGdb` | A copied `entrants.drivers` row without all keys of its source, such as `rev_lights_configuration` | List the keys the copy lacks in the op file's [`fields`](/reference/ops/database#key-names) under `entrants.drivers.driver`, such as `rev_lights_configuration.*` and `date_of_birth.*`, each by its full name. `add-row` does not copy these on its own | Read |
+| `+0x1062e36`, `+0x1062176`, `+0x105d086` | `Team_Load_Recognition` | A `team_modifiers` row in `recognition.RecognitionDataGroup` for a team without a place in the career | Add these rows only for the teams of the career's own list | Fixed |
+| `+0x24e0016`, `+0x24de416`, `+0x24d9396` | `Sess_Parse_EntrantTemplateRef` | A driver pool or entrant list with an `entrant_reference` to an entrant no row has | Add a row for every entrant the pools and lists refer to | Fixed |
+| `+0x611d12`, `+0x611cd2`, `+0x612722` | `Ai_Build_DataFileNamesFromRow`, as the session loads its cars | A vehicle package folder of your own without the table `ai.asset_data.<folder>` | Add the table, with one row for every car in the folder | Fixed |
+| `+0x12797c0`, `+0x1279180`, `+0x1273a10` | `Career_ActivityOnTrackCutscene_BuildFromGdb` | A copied `schedule.activities.activity_on_track_cutscene` row without all keys of its source | Copy every key, nested ones included | Fixed |
+| `+0x24679d2`, `+0x2465dd2`, `+0x2460d52` | `Ent_EntrantsSystem_LoadDriverRecordsFromGdb` | A copied `entrants.drivers` row without all keys of its source, such as `rev_lights_configuration` | List the keys the copy lacks in the op file's [`fields`](/reference/ops/database#key-names) under `entrants.drivers.driver`, such as `rev_lights_configuration.*` and `date_of_birth.*`, each by its full name. `add-row` does not copy these on its own | Read |
 | `+0x45a65e2`, `+0x45a3d72` | `Gdb_Read_DateTimeRowAsTm` | An own `schedule.all_track_events.fixed_event` row without all of its `date_time` fields, the year included | Give every event row a full `date_time` | Fixed |
 
 Four more season crashes the launcher names, which come later than the boot:
@@ -34,7 +34,7 @@ Four more season crashes the launcher names, which come later than the boot:
 |---|---|---|---|---|
 | `+0xa7b6674`, `+0xaafc834` | `Game_GameModule_OnSessionEnter` | Cars with a setup mode of the addon's own | Use the shared `swofty_f1` mode | Fixed |
 | `+0xa7c41eb`, `+0xa7c4225`, `+0xab01ec5` | Team HQ's standings tab | A `session_standing_preset` row whose `stat_id` isn't its row number | Give every row you add a `stat_id` equal to its index | Read |
-| `+0xc1577b`, `+0xc14cbb` | `Game_CarSetupVm_BuildSetupGroupList` | A setup layout with a tab that has no rows | Give every tab a row | Read |
+| `+0xc1577b`, `+0xc14cbb`, `+0xc140cb` | `Game_CarSetupVm_BuildSetupGroupList` | A setup layout with a tab that has no rows | Give every tab a row | Read |
 | `Ne heap error 0xc in heap 'RACE'` | As the session loads | Drivers' own heads, helmets and name textures fill the race heap | Use fewer, or raise `SWOFTY_RACE_HEAP_MB` | Read |
 | `Ne heap error 0xc in heap 'ACTOR_MISC_POOL'` | In a multiplayer lobby, as the drivers of the front end scene are made | The actors of scenes, garages and pit stops fill 24 MiB; what filled it is not known | swofty.core gives it 64 MiB; raise `SWOFTY_ACTOR_MISC_MB` for more | Suspected |
 
@@ -44,7 +44,7 @@ To find a reference without a row, compare the built database with the stock one
 
 | Fault | Where | Cause | Fix | How sure |
 |---|---|---|---|---|
-| `+0x3a3deb2`, `+0x3a3b8e2`, writing `0x12f0` | The animation sampler, as the grid loads | A driver with a suit made for one body model and a head made for another, such as a stock head in a season's own suit | Give every driver a head with the suit's body, placeholders and reserves included | Fixed |
+| `+0x3a3deb2`, `+0x3a3b8e2`, `+0x3a2aed2`, writing `0x12f0` | The animation sampler, as the grid loads | A driver with a suit made for one body model and a head made for another, such as a stock head in a season's own suit | Give every driver a head with the suit's body, placeholders and reserves included | Fixed |
 | `+0x1f71f5` on both builds, reading `0x2` | `Game_PitCrewActor_EvaluatePose`, in a new career's driver list | A driver whose look isn't in the kit of the team he drives for (`official_driver_customisations` of its `team_customisation` row), so the game dresses him in the team's stock suit, which lacks the season's body. A driver of a team with no `team_customisation` row was shown without a crash | List every driver's look in the kit of his own team. The next build with that change passed the driver list in game; it also had a newer base | Suspected |
 | `+0x3967676`, `+0x3964707` (Steam 1.0.145), both the heap code, with `ACTOR_BULK` in the report. Not on every load | As a race loads, or only as it closes | A `driver_body_types` row of the addon's own that the drivers' heads use. The game has shared buffers for two body types and takes the head's body type as the index without a check. A third type overwrites a buffer's address, and the game then clears past the buffer's end | Give every head `generic_male` or `generic_female` in `body_type`. The build [warns](/reference/ops/database#limits-the-build-warns-about) about a third row | Read |
 
@@ -65,7 +65,7 @@ To find a reference without a row, compare the built database with the stock one
 |---|---|---|---|
 | `0xDEADDEAD` in `Ne_FatalAbort`, as the weather changes | Render flags of models near the car (the rain mask) changed while the game switched to rain | Don't change a model's render flags around a weather change | Suspected |
 | A write with the box index `0x7fffffff`, right after a car wants to leave the garage | A car without a garage box, the third of a team, sent through the garage drive-out | Leave a car whose box is -1 on the grid | Read |
-| `+0x3c385b1`, `+0x3c35fe1` in `Render_View_CullInstancesFrustum`, minutes into a session | Not known. It came with `maxStaticInstances` and `maxPVSRenderInstances` raised to 60,000, on a track with only 10,545 objects | Leave both settings alone. [Known limits](/reference/known-limits#rendering) has the numbers | Suspected |
+| `+0x3c385b1`, `+0x3c35fe1` in `Render_View_CullInstancesFrustum`, reading `0x8e`, 0.3 seconds into a session | About 28,000 objects in the fixed list, more than the 26,752 the visibility check has room for. The check overwrote its own data and picked object number 28,002, which didn't exist. `maxStaticInstances` and `maxPVSRenderInstances` were raised to 60,000 in that test. Whether that played a part isn't known | Keep all placed models together below 26,752, with or without visibility data, and leave both settings alone. [Known limits](/reference/known-limits#rendering) says how to count | Read |
 
 ## Handled by Swofty's core
 

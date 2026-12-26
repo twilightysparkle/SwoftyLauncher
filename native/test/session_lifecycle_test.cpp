@@ -2,8 +2,10 @@
 // Built and run by native/test/run_tests.sh session_lifecycle.
 
 #include "core/events/session_lifecycle_logic.hpp"
+#include "core/telemetry/session_clock.hpp"
 
 #include <cstdio>
+#include <optional>
 #include <string>
 
 namespace sl = runtime::session_life;
@@ -37,8 +39,78 @@ struct Run {
     void unloading() { apply(l.on_unload_entering()); }
 };
 
+// The telemetry as an add-on reads it, and a recorder that has one more finished lap to close when the session ends.
+struct Game {
+    sl::Lifecycle l;
+    runtime::telemetry::SessionClock clock;
+    float time = 0;
+    bool live = false;
+    bool recording = false;
+    std::optional<float> lap_clock, handler_clock;
+
+    std::optional<float> read() const { return live ? std::optional(time) : std::nullopt; }
+    void drive(double s) { time = live ? clock.add(s) : time; }
+    void end(int64_t reason)
+    {
+        sl::run_end(
+            reason,
+            [&] {
+                if (recording)
+                    lap_clock = read();
+                recording = false;
+            },
+            [&] { handler_clock = read(); },
+            [&] {
+                live = false;
+                clock.reset();
+                time = 0;
+            });
+    }
+    void start()
+    {
+        live = true;
+        if (l.on_start())
+            end(sl::END_RESTART);
+        recording = true;
+    }
+    void exiting()
+    {
+        if (sl::Emit e = l.on_session_exiting(); e.end)
+            end(e.reason);
+    }
+    void unloading()
+    {
+        if (sl::Emit e = l.on_unload_entering(); e.end)
+            end(e.reason);
+    }
+};
+
+static void telemetry_end()
+{
+    for (bool exits : {true, false}) {
+        Game g;
+        g.start();
+        g.drive(90);
+        exits ? g.exiting() : g.unloading();
+        expect(g.lap_clock == 90.0f, "the last lap of a session keeps its clock value");
+        expect(g.handler_clock == 90.0f, "an add-on's session.end handler still reads the session");
+        expect(!g.read(), "telemetry is not available after the end");
+        g.unloading();
+        g.drive(600);
+        g.start();
+        g.drive(5);
+        expect(g.read() == 5.0f, "the next session's clock starts at zero and leaves out the time between");
+    }
+    Game g;
+    g.start();
+    g.drive(30);
+    g.start();
+    expect(g.lap_clock == 30.0f && g.read() == 30.0f, "a restart closes the recorder and leaves telemetry on");
+}
+
 int main()
 {
+    telemetry_end();
     {
         Run r;
         r.start();

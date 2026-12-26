@@ -35,6 +35,7 @@ impl Pipeline<'_, '_> {
             stock_removals,
             kept_lists,
             waits,
+            missing_entrants,
             row_ids_unsaved,
             ..
         } = edits;
@@ -107,22 +108,15 @@ impl Pipeline<'_, '_> {
             order: built.report.order.clone(),
             stock_removals,
             kept_lists,
+            left_out_db: std::mem::take(&mut built.report.left_out_db),
             waits,
+            missing_entrants,
             hud_editor: built.report.hud_editor.take(),
             ..report
         };
         built.conflicts = planned.conflicts;
         built.waiting = planned.waiting;
         if !built.plan.is_vanilla() {
-            let plan_tracks: Vec<crate::tracks::PlanTrack> = fitted
-                .kept
-                .iter()
-                .map(|(_, pkg, origin)| crate::tracks::PlanTrack {
-                    code: pkg.track_code.clone(),
-                    name: pkg.track_name.clone().filter(|n| !n.trim().is_empty()),
-                    addon: Some(origin.addon.clone()),
-                })
-                .collect();
             let plan_addons: std::collections::BTreeMap<&str, String> = run
                 .order
                 .iter()
@@ -132,7 +126,7 @@ impl Pipeline<'_, '_> {
                 "profile": profile,
                 "buildhash": built.buildhash,
                 "addons": plan_addons,
-                "tracks": plan_tracks,
+                "tracks": fitted.planned(),
                 "recorded": fitted.recorded,
                 "replace": built.plan.data,
                 "add": built.plan.added,
@@ -179,7 +173,12 @@ pub(super) fn record_build(run: Run, built: &mut Built, inputs: &mut Inputs) {
     if run.checking {
         return;
     }
-    let outputs = std::mem::take(&mut inputs.outputs);
+    let mut outputs = std::mem::take(&mut inputs.outputs);
+    for left in &built.report.left_out_db {
+        if let Some(o) = outputs.get_mut(&left.addon) {
+            o.left_out_db = true;
+        }
+    }
     fingerprint::record_outputs(run.store, run.profile, with_row_ids(outputs, &built.row_ids)).ok();
     track_files(run.store, run.game, built, &inputs.tracks, &inputs.record_ui);
 }

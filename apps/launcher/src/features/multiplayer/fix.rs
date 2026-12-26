@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -36,11 +36,25 @@ pub(crate) struct RoomFix {
 /// Leaving drops the room's progress handle, even during a download. A second visit
 /// to the same host gets a new handle.
 #[derive(Clone)]
-pub(crate) struct MatchJob(Weak<Mutex<Progress>>);
+pub(crate) struct MatchJob(Weak<Mutex<Progress>>, Arc<Mutex<Kept>>);
+
+/// The addons whose old copies were kept, by name, and where each copy is.
+pub(super) type Kept = Vec<(String, PathBuf)>;
+
+/// Says where the copies are that a room's versions replaced.
+pub(super) fn kept_line(kept: &[(String, PathBuf)]) -> Option<String> {
+    let folder = kept.first()?.1.parent()?;
+    let names: Vec<&str> = kept.iter().map(|(name, _)| name.as_str()).collect();
+    Some(trf!(
+        "The copies of {addons} you had before are kept for 14 days in {folder}.",
+        addons = names.join(", "),
+        folder = folder.display()
+    ))
+}
 
 impl MatchJob {
     pub(crate) fn new(progress: &Arc<Mutex<Progress>>) -> Self {
-        Self(Arc::downgrade(progress))
+        Self(Arc::downgrade(progress), Arc::default())
     }
 
     pub(crate) fn current(&self) -> Result<(), String> {
@@ -48,6 +62,16 @@ impl MatchJob {
             .upgrade()
             .map(|_| ())
             .ok_or_else(|| "room match cancelled".to_owned())
+    }
+
+    pub(super) fn keep(&self, name: &str, at: PathBuf) {
+        let mut kept = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        kept.push((name.to_owned(), at));
+    }
+
+    /// The copies kept since it was last asked.
+    pub(super) fn take_kept(&self) -> Kept {
+        std::mem::take(&mut *self.1.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     fn report(&self, p: &Progress) {
@@ -262,12 +286,8 @@ impl RoomFix {
     /// Whether a match should start for the target with `key`: one isn't running or failed, it isn't for this
     /// target already, and the room's game isn't starting or running (`launched`).
     pub(crate) fn due(&self, key: Option<&str>, launched: bool) -> bool {
-        key.is_some_and(|k| {
-            self.running.is_none()
-                && self.failed.is_none()
-                && !launched
-                && self.for_digest.as_deref() != Some(k)
-        })
+        let stopped = self.running.is_some() || self.failed.is_some();
+        match_due(key, self.for_digest.as_deref(), stopped || launched)
     }
 
     pub(crate) fn begin(&mut self, digest: &str) -> Arc<Mutex<Progress>> {
@@ -322,6 +342,12 @@ impl RoomFix {
         }
         self.failed.clone().map(FixView::Failed)
     }
+}
+
+/// Whether the addons a room plays with, `key`, are due to be matched by themselves: once for each `key`, the last one
+/// being `matched`, and not while something `holds` them. F1 25's and F1 Manager 2024's rooms share it.
+pub(super) fn match_due(key: Option<&str>, matched: Option<&str>, holds: bool) -> bool {
+    !holds && key.is_some_and(|k| matched != Some(k))
 }
 
 const MB: f64 = 1024.0 * 1024.0;
@@ -591,7 +617,7 @@ pub(crate) fn run(
         &launcher,
         &|addon, v, bytes| {
             job.current()?;
-            matching::install_listed(store, &latest, addon, v, bytes)
+            matching::install_listed(store, &latest, addon, v, &|name, at| job.keep(name, at), bytes)
         },
         &|p| job.report(p),
     )?;
@@ -678,7 +704,7 @@ pub(crate) fn run_career(
         &launcher,
         &|addon, v, bytes| {
             job.current()?;
-            matching::install_listed(store, &latest, addon, v, bytes)
+            matching::install_listed(store, &latest, addon, v, &|name, at| job.keep(name, at), bytes)
         },
         &|p| job.report(p),
     )?;

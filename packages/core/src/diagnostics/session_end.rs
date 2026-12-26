@@ -37,15 +37,28 @@ impl SessionEnd {
                 .map(|n| format!("{n}, "))
                 .unwrap_or_default()
         };
+        // A heap error that came first is the cause; what other threads ran into after it is not.
+        let unhandled = loader
+            .heap_error
+            .as_ref()
+            .and_then(|h| h.exception)
+            .or(loader.unhandled);
+        let after_heap_error = |then: String| match &loader.heap_error {
+            Some(h) => format!("{}; {then}", h.sentence()),
+            None => match loader.memory.sentence() {
+                Some(memory) => format!("{memory}; {then}"),
+                None => then,
+            },
+        };
         if loader.fatal_zero_exit {
             return end(
                 Ending::Crash,
-                loader.unhandled,
-                "F1 25 closed after a fatal exception and reported exit code 0".into(),
+                unhandled,
+                after_heap_error("F1 25 closed after a fatal exception and reported exit code 0".into()),
             );
         }
         let Some(c) = code else {
-            return match (stopped, loader.unhandled) {
+            return match (stopped, unhandled) {
                 (Some(who), _) => end(Ending::Stopped, None, format!("{who}; {unread}")),
                 (None, Some(x)) if let Some(at) = &loader.close_fault => {
                     closed_fault(x, at, unread.to_owned())
@@ -53,10 +66,10 @@ impl SessionEnd {
                 (None, Some(x)) => end(
                     Ending::Crash,
                     Some(x),
-                    format!(
+                    after_heap_error(format!(
                         "the mod loader saw an unhandled exception ({}{x:#010x}); {unread}",
                         named(x)
-                    ),
+                    )),
                 ),
                 (None, None) if loader.low_disk => end(
                     Ending::Crash,
@@ -100,20 +113,18 @@ impl SessionEnd {
                 ),
             );
         }
-        let crash = loader
-            .unhandled
-            .or_else(|| crash_code(c as u32).then_some(c as u32));
+        let crash = unhandled.or_else(|| crash_code(c as u32).then_some(c as u32));
         if let (Some(at), Some(x), false) = (&loader.close_fault, crash, loader.low_disk) {
             return closed_fault(x, at, format!("it exited with code {c}"));
         }
-        if let Some(x) = loader.unhandled {
+        if let Some(x) = unhandled {
             return end(
                 Ending::Crash,
                 Some(x),
-                format!(
+                after_heap_error(format!(
                     "the mod loader saw an unhandled exception ({}{x:#010x}), then F1 25 exited with code {c}",
                     named(x)
-                ),
+                )),
             );
         }
         let u = c as u32;
@@ -125,13 +136,13 @@ impl SessionEnd {
             );
         }
         if let Some(sentence) = crate::diagnostics::fast_fail::sentence(u) {
-            return end(Ending::Crash, Some(u), sentence);
+            return end(Ending::Crash, Some(u), after_heap_error(sentence));
         }
         if crash_code(u) {
             return end(
                 Ending::Crash,
                 Some(u),
-                format!("F1 25 exited with a crash code ({}{u:#010x})", named(u)),
+                after_heap_error(format!("F1 25 exited with a crash code ({}{u:#010x})", named(u))),
             );
         }
         if loader.close_asked {
@@ -235,6 +246,110 @@ mod tests {
             );
         }
         assert_eq!(SessionEnd::resolve(Some(0), "", None, None).end, Ending::Quit);
+    }
+
+    const NO_MEMORY: &str = "2026-12-25 23:21:17.659 [21104] [crash] Ne heap error 0x58 (fatal) on thread 21104: FATAL \
+                             ERROR : allocateAligned / useAddressSpace(block = 0x34023070, allocSize = 14680080) \
+                             failed.Out of physical memory or Virtual memory problem; heap 000001FE04E35B70 'SAVE_TEMP', \
+                             capacity 52428800, used 143472\n";
+    const WRITER: &str = "2026-12-25 23:21:17.935 [18808] [crash] unhandled exception (0x20474343) at \
+                          KERNELBASE.dll+0xc56ca reached the top-level filter; passing it to the game's filter\n";
+    const ABORT: &str = "2026-12-25 23:21:27.252 [21104] [crash] unhandled ACCESS_VIOLATION (0xc0000005) at \
+                         F1_25.exe+0x391a834 reached the top-level filter; passing it to the game's filter\n";
+    const RAN_OUT: &str =
+        "Windows had no 14 MB left to give F1 25 for its memory heap SAVE_TEMP (heap error 0x58); ";
+
+    #[test]
+    fn a_heap_error_before_the_exception_is_the_first_cause() {
+        let end = resolve(&format!("{ATTACHED}{NO_MEMORY}{WRITER}{ABORT}{DIED}"));
+        assert_eq!((end.end, end.crash_code), (Ending::Crash, Some(0xc000_0005)));
+        assert_eq!(
+            end.reason,
+            format!(
+                "{RAN_OUT}the mod loader saw an unhandled exception (access violation, 0xc0000005), then F1 25 exited \
+                 with code -1073741819"
+            )
+        );
+        let unread = SessionEnd::resolve(
+            None,
+            "the EA app started F1 25",
+            None,
+            Some(&seen(&format!("{ATTACHED}{NO_MEMORY}{WRITER}"))),
+        );
+        assert_eq!(
+            (unread.end, unread.crash_code),
+            (Ending::Crash, Some(0x2047_4343))
+        );
+        assert!(unread.reason.starts_with(RAN_OUT), "{}", unread.reason);
+        let died = resolve(&format!("{ATTACHED}{NO_MEMORY}{DIED}"));
+        assert_eq!((died.end, died.crash_code), (Ending::Crash, Some(0xc000_0005)));
+        assert!(died.reason.starts_with(RAN_OUT), "{}", died.reason);
+    }
+
+    #[test]
+    fn a_heap_error_that_is_not_the_first_cause_is_not_named() {
+        for log in [
+            format!("{ATTACHED}{WRITER}{NO_MEMORY}{ABORT}{DIED}"),
+            format!("{ATTACHED}{NO_MEMORY}{ATTACHED}{WRITER}{DIED}"),
+            format!(
+                "{ATTACHED}{}{WRITER}{DIED}",
+                NO_MEMORY.replace("(fatal)", "(not fatal)")
+            ),
+        ] {
+            let end = resolve(&log);
+            assert_eq!(
+                (end.end, end.crash_code),
+                (Ending::Crash, Some(0x2047_4343)),
+                "{log}"
+            );
+            assert!(end.reason.starts_with("the mod loader saw"), "{}", end.reason);
+        }
+        let quit = SessionEnd::resolve(Some(0), "", None, Some(&seen(&format!("{ATTACHED}{NO_MEMORY}"))));
+        assert_eq!(quit.end, Ending::Quit);
+    }
+
+    const READING: &str = "2026-12-26 02:33:28.770 [36104] [perf] last 60 s: memory: RAM 26442/32648 MiB used, commit \
+                           54391/57024 MiB used; game working set 6461 MiB\n";
+    const REFUSED: &str = "2026-12-26 02:33:44.519 [39984] [render] graphics heap failure 1: CreateHeap of 128.0 MiB \
+                           returned 0x8007000e, 0.5 s ago\n";
+    const STALLED: &str = "2026-12-26 02:33:59.519 [39984] [stall] end of load-stall report 1\n";
+    const CLOSED_BY_WINDOWS: &str = "02:34:03.464 [stub] [offline] game exited with code 3489660927\n";
+
+    #[test]
+    fn a_freeze_without_memory_left_names_the_memory() {
+        let end = resolve(&format!(
+            "{ATTACHED}{READING}{REFUSED}{STALLED}{CLOSED_BY_WINDOWS}"
+        ));
+        assert_eq!((end.end, end.crash_code), (Ending::Crash, Some(0xcfff_ffff)));
+        assert_eq!(
+            end.reason,
+            "F1 25 couldn't get 128.0 MiB for its graphics (0x8007000e) 15 s before its log ended, and Windows had 95% of \
+             its memory limit in use at the last check; F1 25 exited with a crash code (0xcfffffff)"
+        );
+        for log in [
+            format!("{ATTACHED}{STALLED}{CLOSED_BY_WINDOWS}"),
+            format!("{ATTACHED}{READING}{REFUSED}{ATTACHED}{STALLED}{CLOSED_BY_WINDOWS}"),
+        ] {
+            assert_eq!(
+                resolve(&log).reason,
+                "F1 25 exited with a crash code (0xcfffffff)",
+                "{log}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_heap_error_is_named_before_the_last_memory_reading() {
+        let end = resolve(&format!("{ATTACHED}{READING}{NO_MEMORY}{DIED}"));
+        assert!(end.reason.starts_with(RAN_OUT), "{}", end.reason);
+        assert!(!end.reason.contains("memory limit"), "{}", end.reason);
+        let quit = SessionEnd::resolve(
+            Some(0),
+            "",
+            None,
+            Some(&seen(&format!("{ATTACHED}{READING}{REFUSED}"))),
+        );
+        assert_eq!(quit.reason, "F1 25 exited with code 0");
     }
 
     #[test]

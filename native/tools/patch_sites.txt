@@ -51,7 +51,6 @@ helper core/guards/career/sequencer_records_guard.cpp \barm\("
 helper core/guards/career/teamhq_track_guard.cpp \barm\(h_
 helper core/guards/frontend/setup_vm_guard.cpp \barm\(\d, S_
 helper core/guards/session/replay_grid_guard.cpp \barm_read\(h_
-helper core/telemetry/telemetry.cpp ^\s*hook\(h_
 helper core/capacity/relocate.cpp \bwrite_code\(
 helper core/capacity/vehicle_table.cpp \bplace\(
 helper core/capacity/plans_vehicle_system.cpp \bplace\(
@@ -397,8 +396,6 @@ core/runtime/loader/patch_set.cpp: return write_bytes(g.addr + 1, &rel, 4) ? nul
 core/runtime/loader/patch_set.cpp: return write_bytes(g.addr, first, g.span) ? nullptr : "VirtualProtect failed"; => via
 core/runtime/loader/patch_set.hpp: const char *install(Group &g); => none
 core/runtime/loader/patch_set.hpp: bool write_bytes(uintptr_t at, const void *data, size_t n); => none
-core/telemetry/telemetry.cpp: auto h = safetyhook::MidHook::create(reinterpret_cast<void *>(at), fn); => via
-core/telemetry/telemetry.cpp: hook(h_results, S_RESULTS, on_results); => mid sig S_RESULTS
 core/telemetry/udp_ids.cpp: if (!runtime::write_slot(s.slot, reinterpret_cast<void *>(&h_sendto))) { => import ws2_32.dll!*
 core/testing/agent/agent.cpp: auto h = safetyhook::MidHook::create(reinterpret_cast<void *>(loop), populate_mid); => mid sig S_POPULATE_LOOP
 core/testing/agent/agent.cpp: auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(a), reinterpret_cast<void *>(controller_detour)); => inline binding Game_Set_VehicleController_Thunk

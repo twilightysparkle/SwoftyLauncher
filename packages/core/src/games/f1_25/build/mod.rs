@@ -24,7 +24,9 @@ mod start;
 mod tracks;
 
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use self::hooks::Hooks;
 use self::inputs::Inputs;
@@ -33,11 +35,13 @@ use self::run::Run;
 use self::saved::Saved;
 use self::setup::Setup;
 use self::start::{AsBuilt, Start};
+use crate::addons::build_tracks::BuildTracks;
 use crate::addons::settings::{OnAddons, SessionSettings};
 use crate::asset::Op;
 use crate::content::runtime_assets::Runtime;
 use crate::games::TextureFault;
 use crate::install::{Game, Plan};
+use crate::launcher::ProfileTracks;
 use crate::planner::{Conflict, Planner};
 use crate::profile::conflicts::Report;
 use crate::profile::resolver::resolve;
@@ -204,6 +208,25 @@ struct Pipeline<'a, 'p> {
     split_later: Vec<tracks::SplitLater>,
 }
 
+impl Pipeline<'_, '_> {
+    /// The tracks of the game database just written and the addons whose build hooks were told others, when any
+    /// were.
+    fn told_others(&self, inputs: &Inputs) -> Result<Option<(ProfileTracks, Vec<String>)>> {
+        if !self.run.tracks.asked() {
+            return Ok(None);
+        }
+        let made = crate::tracks::of_overlay(
+            &self.run.store.root,
+            self.run.game,
+            &self.built.overlay,
+            &self.built.buildhash,
+            &inputs.tracks.planned(),
+        )?;
+        let addons = self.run.tracks.told_others(&made);
+        Ok((!addons.is_empty()).then_some((made, addons)))
+    }
+}
+
 /// A `checking` build gives addon build hooks a host that lists addons but
 /// cannot install, remove, turn on or move them.
 pub(crate) fn build_as(store: &Store, profile: &str, game: &Game, checking: bool) -> Result<Built> {
@@ -228,6 +251,20 @@ fn with_sound_bundles(store: &Store, game: &Game, mut built: Built) -> Built {
     built
 }
 
+/// What one pass of a build leaves to the next: the tracks it made, whether the hooks were told of them, every
+/// hook's reply, and the imported mods whose database ops the next one leaves out.
+#[derive(Default)]
+struct Again {
+    tracks: Arc<BuildTracks>,
+    told: bool,
+    replies: BTreeMap<String, crate::asset::AssetBatch>,
+    left_out_db: BTreeMap<String, Vec<String>>,
+}
+
+/// Builds the profile, a second time from the start when a hook that asked for the profile's tracks replies
+/// something else once it is told the build's own: the hooks run before the tracks are in the game database, so
+/// they are told the last build's. It also starts again, without their database ops, when imported mods leave a
+/// line-up without one of its entrants.
 fn build_inner(
     store: &Store,
     profile: &str,
@@ -235,6 +272,33 @@ fn build_inner(
     checking: bool,
     cached_only: bool,
 ) -> Result<Option<Built>> {
+    let mut again = None;
+    loop {
+        match build_pass(store, profile, game, checking, cached_only, again.take())? {
+            ControlFlow::Break(built) => return Ok(built),
+            ControlFlow::Continue(next) => again = Some(next),
+        }
+    }
+}
+
+/// One pass over the build: what it built, or what the next pass starts from. The hooks are told of the build's
+/// tracks once, and each other pass leaves out one more imported mod, so the passes end.
+fn build_pass(
+    store: &Store,
+    profile: &str,
+    game: &Game,
+    checking: bool,
+    cached_only: bool,
+    again: Option<Again>,
+) -> Result<ControlFlow<Option<Built>, Again>> {
+    #[cfg(test)]
+    tests::told_tracks::count(|work| work.passes += 1);
+    let Again {
+        tracks,
+        told,
+        replies,
+        left_out_db,
+    } = again.unwrap_or_default();
     let registry = store.registry()?;
     let addons = registry.manifests();
     let shipped = originals::Shipped::new(&store.root, game);
@@ -257,15 +321,17 @@ fn build_inner(
         settings: &settings,
         on: &on,
         packer: &packer,
+        tracks: &tracks,
+        left_out_db: &left_out_db,
     };
     if settings.is_vanilla() {
         built.report = start::report(run);
         built.plan = Plan::vanilla();
-        return Ok(Some(built));
+        return Ok(ControlFlow::Break(Some(built)));
     }
     let _lock = lock(store, profile)?;
     let mut hooks = match setup::loader_features() {
-        Ok(features) => Hooks::start(run, &registry, &features),
+        Ok(features) => Hooks::start(run, &registry, &features, replies),
         Err(_) => Hooks::default(),
     };
     built.warnings.extend(start::career_warnings(run, &shipped));
@@ -303,17 +369,70 @@ fn build_inner(
             s.usable(store, game)
         }
     }) {
-        return pipeline.reuse(saved, inputs).map(Some);
+        return pipeline
+            .reuse(saved, inputs)
+            .map(|built| ControlFlow::Break(Some(built)));
     }
     if cached_only {
-        return Ok(None);
+        return Ok(ControlFlow::Break(None));
     }
     run.cancel()?;
     std::fs::remove_dir_all(&pipeline.built.overlay).ok();
+    pipeline.planner.leave_out_db(&left_out_db);
+    for l in &pipeline.built.report.left_out_db {
+        let line = crate::planner::lost_entrants_line(&l.name, &l.entrants);
+        pipeline.built.warnings.push(line);
+    }
     crate::now_doing("editing the game database");
-    let edits = crate::diagnostics::phases::time_part("build.database.edit", || {
+    let (edits, places) = crate::diagnostics::phases::time_part("build.database.edit", || {
         pipeline.edit_database(&inputs, &std16)
-    })?;
+    })
+    .map_err(|e| run.without_left_out(e))?;
+    if let Some((id, entrants)) = &edits.entrant_breaker {
+        crate::diagnostics::phases::note(
+            "database: an imported mod leaves line-ups without their entrants; building again without its database changes",
+        );
+        let replies = hooks.replies();
+        let mut left_out_db = left_out_db.clone();
+        left_out_db.insert(id.clone(), entrants.clone());
+        return Ok(ControlFlow::Continue(Again {
+            tracks: Arc::clone(&tracks),
+            told,
+            replies,
+            left_out_db,
+        }));
+    }
+    match pipeline.told_others(&inputs)? {
+        Some(_) if told => pipeline.built.lines.push(
+            "hooks: the build's tracks changed again after the build hooks were told of them; kept as built"
+                .into(),
+        ),
+        Some((made, addons)) => {
+            let tracks = Arc::new(BuildTracks::of(made));
+            let changed = crate::diagnostics::phases::time_part("build.hooks_again", || {
+                hooks.ask_again(run, &registry, &setup.features, &addons, &tracks)
+            })?;
+            if changed {
+                std::fs::remove_dir_all(&pipeline.built.overlay).ok();
+                crate::diagnostics::phases::note(
+                    "hooks: a build hook replies something else for the build's tracks; building again with it",
+                );
+                let replies = hooks.replies();
+                return Ok(ControlFlow::Continue(Again {
+                    tracks,
+                    told: true,
+                    replies,
+                    left_out_db: left_out_db.clone(),
+                }));
+            }
+        }
+        None => {}
+    }
+    if let Some(places) = &places {
+        crate::diagnostics::phases::time_part("build.database.place", || {
+            pipeline.place_tracks(&inputs.tracks, places)
+        })?;
+    }
     pipeline
         .built
         .warnings
@@ -331,7 +450,9 @@ fn build_inner(
     pipeline.place_files(&inputs, archives, &ers_maps)?;
     pipeline.split_track_archives()?;
     pipeline.loader_files(&inputs, &edits, &std16)?;
-    pipeline.finish(inputs, edits, &setup).map(Some)
+    pipeline
+        .finish(inputs, edits, &setup)
+        .map(|built| ControlFlow::Break(Some(built)))
 }
 
 #[cfg(test)]

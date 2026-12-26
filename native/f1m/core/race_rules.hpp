@@ -17,6 +17,10 @@ namespace f1m {
 namespace race_rules {
 inline constexpr uint64_t SCAN_MS = 3000;
 inline constexpr float WATER_LIMIT_OFF = -1.0f;
+// A car's count of used units is a byte and has to reach the limit for a penalty.
+inline constexpr uint8_t NO_LIMIT = 255;
+// ErsLimit in Regulations_Enum_Changes.
+inline constexpr uint8_t ERS_LIMIT_CHANGE = 4;
 } // namespace race_rules
 
 class RaceRules {
@@ -28,6 +32,7 @@ public:
     std::string status_json() const;
     Status probe(std::string_view json, std::string *result);
     bool active() const { return drs_off_ || ers_off_; }
+    bool ers_off() const { return ers_off_; }
     void tick(uint64_t now_ms);
     void on_log(std::function<void(const std::string &)> f) { log_ = std::move(f); }
 

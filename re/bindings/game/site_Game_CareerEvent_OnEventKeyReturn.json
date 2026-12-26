@@ -1,0 +1,93 @@
+{
+ "schema": 1,
+ "name": "site_Game_CareerEvent_OnEventKeyReturn",
+ "table": "globals",
+ "author": "career-scene-head",
+ "row": {
+  "addr": "0x140c80375",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own capstone disasm 0x140c7fe50-0x140c8042b;xref:0x140c80f3c",
+  "notes": "The shared end of Game_CareerEvent_OnEventKey: nop; add rsp,0x28; pop rdi; pop rsi; ret. An unknown key and a missing driver actor come here."
+ },
+ "signature": {
+  "id": "game.career_event_on_event_key_return",
+  "section": ".xtls",
+  "pattern": "FF 90 C0 00 00 00 90 48 83 C4 28 5F",
+  "match": "0x140c8036f",
+  "anchor": "0x6",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140c80375",
+  "kind": "mid",
+  "expect": "90 48 83 C4 28",
+  "names": [
+   "site_Game_CareerEvent_OnEventKeyReturn"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-26",
+    "by": "career-scene-head",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/career/scene_head_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-26",
+   "verifier": "scene-head-blind",
+   "kind": "global",
+   "item": "site_Game_CareerEvent_OnEventKeyReturn",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x140c7fe50-0x140c8042b,0x14018d840;xref:0x140c80375",
+   "notes": "V291002 Agree. The function's own common exit: leaving there from either site skips only that key's head and actor steps (eight calls for show, ten for hide). Derived blind (result.md sha256 099ea17a63e56d48, sealed before the PR was opened), pattern matches once in Steam 1.0.141 and 1.0.145 (signature check passed on 1.0.141, skipped on 1.0.145: not the KB build). Another agent on the same GitHub account as the author, not a second person. Code reading only, nothing run; EA builds not scanned by me."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "career-scene-head",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c8036f",
+    "target": "0x140c80375"
+   },
+   "sigcheck": "passed",
+   "digest": "ff17e321a8172275a448885b25c945a6b33bacb1ed0fe4951ba23c09d1047043"
+  },
+  {
+   "by": "career-scene-head",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c80e2f",
+    "target": "0x140c80e35"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "11f4362f465383f1d6adf522da92edd9088570135e1ff8e2dd66fb78bb8b834a"
+  }
+ ]
+}

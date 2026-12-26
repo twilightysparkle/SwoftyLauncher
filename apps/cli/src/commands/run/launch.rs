@@ -23,6 +23,9 @@ use crate::signals::{install_ctrl_c, stop_requested};
 use crate::stores::steam::ensure_steamvr;
 use crate::time::now_secs;
 
+/// `0` starts the game without asking about line-ups that name a missing entrant.
+const ENTRANT_CHECK_ENV: &str = "SWOFTY_ENTRANT_CHECK";
+
 pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Result<ExitCode> {
     use swofty_core::tools::content::LaunchLease;
 
@@ -115,6 +118,8 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
             .filter(|v| !v.is_empty())
             .map(PathBuf::from),
         steam_saves_once: args.steam_saves_once,
+        ask_missing_entrants: args.ask_missing_entrants
+            && std::env::var(ENTRANT_CHECK_ENV).map_or(true, |v| v != "0"),
         tool_content: args.tool_content.clone(),
     };
     swofty_core::write_json(&store.root.join("state/launch.json"), &request)?;
@@ -142,39 +147,17 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     );
     let mut wrapper = start_wrapper(store, &game, args.direct, mode, &args.game_arg)
         .inspect_err(|e| note_blocked(store, e))?;
-    let mut silence = Silence::new();
-    let dir = loop {
-        if let Some(d) = store
-            .latest_session()
-            .filter(|d| std::fs::read_to_string(d.join("request_id")).is_ok_and(|s| s.trim() == id))
-        {
-            break d;
-        }
-        if let Some(report) = refused(store, asked) {
+    let dir = match wait_for_session(store, &id, asked, &mut wrapper)? {
+        Begun::Session(dir) => dir,
+        Begun::Refused(report) => {
             settle(store, g, &mut wrapper, None, false);
             eprintln!("swofty: {}", report.text());
             return Ok(ExitCode::from(quarantine::REFUSED_EXIT));
         }
-        if let Some(status) = wrapper.exited() {
-            let err = wrapper.failure(status, "before the game started");
+        Begun::Stopped(err) => {
             settle(store, g, &mut wrapper, None, false);
             return Err(err);
         }
-        if silence.of(&wrapper.log, &store.root) > wrapper.timeout {
-            match &wrapper.child {
-                Some(_) => bail!(
-                    "the wrapper has not started the game and has written nothing for {} min; it is still running, \
-                     and its output is in {}",
-                    wrapper.timeout.as_secs() / 60,
-                    wrapper.log.display()
-                ),
-                None => bail!(
-                    "the wrapper did not start within {} min; check the Steam launch option (swofty doctor)",
-                    wrapper.timeout.as_secs() / 60
-                ),
-            }
-        }
-        std::thread::sleep(Duration::from_millis(500));
     };
     drop(launch_slot);
     say("info", &format!("wrapper started, logging to {}", dir.display()));
@@ -241,6 +224,54 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
         return Ok(ExitCode::FAILURE);
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// How the wrapper's start went.
+#[derive(Debug)]
+enum Begun {
+    Session(PathBuf),
+    Refused(quarantine::Report),
+    Stopped(anyhow::Error),
+}
+
+/// Waits until the wrapper began the session of the launch request `id`, asked for at `asked`, or stopped before it.
+fn wait_for_session(store: &Store, id: &str, asked: f64, wrapper: &mut WrapperProcess) -> Result<Begun> {
+    let mut silence = Silence::new();
+    loop {
+        if let Some(d) = store
+            .latest_session()
+            .filter(|d| std::fs::read_to_string(d.join("request_id")).is_ok_and(|s| s.trim() == id))
+        {
+            return Ok(Begun::Session(d));
+        }
+        if let Some(report) = refused(store, asked) {
+            return Ok(Begun::Refused(report));
+        }
+        if let Some(status) = wrapper.exited() {
+            return Ok(Begun::Stopped(wrapper.failure(status, "before the game started")));
+        }
+        // A wrapper Steam started has no exit to see here, and the launcher waits for this command with its question.
+        if wrapper.child.is_none()
+            && let Some(f) = launch::Failure::read(&store.root).filter(|f| f.at >= asked && f.asks())
+        {
+            return Ok(Begun::Stopped(anyhow::anyhow!("{}", f.text())));
+        }
+        if silence.of(&wrapper.log, &store.root) > wrapper.timeout {
+            match &wrapper.child {
+                Some(_) => bail!(
+                    "the wrapper has not started the game and has written nothing for {} min; it is still running, \
+                     and its output is in {}",
+                    wrapper.timeout.as_secs() / 60,
+                    wrapper.log.display()
+                ),
+                None => bail!(
+                    "the wrapper did not start within {} min; check the Steam launch option (swofty doctor)",
+                    wrapper.timeout.as_secs() / 60
+                ),
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
 }
 
 const LEFT: &str = "left without waiting; the next swofty run or launcher start rolls the game files back";
@@ -361,4 +392,41 @@ fn relay_lines(r: &mut Follower) {
 /// The wrapper's refusal of this launch (asked at `since`), once written.
 pub(crate) fn refused(store: &Store, since: f64) -> Option<quarantine::Report> {
     quarantine::Report::read(&store.root).filter(|r| r.stage == Stage::BeforeLaunch && r.at >= since)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_ends_the_wait_for_a_wrapper_steam_started() {
+        let root = std::env::temp_dir().join(format!("swofty-begun-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let store = Store::new(&root);
+        // Whole seconds: `serde_json` reads other times back up to 238 ns early or late.
+        let asked = now_secs().floor();
+        let wait = |timeout| {
+            let mut wrapper = WrapperProcess {
+                child: None,
+                log: root.join("wrapper-run.log"),
+                timeout,
+            };
+            wait_for_session(&store, "request", asked, &mut wrapper)
+        };
+        let mut question = launch::Failure::new(launch::Cause::MissingEntrants {
+            addons: ["Old Pack".to_owned()].into(),
+            entrants: ["dm_208".to_owned()].into(),
+        });
+        question.at = asked - 60.0;
+        question.write(&root).unwrap();
+        let e = wait(Duration::ZERO).unwrap_err().to_string();
+        assert!(e.contains("did not start"), "an earlier start's question: {e}");
+        question.at = asked;
+        question.write(&root).unwrap();
+        match wait(Duration::from_secs(5)) {
+            Ok(Begun::Stopped(e)) => assert!(e.to_string().contains("Old Pack"), "{e}"),
+            other => panic!("{other:?}"),
+        }
+        std::fs::remove_dir_all(&root).ok();
+    }
 }

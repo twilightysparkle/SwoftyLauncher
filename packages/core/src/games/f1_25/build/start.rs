@@ -135,6 +135,22 @@ impl Start {
     }
 }
 
+fn left_out_db(run: Run) -> Vec<crate::profile::conflicts::LeftOutDb> {
+    let name = |id: &str| {
+        run.addons
+            .get(id)
+            .map_or_else(|| id.to_owned(), |m| m.name.clone())
+    };
+    run.left_out_db
+        .iter()
+        .map(|(id, entrants)| crate::profile::conflicts::LeftOutDb {
+            addon: id.clone(),
+            name: name(id),
+            entrants: entrants.clone(),
+        })
+        .collect()
+}
+
 /// The conflict report a build starts from: none yet, for the addons on in the profile.
 pub(super) fn report(run: Run) -> Report {
     Report {
@@ -144,7 +160,9 @@ pub(super) fn report(run: Run) -> Report {
         order: run.settings.enabled().map(str::to_owned).collect(),
         stock_removals: BTreeMap::new(),
         kept_lists: BTreeMap::new(),
+        left_out_db: left_out_db(run),
         waits: Vec::new(),
+        missing_entrants: Vec::new(),
         hud_editor: None,
     }
 }

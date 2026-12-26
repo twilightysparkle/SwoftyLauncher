@@ -7,12 +7,15 @@
 //! game closed. What it finds is recorded here for the launcher to show and
 //! for Send Logs.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::close_fault::CloseWatch;
+use crate::diagnostics::heap_error::HeapError;
+use crate::diagnostics::memory_end::MemoryEnd;
 use crate::diagnostics::quarantine::ATTACHED;
 use crate::platform::app_control::{Block, SMART_APP_CONTROL_OFF};
 use crate::{Result, io_err, read_json, write_json};
@@ -74,6 +77,13 @@ pub enum Cause {
     /// Windows won't start a program an EA app session needs: it is set to
     /// run as administrator.
     RunAsAdmin(crate::platform::run_as_admin::RunAsAdmin),
+    /// The finished build's line-ups name `entrants` no row has, which crashes the game before its main menu. The
+    /// launcher asks before it starts the game anyway.
+    MissingEntrants {
+        /// The names of the addons that caused it, as far as they are on record.
+        addons: BTreeSet<String>,
+        entrants: BTreeSet<String>,
+    },
     /// The wrapper Steam (or the launcher) started stopped with an error
     /// before the game ran: a short reason and the error chain behind it.
     Failed { reason: String, chain: Vec<String> },
@@ -115,6 +125,11 @@ impl Failure {
         }
     }
 
+    /// Whether the launcher shows this failure as a question whose answer can start the game again.
+    pub fn asks(&self) -> bool {
+        matches!(self.cause, Cause::MissingEntrants { .. })
+    }
+
     pub fn title(&self) -> &'static str {
         match &self.cause {
             Cause::AlreadyRunning { .. } => "F1 25 is already running",
@@ -129,6 +144,7 @@ impl Failure {
             Cause::StartRefused { .. } => "Windows did not start F1 25",
             Cause::EaRepaired => "The EA app repaired F1 25",
             Cause::RunAsAdmin(_) => crate::platform::run_as_admin::RunAsAdmin::TITLE,
+            Cause::MissingEntrants { .. } => "F1 25 would crash with these addons",
             Cause::Failed { .. } => "The launch through Steam failed",
         }
     }
@@ -155,6 +171,9 @@ impl Failure {
                 "the EA app's repair replaced offline play's file, so F1 25 started without mods".into()
             }
             Cause::RunAsAdmin(r) => r.headline(),
+            Cause::MissingEntrants { .. } => {
+                "F1 25 was not started: its line-ups name drivers that are missing".into()
+            }
             Cause::Failed { reason, .. } => format!("the last launch through Steam failed: {reason}"),
         }
     }
@@ -201,12 +220,32 @@ impl Failure {
                     .into()
             }
             Cause::RunAsAdmin(r) => r.text(),
+            Cause::MissingEntrants { addons, entrants } => format!(
+                "F1 25's line-ups name drivers that are missing: {}. F1 25 would crash before its main menu. {}",
+                some_of(entrants),
+                match addons.is_empty() {
+                    true => "Update or turn off the addon you added or changed last.".to_owned(),
+                    false => format!("This comes from: {}. Update it or turn it off.", some_of(addons)),
+                }
+            ),
             Cause::Failed { reason, chain } => format!(
                 "The last launch through Steam failed before F1 25 started: {reason}. {close}, then press \
                  Play again. Details: {}",
                 chain.join(": ")
             ),
         }
+    }
+}
+
+/// Names [`some_of`] shows before it counts the rest.
+const SHOWN: usize = 4;
+
+/// `names` as a list for a line of text, the ones past the first few counted.
+pub fn some_of(names: &BTreeSet<String>) -> String {
+    let shown: Vec<&str> = names.iter().take(SHOWN).map(String::as_str).collect();
+    match names.len() - shown.len() {
+        0 => shown.join(", "),
+        more => format!("{} (+{more})", shown.join(", ")),
     }
 }
 
@@ -259,7 +298,7 @@ fn refused_start_text(program: &Path, smart_app_control: bool) -> String {
 }
 
 /// What the session's loader.log shows about the game's start and end.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct LoaderSeen {
     pub attached: bool,
     /// The game process's id as Windows sees it (a Wine id under Proton).
@@ -268,6 +307,10 @@ pub struct LoaderSeen {
     pub second_copy: bool,
     /// The code of the first exception that reached the top-level filter.
     pub unhandled: Option<u32>,
+    /// The game process's fatal heap error, when it came before `unhandled`.
+    pub heap_error: Option<HeapError>,
+    /// What the latest game process's log says about memory running out.
+    pub memory: MemoryEnd,
     /// The game closed with code zero and the loader reported a crash after a fatal exception.
     pub fatal_zero_exit: bool,
     /// The game's exit code as the session launcher read it (its last line).
@@ -289,19 +332,29 @@ impl LoaderSeen {
                 seen.attached = true;
                 seen.close_asked = false;
                 close = CloseWatch::default();
+                seen.heap_error = None;
+                seen.memory = MemoryEnd::default();
                 seen.pid = line
                     .split_once(PID)
                     .and_then(|(_, rest)| rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
             }
             close.line(line);
+            seen.memory.line(line);
             seen.window |= WINDOW.iter().any(|w| line.contains(w));
             seen.second_copy |= line.contains(SECOND_COPY);
             seen.low_disk |= line.contains(LOW_DISK);
             seen.close_asked |= line.contains("[crash] ") && line.contains(CLOSE_ASKED);
-            if seen.unhandled.is_none() && line.contains(UNHANDLED) && line.contains(TOP_LEVEL) {
-                seen.unhandled = line.split_once("(0x").and_then(|(_, rest)| {
+            if seen.unhandled.is_none() && seen.heap_error.is_none() {
+                seen.heap_error = HeapError::parse(line);
+            }
+            if line.contains(UNHANDLED) && line.contains(TOP_LEVEL) {
+                let code = line.split_once("(0x").and_then(|(_, rest)| {
                     u32::from_str_radix(rest.split(|c: char| !c.is_ascii_hexdigit()).next()?, 16).ok()
                 });
+                seen.unhandled = seen.unhandled.or(code);
+                if let Some(heap) = &mut seen.heap_error {
+                    heap.exception(line, code);
+                }
             }
             seen.fatal_zero_exit |= line.contains("[crash] writing a crash report: ")
                 && line.contains("after a fatal-class exception");
@@ -354,6 +407,29 @@ mod tests {
 [14:13:47.929] [crash] ExitProcess(0) on thread 29952, 0 s after load, before the game's window; caller stack:
 ";
 
+    #[test]
+    fn a_long_list_of_names_is_counted() {
+        let names = |n: usize| (0..n).map(|i| format!("d{i}")).collect::<BTreeSet<_>>();
+        assert_eq!(some_of(&names(4)), "d0, d1, d2, d3");
+        assert_eq!(some_of(&names(6)), "d0, d1, d2, d3 (+2)");
+    }
+
+    #[test]
+    fn missing_entrants_name_the_addon_when_one_is_on_record() {
+        let text = |addons: &[&str]| {
+            Failure::new(Cause::MissingEntrants {
+                addons: addons.iter().map(|a| (*a).to_owned()).collect(),
+                entrants: ["dm_208".to_owned()].into(),
+            })
+            .text()
+        };
+        assert!(
+            text(&["Old Pack"])
+                .contains("dm_208. F1 25 would crash before its main menu. This comes from: Old Pack.")
+        );
+        assert!(text(&[]).ends_with("the addon you added or changed last."));
+    }
+
     fn secs(s: f64) -> Duration {
         Duration::from_secs_f64(s)
     }
@@ -369,6 +445,8 @@ mod tests {
                 window: false,
                 second_copy: false,
                 unhandled: None,
+                heap_error: None,
+                memory: MemoryEnd::default(),
                 fatal_zero_exit: false,
                 stub_exit: None,
                 low_disk: false,

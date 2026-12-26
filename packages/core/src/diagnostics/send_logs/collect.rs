@@ -223,13 +223,25 @@ impl Collector {
         redact: Option<fn(&str) -> String>,
         file_cap: u64,
     ) {
-        self.file_cut(path, from, redact, file_cap, None);
+        self.file_cut(path, from, redact, file_cap, None, &[]);
     }
 
     /// A log whose start matters as well as its end: one too big to send whole keeps up to `head` of its start
     /// and the rest of `file_cap` from its end, with a line where the part left out was.
     pub(super) fn file_with_head(&mut self, path: String, from: &Path, file_cap: u64, head: u64) {
-        self.file_cut(path, from, None, file_cap, Some(head));
+        self.file_cut(path, from, None, file_cap, Some(head), &[]);
+    }
+
+    /// [`Self::file_with_head`] that keeps the lines with one of `also` of the part left out, too.
+    pub(super) fn file_with_head_and(
+        &mut self,
+        path: String,
+        from: &Path,
+        file_cap: u64,
+        head: u64,
+        also: &'static [&'static str],
+    ) {
+        self.file_cut(path, from, None, file_cap, Some(head), also);
     }
 
     fn file_cut(
@@ -239,6 +251,7 @@ impl Collector {
         redact: Option<fn(&str) -> String>,
         file_cap: u64,
         head: Option<u64>,
+        also: &'static [&'static str],
     ) {
         if self.out_of_time(&path) {
             return;
@@ -260,7 +273,7 @@ impl Collector {
             Some(_) => 0,
             None => kept_head(from, cap),
         };
-        match read_cut_within(from, cap, head, SCAN) {
+        match read_cut_within(from, cap, head, SCAN, also) {
             Ok((data, cut, missed)) => {
                 let redacted = redact
                     .map(|f| f(&String::from_utf8_lossy(&data)).into_bytes())
@@ -659,6 +672,7 @@ impl Bundle {
         if !f1_manager_24_first {
             c.f1_manager_24(&from.f1_manager_24);
         }
+        c.earlier_live_logs(&from.f1_manager_24);
         c.entries.extend(crash_entries);
         let found = match (crash_report.as_deref(), crash.is_none()) {
             (Some(text), _) => CrashFound::Report(text),

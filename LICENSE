@@ -1,8 +1,9 @@
 Required Notice: Copyright Swofty Pty Ltd (ACN 665 787 244)
+Required Notice: Project: Swofty Launcher, https://github.com/Swofty-Developments/SwoftyLauncher
 
-# PolyForm Noncommercial License 1.0.0
+# Swofty Noncommercial Attribution License 1.0
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+<https://github.com/Swofty-Developments/SwoftyLauncher/blob/main/LICENSE>
 
 ## Acceptance
 
@@ -21,6 +22,17 @@ The licensor grants you an additional copyright license to distribute copies of 
 You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software.  For example:
 
 > Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+
+## Attribution
+
+If you distribute the software, or make it or any new work based on it available for others to use, including over a network, you must give credit to the licensor.  The credit must:
+
+1. say "Based on [Project Name] by Swofty Pty Ltd", with the project name from the `Required Notice: Project:` line that came with the software;
+2. include the link from that line, where links are possible;
+3. appear somewhere users can reasonably be expected to see it, such as a README, website, credits page, or in-app or in-game menu; and
+4. not suggest that the licensor endorses you or your use.
+
+Purely private use does not require credit.  The licensor may waive or change this requirement for anyone in writing.
 
 ## Changes and New Works License
 

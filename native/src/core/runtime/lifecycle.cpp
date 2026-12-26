@@ -20,6 +20,7 @@
 #include "core/runtime/loader/scanner.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/runtime/stage.hpp"
+#include "core/runtime/version.hpp"
 #include "core/services/services.hpp"
 
 #include <swofty/mixin.hpp>
@@ -118,6 +119,7 @@ void Runtime::start(Start point)
 int Runtime::attach(SwoftyApi *a)
 {
     loader::api = api_ = a;
+    loader::api->log("[core] version %s", SWOFTY_CORE_VERSION);
     image().attach(a->module_base());
     hook_pool().adopt(reinterpret_cast<void (*)()>(a->module_base));
     wchar_t path[MAX_PATH] = {};

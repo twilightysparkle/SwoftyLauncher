@@ -1,7 +1,9 @@
 //! Crashes a season, career or car addon's own data causes, each seen in game with a season addon and traced to one
 //! data rule it broke. The fault addresses are listed for Steam build 26566308 (1.0.145) and for the older KB build
 //! where it is known; an address seen on only one of them was found on the other by a unique byte match of the code
-//! around it. The EA app's builds are not mapped, so a crash there falls through to the other rules.
+//! around it. The addresses on the EA app's 1.0.145 were read the same way from the running game's code: the function
+//! around each is the same there, instruction for instruction. [`OWN_SETUP_MODE_AT`] and [`STANDINGS_PRESET_AT`] have
+//! none, so those crashes fall through to the other rules on the EA app.
 
 use super::Diagnosis;
 use super::crash_record::{Fatal, crash_time, frame_rva, stamp};
@@ -24,16 +26,16 @@ pub(super) const STANDINGS_PRESET_AT: [u64; 3] = [0xa7c41eb, 0xa7c4225, 0xab01ec
 
 /// Where `Game_CarSetupVm_BuildSetupGroupList` reads a slider index past the tab's rows (`mov rcx, [rsi+r15+0x90]`):
 /// its loop reads the first index before it tests the count, so a tab built with no rows reads past them. Steam
-/// 1.0.145 (fn 0x140c154f0 + 0x28b), then KB.
-pub(super) const EMPTY_SETUP_TAB_AT: [u64; 2] = [0xc1577b, 0xc14cbb];
+/// 1.0.145 (fn 0x140c154f0 + 0x28b), KB, then EA app 1.0.145.
+pub(super) const EMPTY_SETUP_TAB_AT: [u64; 3] = [0xc1577b, 0xc14cbb, 0xc140cb];
 
-/// One crash on a database row an addon added or pointed at: the fault addresses on Steam 1.0.145 and on KB, and what
-/// the player reads. The game looks a row or one of its keys up by name, tests the result for null and reads through
-/// it, so what faults is a value that is neither null nor a pointer. A missing row or key most likely put it there; a
-/// bad reference in the one field read at that address fails the same way.
+/// One crash on a database row an addon added or pointed at: the fault addresses on Steam 1.0.145, on KB and on EA
+/// app 1.0.145, and what the player reads. The game looks a row or one of its keys up by name, tests the result for
+/// null and reads through it, so what faults is a value that is neither null nor a pointer. A missing row or key
+/// most likely put it there; a bad reference in the one field read at that address fails the same way.
 pub(super) struct RowCrash {
     pub id: &'static str,
-    pub at: [u64; 2],
+    pub at: [u64; 3],
     /// When the game crashes, as in "while it loaded its database".
     pub when: &'static str,
     /// What the addon's data lacks.
@@ -46,7 +48,7 @@ pub(super) struct RowCrash {
 /// slot. Seen with a 13th team; the same addon without that one row reached the main menu.
 pub(super) const RECOGNITION_TEAM: RowCrash = RowCrash {
     id: "season_recognition_team",
-    at: [0x1062e36, 0x1062176],
+    at: [0x1062e36, 0x1062176, 0x105d086],
     when: "while it loaded its database, before the main menu",
     cause: "a recognition row (recognition.RecognitionDataGroup, team_modifiers) for a team that has no place in the \
             career",
@@ -57,7 +59,7 @@ pub(super) const RECOGNITION_TEAM: RowCrash = RowCrash {
 /// the missing row ended the crash.
 pub(super) const ENTRANT_REFERENCE: RowCrash = RowCrash {
     id: "season_entrant_reference",
-    at: [0x24e0016, 0x24de416],
+    at: [0x24e0016, 0x24de416, 0x24d9396],
     when: "while it loaded its database, before the main menu",
     cause: "a driver pool or entrant list that refers to an entrant (entrant_reference) no row has",
     fix: "Ask its author to add a row for every entrant the season's pools and lists refer to.",
@@ -67,7 +69,7 @@ pub(super) const ENTRANT_REFERENCE: RowCrash = RowCrash {
 /// vehicle package folder of an addon's own without its table in `ai.asset_data`. Adding the table ended the crash.
 pub(super) const AI_ASSET_DATA: RowCrash = RowCrash {
     id: "season_ai_asset_data",
-    at: [0x611d12, 0x611cd2],
+    at: [0x611d12, 0x611cd2, 0x612722],
     when: "as the session loaded its cars",
     cause: "cars in a vehicle package folder of their own without the folder's AI table (ai.asset_data.<folder>)",
     fix: "Ask its author to add an ai.asset_data table for the folder, with one row for every car in it.",
@@ -77,7 +79,7 @@ pub(super) const AI_ASSET_DATA: RowCrash = RowCrash {
 /// its source's keys. The same row with all 17 keys ended the crash.
 pub(super) const ACTIVITY_KEYS: RowCrash = RowCrash {
     id: "season_activity_keys",
-    at: [0x12797c0, 0x1279180],
+    at: [0x12797c0, 0x1279180, 0x1273a10],
     when: "while it loaded its database, before the main menu",
     cause: "a career event row (schedule.activities.activity_on_track_cutscene) that lacks some of the keys \
             its stock rows have",
@@ -88,7 +90,7 @@ pub(super) const ACTIVITY_KEYS: RowCrash = RowCrash {
 /// its source's keys, the rev lights configuration first. The cause is read from the code and the copied keys, not from a run with the keys added.
 pub(super) const DRIVER_KEYS: RowCrash = RowCrash {
     id: "season_driver_keys",
-    at: [0x24679d2, 0x2465dd2],
+    at: [0x24679d2, 0x2465dd2, 0x2460d52],
     when: "while it loaded its database, before the main menu",
     cause: "most likely a driver row (entrants.drivers) that lacks some of the keys its stock rows have, such as \
             rev_lights_configuration",
@@ -105,9 +107,9 @@ pub(super) const ROW_CRASHES: [&RowCrash; 5] = [
 ];
 
 /// Where the game's animation sampler (`Ne_NeAnimPacketL3fp16ntk_SampleConstantTracksMasked`) writes past a driver's
-/// joints when the head and the suit of the driver use different bodies: Steam 1.0.145, then KB. Seen three times as the
-/// grid loaded; giving the drivers a head with the suit's body ended the crash.
-pub(super) const DRIVER_BODY_AT: [u64; 2] = [0x3a3deb2, 0x3a3b8e2];
+/// joints when the head and the suit of the driver use different bodies: Steam 1.0.145, KB, then EA app 1.0.145. Seen
+/// three times as the grid loaded; giving the drivers a head with the suit's body ended the crash.
+pub(super) const DRIVER_BODY_AT: [u64; 3] = [0x3a3deb2, 0x3a3b8e2, 0x3a2aed2];
 
 /// The access of [`DRIVER_BODY_AT`]'s fault. The sampler also faults there on other data, which another address tells.
 pub(super) const DRIVER_BODY_WRITE: &str = "writing 0x12f0";

@@ -79,6 +79,11 @@ pub(super) fn game_due<'a>(
         .collect()
 }
 
+/// `due` without the updates of the addons a room `keeps` at its own versions.
+pub(super) fn less_kept(due: Vec<&Update>, keeps: impl Fn(&str) -> bool) -> Vec<&Update> {
+    due.into_iter().filter(|u| !keeps(&u.id)).collect()
+}
+
 /// Updates a Manager profile must install before a solo launch or a new room. Track addons count
 /// even when their rows live on another page, and a failed or previously skipped update is still due.
 pub(super) fn manager_due<'a>(library: &Library, updates: &'a [Update]) -> Vec<&'a Update> {
@@ -183,16 +188,29 @@ pub(super) fn held_failure(error: &str) -> bool {
 
 impl Shell {
     /// The addon updates the game on screen offers with Update all ([`game_due`]): in F1 25 the ones its play bar
-    /// offers, in a game with its own store every addon whose Library row offers Update.
+    /// offers, in a game with its own store every addon whose Library row offers Update. The addons an F1 Manager 2024
+    /// room keeps wait until the player leaves it.
     pub(crate) fn addon_updates(&self) -> Vec<&Update> {
-        game_due(
+        let due = game_due(
             self.games.active,
             self.lib(),
             &self.browser.updates,
             &self.browser.held,
             &self.browser.skipped,
             self.prefs.update_off_addons,
-        )
+        );
+        less_kept(due, |id| self.room_keeps(self.games.active, id))
+    }
+
+    /// Whether the room the player is in keeps the addon `id` of `game` at its own version.
+    fn room_keeps(&self, game: GameId, id: &str) -> bool {
+        game == GameId::F1Manager24 && self.manager_room_keeps(id)
+    }
+
+    /// Whether an addon of F1 Manager 2024 is being installed or updated from the Addon Browser.
+    pub(crate) fn installing_addons(&self) -> bool {
+        self.browser_of(GameId::F1Manager24)
+            .is_some_and(|b| !b.working.is_empty() || b.batch.as_ref().is_some_and(|b| !b.left.is_empty()))
     }
 
     fn play_addon_updates(&self) -> Vec<&Update> {
@@ -241,12 +259,13 @@ impl Shell {
                 let library = self.library_of(game)?;
                 let off_too = self.prefs.update_off_addons;
                 let due = match self.browser_of(game) {
-                    Some(b) => game_due(game, library, &b.updates, &b.held, &b.skipped, off_too).len(),
+                    Some(b) => game_due(game, library, &b.updates, &b.held, &b.skipped, off_too),
                     None => {
                         let checked = self.games.checked.get(&game).map_or(&[][..], Vec::as_slice);
-                        game_due(game, library, checked, &none, &self.browser.skipped, off_too).len()
+                        game_due(game, library, checked, &none, &self.browser.skipped, off_too)
                     }
                 };
+                let due = less_kept(due, |id| self.room_keeps(game, id)).len();
                 (due > 0).then_some((game, due))
             })
             .collect()

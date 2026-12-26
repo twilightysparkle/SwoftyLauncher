@@ -934,12 +934,19 @@ void window()
 
 int write_reports(const char *when)
 {
-    std::lock_guard g(reports_mu);
-    save_ids();
-    make_registry_dir();
-    int r = reg::write_reports(registry_dir(), extend);
-    swofty::log("[registry] effective.json and conflicts.json %s (%s)", r == SWOFTY_ASSET_OK ? "written" : "NOT written",
-                when ? when : "");
+    int r = SWOFTY_ASSET_UNAVAILABLE;
+    run_report_write(
+        [&] {
+            std::lock_guard g(reports_mu);
+            save_ids();
+            make_registry_dir();
+            r = reg::write_reports(registry_dir(), extend);
+            swofty::log("[registry] effective.json and conflicts.json %s (%s)", r == SWOFTY_ASSET_OK ? "written" : "NOT written",
+                        when ? when : "");
+        },
+        [&](const char *why) {
+            swofty::log("[registry] effective.json and conflicts.json NOT written (%s): %s", when ? when : "", why);
+        });
     return r;
 }
 
