@@ -757,6 +757,22 @@ void read_unreached(void *root, void *root_bag, uint8_t reset_on_error, uint64_t
     }
 }
 
+void log_child_failure(void *self, const int *result)
+{
+    unsigned n;
+    {
+        std::lock_guard<std::mutex> g(hooks.lock);
+        if (!in_root_load)
+            return;
+        n = loads;
+    }
+    std::string name;
+    if (!career::save_data::container_name(reinterpret_cast<uintptr_t>(self), name) || !sp::name_ok(name))
+        name = "a container without a readable name";
+    swofty::log("[saves] profile load %u: the game could not read %s (returned %s)", n, name.c_str(),
+                result ? std::to_string(*result).c_str() : "nothing");
+}
+
 int *deserialise_entry(void *self, int *result, void *bag, uint8_t reset_on_error, uint64_t groups)
 {
     bool root = is_root(reinterpret_cast<uintptr_t>(self)) && profile_load(reinterpret_cast<uintptr_t>(self));
@@ -800,6 +816,8 @@ int *deserialise_entry(void *self, int *result, void *bag, uint8_t reset_on_erro
     int *r = hooks.deserialise_container(self, result, read_from, reset_on_error, groups);
     if (read_from != bag && (!r || *r != 0))
         swap_read_failed(self, r ? *r : -1);
+    if (!root && depth == 2 && !in_fix && (!r || *r != 0))
+        log_child_failure(self, r);
     --load_depth;
     if (root) {
         if (r && *r == 0) {

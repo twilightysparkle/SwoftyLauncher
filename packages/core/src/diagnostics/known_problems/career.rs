@@ -542,6 +542,21 @@ pub(super) fn sent_to_team_hq(e: &Evidence, f: &Fatal) -> Diagnosis {
 /// weekend line is `weekend already started, session never ran`, with no session load after it.
 pub fn stuck_weekend(e: &Evidence) -> Option<Diagnosis> {
     let weekend = super::weekend::stuck_weekend(&e.loader)?;
+    if weekend.dates_gone() {
+        return Some(Diagnosis {
+            id: "stuck_weekend",
+            title: "Your career has no race dates left".to_owned(),
+            what: format!(
+                "Your career is stuck at {}. The game has no race dates left for this season, so the weekend never \
+                 opens.",
+                weekend.text()
+            ),
+            steps: vec![
+                "Keep your save. An earlier save of this season will most likely not help.".to_owned(),
+                "Press Send Logs, then ask in the support forum.".to_owned(),
+            ],
+        });
+    }
     Some(Diagnosis {
         id: "stuck_weekend",
         title: "Your career is stuck at the start of a race weekend".to_owned(),

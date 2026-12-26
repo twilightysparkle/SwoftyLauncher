@@ -26,8 +26,10 @@ Per signature: hits on each image, the KB target against the declared rva, and w
 code. Function entries compare the first 0x60 bytes as instructions with rip displacements, branch and call
 targets masked (ratio of equal instructions). Sites inside a function (mid hooks) must have identical
 instructions for 0x20 bytes at the hook point. A protector thunk (a jump to a body relocated out of the code section)
-compares the relocated bodies. A Sig that scans the protector's section itself is reported and is not a failure when
-it is unique on the KB build: the core hooks there on the KB build only. Data targets (globals, vtables) compare the section and, for a
+compares the relocated bodies. In the protector's section itself a function whose instructions are mostly the same is
+"likely" the same and passes: the protector rewrites some of them on each build. A Sig in OPEN must fail in the way
+named there; it is printed and not a failure, and one that no longer fails that way is. A Sig whose values cannot be
+read is a failure of its own and does not stop the rest. Data targets (globals, vtables) compare the section and, for a
 vtable, the first slots' functions. Exit status 0 only when every signature is unique on both and the same.
 """
 import argparse, bisect, difflib, json, os, re, struct, sys
@@ -43,7 +45,16 @@ import sigdecl
 
 STEAM = '/mnt/gaming/SteamLibrary/steamapps/common/F1 25/F1_25.exe'
 EA = '/mnt/gaming/EAApp/ai-fix/dumps/F1_25.1789128892.110548.mem'
-CORE = os.path.join(ROOT, 'native', 'src', 'core')
+SRC = os.path.join(ROOT, 'native', 'src')
+CORE = os.path.join(SRC, 'core')
+
+# Signatures known not to match once on both images: (file, name) -> (hits on ref, hits on port, why).
+OPEN = {
+    ('replay_page_guard.cpp', 'S_WRITE'): (0, 1, 'made on Steam 1.0.145; the guard is off on 1.0.141'),
+    ('empty_stints_guard.cpp', 'S_PIT_LAP_FLAG'): (0, 0, 'looks in .xtls, the code is in .data1 (#3120)'),
+    ('empty_stints_guard.cpp', 'S_LAPS_TO_STOP'): (0, 0, 'looks in .xtls, the code is in .data1 (#3120)'),
+    ('empty_stints_guard.cpp', 'S_LAPS_LEFT'): (0, 0, 'looks in .xtls, the code is in .data1 (#3120)'),
+}
 
 
 def core_sources():
@@ -67,13 +78,18 @@ md.detail = True
 def parse_sigs(path):
     with open(path) as f:
         text = f.read()
-    strings, ints = sigdecl.string_consts(text), sigdecl.int_consts(text)
+    texts = [text]
+    for name in sigdecl.includes(text, SRC):
+        with open(os.path.join(SRC, name)) as f:
+            texts.append(f.read())
+    strings, ints = (sigdecl.near_consts(texts, c) for c in (sigdecl.string_consts, sigdecl.int_consts))
     sigs = []
     for _, name, _, args in sigdecl.declarations(text):
         try:
             v = sigdecl.fields(args, strings=strings, ints=ints)
         except ValueError as err:
-            raise SystemExit(f'{path}: {name}: {err}')
+            sigs.append({'name': name, 'file': os.path.basename(path), 'error': str(err)})
+            continue
         sigs.append({'name': name, **{k: v[k] for k in sigdecl.SIG_LAYOUT}, 'file': os.path.basename(path)})
     return sigs
 
@@ -133,6 +149,11 @@ def norm(img, rva, n, to_ret=False):
     return out
 
 
+def body(ins):
+    """The instructions up to the padding after the function."""
+    return ins[:ins.index('cc')] if 'cc' in ins else ins
+
+
 def ratio(a, b):
     return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() if a and b else 0.0
 
@@ -190,8 +211,10 @@ def same(ref, port, rt, pt, kind):
         r = ratio(a, b)
         return ('same' if r >= 0.7 else 'DIFFERENT'), f'thunk; relocated body 0x60 alike {r:.2f} ({ref.section_of(follow(ref, rt)).name} / {port.section_of(follow(port, pt)).name})'
     if kind == 'site':
-        a, b = norm(ref, rt, 0x20), norm(port, pt, 0x20)
-        around = ratio(norm(ref, rt, 0x60), norm(port, pt, 0x60))
+        a, b = body(norm(ref, rt, 0x20)), body(norm(port, pt, 0x20))
+        around = ratio(body(norm(ref, rt, 0x60)), body(norm(port, pt, 0x60)))
+        if not a or not b:
+            return 'DIFFERENT', 'no instruction at the hook point'
         return ('same' if a == b else 'DIFFERENT'), f'hook point 0x20 bytes {"identical" if a == b else "differ"}, 0x60 alike {around:.2f}'
     a, b = norm(ref, follow(ref, rt), 0x60), norm(port, follow(port, pt), 0x60)
     r = ratio(a, b)
@@ -367,8 +390,12 @@ def main():
         keep = set(a.only.split(','))
         sigs = [s for s in sigs if s['name'] in keep]
     bad, rows = 0, []
-    tot = {'sigs': 0, 'ref1': 0, 'port1': 0, 'same': 0, 'blocked': 0}
+    tot = {'sigs': 0, 'ref1': 0, 'port1': 0, 'same': 0, 'open': 0, 'unread': 0}
     for s in sigs:
+        if 'error' in s:
+            bad, tot['unread'] = bad + 1, tot['unread'] + 1
+            print(f'FAIL {s["name"]:26s} not checked: {s["file"]}: {s["error"]}')
+            continue
         psec = smap.get(s['section'], s['section'])
         rh, rt, rm = resolve(ref, s['section'], s)
         ph, pt, pm = resolve(port, psec, s)
@@ -377,8 +404,8 @@ def main():
         tot['ref1'] += rh == 1
         tot['port1'] += ph == 1
         notes = []
-        if rh == 1 and rt != s['rva']:
-            notes.append(f'KB target {rt:#x} is not the declared rva {s["rva"]:#x}')
+        if rh == 1 and s['rva'] not in (rt, pt):
+            notes.append(f'the declared rva {s["rva"]:#x} is the target on neither image')
         verdict, detail = '-', ''
         if rh == 1 and ph == 1:
             kind = classify(ref, rt)
@@ -387,26 +414,24 @@ def main():
                 n = caller_same(ref, port, rm + s['insn'], pm + s['insn'])
                 if n:
                     verdict, detail = 'same', detail + f'; the calling code is the same ({n} insns, the call at the same place)'
-            if port.page_encrypted(pt) or port.page_encrypted(pm):
+            if verdict not in ('same', 'data') and (port.page_encrypted(pt) or port.page_encrypted(pm)):
                 notes.append('port page reads encrypted')
             row['class'] = kind
             tot['same'] += verdict in ('same', 'data')
-        ok = rh == 1 and ph == 1 and verdict in ('same', 'data') and not notes
-        if s['section'] != '.xtls' and not ok:
-            # A hook placed in the protector's section: the core keeps these on the KB build only (see the Sig's use).
-            verdict, ok = verdict if verdict != '-' else 'kb-only', rh == 1
-            notes.append('protector section: KB build only')
-            tot['blocked'] += 1
-        elif s['section'] != '.xtls':
-            notes, ok = notes + ['protector section: KB build only'], True
-            tot['blocked'] += 1
+        fine = ('same', 'data') if s['section'] == '.xtls' else ('same', 'data', 'likely')
+        ok = rh == 1 and ph == 1 and verdict in fine and not notes
+        known = OPEN.get((s['file'], s['name']))
+        if known:
+            ok = (rh, ph) == known[:2]
+            notes.append(f'open: {known[2]}' if ok else 'no longer fails as OPEN says; take it out')
+            tot['open'] += ok
         bad += not ok
         row.update(verdict=verdict, detail=detail, notes=notes, ok=ok)
         rows.append(row)
-        print(f'{"ok  " if ok else "FAIL"} {s["name"]:26s} {s["section"]:6s} ref {rh}x {("%#x" % rt) if rt is not None else "-":>10s}  '
+        print(f'{"FAIL" if not ok else "open" if known else "ok  "} {s["name"]:26s} {s["section"]:6s} ref {rh}x {("%#x" % rt) if rt is not None else "-":>10s}  '
               f'port {ph}x {("%#x" % pt) if pt is not None else "-":>10s}  {row.get("class", ""):6s} {verdict:9s} {detail}'
               + (''.join('  !! ' + n for n in notes)))
-    print(f'\n{tot["sigs"]} signatures: {tot["ref1"]} unique on ref, {tot["port1"]} unique on port, {tot["same"]} same target, {tot["blocked"]} in the protector section (KB build only); {bad} failing')
+    print(f'\n{tot["sigs"]} signatures: {tot["ref1"]} unique on ref, {tot["port1"]} unique on port, {tot["same"]} same target, {tot["open"]} open; {tot["unread"]} not read; {bad} failing')
     if a.json:
         json.dump(rows, open(a.json, 'w'), indent=1)
     return 1 if bad else 0

@@ -107,7 +107,7 @@ pub(crate) fn addon_icon(icon: &AddonIcon, size: f32, p: Palette) -> Div {
             .flex_shrink_0()
             .rounded(px(size * 0.22))
             .overflow_hidden()
-            .child(img(image.clone()).size_full()),
+            .child(img(super::icon_image::icon(image.clone(), size)).size_full()),
     }
 }
 

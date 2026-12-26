@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use swofty_core::games::{Addons, GameDef};
 
-use crate::commands::addons::AddonsCommand;
+use crate::commands::addons::{AddonsCommand, print_kept};
 
 pub(crate) fn command(root: &Path, game: &GameDef, shelf: &dyn Addons, cmd: AddonsCommand) -> Result<()> {
     match cmd {
@@ -26,6 +26,7 @@ pub(crate) fn command(root: &Path, game: &GameDef, shelf: &dyn Addons, cmd: Addo
                     }
                 }
             }
+            print_kept(root);
             if let Some(e) = failed {
                 bail!("{e}");
             }
@@ -44,6 +45,7 @@ pub(crate) fn command(root: &Path, game: &GameDef, shelf: &dyn Addons, cmd: Addo
         AddonsCommand::Remove { id, .. } => {
             shelf.uninstall(root, &id)?;
             println!("removed {id}");
+            print_kept(root);
         }
         AddonsCommand::Verify { .. } => bail!("addons verify is for F1 25 addons"),
     }

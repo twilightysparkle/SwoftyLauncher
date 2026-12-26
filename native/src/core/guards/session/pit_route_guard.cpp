@@ -28,7 +28,7 @@ namespace guards = swofty_core::guards;
 
 const runtime::Sig S_ROUTE{"virtual_performance_pit_route",
                            "C5 BA 5C D3 C4 C1 7A 11 95 E0 00 00 00 C5 FA 58 C1 C5 E2 5C C0 C4 C1 7A 11 85 E4 00 00 00",
-                           0x38a5370,
+                           0x38a2df5,
                            runtime::Sig::addr,
                            0,
                            21,

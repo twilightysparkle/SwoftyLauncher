@@ -266,7 +266,7 @@ impl Shell {
                 .flex_shrink_0()
                 .rounded(px(4.))
                 .overflow_hidden()
-                .child(img(image).size_full())
+                .child(img(crate::ui::icon_image::icon(image, 18.)).size_full())
                 .into_any_element();
         }
         let color = key_color(key, p);

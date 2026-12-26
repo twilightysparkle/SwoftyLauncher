@@ -17,6 +17,7 @@ pub(crate) mod filter_bar;
 pub mod form;
 pub(crate) mod format;
 mod header;
+pub(crate) mod icon_image;
 pub(crate) mod kit;
 mod lock;
 pub(crate) mod memory_image;

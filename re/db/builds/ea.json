@@ -2403,6 +2403,13 @@
   "Ne_CloudUploader_Upload": "Steam cloud upload: no function near its neighbours' place in the earlier EA image matches it (best entry 0.42 alike) and its one reference does not map",
   "Ne_NetTransportCommon_SetLocalConnectivity": "the the earlier EA image functions that use its setLocalConnectivity string are different implementations (best entry 0.20 alike)",
   "Ne_SaveError_NotDirectoryFmtSS": "two near-identical functions in the earlier EA image match it (48 and 47 of its 48 pattern bytes) and its one reference does not map",
-  "Ne_SaveError_Win32FmtSSU": "two near-identical functions in the earlier EA image match it (45 of its 48 pattern bytes each) and its references do not map"
+  "Ne_SaveError_Win32FmtSSU": "two near-identical functions in the earlier EA image match it (45 of its 48 pattern bytes each) and its references do not map",
+  "Ne_Crt_InvalidParameterAbort_Thunk_1412bc4c0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and its one match here is not checked",
+  "Ne_Crt_InvalidParameterAbort_Thunk_1424dcbb0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Crt_InvalidParameterAbort_Thunk_44349cf0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Crt_InvalidParameterAbort_Thunk_4625a0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Map_EraseSubtree_NodeAlloc": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Vector_Reserve_Elem72_TwoInnerVecs": "made on Steam 1.0.145; its pattern matches nothing here",
+  "Game_CarSetupVm_OnDeactivate_Thunk": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here"
  }
 }

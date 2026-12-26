@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use clap::Subcommand;
@@ -135,7 +135,18 @@ pub(crate) fn command(store: &Store, profile: &str, cmd: AddonsCommand) -> Resul
             println!("removed {id}");
         }
     }
+    print_kept(&store.root);
     Ok(())
+}
+
+/// Prints where the copies are that an install or a removal just replaced.
+pub(crate) fn print_kept(root: &Path) {
+    for (name, kept) in swofty_core::store::replaced::take_news(root) {
+        println!(
+            "your earlier copy of {name} stays for 14 days in {}",
+            kept.display()
+        );
+    }
 }
 
 fn verify(store: &Store, only: Option<&str>) -> Result<()> {

@@ -216,9 +216,15 @@ fn overcooked_2_addons_install_list_disable_enable_and_remove() {
         root.fails(&with(&["addons", "disable", "a.nope"]))
             .contains("no addon named a.nope")
     );
-    assert_eq!(
-        root.ok(&with(&["addons", "remove", "swofty.hello-kitchen"])),
-        "removed swofty.hello-kitchen\n"
+    let removed = root.ok(&with(&["addons", "remove", "swofty.hello-kitchen"]));
+    let kept = removed
+        .strip_prefix(
+            "removed swofty.hello-kitchen\nyour earlier copy of Hello Kitchen stays for 14 days in ",
+        )
+        .unwrap_or_else(|| panic!("{removed}"));
+    assert!(
+        Path::new(kept.trim_end()).join("swofty.json").is_file(),
+        "{removed}"
     );
     assert!(
         !root

@@ -182,6 +182,36 @@ pub(super) fn swap_in_keeping_held(
 /// copy that can't be deleted yet is deleted on the next start.
 pub(super) fn delete_addon_dir(dir: &Path, name: &str, rename: Rename, delete: Delete) -> Result<()> {
     let _lock = swap_lock_for(dir, name)?;
+    delete_addon_dir_held(dir, name, rename, delete)
+}
+
+/// [`delete_addon_dir`] that moves the folder to `kept` for good instead, or copies it there first when that is on
+/// another disk.
+pub(super) fn move_addon_dir(
+    dir: &Path,
+    name: &str,
+    kept: &Path,
+    rename: Rename,
+    delete: Delete,
+) -> Result<()> {
+    let _lock = swap_lock_for(dir, name)?;
+    if let Some(addons) = dir.parent() {
+        crate::platform::background::interrupt(addons);
+    }
+    match waiting_out_locks(|| rename(dir, kept)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => super::replaced::copy_whole(dir, kept)
+            .and_then(|()| delete_addon_dir_held(dir, name, rename, delete))
+            .inspect_err(|_| {
+                if dir.exists() {
+                    std::fs::remove_dir_all(kept).ok();
+                }
+            }),
+        Err(e) => Err(not_done(&format!("Couldn't remove {name}"), &e)),
+    }
+}
+
+fn delete_addon_dir_held(dir: &Path, name: &str, rename: Rename, delete: Delete) -> Result<()> {
     if let Some(addons) = dir.parent() {
         crate::platform::background::interrupt(addons);
     }

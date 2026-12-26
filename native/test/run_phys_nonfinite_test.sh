@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The physics non-finite log on the game's own code: builds phys_nonfinite_harness.cpp with safetyhook and runs it under
-# Wine once per game image on disk (SWOFTY_KB_EXE, SWOFTY_STEAM_145_EXE, SWOFTY_EA_DUMP, SWOFTY_EA_145_DUMP; a flat EA
-# dump has file offset = RVA). Each run finds the functions by their binding patterns, proves the log's lines and that
-# it writes nothing, and times the walk with 500 and 5000 bodies. An image that is not on disk is skipped.
+# Wine once per game image (game_images.py). Each run finds the functions by their binding patterns, proves the log's
+# lines and that it writes nothing, and times the walk with 500 and 5000 bodies. Without the images it is skipped, and
+# on the PC that keeps them it fails.
 set -uo pipefail
 SELF=$(readlink -f "$0")
 cd "$(dirname "$SELF")"
@@ -12,14 +12,7 @@ OUT=${1:-$PWD/../build/phys-nonfinite-test}
 export ZIG_GLOBAL_CACHE_DIR=$PWD/../build/zig-cache ZIG_LOCAL_CACHE_DIR=$PWD/../build/zig-cache
 export WINEPREFIX=${WINEPREFIX:-$OUT/prefix} WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe,winedbg.exe=d"
 SH=../third_party/safetyhook
-B=/mnt/gaming/f1-builds
-D=/mnt/gaming/EAApp/ai-fix/dumps
-IMAGES=(
-    "kb|${SWOFTY_KB_EXE:-$B/1.0.141.7865-build25251167/F1_25.exe}|pe"
-    "steam-1.0.145|${SWOFTY_STEAM_145_EXE:-$B/1.0.145.2472-build26566308/F1_25.exe}|pe"
-    "ea-1.0.141|${SWOFTY_EA_DUMP:-$D/F1_25.1789128892.110548.mem}|flat"
-    "ea-1.0.145|${SWOFTY_EA_145_DUMP:-$D/F1_25.1794315435.105156.mem}|flat"
-)
+mapfile -t IMAGES < <(python3 -I game_images.py list)
 mkdir -p "$OUT"
 [[ $OUT/Zydis.o -nt $SH/Zydis.c ]] || "${PIN[@]}" zig cc -target x86_64-windows-gnu -O2 -I$SH -c $SH/Zydis.c -o "$OUT/Zydis.o" &
 [[ $OUT/safetyhook.o -nt $SH/safetyhook.cpp ]] ||
@@ -39,7 +32,7 @@ EOF
 timeout 300 wineboot -i >/dev/null 2>&1
 status=0 ran=0
 for entry in "${IMAGES[@]}"; do
-    IFS='|' read -r label image kind <<<"$entry"
+    IFS='|' read -r label kind image <<<"$entry"
     if [[ ! -f $image ]]; then
         echo "skip: $label: no image at $image"
         continue
@@ -53,5 +46,5 @@ for entry in "${IMAGES[@]}"; do
         status=1
     }
 done
-[[ $ran -gt 0 ]] || echo "skip: no game image on disk"
+python3 -I game_images.py done $ran ${#IMAGES[@]} || status=1
 exit $status

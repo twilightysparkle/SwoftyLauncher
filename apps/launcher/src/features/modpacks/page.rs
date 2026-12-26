@@ -167,7 +167,7 @@ impl Shell {
                 .flex_shrink_0()
                 .rounded(px(12.))
                 .overflow_hidden()
-                .child(img(image).size_full()),
+                .child(img(crate::ui::icon_image::icon(image, ART)).size_full()),
             None => badge(IconName::Layers, ART, p),
         };
         let status = match have {

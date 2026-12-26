@@ -51,7 +51,7 @@ impl Shell {
         self.prefs.update_off_addons = config.update_off_addons;
         self.prefs.room_addons_auto = config.room_addons_auto;
         self.prefs.vr_profiles = config.vr_profiles;
-        self.prefs.start_store = config.launch.start_store;
+        self.prefs.launch = config.launch;
         self.prefs.update_check = config.updates.check;
         if matches!(self.navigation.page, Page::Section(i) if i >= self.library.sections.len()) {
             self.navigation.page = Page::Addons;

@@ -191,15 +191,14 @@ impl Shell {
             .map(|id| self.addon_name(id))
             .collect();
         let mut description = tr(
-            "Their files are deleted and they are taken out of every profile. \
-                                  You can install them again later.",
+            "They are taken out of every profile. The launcher keeps your copies for 14 days, unless the Addon Browser \
+             has the same ones to install again.",
         )
         .to_owned();
         if db_editor {
             description.push(' ');
             description.push_str(tr(
-                "DB Editor addons lose their changes. To keep them, use Share addon (.zip) in the DB Editor's \
-                 Export menu first.",
+                "To keep DB Editor changes longer, use Share addon (.zip) in the DB Editor's Export menu first.",
             ));
         }
         if !careers.is_empty() {

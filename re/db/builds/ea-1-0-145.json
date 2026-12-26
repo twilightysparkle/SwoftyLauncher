@@ -12689,6 +12689,13 @@
   "Game_RetrieveConsumableEntitlementsTask_RequestSteamPrices": "Steam store price request: its store.steampowered.com string is not in the EA 1.0.145 image and no function matches it (best body score 0.35)",
   "Ne_CloudUploader_Upload": "Steam cloud upload: no function in the EA 1.0.145 image matches it (best body score 0.17 within the order-preserved window)",
   "Ne_NetTransportCommon_SetLocalConnectivity": "the EA 1.0.145 function that uses the same strings is a different implementation (body score 0.31)",
-  "Ne_SaveError_Win32FmtSSU": "two near-identical functions in the EA 1.0.145 image match it (body scores 0.973 and 0.970) and its callers do not map across builds"
+  "Ne_SaveError_Win32FmtSSU": "two near-identical functions in the EA 1.0.145 image match it (body scores 0.973 and 0.970) and its callers do not map across builds",
+  "Ne_Crt_InvalidParameterAbort_Thunk_1412bc4c0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Crt_InvalidParameterAbort_Thunk_1424dcbb0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches twice here",
+  "Ne_Crt_InvalidParameterAbort_Thunk_44349cf0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Crt_InvalidParameterAbort_Thunk_4625a0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Map_EraseSubtree_NodeAlloc": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Vector_Reserve_Elem72_TwoInnerVecs": "made on Steam 1.0.145; its pattern matches nothing here",
+  "Game_CarSetupVm_OnDeactivate_Thunk": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here"
  }
 }

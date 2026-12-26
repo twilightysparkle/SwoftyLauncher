@@ -1616,12 +1616,16 @@ void direct_start_profile_loaded(bool ok)
 {
     if (!armed.load())
         return;
-    static std::atomic<bool> once{false};
+    static std::atomic<bool> once{false}, loaded{false};
     if (!once.exchange(true))
         log_stack("the profile root load");
+    if (ok)
+        loaded.store(true);
     std::lock_guard<std::mutex> g(lock);
     if (!ok) {
         swofty::log("[direct] the profile load failed; the start waits for the next one");
+        if (!loaded.load())
+            hud::room_cover::profile_failed();
         return;
     }
     hud::room_cover::step("Profile loaded", 0.4f, 0.54f);

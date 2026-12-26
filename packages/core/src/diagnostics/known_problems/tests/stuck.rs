@@ -37,6 +37,23 @@ fn a_session_that_ended_in_a_started_weekend_names_the_round() {
 }
 
 #[test]
+fn a_career_with_no_race_dates_left_is_not_sent_to_a_restore() {
+    let log = format!(
+        "{STUCK_LOG}\
+2026-11-20 11:58:00.000 [1] [career] weekend already started, session never ran: round 12/22, weekend in progress, current session 1 of 7 (practice_1), 0 of 7 sessions complete, track game/hungaroring
+2026-11-20 11:58:00.000 [1] [career] Team HQ calendar: day 628, season 2, 1 of 3 calendar items running today (driver 0x00090000, calendar 0x345515990); the calendar check reads: go to Team HQ (no running activity decides)
+2026-11-20 11:58:00.000 [1] [career]   item 1/1: StartSeason (0x0e) days 628-628 state 1 id 38 at 0x18847480 vt 0x1456d31f0
+"
+    );
+    let d = stuck_weekend(&ev(&log, &[])).unwrap();
+    assert_eq!(d.id, "stuck_weekend");
+    assert!(d.what.contains("round 12 of 22 (hungaroring)"), "{}", d.what);
+    assert!(d.what.contains("no race dates left"), "{}", d.what);
+    assert!(d.steps[0].starts_with("Keep your save"), "{:?}", d.steps);
+    assert!(d.steps.iter().all(|s| !s.contains("Restore")), "{:?}", d.steps);
+}
+
+#[test]
 fn the_exit_fault_of_a_stuck_session_names_the_stuck_weekend() {
     let mut e = ev(STUCK_LOG, &[]);
     e.report = Some(EXIT_FAULT_REPORT.to_owned());

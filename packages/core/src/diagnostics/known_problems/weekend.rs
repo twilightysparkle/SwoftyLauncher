@@ -14,6 +14,13 @@ const TEAM_HQ: &str = "[career] Team HQ weekend: ";
 /// A session load: the first flow state of a weekend session.
 pub(super) const SESSION_LOAD: &str = "[career] flow \"StateLoadSession\" ";
 
+/// The core's list of the calendar items that run today, which follows its Team HQ weekend line.
+const CALENDAR: &str = "[career] Team HQ calendar: ";
+const ITEM: &str = "[career]   item ";
+/// The first day of the next season.
+const SEASON_START: &str = ": StartSeason (";
+const RUNNING: &str = " state 1 ";
+
 /// The weekend of a `never ran` line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Weekend {
@@ -25,6 +32,11 @@ pub struct Weekend {
     /// The track, as the core names it (`game/hungaroring`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track: Option<String>,
+    /// Whether the game has no race date left for the season's rounds: Team HQ stands on the next season's first day,
+    /// after round 1. In round 1 the season itself may have just started. `None` in a record of a launcher that
+    /// didn't look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_race_dates: Option<bool>,
 }
 
 impl Weekend {
@@ -44,7 +56,13 @@ impl Weekend {
             rounds: rounds.trim().parse().ok()?,
             session,
             track,
+            no_race_dates: Some(false),
         })
+    }
+
+    /// Whether an earlier save of the same season is no way out: see [`Self::no_race_dates`].
+    pub fn dates_gone(&self) -> bool {
+        self.no_race_dates == Some(true)
     }
 
     /// The track's own name: `hungaroring` for `game/hungaroring`.
@@ -66,17 +84,33 @@ impl Weekend {
 #[derive(Debug, Default)]
 struct Scan {
     stuck: Option<Weekend>,
+    /// Whether the lines now read list the calendar items of the stuck weekend's Team HQ.
+    items: bool,
 }
 
 impl Scan {
     fn line(&mut self, line: &str) {
         if let Some(i) = line.find(NEVER_RAN) {
             self.stuck = Weekend::parse(&line[i + NEVER_RAN.len()..]);
+            self.items = false;
         } else if [TEAM_HQ, SESSION_LOAD, MIDDLE_LEFT_OUT]
             .iter()
             .any(|t| line.contains(t))
         {
             self.stuck = None;
+        } else if line.contains(CALENDAR) {
+            self.items = true;
+        } else if line.contains(ITEM) {
+            if let Some(w) = self.stuck.as_mut()
+                && self.items
+                && w.round >= 2
+                && line.contains(SEASON_START)
+                && line.contains(RUNNING)
+            {
+                w.no_race_dates = Some(true);
+            }
+        } else if line.contains("[career] ") {
+            self.items = false;
         }
     }
 }

@@ -12,6 +12,7 @@ use super::tiles::box_head;
 use super::*;
 use crate::shell::Shell;
 use crate::ui::format;
+use crate::ui::icon_image::icon;
 use crate::ui::kit::{DisplayText, surface};
 use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
@@ -228,7 +229,11 @@ impl Shell {
                 .flex_shrink_0()
                 .rounded(px(size * 0.22))
                 .overflow_hidden()
-                .child(img(image.clone()).size_full().rounded(px(size * 0.22))),
+                .child(
+                    img(icon(image.clone(), size))
+                        .size_full()
+                        .rounded(px(size * 0.22)),
+                ),
             None => badge(IconName::Package, size, p),
         }
     }

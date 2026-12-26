@@ -13,7 +13,7 @@ Drop a `.swoftyaddon`, a zip of an addon or an addon folder anywhere on the laun
 
 A file that isn't an addon, and that no addon such as the Simplified Importer imports, opens a dialog that names it. The dialog lists up to five files. **Go to Simplified Importer** opens the [Simplified Importer](/using/mods), and **Read the addon docs** opens the [addon reference](/reference/addons/) in your browser.
 
-The launcher copies the addon to `$DATA/addons/<id>/`, opens **Addons** and highlights it. Installing an addon with an id that's already installed replaces it. A new addon joins every modded profile, turned off, at the end of the list, also when you install it from `vanilla`. **Turn on** on the message that names it turns it on in the active profile.
+The launcher copies the addon to `$DATA/addons/<id>/`, opens **Addons** and highlights it. Installing an addon with an id that's already installed replaces it. When the files differ, the launcher keeps the copy you had for 14 days, see [Get an old copy back](#get-an-old-copy-back). A new addon joins every modded profile, turned off, at the end of the list, also when you install it from `vanilla`. **Turn on** on the message that names it turns it on in the active profile.
 
 ## Find an addon
 
@@ -130,13 +130,19 @@ Change a value under **Settings** in the addon's panel. **Reset to defaults** pu
 
 ## Remove an addon
 
-Select **Uninstall** in the addon's panel and confirm. Uninstalling an addon deletes its files and takes it out of every profile. Built-in addons can't be uninstalled.
+Select **Uninstall** in the addon's panel and confirm. Uninstalling an addon takes it out of every profile, with its settings and its place in the order. Built-in addons can't be uninstalled.
 
-Removing a DB Editor addon deletes its changes. To keep them, select **Export** › **Share addon (.zip)** in the [DB Editor](/using/db-editor) first.
+The launcher keeps your copy for 14 days, unless the Addon Browser has the same one to install again. The copy of a DB Editor addon has its changes. To keep them longer, select **Export** › **Share addon (.zip)** in the [DB Editor](/using/db-editor) first.
+
+## Get an old copy back
+
+When you uninstall an addon or install a file over it, the launcher keeps the copy you had for 14 days in `$DATA/set-aside/replaced-addons/f1_25/` and says so. Each copy's folder is named after the addon's id, its version and a number for the time. The launcher keeps none when the new files are the same, or when the Addon Browser still has that very version and you haven't changed it. For an addon installed with an earlier launcher version it always keeps one. An update from the Addon Browser keeps none.
+
+To get a copy back, close the game and drop its folder on the launcher. Its settings, its place in the order and whether it was on aren't in it. If there isn't enough space to keep a copy, the launcher says so and changes nothing.
 
 ## Addons that can't be used
 
-An addon made for a newer Swofty Launcher, or one whose `swofty.json` is damaged, is listed under **Can't be used** with the reason, such as "It needs a newer Swofty Launcher (unknown field `hud`)". The launcher leaves it out of builds, and **Uninstall** deletes it. The rest of your addons work as before. Installing such an addon is refused with the same reason.
+An addon made for a newer Swofty Launcher, or one whose `swofty.json` is damaged, is listed under **Can't be used** with the reason, such as "It needs a newer Swofty Launcher (unknown field `hud`)". The launcher leaves it out of builds, and **Uninstall** removes it. The rest of your addons work as before. Installing such an addon is refused with the same reason.
 
 A profile saved by a newer launcher keeps the settings this launcher doesn't know, and saves them back unchanged.
 

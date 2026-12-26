@@ -72,6 +72,9 @@ fn pseudo_bytes(seed: u64, len: usize) -> Vec<u8> {
 
 #[derive(Clone)]
 struct ServerStats {
+    interrupt: Arc<std::sync::atomic::AtomicBool>,
+    active: Arc<AtomicUsize>,
+    peak: Arc<AtomicUsize>,
     bytes_sent: Arc<AtomicU64>,
     requests: Arc<AtomicUsize>,
     redirect_hits: Arc<AtomicUsize>,
@@ -81,6 +84,9 @@ struct ServerStats {
 impl ServerStats {
     fn new() -> Self {
         Self {
+            interrupt: Arc::default(),
+            active: Arc::default(),
+            peak: Arc::default(),
             bytes_sent: Arc::new(AtomicU64::new(0)),
             requests: Arc::new(AtomicUsize::new(0)),
             redirect_hits: Arc::new(AtomicUsize::new(0)),
@@ -90,6 +96,15 @@ impl ServerStats {
 }
 
 fn spawn_range_server(data: Vec<u8>, support_range: bool, with_redirect: bool) -> (String, ServerStats) {
+    range_server(data, support_range, with_redirect, Duration::ZERO)
+}
+
+fn range_server(
+    data: Vec<u8>,
+    support_range: bool,
+    with_redirect: bool,
+    delay: Duration,
+) -> (String, ServerStats) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let stats = ServerStats::new();
@@ -143,12 +158,20 @@ fn spawn_range_server(data: Vec<u8>, support_range: bool, with_redirect: bool) -
                     } else {
                         b.parse::<usize>().unwrap().min(total - 1)
                     };
+                    let active = st.active.fetch_add(1, Ordering::SeqCst) + 1;
+                    st.peak.fetch_max(active, Ordering::SeqCst);
+                    std::thread::sleep(delay);
+                    st.active.fetch_sub(1, Ordering::SeqCst);
                     let slice = &payload[start..=end];
                     let head = format!(
                         "HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {start}-{end}/{total}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         slice.len()
                     );
                     let _ = stream.write_all(head.as_bytes());
+                    if st.interrupt.swap(false, Ordering::Relaxed) {
+                        stream.write_all(&slice[..slice.len() / 2]).unwrap();
+                        return;
+                    }
                     let _ = stream.write_all(slice);
                     st.bytes_sent.fetch_add(slice.len() as u64, Ordering::Relaxed);
                 } else {
@@ -634,8 +657,9 @@ fn falls_back_and_restores_progress_on_crc_mismatch() {
     let changed = b"hello world payload that will be corrupted in transit".to_vec();
     let mut zip_bytes = build_zip(&[
         ("swofty.json", &m2, CompressionMethod::Stored, false),
-        ("changed.txt", &changed, CompressionMethod::Stored, false),
+        // Keep the corrupt payload in a different range from the manifest.
         ("same.bin", &unchanged, CompressionMethod::Stored, false),
+        ("changed.txt", &changed, CompressionMethod::Stored, false),
     ]);
     // Corrupt one byte of `changed.txt`'s stored payload inside the zip without updating CD CRC.
     let needle = b"corrupted in transit";
@@ -681,6 +705,109 @@ fn falls_back_and_restores_progress_on_crc_mismatch() {
     assert_eq!(deltas[1].0, v.size);
     assert_eq!(deltas[1].1, deltas[0].0);
     std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn interrupted_range_fetches_only_the_missing_suffix() {
+    let data = pseudo_bytes(3, 8192);
+    let (url, server) = spawn_range_server(data.clone(), true, false);
+    server.interrupt.store(true, Ordering::Relaxed);
+    let mut downloaded = 10;
+    let mut requests = 0;
+    let got = fetch_range_streaming(&url, 100, 8100, 8192, &mut requests, &mut downloaded, &|_| {}).unwrap();
+    assert_eq!(got, data[100..8100]);
+    assert_eq!((requests, downloaded), (2, 8010));
+    let headers = server.range_headers.lock().unwrap();
+    assert_eq!(headers[1].as_deref(), Some("bytes=4100-8099"));
+}
+
+#[test]
+fn a_failed_range_stops_a_large_entry_still_streaming() {
+    let range = |start| ByteRange {
+        start,
+        end: start + 1,
+        entry_indices: vec![0],
+    };
+    let stop = AtomicBool::new(false);
+    let streaming = std::sync::Barrier::new(2);
+    let fetch = |chunk: &ByteRange, progress: &dyn Fn(Stage)| {
+        streaming.wait();
+        if chunk.start == 0 {
+            return Err("server trouble".to_owned());
+        }
+        let mut downloaded = 0;
+        let mut endless = ProgressReader {
+            inner: std::io::repeat(0),
+            stop: &stop,
+            downloaded: &mut downloaded,
+            progress,
+        };
+        let stopped = std::io::copy(&mut endless, &mut std::io::sink()).unwrap_err();
+        Err(stopped.to_string())
+    };
+    let got = fetch_chunks(&[range(0), range(1)], fetch, &stop, &mut 0, &|_| {});
+    assert_eq!(got.unwrap_err(), "server trouble");
+}
+
+#[test]
+fn fragmented_update_overlaps_ranges_and_reports_total_bytes() {
+    let root = scratch("fragmented");
+    let existing = root.join("existing");
+    let dest = root.join("dest");
+    std::fs::create_dir_all(&existing).unwrap();
+    let names: Vec<_> = (0..30).map(|i| format!("asset{i}.bin")).collect();
+    let data = pseudo_bytes(42, 1024 * 1024);
+    let manifest = manifest_json("t.fragmented", "1.0.1");
+    std::fs::write(existing.join("swofty.json"), &manifest).unwrap();
+    let mut files = vec![(
+        "swofty.json",
+        manifest.as_slice(),
+        CompressionMethod::Stored,
+        false,
+    )];
+    for (i, name) in names.iter().enumerate() {
+        if i % 2 == 0 {
+            std::fs::write(existing.join(name), &data).unwrap();
+        }
+        files.push((name.as_str(), data.as_slice(), CompressionMethod::Stored, false));
+    }
+    let zip_bytes = build_zip(&files);
+    let (url, server) = range_server(zip_bytes.clone(), true, false, Duration::from_millis(50));
+    let v = Version {
+        version: semver::Version::new(1, 0, 1),
+        launcher: None,
+        game: "f1_25".into(),
+        size: zip_bytes.len() as u64,
+        sha256: sha256_hex(&zip_bytes),
+        url,
+        published_at: String::new(),
+        changelog: String::new(),
+        native: false,
+        yanked: false,
+        coop: false,
+        requires: None,
+        platforms: Vec::new(),
+    };
+    let start = std::time::Instant::now();
+    let last = std::cell::Cell::new(0);
+    let outcome = download_delta(&v, &existing, &dest, &|stage| {
+        if let Stage::Downloading(n) = stage {
+            assert!(n >= last.replace(n));
+        }
+    });
+    let peak = server.peak.load(Ordering::SeqCst);
+    eprintln!("fragmented delta {:?}, peak {peak}", start.elapsed());
+    let DeltaOutcome::Applied(stats) = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(last.get(), stats.downloaded_bytes);
+    assert_eq!(stats.range_requests, 16);
+    assert_eq!(stats.reused_files, 16);
+    for name in names {
+        assert_eq!(std::fs::read(dest.join(name)).unwrap(), data);
+    }
+    std::fs::remove_dir_all(root).unwrap();
+    assert!((2..=3).contains(&peak));
 }
 
 #[test]
@@ -1016,6 +1143,7 @@ fn live_cdn_zip64_f1_1990_range_parse_and_extract() {
         r.start,
         r.end,
         total_size,
+        &mut reqs,
         &mut downloaded,
         &|_| {},
     )

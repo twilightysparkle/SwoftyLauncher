@@ -475,7 +475,7 @@ impl Launching {
             profile: profile.to_owned(),
             game: install.dir.clone(),
             build_id: install.build_id,
-            room: room.is_some(),
+            room: room.as_ref().is_some_and(|r| !r.any_addon),
         };
         // This press's ask only: a dialog, a cancel or a stale result must not hand it to the next Play.
         let steam_saves_once = std::mem::take(&mut launching.steam_saves_once);
@@ -798,6 +798,7 @@ mod tests {
             row_ids: None,
             profile: Some("-room".into()),
             direct_start: "lobby".into(),
+            any_addon: false,
         };
         assert_eq!(super::played_profile(Some(&room), "mine"), "-room");
         let hosting = RoomLaunch {

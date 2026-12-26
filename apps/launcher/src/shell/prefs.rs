@@ -27,7 +27,7 @@ pub(crate) struct Prefs {
     pub(crate) send_room_crash_logs: bool,
     /// `updates.check` from config.json, read when the library loads.
     pub(crate) update_check: bool,
-    pub(crate) start_store: bool,
+    pub(crate) launch: swofty_core::session::LaunchConfig,
     pub(crate) vr_profiles: BTreeSet<String>,
     pub(crate) collapsed_addon_sections: BTreeMap<String, BTreeSet<String>>,
     pub(crate) career_notices_dismissed: BTreeMap<String, BTreeMap<String, bool>>,
@@ -49,7 +49,7 @@ impl Prefs {
             room_addons_auto: config.room_addons_auto,
             send_room_crash_logs: config.send_room_crash_logs,
             update_check: config.updates.check,
-            start_store: config.launch.start_store,
+            launch: config.launch.clone(),
             vr_profiles: config.vr_profiles.clone(),
             collapsed_addon_sections: config.collapsed_addon_sections.clone(),
             career_notices_dismissed: config.career_notices_dismissed.clone(),
@@ -139,14 +139,21 @@ impl Shell {
         cx.notify();
     }
 
-    pub(crate) fn set_start_store(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_start_store(
+        &mut self,
+        game: swofty_core::game::GameId,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut config = self.store.config();
-        config.launch.start_store = on;
+        config.launch.set_start_store_for(game, on);
         if let Err(e) = self.store.save_config(&config) {
             crate::app::app_log::action("save settings").failed(&e);
             window.notify(Notification::error(e.to_string()), cx);
+            return;
         }
-        self.prefs.start_store = config.launch.start_store;
+        self.prefs.launch = config.launch;
         cx.notify();
     }
 

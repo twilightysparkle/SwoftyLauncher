@@ -115,7 +115,7 @@ def line_of(text, at):
 
 
 def includes(path):
-    return [i for i in re.findall(r'#include "([^"]+)"', read(path)) if os.path.isfile(os.path.join(SRC, i))]
+    return sigdecl.includes(read(path), SRC)
 
 
 def near(path):
@@ -123,19 +123,11 @@ def near(path):
 
 
 def int_consts(path):
-    out = {}
-    for p in near(path):
-        for n, v in sigdecl.int_consts(read(p)).items():
-            out.setdefault(n, v)
-    return out
+    return sigdecl.near_consts([read(p) for p in near(path)], sigdecl.int_consts)
 
 
 def string_consts(path):
-    out = {}
-    for p in near(path):
-        for n, v in sigdecl.string_consts(read(p)).items():
-            out.setdefault(n, v)
-    return out
+    return sigdecl.near_consts([read(p) for p in near(path)], sigdecl.string_consts)
 
 
 def number(v, consts):

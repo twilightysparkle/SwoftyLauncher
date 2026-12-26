@@ -11,8 +11,8 @@ use gpui_kit::*;
 use swofty_core::catalog;
 use swofty_core::online::multiplayer::client::{self as diag, Session, Setup, cant_host_again};
 use swofty_core::online::multiplayer::edits::read_report;
-use swofty_core::online::multiplayer::matching::{self, RoomCheck};
-use swofty_core::online::multiplayer::types::Career;
+use swofty_core::online::multiplayer::matching::{self, HostCompares, RoomCheck};
+use swofty_core::online::multiplayer::types::{Career, RoomInfo};
 use swofty_core::profile::CareerCalendar;
 use swofty_i18n::{tr, trf};
 
@@ -751,6 +751,13 @@ impl Multiplayer {
             Start::Join(_) | Start::Return(_) => None,
         });
         let returns = matches!(start, Start::Return(_));
+        // Going back to a room doesn't say yet which it is. A public one was created without such an addon.
+        let compares = match &start {
+            Start::Create(settings) => settings.takes_any_addon(),
+            Start::Return(_) => true,
+            Start::Join(_) => false,
+        }
+        .then(HostCompares::default);
         let played = Played::default();
         m.played = played.clone();
         let account = swofty_core::tools::online::binding(&token);
@@ -762,7 +769,14 @@ impl Multiplayer {
                     let joining = matches!(start, Start::Join(_));
                     let (read, roomed) = match (&listed, joining) {
                         (Some(addons), true) => (room_local(&store, &profile, &dir, addons), true),
-                        (_, false) => (read_local(&store, &profile, &dir), false),
+                        (_, false) => match &compares {
+                            Some(compares) => {
+                                let listing =
+                                    |root: &Path| catalog::cached(root).or_else(|| catalog::fetch(root).ok());
+                                (read_host(&store, &profile, &dir, compares, listing), false)
+                            }
+                            None => (read_local(&store, &profile, &dir), false),
+                        },
                         (None, true) => match read_local(&store, &profile, &dir) {
                             Ok(local) => (Ok(local), false),
                             Err(_) => (room_local(&store, &profile, &dir, &[]), true),
@@ -781,7 +795,20 @@ impl Multiplayer {
                     let (refresh_store, refresh_profile, refresh_dir) =
                         (store.clone(), profile.clone(), dir.clone());
                     setup.refresh = Some(Arc::new(move || {
-                        read_local(&refresh_store, played.profile(&refresh_profile), &refresh_dir).ok()
+                        let own = played.built().is_none();
+                        match compares.as_ref().filter(|_| own) {
+                            Some(compares) => read_host(
+                                &refresh_store,
+                                &refresh_profile,
+                                &refresh_dir,
+                                compares,
+                                catalog::cached,
+                            ),
+                            None => {
+                                read_local(&refresh_store, played.profile(&refresh_profile), &refresh_dir)
+                            }
+                        }
+                        .ok()
                     }));
                     match start {
                         Start::Create(settings) => Session::create(setup, &settings),
@@ -1247,6 +1274,7 @@ impl Multiplayer {
         let Some(mut room) = m.game.begin(session, ask, &needs.store.root) else {
             return;
         };
+        room.any_addon = state.room.as_ref().is_some_and(RoomInfo::takes_any_addon);
         m.fix.took();
         if let Some(built) = m.played.built() {
             room.profile = Some(built.to_owned());

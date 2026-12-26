@@ -537,8 +537,87 @@ static void more_weekends_than_rounds()
     expect(hc::more_weekends_line(24, w, 0, 24, 24, "", "").empty(), "a season with no rounds read says nothing");
 }
 
+static void race_dates_left()
+{
+    std::vector<Def> defs{{1, hc::START_SEASON, 1},     {2, hc::RACE_WEEKEND, 4}, {3, hc::RACE_WEEKEND, 4},
+                          {4, hc::RACE_WEEKEND, 4},     {5, hc::END_SEASON, 1},   {6, hc::SEASON_BREAK, 15},
+                          {0xffff, hc::RACE_WEEKEND, 4}};
+    hc::RaceDates d;
+
+    Memory healthy;
+    calendar(healthy, {{0, 2}, {10, 2}, {20, 0}, {25, 0}, {30, 0}, {60, 0}}, defs, {0, 1, 2, 5, 3, 4});
+    expect(hc::race_dates(CAL, 14, L, read, &healthy, d) && d.weekends == 3 && d.left == 2 && d.begun == 1 && !d.past &&
+               !d.outside && !d.same_day && !d.unknown && d.first == 0 && d.last == 60,
+           "a healthy season after round 1: two dates left, a break is none");
+    hc::Weekend w{1, 3, hc::WEEKEND_COMPLETE, 4, 5, 5, "race", "game/melbourne", true};
+    std::string line = hc::race_dates_line(d, w, 14, 0, 0);
+    expect(line == "[career] race dates: 2 round(s) left (round 1/3, weekend complete), 2 race date(s) left from day 14; season "
+                   "days 0 to 60; 3 race weekend(s) on the calendar: 1 started or done, 0 missed, 0 outside the season, 0 on a "
+                   "day already counted; 0 unknown item(s); calendar season 0, championship season 0",
+           "its line: " + line);
+    expect(hc::race_dates(CAL, 20, L, read, &healthy, d) && d.left == 2, "a race weekend that begins today still counts");
+    expect(hc::race_dates(CAL, 21, L, read, &healthy, d) && d.left == 1 && d.past == 1,
+           "one whose first day went by without a start is missed, not left");
+    expect(hc::race_dates(CAL, 60, L, read, &healthy, d) && !d.left && d.past == 2, "past dates are never dates left");
+
+    Memory late;
+    calendar(late, {{0, 2}, {10, 2}, {60, 0}, {61, 0}, {400, 0}}, defs, {0, 1, 4, 2, 3});
+    expect(hc::race_dates(CAL, 14, L, read, &late, d) && !d.left && d.outside == 2 && d.weekends == 3,
+           "dates after the season's last day are outside it");
+
+    Memory twice;
+    calendar(twice, {{0, 2}, {20, 0}, {20, 0}, {60, 0}}, defs, {0, 1, 2, 4});
+    expect(hc::race_dates(CAL, 14, L, read, &twice, d) && d.left == 1 && d.same_day == 1, "two on one day are one date");
+
+    Memory moved;
+    calendar(moved, {{30, 0}, {5, 4}, {20, 0}, {60, 0}, {0, 2}}, defs, {1, 5, 2, 4, 0});
+    expect(hc::race_dates(CAL, 14, L, read, &moved, d) && d.left == 2, "a list out of day order counts in full");
+
+    Memory odd;
+    calendar(odd, {{0, 2}, {20, 0}, {30, 0}}, defs, {0, 6, 2});
+    odd.put<uint64_t>(LIST + 2 * 16 + 8, 0);
+    expect(hc::race_dates(CAL, 14, L, read, &odd, d) && !d.left && d.unknown == 2 && d.last == -1,
+           "an item without an id and one that does not read are unknown, and a season with no last day says so");
+    line = hc::race_dates_line(d, w, 14, 0, -1);
+    expect(line.find("season days 0 to unknown") != std::string::npos &&
+               line.find("championship season unknown") != std::string::npos && line.find("differ") == std::string::npos,
+           "what does not read is called unknown: " + line);
+
+    Memory none;
+    expect(!hc::race_dates(CAL, 14, L, read, &none, d), "a calendar that does not read is not counted");
+    none.put<uint64_t>(CAL + 0x50, LIST);
+    none.put<uint64_t>(CAL + 0x58, LIST + 16 * (hc::MAX_ITEMS + 1));
+    expect(!hc::race_dates(CAL, 14, L, read, &none, d), "nor is one longer than MAX_ITEMS");
+}
+
+static void rounds_against_dates()
+{
+    auto left = [](uint32_t round, uint32_t rounds, uint32_t progress) {
+        hc::Weekend w;
+        w.round = round, w.rounds = rounds, w.progress = progress;
+        return hc::rounds_left(w);
+    };
+    expect(left(1, 10, hc::WEEKEND_NOT_STARTED) == 10, "a career just started has every round left");
+    expect(left(4, 10, hc::WEEKEND_IN_PROGRESS) == 6, "a weekend in progress is not a round left");
+    expect(left(7, 10, hc::WEEKEND_COMPLETE) == 3, "after round 7 of 10 three are left");
+    expect(left(10, 10, hc::WEEKEND_COMPLETE) == 0, "after the last race none is");
+    expect(left(0, 0, 0) == 0 && left(3, 2, 0) == 0, "numbers that make no sense give none");
+
+    hc::RaceDates d;
+    hc::Weekend w{8, 10, hc::WEEKEND_NOT_STARTED, 0, 5, 0, "practice_1", "", false};
+    std::string line = hc::race_dates_line(d, w, 314, 1, 0);
+    expect(line.find("3 round(s) left (round 8/10, weekend not started), 0 race date(s) left from day 314") !=
+                   std::string::npos &&
+               line.find("calendar season 1, championship season 0 (they differ)") != std::string::npos,
+           "rounds without dates and the two season counters: " + line);
+    line = hc::race_dates_line(d, hc::Weekend{}, 314, 1, 1);
+    expect(line.find("rounds left unknown") != std::string::npos, "a weekend that does not read leaves the rounds unknown");
+}
+
 int main()
 {
+    race_dates_left();
+    rounds_against_dates();
     more_weekends_than_rounds();
     secret_meeting_on_p1();
     meeting_inserted_ahead();

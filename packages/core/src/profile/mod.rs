@@ -58,6 +58,9 @@ pub struct Profile {
     /// added track.
     #[serde(default, skip_serializing_if = "CareerCalendar::is_empty")]
     pub calendar: CareerCalendar,
+    /// The cosmetic addons of a room profile that the room compares: the ones the host's list names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compared: Vec<String>,
     /// The shared profile link this profile was shared at or added from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub share: Option<ShareLink>,
@@ -136,6 +139,7 @@ impl Profile {
             launcher_saves: true,
             shader: None,
             calendar: CareerCalendar::default(),
+            compared: Vec::new(),
             share: None,
             unknown: BTreeMap::new(),
         };
@@ -155,6 +159,7 @@ impl Profile {
             launcher_saves: true,
             shader: None,
             calendar: CareerCalendar::default(),
+            compared: Vec::new(),
             share: None,
             unknown: BTreeMap::new(),
         }

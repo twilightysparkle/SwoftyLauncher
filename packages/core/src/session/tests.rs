@@ -309,6 +309,20 @@ fn discord_rich_presence_is_opt_in_and_remembered() {
 }
 
 #[test]
+fn store_start_is_independent_after_migrating_shared_preference() {
+    use crate::game::GameId::*;
+    let mut config: Config = serde_json::from_str(r#"{"launch":{"start_steam":false}}"#).unwrap();
+    assert!(!config.launch.start_store_for(F1Manager24));
+    config.launch.set_start_store_for(F1Manager24, true);
+    assert!(!config.launch.start_store);
+    config.launch.set_start_store_for(F1_25, true);
+    let saved: Config = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+    assert!(saved.launch.start_store_for(F1_25));
+    assert!(saved.launch.start_store_for(F1Manager24));
+    assert!(!saved.launch.start_store_for(Overcooked2));
+}
+
+#[test]
 fn starting_the_store_is_on_unless_turned_off() {
     assert!(Config::default().launch.start_store);
     let old: Config = serde_json::from_str(r#"{ "launch": { "winedebug": "-all" } }"#).unwrap();

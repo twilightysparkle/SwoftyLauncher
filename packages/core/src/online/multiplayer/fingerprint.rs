@@ -248,6 +248,17 @@ pub fn fingerprint(
     game_build: &Identity,
     game_version: Option<String>,
 ) -> Result<Fingerprint> {
+    comparing(store, profile, game_build, game_version, &[])
+}
+
+/// [`fingerprint`], with the cosmetic addons `compared` names printed as gameplay ones are.
+pub(super) fn comparing(
+    store: &Store,
+    profile: &Profile,
+    game_build: &Identity,
+    game_version: Option<String>,
+    compared: &[String],
+) -> Result<Fingerprint> {
     let registry_ids = registry_ids(&store.root);
     let installed = store.addons()?;
     let load = crate::profile::resolver::resolve(profile, &installed)?.order;
@@ -259,7 +270,7 @@ pub fn fingerprint(
     let mut options = BTreeMap::new();
     let mut place = 0;
     for m in load.iter().map(|id| &installed[id]) {
-        if m.multiplayer() == Multiplayer::Cosmetic {
+        if m.multiplayer() == Multiplayer::Cosmetic && !compared.contains(&m.id) {
             continue;
         }
         let order = changes_data(m).then(|| {
@@ -882,6 +893,22 @@ mod tests {
         assert_eq!(
             fingerprint(&store, &seven, &game(), None).unwrap().digest,
             f.digest
+        );
+
+        let named = ["t.shaders".to_owned()];
+        let host = comparing(&store, &p, &game(), None, &named).unwrap();
+        assert_eq!(
+            ids(&host),
+            ["swofty.core", "t.cars", "t.kept-helmets", "t.shaders"]
+        );
+        let mut joined = profile(&["t.shaders", "t.kept-helmets", "t.cars"]);
+        joined.set_option(&installed["t.cars"], "laps", json!(7)).unwrap();
+        let joiner = |named: &[String]| comparing(&store, &joined, &game(), None, named).unwrap();
+        assert_eq!(joiner(&named).digest, host.digest);
+        assert_ne!(
+            joiner(&[]).digest,
+            host.digest,
+            "a launcher from before this prints no cosmetic addon"
         );
         std::fs::remove_dir_all(&store.root).ok();
     }

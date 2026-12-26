@@ -12,7 +12,8 @@
 //!
 //! [`sweep`] runs at launcher start and after every Play. While a learned save is still in its save folder,
 //! [`offers`] names the newest snapshot of the same vault that is not a learned save, and the Career Saves page
-//! offers to restore it. Nothing here reads or changes the save itself; the player decides.
+//! offers to restore it. A save whose season has no race dates left ([`Weekend::dates_gone`]) gets no such offer: an
+//! earlier save of that season will most likely end up in the same place. Nothing here reads or changes the save itself; the player decides.
 
 use std::path::Path;
 
@@ -86,6 +87,18 @@ fn short(sha: &str) -> &str {
 /// and one that ended stuck makes the save it ended on a learned one. Returns the lines to log.
 pub(crate) fn learn(ledger: &mut Ledger, played: &[Played], now: i64) -> Vec<String> {
     let mut out = Vec::new();
+    for s in ledger
+        .saves
+        .iter_mut()
+        .filter(|s| s.weekend.no_race_dates.is_none())
+    {
+        let ended: Vec<Weekend> = played
+            .iter()
+            .filter(|p| s.sessions.contains(&p.name()))
+            .filter_map(|p| stuck_in(&p.dir))
+            .collect();
+        s.weekend.no_race_dates = Some(ended.iter().any(Weekend::dates_gone));
+    }
     for p in played {
         let name = p.name();
         let Some(after) = p.after.as_ref() else {
@@ -107,16 +120,24 @@ pub(crate) fn learn(ledger: &mut Ledger, played: &[Played], now: i64) -> Vec<Str
             .find(|s| s.source == after.source && s.sha256 == entry.sha256)
         {
             Some(known) => {
+                if weekend.dates_gone() {
+                    known.weekend.no_race_dates = Some(true);
+                }
                 if !known.sessions.contains(&name) {
                     known.sessions.push(name);
                     known.sessions.sort();
                 }
             }
             None => {
+                let way_out = match weekend.dates_gone() {
+                    true => {
+                        "its season has no race dates left, so the Career Saves page offers no earlier version"
+                    }
+                    false => "the Career Saves page offers an earlier version",
+                };
                 out.push(format!(
                     "saves: session {name} ended with its career in the {} weekend, started with no session run; \
-                     the profile save {} ({} bytes) of {} holds it, and the Career Saves page offers an earlier \
-                     version",
+                     the profile save {} ({} bytes) of {} holds it, and {way_out}",
                     weekend.text(),
                     short(&entry.sha256),
                     entry.size,
@@ -181,7 +202,7 @@ pub struct Offer {
     pub profile: Option<String>,
     pub weekend: Weekend,
     pub sessions: usize,
-    /// The snapshot of the same vault that goes back on a restore.
+    /// The snapshot of the same vault that goes back on a restore. `None` for a season with no race dates left.
     pub snapshot: Option<String>,
     pub snapshot_at: Option<i64>,
 }
@@ -206,8 +227,9 @@ pub fn offers(data: &Path) -> Vec<Offer> {
         if current(&loc, s.size).as_deref() != Some(s.sha256.as_str()) {
             continue;
         }
-        let snapshot = Vault::of(data, &loc)
-            .ok()
+        let snapshot = (!s.weekend.dates_gone())
+            .then(|| Vault::of(data, &loc).ok())
+            .flatten()
             .and_then(|v| newest_unstuck(&v, &loc, &ledger));
         out.push(Offer {
             source: s.source.clone(),

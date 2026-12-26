@@ -51,6 +51,22 @@ KB = Code(['c5f91105f42b9502', '488b0d10203040', 'c3'])
 PORT = Code(['c5f911058487a902', '488b0d99887766', 'c3'])
 
 
+class HookPoint(unittest.TestCase):
+    class Img(Code):
+        def section_of(self, rva):
+            return None
+
+    def verdict(self, a, b):
+        return sigverify.same(self.Img(a), self.Img(b), 0, 0, 'site')[0]
+
+    def test_the_same_code(self):
+        self.assertEqual(self.verdict(['c5f91105f42b9502', 'c3'], ['c5f911058487a902', 'c3']), 'same')
+
+    def test_no_instruction_on_either_image_is_not_the_same_code(self):
+        self.assertEqual(self.verdict([], []), 'DIFFERENT')
+        self.assertEqual(self.verdict([], ['c3']), 'DIFFERENT')
+
+
 class RipDisplacement(unittest.TestCase):
     def test_functions_that_differ_only_in_rip_displacements_compare_equal(self):
         a, b = sigverify.norm(KB, 0, 16), sigverify.norm(PORT, 0, 16)

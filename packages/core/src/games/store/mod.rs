@@ -459,7 +459,21 @@ impl<M: Shelved> Store<M> {
             .collect()
     }
 
-    /// Deletes the addon and takes it off in every profile; its data folder is kept.
+    /// The data folder the store is in, or the store's own folder when it is in none.
+    fn data(&self) -> &Path {
+        self.dir
+            .parent()
+            .filter(|games| games.ends_with(GAMES_DIR))
+            .and_then(Path::parent)
+            .unwrap_or(&self.dir)
+    }
+
+    fn feed(&self) -> catalog::Feed {
+        catalog::Feed::game(M::GAME.id, self.catalog_path())
+    }
+
+    /// Deletes the addon, or keeps it for a while when the Addon Browser doesn't have the same one ([`replaced`]), and
+    /// takes it off in every profile; its data folder is kept.
     pub fn uninstall(&self, id: &str) -> Result<()> {
         if !valid_id(id) {
             return Err(Error::Other(format!("{id:?} is not an addon id")));
@@ -468,8 +482,26 @@ impl<M: Shelved> Store<M> {
         if !dir.is_dir() {
             return Err(Error::Other(format!("no addon named {id} is installed")));
         }
+        let data = self.data();
+        let listed = replaced::listed_again(data, M::GAME.id, id, &dir, &self.feed());
         let _quiet = M::changing_addons();
-        folders::remove(&dir)?;
+        if listed {
+            folders::remove(&dir)?;
+        } else {
+            let (name, version) = M::load(&dir).map_or_else(
+                |_| (id.to_owned(), "unread".to_owned()),
+                |m| (m.name().to_owned(), m.version().to_string()),
+            );
+            let gone = replaced::Removal {
+                id,
+                name: &name,
+                version: &version,
+                now: catalog::now_secs(),
+            };
+            replaced::remove_keeping(data, M::GAME.id, &gone, |kept| {
+                folders::remove_keeping(&dir, kept)
+            })?;
+        }
         let _held = enabled_lock();
         let mut ids = self.enabled();
         ids.retain(|i| i != id);
@@ -612,24 +644,29 @@ impl<M: Shelved> Store<M> {
         let quiet = M::changing_addons();
         step(REPLACING_STEP);
         let update = listed.is_some() && dest.exists();
+        let version = M::load(&dest).map_or_else(|_| "unread".to_owned(), |m| m.version().to_string());
+        let to = replaced::Swap {
+            id: m.id(),
+            version: &version,
+            staging: &staging,
+            dest: &dest,
+            now: catalog::now_secs(),
+        };
+        let swap = |kept: Option<&Path>, may_copy| match kept {
+            Some(kept) => folders::swap_in_keeping(&staging, &dest, kept, may_copy),
+            None => folders::swap_in(&staging, &dest),
+        };
         let swapped = match keep {
             Some(Keep { data, may_copy }) => {
-                let version =
-                    M::load(&dest).map_or_else(|_| "unread".to_owned(), |m| m.version().to_string());
-                let now = catalog::now_secs();
-                let swap = replaced::Swap {
-                    id: m.id(),
-                    version: &version,
-                    staging: &staging,
-                    dest: &dest,
-                    now,
-                };
-                replaced::put_for_room(data, M::GAME.id, &swap, |kept| match kept {
-                    Some(kept) => folders::swap_in_keeping(&staging, &dest, kept, may_copy),
-                    None => folders::swap_in(&staging, &dest),
-                })
+                replaced::put_for_room(data, M::GAME.id, &to, |kept| swap(kept, may_copy))
             }
-            None => folders::swap_in(&staging, &dest).map(|()| None),
+            None if listed.is_none() => {
+                replaced::put_by_hand(self.data(), M::GAME.id, m.name(), &self.feed(), &to, |kept| {
+                    swap(kept, true)
+                })
+                .map(|()| None)
+            }
+            None => swap(None, false).map(|()| None),
         };
         let kept = swapped.inspect_err(|_| {
             std::fs::remove_dir_all(&staging).ok();
@@ -730,6 +767,15 @@ impl<M: Shelved> Store<M> {
             }
         });
         std::fs::remove_file(file).ok();
+        if installed.is_ok() {
+            let dir = self.addons_dir().join(&addon.id);
+            if let Err(e) = replaced::note_listed(root, M::GAME.id, &addon.id, v, &dir) {
+                catalog::log(
+                    root,
+                    &format!("{}: what was installed went unrecorded: {e}", addon.id),
+                );
+            }
+        }
         installed.map(|(a, kept)| (a.manifest.listing(), kept))
     }
 }
@@ -918,7 +964,7 @@ impl<M: Shelved> Addons for Shelf<M> {
     }
 
     fn feed(&self, root: &Path) -> catalog::Feed {
-        catalog::Feed::game(M::GAME.id, Store::<M>::new(root).catalog_path())
+        Store::<M>::new(root).feed()
     }
 
     fn install_listed(

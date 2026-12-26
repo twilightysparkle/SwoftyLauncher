@@ -84,6 +84,7 @@ public:
     void reveal_dialog() { dialog.store(true); }
     void screen_opened(const char *name);
     void message(const char *id);
+    void profile_failed();
     void paint(hud::drawlist::Frame &f, uint64_t now);
 
 private:
@@ -94,6 +95,8 @@ private:
     void take(Lift why, uint64_t now);
     bool touched();
     void over();
+    void stop_presses(const char *why);
+    const char *name() const { return kind == Kind::session ? "test session" : "room launch"; }
 
     std::mutex lock;
     Cover cover;
@@ -109,7 +112,8 @@ private:
     Touch touch;
     Hand hand;
     Unblock unblock;
-    std::atomic<bool> device{false}, unblock_due{false};
+    Questions questions;
+    std::atomic<bool> unblock_due{false};
     uint64_t up_at = 0;
     char last_screen[64] = {}, last_message[64] = {};
 };
@@ -191,7 +195,7 @@ void CoverScreen::screen_opened(const char *name)
         return;
     uint64_t now = GetTickCount64();
     std::lock_guard<std::mutex> g(lock);
-    if (kind != Kind::room)
+    if (kind == Kind::none)
         return;
     if (!armed.load()) {
         if (unblock.screen(name)) {
@@ -202,7 +206,7 @@ void CoverScreen::screen_opened(const char *name)
     }
     watch.screen(name, now);
     if (std::strncmp(last_screen, name, sizeof last_screen - 1) != 0)
-        swofty::log("[cover] room launch: screen %.63s after %llu s", name,
+        swofty::log("[cover] %s: screen %.63s after %llu s", this->name(), name,
                     (unsigned long long)(up_at ? (now - up_at) / 1000 : 0));
     snprintf(last_screen, sizeof last_screen, "%s", name);
 }
@@ -212,23 +216,39 @@ void CoverScreen::message(const char *id)
     if (!id || (!armed.load() && !unblock_due.load()))
         return;
     std::lock_guard<std::mutex> g(lock);
-    if (kind != Kind::room || (!armed.load() && !unblock_due.load()))
+    if (kind == Kind::none || (!armed.load() && !unblock_due.load()))
         return;
     snprintf(last_message, sizeof last_message, "%s", id);
-    if (device_message(id)) {
-        runtime::pad::gate().block(true);
-        device.store(true);
-    }
+    if (questions.message(id, watch.menus(), runtime::title::engaged(), !armed.load()))
+        stop_presses(id);
+}
+
+void CoverScreen::profile_failed()
+{
+    std::lock_guard<std::mutex> g(lock);
+    if ((armed.load() || unblock_due.load()) && questions.save_failed(watch.menus()))
+        stop_presses("the profile load failed");
+}
+
+void CoverScreen::stop_presses(const char *why)
+{
+    bool was = runtime::pad::gate().blocked();
+    runtime::pad::gate().block(true);
+    if (!was)
+        swofty::log("[cover] %s: nothing presses buttons for the player any more before the main menu: %.63s", name(), why);
 }
 
 Lift CoverScreen::lift_due(uint64_t now)
 {
+    Lift asks = questions.lift(watch.stalled(now), cover.lifted());
+    if (kind != Kind::room)
+        return asks;
     bool asked = key.pressed((GetAsyncKeyState(SHOW_KEY) & 0x8000) != 0 && runtime::game_in_front());
     show_requests().want();
     if (asked || show_asked.load())
         return Lift::asked;
-    if (device.load())
-        return Lift::device;
+    if (asks != Lift::none)
+        return asks;
     return watch.stalled(now) ? Lift::stalled : Lift::none;
 }
 
@@ -244,16 +264,17 @@ void CoverScreen::lift(Lift why, uint64_t now)
     runtime::pad::Stats pad = runtime::pad::stats();
     show_asked.store(false);
     swofty::log(
-        "[cover] room launch cover lifted after %llu s: %s; step '%s' (%d%%), no new screen or step for %llu s, last screen "
+        "[cover] %s cover lifted after %llu s: %s; step '%s' (%d%%), no new screen or step for %llu s, last screen "
         "'%s', last game message '%s', title %s, main menu %s, virtual pad %s (%llu read(s) of a press by the game), the game is "
-        "%s; %s; the room goes on from the main menu",
-        (unsigned long long)((now - up_at) / 1000), lift_name(why), progress.label().c_str(), progress.target_percent(),
+        "%s; %s; the start goes on from the main menu",
+        name(), (unsigned long long)((now - up_at) / 1000), lift_name(why), progress.label().c_str(), progress.target_percent(),
         (unsigned long long)(watch.idle(now) / 1000), last_screen[0] ? last_screen : "none",
         last_message[0] ? last_message : "none", runtime::title::engaged() ? "passed" : "not passed",
         watch.menus() ? "reached" : "not reached", runtime::pad::why().empty() ? "on" : runtime::pad::why().c_str(),
         (unsigned long long)pad.set, runtime::game_in_front() ? "in front" : "not in front",
-        hand.taken() ? "nothing presses buttons for the player any more"
-                     : "the title is still pressed until the player presses something");
+        hand.taken()                ? "nothing presses buttons for the player any more"
+        : runtime::title::engaged() ? "the title is passed"
+                                    : "the title is still pressed until the player presses something");
 }
 
 void CoverScreen::take(Lift why, uint64_t now)
@@ -262,7 +283,7 @@ void CoverScreen::take(Lift why, uint64_t now)
         return;
     runtime::pad::gate().block(true);
     show_asked.store(false);
-    swofty::log("[cover] room launch: the player has the game after %llu s: %s; nothing presses buttons for them any more",
+    swofty::log("[cover] %s: the player has the game after %llu s: %s; nothing presses buttons for them any more", name(),
                 (unsigned long long)((now - up_at) / 1000), why == Lift::stalled ? "they pressed something" : lift_name(why));
 }
 
@@ -288,9 +309,9 @@ bool CoverScreen::touched()
 void CoverScreen::over()
 {
     // Before armed goes: the screens and messages look at both without the lock.
-    if (kind == Kind::room && !unblock.over(watch.menus()))
+    if (!unblock.over(watch.menus() || (kind == Kind::session && last == Signal::shown)))
         unblock_due.store(true);
-    else if (kind == Kind::room)
+    else
         runtime::pad::gate().block(false);
     armed.store(false);
 }
@@ -339,8 +360,13 @@ bool CoverScreen::setup()
     Kind k = request_kind(value, text);
     if (k == Kind::none)
         return false;
+    char off[8] = {};
+    bool asks = !(GetEnvironmentVariableA("SWOFTY_SAVE_QUESTION", off, sizeof off) && off[0] == '0');
+    if (!asks)
+        swofty::log("[cover] SWOFTY_SAVE_QUESTION=0: only a question about a device stops the presses for the player");
     std::lock_guard<std::mutex> g(lock);
     kind = k;
+    questions.begin(k, asks);
     if (k == Kind::session) {
         json::Value v;
         bool tt = json::parse(text, v) && v["mode"].str() == "time_trial";
@@ -380,12 +406,12 @@ void CoverScreen::paint(hud::drawlist::Frame &f, uint64_t now)
             last = plugin_signal(runtime::direct_start_cover_signal(), runtime::session_host_cover_signal());
         }
     }
-    if (kind == Kind::room && last == Signal::waiting && (cover.up() || cover.lifted())) {
+    if (last == Signal::waiting && (cover.up() || cover.lifted())) {
         Lift why = lift_due(now);
         if (cover.up()) {
             if (why != Lift::none)
                 lift(why, now);
-        } else if (why == Lift::asked || why == Lift::device) {
+        } else if (why == Lift::asked || why == Lift::device || why == Lift::save || why == Lift::question) {
             take(why, now);
         } else if (!hand.taken() && touched()) {
             take(Lift::stalled, now);
@@ -393,7 +419,7 @@ void CoverScreen::paint(hud::drawlist::Frame &f, uint64_t now)
     }
     Event ev = Event::none;
     float alpha = cover.frame(now, last, &ev);
-    const char *what = kind == Kind::session ? "test session" : "room launch";
+    const char *what = name();
     if (ev == Event::went_up) {
         up_at = now;
         watch.begin(now);
@@ -432,6 +458,8 @@ void reveal_dialog() { cover_screen.reveal_dialog(); }
 void screen(const char *name) { cover_screen.screen_opened(name); }
 
 void message(const char *id) { cover_screen.message(id); }
+
+void profile_failed() { cover_screen.profile_failed(); }
 
 void paint(hud::drawlist::Frame &f, uint64_t now) { cover_screen.paint(f, now); }
 

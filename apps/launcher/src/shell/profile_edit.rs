@@ -93,11 +93,13 @@ impl Shell {
             self.confirm_uninstall_side_addon(id, window, cx);
             return;
         }
-        let removes_plain = tr("Its files are deleted and it is taken out of every profile. \
-                               You can install it again later.");
+        let removes_plain = tr(
+            "It is taken out of every profile. The launcher keeps your copy for 14 days, unless the Addon Browser has \
+             the same one to install again.",
+        );
         let removes_db = tr(
-            "Your DB Editor changes are deleted and it is taken out of every profile. \
-                                  To keep them, use Share addon (.zip) in the DB Editor's Export menu first.",
+            "It is taken out of every profile. The launcher keeps a copy with your DB Editor changes for 14 days. To \
+             keep them longer, use Share addon (.zip) in the DB Editor's Export menu first.",
         );
         let db_editor = self
             .lib()

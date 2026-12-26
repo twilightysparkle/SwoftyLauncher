@@ -58,7 +58,7 @@ constexpr uintptr_t SET_END = 0x10;
 constexpr size_t ENTRIES_READ = 256;
 
 const runtime::Sig S_LOADED{"Game_CutsceneManager_AreAssetGroupsLoaded",
-                            "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 48 01 00 00 48 89 D7 48 89 CE 48 8B 09", 0x14022a110};
+                            "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 48 01 00 00 48 89 D7 48 89 CE 48 8B 09", 0x22a110};
 
 // The game's asset group name builder, as the hooked function calls it: it fills a fixed-capacity string.
 struct Name {

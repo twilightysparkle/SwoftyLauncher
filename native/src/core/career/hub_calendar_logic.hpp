@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -45,6 +46,13 @@
 // millisecond, healthy or not. The tell of the stuck-weekend crash is StateSession itself ending within FAST_END_MS of
 // its start after the hub opened; SessionWatch reports that. A weekend whose progress state is past not started with
 // no session complete is one the game saved as started without a session run (never_ran).
+//
+// Race dates: a career can have rounds left with no date to race them on; the game then runs on to the next season's
+// first day and starts the round there. race_dates counts the dates the game would still stop at: race weekends of the
+// season's own calendar that have not started (state 0), begin today or later and inside the season, one per day. A
+// season's calendar holds StartSeason on its first day and EndSeason on its last. The rest is counted apart, so a log
+// shows why a date does not count. The season the championship is in and the season the calendar is in are two
+// counters; race_dates_line says when they differ.
 
 namespace runtime::hub_calendar {
 
@@ -74,6 +82,7 @@ constexpr uint64_t SLOT_ITEM = 8;
 constexpr uint8_t END_SEASON = 0x05;
 constexpr uint8_t RACE_WEEKEND = 0x0a;
 constexpr uint8_t DYNAMIC_BREAK = 0x0b;
+constexpr uint8_t START_SEASON = 0x0e;
 constexpr uint8_t SEASON_BREAK = 0x0c;
 constexpr uint8_t CONTRACT_EVENT = 0x0f;
 constexpr uint8_t SECRET_MEETING = 0x10;
@@ -453,6 +462,77 @@ private:
     uint8_t type_ = 0;
     uint32_t day_ = UINT32_MAX;
 };
+
+struct RaceDates {
+    size_t weekends = 0, left = 0, begun = 0, past = 0, outside = 0, same_day = 0, unknown = 0;
+    int first = -1, last = -1;
+};
+
+inline bool race_dates(uint64_t calendar, uint16_t day, const Layout &L, Read rd, void *user, RaceDates &out)
+{
+    out = RaceDates{};
+    uint64_t b = 0, e = 0;
+    if (!get(rd, user, calendar + L.list_begin, b) || !get(rd, user, calendar + L.list_end, e) || !b || e < b ||
+        (e - b) % SLOT_SIZE || (e - b) / SLOT_SIZE > MAX_ITEMS)
+        return false;
+    std::vector<Item> weekends;
+    for (uint64_t slot = b; slot < e; slot += SLOT_SIZE) {
+        uint64_t at = 0;
+        Item it;
+        if (!get(rd, user, slot + SLOT_ITEM, at) || !at || !read_item(at, L, rd, user, it) || !it.def || it.id == NO_ID ||
+            it.type >= TYPE_COUNT)
+            out.unknown++;
+        else if (it.type == RACE_WEEKEND)
+            weekends.push_back(it);
+        else if (it.type == START_SEASON)
+            out.first = out.first < 0 ? int(it.first) : std::min(out.first, int(it.first));
+        else if (it.type == END_SEASON)
+            out.last = std::max(out.last, int(it.last));
+    }
+    out.weekends = weekends.size();
+    std::vector<uint16_t> days;
+    for (const Item &it : weekends) {
+        if (it.state != 0)
+            out.begun++;
+        else if (it.first < day)
+            out.past++;
+        else if ((out.first >= 0 && it.first < out.first) || (out.last >= 0 && it.first > out.last))
+            out.outside++;
+        else if (std::find(days.begin(), days.end(), it.first) != days.end())
+            out.same_day++;
+        else
+            days.push_back(it.first);
+    }
+    out.left = days.size();
+    return true;
+}
+
+// The rounds still to start: a weekend in progress is not one of them, nor is its date one of the dates left.
+inline uint32_t rounds_left(const Weekend &w)
+{
+    if (!w.round || w.round > w.rounds)
+        return 0;
+    return w.rounds - w.round + (w.progress == WEEKEND_NOT_STARTED ? 1 : 0);
+}
+
+// championship is the season index the championship is in, or -1 when it does not read.
+inline std::string race_dates_line(const RaceDates &d, const Weekend &w, uint16_t day, uint32_t season, int championship)
+{
+    auto n = [](auto v) { return std::to_string(v); };
+    std::string s = "[career] race dates: ";
+    s += w.rounds ? n(rounds_left(w)) + " round(s) left (round " + n(w.round) + "/" + n(w.rounds) + ", weekend " +
+                        progress_name(w.progress) + ")"
+                  : "rounds left unknown (the current weekend is not readable)";
+    s += ", " + n(d.left) + " race date(s) left from day " + n(day) + "; season days " + (d.first < 0 ? "unknown" : n(d.first)) +
+         " to " + (d.last < 0 ? "unknown" : n(d.last)) + "; " + n(d.weekends) +
+         " race weekend(s) on the calendar: " + n(d.begun) + " started or done, " + n(d.past) + " missed, " + n(d.outside) +
+         " outside the season, " + n(d.same_day) + " on a day already counted; " + n(d.unknown) +
+         " unknown item(s); calendar season " + n(season) + ", championship season " +
+         (championship < 0 ? "unknown" : n(championship));
+    if (championship >= 0 && uint32_t(championship) != season)
+        s += " (they differ)";
+    return s;
+}
 
 inline std::string more_weekends_line(size_t weekends, const Weekend &w, uint32_t season, size_t length, size_t events,
                                       const std::string &data_group, const std::string &owner)

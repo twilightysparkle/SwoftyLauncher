@@ -1,9 +1,8 @@
 """Every core runtime::Sig on the KB build and on Steam 1.0.145 (re/tools/sigverify.py over native/src/core).
 
-It reads both executables and writes nothing. The KB build is $SWOFTY_STEAM_EXE, else work/exe/F1_25.exe of this
-checkout or of the repository a worktree belongs to; Steam 1.0.145 is $SWOFTY_STEAM_1_0_145_EXE, else sigverify.py's
-Steam path. Each must carry its PE timestamp from native/src/core/runtime/build_proof.hpp. The test skips when either
-is missing or another build, or when re/tools/py finds no Python with pefile, numpy and capstone.
+It reads both executables (native/test/game_images.py) and writes nothing. Each must carry its PE timestamp from
+native/src/core/runtime/build_proof.hpp. When either is missing or another build, or re/tools/py finds no Python with
+pefile, numpy and capstone, the test skips, and fails on the PC that keeps the images.
 """
 
 import os
@@ -12,6 +11,10 @@ import struct
 import subprocess
 import sys
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import game_images  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SIGVERIFY = os.path.join(ROOT, 're', 'tools', 'sigverify.py')
@@ -35,49 +38,29 @@ def pe_timestamp(path):
     return struct.unpack_from('<I', head, pe + 8)[0]
 
 
-def kb_candidates():
-    if os.environ.get('SWOFTY_STEAM_EXE'):
-        return [os.environ['SWOFTY_STEAM_EXE']]
-    out = [os.path.join(ROOT, 'work', 'exe', 'F1_25.exe')]
-    try:
-        common = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-                                capture_output=True, text=True, timeout=30).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        common = ''
-    if common:
-        out.append(os.path.join(os.path.dirname(common), 'work', 'exe', 'F1_25.exe'))
-    return out
-
-
-def port_candidate():
-    if os.environ.get('SWOFTY_STEAM_1_0_145_EXE'):
-        return os.environ['SWOFTY_STEAM_1_0_145_EXE']
-    m = re.search(r"^STEAM = '([^']*)'", open(SIGVERIFY).read(), re.M)
-    return m.group(1) if m else ''
-
-
 class Signatures(unittest.TestCase):
+    def without(self, tested, why):
+        line, ok = game_images.verdict(tested, 2, game_images.kept_here())
+        print(line)
+        (self.skipTest if ok else self.fail)(why)
+
     def test_every_core_signature_matches_once_at_the_same_code(self):
         stamps = known_timestamps()
-        kb = next((p for p in kb_candidates() if os.path.isfile(p)), None)
-        if not kb:
-            self.skipTest('no KB build F1_25.exe (set SWOFTY_STEAM_EXE)')
-        if pe_timestamp(kb) != stamps.get('kb'):
-            self.skipTest(f'{kb} is not the KB build')
-        port = port_candidate()
-        if not port or not os.path.isfile(port):
-            self.skipTest('no Steam 1.0.145 F1_25.exe (set SWOFTY_STEAM_1_0_145_EXE)')
-        if pe_timestamp(port) != stamps.get('steam_1_0_145'):
-            self.skipTest(f'{port} is not Steam 1.0.145')
+        images = [('kb', 'kb'), ('steam-1.0.145', 'steam_1_0_145')]
+        kb, port = (game_images.path(label) for label, _ in images)
+        found = [os.path.isfile(p) and pe_timestamp(p) == stamps.get(build) for p, (_, build) in zip((kb, port), images)]
+        if not all(found):
+            self.without(sum(found), 'the KB build or Steam 1.0.145 is missing or another build')
         probe = subprocess.run([PY, '-c', 'import pefile, numpy, capstone'], capture_output=True, text=True)
         if probe.returncode:
-            self.skipTest('re/tools/py has no Python with pefile, numpy and capstone')
+            self.without(0, 're/tools/py has no Python with pefile, numpy and capstone')
+        print(game_images.verdict(2, 2, True)[0])
         r = subprocess.run([PY, '-I', SIGVERIFY, '--ref', kb, '--port', port, '--build', 'steam-26566308'],
                            capture_output=True, text=True, cwd=ROOT)
         lines = r.stdout.splitlines()
         failing = [line for line in lines if line.startswith('FAIL')]
         summary = lines[-1] if lines else r.stderr.strip()
-        print(summary)
+        print('\n'.join([line for line in lines if line.startswith('open')] + [summary]))
         self.assertEqual(r.returncode, 0, '\n'.join(failing) or r.stderr)
         self.assertFalse(failing, '\n'.join(failing))
 

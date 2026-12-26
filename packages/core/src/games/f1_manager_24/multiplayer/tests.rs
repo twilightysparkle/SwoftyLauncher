@@ -691,6 +691,16 @@ fn a_copy_the_registry_does_not_have_is_replaced_only_on_a_click() {
     );
     let (why, download) = get(false, Err(Trouble::Failed("http://x: HTTP 404".into())));
     assert!(matches!(why, NotGot::Unlisted(_)) && !download);
+    for says in [
+        Err(Trouble::Failed("http://x: HTTP 404".into())),
+        Ok(lists(&["0.1.5"])),
+    ] {
+        let (why, download) = get(true, says);
+        assert!(
+            matches!(why, NotGot::Unlisted(_)) && !download,
+            "a click brings nothing the registry doesn't have: {why:?}"
+        );
+    }
 
     let (why, download) = get(true, Ok(lists(&["0.1.4"])));
     assert!(!matches!(why, NotGot::Own(_)) && download, "the click: {why:?}");

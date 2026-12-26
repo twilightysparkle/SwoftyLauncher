@@ -11,6 +11,7 @@ use super::sidebar::shelf_tint;
 use super::{day, since};
 use crate::shell::Shell;
 use crate::ui::format;
+use crate::ui::icon_image::backdrop;
 use crate::ui::kit::{Btn, DisplayText};
 use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
@@ -150,7 +151,7 @@ impl Shell {
                     .w_full()
                     .h(px(500.))
                     .opacity(0.35)
-                    .child(img(image).size_full().object_fit(ObjectFit::Cover))
+                    .child(img(backdrop(image)).size_full().object_fit(ObjectFit::Cover))
             }))
             .child(div().absolute().top_0().left_0().size_full().bg(linear_gradient(
                 90.,

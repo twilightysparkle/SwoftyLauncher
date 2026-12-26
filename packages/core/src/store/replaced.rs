@@ -1,21 +1,26 @@
-//! The addon folders a room's versions replaced. Each is moved, or from another disk copied, to
-//! `<data>/set-aside/replaced-addons/<game>/<id>-<version>-<time>/`, where no addon is read from, and noted in
-//! [`INDEX`] there. It stays for [`KEEP_DAYS`] days: it may be the player's own work, whatever its version says. One
-//! that is still exactly what the launcher put in for an earlier room isn't kept, and of two equal ones the newer
-//! stays. Only what [`INDEX`] notes is ever deleted.
+//! The addon folders a room's versions or an install from a file replaced, and those the player removed. Each is
+//! moved, or from another disk copied, to `<data>/set-aside/replaced-addons/<game>/<id>-<version>-<time>/`, where no
+//! addon is read from, and noted in [`INDEX`] there. It stays for [`KEEP_DAYS`] days: it may be the player's own work,
+//! whatever its version says. Of two equal ones the newer stays. A room keeps none that is still exactly what the
+//! launcher put in for an earlier room; an install from a file and a removal keep none that is still exactly a version
+//! the Addon Browser lists ([`listed_again`]). Only what [`INDEX`] notes is ever deleted.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
 use super::swap::{SwapLock, swap_lock_for};
-use crate::game_folder::baseline::sha256_file;
+use crate::addons::files::INDEX_FILE;
+use crate::catalog::{Feed, Version};
+use crate::game_folder::baseline::{sha256_bytes, sha256_file};
+use crate::platform::disk;
 use crate::{Error, Result, io_err, read_json, waiting_out_locks, write_json_shared};
 
 pub const KEEP_DAYS: i64 = 14;
 /// F1 25's folder there.
-pub(super) const GAME: &str = "f1_25";
+pub(crate) const GAME: &str = "f1_25";
 const INDEX: &str = "replaced.json";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +29,17 @@ struct Index {
     kept: Vec<Replaced>,
     /// What the launcher last put in for a room, by the addon's id.
     put: BTreeMap<String, Parts>,
+    /// What the Addon Browser last put in, for a room or not, by the addon's id.
+    listed: BTreeMap<String, Listed>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Listed {
+    version: String,
+    /// The SHA-256 of the download.
+    download: String,
+    /// [`sum`] of the folder the download made.
+    sum: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,7 +70,12 @@ pub fn dir(data: &Path, game: &str) -> PathBuf {
 }
 
 fn noted(dir: &Path) -> Index {
-    read_json(&dir.join(INDEX)).unwrap_or_default()
+    let mut index: Index = read_json(&dir.join(INDEX)).unwrap_or_default();
+    // Earlier launchers noted it too.
+    for parts in index.put.values_mut() {
+        parts.remove(INDEX_FILE);
+    }
+    index
 }
 
 fn note(dir: &Path, index: &Index) -> Result<()> {
@@ -71,12 +92,12 @@ fn plain(folder: &str) -> bool {
     matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None))
 }
 
-/// The addon a room's version goes in for.
+/// The addon another copy goes in for.
 pub(crate) struct Swap<'a> {
     pub id: &'a str,
     /// The version of the folder that is there now.
     pub version: &'a str,
-    /// The room's version.
+    /// The folder that goes in.
     pub staging: &'a Path,
     pub dest: &'a Path,
     pub now: i64,
@@ -93,10 +114,166 @@ pub(crate) fn put_for_room(
     let dir = dir(data, game);
     std::fs::create_dir_all(&dir).map_err(io_err(&dir))?;
     let _held = locked(&dir)?;
-    let mut index = noted(&dir);
+    let index = noted(&dir);
     let coming = parts(s.staging);
     let ours = || index.put.contains_key(s.id) && index.put.get(s.id) == parts(s.dest).as_ref();
-    let folder = (s.dest.exists() && !ours()).then(|| free_name(&dir, s));
+    let keep = s.dest.exists() && !ours();
+    let then = |index: &mut Index| {
+        match coming {
+            Some(parts) => index.put.insert(s.id.to_owned(), parts),
+            None => index.put.remove(s.id),
+        };
+    };
+    put_held(&dir, index, s, keep, then, swap)
+}
+
+/// Puts in what the player installed from a file, as [`put_for_room`] does a room's version. The old folder is kept
+/// unless it holds the same files or `feed` lists it ([`listed_again`]); [`take_news`] then says so.
+pub(crate) fn put_by_hand(
+    data: &Path,
+    game: &str,
+    name: &str,
+    feed: &Feed,
+    s: &Swap,
+    swap: impl FnOnce(Option<&Path>) -> Result<()>,
+) -> Result<()> {
+    if !s.dest.exists() || same(s.staging, s.dest) || listed_again(data, game, s.id, s.dest, feed) {
+        return swap(None);
+    }
+    let dir = dir(data, game);
+    std::fs::create_dir_all(&dir).map_err(io_err(&dir))?;
+    let _held = locked(&dir)?;
+    let index = noted(&dir);
+    if let Some(kept) = put_held(&dir, index, s, true, |_| (), swap)? {
+        tell(data, name, kept);
+    }
+    Ok(())
+}
+
+/// The addon the player removes.
+pub(crate) struct Removal<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub version: &'a str,
+    pub now: i64,
+}
+
+/// Removes an addon with `remove`, which moves its folder to the path it is given. Nothing is removed when that can't
+/// be noted first.
+pub(crate) fn remove_keeping(
+    data: &Path,
+    game: &str,
+    r: &Removal,
+    remove: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    let dir = dir(data, game);
+    let unkept = |e: Error| {
+        Error::Other(format!(
+            "Couldn't remove {}: the launcher couldn't keep a copy of it first: {e}",
+            r.name
+        ))
+    };
+    std::fs::create_dir_all(&dir)
+        .map_err(io_err(&dir))
+        .map_err(unkept)?;
+    let _held = locked(&dir)?;
+    let mut index = noted(&dir);
+    let folder = free_name(&dir, r.id, r.version, r.now);
+    let kept = dir.join(&folder);
+    index.kept.push(Replaced {
+        id: r.id.to_owned(),
+        folder,
+        at: r.now,
+        moving: false,
+    });
+    note(&dir, &index).map_err(unkept)?;
+    let removed = remove(&kept);
+    tidy(&dir, r.id, Some(&kept), r.now);
+    removed?;
+    tell(data, r.name, kept);
+    Ok(())
+}
+
+/// Notes that the Addon Browser's download `v` made the folder `dest` of the addon `id`.
+pub(crate) fn note_listed(data: &Path, game: &str, id: &str, v: &Version, dest: &Path) -> Result<()> {
+    let sum = sum(dest);
+    let dir = dir(data, game);
+    std::fs::create_dir_all(&dir).map_err(io_err(&dir))?;
+    let _held = locked(&dir)?;
+    let mut index = noted(&dir);
+    match sum {
+        Some(sum) => index.listed.insert(
+            id.to_owned(),
+            Listed {
+                version: v.version.to_string(),
+                download: v.sha256.trim().to_ascii_lowercase(),
+                sum,
+            },
+        ),
+        None => index.listed.remove(id),
+    };
+    note(&dir, &index)
+}
+
+/// Whether `dest`, the folder of the addon `id`, certainly holds what the Addon Browser put there, and `feed` as the
+/// launcher last saw it still lists that very download.
+pub(crate) fn listed_again(data: &Path, game: &str, id: &str, dest: &Path, feed: &Feed) -> bool {
+    let index = noted(&dir(data, game));
+    let Some(was) = index.listed.get(id) else {
+        return false;
+    };
+    let lists = |v: &Version| {
+        !v.yanked
+            && v.version.to_string() == was.version
+            && v.sha256.trim().eq_ignore_ascii_case(&was.download)
+    };
+    let listed = feed.cached().is_some_and(|catalog| {
+        catalog
+            .iter()
+            .filter(|a| a.id == id)
+            .any(|a| a.versions.iter().chain(&a.latest).any(lists))
+    });
+    listed && sum(dest).is_some_and(|sum| sum == was.sum)
+}
+
+/// The copies kept that the player hasn't been told of: the data folder, the addon's name and where the copy is.
+static NEWS: Mutex<Vec<(PathBuf, String, PathBuf)>> = Mutex::new(Vec::new());
+
+fn tell(data: &Path, name: &str, kept: PathBuf) {
+    crate::catalog::log(
+        data,
+        &format!(
+            "kept the copy of {name} there was for {KEEP_DAYS} days as {}",
+            kept.display()
+        ),
+    );
+    let mut news = NEWS.lock().unwrap_or_else(PoisonError::into_inner);
+    news.push((data.to_path_buf(), name.to_owned(), kept));
+}
+
+/// The addons an install from a file replaced or the player removed since this was last asked, by name, and where the
+/// copy of each is kept in the data folder `data`.
+pub fn take_news(data: &Path) -> Vec<(String, PathBuf)> {
+    let mut news = NEWS.lock().unwrap_or_else(PoisonError::into_inner);
+    let (told, rest) = std::mem::take(&mut *news)
+        .into_iter()
+        .partition(|(of, ..)| of == data);
+    *news = rest;
+    let told: Vec<(PathBuf, String, PathBuf)> = told;
+    told.into_iter().map(|(_, name, kept)| (name, kept)).collect()
+}
+
+/// [`put_for_room`] under the index's lock: keeps the old folder when `keep` says so, and once the new one is in, notes
+/// what `then` changes.
+fn put_held(
+    dir: &Path,
+    mut index: Index,
+    s: &Swap,
+    keep: bool,
+    then: impl FnOnce(&mut Index),
+    swap: impl FnOnce(Option<&Path>) -> Result<()>,
+) -> Result<Option<PathBuf>> {
+    let folder = keep.then(|| free_name(dir, s.id, s.version, s.now));
     let kept = folder.as_ref().map(|f| dir.join(f));
     if let Some(folder) = &folder {
         index.kept.push(Replaced {
@@ -105,7 +282,7 @@ pub(crate) fn put_for_room(
             at: s.now,
             moving: true,
         });
-        note(&dir, &index)?;
+        note(dir, &index)?;
     }
     let swapped = swap(kept.as_deref());
     if s.dest.exists() {
@@ -114,26 +291,27 @@ pub(crate) fn put_for_room(
         }
     }
     if let Err(e) = swapped {
-        note(&dir, &index).ok();
+        note(dir, &index).ok();
         return Err(e);
     }
-    match coming {
-        Some(parts) => index.put.insert(s.id.to_owned(), parts),
-        None => index.put.remove(s.id),
-    };
-    if let Err(e) = note(&dir, &index) {
+    then(&mut index);
+    if let Err(e) = note(dir, &index) {
         eprintln!("the replaced addons couldn't be noted: {e}");
     }
-    clean_held(&dir, |r| {
-        let twin = |kept: &PathBuf| same(&dir.join(&r.folder), kept);
-        let earlier = r.id == s.id && folder.as_ref() != Some(&r.folder);
-        old(r, s.now) || (earlier && kept.as_ref().is_some_and(twin))
-    });
+    tidy(dir, s.id, kept.as_deref(), s.now);
     Ok(kept)
 }
 
-fn free_name(dir: &Path, s: &Swap) -> String {
-    let base = format!("{}-{}-{}", s.id, s.version, s.now);
+/// Deletes the copies that are old, and those of the addon `id` that `kept`, its newest, is equal to.
+fn tidy(dir: &Path, id: &str, kept: Option<&Path>, now: i64) {
+    clean_held(dir, |r| {
+        let at = dir.join(&r.folder);
+        old(r, now) || (r.id == id && kept.is_some_and(|kept| at != kept && same(&at, kept)))
+    });
+}
+
+fn free_name(dir: &Path, id: &str, version: &str, now: i64) -> String {
+    let base = format!("{id}-{version}-{now}");
     (1..)
         .map(|n| match n {
             1 => base.clone(),
@@ -143,16 +321,55 @@ fn free_name(dir: &Path, s: &Swap) -> String {
         .expect("a free name")
 }
 
-/// Copies the folder `from` to `to`, and checks that every file is there whole.
+/// Copies the folder `from` to `to`, and checks that every file is there whole and on the disk itself, as `from` may be
+/// deleted next. Nothing is copied when there isn't enough space for it.
 pub(crate) fn copy_whole(from: &Path, to: &Path) -> Result<()> {
+    refuse_full(from, to, disk::free_space(to))?;
     super::addon_install::copy_dir(from, to)?;
     match sizes(from)? == sizes(to)? {
-        true => Ok(()),
+        true => flush(to),
         false => Err(Error::Other(format!(
             "the copy of {} in {} is not complete",
             from.display(),
             to.display()
         ))),
+    }
+}
+
+/// Has the disk write out every file and folder of `dir`, and its entry in the folder it is in.
+fn flush(dir: &Path) -> Result<()> {
+    for (path, size) in sizes(dir)? {
+        let path = dir.join(path);
+        match size {
+            Some(_) => flush_file(&path)?,
+            None => crate::sync_dir(Some(&path)),
+        }
+    }
+    crate::sync_dir(Some(dir));
+    crate::sync_dir(dir.parent());
+    Ok(())
+}
+
+fn flush_file(path: &Path) -> Result<()> {
+    #[cfg(test)]
+    tests::fail_flush(path)?;
+    crate::sync_file(path)
+}
+
+fn refuse_full(from: &Path, to: &Path, free: Option<u64>) -> Result<()> {
+    const MB: u64 = 1 << 20;
+    let needs: u64 = sizes(from)?.values().flatten().sum();
+    match free {
+        Some(free) if free < needs => {
+            let drive = disk::volume(to).map_or_else(|| to.display().to_string(), |v| v.name);
+            Err(Error::Other(format!(
+                "There isn't enough space on {drive} to keep the copy you have: it needs {} MB, and {} MB is free. \
+                 Your copy is still in place. Free up some space and try again.",
+                needs.div_ceil(MB),
+                free / MB
+            )))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -177,10 +394,18 @@ fn sizes(dir: &Path) -> Result<Sizes> {
     Ok(out)
 }
 
-/// What is in `dir`, or None when it can't be told for certain.
+/// [`sizes`] without the launcher's own [`INDEX_FILE`], which has the times of the files and so differs between two
+/// installs of the same addon.
+fn addon_sizes(dir: &Path) -> Result<Sizes> {
+    let mut out = sizes(dir)?;
+    out.remove(Path::new(INDEX_FILE));
+    Ok(out)
+}
+
+/// What the addon in `dir` is made of, or None when it can't be told for certain.
 fn parts(dir: &Path) -> Option<Parts> {
     let mut out = Parts::new();
-    for (path, size) in sizes(dir).ok()? {
+    for (path, size) in addon_sizes(dir).ok()? {
         let part = match size {
             Some(size) => Some(File {
                 size,
@@ -193,9 +418,14 @@ fn parts(dir: &Path) -> Option<Parts> {
     Some(out)
 }
 
-/// Whether the folders `a` and `b` certainly hold the same files.
+/// One SHA-256 for what is in `dir`, or None when it can't be told for certain.
+fn sum(dir: &Path) -> Option<String> {
+    Some(sha256_bytes(&serde_json::to_vec(&parts(dir)?).ok()?))
+}
+
+/// Whether the folders `a` and `b` certainly hold the same addon files.
 fn same(a: &Path, b: &Path) -> bool {
-    let sized = matches!((sizes(a), sizes(b)), (Ok(a), Ok(b)) if a == b);
+    let sized = matches!((addon_sizes(a), addon_sizes(b)), (Ok(a), Ok(b)) if a == b);
     sized && parts(a).is_some_and(|a| parts(b) == Some(a))
 }
 
@@ -256,10 +486,31 @@ pub(crate) fn settle(data: &Path, game: &str, addons: &Path, now: i64) -> Vec<St
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::cell::Cell;
+
     use super::*;
 
     const DAY: i64 = 24 * 3600;
+
+    thread_local! {
+        static FLUSH_FAILS: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(super) fn fail_flush(path: &Path) -> Result<()> {
+        match FLUSH_FAILS.get() {
+            true => Err(Error::Other(format!("{} couldn't be flushed", path.display()))),
+            false => Ok(()),
+        }
+    }
+
+    /// Runs `change` while no copy on this thread can be written out to its disk.
+    pub(crate) fn while_flushes_fail<T>(change: impl FnOnce() -> T) -> T {
+        FLUSH_FAILS.set(true);
+        let out = change();
+        FLUSH_FAILS.set(false);
+        out
+    }
 
     fn data(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("swofty-replaced-{name}-{}", std::process::id()));
@@ -448,6 +699,173 @@ mod tests {
         assert!(failed.is_err());
         assert!(settled(&data, 2).is_empty());
         assert!(!dest.exists() && kept.exists());
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    fn feed(data: &Path) -> Feed {
+        Feed::game("g", data.join("catalog.json"))
+    }
+
+    fn version(number: &str, download: &str) -> Version {
+        serde_json::from_value(serde_json::json!({
+            "version": number, "size": 1, "sha256": download, "url": "https://a/b.zip",
+        }))
+        .unwrap()
+    }
+
+    /// The Addon Browser lists `versions` of the addon `id`.
+    fn lists(data: &Path, id: &str, versions: &[Version]) {
+        let catalog = serde_json::json!({ "addons": [{ "id": id, "name": id, "versions": versions }] });
+        std::fs::write(data.join("catalog.json"), catalog.to_string()).unwrap();
+        assert!(feed(data).cached().is_some_and(|c| c.len() == 1));
+    }
+
+    /// The Addon Browser installs `text` as the addon `id`.
+    fn browser(data: &Path, id: &str, text: &str, v: &Version) {
+        note_listed(data, "g", id, v, &addon(data, id, text)).unwrap();
+    }
+
+    /// The player installs the file `text` as the addon `id`. Gives where the copy it replaced is kept.
+    fn by_hand(data: &Path, id: &str, text: &str, now: i64) -> Option<PathBuf> {
+        let (staging, dest) = (data.join("staging"), data.join("addons").join(id));
+        folder(&staging, text);
+        let s = Swap {
+            id,
+            version: "1.0.0",
+            staging: &staging,
+            dest: &dest,
+            now,
+        };
+        put_by_hand(data, "g", id, &feed(data), &s, |kept| {
+            match kept {
+                Some(kept) => std::fs::rename(&dest, kept).unwrap(),
+                None => {
+                    std::fs::remove_dir_all(&dest).ok();
+                }
+            }
+            std::fs::rename(&staging, &dest).map_err(io_err(&dest))
+        })
+        .unwrap();
+        let mut news = take_news(data);
+        assert!(news.len() < 2, "{news:?}");
+        news.pop().map(|(_, kept)| kept)
+    }
+
+    #[test]
+    fn a_file_installed_over_the_players_own_copy_keeps_it_and_says_so_once() {
+        let data = data("hand");
+        let dest = addon(&data, "a.one", "mine");
+        assert_eq!(by_hand(&data, "a.one", "mine", 0), None, "the same files");
+        let kept = by_hand(&data, "a.one", "host", 0).unwrap();
+        assert_eq!((text(&kept), text(&dest)), ("mine".into(), "host".into()));
+        assert!(take_news(&data).is_empty());
+        assert!(settled(&data, 14 * DAY).is_empty());
+        assert_eq!((text(&kept), text(&dest)), ("mine".into(), "host".into()));
+        settled(&data, 14 * DAY + 1);
+        assert!(!kept.exists());
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn the_launchers_own_file_list_makes_no_copy_the_players() {
+        let data = data("list");
+        let dest = addon(&data, "a.one", "one");
+        std::fs::write(dest.join(INDEX_FILE), "times").unwrap();
+        assert_eq!(by_hand(&data, "a.one", "one", 0), None, "the same addon");
+
+        room(&data, "a.one", "room", 0);
+        let index = dir(&data, "g").join(INDEX);
+        let mut before: serde_json::Value = read_json(&index).unwrap();
+        before["put"]["a.one"][INDEX_FILE] = serde_json::json!({ "size": 5, "sha256": "aa" });
+        std::fs::write(&index, before.to_string()).unwrap();
+        std::fs::write(dest.join(INDEX_FILE), "times").unwrap();
+        assert_eq!(
+            room(&data, "a.one", "room b", 0),
+            None,
+            "noted by an earlier launcher"
+        );
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn only_a_copy_the_addon_browser_certainly_has_isnt_kept() {
+        let data = data("listed");
+        let one = version("1.0.0", "aa");
+        let kept = |why: &str| {
+            let kept = by_hand(&data, "a.one", "file", 0);
+            assert_eq!(kept.as_deref().map(text).as_deref(), Some("theirs"), "{why}");
+        };
+
+        browser(&data, "a.one", "theirs", &one);
+        kept("no catalog here");
+        lists(&data, "a.one", &[version("1.1.0", "bb")]);
+        browser(&data, "a.one", "theirs", &one);
+        kept("no longer listed");
+        lists(&data, "a.one", &[version("1.0.0", "cc")]);
+        browser(&data, "a.one", "theirs", &one);
+        kept("another download under the same number");
+        let mut gone = one.clone();
+        gone.yanked = true;
+        lists(&data, "a.one", &[gone]);
+        browser(&data, "a.one", "theirs", &one);
+        kept("withdrawn");
+        lists(&data, "a.two", std::slice::from_ref(&one));
+        browser(&data, "a.one", "theirs", &one);
+        kept("another addon's");
+
+        lists(&data, "a.one", &[version("1.1.0", "bb"), version("1.0.0", "AA")]);
+        browser(&data, "a.one", "theirs", &one);
+        assert_eq!(by_hand(&data, "a.one", "file", 0), None);
+        browser(&data, "a.one", "before", &one);
+        addon(&data, "a.one", "theirs");
+        kept("changed since");
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn a_removed_copy_stays_away_for_two_weeks_and_nothing_goes_when_it_cant_be_noted() {
+        let data = data("removed");
+        let dest = addon(&data, "a.one", "mine");
+        let gone = Removal {
+            id: "a.one",
+            name: "One",
+            version: "1.0.0",
+            now: 0,
+        };
+        let away = |kept: &Path| std::fs::rename(&dest, kept).map_err(io_err(&dest));
+        let index = dir(&data, "g").join(INDEX);
+        std::fs::create_dir_all(&index).unwrap();
+        let e = remove_keeping(&data, "g", &gone, away).unwrap_err().to_string();
+        assert!(e.starts_with("Couldn't remove One"), "{e}");
+        assert_eq!(text(&dest), "mine");
+        assert!(take_news(&data).is_empty());
+        std::fs::remove_dir(&index).unwrap();
+
+        let failed = remove_keeping(&data, "g", &gone, |_| Err(Error::Other("in use".into())));
+        assert!(failed.is_err() && noted(&dir(&data, "g")).kept.is_empty());
+
+        remove_keeping(&data, "g", &gone, away).unwrap();
+        let [(name, kept)] = take_news(&data).try_into().unwrap();
+        assert_eq!((name.as_str(), text(&kept)), ("One", "mine".into()));
+        assert!(settled(&data, 14 * DAY).is_empty() && !dest.exists());
+        assert_eq!(text(&kept), "mine");
+        settled(&data, 14 * DAY + 1);
+        assert!(!kept.exists());
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn too_little_space_for_a_copy_is_told_with_the_numbers() {
+        let data = data("space");
+        let from = data.join("from");
+        std::fs::create_dir_all(from.join("deep")).unwrap();
+        std::fs::write(from.join("a"), vec![0; 3 << 20]).unwrap();
+        std::fs::write(from.join("deep/b"), [0]).unwrap();
+        let needs = (3 << 20) + 1;
+        let refuse = |free| refuse_full(&from, &data.join("to"), free);
+        let e = refuse(Some(needs - 1)).unwrap_err().to_string();
+        assert!(e.contains("needs 4 MB, and 3 MB is free"), "{e}");
+        assert!(refuse(Some(needs)).is_ok() && refuse(None).is_ok());
         std::fs::remove_dir_all(&data).ok();
     }
 }

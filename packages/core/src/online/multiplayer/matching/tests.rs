@@ -1079,6 +1079,9 @@ impl Rig {
         });
         if cosmetic {
             doc["multiplayer"] = json!("cosmetic");
+            doc["options"] = json!([
+                { "id": "amount", "type": "slider", "min": 0, "max": 10, "step": 1, "default": 5, "binds": "native" },
+            ]);
         }
         std::fs::write(src.join("swofty.json"), doc.to_string()).unwrap();
         std::fs::write(src.join("look.dds"), "stock").unwrap();
@@ -1154,6 +1157,7 @@ fn a_rooms_game_takes_only_the_addon_browsers_cosmetic_addons_as_installed() {
 
     let (p, left_off) = rig.room(&[host("x.gameplay", "Gameplay", "1.0.0", None, Some(0))]);
     assert_eq!(on(&p), ["x.gameplay", "x.listed"]);
+    assert!(p.compared.is_empty());
     assert_eq!(
         why(&left_off),
         [
@@ -1170,6 +1174,109 @@ fn a_rooms_game_takes_only_the_addon_browsers_cosmetic_addons_as_installed() {
     assert!(check.barred.iter().all(|l| l.id != "x.gameplay"));
     assert_eq!(check.barred.len(), 5);
     assert!(check.listing);
+}
+
+#[test]
+fn a_private_race_rooms_host_lists_the_cosmetic_addons_that_arent_the_addon_browsers() {
+    let mut rig = Rig::new("host");
+    rig.add("x.listed", true, true);
+    rig.add("x.file", true, false);
+    rig.add("x.edited", true, true);
+    std::fs::write(rig.file("x.edited", "look.dds"), "other").unwrap();
+    rig.add("x.gameplay", false, false);
+    let mine = rig.store.profile("mine").unwrap();
+    let compares = |listing: Option<Vec<Addon>>| host_compares(&rig.store, &mine, || listing).unwrap();
+    assert_eq!(compares(Some(rig.listing.clone())), ["x.file", "x.edited"]);
+    assert_eq!(
+        compares(None),
+        ["x.listed", "x.file", "x.edited"],
+        "what can't be checked is compared"
+    );
+}
+
+#[test]
+fn a_host_who_starts_without_the_listing_stops_naming_browser_addons_once_it_is_there() {
+    let mut rig = Rig::new("host-listing");
+    rig.add("x.listed", true, true);
+    rig.add("x.file", true, false);
+    let mine = rig.store.profile("mine").unwrap();
+    let compares = HostCompares::default();
+    assert_eq!(
+        compares.ids(&rig.store, &mine, || None).unwrap(),
+        ["x.listed", "x.file"]
+    );
+    assert_eq!(
+        compares
+            .ids(&rig.store, &mine, || Some(rig.listing.clone()))
+            .unwrap(),
+        ["x.file"]
+    );
+    let kept = compares.ids(&rig.store, &mine, || panic!("read again")).unwrap();
+    assert_eq!(kept, ["x.file"]);
+}
+
+#[test]
+fn a_joiner_plays_the_hosts_cosmetic_addons_as_the_host_does_and_leaves_their_own_off() {
+    let mut rig = Rig::new("joiner");
+    rig.add("x.listed", true, true);
+    rig.add("x.file", true, false);
+    rig.add("x.extra", true, false);
+    let installed = rig.store.addons().unwrap();
+    for id in ["x.listed", "x.file"] {
+        rig.store
+            .update_profile("mine", |p| p.set_option(&installed[id], "amount", json!(2)))
+            .unwrap();
+    }
+    let named = [host("x.file", "File", "1.0.0", None, None)];
+    let options = BTreeMap::from([(
+        "x.file".to_owned(),
+        BTreeMap::from([("amount".to_owned(), json!(9))]),
+    )]);
+    let join = |listing: Option<Vec<Addon>>| {
+        write_room_profile(&rig.store, &named, &options, "mine", || listing).unwrap()
+    };
+
+    let (p, left_off) = join(Some(rig.listing.clone()));
+    assert_eq!(on(&p), ["x.file", "x.listed"]);
+    assert_eq!(p.compared, ["x.file"]);
+    assert_eq!(p.options["x.file"]["amount"], json!(9));
+    assert_eq!(p.options["x.listed"]["amount"], json!(2));
+    assert_eq!(why(&left_off), [("x.extra", Barred::NotListed)]);
+
+    let (p, left_off) = join(None);
+    assert_eq!(
+        on(&p),
+        ["x.file"],
+        "the host's list is enough without the Addon Browser"
+    );
+    assert_eq!(p.compared, ["x.file"]);
+    assert_eq!(
+        why(&left_off),
+        [
+            ("x.extra", Barred::Unreachable),
+            ("x.listed", Barred::Unreachable)
+        ]
+    );
+}
+
+#[test]
+fn a_hosts_cosmetic_addon_from_a_file_that_isnt_here_is_named_as_missing() {
+    let named = [host("x.file", "File", "1.0.0", None, None)];
+    let missing = plan(&named, None, HostGame::default(), None, &own(&[], Vec::new()));
+    assert!(missing.installs.is_empty());
+    assert_eq!(
+        missing.blockers,
+        [Blocker::Addon {
+            name: "File".into(),
+            version: semver::Version::new(1, 0, 0),
+            why: Unlisted::NotListed,
+        }]
+    );
+    let here = own(&[("x.file", have("1.0.0", None))], Vec::new());
+    assert_eq!(
+        plan(&named, None, HostGame::default(), None, &here),
+        Plan::default()
+    );
 }
 
 #[test]
@@ -1195,6 +1302,7 @@ fn a_resumed_career_checks_the_players_cosmetic_addons_again() {
     rig.add("x.new", true, false);
     let (resumed, left_off) = rig.career();
     assert!(on(&resumed).is_empty());
+    assert!(resumed.compared.is_empty());
     assert_eq!(
         why(&left_off),
         [("x.hud", Barred::Changed), ("x.new", Barred::NotListed)]

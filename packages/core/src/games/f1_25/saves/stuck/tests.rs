@@ -36,6 +36,15 @@ const ADVANCED: &str = "\
 2026-11-19 22:12:09.264 [33616] [career] flow \"StateLoadSession\" Entering -> Updating
 ";
 
+/// A career that reached the first day of its next season in round 8 of 10 (launcher 1.13.5x, 26 Dec 2026).
+const NO_DATES: &str = "\
+2026-12-26 19:38:49.670 [25104] [career] career.hub entered (mode driver_career)
+2026-12-26 19:38:49.670 [25104] [career] weekend already started, session never ran: round 8/10, weekend in progress, current session 1 of 5 (practice_1), 0 of 5 sessions complete, track unknown
+2026-12-26 19:38:49.670 [25104] [career] Team HQ calendar: day 628, season 2, 1 of 3 calendar items running today (driver 0x00090000, calendar 0x345515990); the calendar check reads: go to Team HQ (no running activity decides); Team HQ's Advance is on (nothing running today keeps it off)
+2026-12-26 19:38:49.670 [25104] [career]   item 1/1: StartSeason (0x0e) days 628-628 state 1 id 38 at 0x18847480 vt 0x1456d31f0
+2026-12-26 19:38:50.100 [25104] [career] career.hub left (mode driver_career)
+";
+
 fn tmp(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("swofty-save-stuck-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&d).ok();
@@ -107,12 +116,101 @@ fn a_weekend_line_names_the_round_the_session_and_the_track() {
             rounds: 22,
             session: Some("practice_1".into()),
             track: Some("game/hungaroring".into()),
+            no_race_dates: Some(false),
         }
     );
     assert_eq!(w.text(), "round 12 of 22 (hungaroring)");
     let w = stuck_weekend(STUCK_NO_TRACK).unwrap();
     assert_eq!((w.round, w.rounds, w.track.as_deref()), (12, 21, None));
     assert_eq!(w.text(), "round 12 of 21");
+}
+
+#[test]
+fn the_next_seasons_first_day_after_round_1_means_no_race_dates_are_left() {
+    let gone = |log: &str| stuck_weekend(log).expect("stuck").dates_gone();
+    assert!(gone(NO_DATES));
+    assert!(gone(&NO_DATES.replace("round 8/10", "round 2/10")));
+    assert!(
+        !gone(&NO_DATES.replace("round 8/10", "round 1/10")),
+        "in round 1 the season itself may have just started"
+    );
+    assert!(!gone(
+        &NO_DATES.replace("StartSeason (0x0e)", "RaceWeekend (0x0a)")
+    ));
+    assert!(
+        !gone(&NO_DATES.replace("state 1 id", "state 2 id")),
+        "not running"
+    );
+    assert!(!gone(STUCK), "a core that logs no calendar");
+    assert!(
+        !gone(&NO_DATES.replace("Team HQ calendar: ", "hub opened: ")),
+        "another list than Team HQ's"
+    );
+    assert!(!gone(&format!("{NO_DATES}{STUCK}")), "the last Team HQ decides");
+    assert!(gone(&format!("{STUCK}{NO_DATES}")));
+}
+
+#[test]
+fn a_season_with_no_race_dates_left_offers_no_earlier_version() {
+    let root = tmp("no-dates");
+    let s = store(&root);
+    let loc = crate::saves::launcher::location(&s.root, PROFILE);
+    let stuck = [9u8; 2_596];
+    put(&loc, &[3u8; 2_595]);
+    session(&s, &loc, "20261226-100000", ADVANCED, Some(&stuck), T0, true);
+    session(&s, &loc, "20261226-114108", NO_DATES, None, T0 + 3_000, true);
+    let lines = sweep(&s, T0 + 4_000);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].ends_with(
+            "its season has no race dates left, so the Career Saves page offers no earlier version"
+        ),
+        "{}",
+        lines[0]
+    );
+    let offered = offers(&s.root);
+    assert_eq!(offered.len(), 1);
+    assert!(offered[0].weekend.dates_gone());
+    assert_eq!((&offered[0].snapshot, offered[0].snapshot_at), (&None, None));
+}
+
+#[test]
+fn a_save_learned_before_the_dates_were_read_is_looked_at_once_more() {
+    let root = tmp("relook");
+    let s = store(&root);
+    let loc = crate::saves::launcher::location(&s.root, PROFILE);
+    put(&loc, &[3u8; 2_595]);
+    session(
+        &s,
+        &loc,
+        "20261226-100000",
+        ADVANCED,
+        Some(&[9u8; 2_596]),
+        T0,
+        true,
+    );
+    session(&s, &loc, "20261226-114108", NO_DATES, None, T0 + 3_000, true);
+    sweep(&s, T0 + 4_000);
+    let mut old = Ledger::read(&s.root);
+    old.saves[0].weekend.no_race_dates = None;
+    old.write(&s.root).unwrap();
+    let text = std::fs::read_to_string(Ledger::path(&s.root)).unwrap();
+    assert!(!text.contains("no_race_dates"), "as an older launcher wrote it");
+    assert!(offers(&s.root)[0].snapshot.is_some());
+
+    assert!(sweep(&s, T0 + 5_000).is_empty(), "nothing new to log");
+    assert!(Ledger::read(&s.root).saves[0].weekend.dates_gone());
+    assert_eq!(offers(&s.root)[0].snapshot, None);
+
+    old.write(&s.root).unwrap();
+    std::fs::remove_dir_all(s.sessions_dir().join("20261226-114108")).unwrap();
+    sweep(&s, T0 + 6_000);
+    assert_eq!(
+        Ledger::read(&s.root).saves[0].weekend.no_race_dates,
+        Some(false),
+        "its session is gone, so the banner stays as it was"
+    );
+    assert!(offers(&s.root)[0].snapshot.is_some());
 }
 
 #[test]

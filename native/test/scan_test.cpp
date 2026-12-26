@@ -332,6 +332,120 @@ static int memchr_scan(const uint8_t *lo, const uint8_t *hi, const std::vector<i
     return hits;
 }
 
+static bool claimed(const json::Value &binding) { return binding["status"].str() != "unresolvable"; }
+
+static void name_the_rest(const json::Value &doc, const char *exe)
+{
+    int checked = 0, left = 0;
+    for (auto &j : doc["bindings"].a)
+        claimed(j) ? checked++ : left++;
+    printf("      %s: %d binding(s) checked, %d not, which its set marks unresolvable:\n", exe, checked, left);
+    for (auto &j : doc["bindings"].a)
+        if (!claimed(j))
+            printf("      not checked: %s: %s\n", j["id"].str().c_str(), j["reason"].str().c_str());
+}
+
+// Bindings whose pattern has several hits on Steam 1.0.145: identical abort stubs and two release functions. The loader
+// takes the set's address for them; when it scans instead (another exe size, SWOFTY_RESOLVE=scan) they don't resolve.
+static const std::set<std::string> SEVERAL_HITS{
+    "Ne_Container_AbortNoReturn_1435d82f0",
+    "Ne_Crt_AbortNoReturn_B",
+    "Ne_Crt_FatalNoReturn",
+    "Ne_Crt_InvalidParameterAbortStub_140e0fd20",
+    "Ne_Crt_ThrowOverflow_B",
+    "Ne_Crt_ThrowOverflow_C",
+    "Ne_HashMap_FatalStub_Particles",
+    "Ne_HashMap_ThrowLengthError_Decals2",
+    "Ne_SharedPtr_Release",
+    "Ne_SharedPtr_ReleaseB",
+};
+
+// What is wrong with a binding's pattern, or null. `named`: the set gives an address; `stands`: the pattern is there.
+static const char *port_fault(int hits, bool named, bool stands, bool listed)
+{
+    if (named && !stands)
+        return "the pattern is not at the set's address";
+    if (hits == 1)
+        return listed ? "one hit; take it out of SEVERAL_HITS" : nullptr;
+    if (!hits)
+        return "no hit";
+    if (!named)
+        return "several hits and no address in the set";
+    return listed ? nullptr : "several hits";
+}
+
+static void port_fault_tests()
+{
+    expect(!port_fault(1, true, true, false) && !port_fault(1, false, false, false), "port rule: one hit passes");
+    expect(!port_fault(72, true, true, true), "port rule: a listed pattern with several hits passes at the set's address");
+    expect(port_fault(72, true, true, false), "port rule: several hits that are not listed fail");
+    expect(port_fault(72, true, false, true) && port_fault(1, true, false, false),
+           "port rule: a pattern that is not at the set's address fails, listed or not");
+    expect(port_fault(72, false, false, true), "port rule: several hits without an address fail");
+    expect(port_fault(0, false, false, false), "port rule: no hit fails");
+    expect(port_fault(1, true, true, true), "port rule: a listed pattern with one hit fails");
+}
+
+// The bindings of a build that is not the KB build: one pass, each pattern at the set's address when it has one, and
+// exactly once unless SEVERAL_HITS names it.
+static void port_tests(const char *exe, const char *bindings)
+{
+    Image im;
+    std::ifstream bf(bindings, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(bf)), {});
+    json::Value doc;
+    if (!im.load(exe) || !json::parse(text, doc)) {
+        expect(false, std::string("port: load ") + exe + " and " + bindings);
+        return;
+    }
+    name_the_rest(doc, exe);
+    struct Row {
+        std::string id;
+        long long match;
+    };
+    std::map<std::string, std::pair<std::vector<Row>, std::vector<std::vector<int>>>> by_section;
+    int total = 0, good = 0;
+    size_t listed_seen = 0;
+    for (auto &j : doc["bindings"].a) {
+        if (!claimed(j))
+            continue;
+        total++;
+        std::string id = j["id"].str(), section = j["section"].str();
+        int tok[256], n = parse_pattern(j["pattern"].str().c_str(), tok, 256);
+        if (n <= 0 || !im.section(section)) {
+            printf("      %s: %s\n", id.c_str(), n <= 0 ? "the loader takes no such pattern" : "no such section");
+            continue;
+        }
+        auto &[rows, pats] = by_section[section];
+        rows.push_back({id, j["match"].num(-1)});
+        pats.emplace_back(tok, tok + n);
+    }
+    for (auto &[section, both] : by_section) {
+        auto &[rows, pats] = both;
+        auto *s = im.section(section);
+        auto found = all_at_once({{s->va, size_t(s->va) + s->size}}, im.img.data(), pats, 1);
+        for (size_t k = 0; k < rows.size() && k < found.size(); k++) {
+            long long at = found[k].hits ? static_cast<long long>(found[k].first - uintptr_t(im.img.data())) : -1;
+            long long want = rows[k].match;
+            int n = int(pats[k].size());
+            bool stands = want >= (long long)s->va && want + n <= (long long)(s->va + s->size) &&
+                          pattern_hit(im.img.data() + want, pats[k].data(), n);
+            bool listed = SEVERAL_HITS.count(rows[k].id);
+            listed_seen += listed;
+            const char *fault = port_fault(found[k].hits, want >= 0, stands, listed);
+            if (!fault) {
+                good++;
+                continue;
+            }
+            printf("      %s: %s: %d hit(s), the first at %#llx, the set says %#llx\n", rows[k].id.c_str(), fault, found[k].hits,
+                   (unsigned long long)at, (unsigned long long)want);
+        }
+    }
+    expect(listed_seen == SEVERAL_HITS.size(), "port: every id of SEVERAL_HITS is in the set");
+    expect(good == total && total > 0, "port: every pattern (" + std::to_string(good) + "/" + std::to_string(total) +
+                                           ") has one hit, at the set's address when it has one, or is a known one with several");
+}
+
 static void exe_tests(const char *exe, const char *bindings)
 {
     Image im;
@@ -349,20 +463,26 @@ static void exe_tests(const char *exe, const char *bindings)
         std::string rkind;
     };
     std::vector<Row> rows;
+    name_the_rest(doc, exe);
     for (auto &j : doc["bindings"].a)
-        rows.push_back({j["id"].str(), j["section"].str(), scancache::tokens(j["pattern"].str()), j["match"].num(-1),
-                        j["rva"].num(-1), j["anchor"].num(), j["resolve"]["insn"].num(), j["resolve"]["len"].num(),
-                        j["resolve"]["kind"].str("addr")});
+        if (claimed(j))
+            rows.push_back({j["id"].str(), j["section"].str(), scancache::tokens(j["pattern"].str()), j["match"].num(-1),
+                            j["rva"].num(-1), j["anchor"].num(), j["resolve"]["insn"].num(), j["resolve"]["len"].num(),
+                            j["resolve"]["kind"].str("addr")});
     double t0 = now();
     int placed = 0, verified = 0, target_ok = 0;
     for (auto &r : rows) {
         auto *s = im.section(r.section);
-        if (r.match < 0 || !s || r.pat.empty())
+        if (r.match < 0 || !s || r.pat.empty()) {
+            printf("      %s: no address, section or pattern\n", r.id.c_str());
             continue;
+        }
         placed++;
         if (uint64_t(r.match) < s->va || uint64_t(r.match) + r.pat.size() > uint64_t(s->va) + s->size ||
-            !scancache::matches(&im.img[r.match], r.pat))
+            !scancache::matches(&im.img[r.match], r.pat)) {
+            printf("      %s: the bytes at %#llx are not its pattern\n", r.id.c_str(), (unsigned long long)r.match);
             continue;
+        }
         verified++;
         long long at = r.match + r.anchor, target = at;
         if (r.rkind == "rel32")
@@ -370,6 +490,9 @@ static void exe_tests(const char *exe, const char *bindings)
         else if (r.rkind == "riprel")
             target = r.match + r.insn + r.len + *reinterpret_cast<const int32_t *>(&im.img[at]);
         target_ok += target == r.rva;
+        if (target != r.rva)
+            printf("      %s: resolves to %#llx, not %#llx\n", r.id.c_str(), (unsigned long long)target,
+                   (unsigned long long)r.rva);
     }
     double kb = now() - t0;
     expect(placed == int(rows.size()) && verified == placed && target_ok == placed,
@@ -392,7 +515,10 @@ static void exe_tests(const char *exe, const char *bindings)
         double t3 = now();
         ta += t2 - t1, tb += t3 - t2;
         agree += h1 == h2 && (h1 != 1 || f1 == f2);
-        unique += h2 == 1 && f2 - uintptr_t(im.img.data()) == uintptr_t(r.match);
+        bool once = h2 == 1 && f2 - uintptr_t(im.img.data()) == uintptr_t(r.match);
+        unique += once;
+        if (!once)
+            printf("      %s: %d hit(s)\n", r.id.c_str(), h2);
     }
     expect(agree == int(rows.size()),
            "exe: the SSE2 scan and the memchr scan agree on all " + std::to_string(rows.size()) + " patterns");
@@ -434,8 +560,11 @@ int main(int argc, char **argv)
     kernel_tests();
     multi_tests();
     cache_tests();
+    port_fault_tests();
     if (argc > 2)
         exe_tests(argv[1], argv[2]);
+    if (argc > 4)
+        port_tests(argv[3], argv[4]);
     printf("%s (%d failure(s))\n", fails ? "FAILED" : "ALL PASSED", fails);
     return fails != 0;
 }

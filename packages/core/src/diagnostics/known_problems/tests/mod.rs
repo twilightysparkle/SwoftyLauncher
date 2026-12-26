@@ -4,6 +4,7 @@ mod career;
 mod coop_list;
 mod crash_record;
 mod dll_blocked;
+mod dropped_addons;
 mod game_version;
 mod graphics;
 mod hang;

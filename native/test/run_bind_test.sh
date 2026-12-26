@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Binding resolver tests: a synthetic packed exe (deferral, decrypted-stage commit, retries, fail closed, the [bind]
-# line format) and, when the Steam exe is on disk, every Steam binding resolved through the core over that exe mapped
-# read-only as an image. SWOFTY_BASE_DIST names a dist of another core to compare RVAs against, binding by binding.
+# line format) and, with the KB build (game_images.py), every Steam binding resolved through the core over that exe
+# mapped read-only as an image. SWOFTY_BASE_DIST names a dist of another core to compare RVAs against, binding by
+# binding.
 set -euo pipefail
 SELF=$(readlink -f "$0")
 cd "$(dirname "$SELF")"
@@ -10,7 +11,7 @@ NEEDS="zig wine"
 . ./game_lock.sh
 OUT=${1:-$PWD/../build/bind-test}
 DIST=${DIST:-$PWD/../dist}
-EXE=${SWOFTY_TEST_EXE:-$PWD/../../work/exe/F1_25.exe}
+IFS='|' read -r _ _ EXE < <(python3 -I game_images.py list kb)
 BASE=${SWOFTY_BASE_DIST:-}
 export ZIG_GLOBAL_CACHE_DIR=$PWD/../build/zig-cache ZIG_LOCAL_CACHE_DIR=$PWD/../build/zig-cache
 export WINEPREFIX="$OUT/prefix" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe,winedbg.exe=d"
@@ -64,7 +65,9 @@ for mode in packed measured plain; do
     "${PIN[@]}" wine "$OUT/bind_harness.exe" "$mode" "$(win "$R")" || status=1
     check_format "$R/bind.log"
 done
+ran=0
 if [[ -f $EXE ]]; then
+    ran=1
     size=$(stat -c %s "$OUT/bind_harness.exe")
     for side in new ${BASE:+base}; do
         dist=$DIST
@@ -87,18 +90,7 @@ EOF
                     "$(win "$EXE")" "$(win "$R/rva.tsv")" || status=1
             done
             [[ $side == new ]] && check_format "$R/bind.log"
-            python3 - "$dist/swofty/addons/core/bindings.json" "$R/rva.tsv" "$R/bind.log" "steam $side $mode" <<'EOF' || status=1
-import json, sys
-kb = {b['id']: int(str(b['rva']), 0) for b in json.load(open(sys.argv[1]))['bindings']}
-got = dict(l.rstrip('\n').split('\t') for l in open(sys.argv[2]))
-same = sum(got.get(k) == hex(v) for k, v in kb.items())
-log = open(sys.argv[3], errors='replace').read()
-print(f"{'ok  ' if same == len(kb) else 'FAIL'}: {sys.argv[4]}: {same} of {len(kb)} binding(s) resolve to their KB rva")
-if sys.argv[4].endswith('cache'):
-    hits = log.count('the address cached for this exe')
-    print(f"      the second run took {hits} address(es) from the scan cache")
-sys.exit(same != len(kb))
-EOF
+            python3 -I bind_rvas.py "$dist/swofty/addons/core/bindings.json" "$R/rva.tsv" "$R/bind.log" "steam $side $mode" || status=1
         done
     done
     if [[ -n $BASE ]]; then
@@ -113,4 +105,5 @@ EOF
 else
     echo "skip: no $EXE; the Steam regression is not run"
 fi
+python3 -I game_images.py done $ran 1 || status=1
 exit $status

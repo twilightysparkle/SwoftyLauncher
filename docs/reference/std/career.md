@@ -211,6 +211,14 @@ After each of these lines the core logs the player's calendar items running that
 
 The launcher reads the `weekend already started, session never ran` line to learn [a save stuck in a started race weekend](/reference/saves#a-save-stuck-in-a-started-race-weekend).
 
+Last at each Team HQ entry the core sets the rounds left against the dates left to race them on:
+
+```text
+[career] race dates: 3 round(s) left (round 7/10, weekend complete), 0 race date(s) left from day 284; season days 0 to 313; 7 race weekend(s) on the calendar: 7 started or done, 0 missed, 0 outside the season, 0 on a day already counted; 0 unknown item(s); calendar season 0, championship season 0
+```
+
+A date counts as left when it is a race weekend of the player's calendar for the season that has not started, begins that day or later, lies between the season's `StartSeason` and `EndSeason` items and is the only one counted for its day. A weekend in progress is neither a round left nor a date left. `calendar season` is the season the calendar runs in and `championship season` the one the championship is in; the line ends `(they differ)` when the two are not the same. The line only reports; `SWOFTY_RACE_DATES_CHECK=0` leaves it out.
+
 A career session enters `SessionStateCareerHub` (`#42843edb`) right after `StateSession` and leaves it in the same frame. As the hub opens, the core logs the player's calendar items running that day and the item the game's calendar check picks. When `StateSession` ends within 2 seconds of entering after the hub opened, the core logs `session ended <N> ms after start`, with the weekend and the calendar items again, before `session.end`:
 
 ```text

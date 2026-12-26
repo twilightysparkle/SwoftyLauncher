@@ -519,6 +519,64 @@ static void test_classification()
     expect(m.classifications.size() == 1 && m.classifications[0].entries[1].points == 26, "a changed one fires again");
 }
 
+static void test_sector_bests_2026()
+{
+    udp::Source u;
+    Bytes h = packet(2026, 11, 1460);
+    h[29] = 1;
+    h[30] = 35;
+    h[33] = 34, h[34] = 2, h[35] = 35;
+    uint8_t *lap2 = &h[36 + 1 * 14];
+    lap2[7] = 0xa8, lap2[8] = 0x61, lap2[9] = 1;
+    uint8_t *lap34 = &h[36 + 33 * 14];
+    lap34[4] = 0x30, lap34[5] = 0x75;
+    expect(feed(u, h), "a 2026 Session History packet is read");
+    lv::Snapshot s = snapshot();
+    merge(u, s);
+    auto b = swofty::live::sector_bests(s.details[1]);
+    expect(b && (*b)[0] == 30000 && (*b)[1] == 85000 && (*b)[2] == 0,
+           "2026: best sector 1 30.000 on lap 34, sector 2 1:25.000 on lap 2, sector 3 on a lap with no time yet");
+    udp::Source last;
+    h[29] = 23;
+    expect(feed(last, h), "2026: car 23, the last of the 24, is read");
+    h[29] = 24;
+    expect(feed(last, h), "2026: a car index past the grid is dropped without a write");
+    expect(!feed(u, packet(2026, 11, 1459)), "a 2026 Session History of another size is not read");
+}
+
+static void test_classification_2026()
+{
+    udp::Source u;
+    Bytes fc = packet(2026, 8, 1134);
+    fc[29] = 24;
+    for (int i = 0; i < 24; i++) {
+        uint8_t *r = &fc[30 + i * 46];
+        r[0] = uint8_t(24 - i), r[1] = 34, r[2] = uint8_t(i + 1), r[4] = 2, r[5] = 3;
+        put32(fc, 30 + i * 46 + 7, 43500 + i);
+    }
+    size_t won = 30 + 23 * 46;
+    fc[won + 3] = 25;
+    double race = 2140.5;
+    uint64_t bits;
+    std::memcpy(&bits, &race, 8);
+    put32(fc, won + 11, uint32_t(bits));
+    put32(fc, won + 15, uint32_t(bits >> 32));
+    fc[won + 19] = 5;
+    expect(feed(u, fc), "a 2026 Final Classification packet is read");
+    udp::Moments m = u.take();
+    expect(m.classifications.size() == 1 && m.classifications[0].cars == 24, "2026: all 24 cars are classified");
+    const rc::events::ClassifiedCar &c = m.classifications[0].entries[23];
+    expect(c.car == 23 && c.position == 1 && c.laps == 34 && c.grid == 24 && c.points == 25 && c.pit_stops == 2 &&
+               c.status == 3 && c.best_lap_ms == 43523 && c.race_ms == 2140500 && c.penalties_s == 5,
+           "2026: vehicle 23 won from P24, 34 laps, best 43.523, 35:40.500, 5 s of penalties");
+    fc[29] = 30;
+    fc[30] = 23;
+    feed(u, fc);
+    m = u.take();
+    expect(m.classifications.size() == 1 && m.classifications[0].cars == 24, "2026: a car count past 24 is cut");
+    expect(!feed(u, packet(2026, 8, 1042)), "a 2026 Final Classification of the 2025 size is not read");
+}
+
 static void test_messages()
 {
     udp::Source u;
@@ -884,6 +942,8 @@ int main()
     test_cars();
     test_sector_bests();
     test_classification();
+    test_sector_bests_2026();
+    test_classification_2026();
     test_messages();
     test_broadcast_moments();
     test_fastest_from_memory();

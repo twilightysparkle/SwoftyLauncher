@@ -149,6 +149,7 @@ impl RoomGame {
             row_ids,
             profile: None,
             direct_start: ask.direct_start,
+            any_addon: false,
         })
     }
 
@@ -406,6 +407,7 @@ mod tests {
             row_ids: None,
             profile: None,
             direct_start: "lobby".into(),
+            any_addon: false,
         }
     }
 

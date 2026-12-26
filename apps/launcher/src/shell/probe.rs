@@ -104,14 +104,19 @@ impl Shell {
         self.note_slow("probe", self.page_name(), started);
     }
 
-    pub(super) fn take_low_memory(&mut self, now: Option<Shortage>, cx: &mut Context<Self>) {
+    pub(super) fn take_low_memory(&mut self, now: Option<Shortage>, running: bool, cx: &mut Context<Self>) {
         if self.low_memory == now {
             return;
         }
         let same = matches!((&self.low_memory, &now), (Some(was), Some(now)) if was.same_kind(now));
         if !same {
             let left = swofty_core::diagnostics::live_memory::now().unwrap_or_default();
-            crate::app::app_log::note(&format!("memory before Play: short {now:?}; {left}"));
+            let when = if running {
+                "with the game running"
+            } else {
+                "before Play"
+            };
+            crate::app::app_log::note(&format!("memory {when}: short {now:?}; {left}"));
         }
         self.low_memory = now;
         cx.notify();

@@ -4019,3 +4019,43 @@ fn an_addon_update_and_removal_wait_for_the_apply_that_reads_the_addons() {
     assert!(done.load(std::sync::atomic::Ordering::SeqCst));
     assert!(!store.addons_dir().join("a.wait").exists());
 }
+
+#[test]
+fn the_players_own_copy_stays_when_a_file_goes_over_it_or_after_an_uninstall() {
+    use crate::store::replaced;
+    let t = Tree::new("keep-own");
+    let data = t.0.join("data");
+    let store = addons::Store::new(&data);
+    let source = |name: &str, code: &str| {
+        let dir = ui_addon(&t, &format!("{name}/a.one"), "a.one", "f1_manager_24");
+        std::fs::write(dir.join("own.txt"), code).unwrap();
+        dir
+    };
+    let code = |dir: &Path| std::fs::read_to_string(dir.join("own.txt")).unwrap();
+    let kept = || {
+        replaced::take_news(&data)
+            .into_iter()
+            .map(|(_, at)| at)
+            .collect::<Vec<_>>()
+    };
+    let install = |src: &Path| store.install(src).remove(0).unwrap().dir;
+    let (mine, host) = (source("mine", "mine"), source("host", "host"));
+
+    let dest = install(&mine);
+    install(&mine);
+    assert!(kept().is_empty(), "nothing was there, then the same files");
+    install(&host);
+    let over = kept();
+    assert_eq!((over.len(), &*code(&over[0]), &*code(&dest)), (1, "mine", "host"));
+    assert!(over[0].starts_with(replaced::dir(&data, "f1_manager_24")));
+
+    install(&over[0]);
+    assert_eq!((code(&dest), kept().len()), ("mine".to_owned(), 1));
+    store.uninstall("a.one").unwrap();
+    let removed = kept();
+    assert_eq!((removed.len(), &*code(&removed[0])), (1, "mine"));
+    crate::games::recover_interrupted_installs(&data);
+    assert!(!dest.exists());
+    install(&host);
+    assert_eq!((&*code(&removed[0]), &*code(&dest)), ("mine", "host"));
+}

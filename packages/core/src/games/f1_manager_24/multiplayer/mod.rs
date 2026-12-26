@@ -386,6 +386,8 @@ pub struct Room {
     /// The module keeps the room's addon set and takes `room.addons`, `room.addons.update` and the installed addons.
     /// A room read from an older module doesn't say so, and the launcher leaves room addons and sessions as they were.
     pub room_addons: bool,
+    /// The module says that the room is private. False for a public one, and from a module that doesn't say.
+    pub private: bool,
     /// The module runs live sessions and asks `native.grant` for them while one starts. A room read from a module that
     /// doesn't say so arms no native capability.
     pub live: bool,
@@ -891,6 +893,8 @@ pub struct Look {
     pub problems: Vec<String>,
     /// The module can tell this room's addons before joining (`room.addons` with the code).
     pub room_addons: bool,
+    /// The module says that the room is private. False for a public one, and from a module that doesn't say.
+    pub private: bool,
 }
 
 /// A public room in the room list.

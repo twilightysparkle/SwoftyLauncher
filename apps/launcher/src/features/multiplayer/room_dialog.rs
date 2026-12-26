@@ -339,7 +339,7 @@ impl Shell {
     }
 
     /// Whether this profile's addons can go in the room being created: a public room takes only the Addon
-    /// Browser's, and no room takes a cosmetic addon that isn't the Addon Browser's copy.
+    /// Browser's, as installed. A private room takes any.
     fn addons_check(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let m = &self.rooms;
         let names = match create_check(m.public, m.check.as_ref()) {

@@ -623,7 +623,17 @@ impl Local {
 
     /// The fingerprint of `profile` on the game `game`, with the cached Addon Browser listing.
     pub fn read(store: &Store, profile: &Profile, game: &Game) -> crate::Result<Local> {
-        let fingerprint = fingerprint::fingerprint(store, profile, &game.identity, game.version())?;
+        Self::comparing(store, profile, game, &profile.compared)
+    }
+
+    /// [`Local::read`], with the cosmetic addons `compared` names in the fingerprint.
+    pub fn comparing(
+        store: &Store,
+        profile: &Profile,
+        game: &Game,
+        compared: &[String],
+    ) -> crate::Result<Local> {
+        let fingerprint = fingerprint::comparing(store, profile, &game.identity, game.version(), compared)?;
         let installed = store.addons()?;
         let categories = fingerprint
             .addons

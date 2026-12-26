@@ -1754,6 +1754,17 @@ fn a_removal_blocked_by_a_file_in_use_deletes_nothing() {
 fn a_removed_addon_whose_files_are_still_in_use_is_gone_and_deleted_on_the_next_start() {
     let (root, store, dest, staging) = installed_with_update("remove-old-locked");
     std::fs::remove_dir_all(&staging).unwrap();
+    let listed = serde_json::json!({
+        "version": "1.0.0", "size": 1, "sha256": "aa", "url": "https://a/b.zip",
+    });
+    let catalog = serde_json::json!({
+        "addons": [{ "id": "a.livery", "name": "Livery", "versions": [listed] }],
+    });
+    let cache = crate::catalog::cache_path(&root);
+    std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+    std::fs::write(cache, catalog.to_string()).unwrap();
+    let version = serde_json::from_value(listed).unwrap();
+    replaced::note_listed(&root, replaced::GAME, "a.livery", &version, &dest).unwrap();
     store.remove_addon_with("a.livery", |_| Err(denied())).unwrap();
     assert!(!dest.exists());
     assert!(!store.addons().unwrap().contains_key("a.livery"));
@@ -2044,6 +2055,10 @@ fn a_room_keeps_the_old_addon_on_another_disk_too() {
     };
     assert!(swap(&disk.join("full/kept")).is_err());
     assert_eq!(text(&dest), "mine", "a copy that fails replaces nothing");
+    let e = replaced::tests::while_flushes_fail(|| swap(&disk.join("kept"))).unwrap_err();
+    assert!(e.to_string().ends_with("couldn't be flushed"), "{e}");
+    assert_eq!((text(&dest), text(&staging)), ("mine".into(), "room".into()));
+    assert!(!disk.join("kept").exists(), "no half copy");
     swap(&disk.join("kept")).unwrap();
     assert_eq!(
         (text(&disk.join("kept")), text(&dest)),
@@ -2065,5 +2080,150 @@ fn a_room_keeps_the_old_addon_on_another_disk_too() {
     );
     assert!(failed.is_err());
     assert_eq!(text(&dest), "room", "put back");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn the_players_own_copy_stays_when_the_hosts_file_goes_over_it_or_after_an_uninstall() {
+    let root = tmp("keep-own");
+    let store = Store::new(root.join("data"));
+    let source = |name: &str, code: &str| {
+        let dir = root.join(name);
+        std::fs::create_dir_all(dir.join("base")).unwrap();
+        std::fs::write(dir.join(MANIFEST_FILE), manifest_json("a.livery")).unwrap();
+        std::fs::write(dir.join("base/common.erp"), code).unwrap();
+        dir
+    };
+    let code = |dir: &Path| std::fs::read_to_string(dir.join("base/common.erp")).unwrap();
+    let kept = || {
+        replaced::take_news(&store.root)
+            .into_iter()
+            .map(|(_, at)| at)
+            .collect::<Vec<_>>()
+    };
+    let dest = store.addons_dir().join("a.livery");
+    let (mine, host) = (source("mine", "ERPKmine"), source("host", "ERPKhost"));
+
+    store.install_addon(&mine).unwrap();
+    store.install_addon(&mine).unwrap();
+    assert!(kept().is_empty(), "nothing was there, then the same files");
+    store.install_addon(&host).unwrap();
+    let over = kept();
+    assert_eq!(
+        (over.len(), &*code(&over[0]), &*code(&dest)),
+        (1, "ERPKmine", "ERPKhost")
+    );
+
+    store.install_addon(&over[0]).unwrap();
+    assert_eq!((code(&dest), kept().len()), ("ERPKmine".to_owned(), 1));
+    store.remove_addon("a.livery").unwrap();
+    let removed = kept();
+    assert_eq!((removed.len(), &*code(&removed[0])), (1, "ERPKmine"));
+    store.migrate().unwrap();
+    assert!(!dest.exists() && !store.addons().unwrap().contains_key("a.livery"));
+    store.install_addon(&host).unwrap();
+    assert_eq!((&*code(&removed[0]), &*code(&dest)), ("ERPKmine", "ERPKhost"));
+    assert!(kept().is_empty());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn an_uninstalled_db_editor_addon_comes_back_with_its_changes_from_the_copy_kept() {
+    use crate::dbedit::package::Package;
+    let root = tmp("keep-dbedit");
+    let store = Store::new(&root);
+    let id = Package::create(&store, "My season").unwrap().id;
+    let files = |dir: &Path| {
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| (e.file_name(), std::fs::read(e.path()).unwrap()))
+            .collect();
+        files.sort();
+        files
+    };
+    let before = files(&store.addons_dir().join(&id));
+    Package::delete(&store, &id).unwrap();
+    assert!(!store.addons_dir().join(&id).exists());
+    let kept = replaced::take_news(&root).remove(0).1;
+    assert_eq!(files(&kept), before);
+    let back = store.install_addon(&kept).unwrap();
+    assert!(crate::dbedit::package::is_package(&store, &back.id));
+    assert_eq!(back.name, "My season");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn an_uninstall_onto_another_disk_keeps_a_whole_copy_or_leaves_the_addon_installed() {
+    let (root, store, dest, staging) = installed_with_update("remove-other-disk");
+    std::fs::remove_dir_all(&staging).unwrap();
+    std::fs::create_dir_all(dest.join("base/deep")).unwrap();
+    let own = dest.join("base/deep/own.txt");
+    std::fs::write(&own, "mine").unwrap();
+    let mut mode = std::fs::metadata(&own).unwrap().permissions();
+    mode.set_readonly(true);
+    std::fs::set_permissions(&own, mode).unwrap();
+    let files = |dir: &Path| {
+        [MANIFEST_FILE, "base/common.erp", "base/deep/own.txt"].map(|f| std::fs::read(dir.join(f)).ok())
+    };
+    let whole = files(&dest);
+    assert!(whole.iter().all(Option::is_some));
+    let disk = replaced::dir(&root, replaced::GAME);
+    let copies = || {
+        let entries = std::fs::read_dir(&disk).unwrap().flatten();
+        entries.filter(|e| e.path().is_dir()).count()
+    };
+    // `ready` gets the folder for the copy before it is made; `aside` moves the addon out of the way after it.
+    let remove = |ready: &dyn Fn(&Path), aside: &dyn Fn(&Path, &Path) -> std::io::Result<()>| {
+        let gone = replaced::Removal {
+            id: "a.livery",
+            name: "Livery",
+            version: "1.0.0",
+            now: crate::time::now_secs(),
+        };
+        replaced::remove_keeping(&root, replaced::GAME, &gone, |kept| {
+            ready(kept);
+            let mut rename = |from: &Path, to: &Path| match to.starts_with(&disk) {
+                true => Err(std::io::ErrorKind::CrossesDevices.into()),
+                false => aside(from, to),
+            };
+            move_addon_dir(&dest, "Livery", kept, &mut rename, &mut real_delete)
+        })
+    };
+    let still_installed = |why: &str| {
+        assert_eq!(files(&dest), whole, "{why}");
+        assert_eq!(copies(), 0, "{why}: no half copy");
+        assert!(replaced::take_news(&root).is_empty(), "{why}");
+        store.migrate().unwrap();
+        assert_eq!(files(&dest), whole, "{why}, after the next start");
+        assert!(store.addons().unwrap().contains_key("a.livery"), "{why}");
+    };
+
+    let stops = |kept: &Path| std::fs::create_dir_all(kept.join("base/common.erp/in the way")).unwrap();
+    remove(&stops, &real_rename).unwrap_err();
+    still_installed("the copy stopped part way");
+    let blocked = |kept: &Path| std::fs::write(kept, "in the way").unwrap();
+    remove(&blocked, &real_rename).unwrap_err();
+    still_installed("nothing can be written there");
+    let e = replaced::tests::while_flushes_fail(|| remove(&|_| (), &real_rename)).unwrap_err();
+    assert!(e.to_string().ends_with("couldn't be flushed"), "{e}");
+    still_installed("the copy couldn't be flushed");
+    let e = remove(&|_| (), &|_, _| Err(denied())).unwrap_err().to_string();
+    assert!(
+        e.starts_with("Couldn't remove Livery: its files are in use"),
+        "{e}"
+    );
+    still_installed("the addon is in use once it is copied");
+
+    remove(&|_| (), &real_rename).unwrap();
+    let news = replaced::take_news(&root);
+    assert_eq!((news.len(), copies()), (1, 1));
+    let kept = &news[0].1;
+    assert!(kept.starts_with(&disk) && !dest.exists());
+    assert_eq!(files(kept), whole);
+    store.migrate().unwrap();
+    assert!(!dest.exists() && !store.addons().unwrap().contains_key("a.livery"));
+    assert!(old_copies(&store).is_empty(), "{:?}", old_copies(&store));
+    assert_eq!(files(kept), whole);
     std::fs::remove_dir_all(&root).ok();
 }

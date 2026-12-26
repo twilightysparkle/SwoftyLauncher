@@ -20,19 +20,25 @@ enum class Why { none, shown, failed, timeout };
 enum class Event { none, went_up, came_off };
 
 // Why the game is shown under a room launch's cover before the room is ready.
-enum class Lift { none, stalled, device, asked };
+enum class Lift { none, stalled, device, asked, save, question };
 
 inline const char *lift_name(Lift l)
 {
-    return l == Lift::stalled  ? "the start makes no progress"
-           : l == Lift::device ? "the game asks about a device"
-           : l == Lift::asked  ? "the player asked for the game"
-                               : "none";
+    return l == Lift::stalled    ? "the start makes no progress"
+           : l == Lift::device   ? "the game asks about a device"
+           : l == Lift::asked    ? "the player asked for the game"
+           : l == Lift::save     ? "the game could not load the save, or asks about it"
+           : l == Lift::question ? "the game asks something the launcher does not know"
+                                 : "none";
 }
 
 // The line under the shown game. taken: the player has it, and nothing presses the title for them any more.
 inline const char *lift_line(Lift l, bool menus_reached, bool taken)
 {
+    if (l == Lift::save && !menus_reached)
+        return "F1 25 has a problem with your save. Read its question and choose yourself, then the start goes on.";
+    if (l == Lift::question && !menus_reached)
+        return "F1 25 asks you something. Read it and choose yourself, then the start goes on.";
     if (menus_reached)
         return "This is F1 25. The room goes on by itself.";
     if (!taken)
@@ -51,6 +57,25 @@ constexpr const char *LIFTED_STEP = "Waiting for you in F1 25";
 // The messages the game holds its front end for until the player answers: a connected device it has no controls for,
 // and the device the player used being gone.
 inline bool device_message(std::string_view id) { return id == "device_not_supported_msg" || id == "device_unplugged"; }
+
+enum class Kind { none, room, session };
+
+// What a game message before the main menu means for a start that presses buttons for the player.
+enum class Ask { none, device, save, unknown };
+
+// The questions about a save (Game_SaveUi_StepSaveLoadMessageDialogs, re 0x14365e360) can end in one being overwritten or
+// deleted. The box of the EA log-in (ea_login_start) closes by itself. Every other message may be a question too.
+inline Ask ask_of(std::string_view id)
+{
+    auto has = [&](std::string_view part) { return id.find(part) != std::string_view::npos; };
+    if (device_message(id))
+        return Ask::device;
+    if (id.empty() || id == "ea_login_start")
+        return Ask::none;
+    if (has("save") || has("corrupt") || has("overwrite") || has("delete") || id.substr(0, 5) == "load_" || has("_load_"))
+        return Ask::save;
+    return Ask::unknown;
+}
 
 constexpr uint64_t STALL_MS = 25000;
 constexpr uint64_t LIFTED_CAP_MS = 600000;
@@ -161,7 +186,7 @@ private:
 };
 
 // Who has the shown game. A stalled start still presses the title, which passes a slow one after minutes, until the
-// player presses something, asks for the game or gets a question about a device.
+// player presses something, asks for the game or gets a question from the game.
 class Hand {
 public:
     void lifted(Lift why)
@@ -173,7 +198,7 @@ public:
     // True when the player gets the game with this.
     bool take(Lift why)
     {
-        if (why == Lift::none || (taken_ && why != Lift::device))
+        if (why == Lift::none || (taken_ && why != Lift::device && why != Lift::save))
             return false;
         why_ = why;
         return !std::exchange(taken_, true);
@@ -208,12 +233,60 @@ private:
     bool due_ = false;
 };
 
+// The questions the game has asked since the start began. Nothing answers them but the player: message() and
+// save_failed() are true when the presses have to stop, which holds until the main menu.
+class Questions {
+public:
+    // saves: false with SWOFTY_SAVE_QUESTION=0, when only a question about a device counts.
+    void begin(Kind kind, bool saves)
+    {
+        kind_ = kind;
+        saves_ = saves;
+    }
+
+    // over: the cover has ended and the main menu is still to come.
+    bool message(std::string_view id, bool menus_reached, bool title_passed, bool over)
+    {
+        Ask ask = ask_of(id);
+        if (ask == Ask::device && kind_ == Kind::room) {
+            asked_ = Lift::device;
+            return true;
+        }
+        if (kind_ == Kind::none || !saves_ || menus_reached)
+            return false;
+        if (ask == Ask::save) {
+            asked_ = Lift::save;
+            return true;
+        }
+        // Past the title a session shows messages of its own.
+        if (ask != Ask::unknown || over || (kind_ == Kind::session && title_passed))
+            return false;
+        if (asked_ == Lift::none)
+            asked_ = Lift::question;
+        return true;
+    }
+
+    bool save_failed(bool menus_reached)
+    {
+        if (kind_ == Kind::none || !saves_ || menus_reached)
+            return false;
+        asked_ = Lift::save;
+        return true;
+    }
+
+    // A message that may only be a notice shows the game once the start stands still.
+    Lift lift(bool stalled, bool lifted) const { return asked_ == Lift::question && !stalled && !lifted ? Lift::none : asked_; }
+
+private:
+    Kind kind_ = Kind::none;
+    bool saves_ = true;
+    Lift asked_ = Lift::none;
+};
+
 inline const char *why_name(Why w)
 {
     return w == Why::shown ? "shown" : w == Why::failed ? "failed" : w == Why::timeout ? "timeout" : "none";
 }
-
-enum class Kind { none, room, session };
 
 inline Kind request_kind(const std::string &env, const std::string &file_text)
 {

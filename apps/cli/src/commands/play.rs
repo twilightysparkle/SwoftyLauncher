@@ -96,7 +96,11 @@ pub(crate) fn start(
     }
     let how = How {
         direct: how.direct,
-        start_store: invocation.store.config().launch.start_store,
+        start_store: invocation
+            .store
+            .config()
+            .launch
+            .start_store_for(invocation.game.info.game),
     };
     let fix = launch.fix_stuck_career(root, dir);
     for line in fix.log {
@@ -147,7 +151,11 @@ impl Execute for PlayArgs {
         if self.dry_run && game.info.game == GameId::F1Manager24 {
             let how = How {
                 direct: self.how.direct,
-                start_store: invocation.store.config().launch.start_store,
+                start_store: invocation
+                    .store
+                    .config()
+                    .launch
+                    .start_store_for(invocation.game.info.game),
             };
             for line in f1_manager_24::play::dry_run(root, &dir, how)? {
                 println!("{line}");

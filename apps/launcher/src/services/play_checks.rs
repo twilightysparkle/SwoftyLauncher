@@ -83,7 +83,7 @@ pub(crate) struct Inputs {
     pub profile: String,
     pub game: PathBuf,
     pub build_id: Option<u64>,
-    /// The launch is a room's.
+    /// The launch is for a room that takes cosmetic addons only from the Addon Browser.
     pub room: bool,
 }
 
@@ -273,8 +273,8 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
     }
 }
 
-/// A room takes a cosmetic addon only as the Addon Browser installed it, checked again as its game starts. A
-/// profile the room built turns the others off; the player's own profile stops the launch.
+/// A public room or a career takes a cosmetic addon only as the Addon Browser installed it, checked again as
+/// its game starts. A profile the room built turns the others off; the player's own profile stops the launch.
 fn room_addons(
     store: &Store,
     profile: &str,

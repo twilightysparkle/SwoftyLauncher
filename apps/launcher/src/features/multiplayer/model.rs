@@ -223,7 +223,7 @@ pub(crate) enum CreateCheck<'a> {
     Ready,
     /// A public room, with addons the Addon Browser doesn't list.
     Unlisted(&'a [String]),
-    /// Cosmetic addons no room can use.
+    /// Cosmetic addons a public room can't use.
     Barred(&'a [LeftOff]),
     /// These can't be checked, as the Addon Browser's listing can't be read.
     Unreachable(Vec<String>),
@@ -233,8 +233,8 @@ pub(crate) fn create_check(public: bool, check: Option<&RoomCheck>) -> CreateChe
     let Some(check) = check else {
         return CreateCheck::Checking;
     };
-    let unlisted = public && !check.unlisted.is_empty();
-    if !unlisted && check.barred.is_empty() {
+    let unlisted = !check.unlisted.is_empty();
+    if !public || (!unlisted && check.barred.is_empty()) {
         CreateCheck::Ready
     } else if !check.listing {
         CreateCheck::Unreachable(match unlisted {

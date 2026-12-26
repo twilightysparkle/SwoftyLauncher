@@ -957,6 +957,7 @@ fn a_save_stuck_in_a_started_weekend_offers_the_version_before_it() {
                 rounds: 22,
                 session: Some("practice_1".into()),
                 track: Some("game/hungaroring".into()),
+                no_race_dates: Some(false),
             },
             sessions: vec!["20261120-104632".into()],
             profile: Some("p".into()),
@@ -978,6 +979,24 @@ fn a_save_stuck_in_a_started_weekend_offers_the_version_before_it() {
     );
     assert_eq!(shown.snapshot, good.snapshot().unwrap().id);
     assert!(shown.restorable);
+    assert!(banner.reviewable());
+    let mut ledger = Ledger::read(&d);
+    ledger.saves[0].weekend.no_race_dates = Some(true);
+    ledger.write(&d).unwrap();
+    let banner = banner_from(&d, loc.source.clone(), "p".into()).expect("still a banner");
+    assert!(!banner.reviewable());
+    let shown = banner.shown();
+    assert!(
+        shown.text.contains(
+            "stuck at round 12 of 22 (hungaroring). The game has no race dates left for this season."
+        ),
+        "{}",
+        shown.text
+    );
+    assert!(
+        !shown.restorable && shown.snapshot.is_empty(),
+        "no restore as the way out"
+    );
     stuck::dismiss(&d, &loc.source, &sha).unwrap();
     assert!(banner_from(&d, loc.source.clone(), "p".into()).is_none());
     std::fs::remove_dir_all(&d).ok();

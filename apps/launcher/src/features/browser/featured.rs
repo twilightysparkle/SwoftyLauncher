@@ -15,6 +15,7 @@ use super::tiles::section_head;
 use super::*;
 use crate::shell::Shell;
 use crate::ui::format;
+use crate::ui::icon_image::{backdrop, icon};
 use crate::ui::kit::{Btn, DisplayText, Look};
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
@@ -208,7 +209,7 @@ impl Shell {
                     .w(px(width + 60.))
                     .h(px(296.))
                     .opacity(0.5)
-                    .child(img(image).size_full().object_fit(ObjectFit::Cover))
+                    .child(img(backdrop(image)).size_full().object_fit(ObjectFit::Cover))
             }))
             .child(div().absolute().top_0().left_0().size_full().bg(linear_gradient(
                 180.,
@@ -232,7 +233,7 @@ impl Shell {
                     .size(px(56.))
                     .rounded(px(12.))
                     .overflow_hidden()
-                    .child(img(image).size_full())
+                    .child(img(icon(image, 56.)).size_full())
             }))
             .child(
                 div()

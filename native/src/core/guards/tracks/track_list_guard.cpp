@@ -198,7 +198,7 @@ uint64_t season_complete(uintptr_t entity, uint64_t b, uint64_t c, uint64_t d)
 
 const runtime::Sig S_CURRENT_WEEKEND_STATE{"site_Career_Championship_WhereToNextWeekendState",
                                            "49 8B 06 4C 89 F1 FF 90 90 00 00 00 83 B8 3C 02 00 00 02 0F 85",
-                                           0,
+                                           0x7baeab,
                                            runtime::Sig::addr,
                                            0,
                                            12,

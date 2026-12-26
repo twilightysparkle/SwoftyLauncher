@@ -49,11 +49,14 @@ impl Shell {
     pub(super) fn play_caret(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let shell = cx.entity().downgrade();
         let vr = self.launch_mode().is_vr();
-        let start_store = self.prefs.start_store;
+        let game = self.games.active;
+        let start_store = self.prefs.launch.start_store_for(game);
         let source = self.game.install.as_ref().map(|i| i.source);
         let once_label = super::save_area::play_once_label(source);
         let start_label = match source {
-            Some(Source::EaApp) => tr("Start the EA app automatically"),
+            Some(Source::EaApp) if game == swofty_core::game::GameId::F1_25 => {
+                tr("Start the EA app automatically")
+            }
             _ => tr("Start Steam automatically"),
         };
         Button::new("play-menu")
@@ -135,7 +138,7 @@ impl Shell {
                             .checked(start_store)
                             .on_click(move |_, window, cx| {
                                 steam
-                                    .update(cx, |s, cx| s.set_start_store(!start_store, window, cx))
+                                    .update(cx, |s, cx| s.set_start_store(game, !start_store, window, cx))
                                     .ok();
                             }),
                     )

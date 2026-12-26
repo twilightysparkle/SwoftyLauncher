@@ -55,7 +55,7 @@ An added folder that no longer has the game shows as **Folder not found** in the
 - **Steam copy:** the launcher starts Steam and waits for it to sign in. See [Steam](/reference/launch#steam).
 - **EA app copy:** the launcher starts the EA app, installs your profile into the game folder, then asks the EA app to launch F1 25. See [EA app](/reference/launch#ea-app).
 
-To turn this off, select the arrow next to **Play** and clear **Start Steam automatically** or **Start the EA app automatically**. One setting covers both stores.
+To turn this off, select the arrow next to **Play** and clear **Start Steam automatically** or **Start the EA app automatically**. One setting covers both stores for F1 25. Each game has its own switch under **Settings → Starting the game**. Your previous choice applies to all games until you change an individual game’s setting.
 
 ## Repair the game files
 

@@ -280,6 +280,9 @@ impl Crashes {
                                 .or_else(|| known_problems::saves(&session, game_dir.as_deref(), &store))
                                 .or_else(|| {
                                     known_problems::overlay_hidden(&session, game_dir.as_deref(), &store)
+                                })
+                                .or_else(|| {
+                                    known_problems::dropped_news(&session, game_dir.as_deref(), &store, fresh)
                                 });
                             return (Ok(String::new()), stall, facts);
                         }
@@ -970,7 +973,12 @@ mod tests {
 
     #[test]
     fn any_other_clean_exit_finding_gets_the_neutral_kicker() {
-        for id in ["tyres_not_placed", "logos_not_built", "profile_not_saved"] {
+        for id in [
+            "tyres_not_placed",
+            "logos_not_built",
+            "profile_not_saved",
+            "addons_dropped",
+        ] {
             assert_eq!(Kicker::of(false, Some(&diagnosis(id))), Kicker::Found, "{id}");
         }
     }

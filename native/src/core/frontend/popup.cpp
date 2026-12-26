@@ -160,9 +160,10 @@ Handle *MessageSystem::constructed(void *s, Handle *out, FixedId *id, Callback *
         *out = Handle{s, nullptr};
         return out;
     }
-    Handle *r = h_construct.call<Handle *>(s, out, id, cb, a5, a6);
+    // Before the message exists, so no press meant for the title reaches it.
     if (!opening)
         hud::room_cover::message(name);
+    Handle *r = h_construct.call<Handle *>(s, out, id, cb, a5, a6);
     if (name && !opening && runtime::hud_message_watched(name))
         watch(r);
     if (frontend::game_message_log::stock(name, opening))

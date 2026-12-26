@@ -42,6 +42,10 @@
 // one's CalendarActivity.day moves back so the break ends the day before, one "[career] ignored season break over Team
 // HQ" line per item, and the calendar is logged again. An item whose state or day no longer reads as read, or whose
 // memory is not writable, is left; SWOFTY_HUB_BREAK_FIX=0 turns this off too.
+//
+// Last at each Team HQ entry comes one "[career] race dates" line: the rounds left, the dates left to race them on and
+// the season the calendar and the championship are each in (hc::race_dates). It reads only; SWOFTY_RACE_DATES_CHECK=0
+// leaves it out.
 
 namespace swofty::game {
 struct ActivityDef;
@@ -91,6 +95,7 @@ struct Snapshot {
     uintptr_t calendar = 0;
     size_t total = 0;
     uint64_t state_offset = 0, day_offset = 0;
+    hc::Layout layout{};
     std::vector<hc::Item> today;
 };
 
@@ -180,6 +185,7 @@ Snapshot snapshot()
                      offsetof(D, duration)};
         s.state_offset = L.item_state;
         s.day_offset = L.item_day;
+        s.layout = L;
         if (!hc::collect(s.calendar, s.day, L, read_raw, nullptr, s.today, &s.total))
             s.stop = "the calendar's activity list does not read";
         return s;
@@ -231,6 +237,12 @@ bool break_fix_off()
 bool overlap_fix_off()
 {
     static const bool off = env_zero("SWOFTY_HUB_OVERLAP_FIX");
+    return off;
+}
+
+bool race_dates_off()
+{
+    static const bool off = env_zero("SWOFTY_RACE_DATES_CHECK");
     return off;
 }
 
@@ -309,7 +321,7 @@ bool move_break(const Snapshot &s, const hc::Item &it, uint16_t first, const cha
     return false;
 }
 
-void team_hq_calendar()
+Snapshot team_hq_calendar()
 {
     Snapshot s = snapshot();
     swofty::log("[career] Team HQ calendar: %s; %s", calendar(s).c_str(), advance(s).c_str());
@@ -324,10 +336,45 @@ void team_hq_calendar()
                     hc::describe(it).c_str(), unsigned(s.day), unsigned(m.first), unsigned(m.first + (it.last - it.first)), how);
     }
     if (!moved)
-        return;
+        return s;
     Snapshot after = snapshot();
     swofty::log("[career] Team HQ calendar after the season break move: %s; %s", calendar(after).c_str(), advance(after).c_str());
     log_items(after);
+    return after;
+}
+
+int championship_season()
+{
+    const SwoftyCareer *career = runtime::career_table();
+    uintptr_t entity = career && career->entity ? reinterpret_cast<uintptr_t>(career->entity()) : 0;
+    uintptr_t want = swofty::api && swofty::api->resolve ? swofty::api->resolve("vt_Career_Championship") : 0;
+    if (!entity || !want)
+        return -1;
+    uintptr_t champ = rd<uintptr_t>(entity + offsetof(g::CareerEntity, current_championship));
+    if (!champ || rd<uintptr_t>(champ) != want)
+        return -1;
+    uintptr_t b = rd<uintptr_t>(champ + offsetof(g::Championship, seasons_begin));
+    uintptr_t e = rd<uintptr_t>(champ + offsetof(g::Championship, seasons_end));
+    uint32_t index = rd<uint32_t>(champ + offsetof(g::Championship, season_index), UINT32_MAX);
+    size_t count = b && e > b ? (e - b) / sizeof(g::ChampionshipSeasonEntry) : 0;
+    return count <= MAX_SEASONS && index < count ? int(index) : -1;
+}
+
+void race_dates(const Snapshot &s, const hc::Weekend &w)
+{
+    if (race_dates_off())
+        return;
+    if (!s.stop.empty()) {
+        swofty::log("[career] race dates: not counted (%s)", s.stop.c_str());
+        return;
+    }
+    mem::Trust trust(runtime::HEAP_TRUST_MS);
+    hc::RaceDates d;
+    if (!hc::race_dates(s.calendar, s.day, s.layout, read_raw, nullptr, d)) {
+        swofty::log("[career] race dates: not counted (the calendar's activity list does not read)");
+        return;
+    }
+    swofty::log("%s", hc::race_dates_line(d, w, s.day, s.season, championship_season()).c_str());
 }
 
 void opened()
@@ -476,8 +523,9 @@ void hub_calendar_team_hq()
         swofty::log("[career] weekend already started, session never ran: %s", hc::describe(w).c_str());
     else
         swofty::log("[career] Team HQ weekend: %s", hc::describe(w).c_str());
-    team_hq_calendar();
+    Snapshot calendar_now = team_hq_calendar();
     more_weekends(w);
+    race_dates(calendar_now, w);
 }
 
 std::string hub_calendar_now() { return calendar(snapshot()); }

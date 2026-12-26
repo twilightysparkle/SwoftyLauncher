@@ -41,8 +41,8 @@ pub(crate) struct MatchJob(Weak<Mutex<Progress>>, Arc<Mutex<Kept>>);
 /// The addons whose old copies were kept, by name, and where each copy is.
 pub(super) type Kept = Vec<(String, PathBuf)>;
 
-/// Says where the copies are that a room's versions replaced.
-pub(super) fn kept_line(kept: &[(String, PathBuf)]) -> Option<String> {
+/// Says where the copies are that a room's versions or the player replaced, or that the player removed.
+pub(crate) fn kept_line(kept: &[(String, PathBuf)]) -> Option<String> {
     let folder = kept.first()?.1.parent()?;
     let names: Vec<&str> = kept.iter().map(|(name, _)| name.as_str()).collect();
     Some(trf!(

@@ -905,7 +905,8 @@ on the standings alone). `walk.rs` models one board: the stock cap once and each
   0x1439298ea, 0x143931e13, 0x1439321f0.
 - After resolving, the slot holds a positive delta (bit 31 clear), which is why a second open
   returns at once. Bits 24..30 of a scalar ref are the value-table index; for chunk refs they are
-  0 and bit 23 is dropped.
+  0 and bit 23 is dropped. So what counts is where the last table starts, not the file size: a table
+  that starts at 0x800000 or later fails the tag check (error 0xe, 0x1439273c1).
 - There is one base pointer per package (ctx+0) and no second slot or chain. Content past 8 MiB
   can only go into another resource that the first one names by eaid path (another `.idf` behind
   an eXRef, another `.ui` template).

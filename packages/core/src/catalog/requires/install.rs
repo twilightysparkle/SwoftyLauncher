@@ -9,7 +9,7 @@ use super::walk::plan;
 use super::{Have, Plan, SETTLE};
 use crate::catalog::{Addon, INSTALLING, Stage, Version, downloads_dir};
 use crate::manifest::{AddonManifest, Requirement};
-use crate::store::Store;
+use crate::store::{Store, replaced};
 use crate::{Error, Result};
 
 /// How far [`install`] has got.
@@ -200,7 +200,10 @@ pub(super) fn install_with(
                     .and_then(|_| to.install(store, &path, &s.addon, &s.version.version));
                 if let Ok(m) = &installed
                     && m.id == s.addon.id
-                    && let Err(e) = crate::catalog::record_install(store, &m.id, &s.version)
+                    && let Err(e) = crate::catalog::record_install(store, &m.id, &s.version).and_then(|()| {
+                        let dir = store.addons_dir().join(&m.id);
+                        replaced::note_listed(&store.root, replaced::GAME, &m.id, &s.version, &dir)
+                    })
                 {
                     crate::catalog::log(
                         &store.root,

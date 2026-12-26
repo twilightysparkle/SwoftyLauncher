@@ -20,7 +20,7 @@ The game panel, which the switcher opens, shows the copy of Overcooked 2 **Play*
 - **Install addon…**: **Choose a file…** for a zip, **Choose a folder…** for an addon folder. Dropping either on the launcher does the same. It needs a `swofty.json` whose `compat.game` is `"overcooked_2"`. An F1 25 addon is refused.
 - **On and off**: the switch on each addon. Only addons that are on load at Play.
 - **Open folder**: in the header, `$DATA/games/overcooked_2/addons/`; in an addon's menu, that addon's folder.
-- **Uninstall**, in an addon's menu: removes the addon's folder. Its data folder, `addon-data/<id>/`, stays.
+- **Uninstall**, in an addon's menu: removes the addon. Its data folder, `addon-data/<id>/`, stays. The launcher keeps your copy for 14 days in `$DATA/set-aside/replaced-addons/overcooked_2/`, unless the Addon Browser has the same one to install again. It does the same when you install a file with other contents over an addon. To get a copy back, close the game and drop its folder on the launcher.
 
 The command line does the same:
 

@@ -5,6 +5,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import binding_check as bc
 import binding_record as br
+import kb
 
 SAMPLE = 'session/site_Sess_StintTyreCheckPredictCall.json'
 
@@ -474,8 +475,10 @@ class Renames(Base):
         self.assertEqual(hints[self.NEW], {'match': '0x2'})
 
     def test_rename_refuses_an_unknown_or_taken_name(self):
+        # Read from the table, so renaming a function never breaks this test.
+        taken = kb.read_tsv('functions')[0][0]['name']
         for old, new in (('site_Sess_NoSuchThing', self.NEW), (self.OLD, self.OLD), (self.OLD, 'not a name'),
-                         (self.OLD, 'Vm_MyTeamSetupCard_BindSponsorNodes')):
+                         (self.OLD, taken)):
             with self.assertRaises(SystemExit, msg=(old, new)):
                 self.rename(old, new)
         self.assertTrue(os.path.exists(os.path.join(self.root, SAMPLE)))

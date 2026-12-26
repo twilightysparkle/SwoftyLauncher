@@ -497,16 +497,39 @@ pub(super) fn total(rows: &[Row]) -> f32 {
     }
 }
 
-/// Why it failed, for the player.
-pub(super) fn reason(why: &NotGot) -> &'static str {
-    match why {
+/// Why the addon's `version` didn't come, for the player. Only in a `private` room is the host's file the way to one the
+/// registry doesn't have.
+pub(super) fn reason(why: &NotGot, version: &str, private: bool) -> String {
+    let says = match why {
         NotGot::Offline(_) => tr("The download broke off. Check your connection."),
+        NotGot::Unlisted(_) if private => {
+            return trf!(
+                "{version} isn't in the Addon Browser. Ask the host for their file: everyone needs the same one.",
+                version = version
+            );
+        }
         NotGot::Unlisted(_) => {
             tr("This version is no longer offered. Ask the host to update the room's addons.")
         }
         NotGot::Own(_) => tr("Your own copy stays. Get room addons replaces it with the room's version."),
         NotGot::DiskFull(_) => tr("There isn't enough free space on the disk."),
         NotGot::Failed(_) => tr("It couldn't be installed."),
+    };
+    says.to_owned()
+}
+
+/// What the button that asks for the failed ones of `rows` again says. In a `private` room one the registry doesn't have
+/// comes from the host, so the launcher then checks whether the player installed it.
+fn again(rows: &[Row], private: bool) -> &'static str {
+    let failed: Vec<&Row> = rows
+        .iter()
+        .filter(|r| matches!(r.state, State::Failed(_)) && !r.own())
+        .collect();
+    let unlisted = |r: &&Row| matches!(r.state, State::Failed(NotGot::Unlisted(_)));
+    match failed.as_slice() {
+        all if private && !all.is_empty() && all.iter().all(unlisted) => tr("Check again"),
+        [_, _, ..] => tr("Try all again"),
+        _ => tr("Try again"),
     }
 }
 
@@ -936,7 +959,8 @@ impl Shell {
         let update = self.manager_update_beside("f1m-mp-box-update-addons", cx);
         let beside = update.is_some();
         let host = self.manager.view.room.as_ref().is_some_and(can_update_addons);
-        let rows = self.manager_addons_rows(&self.manager.missing, update, p, cx);
+        let private = self.manager.view.room.as_ref().is_some_and(|r| r.private);
+        let rows = self.manager_addons_rows(&self.manager.missing, update, private, p, cx);
         let lacks = beside && rows.is_some();
         let waits = session_open(self.manager_running(), self.manager.view.other).filter(|_| lacks);
         let off = &self.manager.off.names;
@@ -994,21 +1018,26 @@ impl Shell {
         })
     }
 
-    /// The addons `wanted` for the room, a row for each. None without one.
+    /// The addons `wanted` for the room in the join dialog, a row for each. None without one.
     pub(super) fn manager_addons_box(
         &self,
         wanted: &[MissingAddon],
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        self.manager_addons_rows(wanted, None, p, cx)
+        let private = match &self.manager.dialog {
+            Some(Dialog::Join(j)) => j.look.as_ref().is_some_and(|l| l.private),
+            _ => false,
+        };
+        self.manager_addons_rows(wanted, None, private, p, cx)
     }
 
-    /// [`Self::manager_addons_box`] with the host's `update` beside its button.
+    /// [`Self::manager_addons_box`] for a room that is `private` or not, with the host's `update` beside its button.
     fn manager_addons_rows(
         &self,
         wanted: &[MissingAddon],
         update: Option<Button>,
+        private: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
@@ -1059,12 +1088,10 @@ impl Shell {
         {
             Some(main(tr("Try again")).on_click(cx.listener(|this, _, _, cx| this.manager_look_again(cx))))
         } else if failed > 0 {
-            let again = if failed > 1 {
-                tr("Try all again")
-            } else {
-                tr("Try again")
-            };
-            Some(main(again).on_click(cx.listener(|this, _, _, cx| this.manager_get_room_addons(cx))))
+            Some(
+                main(again(&rows, private))
+                    .on_click(cx.listener(|this, _, _, cx| this.manager_get_room_addons(cx))),
+            )
         } else {
             None
         };
@@ -1072,7 +1099,7 @@ impl Shell {
         let list = v_flex().id("f1m-mp-addon-list").w_full().children(
             rows.iter()
                 .enumerate()
-                .map(|(i, row)| self.manager_addon_row(i, row, p, cx)),
+                .map(|(i, row)| self.manager_addon_row(i, row, private, p, cx)),
         );
         let list = getting
             .smooth
@@ -1153,7 +1180,14 @@ impl Shell {
         row
     }
 
-    fn manager_addon_row(&self, i: usize, row: &Row, p: Palette, cx: &mut Context<Self>) -> Div {
+    fn manager_addon_row(
+        &self,
+        i: usize,
+        row: &Row,
+        private: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
         const ICON: f32 = 28.;
         let addon = row.addon.clone();
         let icon = self
@@ -1194,9 +1228,9 @@ impl Shell {
         };
         let under = match &row.state {
             State::Failed(why) => {
-                let says = reason(why);
+                let says = reason(why, &addon.version, private);
                 let tip = SharedString::from(format!("{says}\n{}", why.detail()));
-                small(says.to_owned(), if row.own() { p.warning } else { p.error })
+                small(says, if row.own() { p.warning } else { p.error })
                     .id(("f1m-mp-addon-why", i))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .into_any_element()
@@ -1235,7 +1269,7 @@ impl Shell {
                     Button::new(("f1m-mp-addon-again", i))
                         .outline()
                         .tap_xs()
-                        .label(tr("Try again"))
+                        .label(again(std::slice::from_ref(row), private))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.manager.getting.ask(std::slice::from_ref(&addon), true);
                             this.manager_addons_start(cx);
@@ -1295,8 +1329,8 @@ mod tests {
     };
 
     use super::{
-        Dialog, Getting, Installed, Join, LOOK_AGAIN, Row, State, Wanted, host_lacks, keeps, lock,
-        other_problems, rows_in_view, season_dropped, total, update_refused, work,
+        Dialog, Getting, Installed, Join, LOOK_AGAIN, Row, State, Wanted, again, host_lacks, keeps, lock,
+        other_problems, reason, rows_in_view, season_dropped, total, update_refused, work,
     };
 
     fn addon(id: &str) -> MissingAddon {
@@ -1797,6 +1831,50 @@ mod tests {
         guest.registry.push(at("own.cars", "1.0.0"));
         guest.get(true);
         assert_eq!(guest.has("own.cars"), Some("1.0.0"), "the button");
+    }
+
+    #[test]
+    fn an_addon_only_the_host_has_says_so_and_is_there_once_the_player_installed_it() {
+        let set = [at("own.cars", "1.0.0")];
+        let mut guest = Player::new(false, &set, &[]);
+        guest.registry.clear();
+        assert!(guest.tick(false));
+        let lacks = guest.wanted().lacks;
+        let rows = guest.getting.shown(&lacks);
+        assert_eq!(again(&rows, true), "Check again");
+        assert_eq!(again(&rows, false), "Try again");
+        let State::Failed(why) = &rows[0].state else {
+            panic!("{:?}", rows[0].state);
+        };
+        assert_eq!(
+            reason(why, "1.0.0", true),
+            "1.0.0 isn't in the Addon Browser. Ask the host for their file: everyone needs the same one."
+        );
+        assert_eq!(
+            reason(why, "1.0.0", false),
+            "This version is no longer offered. Ask the host to update the room's addons.",
+            "nobody is sent to a stranger for a file"
+        );
+        let read = |doc: serde_json::Value| {
+            let room: Room = serde_json::from_value(doc.clone()).unwrap();
+            let look: Look = serde_json::from_value(doc).unwrap();
+            (room.private, look.private)
+        };
+        assert_eq!(read(serde_json::json!({ "private": true })), (true, true));
+        assert_eq!(
+            read(serde_json::json!({ "public": false })),
+            (false, false),
+            "an older module"
+        );
+        guest.here.insert("own.cars".into(), "1.0.0".into());
+        assert!(guest.lacks().is_empty() && !guest.tick(false));
+
+        let failed = |why| Row::new(&addon("a.cars"), State::Failed(why));
+        let offline = || failed(NotGot::Offline("down".into()));
+        let unlisted = || failed(NotGot::Unlisted("HTTP 404".into()));
+        assert_eq!(again(&[offline()], true), "Try again");
+        assert_eq!(again(&[offline(), unlisted()], true), "Try all again");
+        assert_eq!(again(&[unlisted(), unlisted()], true), "Check again");
     }
 
     #[test]

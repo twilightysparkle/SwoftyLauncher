@@ -6,6 +6,7 @@ sigverify.py and native/tools/patch_sites.py both read them through this module.
   fields(args, layout, ...)       the declaration's values by field name; ValueError when one is not a literal or a
                                   constant the caller passes
 """
+import os
 import re
 
 SIG_LAYOUT = ('what', 'pattern', 'rva', 'kind', 'insn', 'anchor', 'len', 'section')
@@ -67,8 +68,8 @@ def literal(text):
 def int_arg(text, names=None):
     """An integer argument: a literal, a constant in names, or a sum of literals and casts such as
     `uintptr_t(0) - 0x31c`."""
-    if names and text.strip() in names:
-        return names[text.strip()]
+    if known(text, names) is not None:
+        return known(text, names)
     expr = re.sub(r'\b(?:uintptr_t|size_t|uint32_t|int32_t|int)\s*\(\s*([^()]*)\s*\)', r'\1', text)
     terms = re.findall(r'\s*([+-]?)\s*(0[xX][0-9a-fA-F]+|\d+)[uUlL]*', expr)
     if not terms or re.sub(r'\s|[+-]|0[xX][0-9a-fA-F]+[uUlL]*|\d+[uUlL]*', '', expr):
@@ -86,6 +87,29 @@ def int_consts(text):
         for name, v in INT_PART.findall(d.group(0)):
             out.setdefault(name, int(v, 0))
     return out
+
+
+def includes(text, src):
+    """The files a source includes with quotes, as paths under src (native/src)."""
+    return [i for i in re.findall(r'#include "([^"]+)"', text) if os.path.isfile(os.path.join(src, i))]
+
+
+def near_consts(texts, consts):
+    """consts() of a source and of the files it includes, given as their texts with the source's own first. The source's
+    own value wins; a name two included files give different values is left out."""
+    out, clash = dict(consts(texts[0])), set()
+    own = set(out)
+    for text in texts[1:]:
+        for name, v in consts(text).items():
+            if name not in own and out.setdefault(name, v) != v:
+                clash.add(name)
+    return {n: v for n, v in out.items() if n not in clash}
+
+
+def known(text, consts):
+    """The value of a constant written with or without its namespace, else None."""
+    name = text.strip()
+    return consts.get(name.split('::')[-1]) if consts and re.fullmatch(r'[A-Za-z_][\w:]*', name) else None
 
 
 def declarations(text, types=('Sig',)):
@@ -106,8 +130,8 @@ def fields(args, layout=SIG_LAYOUT, strings=None, ints=None):
     for field, v in zip(layout, args):
         if field in TEXT_FIELDS:
             s = literal(v)
-            if s is None and strings and v.strip() in strings:
-                s = strings[v.strip()]
+            if s is None:
+                s = known(v, strings)
             if s is None:
                 raise ValueError(f'{field} {v} is not a literal or a known constant')
             out[field] = ' '.join(s.split()) if field == 'pattern' else s

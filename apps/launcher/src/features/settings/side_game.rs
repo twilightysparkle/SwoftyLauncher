@@ -45,18 +45,16 @@ impl Shell {
             .any(|s| matches!(s, StoreId::Steam { .. }));
         let start = sold_on_steam.then(|| {
             SettingRow::new(tr("Start Steam automatically"))
-                .description(tr(
-                    "When you press Play. F1 25 has the same setting, and changing one changes both.",
-                ))
+                .description(trf!("When you press Play for {game}", game = side.def.info.name))
                 .control(
                     Switch::new(SharedString::from(format!(
                         "settings-start-store-{}",
                         side.def.info.id
                     )))
-                    .checked(self.prefs.start_store)
-                    .on_click(
-                        cx.listener(|this, on: &bool, window, cx| this.set_start_store(*on, window, cx)),
-                    ),
+                    .checked(self.prefs.launch.start_store_for(game))
+                    .on_click(cx.listener(move |this, on: &bool, window, cx| {
+                        this.set_start_store(game, *on, window, cx)
+                    })),
                 )
         });
         let starting = Group::new(tr("Starting the game"))

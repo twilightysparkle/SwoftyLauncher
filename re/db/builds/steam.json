@@ -9,9 +9,17 @@
   "distribution": "Steam",
   "packed": false
  },
- "note": "The KB build: its patterns and match hints are the signatures in re/db/signatures.json.",
+ "note": "The KB build: its patterns and match hints are the signatures in re/db/signatures.json, but for the patterns made on Steam 1.0.145 that do not match here.",
  "sections": {},
  "overrides": {},
  "hints": {},
- "unresolvable": {}
+ "unresolvable": {
+  "Ne_Crt_InvalidParameterAbort_Thunk_1412bc4c0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Crt_InvalidParameterAbort_Thunk_1424dcbb0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Crt_InvalidParameterAbort_Thunk_44349cf0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Crt_InvalidParameterAbort_Thunk_4625a0": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Map_EraseSubtree_NodeAlloc": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here",
+  "Ne_Vector_Reserve_Elem72_TwoInnerVecs": "made on Steam 1.0.145; the function is a protector thunk here and its pattern matches nothing",
+  "Game_CarSetupVm_OnDeactivate_Thunk": "made on Steam 1.0.145; its pattern holds bytes the protector writes anew on each build and matches nothing here"
+ }
 }

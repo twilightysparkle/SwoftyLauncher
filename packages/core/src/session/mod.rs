@@ -489,6 +489,9 @@ pub struct LaunchConfig {
     /// Play finds it closed.
     #[serde(default = "yes", skip_serializing_if = "is_yes", alias = "start_steam")]
     pub start_store: bool,
+    /// Side games inherit the legacy preference until the user changes it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub start_store_by_game: BTreeMap<String, bool>,
     /// The command that hands an EA app launch link to the EA app, with
     /// `{url}` where the link goes. Needed on Linux, optional on Windows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -499,6 +502,30 @@ pub struct LaunchConfig {
     pub ea_prefix: Option<PathBuf>,
 }
 
+impl LaunchConfig {
+    pub fn start_store_for(&self, game: crate::game::GameId) -> bool {
+        self.start_store_by_game
+            .get(game.id())
+            .copied()
+            .unwrap_or(self.start_store)
+    }
+
+    pub fn set_start_store_for(&mut self, game: crate::game::GameId, on: bool) {
+        use crate::game::GameId;
+        if game == GameId::F1_25 {
+            // Keep the original key for CLI launches and pin inherited preferences.
+            for other in GameId::ALL.into_iter().filter(|g| *g != game) {
+                self.start_store_by_game
+                    .entry(other.id().into())
+                    .or_insert(self.start_store);
+            }
+            self.start_store = on;
+        } else {
+            self.start_store_by_game.insert(game.id().into(), on);
+        }
+    }
+}
+
 impl Default for LaunchConfig {
     fn default() -> Self {
         Self {
@@ -507,6 +534,7 @@ impl Default for LaunchConfig {
             env: BTreeMap::new(),
             winedebug: default_winedebug(),
             start_store: true,
+            start_store_by_game: BTreeMap::new(),
             ea_launch_command: None,
             ea_prefix: None,
         }

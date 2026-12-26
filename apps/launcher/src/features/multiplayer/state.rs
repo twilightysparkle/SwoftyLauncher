@@ -8,11 +8,14 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
+use swofty_core::catalog::Addon;
 use swofty_core::diagnostics::send_logs::RoomRun;
 use swofty_core::install::Game;
 use swofty_core::online::modules::newer::Newer;
 use swofty_core::online::multiplayer::client::{self as diag, Local, Session};
-use swofty_core::online::multiplayer::matching::{self, CAREER_PROFILE, Own, ROOM_PROFILE, RoomCheck};
+use swofty_core::online::multiplayer::matching::{
+    self, CAREER_PROFILE, HostCompares, Own, ROOM_PROFILE, RoomCheck,
+};
 use swofty_core::online::multiplayer::types::{
     GameStatus, HostAddon, HostPrint, MemberState, RoomMode, RoomSettings, RoomSummary, SessionState,
 };
@@ -57,6 +60,23 @@ pub(super) fn read_local(store: &Store, profile: &str, dir: &Path) -> Result<Loc
     let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
     let profile = store.profile(profile).map_err(|e| e.to_string())?;
     Local::read(store, &profile, &game).map_err(|e| e.to_string())
+}
+
+/// [`read_local`] of the player's own profile as a private race room's host plays it, with the Addon Browser's
+/// listing from `listing`.
+pub(super) fn read_host(
+    store: &Store,
+    profile: &str,
+    dir: &Path,
+    compares: &HostCompares,
+    listing: impl FnOnce(&Path) -> Option<Vec<Addon>>,
+) -> Result<Local, String> {
+    let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
+    let profile = store.profile(profile).map_err(|e| e.to_string())?;
+    let compared = compares
+        .ids(store, &profile, || listing(&store.root))
+        .map_err(|e| e.to_string())?;
+    Local::comparing(store, &profile, &game, &compared).map_err(|e| e.to_string())
 }
 
 /// This player's side for the room list: what the player has to match a host with, and the own profile's
@@ -106,6 +126,8 @@ pub(crate) struct RoomLaunch {
     /// The direct start request the game reads at boot, as `swofty\direct_start.json`: the room target, this
     /// player's role, the host's address and the room configuration (`LaunchAsk::direct_start`).
     pub(crate) direct_start: String,
+    /// The room takes any addon (`RoomInfo::takes_any_addon`), so its start turns no cosmetic one off.
+    pub(crate) any_addon: bool,
 }
 
 /// The popup the Multiplayer page has open over the list of rooms.

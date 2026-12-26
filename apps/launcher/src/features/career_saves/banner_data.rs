@@ -100,6 +100,11 @@ impl Banner {
         }
     }
 
+    /// Whether the banner leads to a restore. A season with no race dates left has none to review.
+    pub(super) fn reviewable(&self) -> bool {
+        !matches!(self, Self::Stuck(s) if s.weekend.dates_gone())
+    }
+
     pub(super) fn shown(&self) -> Shown {
         match self {
             Self::Dropped(m) => Shown {
@@ -172,6 +177,15 @@ impl Banner {
             },
             Self::Stuck(s) => Shown {
                 text: match s.snapshot_at {
+                    _ if s.weekend.dates_gone() => fill(
+                        tr(
+                            "{whose} holds a career stuck at {weekend}. The game has no race dates left for this season. An earlier save of this season will most likely not help. Keep your save and ask in the support forum.",
+                        ),
+                        &[
+                            ("whose", whose_cap(&s.profile)),
+                            ("weekend", weekend_text(&s.weekend)),
+                        ],
+                    ),
                     Some(at) => fill(
                         tr(
                             "{whose} holds a career saved inside its {weekend} weekend before any session of it ran: Team HQ has no Advance in that save. Restore puts back the version from {when}, and the save as it is stays in Versions. Review the restore shows the season and round of each career in that version first.",

@@ -612,7 +612,15 @@ class RepoData(unittest.TestCase):
 
     def test_kb_set_is_the_gated_bindings(self):
         doc = bindgen.build_set(self.overlays[self.kb_name], self.bindings, True)
-        self.assertEqual(doc['bindings'], [{k: v for k, v in b.items() if k != 'made_on'} for b in self.bindings])
+        marked = self.overlays[self.kb_name]['unresolvable']
+        gated = [{k: v for k, v in b.items() if k != 'made_on'} for b in self.bindings]
+        for b in gated:
+            if b.get('alias', b['id']) in marked:
+                b.update(status='unresolvable', reason=marked[b.get('alias', b['id'])])
+        self.assertEqual(doc['bindings'], gated)
+        self.assertEqual({b['id'] for b in self.bindings if b['id'] in marked}, set(marked), 'a mark for no binding')
+        self.assertEqual([i for i in marked if not any(b['id'] == i and b.get('made_on') for b in self.bindings)], [],
+                         'a pattern made on the KB build has to match there')
         self.assertFalse(doc['build']['packed'])
 
     def test_other_sets_carry_no_kb_addresses(self):

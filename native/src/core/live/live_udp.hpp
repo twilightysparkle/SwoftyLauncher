@@ -28,10 +28,10 @@
 //     mfdPanelIndexSecondaryPlayer and suggestedGear i8 (1 to 8, 0 for none).
 //   Car Status (7): 2024 and 2025 22 x 55 bytes, from 29: pitLimiterStatus 4, drsAllowed 22, drsActivationDistance
 //     u16 23, vehicleFiaFlags i8 28. 2026 24 x 59: drsAllowed 22 and vehicleFiaFlags 28 only.
-//   Final Classification (8): numCars 29, entries from 30, 2024 22 x 45 bytes, 2025 22 x 46: position 0, numLaps 1,
-//     gridPosition 2, points 3, numPitStops 4, resultStatus 5, resultReason 6 (2025), then bestLapTimeInMS u32,
-//     totalRaceTime f64, penaltiesTime.
-//   Session History (11), 1460 bytes, 2024 and 2025: carIdx 29, numLaps 30, bestSector1LapNum 33, 2 at 34, 3 at 35,
+//   Final Classification (8): numCars 29, entries from 30, 2024 22 x 45 bytes, 2025 22 x 46, 2026 24 x 46: position 0,
+//     numLaps 1, gridPosition 2, points 3, numPitStops 4, resultStatus 5, resultReason 6 (2025 and 2026), then
+//     bestLapTimeInMS u32, totalRaceTime f64, penaltiesTime.
+//   Session History (11), 1460 bytes, every format: carIdx 29, numLaps 30, bestSector1LapNum 33, 2 at 34, 3 at 35,
 //     100 x 14-byte laps from 36: sector n ms u16 at 4 + 3(n-1) and minutes u8 after it.
 // Pure: live_state.cpp feeds it packets and snapshots under its own lock.
 
@@ -139,8 +139,10 @@ inline const Layout *layout(const uint8_t *p, size_t len)
         {2026, 7, 1445, 59, 24, HEADER},
         {2024, 11, 1460, 0, 0, 0},
         {2025, 11, 1460, 0, 0, 0},
+        {2026, 11, 1460, 0, 0, 0},
         {2024, 8, 1020, 45, 22, HEADER + 1},
         {2025, 8, 1042, 46, 22, HEADER + 1},
+        {2026, 8, 1134, 46, 24, HEADER + 1},
     };
     if (!p || len < HEADER + 1)
         return nullptr;

@@ -11,6 +11,7 @@ mod career;
 mod coop_list;
 mod crash_record;
 mod dll_blocked;
+mod dropped_addons;
 mod evidence;
 mod game_version;
 mod graphics;
@@ -63,6 +64,7 @@ pub use coop_list::{NO_COOP_LIST, no_coop_list};
 pub(crate) use crash_record::stamp as log_time;
 use crash_record::{Fatal, fatal, loaded_modules, wine};
 pub use dll_blocked::dll_blocked;
+pub use dropped_addons::dropped_addons;
 pub(crate) use evidence::read_perf;
 pub use evidence::{Evidence, copy_capped, read_capped};
 use evidence::{evidence, evidence_with};
@@ -195,6 +197,29 @@ pub fn overlay_hidden(session: &SessionRecord, game: Option<&Path>, store: &Stor
         .map(|m| m.name.clone())
         .collect();
     hidden_overlay(&e, &painters)
+}
+
+/// Which addons' hooks the core left out of `session`, which ended without a crash, because they conflict.
+pub fn dropped(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Option<Diagnosis> {
+    dropped_addons(&evidence(session, game, store))
+}
+
+/// [`dropped`], once per set of addons. `fresh` is whether the player is shown it now.
+pub fn dropped_news(
+    session: &SessionRecord,
+    game: Option<&Path>,
+    store: &Store,
+    fresh: bool,
+) -> Option<Diagnosis> {
+    let e = evidence(session, game, store);
+    if e.loader.is_empty() {
+        return None;
+    }
+    let name = session.dir.file_name()?.to_string_lossy();
+    let record = store.root.join("state/dropped-addons.json");
+    dropped_addons::news(&record, &name, dropped_addons::conflicting(&e), fresh)
+        .then(|| dropped_addons(&e))
+        .flatten()
 }
 
 /// Why the core closed F1 25 at the session load of a Co-op career in `session`: this PC has no

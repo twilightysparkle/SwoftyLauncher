@@ -296,6 +296,15 @@ fn swap_in_with(staging: &Path, dest: &Path, kept: Option<&Path>, rename: Rename
 
 /// Deletes the folder `dir` whole.
 pub fn remove(dir: &Path) -> Result<()> {
+    remove_with(dir, None, &mut |from, to| std::fs::rename(from, to))
+}
+
+/// [`remove`] that moves the folder to `kept` for good instead, or copies it there first when that is on another disk.
+pub(crate) fn remove_keeping(dir: &Path, kept: &Path) -> Result<()> {
+    remove_with(dir, Some(kept), &mut |from, to| std::fs::rename(from, to))
+}
+
+fn remove_with(dir: &Path, kept: Option<&Path>, rename: Rename) -> Result<()> {
     let parent = dir.parent().unwrap_or(dir);
     let name = file_name(dir);
     let held = swap_lock_for(&locks(parent).join(&name), &name)?;
@@ -307,7 +316,21 @@ pub fn remove(dir: &Path) -> Result<()> {
             discard(&parent.join(file), parent, &name).map_err(|e| in_use("remove", dir, &e))?;
         }
     }
-    discard(dir, parent, &name).map_err(|e| in_use("remove", dir, &e))?;
+    let gone = || discard(dir, parent, &name).map_err(|e| in_use("remove", dir, &e));
+    match kept {
+        None => gone()?,
+        Some(kept) => match waiting_out_locks(|| rename(dir, kept)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == ErrorKind::CrossesDevices => replaced::copy_whole(dir, kept)
+                .and_then(|()| gone())
+                .inspect_err(|_| {
+                    if dir.exists() {
+                        std::fs::remove_dir_all(kept).ok();
+                    }
+                })?,
+            Err(e) => return Err(in_use("remove", dir, &e)),
+        },
+    }
     drop(held);
     recover(parent);
     Ok(())
@@ -386,11 +409,117 @@ mod tests {
         let no_room = disk.join("full/kept");
         assert!(swap_in_keeping_with(&incoming, &dest, &no_room, true, &mut rename).is_err());
         assert!(unchanged(), "a copy that fails replaces nothing");
+        let e = replaced::tests::while_flushes_fail(|| {
+            swap_in_keeping_with(&incoming, &dest, &kept, true, &mut rename)
+        })
+        .unwrap_err();
+        assert!(e.to_string().ends_with("couldn't be flushed"), "{e}");
+        assert!(unchanged() && !kept.exists(), "no half copy");
 
         swap_in_keeping_with(&incoming, &dest, &kept, true, &mut rename).unwrap();
         assert!(kept.join("old.txt").is_file() && kept.join("data/empty/deep.txt").is_file());
         assert!(dest.join("new.txt").is_file() && !dest.join("old.txt").exists());
         assert_eq!(entries(&parent), ["a.season"]);
+        done(&parent);
+    }
+
+    /// Runs `change` while the folder `dir` can't be renamed: on Windows because a file in it is open, elsewhere because
+    /// its parent can't be written.
+    fn while_in_use<T>(dir: &Path, change: impl FnOnce() -> T) -> T {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_SHARE_READ: u32 = 1;
+            let _open = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ)
+                .open(dir.join("old.txt"))
+                .unwrap();
+            change()
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |mode| {
+                let parent = dir.parent().unwrap();
+                std::fs::set_permissions(parent, std::fs::Permissions::from_mode(mode)).unwrap();
+            };
+            mode(0o555);
+            let out = change();
+            mode(0o755);
+            out
+        }
+    }
+
+    #[test]
+    fn a_removal_onto_another_disk_keeps_a_whole_copy_or_leaves_the_folder_installed() {
+        const GAME: &str = "f1_manager_24";
+        let parent = tmp("remove-other-disk");
+        let data = parent.parent().unwrap();
+        let dest = parent.join("a.season");
+        installed(&dest, "old.txt");
+        folder(&dest.join("data/deep"), "own.txt");
+        std::fs::write(dest.join("data/deep/own.txt"), "mine").unwrap();
+        let files = |dir: &Path| {
+            ["swofty.json", "old.txt", "data/deep/own.txt"].map(|f| std::fs::read(dir.join(f)).ok())
+        };
+        let whole = files(&dest);
+        assert!(whole.iter().all(Option::is_some));
+        let disk = replaced::dir(data, GAME);
+        let copies = || {
+            let entries = std::fs::read_dir(&disk).unwrap().flatten();
+            entries.filter(|e| e.path().is_dir()).count()
+        };
+        let next_start = || {
+            assert!(replaced::settle(data, GAME, &parent, crate::catalog::now_secs()).is_empty());
+            assert!(recover(&parent).is_empty());
+            sweep(&parent);
+        };
+        // `ready` gets the folder for the copy before it is made.
+        let remove = |ready: &dyn Fn(&Path)| {
+            let gone = replaced::Removal {
+                id: "a.season",
+                name: "Season",
+                version: "1.0.0",
+                now: crate::catalog::now_secs(),
+            };
+            replaced::remove_keeping(data, GAME, &gone, |kept| {
+                ready(kept);
+                remove_with(&dest, Some(kept), &mut |_, _| {
+                    Err(ErrorKind::CrossesDevices.into())
+                })
+            })
+        };
+        let still_installed = |why: &str| {
+            assert_eq!(files(&dest), whole, "{why}");
+            assert_eq!(copies(), 0, "{why}: no half copy");
+            assert!(replaced::take_news(data).is_empty(), "{why}");
+            next_start();
+            assert_eq!(files(&dest), whole, "{why}, after the next start");
+        };
+
+        let stops = |kept: &Path| std::fs::create_dir_all(kept.join("old.txt/in the way")).unwrap();
+        remove(&stops).unwrap_err();
+        still_installed("the copy stopped part way");
+        let blocked = |kept: &Path| std::fs::write(kept, "in the way").unwrap();
+        remove(&blocked).unwrap_err();
+        still_installed("nothing can be written there");
+        let e = replaced::tests::while_flushes_fail(|| remove(&|_| ())).unwrap_err();
+        assert!(e.to_string().ends_with("couldn't be flushed"), "{e}");
+        still_installed("the copy couldn't be flushed");
+        let e = while_in_use(&dest, || remove(&|_| ())).unwrap_err().to_string();
+        assert!(e.starts_with("could not remove"), "{e}");
+        still_installed("the folder is in use once it is copied");
+
+        remove(&|_| ()).unwrap();
+        let news = replaced::take_news(data);
+        assert_eq!((news.len(), copies()), (1, 1));
+        let kept = &news[0].1;
+        assert!(kept.starts_with(&disk) && !dest.exists());
+        assert_eq!(files(kept), whole);
+        next_start();
+        assert!(entries(&parent).is_empty(), "{:?}", entries(&parent));
+        assert_eq!(files(kept), whole);
         done(&parent);
     }
 

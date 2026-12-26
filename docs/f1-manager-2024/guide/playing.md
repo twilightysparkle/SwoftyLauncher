@@ -24,7 +24,7 @@ With no addon installed, the list says `No addons yet` and `Find addons for F1 M
 - **Settings**: select an addon. Its panel's **Settings** has its options, with `Changes apply the next time the game starts`, or `Changes apply once Hello Weekend is on` while it is off. **Reset to defaults** shows once one is changed. The values are kept in `addon-data/<id>/options.json`. A change in the game's [**SWOFTY** menu](#the-swofty-menu) is saved there too: the game and the Library hold the same values.
 - **Conflicts**: an addon that loses a [conflict](/f1-manager-2024/std/conflicts), or shares a track slot, says so on its row, such as `Its fastest lap banner is replaced by Hello Weekend's`, and its panel's **Conflicts** has the line with **Use this one**.
 - **Open folder**: in the header, `$DATA/games/f1_manager_24/addons/`, which the line under the list names too.
-- **Uninstall**, in an addon's menu: removes the addon's folder and takes it out of every profile. Its data folder, `addon-data/<id>/`, stays.
+- **Uninstall**, in an addon's menu: takes the addon out of every profile. Its data folder, `addon-data/<id>/`, stays. The launcher keeps your copy for 14 days in `$DATA/set-aside/replaced-addons/f1_manager_24/`, unless the Addon Browser has the same one to install again. It does the same when you install a file with other contents over an addon. To get a copy back, close the game and drop its folder on the launcher.
 
 ![The Library with Swofty Core under Built In and Hello Weekend selected: its Settings tab with Corner, Show the flag and Main menu button](/screenshots/f1-manager-2024/library-settings.png)
 <!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->

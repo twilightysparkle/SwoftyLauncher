@@ -104,7 +104,7 @@ const runtime::Sig S_CELLS{
     "site_Game_CarSetupVm_SliderCells",
     "48 8D 05 ?? ?? ?? ?? 48 8B 04 F0 48 8B 00 C5 F8 57 C0 C5 F0 57 C9 48 85 C0 74 05 C5 FA 10 48 08 48 8D 05 "
     "?? ?? ?? ?? 48 8B 04 F0 48 8B 00 48 85 C0 74 05 C5 FA 10 40 08 48 8D 05 ?? ?? ?? ?? 48 8B 04 F0",
-    0xc19a90,
+    0xc198a0,
     runtime::Sig::addr,
     0,
     0,

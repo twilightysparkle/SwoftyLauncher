@@ -201,13 +201,13 @@ Builds a small stand-in `F1_25.exe` that carries the signatures and the real hom
 native/test/run_bind_test.sh
 ```
 
-Runs the binding resolver over a synthetic packed image under Wine: deferral, the decrypted-stage pass, the retries, failing closed and the `[bind]` line format. With `work/exe/F1_25.exe` it also resolves every Steam binding through the core. CI runs it on every push.
+Runs the binding resolver over a synthetic packed image under Wine: deferral, the decrypted-stage pass, the retries, failing closed and the `[bind]` line format. With the KB build (`native/test/game_images.py`) it also resolves every Steam binding through the core. CI runs it on every push.
 
 ```sh
 native/test/run_scan_test.sh
 ```
 
-Checks the loader's scan against a byte-by-byte scan and the scan cache format on the host. With `work/exe/F1_25.exe` and a built `native/dist/`, it also checks that every binding matches at its KB address and has exactly one hit there, and prints the scan timings. It is a host test: `run_tests.sh scan` builds and runs it, and it takes no game lock.
+Checks the loader's scan against a byte-by-byte scan and the scan cache format on the host. With the KB build (`native/test/game_images.py`) and a built `native/dist/`, it also checks that every binding matches at its KB address and has exactly one hit there, and prints the scan timings. It is a host test: `run_tests.sh scan` builds and runs it, and it takes no game lock.
 
 ```sh
 native/test/run_log_fallback_test.sh

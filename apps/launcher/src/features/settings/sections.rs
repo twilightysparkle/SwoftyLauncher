@@ -40,9 +40,12 @@ impl Shell {
             Some(Source::EaApp) => tr("Start the EA app automatically"),
             _ => tr("Start Steam automatically"),
         };
+        let game = swofty_core::game::GameId::F1_25;
         let start = Switch::new("settings-start-store")
-            .checked(self.prefs.start_store)
-            .on_click(cx.listener(|this, on: &bool, window, cx| this.set_start_store(*on, window, cx)));
+            .checked(self.prefs.launch.start_store_for(game))
+            .on_click(
+                cx.listener(move |this, on: &bool, window, cx| this.set_start_store(game, *on, window, cx)),
+            );
         let shell = cx.entity().downgrade();
         let vr = self.launch_mode().is_vr();
         let mode = |label: &'static str, mode: LaunchMode| {
@@ -68,7 +71,7 @@ impl Shell {
             Group::new(tr("Starting the game"))
                 .row(
                     SettingRow::new(start_label)
-                        .description(tr("When you press Play"))
+                        .description(trf!("When you press Play for {game}", game = game.info().name))
                         .control(start),
                 )
                 .row(

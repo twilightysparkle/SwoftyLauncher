@@ -10,8 +10,10 @@ use super::profiles::{load_profile, profile_write};
 use super::replaced::{self, GAME};
 use super::scan::Unreadable;
 use super::swap::{
-    SCRATCH_PREFIX, STAGING_PREFIX, Scratch, delete_addon_dir, swap_in_keeping_held, swap_lock_for,
+    SCRATCH_PREFIX, STAGING_PREFIX, Scratch, delete_addon_dir, move_addon_dir, swap_in_keeping_held,
+    swap_lock_for,
 };
+use crate::catalog::Feed;
 use crate::manifest::{AddonManifest, MANIFEST_FILE};
 use crate::profile;
 use crate::{Error, Result, io_err};
@@ -61,6 +63,11 @@ fn copy_dir_inner(src: &Path, dest: &Path, prefer_hardlink: bool) -> Result<()> 
         }
     }
     Ok(())
+}
+
+/// The version of the addon in `dir`, for naming a copy of it.
+fn version_in(dir: &Path) -> String {
+    AddonManifest::load(dir).map_or_else(|_| "unread".to_owned(), |m| m.version.to_string())
 }
 
 impl Store {
@@ -206,6 +213,11 @@ impl Store {
         if from.listed().is_some() {
             crate::addons::imported::refuse_listed(self, &m)?;
         }
+        let by_hand = match from {
+            InstallFrom::Other => true,
+            InstallFrom::Helper(helper) => crate::addons::imported::made_by(helper, &m),
+            _ => false,
+        };
         let id = match from {
             InstallFrom::Helper(helper) if crate::addons::imported::made_by(helper, &m) => {
                 crate::addons::imported::install_id(self, src, &m)?
@@ -302,25 +314,30 @@ impl Store {
                 &mut |d| std::fs::remove_dir_all(d),
             )
         };
-        if let InstallFrom::Room(_, _, at) = from {
-            let version =
-                AddonManifest::load(&dest).map_or_else(|_| "unread".to_owned(), |m| m.version.to_string());
-            let room = replaced::Swap {
-                id: &id,
-                version: &version,
-                staging: &staging,
-                dest: &dest,
-                now: crate::time::now_secs(),
-            };
-            let kept = replaced::put_for_room(&self.root, GAME, &room, swap).inspect_err(|_| {
-                // Without it the next start wouldn't put an old copy back that couldn't go back now.
-                if fresh || dest.exists() {
-                    std::fs::remove_dir_all(&staging).ok();
-                }
-            })?;
-            *at.borrow_mut() = kept;
-        } else {
-            swap(None)?;
+        let version = version_in(&dest);
+        let to = replaced::Swap {
+            id: &id,
+            version: &version,
+            staging: &staging,
+            dest: &dest,
+            now: crate::time::now_secs(),
+        };
+        // Without it the next start wouldn't put an old copy back that couldn't go back now.
+        let unstage = |_: &Error| {
+            if fresh || dest.exists() {
+                std::fs::remove_dir_all(&staging).ok();
+            }
+        };
+        match from {
+            InstallFrom::Room(_, _, at) => {
+                let kept = replaced::put_for_room(&self.root, GAME, &to, swap).inspect_err(unstage)?;
+                *at.borrow_mut() = kept;
+            }
+            _ if by_hand => {
+                let feed = Feed::f1_25(&self.root);
+                replaced::put_by_hand(&self.root, GAME, &m.name, &feed, &to, swap).inspect_err(unstage)?;
+            }
+            _ => swap(None)?,
         }
         std::fs::remove_file(self.registry_install_path(&m.id)).ok();
         if fresh {
@@ -415,14 +432,23 @@ impl Store {
         }
         let name = AddonManifest::load(&dir).map_or_else(|_| id.to_owned(), |m| m.name);
         crate::game_folder::busy::refuse_change(&self.root, id, &name)?;
+        let listed = replaced::listed_again(&self.root, GAME, id, &dir, &Feed::f1_25(&self.root));
         let _write = profile_write();
         self.helpers.forget(id);
-        delete_addon_dir(
-            &dir,
-            &name,
-            &mut |from, to| std::fs::rename(from, to),
-            &mut delete,
-        )?;
+        let mut rename = |from: &Path, to: &Path| std::fs::rename(from, to);
+        if listed {
+            delete_addon_dir(&dir, &name, &mut rename, &mut delete)?;
+        } else {
+            let gone = replaced::Removal {
+                id,
+                name: &name,
+                version: &version_in(&dir),
+                now: crate::time::now_secs(),
+            };
+            replaced::remove_keeping(&self.root, GAME, &gone, |kept| {
+                move_addon_dir(&dir, &name, kept, &mut rename, &mut delete)
+            })?;
+        }
         std::fs::remove_file(self.registry_install_path(id)).ok();
         for name in self.profile_names()? {
             let path = self.profiles_dir().join(format!("{name}.json"));

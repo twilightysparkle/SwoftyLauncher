@@ -1348,7 +1348,7 @@ impl Shell {
         let root = self.store.root.clone();
         let how = How {
             direct: false,
-            start_store: self.store.config().launch.start_store,
+            start_store: self.store.config().launch.start_store_for(self.games.active),
         };
         let mut asks = Asks {
             key: self.career_record_key(),

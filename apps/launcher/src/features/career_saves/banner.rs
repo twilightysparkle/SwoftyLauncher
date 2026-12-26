@@ -14,7 +14,9 @@ use crate::ui::tokens::space::GUTTER;
 
 impl Shell {
     pub(crate) fn saves_banner(&self, on_page: bool, _: Palette, cx: &mut Context<Self>) -> Option<Div> {
-        let shown = self.saves.visible_banner()?.shown();
+        let banner = self.saves.visible_banner()?;
+        let review_button = !on_page || banner.reviewable();
+        let shown = banner.shown();
         let kind = shown.kind;
         let review = shown.snapshot.clone();
         let restorable = shown.restorable;
@@ -44,18 +46,20 @@ impl Shell {
                         })),
                 )
             })
-            .child(
-                Button::new("saves-banner-review")
-                    .outline()
-                    .tap_sm()
-                    .label(match on_page {
-                        true => tr("Review the restore"),
-                        false => tr("Open Career saves"),
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_saves(Some(review.clone()), cx);
-                    })),
-            )
+            .when(review_button, |row| {
+                row.child(
+                    Button::new("saves-banner-review")
+                        .outline()
+                        .tap_sm()
+                        .label(match on_page {
+                            true => tr("Review the restore"),
+                            false => tr("Open Career saves"),
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_saves(Some(review.clone()), cx);
+                        })),
+                )
+            })
             .child(
                 Button::new("saves-banner-dismiss")
                     .ghost()
