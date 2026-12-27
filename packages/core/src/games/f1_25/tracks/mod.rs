@@ -7,6 +7,7 @@ mod older;
 mod profile;
 mod records;
 mod refs;
+mod room;
 mod schedule;
 mod video;
 
@@ -38,6 +39,7 @@ pub use self::records::{
 };
 use self::refs::TRACK_DATA;
 pub(crate) use self::refs::{keep_track_refs, untracked_weekends};
+pub use self::room::KeptTo64;
 pub(crate) use self::schedule::{
     Schedule, drop_left_out_orders, option_tracks, restore_weekends, season_tracks,
 };

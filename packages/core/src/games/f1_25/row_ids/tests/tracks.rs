@@ -181,3 +181,28 @@ fn a_kept_track_id_that_stock_now_holds_moves_and_is_aliased() {
     assert!(why.contains("46"), "{why}");
     assert_eq!(store.get("mod.a/tracks.Track/a"), Some(47));
 }
+
+/// A build that holds 64 tracks after one that held more: a saved calendar names a track by its id.
+#[test]
+fn a_track_a_smaller_build_leaves_out_keeps_its_id() {
+    let name = |i: i64| format!("mod.t{i}");
+    let mut store = Store::default();
+    for i in 0..100 {
+        store.track_stat_id(&name(i), "t", None, 0, &|_| false).unwrap();
+    }
+    let ids = |s: &Store| -> Vec<Option<i64>> {
+        (0..100)
+            .map(|i| s.get(&format!("mod.t{i}/tracks.Track/t")))
+            .collect()
+    };
+    let before = ids(&store);
+    // Every addon is on, the build only takes the first 64 tracks, and a new track asks after them.
+    store.building((0..100).map(name).chain(["mod.new".to_owned()]));
+    for i in 0..64 {
+        let (id, _) = store.track_stat_id(&name(i), "t", None, 0, &|_| false).unwrap();
+        assert_eq!(Some(id), before[i as usize]);
+    }
+    let (new, _) = store.track_stat_id("mod.new", "t", None, 0, &|_| false).unwrap();
+    assert!(!before.contains(&Some(new)));
+    assert_eq!(ids(&store), before);
+}

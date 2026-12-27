@@ -194,6 +194,7 @@ pub fn track_limit(
     let ops = tracks::track_ops(store, &p, &on, &order, &addons, std16)?;
     let fit = tracks::fit_tracks(store, game, &addons, &order, std16, &p, ops)?;
     check.fitted = true;
+    check.room = fit.room.unwrap_or(check.room);
     check.limit = fit.limit;
     check.fitting = fitting.elapsed();
     Ok(check)

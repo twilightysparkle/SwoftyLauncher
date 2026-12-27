@@ -36,7 +36,7 @@ Where Swofty's core raises or guards a limit, that is the state of launcher 1.13
 | Collision tiles | 1,500, shared with other large collision objects | Config. The core reads the same number in game | The last tiles are missing without a message, and cars fall through the ground. A track with 1,663 tiles did this in a test | Yes. The core makes it 8,192 (#1533) | 1.0.145; test not recorded |
 | AI markers of one kind on one route | 256 | Code and test | A crash as the track loads | Guarded by the core (#1530) | 1.0.141; test not recorded |
 | TrackInfo height tiles | 99 | Code and test | A crash as the session ends | Yes. The core sizes it to the track (#1810) | 1.0.141; test not recorded |
-| Tracks in one game | 64 with track data, 35 of them the game's own | Code and test | A black screen after the EA logo | Yes, on Steam 1.0.145: the core lifts it and 254 tracks fit, 43 of them the game's own. On other versions the launcher [leaves tracks out](/reference/installing-tracks) | 1.0.145, with 95 tracks |
+| Tracks in one game | 64 with track data, 35 of them the game's own | Code and test | A black screen after the EA logo | Yes, on Steam 1.0.145: the core lifts it and 254 tracks fit, 43 of them the game's own. On other versions, in rooms and in co-op careers the launcher [leaves tracks out](/reference/installing-tracks) | 1.0.145, with 95 tracks |
 | Marshal light zones | 21 | The launcher's own check (#1987) | Wrong values in the UDP telemetry | No. The launcher warns (#1987) | 1.0.141 |
 | Track limit volumes | 65,535, about 21,800 sections | Code | The wrong volume is used | Not needed | 1.0.141 |
 

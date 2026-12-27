@@ -109,6 +109,8 @@ pub(super) struct FittedTracks {
     /// The build's notice for the tracks the full lists leave out.
     pub warning: Option<String>,
     pub limit: Option<crate::tracks::TrackLimit>,
+    /// The room the tracks were fitted to; none when too few are on to fill the game's lists.
+    pub room: Option<crate::tracks::TrackRoom>,
 }
 
 /// The packages `ops` and the track records of `order` add, with the tracks past the game's track lists' room
@@ -134,12 +136,15 @@ pub(super) fn fit_tracks(
         dropped: Vec::new(),
         warning: None,
         limit: None,
+        room: None,
     };
     if !crate::tracks::may_fill_track_lists(fitted.tracks.len()) {
         return Ok(fitted);
     }
+    let room = crate::tracks::TrackRoom::for_build(store, &p.name, &game.dir);
+    fitted.room = Some(room.0);
     let (listed, stock) = shipped_tracks(&original(&store.root, game, GVDB))?;
-    let listed = listed.with_room(crate::tracks::TrackRoom::of(&game.dir));
+    let listed = listed.with_room(room);
     let season = crate::tracks::season_tracks(store, order, addons, &stock);
     let tracks = std::mem::take(&mut fitted.tracks);
     let (kept, full) =
@@ -316,6 +321,7 @@ impl Tracks {
             dropped,
             warning,
             limit,
+            ..
         } = fit_tracks(
             store,
             run.game,

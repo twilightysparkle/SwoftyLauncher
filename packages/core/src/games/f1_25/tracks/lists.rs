@@ -9,7 +9,7 @@ use crate::build_support;
 use crate::content::track_package::{TrackPackage, Unusable};
 use crate::row_ids::TRACK_STAT_MAX;
 
-use super::{BuildTrack, TRACK_DATA, TRACKS};
+use super::{BuildTrack, KeptTo64, TRACK_DATA, TRACKS};
 
 /// The most tracks the game's own track lists hold. F1 25 gives each listed track one bit of a 64-bit set when it
 /// loads its options at boot (`cmp eax, 0x40` then `bts` at 0x142ae87c7 on Steam) and throws
@@ -61,6 +61,7 @@ pub struct ListedTracks {
     rows: BTreeSet<String>,
     with_data: BTreeSet<String>,
     room: TrackRoom,
+    kept_to_64: Option<KeptTo64>,
 }
 
 impl ListedTracks {
@@ -84,11 +85,17 @@ impl ListedTracks {
             rows,
             with_data,
             room: TrackRoom::default(),
+            kept_to_64: None,
         }
     }
 
-    pub fn with_room(self, room: TrackRoom) -> Self {
-        Self { room, ..self }
+    /// The lists with the room [`TrackRoom::for_build`] gives.
+    pub fn with_room(self, (room, kept_to_64): (TrackRoom, Option<KeptTo64>)) -> Self {
+        Self {
+            room,
+            kept_to_64,
+            ..self
+        }
     }
 
     /// How many places the game's own tracks take.
@@ -239,9 +246,13 @@ pub fn track_lists_full_warning(listed: &ListedTracks, left_out: &[String]) -> O
         TrackRoom::Listed => ", and more stop it at a black screen after the EA logo",
         TrackRoom::StatIds => "",
     };
+    let why = match listed.kept_to_64 {
+        Some(why) => format!(". {}", why.text()),
+        None => String::new(),
+    };
     Some(format!(
         "Too many tracks: {} track(s) are left out of this build because the game has room for {places} tracks, \
-         {stock} of its own and {added} added ones{past}: {shown}. Turn some track addons off to play them",
+         {stock} of its own and {added} added ones{past}: {shown}. Turn some track addons off to play them{why}",
         left_out.len(),
     ))
 }
@@ -267,6 +278,9 @@ pub struct TrackLimit {
     /// Whether the build plays a career's own set of addons, which no player can turn addons off in.
     #[serde(default)]
     pub career: bool,
+    /// Why the build holds the game's own 64 tracks where the core makes room for more.
+    #[serde(default)]
+    pub kept_to_64: Option<KeptTo64>,
 }
 
 impl TrackLimit {
@@ -274,6 +288,7 @@ impl TrackLimit {
         (!names.is_empty()).then(|| Self {
             room: listed.places(),
             stock: listed.stock(),
+            kept_to_64: listed.kept_to_64,
             names,
             addons: addons.into_iter().collect::<BTreeSet<_>>().into_iter().collect(),
             ..Self::default()

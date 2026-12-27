@@ -55,7 +55,13 @@ Every `ai/<vehicle_package>/<team>/` folder, stand-ins included, is written to `
 okayama: 12 team AI folder(s) go in archives of their own
 ```
 
-On Steam 1.0.145, the core lifts the limit of the game's track lists, and a build holds 254 tracks. The game reads a track's `statId` as one byte, and every track row takes one: the 43 rows the game ships and each track that is added under a new code. That leaves 211 added tracks.
+On Steam 1.0.145, the core lifts the limit of the game's track lists, and a build holds 254 tracks. The game reads a track's `statId` as one byte, and every track row takes one: the 43 rows the game ships and each track that is added under a new code. That leaves 211 added tracks. Some builds hold 64 there too, and the **Too many tracks** warning then says why:
+
+- A room or a co-op career. Its players match addons and stat ids, not the tracks a build left out, so every PC leaves out the same ones.
+- `SWOFTY_TRACK_LIMIT_GUARD` is `0` or `off` in `launch.env` of `config.json` or in the launcher's environment.
+- `loader.log` of the last start says the track limit guard was off or its hook failed. The guard tries again at every start, so once a start has it working, the next Play holds 254 again.
+
+A track left out this way keeps its `statId` ([The database](#the-database)).
 
 On every other version, the EA App's included, the game's track lists hold 64 tracks: the 35 stock tracks with a `TrackData` row in some dataset (`madrid` isn't listed) and 29 added ones. A track takes a place when its base track has `TrackData`; a track that replaces a listed stock track takes none. A 65th track stops F1 25 at a black screen after the EA logo. Either way, a build keeps the tracks in load order until the room is full and leaves out the rest:
 

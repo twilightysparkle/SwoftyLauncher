@@ -302,7 +302,7 @@ fn a_weekend_names_its_track_in_either_season_style() {
 #[test]
 fn past_the_lists_every_new_track_row_takes_a_stat_id() {
     let listed = ListedTracks::of(&stock_lists());
-    let rows = listed.clone().with_room(TrackRoom::StatIds);
+    let rows = listed.clone().with_room((TrackRoom::StatIds, None));
     let stock = rows.stock();
     assert!(
         stock > listed.stock(),
@@ -350,4 +350,88 @@ fn an_exe_the_core_guard_is_not_proven_on_keeps_the_games_64_tracks() {
         (TrackRoom::Listed.places(), TrackRoom::StatIds.places()),
         (64, 254)
     );
+}
+
+#[test]
+fn rooms_and_a_guard_that_is_off_keep_the_games_64_tracks() {
+    use crate::tracks::room::guard_off;
+    let raised = TrackRoom::StatIds;
+    assert_eq!(raised.kept(false, || None), (TrackRoom::StatIds, None));
+    assert_eq!(
+        raised.kept(true, || panic!("a room holds 64 whatever the guard does")),
+        (TrackRoom::Listed, Some(KeptTo64::Room))
+    );
+    for why in [KeptTo64::Off, KeptTo64::Failed] {
+        assert_eq!(raised.kept(false, || Some(why)), (TrackRoom::Listed, Some(why)));
+    }
+    // Where the exe has no more room there is nothing to explain.
+    assert_eq!(
+        TrackRoom::Listed.kept(true, || panic!("not asked")),
+        (TrackRoom::Listed, None)
+    );
+
+    let env = |v: &str| [("Swofty_Track_Limit_Guard".to_owned(), v.to_owned())].into();
+    assert!(!guard_off(&Default::default(), None));
+    assert!(guard_off(&env("0"), None) && guard_off(&env("off"), None));
+    assert!(guard_off(&Default::default(), Some("0".into())));
+    // config.json's launch.env wins over the launcher's own environment.
+    assert!(!guard_off(&env("1"), Some("0".into())));
+
+    let listed = ListedTracks::of(&stock_lists()).with_room((TrackRoom::Listed, Some(KeptTo64::Failed)));
+    let text = track_lists_full_warning(&listed, &["Mugello".into()]).unwrap();
+    assert!(
+        text.contains("room for 64 tracks") && text.ends_with(KeptTo64::Failed.text()),
+        "{text}"
+    );
+    let limit = TrackLimit::new(&listed, vec!["Mugello".into()], vec!["mod.mugello".into()]).unwrap();
+    assert_eq!(limit.kept_to_64, Some(KeptTo64::Failed));
+}
+
+#[test]
+fn the_newest_session_that_names_the_guard_says_whether_it_works() {
+    use crate::tracks::room::failed_last;
+    let root = std::env::temp_dir().join(format!("swofty-track-guard-log-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let store = Store::new(root.clone());
+    assert!(!failed_last(&store));
+    let log = |session: &str, rel: &str, said: &str| {
+        let path = store.sessions_dir().join(session).join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let resolved = "2026-12-27 03:57:25.045 [24416] [tracks] track limit guard: Game_Option_ListValues resolved to base+0x2ab8060";
+        std::fs::write(
+            path,
+            format!("{resolved}\n2026-12-27 03:57:25.051 [24416] {said}\n"),
+        )
+        .unwrap();
+    };
+    log(
+        "20261227-010000",
+        "loader.log",
+        "[tracks] track limit guard armed: the game starts with more than 64 tracks",
+    );
+    assert!(!failed_last(&store));
+    log(
+        "20261227-020000",
+        "loader.log",
+        "[tracks] track limit guard: the hook failed: no room for a trampoline",
+    );
+    assert!(failed_last(&store));
+    // The session Play just made, and one whose log names no outcome, leave the last answer standing.
+    std::fs::create_dir_all(store.sessions_dir().join("20261227-030000")).unwrap();
+    log("20261227-030100", "loader.log", "[core] version 1.13.55");
+    assert!(failed_last(&store));
+    // The guard tries again at the start with 64 tracks: working there gives the room back.
+    log(
+        "20261227-040000",
+        "game-logs/loader.log",
+        "[tracks] track limit guard armed: the game starts with more than 64 tracks",
+    );
+    assert!(!failed_last(&store));
+    log(
+        "20261227-050000",
+        "loader.log",
+        "[tracks] track limit guard off (SWOFTY_TRACK_LIMIT_GUARD=0)",
+    );
+    assert!(failed_last(&store));
+    std::fs::remove_dir_all(&root).ok();
 }

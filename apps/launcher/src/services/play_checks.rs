@@ -742,10 +742,28 @@ pub(crate) fn limit_text(room: usize, names: &[String]) -> String {
     )
 }
 
+fn kept_to_64_text(why: swofty_core::tracks::KeptTo64) -> String {
+    use swofty_core::tracks::KeptTo64;
+    match why {
+        KeptTo64::Room => tr("Rooms and co-op careers hold 64 tracks, so that every player has the same ones."),
+        KeptTo64::Off => tr(
+            "SWOFTY_TRACK_LIMIT_GUARD turns off the part of Swofty that makes room for more.",
+        ),
+        KeptTo64::Failed => tr(
+            "The part of Swofty that makes room for more did not start the last time the game ran. Once a start has it working, the next Play holds more again.",
+        ),
+    }
+    .to_string()
+}
+
 pub(crate) fn limit_note(limit: &swofty_core::tracks::TrackLimit) -> Note {
     let text = match limit.career {
         true => career_limit_text(limit.room, &limit.names, &limit.calendar),
         false => limit_text(limit.room, &limit.names),
+    };
+    let text = match limit.kept_to_64 {
+        Some(why) => format!("{text} {}", kept_to_64_text(why)),
+        None => text,
     };
     Note::warning(tr("Too many tracks"), text)
 }
@@ -1295,6 +1313,26 @@ mod tests {
             identity: Duration::from_millis(3),
             record: Duration::from_millis(1),
         }
+    }
+
+    #[test]
+    fn limit_note_says_why_a_build_keeps_to_64() {
+        use swofty_core::tracks::{KeptTo64, TrackLimit};
+        let note = |kept_to_64| {
+            limit_note(&TrackLimit {
+                room: 64,
+                names: vec!["Mugello".into()],
+                kept_to_64,
+                ..Default::default()
+            })
+            .body
+        };
+        let plain = note(None);
+        assert_eq!(plain, limit_text(64, &["Mugello".into()]));
+        assert!(note(Some(KeptTo64::Room)).ends_with("so that every player has the same ones."));
+        assert!(note(Some(KeptTo64::Off)).contains("SWOFTY_TRACK_LIMIT_GUARD"));
+        assert!(note(Some(KeptTo64::Failed)).starts_with(&plain));
+        assert!(note(Some(KeptTo64::Failed)).contains("did not start the last time"));
     }
 
     #[test]
