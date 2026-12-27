@@ -21,6 +21,13 @@ pub fn is_stall_name(name: &str) -> bool {
     name.starts_with("stall-") && name.ends_with(".txt")
 }
 
+/// The core's early report of a jump to an address without code (`jump-<time>.txt`), written before anything decides
+/// whether the game crashes. An addon may catch such a fault on purpose, so it is kept and sent but never read as a
+/// crash.
+pub fn is_early_name(name: &str) -> bool {
+    name.starts_with("jump-") && name.ends_with(".txt")
+}
+
 /// The path the loader's last `crash report <path>.txt:` line names, as written: `swofty\crash-….txt` for the
 /// game folder, a full path for the data folder.
 pub fn logged_path(loader: &str) -> Option<String> {
@@ -47,7 +54,7 @@ pub fn keep_fallback(data: &Path, dest: &Path, launched: SystemTime) -> usize {
         let path = e.path();
         let name = e.file_name();
         let name = name.to_string_lossy();
-        if !(is_crash_name(&name) || is_stall_name(&name)) || !path.is_file() {
+        if !(is_crash_name(&name) || is_stall_name(&name) || is_early_name(&name)) || !path.is_file() {
             continue;
         }
         let fresh = std::fs::metadata(&path)
@@ -106,6 +113,17 @@ mod tests {
     }
 
     #[test]
+    fn an_early_report_is_no_crash_report() {
+        assert!(is_early_name("jump-20261227-123300.txt"));
+        assert!(!is_crash_name("jump-20261227-123300.txt"));
+        assert!(!is_stall_name("jump-20261227-123300.txt"));
+        assert!(!is_early_name("crash-20261227-123300.txt"));
+        let line = "[crash] early report swofty\\jump-20261227-123300.txt: a jump to 0x0, where there is no code; the fault \
+                    is passed on and the game may go on\n";
+        assert_eq!(logged_name(line), None);
+    }
+
+    #[test]
     fn moves_only_this_sessions_fallback_reports() {
         let root = std::env::temp_dir().join(format!("swofty-crash-report-{}", std::process::id()));
         std::fs::remove_dir_all(&root).ok();
@@ -124,8 +142,10 @@ mod tests {
         std::fs::write(state.join("crash-20261101-125350.dmp"), "MDMP").unwrap();
         std::fs::write(state.join("loader-fallback.log"), "log").unwrap();
         std::fs::write(state.join("stall-20261101-125300.txt"), "stall").unwrap();
+        std::fs::write(state.join("jump-20261101-125300.txt"), "jump").unwrap();
         let dest = root.join("sessions/one/game-logs");
-        assert_eq!(keep_fallback(&root, &dest, launched), 3);
+        assert_eq!(keep_fallback(&root, &dest, launched), 4);
+        assert!(dest.join("jump-20261101-125300.txt").is_file());
         assert!(dest.join("stall-20261101-125300.txt").is_file());
         assert!(dest.join("crash-20261101-125350.txt").is_file());
         assert!(dest.join("crash-20261101-125350.dmp").is_file());

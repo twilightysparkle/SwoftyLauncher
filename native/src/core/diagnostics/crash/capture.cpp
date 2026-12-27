@@ -160,13 +160,13 @@ void report_head(const char *when, const EXCEPTION_RECORD *r, uintptr_t ip, DWOR
     }
 }
 
-void report(const char *when, EXCEPTION_POINTERS *e)
+bool report(const char *when, EXCEPTION_POINTERS *e)
 {
     auto r = e->ExceptionRecord;
     auto c = e->ContextRecord;
     report_head(when, r, c->Rip, GetCurrentThreadId());
     if (r->ExceptionCode == EXCEPTION_STACK_OVERFLOW)
-        return;
+        return false;
     cl("[crash]   rax=%016llx rbx=%016llx rcx=%016llx rdx=%016llx", c->Rax, c->Rbx, c->Rcx, c->Rdx);
     cl("[crash]   rsi=%016llx rdi=%016llx rbp=%016llx rsp=%016llx", c->Rsi, c->Rdi, c->Rbp, c->Rsp);
     cl("[crash]   r8 =%016llx r9 =%016llx r10=%016llx r11=%016llx", c->R8, c->R9, c->R10, c->R11);
@@ -182,13 +182,14 @@ void report(const char *when, EXCEPTION_POINTERS *e)
     lost_code::Found found;
     if (!lost_code_at(r, *c, lo, hi, found)) {
         backtrace(*c, false);
-        return;
+        return false;
     }
     char line[lost_code::LINE];
     lost_code::headline(found, line, sizeof line);
     cl("[crash]   %s", line);
     lost_code::details(found, lost_module, [](const char *text) { cl("[crash]   %s", text); });
     backtrace(start_at(found, *c), false);
+    return true;
 }
 
 bool enter() { return InterlockedCompareExchange(&capture.busy, (LONG)GetCurrentThreadId(), 0) == 0; }
@@ -311,6 +312,31 @@ bool request_report(Kind kind, const char *reason, const EXCEPTION_RECORD *rec, 
     return true;
 }
 
+void report_early(const EXCEPTION_RECORD *rec, const CONTEXT *ctx)
+{
+    EarlyReport &early = report_writer.early;
+    if (early.off || !early.go_event || !report_writer.writer_tid || GetCurrentThreadId() == report_writer.writer_tid ||
+        report_writer.claimed || InterlockedCompareExchange(&early.taken, 1, 0))
+        return;
+    Request &req = early.req;
+    req.kind = K_EXCEPTION;
+    req.tid = GetCurrentThreadId();
+    req.ms = GetTickCount64();
+    stack_bounds(req.lo, req.hi);
+    snprintf(req.reason, sizeof req.reason,
+             "a jump to 0x%llx, where there is no code; the fault is passed on and the game may go on",
+             (unsigned long long)ctx->Rip);
+    req.has_exception = true;
+    req.rec = *rec;
+    req.rec.ExceptionRecord = nullptr;
+    memcpy(&req.ctx, ctx, sizeof(CONTEXT));
+    req.loader_lock = holds_loader_lock();
+    SetEvent(early.go_event);
+    // The writer may need the loader lock: a thread that holds it goes on at once.
+    if (!req.loader_lock)
+        WaitForSingleObject(early.done_event, EARLY_WAIT_MS);
+}
+
 // A stack overflow, or less than SWOFTY_LOW_STACK of this thread's stack left with a writer to hand the exception to.
 bool low_stack(DWORD code, size_t &left)
 {
@@ -395,15 +421,18 @@ LONG CALLBACK veh(EXCEPTION_POINTERS *e)
         return EXCEPTION_CONTINUE_SEARCH;
     uintptr_t ip = e->ContextRecord->Rip;
     std::string at;
+    bool lost = false;
     if (first_time(ip)) {
         at = where(ip);
         if (capture.reports < MAX_REPORTS)
-            report(FIRST_CHANCE, e);
+            lost = report(FIRST_CHANCE, e);
         else
             cl("[crash] first-chance %s (0x%08lx) at %s; report cap reached, no details", code_name(code), code, at.c_str());
         blackbox::note("exception", fmt("first-chance %s at ", code_name(code)).c_str(), at.c_str());
     }
     leave();
+    if (lost)
+        report_early(e->ExceptionRecord, e->ContextRecord);
     if (certain) {
         runtime::hud_fatal();
         if (at.empty())

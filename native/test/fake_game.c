@@ -4105,6 +4105,28 @@ static LONG CALLBACK handled_fault(EXCEPTION_POINTERS *e)
                : EXCEPTION_CONTINUE_SEARCH;
 }
 
+// Catches a jump to 0 as an addon might, after the core's handler, and goes back to the caller. The early report must be on
+// disk by now: from here the game can end without another word.
+static LONG CALLBACK handled_jump(EXCEPTION_POINTERS *e)
+{
+    const EXCEPTION_RECORD *r = e->ExceptionRecord;
+    if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2 || r->ExceptionInformation[0] != 8 ||
+        e->ContextRecord->Rip)
+        return EXCEPTION_CONTINUE_SEARCH;
+    WIN32_FIND_DATAW found;
+    wchar_t path[MAX_PATH * 2];
+    GetModuleFileNameW(NULL, path, MAX_PATH);
+    wcscpy(wcsrchr(path, L'\\') + 1, L"swofty\\jump-*.txt");
+    HANDLE h = FindFirstFileW(path, &found);
+    printf("      the early report is on disk when the fault is passed on: %s\n",
+           h != INVALID_HANDLE_VALUE && found.nFileSizeLow > 4096 ? "yes" : "no");
+    if (h != INVALID_HANDLE_VALUE)
+        FindClose(h);
+    e->ContextRecord->Rip = *(const DWORD64 *)e->ContextRecord->Rsp;
+    e->ContextRecord->Rsp += 8;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
 static int write_text(const wchar_t *path, const char *text)
 {
     HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -4396,6 +4418,19 @@ int main(int argc, char **argv)
     if (main_argc > 1 && !strcmp(main_argv[1], "crash_call_null")) {
         SetErrorMode(SEM_NOGPFAULTERRORBOX);
         fake_call_null();
+    }
+    if (main_argc > 1 && !strncmp(main_argv[1], "jump_caught", 11)) {
+        SetErrorMode(SEM_NOGPFAULTERRORBOX);
+        AddVectoredExceptionHandler(0, handled_jump);
+        fake_call_null();
+        fake_call_null();
+        printf("      the game went on after both jumps\n");
+        fflush(stdout);
+        if (!strcmp(main_argv[1], "jump_caught_crash"))
+            fake_crash((volatile int *)0x10);
+        // An exit within 10 s of a fatal-class fault gets a crash report of its own (EXIT_AFTER_FATAL_MS), so play on past it.
+        Sleep(11000);
+        ExitProcess(0);
     }
     if (main_argc > 1 && !strcmp(main_argv[1], "crash_return_null")) {
         SetErrorMode(SEM_NOGPFAULTERRORBOX);

@@ -25,6 +25,9 @@ constexpr size_t ROW_SLOTS_END = 0x10;
 constexpr size_t ROW_SLOT = 0x10;
 constexpr size_t ROW_SLOT_RECORD = 0x8;
 constexpr size_t COOP_ROW_IDS = 24;
+// A career's list holds its reserves and free agents beside the race seats: 77 to 212 entrants in players' logs, where a
+// grid's own list stops at MAX_LIST_ENTRANTS. Only this check reads that far.
+constexpr size_t MAX_CAREER_ENTRANTS = 1024;
 
 struct RowCount {
     size_t named = 0, missing = 0, unread = 0;
@@ -33,6 +36,8 @@ struct RowCount {
 
 struct CoopRows {
     int64_t entrants = -1;
+    // The list's size in bytes, -1 when it could not be read.
+    int64_t bytes = -1;
     RowCount teams, cars;
 };
 
@@ -73,7 +78,8 @@ template <class Read> CoopRows coop_rows(Read read, uintptr_t manager)
     uintptr_t begin = 0, end = 0, system = 0;
     if (!read(manager + MGR_SESSION_BEGIN, begin) || !read(manager + MGR_SESSION_END, end))
         return out;
-    out.entrants = entrant_count(begin, end);
+    out.bytes = int64_t(end - begin);
+    out.entrants = entrant_count(begin, end, MAX_CAREER_ENTRANTS);
     if (!read(manager + MGR_ENTRANTS_SYSTEM, system))
         system = 0;
     for (int64_t i = 0; i < out.entrants; ++i) {
@@ -86,6 +92,8 @@ template <class Read> CoopRows coop_rows(Read read, uintptr_t manager)
 
 inline std::string row_count_text(const RowCount &c, std::string_view what)
 {
+    if (!c.named && !c.unread)
+        return std::string(what) + " not checked (no entrant names one)";
     std::string out = std::to_string(c.missing) + " of " + std::to_string(c.named) + " " + std::string(what);
     size_t n = 0;
     for (uint16_t id : c.ids) {
@@ -104,8 +112,12 @@ inline std::string row_count_text(const RowCount &c, std::string_view what)
 
 inline std::string coop_rows_line(std::string_view where, const CoopRows &r)
 {
-    return "co-op rows " + std::string(where) + ": entrants " + count_text(r.entrants) +
-           ", not loaded on this PC: " + row_count_text(r.teams, "teams") + ", " + row_count_text(r.cars, "cars");
+    std::string line = "co-op rows " + std::string(where) + ": ";
+    if (r.entrants <= 0)
+        return line + "not checked: no entrants found (list of " +
+               (r.bytes < 0 ? std::string("unknown size") : std::to_string(r.bytes) + " bytes") + ")";
+    return line + "entrants " + count_text(r.entrants) + ", not loaded on this PC: " + row_count_text(r.teams, "teams") + ", " +
+           row_count_text(r.cars, "cars");
 }
 
 }

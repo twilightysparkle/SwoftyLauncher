@@ -158,7 +158,8 @@ impl<'a> Installer<'a> {
             let name = e.file_name();
             let name = name.to_string_lossy();
             let crash = crate::diagnostics::crash_report::is_crash_name(&name)
-                || crate::diagnostics::crash_report::is_stall_name(&name);
+                || crate::diagnostics::crash_report::is_stall_name(&name)
+                || crate::diagnostics::crash_report::is_early_name(&name);
             let output = crash
                 || path
                     .extension()

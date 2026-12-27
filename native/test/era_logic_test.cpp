@@ -771,7 +771,37 @@ static void coop_rows_tests()
     expect(l.find("0 of 1 teams, 0 of 1 cars [1 not read]") != std::string::npos,
            "co-op rows: a table that can't be read is not a missing car: " + l);
     put(MANAGER + 0x2e8, ENTRANTS + 1, 8);
-    expect(line().find("entrants -, ") != std::string::npos, "co-op rows: a broken entrants vector is not walked");
+    l = line();
+    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 1 bytes)",
+           "co-op rows: a broken entrants vector is not walked and not called good: " + l);
+    grid({});
+    l = line();
+    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 0 bytes)",
+           "co-op rows: an empty list is not a good result: " + l);
+    put(SYSTEM + 0x328, CARS, 8);
+    grid({{900, 900, 1, 1}, {16383, 16383}});
+    l = line();
+    expect(l == "co-op rows StateLoadSession Entering: entrants 2, not loaded on this PC: teams not checked (no entrant "
+                "names one), cars not checked (no entrant names one)",
+           "co-op rows: custom teams and empty seats alone are not a good result: " + l);
+    many.assign(212, {476, 208});
+    many[64] = {693, 208};
+    many[211] = {476, 904};
+    grid(many);
+    l = line();
+    expect(l == "co-op rows StateLoadSession Entering: entrants 212, not loaded on this PC: 1 of 212 teams (693), 1 of 212 "
+                "cars (904)",
+           "co-op rows: a career's whole list is checked, past a grid's 64 entrants: " + l);
+    put(MANAGER + 0x2e8, ENTRANTS + 1024 * 0x88, 8);
+    expect(era::coop_rows(read, MANAGER).entrants == 1024, "co-op rows: 1024 entrants are still a career's list");
+    put(MANAGER + 0x2e8, ENTRANTS + 1025 * 0x88, 8);
+    l = line();
+    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 139400 bytes)",
+           "co-op rows: a list longer than any career's is not walked: " + l);
+    bytes.erase(MANAGER + 0x2e8);
+    l = line();
+    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of unknown size)",
+           "co-op rows: a list that can't be read is not a good result: " + l);
 }
 
 static void continue_tests()

@@ -788,6 +788,41 @@ PY
         [[ $code != 0 && $code != 124 && $code != 137 ]] && echo "ok  : abort: the process aborted ($code)" || { echo "FAIL: abort: the process did not abort on its own (exit $code)"; status=1; }
     fi
 done
+# A jump to an address without code. jump_caught: a handler takes the fault twice and the game ends by itself, so one early
+# report, no crash report and no line that names a crash. jump_caught_crash: the game crashes later, so only the crash
+# report is left. jump_caught_off: SWOFTY_EARLY_REPORT=0. crash_call_null: nobody takes the fault, so only the crash report.
+for mode in jump_caught jump_caught_crash jump_caught_off crash_call_null; do
+    echo "==== $mode"
+    code=0
+    rm -f "$SW"/crash-*.txt "$SW"/crash-*.dmp "$SW"/jump-*.txt
+    SWOFTY_EARLY_REPORT=$([[ $mode == *_off ]] && echo 0) game_run "$OUT/game/F1_25.exe" ${mode/_off/} >"$OUT/jump.out" 2>&1 || code=$?
+    grep -F '[crash]' "$LOG"
+    early=$(find "$SW" -maxdepth 1 -name 'jump-*.txt' | wc -l) reports=$(find "$SW" -maxdepth 1 -name 'crash-*.txt' | wc -l)
+    want_early=0 want_reports=1
+    [[ $mode == jump_caught ]] && want_early=1
+    [[ $mode == jump_caught || $mode == jump_caught_off ]] && want_reports=0
+    if [[ $early == "$want_early" && $reports == "$want_reports" ]]; then echo "ok  : $mode: $early early report(s) and $reports crash report(s) are left"; else echo "FAIL: $mode: $early early report(s) and $reports crash report(s) are left, want $want_early and $want_reports"; status=1; fi
+    count "$mode: the early report is written once at most" $([[ $mode == *_off ]] && echo 0 || echo 1) '\[crash\] early report swofty.jump-[0-9-]+\.txt: a jump to 0x0, where there is no code'
+    if [[ $mode == jump_* ]]; then
+        if grep -qF 'the game went on after both jumps' "$OUT/jump.out"; then echo "ok  : $mode: the game went on"; else echo "FAIL: $mode: the game did not go on"; status=1; fi
+        want=yes
+        [[ $mode == *_off ]] && want=no
+        n=$(grep -cF "the early report is on disk when the fault is passed on: $want" "$OUT/jump.out" || true)
+        if [[ $n == 2 ]]; then echo "ok  : $mode: at the fault the early report is on disk: $want"; else echo "FAIL: $mode: at the fault the early report on disk was $want $n time(s), want 2"; status=1; fi
+    fi
+    if [[ $mode == jump_caught || $mode == jump_caught_off ]]; then
+        count "$mode: no line that names a crash" 0 '\[crash\] (unhandled |crash report .*crash-|writing a crash report)'
+        [[ $code == 0 ]] && echo "ok  : $mode: the process ended with 0" || { echo "FAIL: $mode: the process ended with $code"; status=1; }
+    else
+        once "$mode: the crash report replaces the early one" '\[crash\] the early report swofty.jump-.*goes, this process.s crash report replaces it'
+    fi
+    if [[ $mode == jump_caught ]]; then
+        for s in 'Swofty early report of a jump' '== Registers' 'caller taken from the stack' 'Fake_Call_Null_Here' '== Loaded modules' '== loader.log'; do
+            if grep -qF "$s" "$SW"/jump-*.txt; then echo "ok  : $mode: the early report has '$s'"; else echo "FAIL: $mode: the early report lacks '$s'"; status=1; fi
+        done
+        if grep -qE 'cut short|^== (Threads|Minidump)' "$SW"/jump-*.txt; then echo "FAIL: $mode: the early report has a section it must not have, or one cut short"; status=1; else echo "ok  : $mode: no thread list, no minidump, nothing cut short"; fi
+    fi
+done
 }
 # The fake game ends with TerminateProcess(1), as F1 25 answers WM_CLOSE. close: WM_CLOSE reaches the overlay's input
 # procedure first (SWOFTY_TEST_OVERLAY_INPUT hooks it with no swapchain), so no crash report. close_fatal: an access

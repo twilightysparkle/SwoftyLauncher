@@ -71,10 +71,37 @@ void report_names()
         cl("[crash] the game folder refused the crash report (error %lu); it goes to the data folder", refused);
 }
 
+static bool create_early(const std::wstring &dir, const char *stamp)
+{
+    EarlyReport &early = report_writer.early;
+    char name[64];
+    for (int i = 0; i < 100; i++) {
+        snprintf(name, sizeof name, i ? "jump-%s-%d.txt" : "jump-%s.txt", stamp, i + 1);
+        swprintf(early.path, MAX_PATH, L"%ls%hs", dir.c_str(), name);
+        report_writer.out.file =
+            CreateFileW(early.path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (report_writer.out.file != INVALID_HANDLE_VALUE) {
+            snprintf(early.where, sizeof early.where, "%s",
+                     crash_dir::logged(narrow(dir), narrow(process.swofty_dir), name).c_str());
+            return true;
+        }
+        if (GetLastError() != ERROR_FILE_EXISTS)
+            break;
+    }
+    early.path[0] = 0;
+    return false;
+}
+
+static bool writing_early() { return report_writer.current == &report_writer.early.req; }
+
+// The early report has its own few steps, and gives way to a crash report that is waiting for the writer.
+static bool skips(LONG step) { return writing_early() && (!STEPS[step].early || (report_writer.claimed && step != CLOSE_STEP)); }
+
 void run_steps()
 {
     while (report_writer.step_at < NSTEPS) {
-        STEPS[report_writer.step_at].run(report_writer.req);
+        if (!skips(report_writer.step_at))
+            STEPS[report_writer.step_at].run(*report_writer.current);
         report_writer.out.flush();
         report_writer.step_at = report_writer.step_at + 1;
     }
@@ -83,6 +110,7 @@ void run_steps()
 void write_report()
 {
     Request &r = report_writer.req;
+    report_writer.current = &r;
     if (r.handed)
         settle_handed(r);
     InterlockedExchange(&report_writer.writing, 1);
@@ -96,14 +124,66 @@ void write_report()
     InterlockedExchange(&report_writer.writing, 0);
 }
 
+void write_early()
+{
+    EarlyReport &early = report_writer.early;
+    report_writer.current = &early.req;
+    if (report_writer.claimed)
+        return;
+    InterlockedExchange(&report_writer.writing, 1);
+    modules.snapshot();
+    char stamp[32];
+    local_stamp(stamp, sizeof stamp, true);
+    std::wstring other = crash_dir::fallback(data_folder());
+    bool created = create_early(process.swofty_dir, stamp);
+    if (!created && !other.empty()) {
+        CreateDirectoryW(other.c_str(), nullptr);
+        created = create_early(other, stamp);
+    }
+    if (!created) {
+        cl("[crash] no early report of the jump: its file could not be created (error %lu)", GetLastError());
+        return;
+    }
+    report_writer.out.n = report_writer.out.written = 0;
+    report_writer.out.kept = true;
+    report_writer.step_at = 0;
+    run_steps();
+}
+
+void drop_early()
+{
+    EarlyReport &early = report_writer.early;
+    if (!early.path[0])
+        return;
+    if (DeleteFileW(early.path))
+        cl("[crash] the early report %s goes, this process's crash report replaces it", early.where);
+    early.path[0] = 0;
+}
+
+static void finish()
+{
+    InterlockedExchange(&report_writer.writing, 0);
+    if (writing_early()) {
+        report_writer.current = nullptr;
+        report_writer.writer_faults = 0;
+        if (report_writer.early.path[0])
+            cl("[crash] early report %s: %s", report_writer.early.where, report_writer.early.req.reason);
+        SetEvent(report_writer.early.done_event);
+        return;
+    }
+    SetEvent(report_writer.text_event);
+    SetEvent(report_writer.done_event);
+}
+
 [[noreturn]] void writer_loop()
 {
     for (;;) {
-        InterlockedExchange(&report_writer.writing, 0);
-        SetEvent(report_writer.text_event);
-        SetEvent(report_writer.done_event);
-        WaitForSingleObject(report_writer.go_event, INFINITE);
-        write_report();
+        HANDLE go[] = {report_writer.go_event, report_writer.early.go_event};
+        if (WaitForMultipleObjects(report_writer.early.go_event ? 2 : 1, go, FALSE, INFINITE) == WAIT_OBJECT_0 + 1)
+            write_early();
+        else
+            write_report();
+        finish();
     }
 }
 
@@ -130,10 +210,11 @@ void write_report()
                           code_name(report_writer.fault_code), report_writer.fault_code, w);
     report_writer.out.flush();
     cl("[crash] the crash report writer hit %s (0x%08lx) at %s in %s of %s; %s", code_name(report_writer.fault_code),
-       report_writer.fault_code, w, STEPS[step].name, report_writer.report_where,
+       report_writer.fault_code, w, STEPS[step].name, writing_early() ? report_writer.early.where : report_writer.report_where,
        n >= MAX_WRITER_FAULTS ? "too many faults, the report ends here" : "it goes on with the next step");
     report_writer.step_at = n >= MAX_WRITER_FAULTS ? std::max(step + 1, CLOSE_STEP) : step + 1;
     run_steps();
+    finish();
     writer_loop();
 }
 
@@ -164,8 +245,6 @@ DWORD WINAPI writer_main(void *)
 {
     uintptr_t lo;
     stack_bounds(lo, report_writer.writer_stack_top);
-    WaitForSingleObject(report_writer.go_event, INFINITE);
-    write_report();
     writer_loop();
 }
 

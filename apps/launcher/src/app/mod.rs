@@ -6,6 +6,7 @@ pub(crate) mod dialog_keys;
 pub(crate) mod ending;
 pub(crate) mod fonts;
 pub(crate) mod one_launcher;
+mod out_of_memory;
 pub(crate) mod selection_demo;
 
 /// Keep the asynchronous window request alive and quit when the primary window closes.

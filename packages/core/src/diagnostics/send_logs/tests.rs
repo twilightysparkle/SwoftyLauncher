@@ -1743,6 +1743,24 @@ fn finds_a_crash_report_kept_in_a_session_folder() {
 }
 
 #[test]
+fn sends_the_newest_early_report_but_not_as_a_crash() {
+    let root = tmp("early-report");
+    let (store, game) = fake_data(&root);
+    put(&game.join("swofty/jump-20261227-123300.txt"), "newest\n");
+    put(&game.join("swofty/jump-20261227-123000.txt"), "older\n");
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    let sent: Vec<_> = bundle
+        .entries
+        .iter()
+        .map(|e| e.path.as_str())
+        .filter(|n| n.contains("jump-") || n.starts_with("crash/"))
+        .collect();
+    assert_eq!(sent, ["game/jump-20261227-123300.txt"]);
+    assert_eq!(newest_crash(&store, Some(&game), &[]), None);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn sends_load_stall_reports_from_the_game_folder_and_sessions_but_not_as_a_crash() {
     let root = tmp("stall");
     let (store, game) = fake_data(&root);

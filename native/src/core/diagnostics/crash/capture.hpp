@@ -45,7 +45,10 @@ void lost_module(uint64_t a, char *out, size_t cap);
 // Where a stack list starts: ctx itself, or after such a fault its caller, and nowhere (rip 0) without a known one.
 CONTEXT walk_from(const EXCEPTION_RECORD *rec, const CONTEXT &ctx, uintptr_t lo, uintptr_t hi);
 bool first_time(uintptr_t ip);
-void report(const char *when, EXCEPTION_POINTERS *e);
+// True for a jump to an address without code.
+bool report(const char *when, EXCEPTION_POINTERS *e);
+// Has the writer put such a jump into the early report, once per process, and waits for it at most EARLY_WAIT_MS.
+void report_early(const EXCEPTION_RECORD *rec, const CONTEXT *ctx);
 bool enter();
 void leave();
 void stack_bounds(uintptr_t &lo, uintptr_t &hi);

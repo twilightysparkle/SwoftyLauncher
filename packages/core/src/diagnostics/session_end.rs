@@ -481,6 +481,16 @@ mod tests {
     }
 
     #[test]
+    fn an_early_report_alone_is_not_a_crash() {
+        let early = "[crash] #1 first-chance (the game may still handle it) ACCESS_VIOLATION (0xc0000005) on thread 6276\n\
+                     [crash] early report swofty\\jump-20261227-123300.txt: a jump to 0x0, where there is no code; the \
+                     fault is passed on and the game may go on\n\
+                     [crash] ExitProcess(0) on thread 6276, 52 s after load\n";
+        let end = resolve(&format!("{ATTACHED}{early}"));
+        assert_ne!(end.end, Ending::Crash, "{}", end.reason);
+    }
+
+    #[test]
     fn a_confirmed_fatal_exit_with_code_zero_is_a_crash() {
         let first_chance = "[crash] #1 first-chance ACCESS_VIOLATION (0xc0000005) on thread 6276\n";
         let termination = "[crash] TerminateProcess(0) on thread 6276, 52 s after load\n";

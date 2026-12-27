@@ -1,8 +1,8 @@
 //! The launcher's own log, `state/launcher-app.log` in the data folder: a
 //! line when it starts, what Restart as administrator did, every action in
-//! the window that failed, a panic that closed it, and what the UI thread was
-//! doing when it was slow or stopped answering. Send Logs collects it with the
-//! other state logs.
+//! the window that failed, a panic or a refused memory request that closed it,
+//! and what the UI thread was doing when it was slow or stopped answering. Send
+//! Logs collects it with the other state logs.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ fn line(text: &str) -> String {
     )
 }
 
-fn append(path: &Path, text: &str) {
+pub(super) fn append(path: &Path, text: &str) {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).ok();
     }
@@ -320,6 +320,7 @@ pub(crate) fn start() {
         }
     );
     append(&path, &started);
+    super::out_of_memory::watch(&path);
     step("process start");
     watch_window();
     let at = path.clone();

@@ -332,12 +332,27 @@ pub(super) const STALLS_SENT: usize = 2;
 
 /// The newest load-stall reports (`stall-<time>.txt`, a sortable local stamp) the core left in `dir`, newest first.
 pub(super) fn newest_stalls(dir: &Path, n: usize) -> Vec<PathBuf> {
+    newest_named(dir, crate::diagnostics::crash_report::is_stall_name, n)
+}
+
+/// The load-stall reports of `dir` that go in a bundle, and its newest early report.
+fn side_reports(dir: &Path) -> Vec<PathBuf> {
+    let mut found = newest_stalls(dir, STALLS_SENT);
+    found.extend(newest_named(
+        dir,
+        crate::diagnostics::crash_report::is_early_name,
+        1,
+    ));
+    found
+}
+
+fn newest_named(dir: &Path, named: fn(&str) -> bool, n: usize) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| crate::diagnostics::crash_report::is_stall_name(&file_name(p)) && p.is_file())
+        .filter(|p| named(&file_name(p)) && p.is_file())
         .collect();
     found.sort_by_key(|p| std::cmp::Reverse(file_name(p)));
     found.truncate(n);
@@ -557,14 +572,11 @@ impl Bundle {
             if trace.is_file() {
                 c.file_capped("game/net-trace.log".into(), &trace, None, NET_TRACE_CAP);
             }
-            for stall in newest_stalls(&game.join(LOADER_DIR), STALLS_SENT) {
+            for stall in side_reports(&game.join(LOADER_DIR)) {
                 c.file(format!("game/{}", file_name(&stall)), &stall, None);
             }
         }
-        for stall in newest_stalls(
-            &crate::diagnostics::crash_report::fallback_dir(&store.root),
-            STALLS_SENT,
-        ) {
+        for stall in side_reports(&crate::diagnostics::crash_report::fallback_dir(&store.root)) {
             c.file(format!("state/{}", file_name(&stall)), &stall, None);
         }
         if let Some(room) = &report.room {

@@ -176,6 +176,9 @@ void crash_attach(SwoftyApi *a, const std::wstring &dir)
     v[0] = 0;
     GetEnvironmentVariableA("SWOFTY_CRASH_DUMP", v, sizeof v);
     report_writer.dump_mode = !_stricmp(v, "full") ? DUMP_FULL : !_stricmp(v, "off") || !strcmp(v, "0") ? DUMP_OFF : DUMP_NORMAL;
+    v[0] = 0;
+    GetEnvironmentVariableA("SWOFTY_EARLY_REPORT", v, sizeof v);
+    report_writer.early.off = !strcmp(v, "0");
     open_exe_file();
     wchar_t sys[MAX_PATH];
     UINT n = GetSystemDirectoryW(sys, MAX_PATH);
@@ -202,6 +205,9 @@ void crash_attach(SwoftyApi *a, const std::wstring &dir)
     report_writer.go_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     report_writer.text_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     report_writer.done_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    report_writer.early.done_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (report_writer.early.done_event)
+        report_writer.early.go_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     HANDLE t =
         report_writer.out.b && report_writer.go_event && report_writer.text_event && report_writer.done_event
             ? CreateThread(nullptr, 1 << 20, writer_main, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, &report_writer.writer_tid)
@@ -218,6 +224,7 @@ void crash_attach(SwoftyApi *a, const std::wstring &dir)
             continue;
         prune(d, L"crash-*.txt", KEEP_REPORTS);
         prune(d, L"crash-*.dmp", KEEP_DUMPS);
+        prune(d, L"jump-*.txt", KEEP_EARLY);
     }
     AddVectoredExceptionHandler(1, veh);
     AddVectoredExceptionHandler(0, last_chance);

@@ -156,7 +156,10 @@ void step_header(Request &r)
 {
     char now[32];
     local_stamp(now, sizeof now, false);
-    if (r.blame[0])
+    if (&r == &report_writer.early.req)
+        report_writer.out.put(
+            "Swofty early report of a jump to an address without code. The game may have gone on after it.\n\n");
+    else if (r.blame[0])
         report_writer.out.put("Swofty crash report: %s\n\n", r.blame);
     else
         report_writer.out.put("Swofty crash report\n\n");
@@ -226,29 +229,32 @@ void step_dred(Request &r)
         [](const char *line, size_t len) { logger.api->log("[gfx] rtas recent: %.*s", int(len), line); });
 }
 
-void step_close(Request &)
+void step_close(Request &r)
 {
-    CloseHandle(report_writer.out.file);
+    bool kept = report_writer.out.file != INVALID_HANDLE_VALUE && CloseHandle(report_writer.out.file);
     report_writer.out.file = INVALID_HANDLE_VALUE;
+    if (kept && &r == &report_writer.req)
+        drop_early();
 }
 
 const Step STEPS[NSTEPS] = {
-    {"the header", step_header},
-    {"the Exception section", [](Request &r) { section_exception(r); }},
-    {"the Registers section", [](Request &r) { section_registers(r); }},
+    {"the header", step_header, true},
+    {"the Exception section", [](Request &r) { section_exception(r); }, true},
+    {"the Registers section", [](Request &r) { section_registers(r); }, true},
     {"the Stack section",
      [](Request &r) {
          section_stack(r.has_exception ? &r.rec : nullptr, r.ctx, r.lo, r.hi, "Stack (unwound with the modules' exception data)");
-     }},
+     },
+     true},
     {"the Earlier fatal-class exception section", step_prior},
-    {"the Code around rip and Memory sections", [](Request &r) { section_memory(r); }},
+    {"the Code around rip and Memory sections", [](Request &r) { section_memory(r); }, true},
     {"the Ne heap section", [](Request &r) { section_heap(r); }},
-    {"the Game state section", [](Request &r) { section_state(r); }},
+    {"the Game state section", [](Request &r) { section_state(r); }, true},
     {"the GPU device removal section", step_dred},
-    {"the Black box sections", [](Request &r) { section_blackbox(r); }},
+    {"the Black box sections", [](Request &r) { section_blackbox(r); }, true},
     {"the Swofty probes section", [](Request &r) { section_probes(r); }},
     {"the registry reports", [](Request &) { swofty_core::apply::moments::crash_reports(); }},
-    {"the Addons and Loaded modules sections", [](Request &) { section_modules(); }},
+    {"the Addons and Loaded modules sections", [](Request &) { section_modules(); }, true},
     {"the Threads section",
      [](Request &r) {
          if (r.loader_lock)
@@ -256,7 +262,7 @@ const Step STEPS[NSTEPS] = {
          else
              section_threads(r);
      }},
-    {"the loader.log section", [](Request &) { section_log(); }},
+    {"the loader.log section", [](Request &) { section_log(); }, true},
     {"the Minidump section",
      [](Request &r) {
          SetEvent(report_writer.text_event);
@@ -264,7 +270,7 @@ const Step STEPS[NSTEPS] = {
          report_writer.out.put("\n== Minidump\n  %s\n", report_writer.dump_note);
      }},
     {"the Game code section", [](Request &r) { section_code(r); }},
-    {"closing the report", step_close},
+    {"closing the report", step_close, true},
     {"the summary line", [](Request &r) { summary_line(r); }},
 };
 

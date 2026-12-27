@@ -54,9 +54,9 @@ inline size_t grid_raise_cap(size_t package_seats)
     return package_seats > GRID_RAISE_MAX ? std::min(package_seats, PACKAGE_GRID_MAX) : GRID_RAISE_MAX;
 }
 
-inline int64_t entrant_count(uintptr_t begin, uintptr_t end)
+inline int64_t entrant_count(uintptr_t begin, uintptr_t end, size_t most = MAX_LIST_ENTRANTS)
 {
-    if (!begin || end < begin || (end - begin) % ENTRANT_RECORD || (end - begin) / ENTRANT_RECORD > MAX_LIST_ENTRANTS)
+    if (!begin || end < begin || (end - begin) % ENTRANT_RECORD || (end - begin) / ENTRANT_RECORD > most)
         return -1;
     return int64_t((end - begin) / ENTRANT_RECORD);
 }

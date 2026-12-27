@@ -25,7 +25,9 @@ constexpr ULONGLONG PRIOR_MS = 60000;
 constexpr ULONGLONG EXIT_AFTER_FATAL_MS = 10000;
 constexpr unsigned EXIT_WRITER_WAIT_MS = 2000;
 constexpr uint64_t DUMP_STACKS = uint64_t(48) << 20;
-constexpr int KEEP_REPORTS = 8, KEEP_DUMPS = 3;
+constexpr int KEEP_REPORTS = 8, KEEP_DUMPS = 3, KEEP_EARLY = 3;
+// How long a thread that jumped to an address without code waits for the early report before its fault is passed on.
+constexpr DWORD EARLY_WAIT_MS = 2000;
 constexpr DWORD TEXT_WAIT_MS = 20000, DUMP_WAIT_MS = 60000, FULL_DUMP_WAIT_MS = 600000;
 constexpr DWORD CODE_EXIT = 0xE5F10001, CODE_GAME_FATAL = 0xE5F10002;
 

@@ -15,6 +15,8 @@ namespace crash {
 struct Step {
     const char *name;
     void (*run)(Request &);
+    // Whether the early report has this step: none that suspends threads, writes a minidump or calls into the game.
+    bool early = false;
 };
 
 constexpr LONG NSTEPS = 19, CLOSE_STEP = NSTEPS - 2, DUMP_STEP = CLOSE_STEP - 2, MAX_WRITER_FAULTS = 8;

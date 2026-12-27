@@ -51,10 +51,26 @@ struct Out {
 using DumpFn = BOOL(WINAPI *)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION,
                               PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
 
+/* The early report (swofty\jump-<time>.txt), at most one per process: a jump to an address without code, written while
+   the thread that jumped waits, before anything decides whether the game crashes. Such a fault can end the game without
+   reaching the top-level filter, and an addon may also catch it on purpose. So neither its name nor its log line is a crash
+   report's to the launcher, and the process's crash report replaces it. */
+struct EarlyReport {
+    Request req;
+    HANDLE go_event, done_event;
+    volatile LONG taken;
+    bool off;
+    wchar_t path[MAX_PATH];
+    char where[MAX_PATH * 3];
+};
+
 // Reporting: one crash report per process (swofty\crash-<time>.txt and its minidump), written by a thread started at
 // attach while the reporting thread waits, step by step so that a fault in one step costs that step only.
 struct ReportWriter {
     Request req;
+    EarlyReport early;
+    // The request being written: req or early.req.
+    Request *current;
     Out out;
     HANDLE go_event, text_event, done_event;
     DWORD writer_tid;
@@ -78,6 +94,9 @@ std::string narrow(const std::wstring &w);
 void report_names();
 void run_steps();
 void write_report();
+void write_early();
+// Once the crash report is on disk, the early report of the same process goes.
+void drop_early();
 [[noreturn]] void writer_loop();
 [[noreturn]] void writer_resume();
 bool writer_fault(EXCEPTION_POINTERS *e, bool breakpoint);

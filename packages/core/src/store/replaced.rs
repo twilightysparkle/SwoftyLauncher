@@ -1012,7 +1012,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_removed_copy_stays_away_for_two_weeks_and_nothing_goes_when_it_cant_be_noted() {
-        let data = data("removed");
+        let data = data("removed-copy");
         let dest = addon(&data, "a.one", "mine");
         let gone = Removal {
             id: "a.one",
