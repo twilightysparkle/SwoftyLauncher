@@ -1,4 +1,5 @@
 #include "core/services/lap_marks_logic.hpp"
+#include "core/services/lap_notice_logic.hpp"
 
 #include <swofty_api.h>
 
@@ -69,6 +70,12 @@ static void queue()
 
 int main()
 {
+    using runtime::lap_host::unranked_notice;
+    expect(unranked_notice(R"({"tt_unranked":"Laps won't count. Mouse Steering"})") == "Laps won't count. Mouse Steering",
+           "the core can show the practice notice without the lap module");
+    for (const char *doc :
+         {"", "{}", R"({"tt_barred":[]})", R"({"tt_unranked":true})", R"({"tt_boards":true,"tt_unranked":"stale"})"})
+        expect(unranked_notice(doc).empty(), "no practice notice for a ranked, absent or invalid declaration");
     table_layout();
     marks();
     queue();

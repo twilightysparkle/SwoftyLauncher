@@ -113,7 +113,7 @@ static void start()
         expect(!w.line({1000, false, true}, line, sizeof line), "no window, no line");
         expect(!w.line({2000, true, false}, line, sizeof line), "a window that answers has no line");
         expect(w.line({8000, true, true, true, sw::Place::present, 5200}, line, sizeof line) &&
-                   has("last seen answering 6 s ago") && has("in front") && has("in the game's Present for 5.2 s"),
+                   has("last seen answering 6.0 s ago") && has("in front") && has("in the game's Present for 5.2 s"),
                "a window that stopped is logged at once, with its thread's place");
         expect(!w.line({9000, true, true}, line, sizeof line), "not every second");
         expect(w.line({13000, true, true, false, sw::Place::paint, 700}, line, sizeof line) && has("behind another window") &&
@@ -122,7 +122,7 @@ static void start()
         expect(!w.line({22000, true, true}, line, sizeof line) && w.line({23000, true, true}, line, sizeof line) &&
                    has("not in Present or the overlay's paint"),
                "then after 10 s");
-        expect(w.line({24000, true, false}, line, sizeof line) && has("answers again after 22 s"),
+        expect(w.line({24000, true, false}, line, sizeof line) && has("answers again after 22.0 s, behind another window"),
                "and once when it answers again");
         expect(!w.line({25000, true, false}, line, sizeof line), "which is logged once");
     }
@@ -134,8 +134,41 @@ static void start()
             lines += w.line({now += 1000, true, true}, line, sizeof line) != 0;
             lines += w.line({now += 1000, true, false}, line, sizeof line) != 0;
         }
-        expect(lines == sw::kMaxLines && w.over() && has("does not respond"),
-               "a start has a few lines, the last for a silent window");
+        expect(lines == sw::kMaxLines && has("does not respond"), "a start has a few lines, the last for a silent window");
+    }
+    {
+        sw::Watch w;
+        int lines = 0;
+        uint64_t now = 1000;
+        sw::Look l;
+        l.window = true;
+        l.presented = false;
+        for (int i = 0; i < 10; i++) {
+            l.now = now += 250, l.hung = true, l.front = false;
+            lines += w.line(l, line, sizeof line) != 0;
+            expect(has("does not respond") && has("before the first Present"), "a silence before the first Present");
+            l.now = now += 1500, l.hung = false, l.front = true;
+            lines += w.line(l, line, sizeof line) != 0;
+            expect(has("in front, before the first Present"), "its end says where the window is");
+        }
+        expect(lines == 20 && has("answers again after 1.8 s"), "every change before the first Present is logged");
+        l.presented = true;
+        l.now = now += 250, l.hung = true;
+        expect(w.line(l, line, sizeof line) && !has("before the first Present"), "and none of them counts after it");
+    }
+    {
+        sw::Watch w;
+        expect(!w.tell(1000), "nothing to tell before a look");
+        w.line({2000, true, false}, line, sizeof line);
+        expect(!w.tell(2000), "a window that answers is not told");
+        w.line({3000, true, true}, line, sizeof line);
+        expect(w.tell(3000) && w.tell(3000 + sw::kTellMs - 1), "a silent window is told");
+        expect(!w.tell(3000 + sw::kTellMs), "not for longer than a minute");
+        w.line({4000, true, false}, line, sizeof line);
+        expect(!w.tell(4000), "nor once it answers");
+        w.line({5000, true, true}, line, sizeof line);
+        w.end();
+        expect(!w.tell(5000), "nor after the start");
     }
     {
         sw::Watch w;

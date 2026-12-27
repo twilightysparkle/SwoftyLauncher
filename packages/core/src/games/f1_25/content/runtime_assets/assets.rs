@@ -32,6 +32,10 @@ pub struct Assets {
     /// game's 100; the core's trackinfo tiles guard reads it when `SWOFTY_TRACKINFO_TILES` is unset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trackinfo_tiles: Option<u32>,
+    /// How many tracks the build may hold past the game's own 64. Set only when `SWOFTY_TRACK_LIMIT_GUARD` is on; the
+    /// core's track limit guard stays out of the game without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_limit: Option<i64>,
 }
 
 /// A post-process pass the in-game core runs, in the order listed.

@@ -5,6 +5,7 @@
 use super::{Area, Skip, Unit};
 use gpui_kit::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -25,7 +26,7 @@ pub(super) enum View {}
 pub(super) enum Closing {}
 
 impl Closing {
-    pub(super) fn finish(self) {
+    pub(super) fn finish(self) -> bool {
         match self {}
     }
 }
@@ -34,6 +35,8 @@ pub(super) struct Backend {
     child: Child,
     stdin: Option<ChildStdin>,
     events: Arc<Mutex<Vec<Event>>>,
+    /// The slots the helper was asked to show and not yet to close.
+    asked: HashSet<Unit>,
 }
 
 impl Backend {
@@ -82,7 +85,12 @@ impl Backend {
                 }
             });
         }
-        Ok(Self { child, stdin, events })
+        Ok(Self {
+            child,
+            stdin,
+            events,
+            asked: HashSet::new(),
+        })
     }
 
     pub(super) fn events(&mut self) -> Vec<Event> {
@@ -93,6 +101,7 @@ impl Backend {
     }
 
     pub(super) fn show(&mut self, unit: Unit, url: &str, area: Area, scale: f32) -> Option<Opener> {
+        self.asked.insert(unit);
         self.send(&Line::Show {
             slot: unit.key().into(),
             url: url.into(),
@@ -112,6 +121,7 @@ impl Backend {
     }
 
     pub(super) fn close(&mut self, unit: Unit) -> Option<Closing> {
+        self.asked.remove(&unit);
         self.send(&Line::Close {
             slot: unit.key().into(),
         });
@@ -126,6 +136,13 @@ impl Backend {
 
     /// Child windows move with the launcher's window.
     pub(super) fn moved(&mut self, _: impl Iterator<Item = (Unit, Area)>) {}
+
+    /// The helper's pages aren't told.
+    pub(super) fn minimised(&mut self, _: bool) {}
+
+    pub(super) fn open(&self) -> usize {
+        self.asked.len()
+    }
 
     fn send(&mut self, line: &Line) {
         let Some(stdin) = &mut self.stdin else {

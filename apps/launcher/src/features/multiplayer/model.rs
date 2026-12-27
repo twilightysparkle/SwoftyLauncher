@@ -401,7 +401,8 @@ pub(crate) struct Status {
 }
 
 pub(crate) fn room_status(state: &SessionState) -> Status {
-    let progress = state.step();
+    let mut progress = state.step();
+    progress.label = wait_in_language(progress.label);
     if let Phase::Ended(why) = &state.phase {
         return Status {
             tone: Tone::Over,
@@ -562,7 +563,8 @@ impl StepRow {
             .then(|| step.detail.as_deref().map(crate::ui::format::capitalised))
             .flatten()
             .filter(|_| !online_check_failed(step) && (!career || keeps_detail(step)))
-            .filter(|d| problem.as_ref().is_none_or(|p| !repeats(d, &p.text)));
+            .filter(|d| problem.as_ref().is_none_or(|p| !repeats(d, &p.text)))
+            .map(wait_in_language);
         Self {
             id: step.id.clone(),
             title: career
@@ -716,6 +718,40 @@ pub(super) fn track_numbers(text: &str) -> Option<String> {
     })
 }
 
+/// The room module's sentences for a game that left the room's lobby (`left_lobby_text` in its progress.rs), in the
+/// player's language. The host's says that nobody can join meanwhile.
+pub(super) fn left_lobby(text: &str) -> Option<&'static str> {
+    Some(match text {
+        "F1 25 left the lobby." => tr("F1 25 left the lobby."),
+        "F1 25 left the lobby. Nobody can join until you press Retry." => {
+            tr("F1 25 left the lobby. Nobody can join until you press Retry.")
+        }
+        _ => return None,
+    })
+}
+
+/// A joiner's wait for a host whose game left the lobby (`host_left_lobby_wait` in the room module's progress.rs), in
+/// the player's language; every other wait stays as the module says it. The wait may start with a capital by now, so
+/// the host's name is taken from its second place.
+pub(super) fn wait_in_language(wait: String) -> String {
+    let capitalised = crate::ui::format::capitalised;
+    let host = wait
+        .split_once("'s F1 25 isn't in the lobby. ")
+        .and_then(|(start, rest)| {
+            let host = rest
+                .trim_end_matches('.')
+                .strip_suffix(" needs to press Retry in the launcher to open the lobby")?;
+            (capitalised(start) == capitalised(host)).then_some(host)
+        });
+    match host {
+        Some(host) => trf!(
+            "{host}'s F1 25 isn't in the lobby. {host} needs to press Retry in the launcher.",
+            host = host
+        ),
+        None => wait,
+    }
+}
+
 /// `problem` with the sentences the launcher knows of the room server and the room module in the player's language.
 /// Every other one stays as the module says it.
 fn in_language(mut problem: Problem) -> Problem {
@@ -729,6 +765,8 @@ fn in_language(mut problem: Problem) -> Problem {
         problem.text = text.into();
     } else if let Some(text) = track_numbers(&problem.text) {
         problem.text = text;
+    } else if let Some(text) = left_lobby(&problem.text) {
+        problem.text = text.into();
     }
     problem
 }

@@ -10,8 +10,8 @@
 #   armed [ers] mode guard armed: a car whose ERS mode is out of range gets its ERS reset to Medium instead of faulting
 #   not_installed [ers] mode guard did not install (see the [core] lines)
 #
-# with part_unresolved, part_armed and part_not_installed lines for each part, in order. A MidHookSpec guard, under
-# its hook guard's name:
+# with part_unresolved, part_armed and part_not_installed lines for each part, in order, and part_off for one that is off
+# by default. A MidHookSpec guard, under its hook guard's name:
 #
 #   [hook teammate_pairs]
 #   off [strategy] teammate pairs guard off (SWOFTY_TEAMMATE_PAIRS_GUARD=%s)
@@ -212,6 +212,10 @@ off [session] empty stint list guard off (SWOFTY_EMPTY_STINTS_GUARD=%s)
 unresolved [session] empty stint list guard off: needs Sess_RaceStrategy_UpdateVehicle and Sess_RaceStrategy_BuildRedFlagStints, which this build does not resolve
 armed [session] empty stint list guard armed: a car without a race strategy stint gets no pit calls instead of faulting
 not_installed [session] empty stint list guard did not install (see the [core] lines)
+part_unresolved [session] empty tyre candidate list guard off: needs Sess_RaceStrategy_BuildTyreCandidates and Sess_RaceStrategy_EvaluateStintTyre, which this build does not resolve
+part_off [session] empty tyre candidate list guard off (SWOFTY_TYRE_CANDIDATES=1 turns it on)
+part_armed [session] empty tyre candidate list guard armed: a car on a tyre without a strategy candidate counts it as worn out instead of faulting
+part_not_installed [session] empty tyre candidate list guard did not install (see the [core] lines)
 
 [entrant_vehicle]
 off [session] entrant vehicle guard off (SWOFTY_ENTRANT_VEHICLE_GUARD=%s)
@@ -302,3 +306,20 @@ off [lobby] tab guard off (SWOFTY_LOBBY_TAB_GUARD=%s)
 unresolved [lobby] tab guard off: needs site_Game_FrontendLobbyTab_ReleaseData and site_Game_FrontendLobbyTab_ReleaseMode, which this build does not resolve
 armed [lobby] tab guard armed: a lobby tab that closes before it has its data skips releasing it instead of faulting
 not_installed [lobby] tab guard did not install (see the [core] lines)
+
+[saved_race]
+off [replay] saved race log off (SWOFTY_SAVED_RACE_LOG=%s)
+unresolved [replay] saved race log off: needs Car_State_Read_Snapshot, Game_MidSessionSave_GetReplayBuffers and Game_MidSessionSave_Validate, which this build does not resolve
+armed [replay] saved race log armed: a mid-race save and the race restored from it are logged with each car's parts, the restored one with each car's place in it
+not_installed [replay] saved race log did not install (see the [core] lines)
+
+[save_pool]
+off [saves] temp pool guard off (SWOFTY_SAVE_POOL_FIT=1 turns it on)
+unresolved [saves] temp pool guard off: needs Ne_MemoryHeap_GetLargestFreeBlock, site_Game_SavePool_Ready, site_Game_LoadPool_ReadyA and site_Game_LoadPool_ReadyB, which this build does not resolve
+armed [saves] temp pool guard armed: when Windows is short of memory a save takes a smaller temp pool that fits
+not_installed [saves] temp pool guard did not install (see the [core] lines)
+
+[hook spare_heap]
+off [render] spare heap guard off (SWOFTY_GRAPHICS_HEAP_SPARE=%s)
+failed [render] spare heap guard: the hook failed: %s
+armed [render] spare heap guard armed: a spare block of graphics memory that Windows refuses is left out instead of freezing or ending the game

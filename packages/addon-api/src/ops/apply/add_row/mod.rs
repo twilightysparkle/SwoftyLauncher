@@ -1,3 +1,4 @@
+pub(crate) mod counts;
 mod stat_id;
 mod unlock;
 
@@ -40,20 +41,13 @@ pub(crate) struct AddRow<'a> {
 
 fn cut_by_count(key: &str, set: &BTreeMap<String, String>) -> bool {
     set.iter().any(|(k, v)| {
-        let Some(stem) = k.strip_suffix("_instancecount_") else {
+        let Some(rows) = counts::counted_rows(k) else {
             return false;
         };
         let Ok(count) = v.trim().parse::<usize>() else {
             return false;
         };
-        let (head, word) = match stem.rsplit_once('.') {
-            Some((h, w)) => (format!("{h}."), w),
-            None => (String::new(), stem),
-        };
-        let Some(word) = word.strip_prefix('_') else {
-            return false;
-        };
-        key.strip_prefix(&format!("{head}{word}_"))
+        key.strip_prefix(&rows)
             .and_then(|r| r.split_once('.'))
             .and_then(|(i, _)| i.parse::<usize>().ok())
             .is_some_and(|i| i >= count)
@@ -183,6 +177,9 @@ pub(crate) fn add_row(db: &mut Db, names: &dyn FieldNames, cx: &mut Cx, op: AddR
             tag: s.tag,
             value,
         });
+    }
+    if let Some(note) = counts::lower(db, src_path, &dst_path, &fields, set, &mut rows) {
+        cx.report.lines.push(format!("{what}: {note}"));
     }
     let stat_key = dst.field("stat_id");
     let indexed = || db.stat_ids(names, &path, row, n).indexed();

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::rows::{PLACEHOLDER_IDS, SAVE_IDS};
-use super::{Career, OWN_WHY, is_guess, same_or_patch};
+use super::{Career, OWN_WHY, is_guess, only_look, same_or_patch};
 use crate::manifest::AddonManifest;
 use crate::stdlib::range::Range;
 
@@ -112,18 +112,15 @@ fn addon_name(id: &str, installed: &BTreeMap<String, AddonManifest>) -> String {
 }
 
 /// The addon that owns the career's mode: the one recorded with a `career content` or `its career mode`
-/// reason, else the first addon the career needs.
+/// reason, else the first addon the career needs for more than the look of its driver.
 fn mode_owner(c: &Career) -> Option<&super::CareerAddon> {
     let owns = |a: &&super::CareerAddon| {
         a.why
             .as_deref()
             .is_some_and(|w| w.starts_with("career content") || w.starts_with("its career mode"))
     };
-    c.addons
-        .iter()
-        .filter(|a| !is_guess(a))
-        .find(owns)
-        .or_else(|| c.addons.iter().find(|a| !is_guess(a)))
+    let needed = || c.addons.iter().filter(|a| !is_guess(a) && !only_look(a));
+    needed().find(owns).or_else(|| needed().next())
 }
 
 /// The mode suffix an addon's career content gives (`progressive` for `driver_career_progressive` and

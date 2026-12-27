@@ -97,6 +97,7 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
     // What the host's core says went wrong after the car had its set-up.
     var NOTES = [
         [/pit lane start/, "Pit start not checked"],
+        [/breaks parc ferme/, "Locked parts not taken"],
         [/run plan/, "Run plan not taken"]
     ];
     // The core keeps the confirm of a set-up in a guest's game unless the room says that the host's game can take one.

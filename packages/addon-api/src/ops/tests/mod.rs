@@ -1,5 +1,6 @@
 mod add_row;
 mod bench;
+mod copied_counts;
 mod op_files;
 mod records;
 mod selector_index;

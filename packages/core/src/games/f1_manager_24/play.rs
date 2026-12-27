@@ -775,6 +775,11 @@ pub fn start(root: &Path, game_dir: &Path, how: How, note: Note<'_>) -> Result<S
     start_with(root, game_dir, &route, how.start_store, &mut Here, note)
 }
 
+/// [`applied::players_paks_notes`] with the addons that are on in `root`.
+pub(crate) fn players_paks_said(root: &Path, players: &[String]) -> Vec<ClientNote> {
+    applied::players_paks_notes(players, super::saves::career_type::season_on(root))
+}
+
 /// [`start`] the way `route` says on `host`; Steam may be started when `start_store`.
 pub fn start_with(
     root: &Path,
@@ -873,8 +878,8 @@ pub fn start_with(
             "the game's pak folders also have files the launcher leaves alone: {}",
             players.join(", ")
         )));
-        if let Some(line) = applied::database_override_note(&players) {
-            note(ClientNote::Log(line));
+        for said in players_paks_said(root, &players) {
+            note(said);
         }
     }
     if let Route::Heroic(app) = route

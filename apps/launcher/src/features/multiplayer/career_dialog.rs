@@ -575,7 +575,7 @@ impl Shell {
             .h(px(38.))
             .px(px(18.))
             .icon(IconName::Plus)
-            .label(tr("Create room"))
+            .label(self.start_label(creating, tr("Create room")))
             .loading(creating)
             .disabled(blocked.is_some() || self.rooms.busy())
             .on_click(cx.listener(|this, _, window, cx| this.career_create(window, cx)));

@@ -327,6 +327,46 @@ fn overlays_go_in_resource_by_resource_before_a_later_merge_into_them() {
 }
 
 #[test]
+fn an_overlay_whose_index_states_a_wrong_length_goes_in_resource_by_resource() {
+    let root = std::env::temp_dir().join(format!("swofty-build-wrong-length-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let logos = "eaid://ui_package/t.texarray.image";
+    let stock = logo_archive(logos, &[1, 2]);
+    let ui = "2025_asset_groups/ui_package/a.erp";
+    std::fs::create_dir_all(root.join(ui).parent().unwrap()).unwrap();
+    std::fs::write(root.join(ui), &stock).unwrap();
+    let base = |rel: &str| root.join(rel);
+    let path = root.join("ready.erp");
+    let entry = swofty_formats::erp::HEADER_LEN + 8;
+    let real = u32::from_le_bytes(stock[entry..entry + 4].try_into().unwrap());
+    let why = |stated: u32| {
+        let mut bytes = stock.clone();
+        bytes[entry..entry + 4].copy_from_slice(&stated.to_le_bytes());
+        std::fs::write(&path, bytes).unwrap();
+        overlay_loads_whole(
+            &crate::erp::ErpBuild::new(&base),
+            &path,
+            0,
+            &[ui.to_owned()],
+            &[],
+            &BTreeSet::new(),
+            &base,
+        )
+        .unwrap()
+    };
+    assert_eq!(why(real), Ok(1));
+    assert_eq!(why(real + 1), Ok(1));
+    assert_eq!(
+        why(real + 3),
+        Err(format!(
+            "the in-game loader can't read ready.erp for {ui} as it is: its index states {} bytes for {logos}, which takes {real}",
+            real + 3
+        ))
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn skips_archive_changes_to_files_the_game_does_not_have() {
     if loader_dir().is_some() {
         return;

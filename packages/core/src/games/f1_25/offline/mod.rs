@@ -20,6 +20,7 @@
 use std::path::{Path, PathBuf};
 
 mod antivirus;
+mod as_installed;
 mod consent;
 mod exec;
 mod extension;
@@ -34,6 +35,7 @@ use self::antivirus::av_error;
 pub use self::antivirus::{
     staged_at, stub_blocked, stub_removed, stub_removed_from_extension, stub_removed_text,
 };
+pub use self::as_installed::{InPlace, put_eas_back};
 pub use self::consent::{Consent, consent, is_accepted, record_accept, withdraw};
 pub use self::exec::{Exec, exec_mode};
 use self::exec::{command, loader_hint, start_error};

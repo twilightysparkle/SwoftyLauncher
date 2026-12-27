@@ -264,6 +264,17 @@ class Check(Fixture):
         bad = self.problems()
         self.assertTrue(any('no signature S_NOPE' in b for b in bad), bad)
 
+    def test_a_hooked_signature_in_a_second_file_fails(self):
+        one = 'const runtime::Sig S_%s{"One_Func", "48 89 5C 24 08 57 48 83 EC 20", 0x1000};\n'
+        self.write('core/b/other.cpp', one % 'AGAIN')
+        bad = self.problems()
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn('core/b/other.cpp:1 S_AGAIN', bad[0])
+        self.assertIn('core/a/hooks.cpp hooks this function', bad[0])
+        self.write('core/b/other.cpp', 'const runtime::Sig S_CALL{"Call_Rel", "E8 ?? ?? ?? ?? 90 90", 0x3000, '
+                                       'runtime::Sig::rel32, 0, 1, 5};\n')
+        self.assertEqual(self.problems(), [], 'its hook lands on the callee')
+
     def test_an_addr_signature_with_its_offset_as_insn_fails(self):
         self.write('core/a/hooks.cpp', HOOKS.replace('runtime::Sig::addr, 0, 2', 'runtime::Sig::addr, 2, 0'))
         bad = self.problems()

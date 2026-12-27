@@ -213,9 +213,12 @@ swofty_core groups every addon's mixins by target. When several addons hook one 
 ```text
 two overwrites on one target          conflict
 hooks whose patched bytes overlap     conflict
+a site and a redirect on one call     conflict, unless turned on (below)
 handlers below an overwrite           warning
 a binding that does not resolve       the addon is dropped
 ```
+
+Set `SWOFTY_SHARED_CALL_SITES` to `1` under `"env"` in `"launch"` in `$DATA/config.json` to let a site and a redirect share one call: both run, the site first. It is off by default, as it has not run in the real game yet.
 
 In a conflict, every addon involved is dropped and none of their mixins install. `swofty/loader.log` names each one. When the conflict in one mixin commit is between your addon and one of swofty_core's own hook sets (`swofty_core.dll (...)` in the log), only the core's set is dropped.
 

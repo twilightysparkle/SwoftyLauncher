@@ -243,6 +243,10 @@ bool browser_origin(std::string_view origin)
 {
     origin = trim(origin);
     auto starts = [&](std::string_view p) { return origin.size() >= p.size() && iequal(origin.substr(0, p.size()), p); };
+    // A sandboxed frame on any page sends null.
+    if (iequal(origin, "null") || iequal(origin.substr(0, origin.find("://")), "chrome-extension") ||
+        iequal(origin.substr(0, origin.find("://")), "moz-extension"))
+        return true;
     if (!starts("http://") && !starts("https://"))
         return false;
     return !loopback_origin(origin);

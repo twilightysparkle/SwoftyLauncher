@@ -123,6 +123,8 @@ Each of the list's nine row slots prints `value_str` of a row that `Game_CarSetu
 
 The game sends each car's 42 steps in as many bits as the `steps` cell of the slider needs, and reads them with its own cells, so a layout that changes `steps` changes the message. The core (`native/src/core/hooks/setup_wire_hooks.cpp`) reads a message with the steps its sender had, which the length of the message gives: this game's own, the game's without a layout, or those of a layout in the registry. A message that fits none of them and holds a driver the game cannot have is dropped whole, with one log line, and its cars keep the setups they have on this PC. Until the setup screen has opened once, the core writes with the steps without the layout, because a launcher from before this has no layout on until then either. A step above that range is sent as the highest one that range has, plus one.
 
+A multiplayer room can say that every game in it reads messages this way with the session host's `room_setups` (`swofty_api.h`, table version 4), whose answer is a number of the layouts this game knows (their ids and steps), or 0 while these hooks are off: with `SWOFTY_SETUP_WIRE=0`, or on a build where a site did not resolve. The room says so only when every game has the same number, because a message in the steps of a layout a game does not know is dropped there. Then the core writes with the layout's steps before the setup screen has opened too, so no step is cut. A room that says no, or nothing, leaves it as above. `SWOFTY_SETUP_ROOM_WIDTHS=0` turns this off.
+
 `SWOFTY_SETUP_WIRE=0` turns this off, and with it the layout is only on after the setup screen has opened. `SWOFTY_SETUP_LAYOUT_EARLY=0` turns off only the second.
 
 ## Hooks and the builds they run on

@@ -22,10 +22,8 @@ use crate::shell::host::Host;
 
 pub(super) struct Fetched {
     pub(super) addons: Option<Vec<Addon>>,
-    pub(super) icons: Vec<(String, Arc<Image>)>,
     pub(super) error: Option<Trouble>,
     pub(super) creators: std::result::Result<Vec<Creator>, Trouble>,
-    pub(super) avatars: Vec<(String, Arc<Image>)>,
     /// The room server's list, when the account plays career rooms.
     pub(super) rooms: Option<std::result::Result<RoomListing, String>>,
 }
@@ -54,68 +52,96 @@ pub(super) fn browsable(mut listed: RoomListing) -> RoomListing {
     listed
 }
 
-/// The icons of the addons only career rooms list, which the registry serves to the accounts that play them.
-fn room_icons(
-    dir: &Path,
+/// How many pictures are downloaded at the same time, and how many before the ones that arrived are shown.
+const PICTURE_JOBS: usize = 4;
+const PICTURE_BATCH: usize = 12;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Picture {
+    Icon(String),
+    /// The icon of an addon only career rooms list, which the registry serves to the accounts that play them.
+    RoomIcon(String),
+    Avatar(String),
+}
+
+impl Picture {
+    pub(super) fn url(&self) -> &str {
+        match self {
+            Self::Icon(url) | Self::RoomIcon(url) | Self::Avatar(url) => url,
+        }
+    }
+
+    fn load(&self, cache: &Path, token: Option<&str>) -> Option<Arc<Image>> {
+        match self {
+            Self::Icon(url) => crate::features::news::image(&cache.join(ICONS_DIR), url),
+            Self::RoomIcon(url) => crate::features::news::image_as(&cache.join(ICONS_DIR), url, token),
+            Self::Avatar(url) => crate::features::news::image(&cache.join(AVATARS_DIR), url),
+        }
+    }
+}
+
+/// The next pictures of the catalog to load, the addons' icons first. `skip` holds what was already asked for.
+pub(super) fn next_pictures(
     addons: &[Addon],
-    known: &BTreeSet<String>,
-    token: &str,
-) -> Vec<(String, Arc<Image>)> {
-    let mut wanted: Vec<&String> = addons
+    creators: &[Creator],
+    signed_in: bool,
+    skip: &BTreeSet<String>,
+) -> Vec<Picture> {
+    let icons = addons.iter().filter_map(|a| {
+        let url = a.icon.clone()?;
+        if a.coop_only {
+            signed_in.then_some(Picture::RoomIcon(url))
+        } else {
+            Some(Picture::Icon(url))
+        }
+    });
+    let avatars = addons
         .iter()
-        .filter_map(|a| a.icon.as_ref())
-        .filter(|url| web_url(url) && !known.contains(*url))
-        .collect();
-    wanted.sort();
-    wanted.dedup();
-    wanted
-        .into_iter()
-        .filter_map(|url| crate::features::news::image_as(dir, url, Some(token)).map(|i| (url.clone(), i)))
+        .flat_map(|a| a.owner().into_iter().chain(&a.publishers))
+        .filter_map(|p| p.avatar.as_ref())
+        .chain(creators.iter().filter_map(|c| c.avatar.as_ref()))
+        .map(|url| Picture::Avatar(url.clone()));
+    let mut taken = BTreeSet::new();
+    icons
+        .chain(avatars)
+        .filter(|p| web_url(p.url()) && !skip.contains(p.url()) && taken.insert(p.url().to_owned()))
+        .take(PICTURE_BATCH)
         .collect()
+}
+
+fn load_pictures(cache: &Path, wanted: &[Picture], token: Option<&str>) -> Vec<(Picture, Arc<Image>)> {
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = wanted
+            .chunks(wanted.len().div_ceil(PICTURE_JOBS).max(1))
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .filter_map(|p| p.load(cache, token).map(|i| (p.clone(), i)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        jobs.into_iter()
+            .flat_map(|j| j.join().unwrap_or_default())
+            .collect()
+    })
 }
 
 pub(crate) fn avatar_dir(root: &Path) -> std::path::PathBuf {
     root.join(catalog::CACHE_DIR).join(AVATARS_DIR)
 }
 
-pub(super) fn fetch(
-    root: &Path,
-    source: &catalog::Feed,
-    shown: Vec<Addon>,
-    known: BTreeSet<String>,
-    token: Option<String>,
-) -> Fetched {
+pub(super) fn fetch(root: &Path, source: &catalog::Feed, token: Option<String>) -> Fetched {
     let (addons, error) = match catalog::fetch_feed(root, source) {
         Ok(addons) => (Some(addons), None),
         Err(e) => (None, Some(e)),
     };
     let creators = publishers::fetch(root);
     let rooms = token.as_deref().map(|t| client::room_listing(t).map(browsable));
-    let listed = addons.as_ref().unwrap_or(&shown);
-    let icon_dir = root.join(catalog::CACHE_DIR).join(ICONS_DIR);
-    let mut icons = images(
-        &icon_dir,
-        listed
-            .iter()
-            .filter(|a| !a.coop_only)
-            .filter_map(|a| a.icon.as_ref()),
-        &known,
-    );
-    if let (Some(token), Some(Ok(room))) = (token.as_deref(), &rooms) {
-        icons.extend(room_icons(&icon_dir, &room.addons, &known, token));
-    }
-    let faces = listed
-        .iter()
-        .flat_map(|a| a.owner().into_iter().chain(&a.publishers))
-        .filter_map(|p| p.avatar.as_ref())
-        .chain(creators.iter().flatten().filter_map(|c| c.avatar.as_ref()));
-    let avatars = images(&avatar_dir(root), faces, &known);
     Fetched {
         addons,
-        icons,
         error,
         creators,
-        avatars,
         rooms,
     }
 }
@@ -185,9 +211,7 @@ impl Browser {
         }
         let store = needs.store.clone();
         let root = store.root.clone();
-        let shown = b.addons.clone();
         let source = b.source.clone();
-        let known = b.icons.keys().chain(b.avatars.keys()).cloned().collect();
         let token = b.rooms_token(needs.room_token);
         b.rooms.token = token.clone();
         let started = Instant::now();
@@ -195,7 +219,7 @@ impl Browser {
         cx.spawn(async move |this, cx| {
             let fetched = cx
                 .background_executor()
-                .spawn(async move { fetch(&root, &source, shown, known, token) })
+                .spawn(async move { fetch(&root, &source, token) })
                 .await;
             let listed = this
                 .update(cx, |host, cx| {
@@ -208,6 +232,7 @@ impl Browser {
                     let listed = read.then(|| b.addons.clone());
                     b.sync_updates(needs.library);
                     host.changed(state::BrowserChange::CatalogFetched, cx);
+                    Self::load_catalog_pictures(host, cx);
                     Self::sync_stars(host, cx);
                     cx.notify();
                     listed
@@ -232,6 +257,71 @@ impl Browser {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Loads the pictures the catalog names after it is on screen, a few at a time, and shows each batch as it comes.
+    fn load_catalog_pictures<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
+        let (b, needs) = host.split();
+        if !b.feed.begin_pictures() {
+            return;
+        }
+        let cache = needs.store.root.join(catalog::CACHE_DIR);
+        let visit = b.feed.visit();
+        cx.spawn(async move |this, cx| {
+            let mut asked = BTreeSet::new();
+            loop {
+                let next = this.update(cx, |host, _| {
+                    let (b, needs) = host.split();
+                    if !b.feed.current(&visit) {
+                        return None;
+                    }
+                    let skip = b
+                        .icons
+                        .keys()
+                        .chain(b.avatars.keys())
+                        .chain(&asked)
+                        .cloned()
+                        .collect();
+                    let token = b.rooms.token.clone();
+                    let wanted = if needs.locked {
+                        Vec::new()
+                    } else {
+                        next_pictures(&b.addons, &b.creators, token.is_some(), &skip)
+                    };
+                    if wanted.is_empty() {
+                        b.feed.pictures = false;
+                        return None;
+                    }
+                    Some((wanted, token))
+                });
+                let Ok(Some((wanted, token))) = next else {
+                    return;
+                };
+                asked.extend(wanted.iter().map(|p| p.url().to_owned()));
+                let dir = cache.clone();
+                let loaded = cx
+                    .background_executor()
+                    .spawn(async move { load_pictures(&dir, &wanted, token.as_deref()) })
+                    .await;
+                let shown = this.update(cx, |host, cx| {
+                    let (b, _) = host.split();
+                    if !b.feed.current(&visit) {
+                        return;
+                    }
+                    for (picture, image) in loaded {
+                        match picture {
+                            Picture::Icon(url) | Picture::RoomIcon(url) => b.icons.insert(url, image),
+                            Picture::Avatar(url) => b.avatars.insert(url, image),
+                        };
+                    }
+                    cx.notify();
+                });
+                if shown.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
     }
 
     fn take_fetched(&mut self, root: &Path, fetched: Fetched, took: Duration) {
@@ -269,14 +359,12 @@ impl Browser {
         if let Ok(creators) = fetched.creators {
             self.creators = creators;
         }
-        self.avatars.extend(fetched.avatars);
         self.feed.fetched(fetched.error, fetched.addons.is_some());
         let held: Vec<Addon> = self.addons.iter().filter(|a| a.coop_only).cloned().collect();
         if let Some(addons) = fetched.addons {
             self.addons = addons;
         }
         self.take_rooms(root, held, fetched.rooms);
-        self.icons.extend(fetched.icons);
     }
 
     pub(crate) fn sync_stars<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {

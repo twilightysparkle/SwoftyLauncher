@@ -20,7 +20,7 @@ LOG = """2026-10-29 01:00:00.001 [  10] swofty loader (version.dll proxy) attach
 2026-10-29 01:00:00.010 [  10] [core] addon y.dll needs wine:Missing, which does not resolve on this build
 2026-10-29 01:00:00.011 [  10] addons: loading the addons without "early": true at the window stage
 2026-10-29 01:00:00.012 [  10] addon z.dll: loaded at 0x7ffa00040000, API v1 plugin, SwoftyModInit runs after the mixin commit
-2026-10-29 01:00:00.013 [  10] [core] commit: 2 of 3 mixin addon(s) active; 1 wrap(s)
+2026-10-29 01:00:00.013 [  10] [core] commit: 2 of 3 hook group(s) active; 1 wrap(s)
 2026-10-29 01:00:00.014 [  10] [core] wrap Game_Handle at 0x7ff600001000 (base+0x1000) installed: y.dll(10) > x.dll(0, overwrite)
 2026-10-29 01:00:00.015 [  10] [core] addon w.dll dropped: installing its wrap on Game_Other failed; none of its mixins install
 """

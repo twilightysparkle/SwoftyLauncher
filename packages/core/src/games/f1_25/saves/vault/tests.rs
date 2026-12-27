@@ -53,9 +53,9 @@ fn kinds(v: &Vault) -> Vec<EventKind> {
 #[test]
 fn dedupes_by_content() {
     let root = tmp("dedupe");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
-    assert_eq!(v.dir, root.join("data/career-vault/steam-843502855"));
+    assert_eq!(v.dir, root.join("data/career-vault/steam-123456789"));
     let a = new(v.snapshot(&loc, Meta::new(Reason::LauncherStart), T0).unwrap());
     assert_eq!(a.id, "20261031-000000-launcher-start");
     assert_eq!(a.files.len(), 2, "highlights stay out");
@@ -421,7 +421,7 @@ fn the_ea_copy_has_its_own_vault() {
 fn migrates_save_backups_and_retires_them_at_the_first_prune() {
     let root = tmp("migrate");
     let data = root.join("data");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let old = crate::saves::backup::take(
         &data,
         &loc.dir,
@@ -443,7 +443,7 @@ fn migrates_save_backups_and_retires_them_at_the_first_prune() {
     .unwrap();
     let notes = migrate::migrate(&data).unwrap();
     assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].contains("steam-843502855/20261027-010203-migrated"));
+    assert!(notes[0].contains("steam-123456789/20261027-010203-migrated"));
     assert!(migrate::migrate(&data).unwrap().is_empty(), "once");
     let v = vault(&root, &loc);
     let s = v.find("20261027-010203-migrated").unwrap();
@@ -483,7 +483,7 @@ fn migrates_save_backups_and_retires_them_at_the_first_prune() {
 fn migrated(name: &str) -> (PathBuf, PathBuf, Location, Vault, String) {
     let root = tmp(name);
     let data = root.join("data");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     crate::saves::backup::take(&data, &loc.dir, "default", &[], "20261027-010203", "session")
         .unwrap()
         .unwrap();
@@ -698,7 +698,7 @@ fn take(v: &Vault, loc: &Location, reason: Reason, at: i64, data: &[u8]) -> Snap
 #[test]
 fn a_career_goes_missing_and_comes_back() {
     let root = tmp("career-drop");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     write_index(&root, &[("p:1", "present", 2016, 7), ("p:2", "present", 2017, 1)]);
     let a = take(&v, &loc, Reason::AfterSession, T0, &[2u8; 900]);
@@ -745,7 +745,7 @@ fn a_career_goes_missing_and_comes_back() {
 #[test]
 fn a_dismissed_drop_stays_dismissed_until_the_next_one() {
     let root = tmp("career-dismiss");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     write_index(&root, &[("p:1", "present", 2016, 7)]);
     take(&v, &loc, Reason::AfterSession, T0, &[2u8; 900]);
@@ -762,7 +762,7 @@ fn a_dismissed_drop_stays_dismissed_until_the_next_one() {
 #[test]
 fn a_career_deleted_in_game_is_not_a_drop() {
     let root = tmp("career-deleted");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     write_index(&root, &[("p:1", "present", 2016, 7), ("p:2", "present", 2017, 1)]);
     take(&v, &loc, Reason::AfterSession, T0, &[2u8; 900]);
@@ -781,7 +781,7 @@ fn a_career_deleted_in_game_is_not_a_drop() {
 #[test]
 fn a_forgotten_career_leaves_the_list_and_comes_back_with_its_save_slot() {
     let root = tmp("career-forget");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     let data = root.join("data");
     write_index(&root, &[("p:1", "present", 2016, 7), ("p:2", "present", 2017, 1)]);
@@ -825,7 +825,7 @@ fn a_forgotten_career_leaves_the_list_and_comes_back_with_its_save_slot() {
 #[test]
 fn forgetting_a_career_the_vault_still_holds_as_present_raises_no_drop() {
     let root = tmp("career-forget-present");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     let data = root.join("data");
     write_index(&root, &[("p:1", "present", 2016, 7), ("p:2", "present", 2017, 1)]);
@@ -841,7 +841,7 @@ fn forgetting_a_career_the_vault_still_holds_as_present_raises_no_drop() {
 #[test]
 fn the_first_run_with_no_index_makes_no_claims() {
     let root = tmp("career-first");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     let a = take(&v, &loc, Reason::LauncherStart, T0, &[2u8; 900]);
     assert_eq!(a.careers_ref, None);
@@ -858,7 +858,7 @@ fn the_first_run_with_no_index_makes_no_claims() {
 #[test]
 fn an_unchanged_save_still_sees_the_index_and_prune_keeps_referenced_indexes() {
     let root = tmp("career-unchanged");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     write_index(&root, &[("p:1", "present", 2016, 7)]);
     let a = take(&v, &loc, Reason::AfterSession, T0, &[2u8; 900]);
@@ -880,7 +880,7 @@ fn an_unchanged_save_still_sees_the_index_and_prune_keeps_referenced_indexes() {
 #[test]
 fn pin_and_unpin_only_touch_the_players_pin() {
     let root = tmp("career-pin");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     let a = take(&v, &loc, Reason::AfterSession, T0, &[2u8; 900]);
     v.pin(&a.id, "backup", T0).unwrap();
@@ -1041,7 +1041,7 @@ fn index_ids(root: &Path) -> Vec<String> {
 #[test]
 fn a_career_renamed_at_its_load_is_no_drop_and_a_restore_keeps_its_new_id() {
     let root = tmp("career-rename");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     write_records(&root, &[listed_record()]);
     let listed = take(&v, &loc, Reason::AfterSession, T0, &[2u8; 900]);
@@ -1084,7 +1084,7 @@ fn stale_table(v: &Vault, held_old: &str, held_new: &str) {
 #[test]
 fn a_stale_drop_of_a_renamed_career_clears_at_a_saves_page_restore_and_at_launcher_start() {
     let root = tmp("career-rename-stale");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     write_records(&root, &[listed_record()]);
     let old = take(&v, &loc, Reason::AfterSession, T0, &[2u8; 900]);
@@ -1112,7 +1112,7 @@ fn a_stale_drop_of_a_renamed_career_clears_at_a_saves_page_restore_and_at_launch
 #[test]
 fn a_renamed_career_whose_save_slot_is_gone_is_still_a_drop() {
     let root = tmp("career-rename-lost");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     write_records(&root, &[listed_record()]);
     take(&v, &loc, Reason::AfterSession, T0, &[2u8; 900]);
@@ -1135,7 +1135,7 @@ fn a_renamed_career_whose_save_slot_is_gone_is_still_a_drop() {
 #[test]
 fn only_the_newest_restore_copies_stay_pinned_and_other_pins_are_left_alone() {
     let root = tmp("restore-copies");
-    let loc = steam(&root, "843502855", &[1u8; 900]);
+    let loc = steam(&root, "123456789", &[1u8; 900]);
     let v = vault(&root, &loc);
     let day = 86_400;
     let ids: Vec<String> = (0..5)

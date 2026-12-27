@@ -195,12 +195,12 @@ fn finds_the_steam_root_of_a_game_on_another_drive_with_spaces() {
     let base = std::env::temp_dir().join(format!("swofty-root-{}", std::process::id()));
     let root = base.join("Bagas").join("New Folder").join("Apps").join("Steam");
     std::fs::create_dir_all(root.join("steamapps/common/F1 25")).unwrap();
-    std::fs::create_dir_all(root.join("userdata/1163457660/3059520/remote")).unwrap();
+    std::fs::create_dir_all(root.join("userdata/1234567890/3059520/remote")).unwrap();
     let game = root.join("steamapps").join("common").join("F1 25");
     assert_eq!(root_of_game_in(&game, &[]), Some(root.clone()));
     assert_eq!(
         save_dir(&root),
-        Some(root.join("userdata/1163457660/3059520/remote"))
+        Some(root.join("userdata/1234567890/3059520/remote"))
     );
     std::fs::remove_dir_all(&base).ok();
 }

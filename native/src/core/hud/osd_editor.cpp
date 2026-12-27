@@ -8,6 +8,7 @@
 #include "core/runtime/files.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/runtime/settings.hpp"
+#include "core/runtime/shared_functions.hpp"
 
 #include <windows.h>
 
@@ -71,8 +72,6 @@ const runtime::Sig S_SET_INT{
     "CE 48 8B 49 58 48 8B 01 FF 50 38 84 DB 75 0D 8B 08 B0",
     0x972de0};
 
-const runtime::Sig S_DISPATCH{"Vm_Dispatch_BindingMessage", "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 28 8B 42 14 48 85 C0",
-                              0x42c00e0};
 const runtime::Sig S_BROADCAST{"Vm_BindingMsg_BroadcastItems",
                                "41 57 41 56 56 57 53 48 83 EC 50 48 8B 99 C8 06 00 00 4C 8B B1 D0 06 00 00 4C 39 F3 74 ?? 48 89 "
                                "CE 4C 8D 3D",
@@ -138,6 +137,7 @@ struct Flow {
     Library lib, at_open;
     uint64_t lib_serial = 1;
     std::vector<Elem> elems;
+    Links links;
     std::unordered_map<std::string, Source> sources;
     uintptr_t elems_from = 0, elems_to = 0;
     std::vector<Pending> pending;
@@ -362,6 +362,29 @@ void refresh_elements(Flow &fl, const sl::Reader<Mem> &r, uintptr_t data)
                 PROFILES, fl.sources.size());
 }
 
+void refresh_links(Flow &fl, const sl::Reader<Mem> &r, uintptr_t data)
+{
+    Links now = links_of(r.linked(data), fl.elems);
+    if (now == fl.links)
+        return;
+    fl.links = std::move(now);
+    std::unordered_map<uint32_t, const Elem *> named;
+    for (const Elem &e : fl.elems)
+        named[e.key] = &e;
+    for (const Elem &e : fl.elems) {
+        auto it = fl.links.of.find(e.key);
+        if (it == fl.links.of.end())
+            continue;
+        std::string with;
+        for (uint32_t k : it->second) {
+            auto f = named.find(k);
+            with += (with.empty() ? "" : ", ") + (f != named.end() ? f->second->comp : std::to_string(k));
+        }
+        swofty::log("[osd-editor] %s in %s is placed together with %s", e.comp.c_str(), kProfiles[e.profile].layout,
+                    with.c_str());
+    }
+}
+
 void read_map(const sl::Reader<Mem> &r, uintptr_t data, uintptr_t map, std::unordered_map<uint32_t, uintptr_t> &out)
 {
     out.clear();
@@ -575,9 +598,16 @@ void want_sessions(Flow &fl)
         fl.sessions_state.store(2, std::memory_order_release);
 }
 
-bool in_session(const Flow &fl, int profile, const std::string &comp)
+bool in_session(const Flow &fl, const Elem &e)
 {
-    return fl.sessions_state.load(std::memory_order_acquire) != 2 || fl.sessions.has(profile, comp);
+    if (fl.links.follows(e.key))
+        return false;
+    if (fl.sessions_state.load(std::memory_order_acquire) != 2 || fl.sessions.has(e.profile, e.comp))
+        return true;
+    auto it = fl.links.of.find(e.key);
+    return it != fl.links.of.end() && std::any_of(fl.elems.begin(), fl.elems.end(), [&](const Elem &f) {
+               return std::count(it->second.begin(), it->second.end(), f.key) && fl.sessions.has(f.profile, f.comp);
+           });
 }
 
 void read_view(Flow &fl, const sl::Reader<Mem> &r, uintptr_t data, View &v)
@@ -585,7 +615,7 @@ void read_view(Flow &fl, const sl::Reader<Mem> &r, uintptr_t data, View &v)
     read_map(r, data, sl::MAP, v.live);
     read_map(r, data, DEFAULTS_MAP, v.defs);
     for (const Elem &e : fl.elems) {
-        if (!in_session(fl, e.profile, e.comp))
+        if (!in_session(fl, e))
             continue;
         auto l = v.live.find(e.key);
         if (l == v.live.end())
@@ -605,6 +635,32 @@ void read_view(Flow &fl, const sl::Reader<Mem> &r, uintptr_t data, View &v)
     }
 }
 
+// Places an element and the ones the game links to it; true when written.
+bool place_element(Flow &fl, const View &v, int profile, const std::string &comp, const Place &p)
+{
+    auto at = v.at[size_t(profile)].find(comp);
+    if (at == v.at[size_t(profile)].end())
+        return false;
+    Mem m;
+    sl::Reader<Mem> r{m};
+    Place was;
+    bool read = read_place(r, at->second, was);
+    if (!write_place(fl, at->second, p))
+        return false;
+    if (!read)
+        return true;
+    auto in = [&](const std::unordered_map<uint32_t, uintptr_t> &map) {
+        return [&](uint32_t k, Place &out) {
+            auto it = map.find(k);
+            return it != map.end() && read_place(r, it->second, out);
+        };
+    };
+    for (const auto &[k, place] :
+         linked_places(fl.links, element_key(kProfiles[profile].layout, comp), was, p, in(v.live), in(v.defs)))
+        write_place(fl, v.live.at(k), place);
+    return true;
+}
+
 // Writes the places a profile composes to wherever they differ from the live map; true when one was written.
 bool recompose(Flow &fl, View &v, int p)
 {
@@ -614,7 +670,7 @@ bool recompose(Flow &fl, View &v, int p)
         auto &live = v.live_places[size_t(p)][comp];
         if (same(live, place))
             continue;
-        if (write_place(fl, v.at[size_t(p)][comp], clamped(place))) {
+        if (place_element(fl, v, p, comp, clamped(place))) {
             live = clamped(place);
             wrote = true;
         }
@@ -645,7 +701,7 @@ bool run(Flow &fl, View &v, const Cmd &c, int profile, uintptr_t ctrl, bool &wro
             apply(p, c.patch);
         }
         p = clamped(p);
-        if (!write_place(fl, it->second, p))
+        if (!place_element(fl, v, profile, c.comp, p))
             return false;
         v.live_places[size_t(profile)][c.comp] = p;
         wrote = true;
@@ -853,7 +909,7 @@ void steer_live(Flow &fl, const sl::Reader<Mem> &r, uintptr_t data, bool open, c
 
 bool update_masks(Flow &fl)
 {
-    HiddenKeys want = fl.leave.load(std::memory_order_acquire) ? HiddenKeys{} : hidden_keys(fl.lib, fl.elems);
+    HiddenKeys want = fl.leave.load(std::memory_order_acquire) ? HiddenKeys{} : hidden_keys(fl.lib, fl.elems, fl.links);
     std::lock_guard<std::mutex> g(fl.mask_lock);
     bool was = fl.masking;
     fl.masking = !want.empty();
@@ -956,6 +1012,7 @@ void frame(double, void *)
     }
     fl.ctrl_vt.store(r.ptr(ctrl), std::memory_order_release);
     refresh_elements(fl, r, data);
+    refresh_links(fl, r, data);
     int32_t layout = -1;
     r.get(ctrl + sl::C_LAYOUT, layout);
     std::array<int, PROFILES> layout_of{-1, -1, -1, -1, -1};
@@ -1083,7 +1140,7 @@ void frame(double, void *)
                 Place p = v.live_places[size_t(profile)][pd.comp];
                 p.x += pd.ux - (b.x0 + b.x1) * 0.5f;
                 p.y += pd.uy - (b.y0 + b.y1) * 0.5f;
-                if (write_place(fl, it->second, p)) {
+                if (place_element(fl, v, profile, pd.comp, p)) {
                     v.live_places[size_t(profile)][pd.comp] = p;
                     wrote = true;
                 }
@@ -1133,7 +1190,7 @@ void frame(double, void *)
     next.saved = fl.saved;
     if (profile >= 0)
         for (const Elem &e : fl.elems) {
-            if (e.profile != profile || !in_session(fl, profile, e.comp))
+            if (e.profile != profile || !in_session(fl, e))
                 continue;
             auto lp = v.live_places[size_t(profile)].find(e.comp);
             if (lp == v.live_places[size_t(profile)].end())
@@ -1203,7 +1260,7 @@ void hook_live(Flow &fl)
                     "only the boxes follow the tabs");
         return;
     }
-    uintptr_t dispatch = runtime::find(S_DISPATCH, "HUD editor", "osd-editor");
+    uintptr_t dispatch = runtime::find(runtime::S_DISPATCH, "HUD editor", "osd-editor");
     uintptr_t broadcast = runtime::find(S_BROADCAST, "HUD editor", "osd-editor");
     uintptr_t msg_vt = 0;
     if (broadcast && swofty::mem::in_image(broadcast) && swofty::mem::readable(broadcast + BROADCAST_LEA, 7)) {

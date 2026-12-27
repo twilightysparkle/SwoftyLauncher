@@ -10,6 +10,8 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 #if defined(__GNUC__)
@@ -244,6 +246,41 @@ public:
                 glyph(g);
     }
 
+    bool ready() override
+    {
+        if (ready_.load(std::memory_order_acquire))
+            return true;
+        wanted_.store(true, std::memory_order_relaxed);
+        return false;
+    }
+
+    // Whether a frame had text in the font while it was held.
+    bool wanted() const { return wanted_.load(std::memory_order_relaxed); }
+
+    // Text in the font is skipped from here until warm_apart is done.
+    void hold() { ready_.store(false, std::memory_order_release); }
+
+    // Rasterises what warm does, but touches the atlas only at the end and in one go, so that a frame drawn meanwhile
+    // neither waits for a glyph nor uploads a page that is still filling.
+    void warm_apart(uint32_t from, uint32_t to)
+    {
+        std::vector<Seg> segs;
+        std::vector<std::pair<uint32_t, Sdf>> made;
+        std::unordered_set<uint32_t> seen;
+        for (uint32_t cp = from; cp <= to; cp++)
+            if (uint32_t g = index(cp); g && seen.insert(g).second) {
+                outline(info_, int(g), em_ * ATLAS_EM, segs);
+                made.emplace_back(g, distance_field(segs, SPREAD));
+            }
+        {
+            std::lock_guard<std::mutex> g(mu_);
+            for (const auto &[glyph, sdf] : made)
+                if (!glyphs_.count(glyph))
+                    glyphs_.emplace(glyph, put(sdf));
+        }
+        ready_.store(true, std::memory_order_release);
+    }
+
     std::string name() const
     {
         int len = 0;
@@ -335,9 +372,13 @@ private:
 
     drawlist::FaceGlyph rasterise(uint32_t glyph)
     {
-        drawlist::FaceGlyph out;
         outline(info_, int(glyph), em_ * ATLAS_EM, segs_);
-        Sdf sdf = distance_field(segs_, SPREAD);
+        return put(distance_field(segs_, SPREAD));
+    }
+
+    drawlist::FaceGlyph put(const Sdf &sdf)
+    {
+        drawlist::FaceGlyph out;
         uint32_t x = 0, y = 0;
         if (sdf.texels.empty() || !place(uint32_t(sdf.w), uint32_t(sdf.h), out.slot, x, y))
             return out.slot = -1, out;
@@ -369,6 +410,7 @@ private:
     std::vector<int> slots_;
     uint32_t pen_x_ = 0, shelf_y_ = 0, shelf_h_ = 0;
     bool full_ = false;
+    std::atomic<bool> ready_{true}, wanted_{false};
 };
 
 }

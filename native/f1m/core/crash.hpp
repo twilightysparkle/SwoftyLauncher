@@ -19,6 +19,12 @@ inline constexpr size_t TEXT_CAP = 8192;
 inline constexpr size_t MAX_RECORDS = 4;
 inline constexpr size_t GUARD_SLOTS = 16;
 inline constexpr size_t PEEK_BYTES = 32;
+// What reserve_stack keeps free on a thread for the handlers of its own stack overflow.
+inline constexpr uint32_t STACK_RESERVE = 64 * 1024;
+// Off until a real game has run with it; SWOFTY_F1M_STACK_RESERVE=1 turns it on for one start.
+inline constexpr bool STACK_RESERVE_ON = false;
+// Whether the crash context names who touched a guard page. It needs no reserve.
+inline constexpr bool GUARD_PAGE_LINES_ON = true;
 inline constexpr size_t WRITTEN_SLOTS = 8192;
 inline constexpr size_t WRITTEN_LINES = 8;
 inline constexpr uint64_t WRITTEN_BEFORE = 0x40;
@@ -78,11 +84,21 @@ struct Fault {
     Place rip;
     Place frames[MAX_FRAMES];
     size_t frame_count = 0;
+    // For a stack overflow: how much of the thread's stack is in use, all it can have, and the first distinct return
+    // addresses from the stack's base inwards. `frames` ends in whatever repeats; these say how the thread got there.
+    uint64_t stack_used = 0;
+    uint64_t stack_size = 0;
+    Place outer[MAX_FRAMES];
+    size_t outer_count = 0;
 };
 
 // The register order of Fault::regs.
 inline constexpr const char *REGISTER_NAMES[16] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
                                                    "r8",  "r9",  "r10", "r11", "r12", "r13", "r14", "r15"};
+
+// The line for a read or write of the page that lets a thread's stack grow, by another thread: `f` has the place and
+// the stack of the one that did it.
+size_t format_guard_page(const Fault &f, uint32_t thread, bool game_thread, char *out, size_t cap);
 
 struct Context {
     char build[48] = "unknown";
@@ -127,6 +143,14 @@ bool guarded(uint32_t thread);
 // Opens `file` (the previous run's moves to `previous` first when given), writes its head, and puts the filter in
 // front of the process's exception handlers. False when the file did not open or the filter did not go in.
 bool install(const wchar_t *file, const wchar_t *previous);
+
+// Has Windows report the calling thread's stack overflow while `bytes` of its stack are still free, so this record and
+// the handlers after it have room to run. Only ever raises what the thread has. False when it did not go in. Without it
+// a stack overflow is recorded as if none of this were here.
+bool reserve_stack(uint32_t bytes);
+
+// Starts the guard page lines, with the calling thread as the game thread.
+void watch_guard_pages();
 
 // The return addresses on the stack from `rsp` up, into `out`'s frames. Lock-free, so safe at process exit.
 void stack_from(uint64_t rsp, Fault *out);

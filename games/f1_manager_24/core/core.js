@@ -904,7 +904,7 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         tracks.installTrackUtil(modules.TrackUtil);
         const stockTeamIcon = images.installTeams(modules.TeamLogoConfig);
         images.setMovedStaff(() => career.movedStaff());
-        images.installStaff(modules.CharacterImage);
+        images.installStaff(modules.CharacterImage, modules.DataStore);
         for (const rec of r.image) {
             const seasonal = career.usesCareer(rec.data.when);
             own(rec.addon + "#records", bind(rec, () => rec.data.game ? images.set(rec.key, rec.data.game, rec.addon, true, seasonal) : images.set(rec.key, fileUrl(rec.addon, rec.data.file), rec.addon, false, seasonal)));
@@ -1543,6 +1543,9 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
     }
 
     const CAREER_FIRST_WAIT_MS = 3000;
+    // Whether opening a career waits up to 16 s for its season cars. Off until a season career has been opened that way in the
+    // game, by Continue and from the load list.
+    const WAIT_FOR_CARS = false;
 
     function boot() {
         status.view = viewName();
@@ -1560,6 +1563,10 @@ define(["require", "exports", "./lib/log", "./lib/quiet", "./lib/game", "./lib/d
         return Promise.all([loadRegistry(), loadModules(EARLY_MODULES)]).then((results) => {
             registry = results[0];
             career.setup(registry, bus);
+            if (WAIT_FOR_CARS) {
+                career.waitForCars(true);
+                native.bePatient(true);
+            }
             if (status.view === "Frontend")
                 picker.guard();
             if (registry.log && registry.log.url)

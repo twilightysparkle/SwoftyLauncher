@@ -424,6 +424,8 @@ fn here_of(v: &Value) -> Here {
         entered: flag("entered"),
         saved_copy: flag("saved_copy"),
         own_fix: OwnFix::default(),
+        loading_silent: flag("loading_silent"),
+        not_responding: flag("not_responding"),
     }
 }
 

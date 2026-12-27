@@ -65,13 +65,19 @@ pub struct Dangling {
     pub path: String,
 }
 
+/// The labels of the entrants table's rows below its count.
+pub fn entrant_names(db: &Gvdb) -> HashSet<String> {
+    let rows = count(db, ENTRANTS, "entrant").min(MAX_ENTRANTS);
+    (0..rows)
+        .filter_map(|i| text(db, &format!("{ENTRANTS}.entrant_{i}._metadata_")))
+        .collect()
+}
+
 /// The references of the line-ups and of the entrants table, below each table's count, to entrants no row has.
 pub fn dangling(db: &Gvdb) -> BTreeSet<Dangling> {
     let entrants = |table: &str| count(db, table, "entrant").min(MAX_ENTRANTS);
     let rows = entrants(ENTRANTS);
-    let known: HashSet<String> = (0..rows)
-        .filter_map(|i| text(db, &format!("{ENTRANTS}.entrant_{i}._metadata_")))
-        .collect();
+    let known = entrant_names(db);
     let lists = (0..count(db, TABLE, ROW).min(MAX_ROWS)).map(|i| format!("{TABLE}.{ROW}_{i}"));
     lists
         .map(|list| (entrants(&list), list))

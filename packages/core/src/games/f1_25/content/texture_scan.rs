@@ -130,7 +130,7 @@ fn find(dir: &Path, out: &mut Vec<(PathBuf, u64, u128)>) {
         let path = entry.path();
         if kind.is_dir() {
             find(&path, out);
-        } else if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("erp"))
+        } else if crate::erp::is_archive_name(&entry.file_name().to_string_lossy())
             && let Ok(meta) = entry.metadata()
         {
             let modified = meta

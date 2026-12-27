@@ -19,6 +19,8 @@ public:
     virtual float advance(uint32_t glyph) const = 0;
     virtual float kern(uint32_t left, uint32_t right) const = 0;
     virtual FaceGlyph glyph(uint32_t glyph) = 0;
+    // Asked before its text is drawn: false leaves the text out of this frame. Measuring works either way.
+    virtual bool ready() { return true; }
 
     float baseline = 0.75f;
     float atlas_em = 64, spread = 8;

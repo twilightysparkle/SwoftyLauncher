@@ -114,6 +114,34 @@ void test_reader()
     CHECK(!r.entry(DATA, race).found);
 }
 
+void test_linked()
+{
+    Heap h;
+    constexpr uintptr_t TABLE = 0x16000, LIST = 0x16800;
+    const uintptr_t info = TABLE + 4 * s::LINKED_ENTRY;
+    const uint32_t group = s::djb2("practicefavourite_goals"), boosts = s::djb2("practicepractice_notifications");
+    s::Reader<Heap> r{h};
+    CHECK(r.linked(DATA).empty());
+    h.put(DATA + s::LINKED + s::MAP_ENTRIES, TABLE);
+    h.put(DATA + s::LINKED + s::MAP_INFO, info);
+    uintptr_t at = TABLE + 2 * s::LINKED_ENTRY;
+    h.put(at, group);
+    h.put(at + s::LINKED_KEYS, LIST);
+    h.put(at + s::LINKED_KEYS_END, LIST + 8);
+    h.put(LIST, boosts);
+    h.put(LIST + 4, group);
+    CHECK(r.linked(DATA).empty());
+    h.put<uint8_t>(info + 2, 1);
+    auto t = r.linked(DATA);
+    CHECK(t.size() == 1 && t[group] == std::vector<uint32_t>{boosts});
+    h.put(at + s::LINKED_KEYS_END, LIST + 4 * (s::MAX_LINKED + 1));
+    CHECK(r.linked(DATA).empty());
+    h.put(at + s::LINKED_KEYS_END, uintptr_t(0x90000));
+    CHECK(r.linked(DATA).empty());
+    h.put(DATA + s::LINKED + s::MAP_INFO, info + 1);
+    CHECK(r.linked(DATA).empty());
+}
+
 void test_pick()
 {
     Heap h;
@@ -384,6 +412,7 @@ int main()
     test_keys();
     test_hidden_in_editor();
     test_reader();
+    test_linked();
     test_pick();
     test_pick_defaults();
     test_place();

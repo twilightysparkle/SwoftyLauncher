@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use super::record::prove;
-use super::{Career, OWN_WHY, is_guess};
+use super::{Career, LOOK_WHY, OWN_WHY, is_guess, only_look};
 use crate::manifest::AddonManifest;
-use crate::row_ids::IdOwners;
+use crate::row_ids::{IdOwners, LOOKS};
 
 pub(super) const SAVE_IDS: [(&str, &str); 3] = [
     ("team_raw", "entrants.teams.team"),
@@ -74,6 +74,13 @@ pub(super) fn owners_now<'a>(
     found
 }
 
+/// The look the career's own driver wears, as [`owners_now`] takes it. The core writes it at each load and save
+/// of the career; a driver made in the game has none.
+fn look_at(c: &Career) -> Option<(&'static str, i64)> {
+    let id = c.extra.get("look_raw").and_then(Value::as_i64)?;
+    (0..PLACEHOLDER_IDS).contains(&id).then_some((LOOKS, id))
+}
+
 /// The careers of the save being played and its load order, for [`settle_rows`].
 pub type Played<'a> = (&'a BTreeSet<String>, &'a [String]);
 
@@ -81,7 +88,9 @@ pub type Played<'a> = (&'a BTreeSet<String>, &'a [String]);
 /// above the stock rows (`stock_max`, see `row_ids::stock_max_ids`) that the install's ids give an
 /// addon ([`owners_now`], with the load order of `played` for its careers). An addon recorded that way
 /// before and no longer the owner of one of the career's rows is taken off. With no `stock_max`
-/// nothing can be told apart from a stock row, so nothing changes. Returns whether any career changed.
+/// no row can be told apart from a stock one, so the rows' addons stay as they are. The addon that owns the
+/// look of the career's driver is recorded the same way, and marked ([`super::CareerAddon::look`]) beside any other
+/// reason: the core's looks never share an id with a stock one. Returns whether any career changed.
 pub fn settle_rows(
     list: &mut [Career],
     owners: &IdOwners,
@@ -89,9 +98,7 @@ pub fn settle_rows(
     installed: &BTreeMap<String, AddonManifest>,
     played: Option<Played>,
 ) -> bool {
-    if stock_max.is_empty() {
-        return false;
-    }
+    let rows_known = !stock_max.is_empty();
     let mut changed = false;
     for c in list.iter_mut().filter(|c| !c.is_gone()) {
         let on = played
@@ -102,20 +109,42 @@ pub fn settle_rows(
             .flat_map(|at| owners_now(c, at, owners, installed, on))
             .cloned()
             .collect();
+        let looks: BTreeSet<String> = look_at(c)
+            .into_iter()
+            .flat_map(|at| owners_now(c, at, owners, installed, on))
+            .cloned()
+            .collect();
         let before = c.addons.len();
-        c.addons
-            .retain(|a| a.why.as_deref() != Some(OWN_WHY) || found.contains(&a.id));
+        for a in c.addons.iter_mut().filter(|a| looks.contains(&a.id)) {
+            if a.why.as_deref() == Some(OWN_WHY) && rows_known && !found.contains(&a.id) {
+                a.why = Some(LOOK_WHY.to_owned());
+                changed = true;
+            }
+        }
+        c.addons.retain(|a| match a.why.as_deref() {
+            Some(OWN_WHY) => !rows_known || found.contains(&a.id),
+            Some(LOOK_WHY) => looks.contains(&a.id) || found.contains(&a.id),
+            _ => true,
+        });
         changed |= c.addons.len() != before;
         for addon in &found {
             match c.addons.iter_mut().find(|a| &a.id == addon) {
                 Some(a) if a.why.as_deref() == Some(OWN_WHY) => {}
-                Some(a) if is_guess(a) => {
+                Some(a) if is_guess(a) || only_look(a) => {
                     a.why = Some(OWN_WHY.to_owned());
                     changed = true;
                 }
                 Some(_) => {}
                 None => changed |= prove(c, addon, OWN_WHY, installed),
             }
+        }
+        for addon in &looks {
+            changed |= prove(c, addon, LOOK_WHY, installed);
+        }
+        for a in &mut c.addons {
+            let look = looks.contains(&a.id);
+            changed |= a.look != look;
+            a.look = look;
         }
     }
     changed

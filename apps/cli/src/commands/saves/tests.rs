@@ -30,7 +30,7 @@ fn fixture(name: &str) -> Fixture {
         dir,
         user_reg: None,
     };
-    let remote = root.join("steam/userdata/843502855/3059520/remote");
+    let remote = root.join("steam/userdata/123456789/3059520/remote");
     std::fs::create_dir_all(&remote).unwrap();
     std::fs::write(remote.join(DATA), [1u8; 900]).unwrap();
     std::fs::write(remote.join(INDEX), [7u8; 416]).unwrap();

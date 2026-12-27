@@ -3,7 +3,7 @@
 //! (`steam-<id3>`) or EA app copy (`ea-<user>`).
 //!
 //! ```text
-//! career-vault/steam-843502855/
+//! career-vault/steam-123456789/
 //!   blobs/<sha256>                  one per distinct file content, stored as-is
 //!   snapshots/<stamp>-<reason>.json what the save held then (Snapshot)
 //!   events.jsonl                    snapshot / unchanged / changed-outside / restored / pruned

@@ -827,6 +827,7 @@ fn an_automatic_bundle_says_so_and_names_the_room() {
     let automatic = Automatic {
         session: "20261020-090000".into(),
         room: Some(room.clone()),
+        not_responding: false,
     };
     let sent = Report::automatic("swofty".into(), report(&game).game, None, automatic.clone());
     assert_eq!(sent.message, automatic.message());
@@ -3389,7 +3390,7 @@ const OC2_CORE_LOG: &str = "\
 22:24:25 [core] error: t.bad failed: Bad.Load threw InvalidOperationException: boom
 22:24:25 [core] addons: 1 loaded, 1 failed
 22:24:39 [core] main menu shown
-22:24:53 [core] in Steam lobby 109775241663747047 as host
+22:24:53 [core] in Steam lobby 109775240000000001 as host
 22:25:10 [core] holding the load of s_dlc_01 until every Swofty player has the level
 22:25:20 [core] warning: Sam didn't confirm the level was dropped; loading s_dlc_01 anyway
 22:25:21 [core] sent the held load of s_dlc_01
@@ -3588,7 +3589,7 @@ fn bundles_the_newest_overcooked_2_sessions_and_says_what_they_show() {
         "\n  core.log online lines (5)\n\
          \x20   22:24:23 [core] session /data/games/overcooked_2/sessions/20261129-112423/session.json from launcher \
          1.10.75, 1 addon(s)\n\
-         \x20   22:24:53 [core] in Steam lobby 109775241663747047 as host\n\
+         \x20   22:24:53 [core] in Steam lobby 109775240000000001 as host\n\
          \x20   22:25:10 [core] holding the load of s_dlc_01 until every Swofty player has the level\n\
          \x20   22:25:20 [core] warning: Sam didn't confirm the level was dropped; loading s_dlc_01 anyway\n\
          \x20   22:25:21 [core] sent the held load of s_dlc_01\n",
@@ -4014,7 +4015,7 @@ fn bundles_the_two_newest_live_session_logs_and_the_launch_trace() {
 }
 
 /// One line of each kind [`ROOM_LINES`] names, as the module writes them.
-const ROOM_SAID: [&str; 16] = [
+const ROOM_SAID: [&str; 35] = [
     r#"{"at_ms":1,"dir":"received","from":"a","msg":{"car":4,"command":"release","id":7,"kind":"command","second":2.5}}"#,
     r#"{"at_ms":2,"dir":"sent","msg":{"id":7,"kind":"command_result","reason":null,"status":"ok"},"to":"a"}"#,
     r#"{"at_ms":3,"data":{"car":5,"command":"pit"},"dir":"event","event":"race.local_command"}"#,
@@ -4031,7 +4032,99 @@ const ROOM_SAID: [&str; 16] = [
     r#"{"at_ms":14,"data":{},"dir":"event","event":"session_ended"}"#,
     r#"{"at_ms":15,"data":{},"dir":"event","event":"day_advanced"}"#,
     r#"{"at_ms":16,"counts":true,"dir":"press","loaded":true,"stage":5,"why":null}"#,
+    r#"{"at_ms":17,"dir":"received","from":"a","msg":{"kind":"ready","stage":5}}"#,
+    r#"{"at_ms":18,"dir":"received","from":"a","msg":{"kind":"unready"}}"#,
+    r#"{"at_ms":19,"dir":"sent","msg":{"kind":"blocked","why":"x"},"to":"a"}"#,
+    r#"{"at_ms":20,"dir":"sent","msg":{"kind":"stale","round":3},"to":"a"}"#,
+    r#"{"at_ms":21,"data":{},"dir":"event","event":"session_started"}"#,
+    r#"{"at_ms":22,"dir":"event","event":"continue_pressed"}"#,
+    r#"{"at_ms":23,"data":{"why":"x"},"dir":"emit","event":"gate.drop"}"#,
+    r#"{"at_ms":24,"dir":"serve","status":"ok"}"#,
+    r#"{"at_ms":25,"dir":"link","lost":"a","permitted":false}"#,
+    r#"{"also_failed":0,"at_ms":26,"dir":"send_error","error":"x","to":"a"}"#,
+    r#"{"at_ms":27,"dir":"read_timeout"}"#,
+    r#"{"after_s":30,"at_ms":28,"dir":"late","id":1}"#,
+    r#"{"at_ms":29,"career":"waits","dir":"hold","held_ms":0,"screen":"career","settled_ms":0}"#,
+    r#"{"at_ms":30,"day":45341,"dir":"day","how":"load","ms":900}"#,
+    r#"{"at_ms":31,"dir":"unsent","next":45342,"since":45341,"tables":["Finance_TeamBalance"]}"#,
+    r#"{"at_ms":32,"dir":"ai","spent":1,"undone":0}"#,
+    r#"{"args":{},"at_ms":33,"capability":"career.live","dir":"call","id":4,"method":"import"}"#,
+    r#"{"args":{"teams":[1]},"at_ms":34,"capability":"career.humans","dir":"call","id":2,"method":"set_human_teams"}"#,
+    r#"{"at_ms":35,"dir":"answer","id":4,"status":{"reason":"the game is loading","status":"busy"}}"#,
 ];
+
+#[test]
+fn a_flood_of_orders_or_refusals_leaves_the_course_of_the_room_its_place() {
+    let dir = tmp("f1m-room-course");
+    let path = dir.join("room.jsonl");
+    let (order, refusal) = (ROOM_SAID[0], ROOM_SAID[34]);
+    let course = &ROOM_SAID[3..34];
+    let lines = room_log(40_000, |i| match i {
+        20_000.. if i < 20_000 + course.len() => Some(course[i - 20_000].to_owned()),
+        _ if i % 3 == 0 => Some(order.to_owned()),
+        _ if i % 3 == 1 => Some(refusal.to_owned()),
+        _ => None,
+    });
+    put(&path, lines.concat());
+    for cap in [40_000, 1 << 20, 5 << 20] {
+        let (data, ..) = read_cut_within(&path, cap, 4096, SCAN, &ROOM_LINES).unwrap();
+        assert!(data.len() as u64 <= cap, "{} over {cap}", data.len());
+        let text = String::from_utf8(data).unwrap();
+        for line in course {
+            assert!(text.contains(line), "{cap}: {line}");
+        }
+        assert!(text.contains("limit for the room's orders was reached"), "{cap}");
+        assert!(
+            text.contains("limit for the game's refusals was reached"),
+            "{cap}"
+        );
+        assert!(!text.contains("limit for the room's lines was reached"), "{cap}");
+        assert!(text.ends_with(lines.last().unwrap()));
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_newest_room_logs_get_only_the_room_the_other_files_leave() {
+    let root = tmp("f1m-room-room");
+    let (store, game) = fake_data(&root);
+    let f1m = store.root.join("games/f1_manager_24");
+    put(&f1m.join("sessions/20261225-090000/exit_code"), "0\n");
+    put(&f1m.join("mp/live/room.jsonl"), room_log(4000, |_| None).concat());
+    let whole = std::fs::metadata(f1m.join("mp/live/room.jsonl")).unwrap().len();
+    let collect = |total: u64| {
+        let limits = Limits {
+            total,
+            ..Limits::default()
+        };
+        Bundle::collect_with(&store, &report(&game), limits, "x")
+    };
+    let sizes = |bundle: &Bundle| -> Vec<(String, u64)> {
+        bundle
+            .entries
+            .iter()
+            .filter(|e| e.path != "summary.txt")
+            .map(|e| (e.path.clone(), e.data.len() as u64))
+            .collect()
+    };
+    let room = "f1_manager_24/live/room.jsonl";
+    let ample = sizes(&collect(super::TOTAL_CAP));
+    let others: u64 = ample.iter().filter(|(p, _)| p != room).map(|(_, n)| n).sum();
+    assert_eq!(ample.iter().find(|(p, _)| p == room).unwrap().1, whole);
+    for spare in [1 << 20, 2 << 20] {
+        let bundle = collect(others + spare);
+        let tight = sizes(&bundle);
+        let names = |s: &[(String, u64)]| s.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&tight), names(&ample), "{spare}");
+        for ((path, n), (_, full)) in tight.iter().zip(&ample) {
+            match path == room {
+                true => assert!(*n <= spare && *n > spare - (8 << 10), "{spare}: {n}"),
+                false => assert_eq!(n, full, "{spare}: {path}"),
+            }
+        }
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
 
 /// A long room's log of `boards` boards, with `said` at the places it names.
 fn room_log(boards: usize, said: impl Fn(usize) -> Option<String>) -> Vec<String> {
@@ -4048,8 +4141,8 @@ fn room_log(boards: usize, said: impl Fn(usize) -> Option<String>) -> Vec<String
 }
 
 #[test]
-fn a_cut_room_log_keeps_the_orders_notices_and_stages_of_the_part_it_leaves_out() {
-    for needle in ROOM_LINES {
+fn a_cut_room_log_keeps_the_orders_and_the_course_of_the_part_it_leaves_out() {
+    for needle in ROOM_LINES.iter().flat_map(|g| g.lines) {
         assert_eq!(
             ROOM_SAID.iter().filter(|l| l.contains(needle)).count(),
             1,
@@ -4058,9 +4151,9 @@ fn a_cut_room_log_keeps_the_orders_notices_and_stages_of_the_part_it_leaves_out(
     }
     let root = tmp("f1m-room-lines");
     let (store, game) = fake_data(&root);
-    let lines = room_log(4000, |i| {
-        (i >= 500 && i % 100 == 0)
-            .then(|| ROOM_SAID.get(i / 100 - 5))
+    let lines = room_log(9000, |i| {
+        (i >= 500 && i % 50 == 0)
+            .then(|| ROOM_SAID.get(i / 50 - 10))
             .flatten()
             .map(|l| (*l).to_owned())
     });
@@ -4074,9 +4167,9 @@ fn a_cut_room_log_keeps_the_orders_notices_and_stages_of_the_part_it_leaves_out(
         .iter()
         .find(|e| e.path == "f1_manager_24/live/room.jsonl")
         .unwrap();
-    assert!(sent.data.len() <= 1 << 20, "{}", sent.data.len());
+    assert!(sent.data.len() <= 5 << 20, "{}", sent.data.len());
     assert!(
-        sent.data.len() > (1 << 20) - (8 << 10),
+        sent.data.len() > (5 << 20) - (8 << 10),
         "the few kept lines cost the log's end no more than their own room: {}",
         sent.data.len()
     );
@@ -4084,7 +4177,7 @@ fn a_cut_room_log_keeps_the_orders_notices_and_stages_of_the_part_it_leaves_out(
     assert!(text.starts_with(lines[0].as_str()));
     assert!(text.ends_with(lines.last().unwrap()));
     assert!(text.contains(
-        "[swofty: 16 line(s) from the part left out, kept for known problems and the room's orders, notices \
+        "[swofty: 35 line(s) from the part left out, kept for known problems and the room's orders, notices \
          and stages]\n"
     ));
     let kept: Vec<&str> = kept_for_known_problems(text)
@@ -4111,7 +4204,7 @@ fn a_room_log_full_of_orders_stays_within_its_limit_and_keeps_its_known_problems
         let orders: usize = kept.iter().filter(|l| **l != TYRE_LINE).map(|l| l.len()).sum();
         assert!(orders > 0 && orders as u64 <= ROOM_KEEP, "{cap}: {orders}");
         assert_eq!(kept.iter().filter(|l| **l == TYRE_LINE).count(), 1, "{cap}");
-        assert!(text.contains("limit for the room's lines was reached"), "{cap}");
+        assert!(text.contains("limit for the room's orders was reached"), "{cap}");
         assert!(text.ends_with(lines.last().unwrap()));
     }
     let (data, ..) = read_cut_within(&path, 40_000, 4096, SCAN, &[]).unwrap();

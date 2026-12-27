@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use super::archives::Archives;
+use super::archives::{Archives, Shaders};
 use super::inputs::Inputs;
 use super::run::Run;
 use super::tracks::left_over;
@@ -24,6 +24,7 @@ pub(super) fn put_files(
     ops: Vec<Op>,
     built_over: &BTreeSet<String>,
     car_maps: (&[ErsMap], &[HandlingMap]),
+    shaders: &Shaders,
 ) -> Result<BTreeSet<String>> {
     let (store, game) = (run.store, run.game);
     let packer = &run.eager_packer();
@@ -66,6 +67,10 @@ pub(super) fn put_files(
                 op.origin, op.origin
             ));
         }
+        let src = shaders
+            .get(&key)
+            .filter(|m| m.origin == op.origin)
+            .map_or(src, |m| m.path.clone());
         put.insert(key, (real, src, Some(op.origin)));
     }
     if put.is_empty() {
@@ -192,6 +197,7 @@ impl Pipeline<'_, '_> {
             file_ops,
             mipmaps,
             built_over,
+            shaders,
         } = archives;
         let put = put_files(
             &mut self.built,
@@ -200,6 +206,7 @@ impl Pipeline<'_, '_> {
             file_ops,
             &built_over,
             (ers_maps, &inputs.handling_maps),
+            &shaders,
         )?;
         self.built
             .warnings
@@ -209,7 +216,7 @@ impl Pipeline<'_, '_> {
 }
 
 /// What the caches take as a file's contents: its path, length and modified time.
-fn identity(path: &Path) -> Option<String> {
+pub(super) fn identity(path: &Path) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
     Some(format!(
         "{}|{}|{:?}",
@@ -223,7 +230,7 @@ const EDIT_KEY_VERSION: u32 = 1;
 
 /// The archive cache key of a put file's `stage` edit, from the build pipeline and `text`, which names its source and
 /// settings.
-fn edit_key(stage: &str, text: &str) -> String {
+pub(super) fn edit_key(stage: &str, text: &str) -> String {
     let pipeline = env!("SWOFTY_PIPELINE");
     let digest =
         <sha2::Sha256 as sha2::Digest>::digest(format!("put {stage} {EDIT_KEY_VERSION} {pipeline}|{text}"));
@@ -234,7 +241,7 @@ fn edit_key(stage: &str, text: &str) -> String {
 /// `edit` gave from the archive cache in `cache`, where an earlier build kept them under `key`. A record
 /// beside the archive keeps the count and the lines; an edit that changed nothing keeps only the record.
 /// Without a key, or without hard links, nothing is cached.
-fn cached_edit(
+pub(super) fn cached_edit(
     cache: &Path,
     key: Option<&str>,
     out: &Path,

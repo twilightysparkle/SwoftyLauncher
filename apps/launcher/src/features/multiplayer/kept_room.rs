@@ -18,6 +18,8 @@ use crate::ui::Answers;
 
 /// How long the room server keeps an F1 25 room whose host is gone.
 const ROOM_WAITS: f64 = 90.;
+/// The same for a career room.
+const CAREER_WAITS: f64 = 300.;
 /// How often the time of the last sign of life is written. The room waits from a later moment than that, never from an
 /// earlier one.
 const EVERY: f64 = 5.;
@@ -30,22 +32,25 @@ struct Kept {
     code: String,
     account: String,
     seen: f64,
+    /// A career room; a note from before it said so is taken for a race room.
+    #[serde(default)]
+    career: bool,
 }
 
 impl Kept {
     /// The seconds the room is sure to wait still; none once they ran out, or when the clock was set back.
     fn left(&self, now: f64) -> Option<f64> {
         let gone = now - self.seen;
-        (-EVERY..ROOM_WAITS)
-            .contains(&gone)
-            .then(|| ROOM_WAITS - gone.max(0.))
+        let waits = if self.career { CAREER_WAITS } else { ROOM_WAITS };
+        (-EVERY..waits).contains(&gone).then(|| waits - gone.max(0.))
     }
 }
 
 /// Where this launcher stands with its F1 25 room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Now<'a> {
-    Hosts(&'a str),
+    /// The room's code, and whether it is a career room.
+    Hosts(&'a str, bool),
     /// A room is being opened, or couldn't be and still shows why.
     Opens,
     /// In no room, or in another player's.
@@ -77,17 +82,21 @@ impl Keeper {
             self.kept = read(root);
         }
         match at {
-            Now::Hosts(code) => {
+            Now::Hosts(code, career) => {
                 self.been = true;
                 let account = account?;
                 let fresh = self.kept.as_ref().is_some_and(|k| {
-                    k.code == code && k.account == account && (0. ..EVERY).contains(&(now - k.seen))
+                    k.code == code
+                        && k.account == account
+                        && k.career == career
+                        && (0. ..EVERY).contains(&(now - k.seen))
                 });
                 if !fresh {
                     let kept = Kept {
                         code: code.to_owned(),
                         account: account.to_owned(),
                         seen: now,
+                        career,
                     };
                     if let Err(e) = write(root, &kept) {
                         note(&format!("multiplayer: couldn't note the hosted room: {e}"));
@@ -125,7 +134,8 @@ fn read(root: &Path) -> Option<Kept> {
     serde_json::from_slice(&std::fs::read(root.join(FILE)).ok()?).ok()
 }
 
-/// Whole or not at all, but not flushed to the disk: a computer that lost its power isn't back within [`ROOM_WAITS`].
+/// Whole or not at all, but not flushed to the disk: a computer that lost its power isn't back within
+/// [`ROOM_WAITS`].
 fn write(root: &Path, kept: &Kept) -> std::io::Result<()> {
     let path = root.join(FILE);
     let tmp: PathBuf = path.with_extension("json.tmp");
@@ -185,7 +195,7 @@ impl Shell {
             .map(|s| s.state());
         let at = match &state {
             Some(s) => match &s.room {
-                Some(room) if s.host && !s.phase.is_over() => Now::Hosts(&room.code),
+                Some(room) if s.host && !s.phase.is_over() => Now::Hosts(&room.code, room.is_career()),
                 Some(_) => Now::Hostless,
                 None => Now::Opens,
             },
@@ -283,7 +293,10 @@ mod tests {
             let mut launcher = Keeper::new();
             assert_eq!(launcher.follow(&data.0, at - 60., ME, Now::Opens, true), None);
             for t in [at - 50., at - 48., at] {
-                assert_eq!(launcher.follow(&data.0, t, ME, Now::Hosts(CODE), true), None);
+                assert_eq!(
+                    launcher.follow(&data.0, t, ME, Now::Hosts(CODE, false), true),
+                    None
+                );
             }
             assert!(data.noted());
             data
@@ -336,13 +349,32 @@ mod tests {
     }
 
     #[test]
+    fn a_career_room_waits_longer_for_its_host() {
+        let data = Data::new("career");
+        Keeper::new().follow(&data.0, 1000., ME, Now::Hosts(CODE, true), true);
+        let kept = Keeper::new()
+            .follow(&data.0, 1200., ME, Now::Hostless, true)
+            .expect("the question");
+        assert_eq!(kept.left(1200.), Some(100.));
+        assert_eq!(kept.left(1300.), None);
+    }
+
+    #[test]
+    fn a_note_from_an_older_launcher_is_a_race_rooms() {
+        let kept: Kept =
+            serde_json::from_str(r#"{"code": "F1-ABC123", "account": "1", "seen": 1000.0}"#).unwrap();
+        assert_eq!(kept.left(1080.), Some(10.));
+        assert_eq!(kept.left(1090.), None);
+    }
+
+    #[test]
     fn a_room_that_was_left_is_not_asked_about() {
         let data = Data::new("left");
         let mut launcher = Keeper::new();
-        launcher.follow(&data.0, 1000., ME, Now::Hosts(CODE), true);
+        launcher.follow(&data.0, 1000., ME, Now::Hosts(CODE, false), true);
         assert_eq!(launcher.follow(&data.0, 1001., ME, Now::Hostless, true), None);
         assert!(!data.noted(), "left");
-        launcher.follow(&data.0, 1002., ME, Now::Hosts(CODE), true);
+        launcher.follow(&data.0, 1002., ME, Now::Hosts(CODE, false), true);
         launcher.forget(&data.0);
         assert!(!data.noted(), "the launcher closed");
         assert_eq!(
@@ -378,7 +410,7 @@ mod tests {
         assert!(fourth.follow(&data.0, 1030., ME, Now::Hostless, true).is_some());
         // This one is back in the room before it crashes: the whole time runs again.
         fourth.follow(&data.0, 1031., ME, Now::Opens, true);
-        fourth.follow(&data.0, 1040., ME, Now::Hosts(CODE), true);
+        fourth.follow(&data.0, 1040., ME, Now::Hosts(CODE, false), true);
         let kept = Keeper::new()
             .follow(&data.0, 1050., ME, Now::Hostless, true)
             .unwrap();
@@ -391,7 +423,7 @@ mod tests {
         let mut next = Keeper::new();
         next.asked = true;
         assert_eq!(next.follow(&data.0, 1010., ME, Now::Hostless, true), None);
-        next.follow(&data.0, 1011., ME, Now::Hosts(CODE), true);
+        next.follow(&data.0, 1011., ME, Now::Hosts(CODE, false), true);
         assert_eq!(read(&data.0).unwrap().seen, 1011.);
     }
 

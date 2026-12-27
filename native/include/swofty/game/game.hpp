@@ -958,6 +958,8 @@ using Game_MessageBus_PostEntrantChangeEnd_t = void(void *bus, void *message);
 inline constexpr fn<"Game_MessageBus_PostEntrantChangeEnd", Game_MessageBus_PostEntrantChangeEnd_t> Game_MessageBus_PostEntrantChangeEnd{}; // L2 experimental
 using Game_Mfd_FuelMixUp_t = int(void *mfd_car_settings_vm);
 inline constexpr fn<"Game_Mfd_FuelMixUp", Game_Mfd_FuelMixUp_t> Game_Mfd_FuelMixUp{}; // L2 experimental
+inline constexpr address<"Game_MidSessionSave_GetReplayBuffers"> Game_MidSessionSave_GetReplayBuffers{}; // L2 experimental
+inline constexpr address<"Game_MidSessionSave_Validate"> Game_MidSessionSave_Validate{}; // L2 experimental
 inline constexpr address<"Game_MidSession_SaveReplaySnapshot"> Game_MidSession_SaveReplaySnapshot{}; // L2 experimental
 inline constexpr address<"Game_ModelProxyList_Resolve"> Game_ModelProxyList_Resolve{}; // L2 experimental
 inline constexpr address<"Game_MpSeasonCompleteVM_OnActivate"> Game_MpSeasonCompleteVM_OnActivate{}; // L2 experimental
@@ -1650,6 +1652,8 @@ inline constexpr site<"site_Game_GhostlapTrace_RivalLogDone"> site_Game_Ghostlap
 inline constexpr site<"site_Game_GrandPrixContinueVm_F1wCarCheck"> site_Game_GrandPrixContinueVm_F1wCarCheck{}; // L2 experimental
 inline constexpr site<"site_Game_GrandPrixContinueVm_F1wWarningCheck"> site_Game_GrandPrixContinueVm_F1wWarningCheck{}; // L2 experimental
 inline constexpr site<"site_Game_GridRundown_TeamLogoBind"> site_Game_GridRundown_TeamLogoBind{}; // L2 experimental
+inline constexpr site<"site_Game_LoadPool_ReadyA"> site_Game_LoadPool_ReadyA{}; // L2 experimental
+inline constexpr site<"site_Game_LoadPool_ReadyB"> site_Game_LoadPool_ReadyB{}; // L2 experimental
 inline constexpr site<"site_Game_LobbySuperReadyHumanCount"> site_Game_LobbySuperReadyHumanCount{}; // L2 experimental
 inline constexpr site<"site_Game_Mfd_FuelMixMaxRaceGate"> site_Game_Mfd_FuelMixMaxRaceGate{}; // L2 experimental
 inline constexpr site<"site_Game_MyTeamVehicleBases_AiConfigLoad"> site_Game_MyTeamVehicleBases_AiConfigLoad{}; // L2 experimental
@@ -1690,6 +1694,7 @@ inline constexpr site<"site_Game_SaveData_ContainersChildren"> site_Game_SaveDat
 inline constexpr site<"site_Game_SaveData_ContainersCount"> site_Game_SaveData_ContainersCount{}; // L3 stable
 inline constexpr site<"site_Game_SaveData_ContainersDone"> site_Game_SaveData_ContainersDone{}; // L2 experimental
 inline constexpr site<"site_Game_SaveData_UnclaimedChild"> site_Game_SaveData_UnclaimedChild{}; // L3 stable
+inline constexpr site<"site_Game_SavePool_Ready"> site_Game_SavePool_Ready{}; // L2 experimental
 inline constexpr site<"site_Game_SaveSlot_Selected"> site_Game_SaveSlot_Selected{}; // L2 experimental
 inline constexpr site<"site_Game_SeasonDocument_EmptyTrackRow"> site_Game_SeasonDocument_EmptyTrackRow{}; // L2 experimental
 inline constexpr site<"site_Game_SeasonDocument_MissingTrack"> site_Game_SeasonDocument_MissingTrack{}; // L2 experimental

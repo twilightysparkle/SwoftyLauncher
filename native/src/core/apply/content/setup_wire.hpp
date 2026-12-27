@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstddef>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "core/apply/content/setup_steps.hpp"
+#include "core/runtime/hashing.hpp"
 
 // How the game sends car setups to the other players of a session (F1CarSetupDataManagerBase, Steam 1.0.145). One car is
 //   3 bits   the preset (0 to 5)
@@ -117,6 +119,26 @@ inline void add_wire_table(std::vector<WireTable> &tables, WireTable t)
         if (have.steps == t.steps)
             return;
     tables.push_back(std::move(t));
+}
+
+// A number of the game's own steps and of the ids and steps of the layouts, whatever their order; never 0. Two games with the
+// same number read each other's messages.
+inline uint32_t wire_tables_print(const SetupSteps &stock, std::vector<WireTable> layouts)
+{
+    std::sort(layouts.begin(), layouts.end(),
+              [](const WireTable &a, const WireTable &b) { return a.name != b.name ? a.name < b.name : a.steps < b.steps; });
+    std::string text;
+    auto add = [&](const std::string &name, const SetupSteps &steps) {
+        text += name + '\n';
+        for (int s : steps)
+            text += std::to_string(s) + ' ';
+        text += '\n';
+    };
+    add({}, stock);
+    for (const auto &t : layouts)
+        add(t.name, t.steps);
+    const uint32_t print = ::runtime::fnv32(text);
+    return print ? print : 1;
 }
 
 }

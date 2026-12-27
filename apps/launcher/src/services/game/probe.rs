@@ -24,6 +24,8 @@ pub struct Probe {
     pub processes: Vec<GameProcess>,
     /// The running game has drawn no frame for so long that the player is told it has frozen.
     pub(crate) frozen: bool,
+    /// The running game still loads and Windows marks its window as not responding.
+    pub(crate) loading_silent: bool,
     /// F1 Manager 2024 is running; only looked for when `manager` was asked.
     pub manager_running: bool,
     pub session: Option<SessionRecord>,
@@ -65,6 +67,7 @@ pub fn probe(
         install: rediscover.then(|| discover_all(store)),
         processes,
         frozen: false,
+        loading_silent: false,
         manager_running,
         session: store.latest_session().map(|d| SessionRecord::read(&d)),
         requests,
@@ -91,10 +94,11 @@ pub fn probe(
 }
 
 impl Probe {
-    /// Looks whether the game that runs from `dir`, Play's copy, has frozen.
+    /// Looks whether the game that runs from `dir`, Play's copy, has frozen, or doesn't respond while it loads.
     pub(crate) fn look_for_freeze(mut self, dir: Option<&Path>) -> Self {
-        self.frozen =
-            !self.processes.is_empty() && dir.is_some_and(swofty_core::session::frozen::game_frozen);
+        let dir = dir.filter(|_| !self.processes.is_empty());
+        self.frozen = dir.is_some_and(swofty_core::session::frozen::game_frozen);
+        self.loading_silent = dir.is_some_and(swofty_core::session::frozen::loading_silent);
         self
     }
 }

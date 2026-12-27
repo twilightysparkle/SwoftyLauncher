@@ -19,7 +19,7 @@
 namespace lines = swofty_core::guards::lines;
 
 struct ExpectedPart {
-    std::string unresolved, outside, armed, not_installed;
+    std::string unresolved, outside, off, armed, not_installed;
 };
 
 struct Expected {
@@ -29,6 +29,8 @@ struct Expected {
 
 struct Part {
     std::string name, armed;
+    // The variable that turns the part on, or empty for one that is on by default.
+    std::string on_env;
     std::vector<std::string> needs;
     // The site and the function it has to lie in, or empty.
     std::vector<std::string> within;
@@ -38,6 +40,7 @@ struct Spec {
     std::string file, name, env, armed, failed_at;
     std::vector<std::string> needs;
     bool names_site = false;
+    bool off_by_default = false;
     std::vector<Part> parts;
 };
 
@@ -233,6 +236,7 @@ void specs_in(const std::filesystem::path &path, std::map<std::string, Spec> &ou
         s.env = field(own, "env", b);
         s.armed = field(own, "armed", c);
         s.needs = needs(own, consts, d);
+        s.off_by_default = own.find(".off_by_default = true") != std::string::npos;
         expect(a && b && c && d, stem + ": its spec in " + s.file + " parses");
         for (size_t p = block.find(".set = ", parts_at); parts_at != std::string::npos && p != std::string::npos;) {
             size_t next = block.find(".set = ", p + 1);
@@ -242,6 +246,9 @@ void specs_in(const std::filesystem::path &path, std::map<std::string, Spec> &ou
             part.name = field(text, "name", e);
             part.armed = field(text, "armed", f);
             part.needs = needs(text, consts, g);
+            bool switched;
+            part.on_env = field(text, "on_env", switched);
+            expect(switched == (text.find(".on_env = ") != std::string::npos), stem + ": a part's .on_env is a literal");
             if (text.find(".within = ") != std::string::npos) {
                 bool h;
                 part.within = needs(text, consts, h, ".within = {{");
@@ -274,11 +281,12 @@ std::map<std::string, Expected> expected_lines(const std::filesystem::path &path
         std::string kind = line.substr(0, space), text = line.substr(space + 1);
         Expected &e = out[hooks ? stem.substr(5) : stem];
         if (kind == "part_unresolved")
-            e.parts.push_back({text, {}, {}, {}});
+            e.parts.push_back({text, {}, {}, {}, {}});
         if (kind.rfind("part_", 0) == 0) {
             if (!e.parts.empty())
                 (kind == "part_armed"           ? e.parts.back().armed
                  : kind == "part_outside"       ? e.parts.back().outside
+                 : kind == "part_off"           ? e.parts.back().off
                  : kind == "part_not_installed" ? e.parts.back().not_installed
                                                 : e.parts.back().unresolved) = text;
             continue;
@@ -373,7 +381,7 @@ int main(int argc, char **argv)
         auto check = [&](const std::string &got, const std::string &want, const char *which) {
             expect(got == want, stem + " " + which + " line\n  got:  " + got + "\n  want: " + want);
         };
-        check(lines::off(s.name, s.env, "%s"), e.off, "off");
+        check(s.off_by_default ? lines::off_by_default(s.name, s.env) : lines::off(s.name, s.env, "%s"), e.off, "off");
         check(lines::unresolved(s.name, need), e.unresolved, "unresolved");
         check(lines::armed(s.name, s.armed), e.armed, "armed");
         check(lines::not_installed(s.name), e.not_installed, "not installed");
@@ -386,12 +394,16 @@ int main(int argc, char **argv)
             check(lines::unresolved(p.name, part_need), e.parts[i].unresolved, "part unresolved");
             check(p.within.size() == 2 ? lines::outside(p.name, p.within[0], p.within[1]) : std::string(), e.parts[i].outside,
                   "part outside");
+            check(p.on_env.empty() ? std::string() : lines::off_by_default(p.name, p.on_env), e.parts[i].off, "part off");
             check(lines::armed(p.name, p.armed), e.parts[i].armed, "part armed");
             check(lines::not_installed(p.name), e.parts[i].not_installed, "part not installed");
         }
     }
     for (auto &[stem, s] : specs)
         expect(expected.count(stem), stem + " (" + s.file + ") has its lines in expected.txt or added.txt");
+
+    for (const char *stem : {"save_pool"})
+        expect(specs.count(stem) && specs[stem].off_by_default, std::string(stem) + " is off unless its variable is 1");
 
     expect(!expected_hooks.empty(), "expected.txt lists hook guards");
     for (auto &[stem, e] : expected_hooks) {

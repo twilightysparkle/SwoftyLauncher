@@ -67,11 +67,16 @@ fn seat_word(shown: Shown, p: Palette) -> (&'static str, Hsla) {
     }
 }
 
+/// The minutes and seconds until `until`, or `None` once it has passed; both are in Unix seconds.
+pub(super) fn wait_left(until: Option<u64>, now: u64) -> Option<String> {
+    let left = until?.checked_sub(now).filter(|left| *left > 0)?;
+    Some(format!("{}:{:02}", left / 60, left % 60))
+}
+
 /// What is said of a player whose launcher was lost, while the room waits for it until `until`; `now` is in the same
 /// Unix seconds.
 fn lost_line(name: &str, until: Option<u64>, now: u64) -> Option<String> {
-    let left = until?.checked_sub(now).filter(|left| *left > 0)?;
-    let time = format!("{}:{:02}", left / 60, left % 60);
+    let time = wait_left(until, now)?;
     Some(trf!(
         "{name}'s launcher closed unexpectedly. Waiting for them, {time}",
         name = name,

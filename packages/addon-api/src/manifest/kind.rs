@@ -1,5 +1,22 @@
 use serde::{Deserialize, Serialize};
 
+/// An addon can opt a launch out of the boards, never opt a player in.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TimeTrial {
+    Unranked,
+}
+
+impl TimeTrial {
+    // An absent field is the default. Reject explicit nulls and enum-shaped objects.
+    pub(super) fn read<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Self>, D::Error> {
+        match String::deserialize(d)?.as_str() {
+            "unranked" => Ok(Some(Self::Unranked)),
+            other => Err(serde::de::Error::unknown_variant(other, &["unranked"])),
+        }
+    }
+}
+
 /// What an addon, or one of its options, is to a multiplayer session.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]

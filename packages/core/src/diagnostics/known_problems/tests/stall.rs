@@ -32,19 +32,38 @@ fn reads_the_last_screen_from_the_perf_timeline() {
 }
 
 #[test]
-fn a_stall_right_after_the_profile_load_points_at_the_save() {
+fn a_stall_right_after_the_profile_load_does_not_blame_the_save() {
     let load = "2026-11-04 03:32:34.875 [ 5256] [saves] profile load 1: manager 5 slot 2: gm_my_team id=16 \
                     key=66f051ee751e04d1 career=my_team:66f051ee751e04d1 flags=0x20 name=\"My Team Save 3\"\n";
     let mut e = stuck(SPLASH, 408, &[]);
     e.loader = load.into();
     let d = stalled(&e).unwrap();
     assert_eq!(d.id, "stalled_save");
-    assert_eq!(
-        d.title,
-        "F1 25 stayed on the loading screen after reading your save"
-    );
+    assert_eq!(d.title, "F1 25 didn't get past its start page");
     assert!(d.what.contains("for 5 minutes"), "{}", d.what);
-    assert_eq!(d.steps.len(), 2);
+    assert!(
+        d.what
+            .contains("doesn't mean that anything is wrong with your save"),
+        "{}",
+        d.what
+    );
+    assert_eq!(
+        d.steps,
+        [
+            "Press Play again.",
+            "If it happens again, press Send Logs after that start."
+        ]
+    );
+    let text = format!("{} {}", d.what, d.steps.join(" "));
+    for promise in [
+        "puts back",
+        "restore",
+        "moves it",
+        "earlier version",
+        "stuck save",
+    ] {
+        assert!(!text.contains(promise), "{promise}: {text}");
+    }
     let mut quick = stuck(SPLASH, 120, &[]);
     quick.loader = load.into();
     assert_eq!(stalled(&quick), None, "30 s is a normal load");

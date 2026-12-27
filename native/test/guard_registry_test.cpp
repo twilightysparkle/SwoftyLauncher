@@ -111,6 +111,8 @@ const std::vector<std::string> OFFERED = {
     "coop_list",
     "scene_head",
     "lobby_tab",
+    "saved_race",
+    "save_pool",
 };
 
 const std::vector<std::string> SETTLED = {
@@ -206,6 +208,8 @@ const std::vector<std::string> SETTLED = {
     "coop_list",
     "scene_head",
     "lobby_tab",
+    "saved_race",
+    "save_pool",
 };
 
 // The order 1.9.63 armed the hook guards in, each from its own SWOFTY_ON_LOAD entry, as the armed lines of a 1.9.63
@@ -223,7 +227,7 @@ const std::vector<std::string> HOOKED = {
     "teamhq_track",      "setup_vm",         "teammate_pairs",   "race_retirement",
     "sequencer_records", "activity_resume",  "grid_reveal",      "track_probe",
     "reflect_delay",     "blank_element",    "option_condition", "ui_root_children",
-    "penalty_car",       "career_steps",     "track_limit",
+    "penalty_car",       "career_steps",     "spare_heap",       "track_limit",
 };
 
 int failures = 0;

@@ -277,7 +277,8 @@ impl<'a> ProfileOrder<'a> {
         for (slot, &o) in slots.iter().zip(&permutation) {
             candidate[*slot] = ids[o].clone();
         }
-        let candidate = packs_at_their_last(candidate, place);
+        let loads = |id: &str| ids.iter().any(|on| on == id);
+        let candidate = packs_at_their_last(candidate, place, &loads);
         let edges: Vec<(&str, &str)> = before
             .iter()
             .enumerate()
@@ -373,25 +374,31 @@ impl<'a> ProfileOrder<'a> {
     }
 }
 
-fn packs_at_their_last(order: Vec<String>, place: &dyn Fn(&str) -> Option<Key>) -> Vec<String> {
+/// Gathers each pack where the last of its addons that `loads` is, or where its last addon is when none does.
+fn packs_at_their_last(
+    order: Vec<String>,
+    place: &dyn Fn(&str) -> Option<Key>,
+    loads: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
     let pack = |id: &str| place(id).filter(Key::is_pack);
     let mut last: BTreeMap<Key, usize> = BTreeMap::new();
-    for (i, id) in order.iter().enumerate() {
-        if let Some(k) = pack(id) {
-            last.insert(k, i);
-        }
-    }
     let mut held: BTreeMap<Key, Vec<String>> = BTreeMap::new();
-    let mut out = Vec::with_capacity(order.len());
-    for (i, id) in order.into_iter().enumerate() {
-        let Some(k) = pack(&id) else {
-            out.push(id);
+    for (i, id) in order.iter().enumerate() {
+        let Some(k) = pack(id) else {
             continue;
         };
-        let members = held.entry(k.clone()).or_default();
-        members.push(id);
-        if last.get(&k) == Some(&i) {
-            out.append(members);
+        held.entry(k.clone()).or_default().push(id.clone());
+        let at = last.entry(k).or_insert(i);
+        if loads(id) || !loads(&order[*at]) {
+            *at = i;
+        }
+    }
+    let mut out = Vec::with_capacity(order.len());
+    for (i, id) in order.into_iter().enumerate() {
+        match pack(&id) {
+            None => out.push(id),
+            Some(k) if last.get(&k) == Some(&i) => out.extend(held.remove(&k).unwrap_or_default()),
+            Some(_) => {}
         }
     }
     out
@@ -1027,6 +1034,37 @@ mod tests {
                 "a.barriers",
             ]
         );
+    }
+
+    #[test]
+    fn fix_moves_a_pack_whose_last_addon_is_off() {
+        let all = pack_world();
+        let mut p = profile(&[
+            "x.loose",
+            "s.progressive",
+            "a.barriers",
+            "u.career-editor",
+            "u.my-team-existing",
+            "u.driver-manager",
+        ]);
+        p.set_enabled("u.driver-manager", false).unwrap();
+        let d = ProfileOrder::new(&p, &all, &is_pinned).diagnose(None, &[], &|_| false, &pack_place);
+        let FixState::Ready(plan, 1) = &d.fix else {
+            panic!("{:?}", d.fix);
+        };
+        apply(&mut p, plan);
+        assert_eq!(
+            ids(&p)[1..],
+            [
+                "x.loose",
+                "a.barriers",
+                "u.career-editor",
+                "u.my-team-existing",
+                "u.driver-manager",
+                "s.progressive",
+            ]
+        );
+        assert!(ProfileOrder::new(&p, &all, &is_pinned).problems().is_empty());
     }
 
     #[test]

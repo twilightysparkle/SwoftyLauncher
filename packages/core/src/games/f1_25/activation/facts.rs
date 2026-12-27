@@ -1121,6 +1121,7 @@ mod tests {
                 resources: Vec::new(),
             },
             data_off: 0,
+            wrong_length: None,
         };
         assert_eq!(room(&[&file], "t", &wep_name("t", "f1")), None);
     }

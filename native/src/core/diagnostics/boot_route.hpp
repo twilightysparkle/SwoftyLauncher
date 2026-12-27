@@ -9,4 +9,7 @@ namespace runtime {
 // with name, and returns its length. Only the load-stall watchdog's report calls it, one report at a time.
 size_t boot_route_report(char *out, size_t cap, void (*name)(char *out, size_t cap, uint64_t at));
 
+// A flow state changed (career.cpp): keeps the StateFTUE node, for the report only, while that state runs.
+void boot_route_flow(uint32_t hash, uint32_t to, uint64_t node);
+
 }

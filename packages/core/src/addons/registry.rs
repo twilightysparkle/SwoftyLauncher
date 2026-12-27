@@ -755,12 +755,12 @@ mod tests {
             serde_json::json!({
                 "token": "secret-token",
                 "id": "123456789012345678",
-                "name": "Griff",
+                "name": "Racer",
                 "allowed": true,
                 "coop": true,
                 "avatar": "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128",
                 "admin": true,
-                "email": "griff@example.com"
+                "email": "racer@example.com"
             })
             .to_string(),
         )
@@ -771,7 +771,7 @@ mod tests {
             user,
             LauncherUser {
                 id: Some("123456789012345678".into()),
-                name: "Griff".into(),
+                name: "Racer".into(),
                 avatar_url: Some(
                     "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128".into()
                 ),

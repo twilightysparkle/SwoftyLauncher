@@ -2,7 +2,7 @@
 // (native/src/core/diagnostics/boot_route_logic.hpp): the signature against the update's bytes from the KB build and
 // Steam 1.0.145, the record and flag the update's two rip-relative operands give, StateFTUE's verdict for every
 // branch of the update, the route name, the job's status words and listeners, an unproven build, unreadable memory,
-// the raw rows and a buffer too small for the text. Built and run by native/test/run_tests.sh boot_route.
+// the raw rows, the main menu's scene and a buffer too small for the text. Built and run by native/test/run_tests.sh boot_route.
 
 #include "core/diagnostics/boot_route_logic.hpp"
 
@@ -435,6 +435,167 @@ static void test_hold()
                           "menu: waiting for the profile load\n"));
 }
 
+namespace ms = runtime::menu_scene;
+
+struct Menu {
+    Mem m;
+    static constexpr uint64_t node = 0x30000000, manager = 0x31000000, system = 0x32000000, entries = 0x33000000,
+                              worlds = 0x34000000, desc = 0x35000000, names = 0x36000000;
+    static constexpr size_t slots = 8;
+
+    Menu()
+    {
+        m.map(node, 0x1000);
+        m.map(manager, 0x200);
+        m.map(system, 0x1100);
+        m.map(entries, slots * ms::kEntry + slots + 8);
+        m.map(worlds, 0x4000);
+        m.map(desc, 0x400);
+        m.map(names, 0x1000);
+        m.put<uint32_t>(node + ms::kNodeHash, ms::kStateFtue);
+        m.put<uint64_t>(node + ms::kManager, manager);
+        m.put<uint32_t>(manager + ms::kChange, 0);
+        m.put<uint64_t>(manager + ms::kSystem, system);
+        m.put<uint32_t>(manager + ms::kMain, 1);
+        m.put<uint32_t>(manager + ms::kParts, 2);
+        m.put<uint8_t>(system + ms::kScene, 1);
+        m.put<uint8_t>(system + ms::kSceneWanted, 4);
+        m.put<uint8_t>(system + ms::kCameras, 0);
+        m.put<uint8_t>(system + ms::kCamerasWanted, 3);
+        m.put<uint64_t>(system + ms::kEntries, entries);
+        m.put<uint64_t>(system + ms::kInfo, entries + slots * ms::kEntry);
+    }
+
+    uint64_t world(size_t slot, const char *name)
+    {
+        uint64_t w = worlds + slot * 0x200, d = desc + slot * 0x10, n = names + slot * 0x100, e = entries + slot * ms::kEntry;
+        m.put<uint64_t>(e + ms::kEntryWorld, w);
+        m.put<uint8_t>(entries + slots * ms::kEntry + slot, 1);
+        m.put<uint64_t>(w + ms::kWorldName, d);
+        m.put<uint64_t>(d, n);
+        m.bytes(n, name, std::strlen(name) + 1);
+        m.put<uint8_t>(w + ms::kWorld, 2);
+        m.put<uint8_t>(w + ms::kWorldWanted, 4);
+        m.put<uint8_t>(w + ms::kGroups, 2);
+        m.put<uint8_t>(w + ms::kGroupsWanted, 2);
+        m.put<uint8_t>(w + ms::kSpawned, 0);
+        uint64_t total = 0;
+        m.read(system + ms::kWorlds, &total, sizeof total);
+        m.put<uint64_t>(system + ms::kWorlds, total + 1);
+        return w;
+    }
+
+    ms::Scene scene()
+    {
+        ms::Scene s;
+        ms::capture(m.reader(), node, s);
+        return s;
+    }
+
+    std::string text()
+    {
+        char b[4096];
+        runtime::stall_order::Out o(b, sizeof b);
+        ms::text(o, scene());
+        return std::string(b, o.size());
+    }
+};
+
+static void test_menu_scene()
+{
+    {
+        Menu g;
+        g.world(1, "main_menu");
+        g.world(6, "backdrop");
+        CHECK(g.text() == "  menu scene: change 0, main 1, parts 2 (busy: the start page waits for it); scene 1 wanted 4; "
+                          "cameras 0 wanted 3; worlds 2\n"
+                          "    world main_menu: 2 wanted 4, groups 2/2, spawned 0\n"
+                          "    world backdrop: 2 wanted 4, groups 2/2, spawned 0\n");
+        g.m.put<uint32_t>(Menu::manager + ms::kMain, 2);
+        CHECK(ms::idle(g.scene()));
+        CHECK(has(g.text(), "main 2, parts 2 (idle: the start page may close)"));
+        for (uint32_t v : {1u, 3u, 4u}) {
+            g.m.put<uint32_t>(Menu::manager + ms::kParts, v);
+            CHECK(!ms::idle(g.scene()));
+        }
+        g.m.put<uint32_t>(Menu::manager + ms::kParts, 0);
+        CHECK(ms::idle(g.scene()));
+        g.m.put<uint32_t>(Menu::manager + ms::kChange, 3);
+        CHECK(!ms::idle(g.scene()));
+    }
+    {
+        Menu g;
+        CHECK(has(g.text(), "cameras 0 wanted 3; worlds 0\n"));
+    }
+    {
+        Menu g;
+        g.m.put<uint32_t>(Menu::node + ms::kNodeHash, 0x957880c6);
+        CHECK(g.text() == "  menu scene: not readable\n");
+    }
+    for (uint64_t gone : {Menu::node, Menu::manager}) {
+        Menu g;
+        g.m.regions.erase(gone);
+        CHECK(g.text() == "  menu scene: not readable\n");
+    }
+    {
+        Menu g;
+        g.m.put<uint64_t>(Menu::node + ms::kManager, 0);
+        CHECK(!g.scene().read);
+        g.m.put<uint64_t>(Menu::node + ms::kManager, ~uint64_t(0) - 8);
+        CHECK(!g.scene().read);
+    }
+    {
+        Menu g;
+        g.m.regions.erase(Menu::system);
+        CHECK(has(g.text(), "(busy: the start page waits for it); scene not readable\n"));
+    }
+    {
+        Menu g;
+        g.world(0, "a");
+        g.m.regions.erase(Menu::entries);
+        ms::Scene s = g.scene();
+        CHECK(s.worlds_read && !s.got && s.total == 1);
+        CHECK(has(g.text(), "worlds 1\n    (1 more not read)\n"));
+    }
+    {
+        Menu g;
+        g.world(0, "a");
+        g.m.regions.erase(Menu::worlds);
+        CHECK(has(g.text(), "    world (no name): -1 wanted -1, groups -1/-1, spawned -1\n"));
+    }
+    {
+        Menu g;
+        g.world(0, "bad\x01name");
+        CHECK(has(g.text(), "    world bad?name: "));
+        std::string longer(200, 'x');
+        Menu l;
+        l.world(0, longer.c_str());
+        CHECK(std::strlen(l.scene().world[0].name) == ms::kNameMax);
+    }
+    {
+        Menu g;
+        g.world(0, "a");
+        g.m.put<uint64_t>(Menu::system + ms::kWorlds, ~uint64_t(0));
+        g.m.put<uint64_t>(Menu::system + ms::kInfo, Menu::entries);
+        CHECK(!g.scene().got);
+        g.m.put<uint64_t>(Menu::system + ms::kEntries, ~uint64_t(0) - 4);
+        CHECK(!g.scene().got);
+    }
+}
+
+static void test_menu_scene_in_the_section()
+{
+    Game g;
+    CHECK(!has(text_of(g.run()), "menu scene"));
+    Menu menu;
+    menu.world(0, "main_menu");
+    g.s.menu_on = true;
+    ms::capture(menu.m.reader(), Menu::node, g.s.menu);
+    std::string t = text_of(g.run());
+    CHECK(has(t, "  menu scene: change 0, main 1, parts 2 "));
+    CHECK(t.find("  menu scene: ") < t.find("  record bytes "));
+}
+
 static void test_small_buffer()
 {
     Game g;
@@ -460,6 +621,8 @@ int main()
     test_listeners();
     test_unproven_and_off();
     test_hold();
+    test_menu_scene();
+    test_menu_scene_in_the_section();
     test_small_buffer();
     if (g_fail) {
         std::printf("boot_route: %d failure(s)\n", g_fail);

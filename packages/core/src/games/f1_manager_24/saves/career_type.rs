@@ -481,6 +481,12 @@ pub fn careers_in(root: &Path, saves: Option<&Path>) -> crate::games::Careers {
     out
 }
 
+/// Whether an addon that is on adds a season career type.
+pub(crate) fn season_on(root: &Path) -> bool {
+    let store = crate::games::f1_manager_24::addons::Store::new(root);
+    !store.vanilla_active() && store.on().iter().any(|a| !records(&a.dir).is_empty())
+}
+
 /// The `career` records of the addon in `dir`: key, name and year.
 fn records(dir: &Path) -> Vec<(String, String, Option<i64>)> {
     let mut out = Vec::new();

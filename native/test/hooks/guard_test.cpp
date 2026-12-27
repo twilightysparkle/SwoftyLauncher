@@ -6,7 +6,8 @@
 // (every SDK handler does: std::function and swofty::events::Context); a libc++ throw with and without
 // locals; an MSVC-code exception; an SDK-shaped after handler (std::function + a Context-like local)
 // that faults; blamed_call letting the fault reach an outer frame; a physics update of the session freeze watch
-// (src/core/diagnostics/session_freeze_step.cpp) that returns, faults or throws and still counts as ended.
+// (src/core/diagnostics/session_freeze_step.cpp) that returns, faults or throws and still counts as ended; a
+// Present (src/core/render/d3d12/window_wait_leave.cpp) that returns, faults or throws and is not followed any longer.
 #include <windows.h>
 
 #include <cstdio>
@@ -22,6 +23,8 @@
 
 #include "core/diagnostics/session_freeze.hpp"
 #include "core/hooks/guard.hpp"
+#include "core/render/d3d12/window_wait_leave.hpp"
+#include "core/render/d3d12/window_wait_logic.hpp"
 
 using namespace swofty_core::hooks::guard;
 
@@ -157,6 +160,53 @@ static bool step_ends(void (*update)(void *), bool escapes)
     return escaped == escapes && inside_during == 1 && sf::beats.inside.load() == 0 && sf::beats.steps.load() == 1;
 }
 
+struct Leaving {
+    render::window_wait::Presents presents;
+    int depth = 0, slot = -1;
+    uint32_t during = 0;
+
+    bool followed() const
+    {
+        uint64_t ms;
+        return presents.inside(1, 1000, ms);
+    }
+};
+
+static bool leave_escapes(Leaving &l, void (*present)(void *))
+{
+    l.depth++;
+    l.slot = l.presents.enter(1, 1000);
+    auto work = [&] {
+        l.during += l.followed();
+        present(nullptr);
+    };
+    auto left = [&] {
+        l.presents.leave(l.slot);
+        l.depth--;
+    };
+    __try {
+        render::window_wait::run_then(work, left);
+        return false;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return true;
+    }
+}
+
+// More times than there are slots, so one that is not given back shows.
+static bool leave_ends(void (*present)(void *), bool escapes)
+{
+    static Leaving l;
+    for (int i = 0; i < 8; i++) {
+        bool escaped = leave_escapes(l, present);
+        if (escaped != escapes || l.followed() || l.depth || l.during != uint32_t(i) + 1) {
+            printf("      call %d: escaped %d, followed %d, depth %d, followed during %u\n", i, escaped, l.followed(), l.depth,
+                   l.during);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool isolated(SwoftyHookFn fn, void *user, unsigned long want, const char *what = nullptr)
 {
     Payload pl{sizeof pl, 1, 3};
@@ -248,9 +298,18 @@ int main(int argc, char **argv)
     } else if (!strcmp(k, "step_throw")) {
         ok = step_ends(step_throw, true);
         say(ok, "step_throw: a physics update that throws is counted as ended and the exception passes on");
+    } else if (!strcmp(k, "leave_fine")) {
+        ok = leave_ends(step_fine, false);
+        say(ok, "leave_fine: a Present that returns is over");
+    } else if (!strcmp(k, "leave_av")) {
+        ok = leave_ends(step_av, true);
+        say(ok, "leave_av: a Present that faults is over and the fault passes on");
+    } else if (!strcmp(k, "leave_throw")) {
+        ok = leave_ends(step_throw, true);
+        say(ok, "leave_throw: a Present that throws is over and the exception passes on");
     } else {
         printf("usage: guard_test.exe fine|av_plain|av_locals|throw_plain|throw_locals|msvc_code|sdk_av|sdk_throw|"
-               "sdk_service_throw|sdk_blamed|blamed|step_fine|step_av|step_throw\n");
+               "sdk_service_throw|sdk_blamed|blamed|step_fine|step_av|step_throw|leave_fine|leave_av|leave_throw\n");
         return 2;
     }
     return ok ? 0 : 1;

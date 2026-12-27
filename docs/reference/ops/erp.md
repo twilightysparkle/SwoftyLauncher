@@ -353,6 +353,14 @@ A ready `overlay` archive with such a resource goes in resource by resource, and
 erp: example.pack: its overlay archive goes in resource by resource; 3 resource(s) in it need their size headers fixed
 ```
 
+A ready `overlay` archive whose index states a wrong length for a resource goes in resource by resource too, because the in-game loader refuses such an index. The build names the archive, its targets and the first such resource:
+
+```text
+erp: example.pack: its overlay archive goes in resource by resource; the in-game loader can't read common.erp for 2025_asset_groups/t.erp as it is: its index states 140 bytes for eaid://t/a.idf, which takes 137
+```
+
+One byte too many is fine while the file goes on after the entry: some packing tools write that in every entry, and such an archive loads as it is. `SWOFTY_OVERLAY_LONG_ENTRIES=0` in the game's environment turns that off: the in-game loader then skips the archive, writes `[assets] resources: prebuilt overlay ERP ... NOT loaded` to `loader.log`, and its targets keep the stock data. Try it when the game waits forever or crashes on a loading screen with such an archive.
+
 When fragment 0 starts as binary XML but doesn't parse, the build can't write its stats. It stops, and Play doesn't start:
 
 ```text

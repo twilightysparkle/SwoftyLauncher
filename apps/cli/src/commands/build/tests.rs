@@ -283,6 +283,48 @@ fn a_leftover_from_an_interrupted_session_is_recovered_and_the_launch_proceeds()
     assert_eq!(inst.verify().unwrap(), []);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_play_as_installed_after_a_rooms_crash_finds_eas_file_back_and_ours_gone() {
+    if loader_dir().is_some() {
+        return;
+    }
+    let h = Harness::new("after-room");
+    let (slot, parked) = (
+        h.game.dir.join("EAAntiCheat.GameServiceLauncher.exe"),
+        h.game.dir.join("EAAntiCheat.GameServiceLauncher.exe.bak"),
+    );
+    let eas = crate::stores::ea::tests::ea_program();
+    std::fs::write(&slot, &eas).unwrap();
+    h.install(&RefCell::new(Vec::new())).unwrap();
+    assert!(h.game.dir.join(MIP).is_file());
+    std::fs::rename(&slot, &parked).unwrap();
+    std::fs::write(&slot, "stub").unwrap();
+    let sha = swofty_core::game_folder::baseline::sha256_file(&slot).unwrap();
+    let journal = swofty_core::offline::journal_path(&h.store.root);
+    std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    let rename = serde_json::json!({
+        "op": "rename", "from": slot.display().to_string(), "to": parked.display().to_string(),
+        "source": "", "sha256": "",
+    });
+    let copy = serde_json::json!({
+        "op": "copy", "from": "", "to": slot.display().to_string(), "source": "stub", "sha256": sha,
+    });
+    std::fs::write(&journal, format!("{rename}\n{copy}\n")).unwrap();
+
+    let lock = crate::session_lock::lock(&h.store, &|_| {}).unwrap();
+    let all = swofty_core::game_folder::recovery::Scope::All;
+    crate::session_lock::stale(&h.store, &lock, &h.game, all, &|_| {}).unwrap();
+    assert_eq!(
+        crate::stores::ea::check_as_installed(&h.store, &h.game.dir).unwrap(),
+        "as installed, with EA AntiCheat"
+    );
+    assert_eq!(std::fs::read(&slot).unwrap(), eas);
+    assert!(!parked.exists());
+    assert!(!h.game.dir.join(MIP).exists());
+    assert_eq!(Installer::new(&h.store.root, &h.game).verify().unwrap(), []);
+}
+
 #[test]
 fn a_hand_copied_file_is_backed_up_and_put_back_never_deleted() {
     if loader_dir().is_some() {

@@ -15,6 +15,15 @@
 // installed or chained onto the hook a group before it holds, and the late installs.
 namespace runtime::loader {
 
+bool shared_call_sites()
+{
+    static const bool on = [] {
+        char v[2];
+        return GetEnvironmentVariableA("SWOFTY_SHARED_CALL_SITES", v, sizeof v) == 1 && v[0] == '1';
+    }();
+    return on;
+}
+
 namespace {
 
 bool has_overwrite(const std::vector<Handler> &hs)
@@ -32,6 +41,16 @@ bool chains_onto(const Group &g, const Held &h)
         return false;
     return g.kind != SWOFTY_MIXIN_SITE || patches.chain_fits(h.site, h.handlers.size() + g.handlers.size());
 }
+
+// A site hook copies the call it replaces, so it can go on top of a redirect of that call, never below one.
+bool site_over_redirect(uint32_t site_kind, uintptr_t site_addr, uint32_t redirect_kind, uintptr_t redirect_addr)
+{
+    return shared_call_sites() && site_kind == SWOFTY_MIXIN_SITE && redirect_kind == SWOFTY_MIXIN_REDIRECT &&
+           site_addr == redirect_addr;
+}
+
+// The redirect goes in first, so that the site over it copies the redirected call.
+uint32_t install_rank(uint32_t kind) { return shared_call_sites() && kind == SWOFTY_MIXIN_REDIRECT ? 0 : kind; }
 
 }
 
@@ -63,7 +82,8 @@ std::vector<Group> MixinManager::plan(size_t from, bool late)
     for (auto &g : groups)
         std::stable_sort(g.handlers.begin(), g.handlers.end(),
                          [](const Handler &a, const Handler &b) { return a.m->priority > b.m->priority; });
-    std::stable_sort(groups.begin(), groups.end(), [](const Group &a, const Group &b) { return a.kind < b.kind; });
+    std::stable_sort(groups.begin(), groups.end(),
+                     [](const Group &a, const Group &b) { return install_rank(a.kind) < install_rank(b.kind); });
     return groups;
 }
 
@@ -114,6 +134,8 @@ bool MixinManager::drop_conflicts(const std::vector<Group> &groups, bool warn)
             bool data = g.kind == SWOFTY_MIXIN_VTABLE, odata = o.kind == SWOFTY_MIXIN_VTABLE;
             if (data != odata || g.addr >= o.addr + o.span || o.addr >= g.addr + g.span)
                 continue;
+            if (site_over_redirect(o.kind, o.addr, g.kind, g.addr))
+                continue;
             api->log("[core] conflict: %s %s at 0x%llx overlaps %s %s at 0x%llx: %s vs %s", kind_name(g.kind), target.c_str(),
                      (unsigned long long)g.addr, kind_name(o.kind), o.handlers[0].m->target.c_str(), (unsigned long long)o.addr,
                      owners(g).c_str(), owners(o).c_str());
@@ -127,7 +149,7 @@ bool MixinManager::drop_conflicts(const std::vector<Group> &groups, bool warn)
             bool data = g.kind == SWOFTY_MIXIN_VTABLE, hdata = h.kind == SWOFTY_MIXIN_VTABLE;
             if (data != hdata || g.addr >= h.addr + h.span || h.addr >= g.addr + g.span)
                 continue;
-            if (chains_onto(g, h))
+            if (chains_onto(g, h) || site_over_redirect(g.kind, g.addr, h.kind, h.addr))
                 continue;
             api->log("[core] conflict: %s %s at 0x%llx overlaps a %s installed at the early stage: %s", kind_name(g.kind),
                      target.c_str(), (unsigned long long)g.addr, kind_name(h.kind), owners(g).c_str());

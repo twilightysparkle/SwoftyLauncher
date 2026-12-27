@@ -47,7 +47,7 @@ int main()
 
         runtime::presence_id::Id me;
         me.type = 1;
-        me.value[0] = 76561198803768583ull;
+        me.value[0] = 76561198083722517ull;
         uint8_t id[0x50] = {};
         id[0] = 1;
         uint64_t mask = 0x1234567890abcdefull, v = me.value[0] ^ mask;

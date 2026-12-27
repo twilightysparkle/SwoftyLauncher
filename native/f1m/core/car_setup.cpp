@@ -15,6 +15,8 @@ namespace f1m::car_setup {
 namespace {
 
 constexpr std::array<const char *, 5> PART_NAMES = {"toe", "camber", "anti_roll", "front_wing", "rear_wing"};
+// The one of them that parc ferme leaves free.
+constexpr size_t FRONT_WING = 3;
 using Bytes = std::array<uint8_t, setup::SIZE>;
 
 uintptr_t weekend_of(Platform &p, uintptr_t handlers)
@@ -315,6 +317,22 @@ bool check_pit_lane(Platform &p, uintptr_t sim, uintptr_t weekend, const Calls &
     return p.put(wanted, count) && ran;
 }
 
+// Parc ferme holds everything but the front wing between a qualifying and its race. Without the game's check nothing would
+// send the car to the pit lane for a change there, so those parts stay as they are and the rest of the set-up counts.
+std::optional<std::string> keep_locked_parts(Platform &p, uintptr_t handlers, unsigned car, Values *v, std::string *note)
+{
+    const auto has = stored(p, handlers, car);
+    if (!has)
+        return "the car's set-up does not read";
+    for (size_t i = 0; i < v->parts.size(); i++) {
+        if (i == FRONT_WING || std::abs(v->parts[i] - has->parts[i]) <= SAME)
+            continue;
+        v->parts[i] = has->parts[i];
+        *note = "only the fuel, tyres and front wing changed: this version of the game can't check a car that breaks parc ferme";
+    }
+    return std::nullopt;
+}
+
 // Another player's car between two runs. The game's own confirm goes through the records of its player's two cars and
 // past them for any other (rva 0x2288160); this is what it does to the car itself, and the time its crew needs.
 std::optional<std::string> between_runs(Platform &p, uintptr_t sim, uintptr_t weekend, uintptr_t handlers, const Calls &calls,
@@ -347,8 +365,9 @@ std::optional<std::string> between_runs(Platform &p, uintptr_t sim, uintptr_t we
 } // namespace
 
 std::optional<std::string> apply(Platform &p, uintptr_t sim, uintptr_t handlers, const Calls &calls, unsigned car,
-                                 const Values &v, std::string *note)
+                                 const Values &wanted, std::string *note)
 {
+    Values v = wanted;
     uintptr_t weekend = weekend_of(p, handlers);
     if (!weekend)
         return "the weekend's set-ups are not there yet";
@@ -360,11 +379,16 @@ std::optional<std::string> apply(Platform &p, uintptr_t sim, uintptr_t handlers,
     bool before = orders::before_session(p, sim);
     if (!before && !v.submit)
         return "the session had already started";
-    if (auto stage = stage_of(p, sim); !before && (!stage || *stage == RACE || *stage == SPRINT))
+    const auto stage = stage_of(p, sim);
+    const bool race = stage == RACE || stage == SPRINT;
+    if (!before && (!stage || race))
         return "the fuel and set-up of a car do not change during a race";
     const bool own = orders::own_car(p, sim, car), checked = calls.pit_lane && !own;
     if (checked)
         if (auto why = no_pit_lane_check(p, sim, weekend, car))
+            return why;
+    if (before && race && !own && !checked)
+        if (auto why = keep_locked_parts(p, handlers, car, &v, note))
             return why;
     if (before) {
         if (auto why = update(p, weekend, handlers, calls, car, v))

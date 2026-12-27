@@ -142,7 +142,7 @@ mod tests {
         let remote = data
             .join("steam")
             .join("userdata")
-            .join("843502855")
+            .join("123456789")
             .join("3059520")
             .join("remote");
         std::fs::create_dir_all(&remote).unwrap();

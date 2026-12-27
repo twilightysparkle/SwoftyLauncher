@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::erp::fragment::{Payload, ReadFrom};
 use crate::erp::packer::{Packer, worked};
 use crate::erp::resource::Resource;
-use crate::erp::{BACKOFF_MS, Erp, HEADER_LEN, MAGIC};
+use crate::erp::{BACKOFF_MS, Erp, HEADER_LEN, MAGIC, WrongLength};
 use crate::{Error, Result};
 
 pub enum Entry<'a> {
@@ -18,6 +18,8 @@ pub struct ErpFile {
     pub path: std::path::PathBuf,
     pub erp: Erp,
     pub data_off: u64,
+    /// The first index entry that states a wrong length, which the in-game loader refuses.
+    pub wrong_length: Option<WrongLength>,
 }
 
 impl ErpFile {
@@ -55,10 +57,12 @@ impl ErpFile {
         index.resize(data_off as usize, 0);
         file.read_exact(&mut index[HEADER_LEN..])
             .map_err(crate::io_at(path))?;
+        let (erp, _, wrong_length) = Erp::parse_index(&index, len > data_off)?;
         Ok(Self {
             path: path.to_path_buf(),
-            erp: Erp::parse_index(&index)?.0,
+            erp,
             data_off,
+            wrong_length,
         })
     }
 
@@ -192,7 +196,7 @@ impl ErpFile {
 
     /// Copies `len` stock bytes at `at` of this archive to `out`. Adjacent stock fragments arrive as one span,
     /// so a run of untouched resources costs one seek and reads as large as `buf`.
-    fn copy_span(
+    pub(super) fn copy_span(
         &self,
         src: &mut std::fs::File,
         (at, mut left): (u64, u64),

@@ -8,6 +8,7 @@
 namespace swofty::game {
 inline constexpr vtable<"wine-test:vt_Fake_Other", 40> vt_Fake_Other{};
 inline constexpr call<"wine-test:call_Fake_Callee"> call_Fake_Callee{};
+inline constexpr site<"wine-test:site_Fake_CalleeCall"> site_Fake_CalleeCall{};
 inline constexpr site<"wine-test:site_Fake_Patch"> site_Fake_Patch{};
 using Fake_Missing_t = int();
 inline constexpr fn<"wine-test:Fake_Missing", Fake_Missing_t> Fake_Missing{};

@@ -90,7 +90,7 @@ fn archives_under(game: &Path, rel: &str, out: &mut Vec<String>) {
         let child = format!("{rel}/{name}");
         if entry.file_type().is_ok_and(|t| t.is_dir()) {
             archives_under(game, &child, out);
-        } else if name.to_ascii_lowercase().ends_with(".erp") && !name.starts_with("._") {
+        } else if crate::erp::is_archive_name(&name) {
             out.push(child);
         }
     }
@@ -238,6 +238,8 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, bytes).unwrap();
         }
+        let double = game.dir.join(car("good")).with_file_name("._good.erp");
+        std::fs::write(double, [0, 5, 0x16, 7]).unwrap();
         let sha = "f".repeat(64);
         let mut baseline = Baseline::new(&game.identity);
         baseline.files.insert(

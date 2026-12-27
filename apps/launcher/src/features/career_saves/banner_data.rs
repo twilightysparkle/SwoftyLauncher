@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use swofty_core::profile::VANILLA;
+use swofty_core::saves::stuck;
 use swofty_core::saves::vault::Vault;
-use swofty_core::saves::{stall, stuck};
 use swofty_i18n::{fill, tr, trf, trn};
 
 use super::ask_restore::copy_time;
@@ -40,15 +40,6 @@ impl Missing {
     }
 }
 
-pub(crate) struct Stalled {
-    pub(super) profile: String,
-    pub(super) source: String,
-    pub(super) sha256: String,
-    pub(super) snapshot: Option<String>,
-    pub(super) snapshot_at: Option<i64>,
-    pub(super) sessions: usize,
-}
-
 pub(crate) struct Stuck {
     pub(super) profile: String,
     pub(super) source: String,
@@ -61,7 +52,6 @@ pub(crate) struct Stuck {
 pub(crate) enum Banner {
     Dropped(Missing),
     Lost(Missing),
-    Stalled(Stalled),
     Stuck(Stuck),
 }
 
@@ -80,7 +70,6 @@ pub(super) struct Shown {
 pub(super) enum Kind {
     Dropped,
     Lost,
-    Stalled,
     Stuck,
 }
 
@@ -88,7 +77,6 @@ impl Banner {
     pub(super) fn source(&self) -> &str {
         match self {
             Self::Dropped(m) | Self::Lost(m) => &m.source,
-            Self::Stalled(s) => &s.source,
             Self::Stuck(s) => &s.source,
         }
     }
@@ -144,36 +132,6 @@ impl Banner {
                 modes: m.modes.clone(),
                 sha256: String::new(),
                 restorable: true,
-            },
-            Self::Stalled(s) => Shown {
-                text: match s.snapshot_at {
-                    Some(at) => fill(
-                        tr(
-                            "{whose} kept F1 25 on Loading... after Press any button in {count} session(s). The launcher left it as it is and kept a copy. The version from {when} loaded before; Restore puts it back, and the save as it is stays in Versions.",
-                        ),
-                        &[
-                            ("whose", whose_cap(&s.profile)),
-                            ("count", s.sessions.to_string()),
-                            ("when", copy_time(at)),
-                        ],
-                    ),
-                    None => fill(
-                        tr(
-                            "{whose} kept F1 25 on Loading... after Press any button in {count} session(s). The launcher left it as it is and kept a copy, and holds no earlier version to restore.",
-                        ),
-                        &[
-                            ("whose", whose_cap(&s.profile)),
-                            ("count", s.sessions.to_string()),
-                        ],
-                    ),
-                },
-                source: s.source.clone(),
-                snapshot: s.snapshot.clone().unwrap_or_default(),
-                kind: Kind::Stalled,
-                generation: 0,
-                modes: Vec::new(),
-                sha256: s.sha256.clone(),
-                restorable: s.snapshot.is_some(),
             },
             Self::Stuck(s) => Shown {
                 text: match s.snapshot_at {
@@ -266,16 +224,6 @@ pub(super) fn banner_from(root: &Path, source: String, profile: String) -> Optio
             names: loss.names(),
             generation: loss.generation(),
             modes: loss.plain.modes(),
-        }));
-    }
-    if let Some(o) = stall::offers(root).into_iter().find(|o| o.source == source) {
-        return Some(Banner::Stalled(Stalled {
-            profile,
-            source,
-            sha256: o.sha256,
-            snapshot: o.snapshot,
-            snapshot_at: o.snapshot_at,
-            sessions: o.sessions,
         }));
     }
     stuck::offers(root)

@@ -166,7 +166,7 @@ pub fn missing(program: &Path) -> String {
 mod tests {
     use super::*;
 
-    const CLI: &str = r"C:\Users\Berni\AppData\Local\Programs\SwoftyLauncher\bin\swofty.exe";
+    const CLI: &str = r"C:\Users\player\AppData\Local\Programs\SwoftyLauncher\bin\swofty.exe";
 
     #[test]
     fn knows_the_codes_that_block_a_start() {
@@ -200,7 +200,7 @@ mod tests {
         );
         assert!(text.contains("Controlled folder access"), "{text}");
         assert!(
-            text.contains(r"Allow the folder C:\Users\Berni\AppData\Local\Programs\SwoftyLauncher\bin "),
+            text.contains(r"Allow the folder C:\Users\player\AppData\Local\Programs\SwoftyLauncher\bin "),
             "{text}"
         );
     }
@@ -241,7 +241,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains(r"allow the folder C:\Users\Berni\AppData\Local\Programs\SwoftyLauncher\bin."),
+            text.contains(r"allow the folder C:\Users\player\AppData\Local\Programs\SwoftyLauncher\bin."),
             "{text}"
         );
         let av = Block::from_code(Path::new("/data/extensions/offline-play/f1op-probe.exe"), 225).unwrap();
@@ -260,7 +260,7 @@ mod tests {
     #[test]
     fn a_missing_program_says_how_to_get_it_back() {
         let text = missing(Path::new(CLI));
-        let folder = r"C:\Users\Berni\AppData\Local\Programs\SwoftyLauncher\bin";
+        let folder = r"C:\Users\player\AppData\Local\Programs\SwoftyLauncher\bin";
         if cfg!(windows) {
             assert!(
                 text.starts_with(&format!(

@@ -7,6 +7,7 @@
 #include <dxgi1_4.h>
 #include <psapi.h>
 
+#include <algorithm>
 #include <string>
 
 namespace perf::sysmem {
@@ -14,6 +15,21 @@ namespace perf::sysmem {
 namespace {
 
 bool adapters_refused = false, probed = false;
+memory::Watch lines;
+memory::Warning warning;
+
+bool holders_on()
+{
+    static const bool on = [] {
+        char v[8] = {};
+        DWORD n = GetEnvironmentVariableA("SWOFTY_PERF_MEMORY", v, sizeof v);
+        bool off = n && n < sizeof v && v[0] == '0';
+        if (off)
+            swofty::log("[perf] memory use lines: off (SWOFTY_PERF_MEMORY=0)");
+        return !off;
+    }();
+    return on;
+}
 
 bool under_wine()
 {
@@ -122,6 +138,37 @@ logic::MemoryMinute sample(double secs)
         m.gpus.push_back(g);
     });
     return m;
+}
+
+const char *due(const logic::MemoryMinute &m)
+{
+    if (!holders_on() || !m.system_known || !m.process_known)
+        return nullptr;
+    return lines.due(m.commit_limit - std::min(m.commit_free, m.commit_limit), m.commit_limit, m.private_bytes);
+}
+
+void log_holders(const char *why, const logic::MemoryMinute &m, const std::vector<memory::Process> &processes, double ms)
+{
+    memory::Totals t;
+    t.commit = m.commit_limit - std::min(m.commit_free, m.commit_limit), t.limit = m.commit_limit, t.game = m.private_bytes;
+    t.hours_up = GetTickCount64() / 3600000;
+    PERFORMANCE_INFORMATION pi{};
+    pi.cb = sizeof pi;
+    if (GetPerformanceInfo(&pi, sizeof pi)) {
+        t.pools_known = true;
+        t.paged_pool = uint64_t(pi.KernelPaged) * pi.PageSize, t.nonpaged_pool = uint64_t(pi.KernelNonpaged) * pi.PageSize;
+    }
+    swofty::log("%s", memory::holders_line(why, t, lines.since, memory::holders(processes), ms).c_str());
+}
+
+void watch(double now)
+{
+    if (!holders_on())
+        return;
+    MEMORYSTATUSEX ms{};
+    ms.dwLength = sizeof ms;
+    if (GlobalMemoryStatusEx(&ms) && warning.reading(now, ms.ullAvailPageFile))
+        swofty::log("%s", memory::warning_line(warning.count, ms.ullAvailPageFile).c_str());
 }
 
 }

@@ -13,6 +13,7 @@ mod collect;
 mod crashes;
 mod f1_manager_24;
 mod files;
+mod late_events;
 mod not_found;
 mod overcooked_2;
 pub mod perf;
@@ -26,6 +27,7 @@ pub use collect::newest_sessions;
 pub use crashes::{Crash, newest_crash, recent_crashes, summarise_crash};
 pub use f1_manager_24::f1_manager_24_copy;
 use files::{file_name, modified};
+pub use late_events::EventLook;
 pub use overcooked_2::overcooked_2_copy;
 pub use redact::{redact_env, redact_json, redact_page_tokens, secret_name};
 pub use system::os_description;
@@ -71,9 +73,11 @@ const WINDOW_KEEP: u64 = 512 << 10;
 const EVIDENCE_KEEP: u64 = 64 << 10;
 /// The same for the lines around its session loads ([`files::SESSION_LOAD`]).
 const SESSION_KEEP: u64 = 64 << 10;
-/// The same for the orders, notices and stages of a cut room log ([`files::ROOM_LINES`]). In a
-/// race with three players that is about two hours.
+/// The same for the orders of a cut room log, and again for what tells its course ([`files::ROOM_LINES`]). In a race
+/// with three players that is about two hours of orders.
 const ROOM_KEEP: u64 = 256 << 10;
+/// The same for the calls the game refused: a room can ask for one thing it never gets many times a second.
+const REFUSALS_KEEP: u64 = 32 << 10;
 const GAP_NOTE: u64 = 128;
 const PERF_READ: u64 = 1 << 20;
 // The relay checks uncompressed bytes, even for a dump that compresses to a tiny ZIP.

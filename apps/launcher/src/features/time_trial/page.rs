@@ -5,6 +5,7 @@ use gpui_kit::component::{Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::online::timetrial::boards::{Group, Row, format_time};
+use swofty_core::online::timetrial::unranked;
 use swofty_i18n::{tr, trf};
 
 use super::moderation::flag;
@@ -47,6 +48,7 @@ impl Shell {
             return v_flex()
                 .size_full()
                 .child(header)
+                .children(self.tt_unranked_notice(p))
                 .children(barred)
                 .child(
                     EmptyState::new(IconName::Trophy, tr("Sign in to see the Time Trial boards"))
@@ -85,6 +87,7 @@ impl Shell {
             .size_full()
             .child(header)
             .children(blocked)
+            .children(self.tt_unranked_notice(p))
             .children(barred)
             .children(tabs)
             .child(body)
@@ -104,32 +107,44 @@ impl Shell {
             TtPage::load_integrity(self, cx);
         }
         self.tt.integrity_blocked.as_ref()?;
-        Some(
-            h_flex()
-                .mx(px(GUTTER))
-                .mb(px(12.))
-                .px(px(14.))
-                .py(px(10.))
-                .gap(px(8.))
-                .items_center()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(p.error.opacity(0.45))
-                .bg(p.error.opacity(0.14))
-                .text_color(p.error)
-                .child(
-                    Icon::new(IconName::TriangleAlert)
-                        .size(px(16.))
-                        .text_color(p.error),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .text_size(font_px(13.))
-                        .child(tr("The integrity module could not be loaded, so Time Trial is blocked in game this session. Start the game again with a working connection, or turn off Time Trial boards in Settings to play it without the boards.")),
-                )
-                .into_any_element(),
-        )
+        Some(Self::tt_notice(p, tr("The integrity module could not be loaded, so Time Trial is blocked in game this session. Start the game again with a working connection, or turn off Time Trial boards in Settings to play it without the boards.").to_owned()))
+    }
+
+    fn tt_unranked_notice(&self, p: Palette) -> Option<AnyElement> {
+        let names = unranked::enabled(&self.library.profile, |id| {
+            self.library.registry.get(id).map(|e| e.addon.manifest())
+        });
+        (!names.is_empty()).then(|| {
+            Self::tt_notice(
+                p,
+                trf!(
+                    "Time Trial laps won't count with {names} enabled.",
+                    names = names.join(", ")
+                ),
+            )
+        })
+    }
+
+    fn tt_notice(p: Palette, line: String) -> AnyElement {
+        h_flex()
+            .mx(px(GUTTER))
+            .mb(px(12.))
+            .px(px(14.))
+            .py(px(10.))
+            .gap(px(8.))
+            .items_center()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(p.error.opacity(0.45))
+            .bg(p.error.opacity(0.14))
+            .text_color(p.error)
+            .child(
+                Icon::new(IconName::TriangleAlert)
+                    .size(px(16.))
+                    .text_color(p.error),
+            )
+            .child(div().min_w_0().text_size(font_px(13.)).child(line))
+            .into_any_element()
     }
 
     /// The barred addons the active profile has enabled, by name and why, in red.

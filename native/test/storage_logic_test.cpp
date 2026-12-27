@@ -41,11 +41,11 @@ int main()
     expect(rel(sl::PROBE) == std::string("(refused: ") + sl::PROBE + ")", "the write test file is not an addon's file");
     expect(rel("slots/.swofty-data-folder") == "slots/.swofty-data-folder", "the mark's name in a subfolder is a file");
 
-    expect(sl::data_root(L"C:\\Users\\Leon\\AppData\\Local\\Swofty", L"swofty.progressive") ==
-               L"C:\\Users\\Leon\\AppData\\Local\\Swofty\\addon-storage\\swofty.progressive\\",
+    expect(sl::data_root(L"C:\\Users\\player\\AppData\\Local\\Swofty", L"swofty.progressive") ==
+               L"C:\\Users\\player\\AppData\\Local\\Swofty\\addon-storage\\swofty.progressive\\",
            "the data root is addon-storage/<id>/ in the data folder");
-    expect(sl::data_root(L"C:\\Users\\Leon\\AppData\\Local\\Swofty\\", L"a.b") ==
-               L"C:\\Users\\Leon\\AppData\\Local\\Swofty\\addon-storage\\a.b\\",
+    expect(sl::data_root(L"C:\\Users\\player\\AppData\\Local\\Swofty\\", L"a.b") ==
+               L"C:\\Users\\player\\AppData\\Local\\Swofty\\addon-storage\\a.b\\",
            "a trailing backslash on the data folder is dropped");
     expect(sl::data_root(L"", L"a.b").empty(), "no data folder, no data root");
     expect(sl::data_root(L"C:\\x", L"").empty(), "no addon, no data root");

@@ -26,6 +26,7 @@
 #include "core/diagnostics/crash/stall_present_logic.hpp"
 #include "core/diagnostics/crash/stall_wheel_logic.hpp"
 #include "core/diagnostics/crash/symbolizer.hpp"
+#include "core/diagnostics/asset_loader.hpp"
 #include "core/diagnostics/boot_route.hpp"
 #include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/session_loader.hpp"
@@ -637,6 +638,8 @@ bool stall_report(int index, int max, const char *why, const char *state)
         t.n += runtime::session_loader_report(t.b + t.n, t.cap - t.n, stall_frame);
     if (t.n + 1 < t.cap)
         t.n += runtime::boot_route_report(t.b + t.n, t.cap - t.n, stall_frame);
+    if (t.n + 1 < t.cap)
+        t.n += runtime::asset_loader_report(t.b + t.n, t.cap - t.n);
     if (n < 0)
         t.put("\n== Threads\n  the thread list is not available (error %lu)\n", GetLastError());
     else {

@@ -452,6 +452,7 @@ define(["require", "exports", "../lib/native", "../lib/log", "../lib/trigger"], 
     exports.ORDERS = ORDERS;
     exports.start = start;
     exports.hello = readHello;
+    exports.bePatient = probe.bePatient;
     exports.first = first;
     exports.forAddon = forAddon;
     exports.available = available;

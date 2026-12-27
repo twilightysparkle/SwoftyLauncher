@@ -940,6 +940,59 @@ fn a_failed_step_stops_the_row_there_and_offers_what_helps() {
 }
 
 #[test]
+fn a_game_closed_while_not_responding_is_named_and_keeps_retry() {
+    let (state, here) = named("game-crashed");
+    let hung = Here {
+        not_responding: true,
+        ..here
+    };
+    let p = page(&state, hung);
+    assert_eq!(title(&p), Some("F1 25 was closed while it wasn't responding"));
+    assert_eq!(acts(&p), [Act::Retry]);
+    let again = Here {
+        running: true,
+        ..hung
+    };
+    assert_eq!(
+        title(&page(&state, again)),
+        Some("F1 25 crashed."),
+        "the session that runs now is another game's"
+    );
+    let mut closed = state.clone();
+    let game = closed.steps.iter_mut().find(|s| s.id == "game").unwrap();
+    let problem = game.problem.as_mut().unwrap();
+    problem.code = "game_exited".into();
+    problem.text = "F1 25 closed.".into();
+    assert_eq!(title(&page(&closed, hung)), Some("F1 25 closed."));
+}
+
+#[test]
+fn a_silent_window_shows_only_while_the_game_loads() {
+    let said = "F1 25 is still loading. Windows may show it as not responding for a moment. Don't close it.";
+    let count = |name: &str, silent: bool, leaving: bool| {
+        let (state, here) = named(name);
+        let p = page(
+            &state,
+            Here {
+                loading_silent: silent,
+                leaving,
+                ..here
+            },
+        );
+        texts(&p).iter().filter(|t| t.as_str() == said).count()
+    };
+    assert_eq!(count("launching", true, false), 1);
+    assert_eq!(
+        count("launching", false, false),
+        0,
+        "gone once the window answers"
+    );
+    assert_eq!(count("launching", true, true), 0);
+    assert_eq!(count("racing", true, false), 0);
+    assert_eq!(count("game-crashed", true, false), 0);
+}
+
+#[test]
 fn skipped_steps_get_no_node() {
     let (mut state, here) = named("lobby");
     state.steps[3].state = swofty_core::online::multiplayer::types::StepState::Skipped;

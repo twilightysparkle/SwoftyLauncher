@@ -211,7 +211,8 @@ struct Profiler {
     std::string report(const char *why);
     static const std::wstring &report_path();
     void write_report(const char *why);
-    void pace_lines(double secs, const pace::Pace &mp, const pace::Presents &pp, uint64_t df, const logic::CpuMinute &pc);
+    void pace_lines(double secs, const pace::Pace &mp, const pace::Presents &pp, uint64_t df, const logic::CpuMinute &pc,
+                    const logic::MemoryMinute &mem);
     void minute_line(Minute &last);
     DWORD write_loop();
     size_t crash_text(char *out, size_t cap, const uint32_t *open, int depth);

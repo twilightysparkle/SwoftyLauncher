@@ -3859,6 +3859,37 @@ static void car_setups()
         expect(!car_setup::apply(p, s, h, calls, 2, both, &note) && has(note, "pit lane start failed") && has(note, "run plan"),
                "a run plan that fails as well does not hide it");
     }
+    {
+        const std::vector<uint8_t> was(stored, stored + setup::SIZE);
+        const uint8_t stage = session[car_setup::STAGE];
+        const car_setup::Calls calls{at(rows, "race.cmd.setup_update"), at(rows, "race.cmd.setup_submit"), 0, true};
+        const auto had = *car_setup::stored(p, h, 2);
+        auto other = had;
+        other.fuel = 88;
+        other.parts = {0.11f, 0.22f, 0.33f, 0.44f, 0.99f};
+        for (uint8_t race : {car_setup::RACE, car_setup::SPRINT}) {
+            session[car_setup::STAGE] = race;
+            std::memcpy(stored, was.data(), setup::SIZE);
+            std::string note;
+            const bool took = !car_setup::apply(p, s, h, calls, 2, other, &note);
+            const auto now = *car_setup::stored(p, h, 2);
+            expect(took && has(note, "breaks parc ferme") && now.fuel == 88 && now.parts[3] == 0.44f &&
+                       now.parts[0] == had.parts[0] && now.parts[1] == had.parts[1] && now.parts[2] == had.parts[2] &&
+                       now.parts[4] == had.parts[4],
+                   "without the check a race's set-up gives the fuel and front wing, and what parc ferme holds stays");
+            auto fuel = now;
+            fuel.fuel = 90;
+            note.clear();
+            expect(!car_setup::apply(p, s, h, calls, 2, fuel, &note) && note.empty() && car_setup::stored(p, h, 2)->fuel == 90,
+                   "and one that breaks nothing says nothing");
+        }
+        session[car_setup::STAGE] = stage;
+        std::string note;
+        expect(!car_setup::apply(p, s, h, calls, 2, other, &note) && note.empty() &&
+                   car_setup::stored(p, h, 2)->parts == other.parts,
+               "before any other session all of it counts");
+        std::memcpy(stored, was.data(), setup::SIZE);
+    }
     p.fns[at(rows, "race.setup.pit_lane")] = looks;
     int32_t list = 0;
     std::memcpy(&list, sim.data() + wanted, 4);

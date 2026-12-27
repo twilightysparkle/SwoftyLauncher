@@ -372,7 +372,8 @@ Code that runs inside a handler reads with `pages::readable_now` and does not al
 | `perf/frames.cpp` | frames from the frame token and the flow ticks, the histograms, hitches, `frame_claim` and the timeline marks |
 | `perf/report.cpp` | `perf.log`, the minute lines and the crash report's probe text |
 | `perf/vq.cpp` | the VirtualQuery calls from swofty modules and the process's CPU use per thread |
-| `perf/sysmem.cpp` | RAM, commit, the game's working set and each adapter's VRAM |
+| `perf/sysmem.cpp` | RAM, commit, the game's working set, each adapter's VRAM and the memory use lines |
+| `perf/memory_logic.hpp` | which programs hold the memory, when a memory use line is due and its text |
 | `perf/counters.hpp` | the relaxed counters and `ms_of`, which they all use |
 | `perf_logic.hpp` | the text of every `[perf]` line, which `test/perf_logic_test.cpp` pins |
 

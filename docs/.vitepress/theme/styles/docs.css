@@ -658,6 +658,7 @@ body {
 .flash-docs > nav {
   top: var(--sw-bar);
   height: calc(100vh - var(--sw-bar));
+  height: calc(100dvh - var(--sw-bar));
 }
 
 .flash-docs > .overlay {

@@ -25,6 +25,8 @@ static void expect(bool ok, const char *what)
 
 int main()
 {
+    expect(!tl::wanted(0) && !tl::wanted(64), "a build that asks for no more than 64 tracks leaves the game alone");
+    expect(tl::wanted(254), "a build that asks for 254 gets the guard");
     const uint8_t inc[] = {0xff, 0xc0, 0xe9}, ret[] = {0x89, 0xf8, 0x48, 0x83, 0xc4, 0x48};
     expect(!std::memcmp(TRACK_BIT + tl::NEXT_TRACK_AT, inc, sizeof inc), "a track with no bit goes on at the inc eax");
     expect(!std::memcmp(INDEX + tl::INDEX_ALLOWED_AT, ret, sizeof ret), "an allowed index goes on at the mov eax, edi");

@@ -614,7 +614,7 @@
   }
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1080px) {
   .sw-bar-in,
   .sw-bar.is-lifted .sw-bar-in {
     padding: 0 14px;

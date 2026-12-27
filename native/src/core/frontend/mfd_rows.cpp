@@ -11,6 +11,7 @@
 #include "core/runtime/resolve.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/runtime/settings.hpp"
+#include "core/runtime/shared_functions.hpp"
 
 #include <safetyhook.hpp>
 #include <swofty/game.hpp>
@@ -36,9 +37,6 @@
 namespace frontend::mfd_rows {
 
 namespace {
-
-const runtime::Sig S_DISPATCH{"Vm_Dispatch_BindingMessage", "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 28 8B 42 14 48 85 C0",
-                              0x42c00e0};
 
 const runtime::Sig S_CHILD{"Vm_GetOrCreate_ChildNode",
                            "41 56 56 57 55 53 48 83 EC 30 48 89 CB 48 8B 0A 48 85 C9 74 59 4C 89 C6 48 89 D7 41 8B 28 48 8B "
@@ -479,7 +477,7 @@ void setup()
                     rows.size());
         return;
     }
-    uintptr_t at = runtime::find(S_DISPATCH, "MFD rows", "mfd");
+    uintptr_t at = runtime::find(runtime::S_DISPATCH, "MFD rows", "mfd");
     if (!at || !swofty::mem::in_image(at)) {
         swofty::log("[mfd] %zu addon row(s): the binding dispatcher did not resolve; the player cannot change them", rows.size());
         return;

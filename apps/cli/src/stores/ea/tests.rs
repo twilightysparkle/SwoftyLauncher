@@ -224,7 +224,7 @@ fn only_a_file_that_stays_gone_counts_as_removed() {
 }
 
 #[cfg(unix)]
-fn ea_program() -> Vec<u8> {
+pub(crate) fn ea_program() -> Vec<u8> {
     let table = b"certificate O=Electronic Arts, Inc.";
     let mut pe = vec![0u8; 0x200];
     pe[..2].copy_from_slice(b"MZ");
@@ -308,6 +308,75 @@ fn a_roll_back_that_leaves_no_ea_file_says_to_repair() {
         assert!(err.contains("repair F1 25 in the EA app"), "{name}: {err}");
         std::fs::remove_dir_all(&root).ok();
     }
+}
+
+/// An EA app copy with offline play's file still in the anti-cheat launcher's place, as an unfinished session
+/// leaves it, with `parked` as EA's file in the backup.
+#[cfg(unix)]
+fn left_staged(name: &str, parked: Option<&[u8]>) -> (PathBuf, PathBuf, Store, PathBuf) {
+    let (root, game, store, got) = ea_copy(name);
+    std::fs::write(game.join(GAME_EXE), "game").unwrap();
+    let slot = game.join("EAAntiCheat.GameServiceLauncher.exe");
+    let backup = game.join("EAAntiCheat.GameServiceLauncher.exe.bak");
+    std::fs::write(&slot, "stub").unwrap();
+    if let Some(bytes) = parked {
+        std::fs::write(&backup, bytes).unwrap();
+    }
+    let sha = swofty_core::game_folder::baseline::sha256_file(&slot).unwrap();
+    let journal = stage_journal(&store, &game, &sha);
+    let copy = std::fs::read_to_string(&journal).unwrap();
+    let rename = serde_json::json!({
+        "op": "rename", "from": slot.display().to_string(), "to": backup.display().to_string(),
+        "source": "", "sha256": "",
+    });
+    std::fs::write(&journal, format!("{rename}\n{copy}")).unwrap();
+    (root, game, store, got)
+}
+
+#[cfg(unix)]
+fn stopped_for_eas_file(store: &Store) -> Option<bool> {
+    match launch::Failure::read(&store.root)?.cause {
+        launch::Cause::EaFileOut { repair } => Some(repair),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_start_as_installed_waits_until_eas_file_is_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, game, store, _) = left_staged("as-installed", Some(&ea_program()));
+    std::fs::set_permissions(&game, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let blocked = check_as_installed(&store, &game);
+    std::fs::set_permissions(&game, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let err = blocked.unwrap_err().to_string();
+    assert!(err.contains("isn't back in the game folder yet"), "{err}");
+    assert_eq!(stopped_for_eas_file(&store), Some(false));
+    launch::Failure::clear(&store.root).unwrap();
+    assert_eq!(
+        check_as_installed(&store, &game).unwrap(),
+        "as installed, with EA AntiCheat"
+    );
+    assert_eq!(stopped_for_eas_file(&store), None);
+    let slot = game.join("EAAntiCheat.GameServiceLauncher.exe");
+    assert_eq!(std::fs::read(&slot).unwrap(), ea_program());
+    std::fs::write(&slot, "someone else's").unwrap();
+    let how = check_as_installed(&store, &game).unwrap();
+    assert!(!how.contains("with EA AntiCheat"), "{how}");
+    assert_eq!(std::fs::read_to_string(&slot).unwrap(), "someone else's");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[cfg(unix)]
+#[test]
+fn starting_the_installed_copy_stops_before_the_link_without_eas_file() {
+    let (root, game, store, got) = left_staged("installed-no-backup", None);
+    let g = Game::locate(&store.root, game).unwrap();
+    let err = launch_installed(&store, &g, false, true).unwrap_err().to_string();
+    assert!(err.contains("choose Repair for F1 25"), "{err}");
+    assert_eq!(stopped_for_eas_file(&store), Some(true));
+    assert!(!got.exists(), "the launch link was sent");
+    std::fs::remove_dir_all(&root).ok();
 }
 
 #[cfg(unix)]

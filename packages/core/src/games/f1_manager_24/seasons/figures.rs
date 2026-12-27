@@ -7,6 +7,28 @@ const MARKER_KEY: &str = "part_figures";
 const SHARED: &str = "Swofty_Lineage";
 const DURABILITY: i64 = 15;
 const OFF: f64 = 0.05;
+/// `0` leaves the design screen's part of a new career's chassis designs as the season wrote it.
+const DESIGN_OFF_ENV: &str = "SWOFTY_F1M_DESIGN_FIGURES";
+const DESIGN_OFF: f64 = 0.5;
+/// `1` also corrects the design screen's part in careers already running. Off until it was seen in the game.
+const DESIGN_REPAIR_ENV: &str = "SWOFTY_F1M_REPAIR_DESIGN_FIGURES";
+/// A running career's figure is only corrected from two points off, which the game's own careers never are.
+const CLEARLY_OFF: f64 = 20.0;
+const DESIGN_TABLES: [&str; 4] = [
+    "Parts_Designs",
+    "Parts_Designs_StatValues",
+    "Parts_Designs_StaffEffects",
+    "Parts_Designs_BuildingEffects",
+];
+/// The game's design screen doesn't read a fitted part's score. It adds it up again as 800 times the expertise
+/// effect plus 100 times each staff and building effect, so this is the effect that gives the stored score.
+const DESIGN_EFFECTS: &str = "SELECT v.rowid, v.ExpertiseEffect, (v.Value \
+     - 100.0 * COALESCE((SELECT SUM(e.Value) FROM main.Parts_Designs_StaffEffects e \
+         WHERE e.DesignID = v.DesignID AND e.PartStat = v.PartStat), 0) \
+     - 100.0 * COALESCE((SELECT SUM(e.Value) FROM main.Parts_Designs_BuildingEffects e \
+         WHERE e.DesignID = v.DesignID AND e.PartStat = v.PartStat), 0)) / 800.0 \
+     FROM main.Parts_Designs_StatValues v JOIN main.Parts_Designs d ON d.DesignID = v.DesignID \
+     WHERE d.PartType BETWEEN 3 AND 8 AND d.DesignNumber = 1 AND v.DesignFocus = 0.5 AND v.PartStat <> 15";
 
 pub fn relation(part: i64, stat: i64) -> Option<(f64, f64)> {
     let chassis = part >= 3;
@@ -68,6 +90,65 @@ pub fn fit(conn: &Connection) -> Result<usize> {
     Ok(changed)
 }
 
+pub(super) fn design_off() -> bool {
+    std::env::var(DESIGN_OFF_ENV).is_ok_and(|v| v.trim() == "0")
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static REPAIR_IN_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn design_repair_on() -> bool {
+    #[cfg(test)]
+    if REPAIR_IN_TEST.get() {
+        return true;
+    }
+    std::env::var(DESIGN_REPAIR_ENV).is_ok_and(|v| v.trim() == "1")
+}
+
+/// Sets the expertise effect of the chassis designs a career starts with, so the design screen shows the score the
+/// race uses. The score itself stays as it is, and the effect may go below 0 for a score under its staff's share.
+pub(super) fn fit_design_screen(conn: &Connection) -> Result<usize> {
+    fit_design_effects(conn, DESIGN_OFF)
+}
+
+/// Corrects the designs a running season career started with, where the design screen is clearly off. Parts the
+/// player designed since are the game's own and stay as they are.
+pub(super) fn repair_design_screen(conn: &Connection) -> Result<usize> {
+    if !design_repair_on() || !own_season(conn)? {
+        return Ok(0);
+    }
+    fit_design_effects(conn, CLEARLY_OFF)
+}
+
+fn fit_design_effects(conn: &Connection, off: f64) -> Result<usize> {
+    for t in DESIGN_TABLES {
+        if !exists(conn, "main", t)? {
+            return Ok(0);
+        }
+    }
+    let rows: Vec<(i64, f64, f64)> = conn
+        .prepare(DESIGN_EFFECTS)
+        .and_then(|mut s| {
+            s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })
+        .map_err(sql)?;
+    let mut set = conn
+        .prepare("UPDATE main.Parts_Designs_StatValues SET ExpertiseEffect = ?1 WHERE rowid = ?2")
+        .map_err(sql)?;
+    let mut changed = 0;
+    for (rowid, held, effect) in rows {
+        if (held - effect).abs() * 800.0 > off {
+            changed += set
+                .execute(rusqlite::params![(effect * 10000.0).round() / 10000.0, rowid])
+                .map_err(sql)?;
+        }
+    }
+    Ok(changed)
+}
+
 pub fn mark(conn: &Connection) -> Result<()> {
     conn.execute(
         "INSERT OR REPLACE INTO main.Swofty_Career (Key, Value) VALUES (?1, '1')",
@@ -77,20 +158,24 @@ pub fn mark(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+fn told(conn: &Connection, key: &str) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT Value FROM main.Swofty_Career WHERE Key = ?1",
+        [key],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(sql)
+}
+
+fn own_season(conn: &Connection) -> Result<bool> {
+    Ok(exists(conn, "main", "Swofty_Career")?
+        && !exists(conn, "main", SHARED)?
+        && told(conn, "career")?.is_some_and(|c| c.starts_with("swofty.f1m-seasons-")))
+}
+
 pub fn repair(conn: &Connection) -> Result<usize> {
-    if !exists(conn, "main", "Swofty_Career")? || exists(conn, "main", SHARED)? {
-        return Ok(0);
-    }
-    let of = |key: &str| -> Result<Option<String>> {
-        conn.query_row(
-            "SELECT Value FROM main.Swofty_Career WHERE Key = ?1",
-            [key],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(sql)
-    };
-    if of(MARKER_KEY)?.is_some() || !of("career")?.is_some_and(|c| c.starts_with("swofty.f1m-seasons-")) {
+    if !own_season(conn)? || told(conn, MARKER_KEY)?.is_some() {
         return Ok(0);
     }
     let changed = fit(conn)?;

@@ -743,3 +743,47 @@ fn a_build_looks_for_the_game_copies_only_for_the_first_start_import() {
     assert_eq!(looks(), before, "past the first start");
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn each_row_count_switch_gives_another_build_hash_and_another_switch_text() {
+    use crate::games::Build as _;
+
+    let root = std::env::temp_dir().join(format!("swofty-count-switches-{}", std::process::id()));
+    let store = Store::new(&root);
+    let game = Game {
+        identity: Identity {
+            build_id: "1".into(),
+            exe_sha256: "a".repeat(64),
+        },
+        dir: root.join("game"),
+        user_reg: None,
+    };
+    let state = |list_rows: Option<&str>, copy_counts: Option<&str>| {
+        let switches = [
+            ("SWOFTY_KEEP_LIST_ROWS", list_rows),
+            ("SWOFTY_COPY_COUNTS", copy_counts),
+        ];
+        for (name, value) in switches {
+            // SAFETY: nextest runs every test in a process of its own.
+            match value {
+                Some(value) => unsafe { std::env::set_var(name, value) },
+                None => unsafe { std::env::remove_var(name) },
+            }
+        }
+        let mut hash = BuildHash::new();
+        hash.unread(&store, &game, &[], &[], &|rel: &str| root.join(rel))
+            .unwrap();
+        (hash.finish(), crate::games::f1_25::Pipeline.switched())
+    };
+    let on = state(None, None);
+    let list_rows = state(Some("0"), None);
+    let copy_counts = state(None, Some(" 0 "));
+    let both = state(Some("0"), Some("0"));
+    assert_eq!(on.1, None);
+    assert_eq!(list_rows.1, Some("list rows off"));
+    assert_eq!(copy_counts.1, Some("copy counts off"));
+    assert_eq!(both.1, Some("list rows off, copy counts off"));
+    let hashes = BTreeSet::from([&on.0, &list_rows.0, &copy_counts.0, &both.0]);
+    assert_eq!(hashes.len(), 4, "{hashes:?}");
+    assert_eq!(state(Some("1"), Some("1")), on);
+}

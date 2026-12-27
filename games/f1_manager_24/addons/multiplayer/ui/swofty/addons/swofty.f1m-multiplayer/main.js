@@ -270,6 +270,7 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         var tries = 0;
         var busy = false;
         var resumed = false;
+        var unsent = false;
         var trace = deps.trace || function () {};
         var after = deps.after || function () {};
         // Whether something opened a career on this page already, and whether that can be told at all.
@@ -300,6 +301,7 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         function load(intent, api) {
             if (!SLOT.test(String(intent.slot || "")))
                 return fail("load", "the launcher named no slot");
+            unsent = false;
             if (!deps.saveBusy || switchedOff())
                 return send(intent, api, 1, false);
             return whenFree(intent, api, 1, deps.clock());
@@ -422,9 +424,11 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
                     return report("/room/loaded", intent.slot, "loaded");
                 }, function (e) {
                     done();
-                    if (held)
+                    // The game never got this load: whatever career opens next isn't the room's.
+                    unsent = !!(e && e.notSent);
+                    if (held && !unsent)
                         return whenFree(intent, api, nth, from);
-                    return deps.atMenu() ? fail("load", (e && e.message) || e) : handed("load");
+                    return unsent || deps.atMenu() ? fail("load", (e && e.message) || e) : handed("load");
                 });
         }
 
@@ -497,6 +501,8 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
             return deps.fetch().then(function (intent) {
                 var i = intent || { action: "none" };
                 trace("hub: launcher asks " + i.action);
+                if (i.action === "load" && unsent)
+                    return "none";
                 if (i.action === "load" && SLOT.test(String(i.slot || "")))
                     return report("/room/loaded", i.slot, "loaded");
                 if (i.action !== "create")

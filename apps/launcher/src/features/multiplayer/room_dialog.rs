@@ -8,12 +8,14 @@ use gpui_kit::component::{Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::online::multiplayer::types::RoomSummary;
+use swofty_core::profile::VANILLA;
 use swofty_i18n::{tr, trf, trn};
 
 use super::career::career_code_hint;
 use super::model::*;
 use super::state::*;
 use crate::shell::{Page, Shell};
+use crate::ui::format::size;
 use crate::ui::theme::Palette;
 use crate::ui::tokens::Tone;
 use crate::ui::{Callout, Field, Overlay, Pill, badge, label, monogram, side_scroll_on};
@@ -77,7 +79,7 @@ impl Shell {
             .h(px(38.))
             .px(px(18.))
             .icon(IconName::LogIn)
-            .label(tr("Join room"))
+            .label(self.start_label(joining, tr("Join room")))
             .loading(joining)
             .disabled(stop.is_some() || self.rooms.busy())
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -164,7 +166,7 @@ impl Shell {
             .h(px(38.))
             .px(px(18.))
             .icon(IconName::LogIn)
-            .label(tr("Join room"))
+            .label(self.start_label(joining, tr("Join room")))
             .loading(joining)
             .disabled(!typed || self.rooms.busy())
             .on_click(cx.listener(|this, _, window, cx| this.room_join_code(window, cx)));
@@ -210,7 +212,7 @@ impl Shell {
             .h(px(38.))
             .px(px(18.))
             .icon(IconName::Plus)
-            .label(tr("Create room"))
+            .label(self.start_label(creating, tr("Create room")))
             .loading(creating)
             .disabled(blocked || m.busy())
             .on_click(cx.listener(|this, _, window, cx| this.room_create(window, cx)));
@@ -245,6 +247,7 @@ impl Shell {
             .child(Field::new(tr("Who can join"), who))
             .child(Field::new(tr("Players"), self.players_menu(cx)))
             .child(self.addons_check(p, cx))
+            .children((self.library.profile.name == VANILLA).then(|| Callout::info(vanilla_room_text())))
             .children(self.room_software_line().map(Callout::info))
             .children(m.error.clone().map(Callout::error))
             .child(self.dialog_foot(create, cx))
@@ -511,6 +514,20 @@ impl Shell {
                     ),
             )
             .child(dialog_close(cx))
+    }
+
+    /// The label of a popup's button that opens a room: `idle`, or how far the read it waits for is while it is
+    /// `starting` one.
+    pub(super) fn start_label(&self, starting: bool, idle: &'static str) -> SharedString {
+        match self.rooms.read_shown.filter(|_| starting) {
+            Some(r) => trf!(
+                "Checking addons: {read} of {whole}",
+                read = size(r.bytes),
+                whole = size(r.total_bytes)
+            )
+            .into(),
+            None => idle.into(),
+        }
     }
 
     pub(super) fn dialog_foot(&self, primary: Button, cx: &mut Context<Self>) -> Div {

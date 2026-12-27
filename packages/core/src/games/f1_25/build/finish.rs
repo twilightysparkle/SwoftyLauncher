@@ -179,7 +179,7 @@ pub(super) fn record_build(run: Run, built: &mut Built, inputs: &mut Inputs) {
             o.left_out_db = true;
         }
     }
-    fingerprint::record_outputs(run.store, run.profile, with_row_ids(outputs, &built.row_ids)).ok();
+    fingerprint::record_outputs(run.store, run.profile, with_row_ids(outputs, built)).ok();
     track_files(run.store, run.game, built, &inputs.tracks, &inputs.record_ui);
 }
 

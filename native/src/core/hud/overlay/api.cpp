@@ -1,4 +1,5 @@
 #include "core/hud/hud_ttf.hpp"
+#include "core/hud/overlay/font_queue.hpp"
 #include "core/hud/overlay/overlay.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/runtime/settings.hpp"
@@ -6,6 +7,7 @@
 #include <swofty/mixin.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <mutex>
@@ -324,6 +326,66 @@ void ov_measure_styled(const SwoftyPaint *paint, const SwoftyTextStyle *style, c
     hud::drawlist::measure(t, utf8 ? utf8 : "", width, height);
 }
 
+struct FontTimes {
+    std::mutex lock;
+    size_t loads = 0;
+    double held_ms = 0;
+};
+
+FontTimes &font_times()
+{
+    static FontTimes times;
+    return times;
+}
+
+// Adds the time a font load keeps its thread to the totals.
+class FontLoad {
+public:
+    FontLoad() = default;
+    FontLoad(const FontLoad &) = delete;
+    FontLoad &operator=(const FontLoad &) = delete;
+    ~FontLoad()
+    {
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from_).count();
+        FontTimes &t = font_times();
+        std::lock_guard<std::mutex> g(t.lock);
+        t.loads++;
+        t.held_ms += ms;
+    }
+
+private:
+    std::chrono::steady_clock::time_point from_ = std::chrono::steady_clock::now();
+};
+
+FontQueue &font_queue()
+{
+    static FontQueue queue;
+    return queue;
+}
+
+void drain_fonts(const char *where)
+{
+    FontQueue::Drained d = font_queue().drain();
+    swofty::log("[overlay] fonts: the letters of %zu font(s) drawn %s in %.1f ms; their text shows from now on", d.fonts, where,
+                d.ms);
+}
+
+DWORD WINAPI font_worker(void *)
+{
+    drain_fonts("on the font worker");
+    return 0;
+}
+
+void draw_apart(const std::shared_ptr<hud::ttf::TtfFace> &face)
+{
+    if (!font_queue().push(face))
+        return;
+    if (HANDLE t = CreateThread(nullptr, 0, font_worker, nullptr, 0, nullptr))
+        CloseHandle(t);
+    else
+        drain_fonts("on the loading thread, as no worker could start,");
+}
+
 int install_font(const Caller &c, const char *id, std::string bytes, const std::string &from, std::string why)
 {
     const char *who = c.id.empty() ? c.dll.c_str() : c.id.c_str();
@@ -335,10 +397,20 @@ int install_font(const Caller &c, const char *id, std::string bytes, const std::
         swofty::log("[overlay] api: %s load_font %s (%s) -> invalid: %s", who, id, from.c_str(), why.c_str());
         return SWOFTY_ASSET_INVALID;
     }
-    face->warm(0x20, 0x7e);
+    const bool apart = settings().fonts_apart;
+    if (apart)
+        face->hold();
+    else
+        face->warm(FONT_FIRST, FONT_LAST);
     {
         std::lock_guard<std::mutex> g(overlay.reg_lock);
         overlay.reg.set_font(font_key(owner_of(c), id), face);
+    }
+    if (apart) {
+        swofty::log("[overlay] api: %s load_font %s (%s: %s, %s outlines, letters to follow) -> ok", who, id, from.c_str(),
+                    face->name().c_str(), face->cff() ? "CFF" : "TrueType");
+        draw_apart(face);
+        return SWOFTY_ASSET_OK;
     }
     swofty::log("[overlay] api: %s load_font %s (%s: %s, %s outlines, %zu glyphs on %zu page(s)) -> ok", who, id, from.c_str(),
                 face->name().c_str(), face->cff() ? "CFF" : "TrueType", face->glyph_count(), face->page_count());
@@ -352,6 +424,7 @@ int ov_load_font(const char *id, const char *file)
         return SWOFTY_ASSET_UNAVAILABLE;
     if (!id || !*id)
         return SWOFTY_ASSET_INVALID;
+    FontLoad timed;
     std::string why, rel = addon_file(c, file, why), bytes;
     if (!rel.empty()) {
         bytes = runtime::read_file(runtime::under_swofty(rel), hud::ttf::MAX_BYTES);
@@ -368,6 +441,7 @@ int ov_load_font_memory(const char *id, const void *bytes, uint32_t size)
         return SWOFTY_ASSET_UNAVAILABLE;
     if (!id || !*id)
         return SWOFTY_ASSET_INVALID;
+    FontLoad timed;
     std::string data = bytes && size ? std::string(static_cast<const char *>(bytes), size) : std::string();
     return install_font(c, id, std::move(data), std::to_string(size) + " bytes from memory", bytes && size ? "" : "no bytes");
 }
@@ -542,6 +616,15 @@ const SwoftyOverlay table = {ov_available,
                              ov_polygon_concave,
                              ov_hold_pads};
 
+}
+
+void log_font_times()
+{
+    FontTimes &t = font_times();
+    std::lock_guard<std::mutex> g(t.lock);
+    if (t.loads)
+        swofty::log("[overlay] fonts: %zu load(s) held up the threads that loaded them for %.1f ms (letters drawn %s)", t.loads,
+                    t.held_ms, settings().fonts_apart ? "apart" : "while loading");
 }
 
 }

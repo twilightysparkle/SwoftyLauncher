@@ -337,7 +337,7 @@ mod exe_name_tests {
             name
         ));
         for other in [
-            &b"bash\0/home/swofty/f1m/run.sh\0start\0--pre\0mkdir -p '/x/F1Manager24/Saved/Paks'\0"[..],
+            &b"bash\0/home/player/f1m/run.sh\0start\0--pre\0mkdir -p '/x/F1Manager24/Saved/Paks'\0"[..],
             b"/bin/sh\0-c\0PROTON_LOG=1 reaper -- /games/F1 Manager 2024/F1Manager24.exe -dx12\0",
             b"python3\0/steam/Proton - Experimental/proton\0waitforexitandrun\0/games/F1 Manager 2024/F1Manager24.exe\0",
             b"c:\\windows\\system32\\steam.exe\0/games/F1 Manager 2024/F1Manager24.exe\0-dx12\0",

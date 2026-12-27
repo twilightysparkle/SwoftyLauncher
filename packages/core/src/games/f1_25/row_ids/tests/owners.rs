@@ -66,9 +66,11 @@ fn id_owners_name_the_addon_of_a_registry_id_and_of_a_careers_pin() {
               "vehicle":{"x.season/v":{"id":545},"z.season/w":528,"old.season/o":{"id":825,"pin":529}},
               "driver.identity":{"x.season/d":{"id":255}},
               "driver.head":{"x.season/h":{"id":300}},
+              "driver.look":{"x.season/l":{"id":1783,"since":"2026-12-17"}},
               "vehicle.package":{"x.season/p":{"id":600}},
               "helmet":{"x.season/k":{"id":537}}},
-              "careers":{"c":{"vehicle":{"y.season/w":528},"team.identity":{"y.season/u":700}}}}"#,
+              "careers":{"c":{"vehicle":{"y.season/w":528},"team.identity":{"y.season/u":700},
+                "driver.look":{"y.season/l":1790}}}}"#,
     );
     let owners = id_owners(&data);
     let of = |career: &str, table: &str, id: i64| -> Vec<String> {
@@ -90,6 +92,9 @@ fn id_owners_name_the_addon_of_a_registry_id_and_of_a_careers_pin() {
     assert_eq!(of("c", "entrants.drivers.driver", 255), ["x.season"]);
     assert!(of("c", "entrants.drivers.driver", 300).is_empty());
     assert!(of("c", "entrants.vehicles.vehicle", 600).is_empty());
+    assert_eq!(of("c", LOOKS, 1783), ["x.season"]);
+    assert_eq!(of("c", LOOKS, 1790), ["y.season"]);
+    assert!(of("c", "entrants.drivers.driver", 1783).is_empty());
     assert!(of("c", "entrants.teams.team", 537).is_empty());
     std::fs::remove_dir_all(&data).ok();
 }

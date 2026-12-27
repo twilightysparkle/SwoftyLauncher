@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::CareerNeeds;
+use super::calendar::{CareerRounds, rounds_to_come};
 use crate::saves::bag::{Bag, Value as BagValue};
 use crate::saves::plain::{
     HIDDEN, Manifest, Plain, SLOT_SUFFIX, Slot, Source, bag_at, mode_of, slots_of, text_of,
@@ -227,6 +228,44 @@ struct FileCareers {
     careers: Vec<SaveCareer>,
     created: Created,
     modes: BTreeSet<String>,
+    rounds: BTreeMap<String, Option<CareerRounds>>,
+}
+
+/// The rounds to come of the career `slots`, a mode's slot container, names as the active one, from the mode's `body`.
+/// `None` when no career is active; the inner `None` when its rounds don't read.
+fn active_rounds(mode: &str, slots: &Bag, body: Option<&Bag>) -> Option<Option<CareerRounds>> {
+    let active = crate::saves::remap::active_slot(slots)?;
+    let slot = slots_of(slots)
+        .into_iter()
+        .find(|s| u64::from(s.slot) == active && is_career(s))?;
+    Some(body.and_then(rounds_to_come).map(|rounds| CareerRounds {
+        mode: mode.to_owned(),
+        key: key_of(&slot),
+        name: slot.name,
+        rounds,
+    }))
+}
+
+/// [`active_rounds`] of `mode` in generation `m` of `plain`.
+fn generation_rounds(plain: &Plain, m: &Manifest, mode: &str) -> Option<Option<CareerRounds>> {
+    let half = |slots: bool| {
+        let c = m.halves(mode).find(|c| c.name.ends_with(SLOT_SUFFIX) == slots)?;
+        let bytes = std::fs::read(plain.bag_path(m.generation, c)).ok()?;
+        crate::saves::bag::decode(&bytes).ok()
+    };
+    active_rounds(mode, &half(true)?, half(false).as_ref())
+}
+
+/// `found` as [`ListSave::rounds`] and [`ListSave::unread`].
+fn split_rounds(found: BTreeMap<String, Option<CareerRounds>>) -> (Vec<CareerRounds>, Vec<String>) {
+    let (mut rounds, mut unread) = (Vec::new(), Vec::new());
+    for (mode, read) in found {
+        match read {
+            Some(career) => rounds.push(career),
+            None => unread.push(mode),
+        }
+    }
+    (rounds, unread)
 }
 
 fn read_save_file(path: &std::path::Path) -> Option<FileCareers> {
@@ -237,12 +276,18 @@ fn read_save_file(path: &std::path::Path) -> Option<FileCareers> {
         careers: Vec::new(),
         created: Created::default(),
         modes: BTreeSet::new(),
+        rounds: BTreeMap::new(),
     };
-    for (name, c) in crate::saves::remap::save_containers(&root) {
+    let containers: BTreeMap<String, &Bag> = crate::saves::remap::save_containers(&root).collect();
+    for (name, c) in &containers {
         if name.starts_with(ENTRANTS) {
             out.created = created_of(c);
-        } else if name.ends_with(SLOT_SUFFIX) && career_mode(&mode_of(&name)) {
-            let mode = mode_of(&name);
+        } else if name.ends_with(SLOT_SUFFIX) && career_mode(&mode_of(name)) {
+            let mode = mode_of(name);
+            let body = containers.get(&format!("gm_{mode}")).copied();
+            if let Some(read) = active_rounds(&mode, c, body) {
+                out.rounds.insert(mode.clone(), read);
+            }
             out.careers
                 .extend(slots_of(c).into_iter().filter(is_career).map(|slot| SaveCareer {
                     mode: mode.clone(),
@@ -456,6 +501,10 @@ pub struct ListSave {
     pub profile: String,
     pub careers: Vec<SaveCareer>,
     pub created: Created,
+    /// The rounds to come of the career each mode loads. The save holds the body of that one only.
+    pub rounds: Vec<CareerRounds>,
+    /// The modes with a career whose rounds could not be read.
+    pub unread: Vec<String>,
     /// Where the careers came from, for the build's log.
     pub source: String,
 }
@@ -517,9 +566,17 @@ fn session_careers(file: Option<&std::path::Path>, plain: Option<&Plain>) -> Lis
         return match plain.and_then(|p| Some((p, p.newest()?))) {
             Some((p, m)) => {
                 let (careers, created) = save_careers(p);
+                let modes = m.modes().into_iter().filter(|mode| career_mode(mode));
+                let (rounds, unread) = split_rounds(
+                    modes
+                        .filter_map(|mode| Some((mode.clone(), generation_rounds(p, &m, &mode)?)))
+                        .collect(),
+                );
                 ListSave {
                     careers,
                     created,
+                    rounds,
+                    unread,
                     source: format!("generation {} of {} ({missing})", m.generation, p.root.display()),
                     ..ListSave::default()
                 }
@@ -551,6 +608,10 @@ fn session_careers(file: Option<&std::path::Path>, plain: Option<&Plain>) -> Lis
                 continue;
             };
             read.careers.retain(|c| c.mode != mode);
+            read.rounds.remove(&mode);
+            if let Some(rounds) = generation_rounds(p, &m, &mode) {
+                read.rounds.insert(mode.clone(), rounds);
+            }
             if let Some(slots) = restored_slots(p, &m, &mode) {
                 read.careers.extend(slots);
             } else {
@@ -570,9 +631,12 @@ fn session_careers(file: Option<&std::path::Path>, plain: Option<&Plain>) -> Lis
     for c in read.careers.iter_mut().filter(|c| kept.contains(&c.mode)) {
         c.kept = true;
     }
+    let (rounds, unread) = split_rounds(read.rounds);
     ListSave {
         careers: read.careers,
         created: read.created,
+        rounds,
+        unread,
         source,
         ..ListSave::default()
     }
@@ -1263,8 +1327,8 @@ mod tests {
             addons: vec![CareerAddon {
                 id: addon.into(),
                 version: None,
-                need: None,
                 why: Some(why.into()),
+                ..CareerAddon::default()
             }],
             extra: Default::default(),
         };
@@ -1450,6 +1514,75 @@ mod tests {
         );
         assert_eq!(rows[0].slot, careers[0].slot);
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Adds the active career `active` and the body `gm_<mode>` to the save `path` holds.
+    fn with_body(path: &std::path::Path, mode: &str, active: u64, body: crate::saves::bag::Value) {
+        use crate::saves::bag::Value;
+        let data = crate::saves::codec::decode_data(&std::fs::read(path).unwrap()).unwrap();
+        let mut root = crate::saves::bag::decode(&data.stream).unwrap();
+        for (name, c) in crate::saves::remap::save_containers_mut(&mut root) {
+            if name == format!("{mode}{SLOT_SUFFIX}")
+                && let Some(Value::Bag(d)) = c
+                    .entries
+                    .iter_mut()
+                    .find(|e| e.key.0 == b"data")
+                    .map(|e| &mut e.value)
+            {
+                d.push("active_slot_id", Value::U64(active));
+            }
+        }
+        for save in &mut root.entries {
+            if let Value::Bag(b) = &mut save.value
+                && let Some(Value::Bag(c)) = b
+                    .entries
+                    .iter_mut()
+                    .find(|e| e.key.0 == b"containers")
+                    .map(|e| &mut e.value)
+            {
+                c.push(&format!("gm_{mode}"), body.clone());
+            }
+        }
+        let stream = crate::saves::bag::encode(&root).unwrap();
+        std::fs::write(path, data.reseal(&stream, 3).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_active_career_of_a_save_has_its_rounds_to_come_and_reading_them_leaves_the_save_alone() {
+        use crate::stdlib::careers::calendar::tests::body;
+        let dir = std::env::temp_dir().join(format!("swofty-resume-rounds-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let path = save_file(&dir);
+        with_body(
+            &path,
+            "driver_career_1990",
+            8,
+            body(1, &[("0", 3), ("1", 48), ("2", 5)]),
+        );
+        let before = std::fs::read(&path).unwrap();
+        let read = session_careers(Some(&path), None);
+        assert_eq!(read.unread, Vec::<String>::new());
+        assert_eq!(read.rounds.len(), 1);
+        let career = &read.rounds[0];
+        assert_eq!(
+            (career.mode.as_str(), career.key.as_str(), career.name.as_str()),
+            ("driver_career_1990", "604a2c4a9c422bfc", "Career Save 2")
+        );
+        let tracks: Vec<_> = career.rounds.iter().map(|r| (r.number, r.track)).collect();
+        assert_eq!(tracks, [(2, 48), (3, 5)]);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+
+        let path = save_file(&dir);
+        with_body(
+            &path,
+            "driver_career_1990",
+            8,
+            crate::saves::bag::Value::Bag(Bag::new()),
+        );
+        let read = session_careers(Some(&path), None);
+        assert_eq!(read.unread, ["driver_career_1990"]);
+        assert!(read.rounds.is_empty());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -1801,7 +1934,7 @@ mod tests {
     fn a_steam_session_lists_its_launcher_store_or_the_steam_save() {
         let root = scratch("steam");
         let steam = game_copy(&root, false);
-        let remote = root.join("Steam/userdata/843502855/3059520/remote");
+        let remote = root.join("Steam/userdata/123456789/3059520/remote");
         let own = Location::steam(&remote).unwrap();
         save_with(
             &remote,

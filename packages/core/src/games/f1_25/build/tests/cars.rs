@@ -355,6 +355,11 @@ fn track_ers_settings_survive_an_addon_that_writes_the_handling_file() {
     let team = "2025_asset_groups/f1_2026_vehicle_package/teams/mclaren/wep/mclaren.erp";
     std::fs::create_dir_all(dir.join(team).parent().unwrap()).unwrap();
     std::fs::write(dir.join(team), handling("0.8")).unwrap();
+    let ferrari = dir.join(team.replace("mclaren", "ferrari"));
+    std::fs::create_dir_all(ferrari.parent().unwrap()).unwrap();
+    std::fs::write(&ferrari, handling("0.8")).unwrap();
+    let double = ferrari.with_file_name("._ferrari.erp");
+    std::fs::write(&double, [0, 5, 0x16, 7]).unwrap();
     let game = Game {
         identity: Identity::detect(&dir, Some(1)).unwrap(),
         dir: dir.clone(),
@@ -459,6 +464,7 @@ fn track_ers_settings_survive_an_addon_that_writes_the_handling_file() {
         value(car, "testring", "OverrideActivationLapProgress").as_deref(),
         Some("0.95")
     );
+    assert_eq!(std::fs::read(&double).unwrap(), [0, 5, 0x16, 7]);
     std::fs::remove_dir_all(&root).ok();
 }
 

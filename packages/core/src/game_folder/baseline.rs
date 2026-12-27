@@ -22,14 +22,24 @@ pub fn sha256_bytes(data: &[u8]) -> String {
 }
 
 pub fn sha256_file(path: &Path) -> Result<String> {
+    sha256_watched(path, &mut |_| Ok(()))
+}
+
+/// [`sha256_file`] that tells `read` how many bytes it has read so far, and ends with its error.
+pub(super) fn sha256_watched(path: &Path, read: &mut dyn FnMut(u64) -> Result<()>) -> Result<String> {
     crate::worked();
     let mut f = std::fs::File::open(path).map_err(io_err(path))?;
     let mut h = Sha256::new();
     let mut buf = [0; 1 << 16];
+    let mut bytes = 0;
     loop {
         match f.read(&mut buf) {
             Ok(0) => break,
-            Ok(n) => h.update(&buf[..n]),
+            Ok(n) => {
+                h.update(&buf[..n]);
+                bytes += n as u64;
+                read(bytes)?;
+            }
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(e) => return Err(io_err(path)(e)),
         }
@@ -48,7 +58,7 @@ pub fn sha256_opt(path: &Path) -> Result<Option<String>> {
 pub const HASHES_FILE: &str = "state/hashes.json";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct Stamp {
+pub(super) struct Stamp {
     len: u64,
     modified: u128,
     changed: i128,
@@ -62,7 +72,7 @@ fn one() -> u64 {
 }
 
 impl Stamp {
-    fn of(path: &Path) -> Option<Self> {
+    pub(super) fn of(path: &Path) -> Option<Self> {
         let meta = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
         let modified = meta
             .modified()
@@ -135,18 +145,35 @@ impl Hashes {
     }
 
     pub fn sha256(&mut self, path: &Path) -> Result<String> {
-        let before = Stamp::of(path);
-        if let (Some(now), Some((was, sha))) = (before, self.files.get(path))
-            && now.same(was)
-        {
-            return Ok(sha.clone());
+        if let Some(sha) = self.known(path) {
+            return Ok(sha);
         }
+        let before = Stamp::of(path);
         let sha = sha256_file(path)?;
+        self.took(path, before, &sha);
+        Ok(sha)
+    }
+
+    /// The digest of `path` when its metadata still matches.
+    pub(super) fn known(&self, path: &Path) -> Option<String> {
+        let (was, sha) = self.files.get(path)?;
+        Stamp::of(path).filter(|now| now.same(was)).map(|_| sha.clone())
+    }
+
+    /// Records the digest `sha` of `path`, whose metadata was `before` ahead of the read. One that changed
+    /// meanwhile isn't kept.
+    pub(super) fn took(&mut self, path: &Path, before: Option<Stamp>, sha: &str) {
         if let Some(stamp) = before.filter(|b| Stamp::of(path).is_some_and(|n| n.same(b))) {
-            self.files.insert(path.to_path_buf(), (stamp, sha.clone()));
+            self.files.insert(path.to_path_buf(), (stamp, sha.to_owned()));
             self.dirty = true;
         }
-        Ok(sha)
+    }
+
+    /// Writes the digests so far. [`Hashes::save`] still has to drop the ones of files that are gone.
+    pub(super) fn write(&self) {
+        if self.dirty {
+            crate::write_json(&self.path, &self.files).ok();
+        }
     }
 
     pub fn sha256_opt(&mut self, path: &Path) -> Result<Option<String>> {

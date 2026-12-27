@@ -61,7 +61,7 @@ fn the_hosts_ids_are_used_for_one_build_and_never_written() {
         lent.ids,
         BTreeMap::from([("a1".into(), 21), ("a2".into(), 22), ("b1".into(), 23)])
     );
-    assert_eq!(lent.store.lent_missed(), None);
+    assert_eq!(lent.store.lent_missed(None), None);
     lent.store.save(&data).unwrap();
     assert_eq!(
         std::fs::read(path(&data)).unwrap(),
@@ -86,7 +86,7 @@ fn two_addons_that_swap_ids_with_the_host_are_not_a_collision() {
     let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"]), ("b", &["b1"])], store);
     assert_eq!(lent.ids["a1"], 13);
     assert_eq!(lent.ids["b1"], 11);
-    assert_eq!(lent.store.lent_missed(), None);
+    assert_eq!(lent.store.lent_missed(None), None);
     std::fs::remove_dir_all(&data).ok();
 }
 
@@ -103,7 +103,7 @@ fn a_row_the_build_no_longer_adds_gives_its_id_to_the_host() {
     );
     let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"]), ("b", &[])], store);
     assert_eq!(lent.ids["a1"], 13);
-    assert_eq!(lent.store.lent_missed(), None);
+    assert_eq!(lent.store.lent_missed(None), None);
     lent.store.save(&data).unwrap();
     assert_eq!(
         std::fs::read(path(&data)).unwrap(),
@@ -120,7 +120,7 @@ fn a_row_the_build_adds_with_a_hosts_id_is_refused_and_one_of_an_addon_left_out_
     let host = host_ids(&[("a", "a1", 13)]);
     assert_eq!(store.lend(&host, &order(&["a", "b"])), Ok(1));
     let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"]), ("b", &["b1"])], store);
-    let err = lent.store.lent_missed().unwrap();
+    let err = lent.store.lent_missed(None).unwrap();
     assert!(
         err.contains("stat id 13") && err.contains("a1") && err.contains("b1 of b"),
         "{err}"
@@ -133,7 +133,7 @@ fn a_row_the_build_adds_with_a_hosts_id_is_refused_and_one_of_an_addon_left_out_
     );
     let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"])], store);
     assert_eq!(lent.ids["a1"], 13);
-    assert_eq!(lent.store.lent_missed(), None);
+    assert_eq!(lent.store.lent_missed(None), None);
     std::fs::remove_dir_all(&data).ok();
 }
 
@@ -177,7 +177,7 @@ fn the_hosts_registry_assignment_frees_the_local_id_for_its_database_row() {
         store,
     );
     assert_eq!(built.ids["swp_f1_2022"], 135);
-    assert_eq!(built.store.lent_missed(), None);
+    assert_eq!(built.store.lent_missed(None), None);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), local);
 
     let (mut store, _) = Store::load(&data, None, "default", None);
@@ -198,7 +198,7 @@ fn a_lent_id_an_outside_addon_pins_is_the_one_the_build_gives() {
     assert_eq!(store.lend(&host_ids(&[("a", "a1", 13)]), &order(&["a"])), Ok(1));
     let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"])], store);
     assert_eq!(lent.ids["a1"], 13);
-    assert_eq!(lent.store.lent_missed(), None);
+    assert_eq!(lent.store.lent_missed(None), None);
     std::fs::remove_dir_all(&data).ok();
 }
 
@@ -344,7 +344,7 @@ fn a_row_that_sets_its_own_id_takes_the_hosts() {
         "{:?}",
         lent.lines
     );
-    assert_eq!(lent.store.lent_missed(), None);
+    assert_eq!(lent.store.lent_missed(None), None);
     lent.store.save(&data).unwrap();
     let (again, _) = Store::load(&data, None, "default", None);
     assert_eq!(build(VEHICLES, 10, rows, again).ids, own.ids);
@@ -414,7 +414,7 @@ fn a_hosts_id_another_row_sets_stays_with_that_row() {
         let built = build(VEHICLES, 10, addons, store);
         assert_eq!(built.ids["held"], 844, "{:?}", built.lines);
         assert_eq!(built.ids["car_b"], 703, "{:?}", built.lines);
-        assert_eq!(built.store.lent_missed(), None);
+        assert_eq!(built.store.lent_missed(None), None);
     }
     std::fs::remove_dir_all(&data).ok();
 }
@@ -487,7 +487,7 @@ fn a_career_made_with_the_ids_an_addon_sets_keeps_them_on_the_host_and_the_partn
             "{:?}",
             built.lines
         );
-        assert_eq!(built.store.lent_missed(), None);
+        assert_eq!(built.store.lent_missed(None), None);
     }
     std::fs::remove_dir_all(&data).ok();
 }
@@ -525,7 +525,7 @@ fn a_careers_ids_push_the_hosts_own_row_to_one_no_row_of_the_career_has() {
     };
     assert_eq!(store.lend(&career, &order(&["a", "b"])), Ok(2));
     let lent = build(VEHICLES, 10, &[("a", &["a1", "a2"]), ("b", &["b1"])], store);
-    assert_eq!(lent.store.lent_missed(), None);
+    assert_eq!(lent.store.lent_missed(None), None);
     assert_eq!((lent.ids["a1"], lent.ids["a2"]), (13, 12));
     let b1 = lent.ids["b1"];
     assert!(![12, 13, 14, 15].contains(&b1), "b1 took {b1}");

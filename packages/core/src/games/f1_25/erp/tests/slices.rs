@@ -191,6 +191,32 @@ fn an_origin_whose_copies_differ_gets_an_overlay_for_each() {
 }
 
 #[test]
+fn an_apple_double_file_beside_the_games_archives_is_not_read() {
+    let root = texture_game("apple-double");
+    let (game, addon) = (root.join("game"), root.join("addon"));
+    std::fs::create_dir_all(&addon).unwrap();
+    let double = game.join(UI).with_file_name("._common_front_end.erp");
+    std::fs::write(&double, [0, 5, 0x16, 7]).unwrap();
+    std::fs::write(
+        addon.join("a.erp"),
+        texture_erp(vec![array(2, &[[0; 4], [9; 4], [2; 4], [3; 4]])]),
+    )
+    .unwrap();
+    let original = |rel: &str| game.join(rel);
+    let mut b = ErpBuild::new(&original);
+    b.apply_for(
+        &merge_op(BOOT, "a.erp"),
+        "a",
+        &|s: &Source| Ok(s.resolve(&addon)?),
+    )
+    .unwrap();
+    let [m] = b.take_merges().try_into().unwrap();
+    assert_eq!(m.changed, vec![1]);
+    assert!(double.is_file());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn an_array_the_game_lacks_goes_in_whole() {
     let root = texture_game("missing");
     let (game, addon) = (root.join("game"), root.join("addon"));

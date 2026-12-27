@@ -10,6 +10,7 @@ use swofty_core::online::multiplayer::types::{
 };
 use swofty_i18n::{tr, trf};
 
+use super::live_room::wait_left;
 use super::model::{JoinStep, OwnFix, fit_room_name, repeats};
 
 /// How often the saved careers are read again while the page shows.
@@ -23,6 +24,13 @@ pub(crate) enum Pick {
     #[default]
     New,
     Saved(String),
+}
+
+/// The room a host opens after their career room is over.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Again {
+    Continue(String),
+    Start(RoomSettings),
 }
 
 /// How a session module from before career rooms answers the request for the careers. Every published module
@@ -77,6 +85,8 @@ pub(crate) struct Careers {
     pub(super) room_career: Option<String>,
     /// The page asked for a career room that hasn't opened yet.
     pub(super) asked: bool,
+    /// What the new career's room was opened with, for another room after it.
+    pub(super) opened: Option<RoomSettings>,
     /// The room server's words for refusing the career room or the delete the page last asked for.
     pub(super) refused: Option<String>,
     /// The sign-in the careers were read for.
@@ -230,6 +240,7 @@ impl Careers {
         if let Some(settings) = career {
             self.pick = settings.career_id.clone().map_or(Pick::New, Pick::Saved);
         }
+        self.opened = career.filter(|s| s.career_id.is_none()).cloned();
         self.refused = None;
     }
 
@@ -303,6 +314,39 @@ impl Careers {
             self.room_career.clone_from(&room.career_id);
             self.refresh();
         }
+        if state.phase.is_over() {
+            self.freed(&room.code);
+        }
+    }
+
+    /// The room with `code` is over: the career it had open can be continued, also before the next read says so.
+    fn freed(&mut self, code: &str) {
+        let held = self.list.iter_mut().filter(|c| c.room.as_deref() == Some(code));
+        let mut any = false;
+        for career in held {
+            career.room = None;
+            any = true;
+        }
+        if any {
+            self.outrun = self.polling;
+            self.refresh();
+        }
+    }
+
+    /// What opens another room for the career of the host's room that is over: the saved career, or the new one
+    /// it never got to, started with the same settings. `None` where the Co-op page is the way on.
+    pub(crate) fn again(&self, state: &SessionState) -> Option<Again> {
+        let room = state.room.as_ref().filter(|r| r.is_career())?;
+        if !state.host || !state.phase.is_over() || self.offer() != Offer::Ready {
+            return None;
+        }
+        match &room.career_id {
+            Some(id) => self
+                .find(id)
+                .filter(|c| pickable(c))
+                .map(|c| Again::Continue(c.career_id.clone())),
+            None => self.opened.clone().map(Again::Start),
+        }
     }
 
     /// The room was left.
@@ -310,6 +354,7 @@ impl Careers {
         self.asked = false;
         self.began_new = false;
         self.room_career = None;
+        self.opened = None;
         self.refresh();
     }
 
@@ -717,6 +762,23 @@ pub(crate) fn career_member_word(m: &MemberState, created: bool) -> Option<&'sta
         MemberStage::Loading => tr("In F1 25"),
         MemberStage::Starting => tr("Not in F1 25 yet"),
     })
+}
+
+/// What a career room says of a player whose launcher lost the room, while the room waits for it. `now` is in Unix
+/// seconds.
+pub(crate) fn career_lost_word(m: &MemberState, now: u64) -> Option<String> {
+    if m.connected {
+        return None;
+    }
+    let time = wait_left(m.lost_until, now)?;
+    Some(trf!("Lost the connection. Waiting for them, {time}", time = time))
+}
+
+/// Whether a career room waits for a player's launcher, so its page counts down. It goes on for a moment after the
+/// wait, so the last line drawn isn't a wait.
+pub(crate) fn career_waits(state: &SessionState, now: u64) -> bool {
+    let lost = |m: &MemberState| !m.connected && m.lost_until.is_some_and(|until| until + 2 > now);
+    is_career(state) && !state.phase.is_over() && state.members.iter().any(lost)
 }
 
 /// Whether a career room's step list leaves `step` out: the race step, which only a host's race button moves,

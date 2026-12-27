@@ -1,34 +1,32 @@
-//! Profile saves that keep F1 25 on Loading... after Press any button.
+//! Profile saves the game read before it stayed on Loading... after Press any button.
 //!
-//! The game reads the profile save, then loads the main menu for it. A save last written with content that
-//! is not there now (an addon's career, livery or item that the profile or Vanilla leaves out) can keep that
-//! load from ever finishing: the spinner turns and team radio plays, with or without the launcher. The save is
-//! encrypted, so the launcher learns such a save from the sessions that read it and then sat on the start
-//! screen, and keys it by the SHA-256 of its data file, `savegame@profile#NXDSMWW.BWW`.
+//! The game reads the profile save, then loads the main menu for it. The launcher records a save whose sessions
+//! read it and then sat on the start screen, and keys it by the SHA-256 of its data file,
+//! `savegame@profile#NXDSMWW.BWW`. A start can stop there for other reasons, so a record says nothing about what is
+//! wrong with the save.
 //!
 //! ```text
-//! $DATA/state/stalled-saves.json   the saves learned so far and where the launcher moved them from
+//! $DATA/state/stalled-saves.json   the saves learned so far and the save folders they were found in
 //! ```
 //!
 //! Before Play and at launcher start, [`sweep`] finds a learned save in every save folder the launcher knows
-//! (each profile's launcher saves, and the Steam or EA app save of the copy Play uses), keeps a snapshot of it
-//! pinned [`PIN`], and records an [`Offer`] to restore the newest version the vault holds that is not a
-//! learned one. The Career Saves page shows the offer. The sweep never swaps or empties a save; the player
-//! decides. The launcher's copies between saves ([`refuse`]) never copy a learned save.
+//! (each profile's launcher saves, and the Steam or EA app save of the copy Play uses) and keeps a snapshot of it
+//! pinned [`PIN`]. That is all a record does: no page shows it, and the save can be imported, copied and exported like
+//! any other. The sweep never swaps or empties a save.
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::Result;
 use crate::game_folder::baseline::sha256_file;
 use crate::saves::vault::restore::Running;
-use crate::saves::vault::{EventKind, Layout, Location, Meta, Reason, Snapshot, Taken, Vault};
+use crate::saves::vault::{EventKind, Location, Meta, Reason, Snapshot, Taken, Vault};
 use crate::session::SessionRecord;
 use crate::store::Store;
-use crate::{Error, Result};
 
 pub const FILE: &str = "state/stalled-saves.json";
-/// The pin on the snapshot that holds a save moved aside.
+/// The pin on the snapshot of a learned save.
 pub const PIN: &str = "stalled-at-load";
 /// Stalled sessions on the same save before it counts as one that stalls.
 pub const SESSIONS: usize = 2;
@@ -85,17 +83,9 @@ pub struct Stalled {
 pub struct Moved {
     pub source: String,
     pub sha256: String,
-    /// The snapshot that holds the moved save.
+    /// The snapshot that holds the save, pinned [`PIN`].
     #[serde(default)]
     pub kept: Option<String>,
-    /// The snapshot put back in its place; set once the player restores.
-    #[serde(default)]
-    pub restored: Option<String>,
-    /// The snapshot of the same vault the page offers to restore.
-    #[serde(default)]
-    pub offer: Option<String>,
-    #[serde(default)]
-    pub dismissed: bool,
     pub at: i64,
 }
 
@@ -340,7 +330,7 @@ pub fn learn(ledger: &mut Ledger, seen: &[Seen], now: i64) -> Vec<String> {
             None => {
                 out.push(format!(
                     "saves: the profile save {} ({} bytes) kept F1 25 on Loading... after Press any button in {} session(s) ({}), up to {} s; \
-                     the launcher no longer copies it and offers a restore on the Career Saves page",
+                     the launcher leaves it as it is",
                     short(sha),
                     first.size,
                     sessions.len(),
@@ -366,7 +356,7 @@ fn short(sha: &str) -> &str {
 }
 
 /// The SHA-256 of the save in `loc` when it is a learned one.
-pub fn stalled_in(ledger: &Ledger, loc: &Location) -> Option<String> {
+fn stalled_in(ledger: &Ledger, loc: &Location) -> Option<String> {
     let path = data_file(loc)?;
     let size = std::fs::metadata(&path).ok()?.len();
     if !ledger.sizes().any(|s| s == size) {
@@ -376,79 +366,7 @@ pub fn stalled_in(ledger: &Ledger, loc: &Location) -> Option<String> {
     ledger.stalled(&sha).map(|_| sha)
 }
 
-/// The error a copy of a learned save gets.
-pub fn refusal(loc: &Location) -> String {
-    format!(
-        "the profile save in {} kept F1 25 on Loading... after Press any button, so the launcher does not copy it; \
-         the career vault keeps it to restore once the addons it was saved with are back",
-        loc.dir.display()
-    )
-}
-
-/// Refuse to copy the save in `from` when it is a learned one.
-pub fn refuse(data: &Path, from: &Location) -> Result<()> {
-    let ledger = Ledger::read(data);
-    if ledger.saves.is_empty() {
-        return Ok(());
-    }
-    match stalled_in(&ledger, from) {
-        Some(_) => Err(Error::Other(refusal(from))),
-        None => Ok(()),
-    }
-}
-
-/// The vaults whose snapshots can go back into `loc`: its own first, then the game's saves for a launcher
-/// store, the save it was copied from.
-fn donors(data: &Path, loc: &Location) -> Vec<Vault> {
-    let mut out: Vec<Vault> = Vault::of(data, loc).into_iter().collect();
-    let prefix = match loc.layout {
-        Layout::Launcher => Some("steam-"),
-        Layout::LauncherEa => Some("ea-"),
-        Layout::Steam | Layout::Ea => None,
-    };
-    if let Some(prefix) = prefix {
-        out.extend(
-            Vault::sources(data)
-                .into_iter()
-                .filter(|s| s.starts_with(prefix))
-                .filter_map(|s| Vault::open(data, &s).ok()),
-        );
-    }
-    out
-}
-
-/// The newest snapshot that can go back into `loc` and is not a learned save.
-fn newest_good(data: &Path, loc: &Location, ledger: &Ledger) -> Option<(Vault, Snapshot)> {
-    for v in donors(data, loc) {
-        let good = v.list().unwrap_or_default().into_iter().find(|s| {
-            s.layout.exchanges_with(loc.layout)
-                && data_entry(s).is_some_and(|f| ledger.stalled(&f.sha256).is_none())
-                && s.files.iter().all(|f| v.blob(&f.sha256).is_file())
-        });
-        if let Some(s) = good {
-            return Some((v, s));
-        }
-    }
-    None
-}
-
-/// A learned save in a save folder and the version the player can restore in its place.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Offer {
-    /// The vault source of the save folder holding the learned save.
-    pub source: String,
-    pub sha256: String,
-    pub profile: Option<String>,
-    pub secs: u64,
-    pub sessions: usize,
-    /// The snapshot that keeps the learned save, pinned [`PIN`].
-    pub kept: Option<String>,
-    /// The snapshot of the same vault that goes back on a restore.
-    pub snapshot: Option<String>,
-    pub snapshot_at: Option<i64>,
-}
-
-/// Pin a snapshot of the learned save in `loc` and record an offer. Nothing in the save folder changes.
+/// Pin a snapshot of the learned save in `loc` and record it. Nothing in the save folder changes.
 /// The caller holds the session lock.
 fn flag(data: &Path, loc: &Location, ledger: &mut Ledger, now: i64) -> Option<String> {
     let sha = stalled_in(ledger, loc)?;
@@ -483,81 +401,16 @@ fn flag(data: &Path, loc: &Location, ledger: &mut Ledger, now: i64) -> Option<St
             ));
         }
     };
-    let offer = newest_good(data, loc, ledger)
-        .filter(|(v, _)| v.source == vault.source)
-        .map(|(_, s)| s);
     ledger.moved.push(Moved {
         source: loc.source.clone(),
         sha256: sha,
         kept: kept.clone(),
-        restored: None,
-        offer: offer.as_ref().map(|s| s.id.clone()),
-        dismissed: false,
         at: now,
     });
-    Some(match offer {
-        Some(good) => format!(
-            "{what}; the career vault keeps a pinned snapshot of it ({}) and the Career Saves page offers the \
-             version from {} ({}); the save is left as it is",
-            kept.as_deref().unwrap_or("?"),
-            crate::saves::vault::human(good.at),
-            good.id
-        ),
-        None => format!(
-            "{what}; the career vault keeps a pinned snapshot of it ({}) and holds no earlier version to offer; the \
-             save is left as it is",
-            kept.as_deref().unwrap_or("?")
-        ),
-    })
-}
-
-/// The learned saves still in their save folder that the player has not dismissed.
-pub fn offers(data: &Path) -> Vec<Offer> {
-    let ledger = Ledger::read(data);
-    let active = Location::active(data);
-    ledger
-        .moved
-        .iter()
-        .filter(|m| !m.dismissed && m.restored.is_none())
-        .filter_map(|m| {
-            let loc = Location::of_source(data, &m.source)
-                .or_else(|| active.clone().filter(|l| l.source == m.source))?;
-            (stalled_in(&ledger, &loc).as_deref() == Some(m.sha256.as_str())).then_some(())?;
-            let known = ledger.stalled(&m.sha256)?;
-            let snapshot = m.offer.as_ref().and_then(|id| {
-                let v = Vault::of(data, &loc).ok()?;
-                v.find(id).ok()
-            });
-            Some(Offer {
-                source: m.source.clone(),
-                sha256: m.sha256.clone(),
-                profile: known.profile.clone(),
-                secs: known.secs,
-                sessions: known.sessions.len(),
-                kept: m.kept.clone(),
-                snapshot_at: snapshot.as_ref().map(|s| s.at),
-                snapshot: snapshot.map(|s| s.id),
-            })
-        })
-        .collect()
-}
-
-/// Leave a learned save as it is: the page stops offering to restore it.
-pub fn dismiss(data: &Path, source: &str, sha256: &str) -> Result<()> {
-    let mut ledger = Ledger::read(data);
-    let mut changed = false;
-    for m in ledger
-        .moved
-        .iter_mut()
-        .filter(|m| m.source == source && m.sha256 == sha256 && !m.dismissed)
-    {
-        m.dismissed = true;
-        changed = true;
-    }
-    match changed {
-        true => ledger.write(data),
-        false => Ok(()),
-    }
+    Some(format!(
+        "{what}; the career vault keeps a pinned snapshot of it ({}); the save is left as it is",
+        kept.as_deref().unwrap_or("?")
+    ))
 }
 
 /// The save folders a sweep looks at: every profile's launcher saves and `game`, the save of the copy
@@ -575,7 +428,7 @@ fn locations(store: &Store, game: Option<&Location>) -> Vec<Location> {
     out
 }
 
-/// Learn from the newest sessions, then move every learned save out of the save folders. Returns the lines
+/// Learn from the newest sessions, then pin a snapshot of every learned save still in a save folder. Returns the lines
 /// to log. The caller holds the session lock.
 pub fn sweep(store: &Store, game: Option<&Location>, _running: Running, now: i64) -> Vec<String> {
     let data = &store.root;

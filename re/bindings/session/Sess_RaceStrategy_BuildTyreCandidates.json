@@ -39,11 +39,60 @@
   "made_on_target": "0x14369ae80",
   "twin": "made on steam-26566308; the target 0x14369ae80 is KB 0x1436988f0: site_Sess_PitEvalReturnFalse (0x36946da) and Sess_RaceStrategy_SetPlanType (0x369b840) on either side both sit 0x2590 above their KB addresses"
  },
- "verify": [],
+ "verify": [
+  {
+   "date": "2026-12-27",
+   "verifier": "save-pool-blind",
+   "kind": "func",
+   "item": "Sess_RaceStrategy_BuildTyreCandidates",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x1436988f0-0x143698d10;xref:0x14369701c,0x14369b0e6",
+   "notes": "V290004 Agree at L2. Derived blind (result.md sha256 f10e76710c85032c, written before the prose of the record was read). Addresses here are 1.0.141. One argument (rcx = strategy), no other register read, no result: the proto fits. For types 0..4 the list at strategy+0x188+8*type is emptied (end = begin, memory kept), filled with one 0x1c entry per allowed set (type +0, wear +4, used +8/+0xc, left +0x10/+0x14, set index +0x18, usable +0x19, flag +0x1a) and sorted three times. List object: allocator +0, begin +8, end +0x10, capacity in entries +0x18; at size == capacity it takes max(n+1, n+n/2) entries from the list's own allocator (vtable +0x18, align 4) and frees the old block (vtable +0x38); no null check. Missing in the record, not wrong: the second caller. Its xref 0x143698580 is a 1.0.145 address, the constructor (1.0.141 0x143695ff0, call at 0x14369701b); the refresh of every strategy (1.0.141 0x14369b070, call at 0x14369b0e5) rebuilds the lists in place. No pointer to the function in any of the images. Pattern matches once in Steam 1.0.141 and 1.0.145 and two EA dumps (1789128892, 1794315435), same 256 instructions. Another agent, not a second person. Code reading only, nothing run."
+  }
+ ],
  "proofs": [
   {
    "by": "vogtmarcel07-cloud",
    "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14369ae80",
+    "target": "0x14369ae80"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "5a065615f40f9f50a2192af61fb010a4c0b29470c70d8b0f8dfe25cc72ec2023"
+  },
+  {
+   "by": "save-pool-blind",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1436988f0",
+    "target": "0x1436988f0"
+   },
+   "sigcheck": "passed",
+   "digest": "5517ba86e8b5e1bbb44f4835afedd9720e293c7d793b35237abd41d0fa9300db"
+  },
+  {
+   "by": "save-pool-blind",
+   "date": "2026-12-27",
    "tool": "binding.py verify",
    "exe": {
     "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",

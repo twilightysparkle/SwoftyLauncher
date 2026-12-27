@@ -517,6 +517,154 @@ fn records_the_owners_of_the_added_ids_a_career_holds() {
     assert_eq!(stop_line(&list, &["x.season".to_owned()], &installed), None);
 }
 
+fn look_owners() -> IdOwners {
+    let one =
+        |table: &str, id: i64, addon: &str| ((table.to_owned(), id), BTreeSet::from([addon.to_owned()]));
+    [
+        one("driver.look", 1783, "season.2020"),
+        one("driver.look", 1900, "season.2021"),
+        one("entrants.teams.team", 501, "season.2021"),
+    ]
+    .into_iter()
+    .collect::<BTreeMap<_, _>>()
+    .into()
+}
+
+fn career_with_look(look: i64) -> Vec<Career> {
+    parse(&format!(
+        r#"[{{"career":"progressive:a","label":"Albon","addons":[],"driver_raw":62,"team_raw":501,"vehicle_raw":9,
+            "look_raw":{look},"slot":"a","status":"present"}}]"#
+    ))
+}
+
+#[test]
+fn names_the_season_a_careers_driver_still_wears_the_look_of() {
+    let installed = installed_of(&["season.2021"]);
+    let on = vec!["season.2021".to_owned()];
+    let mut list = career_with_look(1783);
+    let settle = |list: &mut Vec<Career>, max: &BTreeMap<String, i64>| {
+        settle_rows(list, &look_owners(), max, &installed, None)
+    };
+    assert!(settle(&mut list, &stock_max()));
+    let whys = |list: &[Career]| -> Vec<(String, String)> {
+        list[0]
+            .addons
+            .iter()
+            .map(|a| (a.id.clone(), a.why.clone().unwrap()))
+            .collect()
+    };
+    assert_eq!(
+        whys(&list),
+        [
+            ("season.2021".to_owned(), OWN_WHY.to_owned()),
+            ("season.2020".to_owned(), LOOK_WHY.to_owned())
+        ]
+    );
+    assert!(!settle(&mut list, &stock_max()));
+    assert!(!settle(&mut list, &BTreeMap::new()));
+    assert_eq!(stop_line(&list, &on, &installed), None);
+    assert_eq!(
+        look_line(&list, &on, &installed).as_deref(),
+        Some(
+            "1 career in your save uses a driver look from season.2020 (not installed) (Albon). Without it, the \
+             game may crash when you open that career. Install it if needed, turn it on and press Play."
+        )
+    );
+    assert_eq!(needing(&list, "season.2020").len(), 1);
+    assert_eq!(missing_looks(&list[0], &on, &installed), ["season.2020"]);
+    let both = installed_of(&["season.2020", "season.2021"]);
+    assert!(look_line(&list, &on, &both).unwrap().contains("(off)"));
+    let all = vec!["season.2020".to_owned(), "season.2021".to_owned()];
+    assert_eq!(look_line(&list, &all, &both), None);
+    assert!(missing_looks(&list[0], &all, &both).is_empty());
+    list[0]
+        .extra
+        .insert("status".into(), Value::String("deleted".into()));
+    assert!(missing_looks(&list[0], &on, &installed).is_empty());
+}
+
+#[test]
+fn a_season_that_owns_the_car_and_the_look_is_missed_for_both() {
+    let installed = installed_of(&["season.2021"]);
+    let mut list = career_with_look(1900);
+    let settle = |list: &mut Vec<Career>| settle_rows(list, &look_owners(), &stock_max(), &installed, None);
+    assert!(settle(&mut list));
+    assert_eq!(list[0].addons.len(), 1);
+    assert_eq!(list[0].addons[0].why.as_deref(), Some(OWN_WHY));
+    assert!(!settle(&mut list));
+    let mut list = parse(&serde_json::to_string(&list).unwrap());
+    assert_eq!(missing_looks(&list[0], &[], &installed), ["season.2021"]);
+    assert!(look_line(&list, &[], &installed).unwrap().contains("may crash"));
+    assert!(stop_line(&list, &[], &installed).is_some());
+    list[0].extra.remove("look_raw");
+    assert!(settle(&mut list));
+    assert!(missing_looks(&list[0], &[], &installed).is_empty());
+    assert_eq!(list[0].addons[0].why.as_deref(), Some(OWN_WHY));
+}
+
+#[test]
+fn an_addon_the_core_recorded_is_marked_for_the_look_and_keeps_its_reason() {
+    let installed = installed_of(&["season.2020"]);
+    let mut list = career_with_look(1783);
+    list[0].addons.push(CareerAddon {
+        id: "season.2020".into(),
+        why: Some("career content".into()),
+        ..CareerAddon::default()
+    });
+    assert!(settle_rows(
+        &mut list,
+        &look_owners(),
+        &stock_max(),
+        &installed,
+        None
+    ));
+    let addon = list[0].addons.iter().find(|a| a.id == "season.2020").unwrap();
+    assert_eq!(addon.why.as_deref(), Some("career content"));
+    assert_eq!(missing_looks(&list[0], &[], &installed), ["season.2020"]);
+}
+
+#[test]
+fn a_look_that_changed_or_is_stock_needs_no_addon() {
+    let installed = installed_of(&["season.2020", "season.2021"]);
+    let mut list = career_with_look(1783);
+    settle_rows(&mut list, &look_owners(), &BTreeMap::new(), &installed, None);
+    assert_eq!(list[0].addons[0].id, "season.2020");
+    list[0].extra.insert("look_raw".into(), 1900.into());
+    assert!(settle_rows(
+        &mut list,
+        &look_owners(),
+        &BTreeMap::new(),
+        &installed,
+        None
+    ));
+    assert_eq!(list[0].addons.len(), 1);
+    assert_eq!(list[0].addons[0].id, "season.2021");
+    assert_eq!(list[0].addons[0].why.as_deref(), Some(LOOK_WHY));
+    assert!(settle_rows(
+        &mut list,
+        &look_owners(),
+        &stock_max(),
+        &installed,
+        None
+    ));
+    assert_eq!(list[0].addons[0].why.as_deref(), Some(OWN_WHY));
+    list[0].extra.insert("team_raw".into(), 9.into());
+    assert!(settle_rows(
+        &mut list,
+        &look_owners(),
+        &stock_max(),
+        &installed,
+        None
+    ));
+    assert_eq!(list[0].addons[0].why.as_deref(), Some(LOOK_WHY));
+    assert!(list[0].addons[0].look);
+    for stock in [62, 16383] {
+        let mut list = career_with_look(stock);
+        settle_rows(&mut list, &look_owners(), &BTreeMap::new(), &installed, None);
+        assert!(list[0].addons.is_empty());
+    }
+}
+
 #[test]
 fn the_stock_database_is_read_only_for_careers_that_may_hold_added_ids() {
     let reads = std::cell::Cell::new(0);
@@ -968,6 +1116,21 @@ fn resume_needs_label_an_addon_mode_with_its_addon() {
     assert_eq!(out[1].mode_label, "F1 1990");
     assert_eq!(out[2].mode_label, installed["x.other"].name);
     assert_eq!(out[3].mode_label, "");
+}
+
+#[test]
+fn an_addon_needed_only_for_the_drivers_look_never_names_the_mode() {
+    let mut list = parse(
+        r#"[{"career":"a","slot":"1","mode":"driver_career_1990","addons":[{"id":"x.look"},{"id":"x.mode"}]},
+          {"career":"b","slot":"2","mode":"driver_career_1990","addons":[{"id":"x.look"}]}]"#,
+    );
+    for c in &mut list {
+        c.addons[0].why = Some(LOOK_WHY.to_owned());
+    }
+    let installed = installed_of(&["x.look", "x.mode"]);
+    let out = resume_needs(&list, &[], &installed, None);
+    assert_eq!(out[0].mode_label, installed["x.mode"].name);
+    assert_eq!(out[1].mode_label, "");
 }
 
 #[test]

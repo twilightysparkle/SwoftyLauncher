@@ -273,6 +273,19 @@ public:
 
     void set_int(std::string_view id, const char *key, int64_t value) { touch(id)[key] = Value(value); }
 
+    // The look the career's own driver wears, from its entrant's handle: the stat id over the kind. A look made in
+    // the game (another kind) or none names no database row, so the record keeps none.
+    void set_look(std::string_view id, uint32_t handle)
+    {
+        constexpr uint32_t NO_LOOK = 0x3fff;
+        uint32_t stat = handle >> 16;
+        Value &c = touch(id);
+        if ((handle & 0xff) == 0 && stat < NO_LOOK)
+            c["look_raw"] = Value(int64_t(stat));
+        else
+            c.erase("look_raw");
+    }
+
     void saved(std::string_view id, int64_t now_ms)
     {
         Value &c = touch(id);

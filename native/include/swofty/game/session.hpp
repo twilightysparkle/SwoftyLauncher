@@ -665,6 +665,8 @@ inline constexpr address<"Sess_RaceState_ResetTimingAndTowState"> Sess_RaceState
 inline constexpr address<"Sess_RaceState_VehicleHasNamedEntry"> Sess_RaceState_VehicleHasNamedEntry{}; // L2 experimental
 inline constexpr address<"Sess_RaceStrategy_BuildPitPlan"> Sess_RaceStrategy_BuildPitPlan{}; // L2 experimental
 inline constexpr address<"Sess_RaceStrategy_BuildRedFlagStints"> Sess_RaceStrategy_BuildRedFlagStints{}; // L2 experimental
+using Sess_RaceStrategy_BuildTyreCandidates_t = void(void *strategy);
+inline constexpr fn<"Sess_RaceStrategy_BuildTyreCandidates", Sess_RaceStrategy_BuildTyreCandidates_t> Sess_RaceStrategy_BuildTyreCandidates{}; // L2 experimental
 inline constexpr address<"Sess_RaceStrategy_CopyPlanStints"> Sess_RaceStrategy_CopyPlanStints{}; // L2 experimental
 inline constexpr address<"Sess_RaceStrategy_EvaluateStintTyre"> Sess_RaceStrategy_EvaluateStintTyre{}; // L2 experimental
 inline constexpr address<"Sess_RaceStrategy_FinalisePlan"> Sess_RaceStrategy_FinalisePlan{}; // L2 experimental

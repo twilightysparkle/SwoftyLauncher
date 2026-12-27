@@ -547,12 +547,16 @@ At each session load of a Driver Career or My Team career, and as the career's s
 
 A season whose box is a stock box, whose pack is off, or a career whose year isn't known yet races under the game's rules. The rules stay in the setup mode while the career's season and box stay the same, and the career's unload puts the game's rules back. A career of another data group never reads them. `SWOFTY_CAREER_RULES=0` turns it off.
 
+At **Continue** the game builds the standings before a career's year is known when the career's own addon reports it, as Progressive does. Those totals count the results with the game's points. With `SWOFTY_STANDINGS_RECOUNT=1` (experimental, off by default, not seen in the game yet) the core then has the game build the standings again once the season's points are in, in Team HQ's first frame, before the season can be ended from there, once per loaded career. It never does so in a session, a room, an online career or a two-player career, nor when the game had handed the standings points of its own; the totals then stay until the game's next rebuild, at the latest the next session load. The log names the sessions whose order of scoring drivers changed in that rebuild, by round, session and driver id; points an addon adds to the standings show up there too. Without the switch the totals stay until the game's next rebuild, at the latest the next session load.
+
 With `SWOFTY_CAREER_SAFETY_CAR=1` (experimental, off by default) the season's `safety_car` rule runs too: each session load sets the game's safety car option (`safety_car_frequency`) to the box's setting, the option a press of the box sets, so a 1950 season races without a safety car. The career's unload, or a load of a season without the rule, puts the player's value back when the option still holds the box's. The red flag option (`red_flag_frequency`) is a separate option and stays as the player set it. The game's safety car option covers the virtual safety car too; that `off` keeps the virtual safety car away is not seen in game yet.
 
 ```text
 [career-rules] career f1_career_sw_progressive.driver_career:3f0a season 2010 (swofty.swofty-seasons-progressive/2010): box sw_f1_2010 (swofty.swofty-seasons-2010/sw_2010), rules drs; into <setup mode>
 [drs] career season 2010: box sw_f1_2010 (swofty.swofty-seasons-2010/sw_2010): <setup mode> DRS group swofty_drs_sw10_no_drs_5c1e9a20 (rules.drs swofty.swofty-seasons-2010/sw10_no_drs: race start lap 200, red flag restart 200, safety car end 200)
 [career-rules] career f1_career_sw_progressive.driver_career:3f0a season 2011 (swofty.swofty-seasons-progressive/2011): box sw_f1_2011 (swofty.swofty-seasons-2011/sw_2011), no rule a career runs
+[career] standings recount: the game built the standings before the season's points were in; it builds them once more, 16 ms after Team HQ's first update
+[career] standings recount: built in 3.2 ms
 [career-rules] the career unloaded: the career season's rules put back
 ```
 
@@ -997,6 +1001,7 @@ swofty::events::on<career::events::Missing>().after(
 - **`last_saved`:** milliseconds since 1970 at the last `career.saved` of the session in which the career was loaded.
 - **`status`:** `present`; `deleted` when the game listed the career's save slot earlier in the session and no longer does; `missing` when a profile load or save did not find it and the session had not listed it.
 - **`slot`, `slot_name`, `slot_season`, `slot_weekend`, `last_played`, `hidden`, `driver_raw`, `team_raw`, `vehicle_raw`:** what the game's save slot holds, the fields the Resume Career screen reads. `slot_season` is the season number the game shows, `last_played` is Unix seconds, `hidden` is set for a slot the game keeps out of that screen, and the `_raw` fields are the slot's driver, team and vehicle values. A career that was never loaded has no `driver` or `team` text.
+- **`look_raw`:** the database id of the look the career's own driver wears, written when the career loads and before each save. A driver whose look was made in the game has none. A look that cannot be read changes nothing, and `SWOFTY_CAREER_LOOK=0` turns the reading off. The launcher finds the add-on that owns the look and warns before Play when it is off or not installed.
 - **`addons`:** the owner of the career's data group, the `needs` of its content record and every `saves::need` call. The launcher reads this list; a version range is optional.
 - **When it is written:** after each profile load and each profile save the core lists the save slots of every game mode and adds, updates or marks every career in the index; it also writes at `career.loaded` and before each profile save. A career whose slot the game lists but the session never loaded gets a record from the slot list (`<mode>:<slot key>`), and `career.loaded` renames it to the loaded id.
 

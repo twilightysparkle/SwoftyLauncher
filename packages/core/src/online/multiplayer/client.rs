@@ -18,6 +18,7 @@ use super::types::{
     SetVerdict,
 };
 use crate::catalog::{self, Addon};
+use crate::game_folder::reading::ReadWatch;
 use crate::install::Game;
 use crate::online::modules::library::{Hooks, Library};
 use crate::online::modules::newer::Watch;
@@ -623,17 +624,20 @@ impl Local {
 
     /// The fingerprint of `profile` on the game `game`, with the cached Addon Browser listing.
     pub fn read(store: &Store, profile: &Profile, game: &Game) -> crate::Result<Local> {
-        Self::comparing(store, profile, game, &profile.compared)
+        Self::comparing(store, profile, game, &profile.compared, &ReadWatch::default())
     }
 
-    /// [`Local::read`], with the cosmetic addons `compared` names in the fingerprint.
+    /// [`Local::read`], with the cosmetic addons `compared` names in the fingerprint. `watch` says how far it has
+    /// read the addon files, and can stop it.
     pub fn comparing(
         store: &Store,
         profile: &Profile,
         game: &Game,
         compared: &[String],
+        watch: &ReadWatch,
     ) -> crate::Result<Local> {
-        let fingerprint = fingerprint::comparing(store, profile, &game.identity, game.version(), compared)?;
+        let fingerprint =
+            fingerprint::comparing(store, profile, &game.identity, game.version(), compared, watch)?;
         let installed = store.addons()?;
         let categories = fingerprint
             .addons
@@ -933,6 +937,7 @@ mod tests {
             version: semver::Version::new(1, 0, 0),
             source: Source::Built("a".repeat(64)),
             registry: None,
+            content: None,
             inputs: None,
             order: Some(0),
             detail: Some(Detail {

@@ -20,7 +20,7 @@ bool recording();
 bool board_session();
 bool player_id(presence_id::Id &out);
 void screen(const char *name);
-// The notice line: one line of text the module sets, painted at the top of the overlay frame.
+// The wrapper's unranked notice or the module's barred notice, at the top of the overlay frame.
 bool notice_wanted();
 bool notice_drawing();
 void notice_paint(hud::drawlist::Frame &frame, uint64_t now);

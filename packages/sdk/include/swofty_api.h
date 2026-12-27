@@ -3128,7 +3128,7 @@ typedef struct SwoftyLapHost {
 #define SWOFTY_LAP_MOTION_SLIP 32u
 #define SWOFTY_LAP_MOTION_DRS 64u
 
-/* Session host, from the core export SwoftyCoreSessionHost; not a SwoftyApi field. Table version 3. It serves
+/* Session host, from the core export SwoftyCoreSessionHost; not a SwoftyApi field. Table version 4. It serves
    one plugin that sets up an online session from outside the menus; each listener has one slot and a later call
    replaces it. root: the game's swofty folder, with a trailing backslash. on_ready: fn runs once the core's
    runtime setup is done, at once when it already is; the game's code is readable from then on. on_flow: every
@@ -3160,8 +3160,14 @@ typedef struct SwoftyLapHost {
    this game has no track for, with that id and the championship event's index. fn returns 1 when it ends the join: the
    game then goes on with an empty record and the first track in its place until the session is left. It must leave from
    another call, not from fn. On 0, or with no fn, an id past the end of the tracks goes on the same way with nobody
-   ending the join, and an id between them is left to the game, which faults. */
-#define SWOFTY_SESSION_HOST_VERSION 3
+   ending the join, and an id between them is left to the game, which faults.
+   Version 4: room_setups: whether every game in the room reads this game's car setup messages in the steps they were
+   written with: 1 when all do, 0 when one does not or is not known, or the room is over; 0 until the first call, and any
+   other value only asks. On 1 this game writes its setups in the setup screen layout's steps also before its setup
+   screen first opened. The answer is about this game: 0 when it does not read a message in its sender's steps, or cannot
+   say yet, else a number made of the ids and steps of the setup layouts it knows. A game reads another's messages when
+   both have the same number. Call it from the flow thread, once the menus are up. */
+#define SWOFTY_SESSION_HOST_VERSION 4
 typedef int (*SwoftySessionSetupFn)(void *user, char *why, size_t cap);
 typedef int (*SwoftySessionSignalFn)(void *user);
 typedef void (*SwoftySessionRestoreFn)(const char *career, const char *shared_id, void *user);
@@ -3190,6 +3196,7 @@ typedef struct SwoftySessionHost {
     void (*on_career_restore)(SwoftySessionRestoreFn fn, void *user);
     int (*room_terms)(const char *json, char *why, size_t cap);
     void (*on_track_missing)(SwoftySessionTrackFn fn, void *user);
+    uint32_t (*room_setups)(int layout_steps);
 } SwoftySessionHost;
 
 typedef int (*SwoftyCoreAttachFn)(SwoftyApi *api);

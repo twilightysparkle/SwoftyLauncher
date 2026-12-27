@@ -420,10 +420,11 @@ public:
     }
 
     // The steps to write a car setup message with, from the cells as they are now. A launcher that reads a layout only when
-    // the setup screen opens has none on before that, so until then the message has the steps without it.
-    SetupSteps message_steps(SetupSteps now, bool screen_opened) const
+    // the setup screen opens has none on before that, so until then the message has the steps without it, unless every
+    // game in the room is known to read a message in the steps it was written with.
+    SetupSteps message_steps(SetupSteps now, bool screen_opened, bool room_reads_layout) const
     {
-        if (!screen_opened)
+        if (!screen_opened && !room_reads_layout)
             without(now);
         return now;
     }

@@ -21,10 +21,8 @@ pub fn damaged(game: &Path) -> Vec<String> {
         .flatten()
         .flatten()
         .filter(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .to_ascii_lowercase()
-                .ends_with(".bdl")
+            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            name.ends_with(".bdl") && !crate::erp::is_apple_double(&name)
         })
         .filter(|e| not_a_bundle(&e.path()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -160,7 +158,11 @@ mod tests {
     fn a_good_bundle_is_not_named() {
         let root = game(
             "good",
-            &[("ferrari_2025.bdl", b"bndlw\0\0\0"), ("notes.txt", b"RIFF")],
+            &[
+                ("ferrari_2025.bdl", b"bndlw\0\0\0"),
+                ("._ferrari_2025.bdl", b"\0\x05\x16\x07"),
+                ("notes.txt", b"RIFF"),
+            ],
         );
         assert!(damaged(&root).is_empty());
         assert_eq!(check(&root, [&BTreeMap::new(); 3], std::iter::empty()), None);

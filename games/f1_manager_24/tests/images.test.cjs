@@ -115,3 +115,45 @@ test("a person the season start moved keeps the season's picture and whoever hol
     assert.strictEqual(face(2022), "'coui://m/2022.png'");
     assert.strictEqual(face(30001), "game");
 });
+
+test("a season driver without a suit in the game's photo list wears the one of their team", () => {
+    const store = {
+        "Staff/9": { teamID: 3, staffType: 0, gender: 0 },
+        "Staff/40": { teamID: 3, staffType: 1, gender: 0 },
+        "Staff/50": { teamID: -1, staffType: 0, gender: 0 },
+        "Staff/60": { teamID: 32, staffType: 0, gender: 0 },
+        "Staff/40/Photo": { BodyType: 1 },
+        "StaffConstants/Overalls/F1/3/0/0": { 0: "Bodies/RedBull", 1: "Bodies/RedBullThin" },
+        "StaffConstants/Overalls/F1/3/1/0": { 0: "Bodies/RedBullStaff", 1: "Bodies/RedBullStaffThin" },
+    };
+    const DataStore = { getValue: (context, name) => (store[context.join("/")] || {})[name] };
+    const images = load();
+    const module = { CharacterImage: class { render(props, state) { return state.bodyImage; } } };
+    images.installStaff(module, DataStore);
+    const body = (staffId, bodyImage, props, state) => new module.CharacterImage().render(Object.assign({ staffId }, props), Object.assign({ bodyImage }, state));
+    const missing = "StaffPhotos/Bodies/MissingBody";
+    assert.strictEqual(body(9, missing), missing);
+
+    for (const id of [9, 40, 50, 60])
+        images.set("staff." + id + ".face", "coui://s/" + id + ".png", "season", false, true);
+    assert.strictEqual(body(9, missing), "Bodies/RedBull");
+    assert.strictEqual(body(9, undefined), "Bodies/RedBull");
+    assert.strictEqual(body(9, "StaffPhotos/Bodies/Free_Driver_Thick_premultiplied"), "Bodies/RedBull");
+    assert.strictEqual(body(40, missing), "Bodies/RedBullStaffThin");
+    assert.strictEqual(body(50, missing), missing);
+    assert.strictEqual(body(60, missing), missing);
+    assert.strictEqual(body(9, "Bodies/Ferrari"), "Bodies/Ferrari");
+    assert.strictEqual(body(9, missing, { overwriteBodyImageTeam: 1 }), missing);
+    assert.strictEqual(body(9, missing, {}, { customSuit: true }), missing);
+
+    images.set("staff.9.body", "coui://s/suit.png", "season", false, true);
+    assert.strictEqual(body(9, missing), "'coui://s/suit.png'");
+});
+
+test("a season driver keeps their face when the game's suit table can't be read", () => {
+    const images = load();
+    const module = { CharacterImage: class { render(props, state) { return state.faceImage + " " + state.bodyImage; } } };
+    images.installStaff(module, { getValue() { throw new Error("no such context"); } });
+    images.set("staff.9.face", "coui://s/9.png", "season", false, true);
+    assert.strictEqual(new module.CharacterImage().render({ staffId: 9 }, { faceImage: "game", bodyImage: "MissingBody" }), "'coui://s/9.png' MissingBody");
+});

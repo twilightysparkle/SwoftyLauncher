@@ -7,6 +7,11 @@ namespace runtime::track_limit {
 // The values an option's 64-bit mask has a bit for, which is also how many a caller of the option's value list has
 // room for.
 constexpr size_t BITS = 64;
+// The key in swofty/assets.json with the tracks a build may hold, written only when the launcher's switch is on.
+constexpr const char *ASSETS_KEY = "track_limit";
+
+// Whether a build with this number under ASSETS_KEY needs the guard.
+inline bool wanted(long long tracks) { return tracks > (long long)BITS; }
 // The most rows the settings row is given. A track's stat id is one byte, so tracks never come near it.
 constexpr size_t MAX_ROWS = 512;
 

@@ -237,7 +237,15 @@ void era_session_unloaded(const char *state, int to);
 void era_career_unloaded();
 // Before the game builds a career's standings (standings_drop.cpp hooks Career_Rebuild_ChampionshipStandings and
 // Career_Rebuild_SeasonStandings): the career season's rules, points included, go into the career's setup mode first.
-void era_career_standings_rebuild(const char *what, bool season_changed = false);
+// Returns what the standings built next count with.
+namespace standings_recount {
+enum class Rules;
+}
+standings_recount::Rules era_career_standings_rebuild(const char *what, bool season_changed = false);
+// Whether the loaded career's season points are in its setup mode now; never for an online career.
+bool era_career_points_in();
+// Whether the last career rules written held points: one load, for a check every frame.
+bool era_career_points_written();
 // Career saves (career_saves.cpp): the career index and per-career addon data.
 void career_saves_start();
 // The loaded career becomes saves::current() before the first career.loaded handler runs (career.cpp's run_load); the
@@ -290,6 +298,10 @@ int career_apply_data_ratings(const std::string &data_group, int year);
 // each driver's best N results; 0 counts every result.
 int standings_drop_set(const std::string &data_group, uint32_t best);
 void standings_rules_setup();
+// Every flow frame, one load while no rebuild is owed: has the game rebuild a career's standings once when it built them
+// before the season's points were in. True when it did. standings_recount_unloaded allows the next career its own.
+bool standings_recount_frame();
+void standings_recount_unloaded();
 // The addon that registered the career content of data_group (and its save container name), or empty.
 std::string career_content_owner(const std::string &data_group, std::string *save_name = nullptr);
 struct MyTeamContent {
@@ -330,6 +342,7 @@ void online_career_restore(const std::string &career, const std::string &shared)
 bool online_career_may_write(const std::string &career, const char *addon);
 bool online_career_terms(const std::string &json, std::string &why);
 bool online_career_in_room();
+bool online_career_guest(); // in a room, and not known to be its host
 bool online_career_room_set(std::set<std::string> &out);
 void myteam_vehicle_heal_entrants(const myteam_heal::Load &load);
 bool myteam_keep_forced(const std::string &label);
@@ -341,6 +354,7 @@ void watchdog_load(const char *why);
 void watchdog_screen(const char *name);
 void hub_calendar_flow(uint32_t hash, uint32_t to);
 void hub_calendar_team_hq();
+void hub_calendar_tick();
 void hub_calendar_load_loop();
 std::string hub_calendar_now();
 std::string standings_place();
@@ -373,6 +387,9 @@ void pit_stream_trace_setup();
 void part_pool_flow(uint32_t to, const char *name);
 // Logs, as a session ends, how many too distant reflections the reflection delay guard muted in it.
 void reflect_delay_flow(uint32_t to, const char *name);
+// Logs when the game began to do without a refused spare block of graphics memory, and when it got one again. Only the
+// load-stall thread calls this.
+void spare_heap_poll();
 // Lets the UI root children guard log again as a session loads.
 void ui_root_children_flow(uint32_t to, const char *name);
 // Forgets the session's parsed barrier components as a session unloads or loads, and the material pair overrides as
@@ -383,6 +400,8 @@ void physics_ops_flow(uint32_t to, const char *name);
 void physics_ops_tick();
 // Finds the route record behind the load-stall report's front end boot route section (boot_route.cpp).
 void boot_route_setup();
+// Finds the resource module behind the load-stall report's asset loader section (asset_loader.cpp).
+void asset_loader_setup();
 void tyre_models_tick();
 void tyre_models_drop();
 void garage_placement_reset();

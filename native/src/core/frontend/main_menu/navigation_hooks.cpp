@@ -8,6 +8,7 @@
 #include "core/frontend/main_menu_logic.hpp"
 #include "core/frontend/tt_blocked.hpp"
 #include "core/hud/overlay/overlay.hpp"
+#include "core/runtime/shared_functions.hpp"
 #include <safetyhook.hpp>
 
 #include <swofty/game.hpp>
@@ -45,11 +46,6 @@ const runtime::Sig S_GOHOME{"Game_F1WorldActivityContainer_GoHome",
                             "56 57 48 83 EC 28 48 89 CE 88 91 45 09 00 00 80 FA 06 74 34 0F B6 C2 83 F8 05 0F 85 2F 01 00 00 80 "
                             "BE 42 09 00 00 00 0F 84 22 01 00 00",
                             0x1a79ee0};
-
-const runtime::Sig S_ADDTABS{"Game_F1WorldActivityContainer_AddTabs",
-                             "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC F8 00 00 00 C5 F8 29 B4 24 E0 00 00 00 49 89 CF B1 02 "
-                             "E8 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 80 78 38",
-                             0x1a76130};
 
 const runtime::Sig S_MIGRATE{"Ui_RouteCommand_Migrate",
                              "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC C8 00 00 00 4C 89 C7 48 89 D6 48 89 CB 4D 8B 78 50 45 "
@@ -355,7 +351,7 @@ void Navigation::hook_addtabs()
 {
     if (h_addtabs)
         return;
-    auto at = runtime::find(S_ADDTABS, "home", "core");
+    auto at = runtime::find(runtime::S_ADDTABS, "home", "core");
     if (!at) {
         swofty::log("[main-menu] nav: the container's AddTabs did not resolve; the command is raised %llu ms after its view "
                     "model is seen",

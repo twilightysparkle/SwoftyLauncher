@@ -144,6 +144,7 @@ The importer compares each file with the clean files of the installed game build
 - A database change touches only the records the package changed, and archives merge one resource at a time.
 - Every resource a mod adds or changes goes into an overlay of the `2025_asset_groups/` archive it belongs to. A changed resource may change size there.
 - Resources a mod carries in a `shader_package_2025/` archive stay in that archive, and a shader archive removes nothing. The launcher merges them into the game's copy and writes it into the game files, and each GPU build of the archive gets its own copy.
+- A shader archive the game folder lacked when the mod was imported goes in whole. Each build adds the resources of the game's copy it lacks, so the game keeps its own shader, and prints a line starting with `shader archive:` for each such archive. If the mod carries another shader than the installed game's, the mod's is used and the build warns. To place the mod's file as it is, set `SWOFTY_SHADER_MERGE` to `0` under `"env"` in `"launch"` in `$DATA/config.json`, or in the launcher's own environment.
 - Team logo texture arrays in `ui_texture*` archives merge slice by slice across every enabled addon.
 - A special livery row the package adds is reported as owned, so the livery shows in the picker.
 - A write that repeats a value an earlier op of the mod already put in place is left out: `left out 12 op(s) that repeat the value an earlier op of the mod writes`.

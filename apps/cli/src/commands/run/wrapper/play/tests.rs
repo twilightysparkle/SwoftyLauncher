@@ -203,6 +203,7 @@ fn a_game_the_session_closed_for_an_ea_update_ends_stopped_and_is_no_failed_laun
         unread: String::new(),
         via_ea: true,
         closed: Some(crate::stores::ea::CLOSED),
+        second: false,
         ended: 120.0,
     };
     assert_eq!(
@@ -228,6 +229,7 @@ fn a_game_the_session_closed_for_an_ea_update_ends_stopped_and_is_no_failed_laun
         unread: String::new(),
         via_ea: true,
         closed: None,
+        second: false,
         ended: 240.0,
     };
     end_session(&store, &game, &dir, quit, SystemTime::now(), None).unwrap();

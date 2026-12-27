@@ -124,6 +124,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     let store = scoped.as_ref().unwrap_or(store);
     let stock = build_blocked.is_some();
     let (profile, request) = gate_unsupported_build(build_blocked.clone(), profile, request);
+    refuse_unmodded_room(store, &launch_path, stock, &profile, &request)?;
     if let (Ok(p), Ok(installed)) = (store.profile(&profile), store.addons()) {
         let catalog = swofty_core::catalog::cached(&store.root).unwrap_or_default();
         for (base, family) in swofty_core::profile::resolver::lonely_bases(&p, &installed, &catalog) {
@@ -172,7 +173,13 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     crate::session_lock::stale(store, &lock, g, scope, &info)?;
     quarantine::Report::clear(&store.root).ok();
     launch::Failure::clear(&store.root).ok();
-    crate::commands::laps::note_integrity(store, None, false, &info);
+    // An already installed profile can also be started without a build.
+    let unranked = if apply {
+        Vec::new()
+    } else {
+        swofty_core::online::timetrial::unranked::for_store(store, &profile)?
+    };
+    crate::commands::laps::note_integrity(store, None, false, unranked, &info);
     let mut session = Session {
         store,
         game: g,
@@ -181,6 +188,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
         retain: None,
     };
     crate::commands::build::with_session_env(request.netplay.is_some());
+    swofty_core::tracks::starting_room(request.netplay.is_some());
     let retained = if apply {
         say("info", &format!("installing profile {profile}"));
         let hash = crate::commands::build::install_session(store, &profile, g, true, reuse, &info)?;
@@ -207,10 +215,10 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     if crate::stores::ea::stages_offline(args.via_ea, vanilla) {
         stage_offline(store, &game)?;
     } else {
+        let how = crate::stores::ea::check_as_installed(store, &game)?;
         say(
             "info",
-            "offline play: not staged; the vanilla profile starts F1 25 through the EA app as installed, \
-             with EA AntiCheat",
+            &format!("offline play: not staged; the vanilla profile starts F1 25 through the EA app {how}"),
         );
     }
     let before = crate::commands::saves::before_session(
@@ -241,6 +249,26 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     crate::commands::saves::after_session(before);
     crate::commands::saves::learn_stuck_weekends(store);
     out
+}
+
+/// Stops a room's start that would run without Swofty's loader, as the game could never join the room, and records it
+/// for the launcher. `request`, at `path`, loses its arming: a Play from the store right after isn't the room's.
+fn refuse_unmodded_room(
+    store: &Store,
+    path: &Path,
+    unsupported: bool,
+    profile: &str,
+    request: &LaunchRequest,
+) -> Result<()> {
+    if request.netplay.is_none() || !(unsupported || store.profile(profile)?.is_vanilla()) {
+        return Ok(());
+    }
+    let mut disarmed = request.clone();
+    age_out(&mut disarmed, false);
+    swofty_core::write_json(path, &disarmed)?;
+    let failure = launch::Failure::new(launch::Cause::RoomWithoutLoader { unsupported });
+    failure.write(&store.root)?;
+    bail!("{}", failure.text())
 }
 
 /// Stops a start the launcher made for its player alone when the line-ups of the profile's build name entrants no row
@@ -704,6 +732,57 @@ mod tests {
                 entrants: ["dm_208".to_owned()].into(),
             }
         );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn only_a_rooms_start_is_refused_without_the_loader() {
+        use swofty_core::profile::VANILLA;
+        let root = std::env::temp_dir().join(format!("swofty-room-loader-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let store = Store::new(&root);
+        let path = root.join("state/launch.json");
+        let alone = LaunchRequest {
+            id: "1".into(),
+            profile: Some(VANILLA.into()),
+            ..LaunchRequest::default()
+        };
+        let room = LaunchRequest {
+            netplay: Some("armed".into()),
+            ..alone.clone()
+        };
+        for (request, unsupported, profile) in [
+            (&alone, false, VANILLA),
+            (&alone, true, VANILLA),
+            (&alone, false, "mine"),
+            (&room, false, "-room"),
+            (&room, false, "mine"),
+        ] {
+            refuse_unmodded_room(&store, &path, unsupported, profile, request).unwrap();
+            assert_eq!(launch::Failure::read(&root), None, "{profile} {unsupported}");
+        }
+        assert!(!path.exists());
+        for (unsupported, says) in [
+            (false, "Pick another profile"),
+            (true, "isn't supported in rooms yet"),
+        ] {
+            let (profile, request) = gate_unsupported_build(
+                unsupported.then(|| "1.99".to_owned()),
+                VANILLA.to_owned(),
+                room.clone(),
+            );
+            let err = refuse_unmodded_room(&store, &path, unsupported, &profile, &request)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(says), "{err}");
+            assert_eq!(
+                launch::Failure::read(&root).unwrap().cause,
+                launch::Cause::RoomWithoutLoader { unsupported }
+            );
+            let left: LaunchRequest = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            assert_eq!(left.netplay, None);
+            refuse_unmodded_room(&store, &path, unsupported, &profile, &left).unwrap();
+        }
         std::fs::remove_dir_all(&root).ok();
     }
 

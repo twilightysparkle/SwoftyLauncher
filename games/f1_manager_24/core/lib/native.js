@@ -15,17 +15,20 @@ define(["require", "exports", "./http"], function (require, exports, http) {
     const PATH = "/swofty/std/hello";
     const NAME = "swofty-std-native";
     const PORT_TIMEOUT_MS = 2000;
+    // The first port of a pass is the likely one, and the game can stand still for seconds while it loads.
+    const LIKELY_TIMEOUT_MS = 6000;
     const PASSES = 3;
     const PASS_GAP_MS = 5000;
     let pending = null;
     let lastPort = 0;
     let connectTried = false;
+    let patient = false;
 
     function ours(hello) {
         return hello && typeof hello === "object" && hello.name === NAME ? hello : null;
     }
 
-    function overSocket(port, keep) {
+    function overSocket(port, keep, limit) {
         return new Promise((resolve) => {
             let socket = null;
             let done = false;
@@ -46,7 +49,7 @@ define(["require", "exports", "./http"], function (require, exports, http) {
                 }
                 resolve(keep ? null : hello);
             };
-            timer = setTimeout(() => finish(null), PORT_TIMEOUT_MS);
+            timer = setTimeout(() => finish(null), limit);
             try {
                 socket = new WebSocket("ws://127.0.0.1:" + port + PATH);
                 socket.onopen = () => socket.send(JSON.stringify({ id: 1, addon: "swofty.core", capability: "", method: "hello", args: null }));
@@ -86,7 +89,8 @@ define(["require", "exports", "./http"], function (require, exports, http) {
         if (i >= list.length)
             return Promise.resolve(null);
         const port = list[i];
-        const ask = typeof WebSocket !== "undefined" ? () => http.exclusive(() => overSocket(port, keep), null, PORT_TIMEOUT_MS, true) : () => overGet(port);
+        const limit = patient && i === 0 ? LIKELY_TIMEOUT_MS : PORT_TIMEOUT_MS;
+        const ask = typeof WebSocket !== "undefined" ? () => http.exclusive(() => overSocket(port, keep, limit), null, limit, true) : () => overGet(port);
         return ask().then((found) => found || scan(list, i + 1, keep), () => scan(list, i + 1, keep));
     }
 
@@ -119,6 +123,7 @@ define(["require", "exports", "./http"], function (require, exports, http) {
         return opened;
     }
 
+    exports.bePatient = (on) => { patient = !!on; };
     exports.hello = hello;
     exports.connect = connect;
 });

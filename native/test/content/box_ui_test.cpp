@@ -3,6 +3,7 @@
 #include "core/apply/content/garage_build.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace content = swofty_core::apply::content;
@@ -120,6 +121,48 @@ int main()
     g::Built pay_built = g::build({{logo + ".dds", g::write_dds(bc1(16, 8, 50))}}, root, true, false);
     Parsed stock(stock_built.erp), pay(pay_built.erp);
     check(stock.ok && pay.ok && stock.arc.entries.size() == 4 && pay.arc.entries.size() == 2, "the test archives open");
+
+    const char *lengths = std::getenv("SWOFTY_OVERLAY_LONG_ENTRIES");
+    const bool extra = !lengths || std::strcmp(lengths, "0");
+    auto restated = [&](size_t entry, int by) {
+        std::string b = stock_built.erp;
+        size_t at = 0x38;
+        for (size_t i = 0; i < entry; i++)
+            at += 4 + ef::rd32(b, at);
+        uint32_t v = ef::rd32(b, at) + uint32_t(by);
+        std::memcpy(b.data() + at, &v, 4);
+        return b;
+    };
+    for (size_t entry : {size_t(0), size_t(3)}) {
+        Parsed one(restated(entry, 1)), more(restated(entry, 2)), less(restated(entry, -1));
+        check(extra ? one.ok && one.arc.entries.size() == 4 && one.frag(surface, 1) == stock.frag(surface, 1) : !one.ok,
+              "an entry that states one byte too many is read by its fields unless the switch is off: " + one.why);
+        check(!more.ok && !less.ok, "any other wrong entry length is refused");
+    }
+    g::Built single = g::build({{logo + ".dds", g::write_dds(bc1(8, 8, 1))}}, root, true, false);
+    size_t data_at = size_t(ef::rd64(single.erp, 0x20)), at = 0x38;
+    std::string bare = single.erp.substr(0, data_at);
+    for (uint32_t i = 0; i < ef::rd32(bare, 0x30); i++) {
+        size_t p = at;
+        at += 4 + ef::rd32(bare, p);
+        size_t q = p + 6 + uint8_t(bare[p + 4]) + (uint8_t(bare[p + 5]) << 8) + 20;
+        for (size_t f = 0, nf = uint8_t(bare[q]); f < nf; f++)
+            for (size_t from : {size_t(4), size_t(12), size_t(25)})
+                std::memset(bare.data() + q + 1 + f * 0x21 + from, 0, 8);
+    }
+    auto last_plus_one = [&](std::string b) {
+        size_t p = 0x38;
+        for (uint32_t i = 1; i < ef::rd32(b, 0x30); i++)
+            p += 4 + ef::rd32(b, p);
+        uint32_t v = ef::rd32(b, p) + 1;
+        std::memcpy(b.data() + p, &v, 4);
+        return b;
+    };
+    Parsed plain(bare), nothing(last_plus_one(bare)), byte(last_plus_one(bare) + '\0');
+    check(plain.ok && !nothing.ok && byte.ok == extra,
+          "one byte too many in the last entry needs a byte after the index: " + plain.why + byte.why);
+    Parsed cut(restated(0, 1).substr(0, stock_built.erp.size() - 1));
+    check(!cut.ok, "data past the end of the file is refused");
 
     bu::Plan plan;
     std::string why;

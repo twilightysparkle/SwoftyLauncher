@@ -147,17 +147,37 @@ impl<'a> Planner<'a> {
         let mut waiting = Vec::new();
         let mut grew: Vec<String> = Vec::new();
         let mut counted = None;
-        for ((origin, ops), later) in pending.into_iter().zip(later) {
+        // An addon's ops come in one block per file, one block after another.
+        let ends: Vec<bool> = (0..pending.len())
+            .map(|k| {
+                pending
+                    .get(k + 1)
+                    .is_none_or(|(next, _)| next.addon != pending[k].0.addon)
+            })
+            .collect();
+        let mut pools = None;
+        for (((origin, ops), later), ends) in pending.into_iter().zip(later).zip(ends) {
             let size = db.records.len();
             let names = shared.names(&origin.addon, &later);
+            let before = match pools.take() {
+                Some(before) => before,
+                None => self.pools_with_added_rows(db, &origin.addon),
+            };
             let (failed, rows, after) =
                 self.apply_ops(db, &origin, &ops, &names, report, Pass::InOrder(counted.take()));
+            let resized = db.records.len() != size;
+            // Not in a retry: it runs after later addons' ops and puts their records back by key, so no row may move.
+            if ends {
+                report.lines.extend(self.keep_rows(db, &origin, before, &names));
+            } else {
+                pools = Some(before);
+            }
             added.extend(rows);
             let since = grew.len();
             let adder = origin.addon.clone();
             waiting.extend(self.wait(origin, &ops, later, failed, since)?);
             counted = Some(after);
-            if db.records.len() != size {
+            if resized {
                 grew.push(adder);
                 if !waiting.is_empty() {
                     counted = None;
@@ -169,6 +189,7 @@ impl<'a> Planner<'a> {
         for w in waiting {
             self.settle(&w.origin, w.errors, Some(db))?;
         }
+        report.warnings.extend(self.hidden_rows(db));
         self.row_ids = row_ids;
         Ok(added)
     }

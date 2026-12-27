@@ -104,7 +104,7 @@ struct Calls {
 // The seconds the crew needs for the change, as the game counts them (rva 0x138b51f0) but for the car's own team.
 std::optional<float> fitting_time(Platform &p, uintptr_t sim, unsigned car, const Values &v);
 // Gives the car the values and reads them back; why not, when they are not there. `note` says what went wrong after the
-// car had them.
+// car had them, and which of them it did not get.
 std::optional<std::string> apply(Platform &p, uintptr_t sim, uintptr_t handlers, const Calls &calls, unsigned car,
                                  const Values &v, std::string *note);
 // What the host's game said to a set-up this game's player confirmed. A game that shows another's race never fits one,

@@ -19,6 +19,7 @@
 #include "core/assets/dbread_logic.hpp"
 #include "core/runtime/layout.hpp"
 #include "core/guards/career/myteam_vehicle_heal_logic.hpp"
+#include "core/diagnostics/boot_route.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/frontend/view_state.hpp"
 
@@ -159,6 +160,7 @@ void publish(const career::state::Edges &e, const SwoftyCareerState &s, const st
         fire(SWOFTY_EVENT_CAREER_UNLOADED, e.old_mode, 0, &s);
         swofty_core::apply::moments::career_unloaded();
         runtime::era_career_unloaded();
+        runtime::standings_recount_unloaded();
         career::my_team::career_unloaded();
     }
     if (e.loaded) {
@@ -282,6 +284,7 @@ void on_flow(SwoftyContext *c)
     runtime::hub_calendar_flow(hash, to);
     runtime::weekend_exit_flow(to, name.c_str());
     runtime::load_stall_flow(hash, to, name.c_str());
+    runtime::boot_route_flow(hash, to, c->rcx);
     runtime::session_job_probe_flow(to, name.c_str());
     runtime::session_loader_flow(to, name.c_str());
     runtime::part_pool_flow(to, name.c_str());

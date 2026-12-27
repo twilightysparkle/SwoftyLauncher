@@ -117,7 +117,7 @@ impl<'a> Planner<'a> {
         }
     }
 
-    fn overrides(&mut self, target: &Target, winner: &Origin, lost: Vec<Origin>) {
+    pub(super) fn overrides(&mut self, target: &Target, winner: &Origin, lost: Vec<Origin>) {
         if lost.is_empty() {
             return;
         }

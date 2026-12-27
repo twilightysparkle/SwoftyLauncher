@@ -14,7 +14,7 @@ use super::{BuildTrack, KeptTo64, TRACK_DATA, TRACKS};
 /// The most tracks the game's own track lists hold. F1 25 gives each listed track one bit of a 64-bit set when it
 /// loads its options at boot (`cmp eax, 0x40` then `bts` at 0x142ae87c7 on Steam) and throws
 /// `Ne_Std_ThrowInvalidBitsetPosition` for the 65th, which leaves the screen black after the EA logo. The core lifts
-/// this on the builds [`TrackRoom::of`] names.
+/// this on the builds [`TrackRoom::of`] names when `SWOFTY_TRACK_LIMIT_GUARD` is on.
 pub const TRACK_LIST_ROOM: usize = 64;
 /// The track the game leaves out of those lists by name.
 const UNLISTED_TRACK: &str = "madrid";
@@ -33,15 +33,15 @@ pub enum TrackRoom {
 }
 
 impl TrackRoom {
-    /// The room in the game in `dir`: the core's guard is proven on Steam 1.0.145 only, and any other exe would stop
-    /// at boot if its signatures did not match.
+    /// The room in the game in `dir`: the core's guard is proven on 1.0.145 from Steam and from the EA app, and any
+    /// other exe would stop at boot if its signatures did not match.
     pub fn of(dir: &Path) -> Self {
         Self::at(build_support::identity(&dir.join(crate::GAME_EXE)))
     }
 
     pub(super) fn at(exe: Option<(u64, u32)>) -> Self {
         match exe {
-            Some(build_support::BUILD_1_0_145) => Self::StatIds,
+            Some(build_support::BUILD_1_0_145 | build_support::BUILD_1_0_145_EA) => Self::StatIds,
             _ => Self::Listed,
         }
     }
@@ -279,7 +279,7 @@ pub struct TrackLimit {
     #[serde(default)]
     pub career: bool,
     /// Why the build holds the game's own 64 tracks where the core makes room for more.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_to_64: Option<KeptTo64>,
 }
 

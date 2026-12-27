@@ -1027,9 +1027,9 @@ mod tests {
         let old = refresh_at(&serve("200 OK", &with("")), &dir, &fresh).unwrap();
         assert_eq!(old.allowed_in("f1_manager_24"), None, "a server before the field");
 
-        let body = r#"{"token":"tok","user":{"id":"email:abc","name":"Domi","avatar":null},"multiplayer_allowed":false,"multiplayer_allowed_games":{"f1_25":false,"f1_manager_24":true}}"#;
+        let body = r#"{"token":"tok","user":{"id":"email:abc","name":"Alex","avatar":null},"multiplayer_allowed":false,"multiplayer_allowed_games":{"f1_25":false,"f1_manager_24":true}}"#;
         let email =
-            sign_in_with_email_at(&serve("200 OK", body), &dir, "domi@example.com", "secret123").unwrap();
+            sign_in_with_email_at(&serve("200 OK", body), &dir, "alex@example.com", "secret123").unwrap();
         assert_eq!(email.allowed_in("f1_manager_24"), Some(true));
         assert!(!email.allowed);
         std::fs::remove_dir_all(&dir).ok();
@@ -1040,11 +1040,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("swofty-email-200-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
 
-        let body = r#"{"token":"tok_1","user":{"id":"email:abc","name":"Domi","avatar":null},"multiplayer_allowed":true,"admin":false}"#;
-        let session = sign_in_with_email_at(&serve("200 OK", body), &dir, "domi@example.com", "secret123")
+        let body = r#"{"token":"tok_1","user":{"id":"email:abc","name":"Alex","avatar":null},"multiplayer_allowed":true,"admin":false}"#;
+        let session = sign_in_with_email_at(&serve("200 OK", body), &dir, "alex@example.com", "secret123")
             .expect("login should succeed");
         assert_eq!(session.token, "tok_1");
-        assert_eq!(session.name, "Domi");
+        assert_eq!(session.name, "Alex");
         assert!(session.allowed);
         assert!(session.avatar.is_none());
         assert!(!session.admin);
@@ -1107,7 +1107,7 @@ mod tests {
             &dir,
             "a@b.com",
             "pass1234",
-            "Domi",
+            "Alex",
         )
         .unwrap_err();
         assert_eq!(err_409, SignInError::Failed("Email already registered.".into()));
@@ -1153,12 +1153,12 @@ mod tests {
         Session {
             token: "t".into(),
             id: Some("email:abc".into()),
-            name: "Domi".into(),
+            name: "Alex".into(),
             allowed: false,
             coop: false,
             avatar: Some("https://api.f1.swofty.net/v1/avatars/0123456789abcdef01234567.png".into()),
             admin: false,
-            email: Some("domi@example.com".into()),
+            email: Some("alex@example.com".into()),
             allowed_games: None,
         }
     }
@@ -1172,15 +1172,15 @@ mod tests {
 
         let link = "https://api.f1.swofty.net/v1/avatars/fedcba9876543210fedcba98.png";
         let body = format!(
-            r#"{{"user":{{"id":"email:abc","name":"Domi","avatar":"{link}","email":"domi@example.com"}},"multiplayer_allowed":false}}"#
+            r#"{{"user":{{"id":"email:abc","name":"Alex","avatar":"{link}","email":"alex@example.com"}},"multiplayer_allowed":false}}"#
         );
         let fresh = refresh_at(&serve("200 OK", &body), &dir, &session).unwrap();
         assert_eq!(fresh.id.as_deref(), Some("email:abc"));
         assert_eq!(fresh.avatar.as_deref(), Some(link));
-        assert_eq!(fresh.email.as_deref(), Some("domi@example.com"));
+        assert_eq!(fresh.email.as_deref(), Some("alex@example.com"));
         assert!(fresh.is_email());
 
-        let removed = r#"{"user":{"id":"email:abc","name":"Domi","avatar":null,"email":"domi@example.com"},"multiplayer_allowed":false}"#;
+        let removed = r#"{"user":{"id":"email:abc","name":"Alex","avatar":null,"email":"alex@example.com"},"multiplayer_allowed":false}"#;
         let fresh = refresh_at(&serve("200 OK", removed), &dir, &fresh).unwrap();
         assert_eq!(fresh.avatar, None);
 
@@ -1202,12 +1202,12 @@ mod tests {
     fn an_email_login_remembers_the_address_typed_when_the_server_sends_none() {
         let dir = std::env::temp_dir().join(format!("swofty-email-typed-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
-        let body = r#"{"token":"tok","user":{"id":"email:abc","name":"Domi","avatar":null},"multiplayer_allowed":false}"#;
+        let body = r#"{"token":"tok","user":{"id":"email:abc","name":"Alex","avatar":null},"multiplayer_allowed":false}"#;
         let session =
-            sign_in_with_email_at(&serve("200 OK", body), &dir, " Domi@Example.com ", "secret123").unwrap();
+            sign_in_with_email_at(&serve("200 OK", body), &dir, " Alex@Example.com ", "secret123").unwrap();
         assert_eq!(session.id.as_deref(), Some("email:abc"));
-        assert_eq!(session.email.as_deref(), Some("domi@example.com"));
-        assert_eq!(load(&dir).unwrap().email.as_deref(), Some("domi@example.com"));
+        assert_eq!(session.email.as_deref(), Some("alex@example.com"));
+        assert_eq!(load(&dir).unwrap().email.as_deref(), Some("alex@example.com"));
         std::fs::remove_dir_all(&dir).ok();
     }
 

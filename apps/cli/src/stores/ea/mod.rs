@@ -29,6 +29,7 @@ use crate::stores::steam::StageFile;
 pub use setup::{
     StoreStart, check_elevation, check_recorded, dll_setting, refused_program, stages_offline, store_start,
 };
+pub(crate) use stub::check_as_installed;
 pub use stub::note_stub_blocked;
 pub(crate) use update::{CLOSED, Updated};
 
@@ -243,16 +244,22 @@ pub fn launch_installed(store: &Store, g: &Game, vr: bool, opted_out: bool) -> R
     if let Some(running) = game_processes().first() {
         bail!("F1 25 is already running (pid {}); close it first", running.pid);
     }
+    let out = |l: &str| say("info", l);
     {
-        let out = |l: &str| say("info", l);
         let lock = crate::session_lock::lock(store, &out)?;
         crate::session_lock::stale(store, &lock, g, Scope::All, &out)?;
+        check_as_installed(store, &g.dir)?;
     }
     check_elevation(store, &g.dir, false)?;
     crate::stores::client::ensure_client(store, Source::EaApp, &g.dir, opted_out)?;
     let args: Vec<String> = if vr { vec!["-vr".into()] } else { Vec::new() };
     let url = ea_app::install_url(&g.dir, &args).map_err(|e| anyhow!(e))?;
     let h = handoff(store).ok_or_else(|| anyhow!("{}", ea_app::no_handoff()))?;
+    {
+        let _lock = crate::session_lock::lock(store, &out)?;
+        let how = check_as_installed(store, &g.dir)?;
+        out(&format!("the EA app starts F1 25 {how}"));
+    }
     say("ea app", &format!("asking the EA app to launch F1 25: {url}"));
     say_elevation();
     let mut tracker = Tracker::new(Instant::now(), &ea_diag::running_watched());
@@ -380,4 +387,4 @@ pub fn wait(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

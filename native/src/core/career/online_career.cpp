@@ -176,6 +176,14 @@ bool online_career_in_room()
     return s.gate.room();
 }
 
+bool online_career_guest()
+{
+    ensure_boot();
+    State &s = state();
+    std::lock_guard g(s.mu);
+    return s.gate.room() && s.gate.role() != co::Role::host;
+}
+
 bool online_career_room_set(std::set<std::string> &out)
 {
     State &s = state();

@@ -155,7 +155,14 @@ fn install_checked(
     Blocked::clear(&store.root).ok();
     stock::Report::clear(&store.root).ok();
     let inst = Installer::new(&store.root, g);
-    let asked = session
+    // Resolve once for both the module request and recording. Apply & restart
+    // and a retained install each get a fresh decision for their profile.
+    let unranked = if session {
+        swofty_core::online::timetrial::unranked::for_store(store, profile)?
+    } else {
+        Vec::new()
+    };
+    let asked = (session && unranked.is_empty())
         .then(|| {
             swofty_core::diagnostics::phases::time("play.fetch.integrity", || {
                 crate::commands::laps::integrity(store, out)
@@ -176,7 +183,13 @@ fn install_checked(
             && inst.resume_install(&built.plan, &built.buildhash)?
         {
             out("Reusing the installed profile. The build and game files match.");
-            crate::commands::laps::note_integrity(store, asked.as_ref(), !built.plan.loader.is_empty(), out);
+            crate::commands::laps::note_integrity(
+                store,
+                asked.as_ref(),
+                !built.plan.loader.is_empty(),
+                unranked,
+                out,
+            );
             return Ok(built.buildhash);
         }
         out("Restoring the previous profile before building and applying the current one.");
@@ -199,7 +212,13 @@ fn install_checked(
     };
     let built = timed_build(store, profile, g, integrity, &plugins)?;
     if session {
-        crate::commands::laps::note_integrity(store, asked.as_ref(), !built.plan.loader.is_empty(), out);
+        crate::commands::laps::note_integrity(
+            store,
+            asked.as_ref(),
+            !built.plan.loader.is_empty(),
+            unranked,
+            out,
+        );
     }
     report(profile, &built);
     let found = match swofty_core::diagnostics::phases::time("play.install", || inst.apply(&built.plan)) {

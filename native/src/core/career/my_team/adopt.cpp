@@ -3,6 +3,7 @@
 #include "core/career/career_entity.hpp"
 #include "core/career/career_ui.hpp"
 #include "core/career/my_team/adopt_logic.hpp"
+#include "core/career/my_team/create_report_logic.hpp"
 #include "core/career/my_team/season_move_logic.hpp"
 #include "core/career/ops/entrants.hpp"
 #include "core/career/ops/tables.hpp"
@@ -23,6 +24,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -141,6 +143,11 @@
 // the game gives every entrant a moment later), and the pass seats them as reserves elsewhere. SWOFTY_MYTEAM_SEASON_MOVE=0
 // turns it off.
 //
+// Every My Team creation is followed by one "[myteam] create" line with what decides whether the game adds the player
+// (create_report_logic.hpp): the picked engine, the stock cars, the player's driver and the entrant rows. When no human row
+// exists afterwards an ERROR line says the career is probably broken. Reads only, every one guarded; SWOFTY_MYTEAM_CREATE_REPORT=0
+// turns both lines off.
+//
 // SWOFTY_MYTEAM_ADOPT=0 turns the adoption off. SWOFTY_TEST_MYTEAM_ADOPT=<team>[,<teammate>] adopts that team (database labels or
 // stat ids) for a career created with no adoption pending (tests).
 
@@ -152,6 +159,7 @@ namespace live = career::ops::live;
 namespace guards = swofty_core::guards;
 namespace mem = swofty::mem;
 namespace al = adopt_logic;
+namespace cr = create_report;
 namespace sm = season_move_logic;
 namespace wz = career::wizard;
 
@@ -179,6 +187,10 @@ constexpr int16_t NO_SPONSOR = -1;
 constexpr size_t MAX_SPONSORS = 256, MAX_MODIFIERS = 64;
 constexpr uint32_t REAL_TEAM_LIVERY = 0x00000000u;
 constexpr uint8_t NO_ENGINE = 0xff;
+constexpr uintptr_t PLAYER_DRIVER_FALLBACK = 0x1b0, CUSTOMISATION_DRIVERS = 0x280;
+constexpr uintptr_t DRIVER_TABLES = 0x268, DRIVER_TABLE_STRIDE = 0x10, DRIVER_SLOTS = 8, DRIVER_SLOT = 0x10, DRIVER_RECORD = 8;
+constexpr uint32_t DRIVER_KINDS = 3;
+constexpr size_t MAX_DRIVERS = 0x4000;
 constexpr const char *ASSIGN_SLOT = "Career_Assign_EntrantTeamSlot";
 constexpr const char *PROCESS_MOVES = "Career_Process_PendingDriverMoves";
 constexpr uintptr_t MOVES_CONTEXT_COMPONENT = 8, COMPONENT_ENTITY = 0x278, ENTRANT_DRIVER = 0x50, ENTITY_ENTRANTS = 0x2e0,
@@ -1416,10 +1428,117 @@ void assign_slot(void *ctx, void *entrant, uint32_t team)
                 team_tag(team).c_str());
 }
 
+bool report_on()
+{
+    static const bool on = [] {
+        char v[16] = {};
+        if (!guards::env_off("SWOFTY_MYTEAM_CREATE_REPORT", v))
+            return true;
+        swofty::log("[myteam] create report off (SWOFTY_MYTEAM_CREATE_REPORT=%s)", v);
+        return false;
+    }();
+    return on;
+}
+
+std::optional<uint32_t> player_driver(uintptr_t setup)
+{
+    uintptr_t customisation = 0;
+    uint32_t driver = al::NO_KEY;
+    if (!mem::read(setup + SETUP_CUSTOMISATION, customisation) || !mem::read(customisation + PLAYER_DRIVER, driver))
+        return std::nullopt;
+    if (al::none(driver) && !mem::read(customisation + PLAYER_DRIVER_FALLBACK, driver))
+        return std::nullopt;
+    return driver;
+}
+
+// Ent_Get_Driver_Thunk's lookup, read without the call. A null table counts as unread: the offsets are not checked on EA.
+std::optional<bool> driver_listed(uintptr_t setup, uint32_t driver)
+{
+    uintptr_t customisation = 0, system = 0, table = 0, begin = 0, end = 0, record = 0;
+    uint32_t kind = driver & 0xff;
+    if (kind >= DRIVER_KINDS)
+        return false;
+    if (!mem::read(setup + SETUP_CUSTOMISATION, customisation) || !mem::read(customisation + CUSTOMISATION_DRIVERS, system) ||
+        !mem::read(system + DRIVER_TABLES + kind * DRIVER_TABLE_STRIDE, table) || !table)
+        return std::nullopt;
+    if (!mem::read(table + DRIVER_SLOTS, begin) || !mem::read(table + DRIVER_SLOTS + sizeof begin, end) || end < begin ||
+        (end - begin) / DRIVER_SLOT > MAX_DRIVERS)
+        return std::nullopt;
+    if (live::stat_of(driver) >= (end - begin) / DRIVER_SLOT)
+        return false;
+    if (!mem::read(begin + live::stat_of(driver) * DRIVER_SLOT + DRIVER_RECORD, record))
+        return std::nullopt;
+    return record != 0;
+}
+
+void read_stock(uintptr_t setup, cr::Facts &f)
+{
+    uintptr_t entrants = 0, begin = 0, end = 0;
+    if (!mem::read(setup + SETUP_ENTRANTS, entrants) || !entrants || !mem::read(setup + SETUP_STOCK_CARS, begin) ||
+        !mem::read(setup + SETUP_STOCK_CARS + sizeof begin, end) || end < begin ||
+        (end - begin) / sizeof(uint32_t) > MAX_STOCK_CARS)
+        return;
+    Game game;
+    f.stock_cars = (end - begin) / sizeof(uint32_t);
+    f.stock_engines.emplace();
+    for (uintptr_t at = begin; at < end; at += sizeof(uint32_t)) {
+        uint32_t handle = 0;
+        if (mem::read(at, handle))
+            if (uint8_t engine = engine_of(game, entrants, handle); engine != NO_ENGINE)
+                f.stock_engines->push_back(engine);
+    }
+}
+
+bool setup_rows(uintptr_t setup, std::vector<live::Row> &rows)
+{
+    uintptr_t e = 0;
+    return mem::read(setup + SETUP_ENTITY, e) && e && live::entrant_rows(e, rows);
+}
+
+bool has_row(const std::vector<live::Row> &rows, uint32_t driver)
+{
+    return std::any_of(rows.begin(), rows.end(),
+                       [&](const live::Row &r) { return al::same_driver(live::driver_of(r.rec), driver); });
+}
+
+// The game's creation with the report around it. The driver is read again afterwards: the call itself reads it last.
+void run_create(void *setup, void *data)
+{
+    if (!report_on())
+        return orig_create(setup, data);
+    auto s = reinterpret_cast<uintptr_t>(setup);
+    cr::Facts f;
+    std::vector<live::Row> before, after;
+    bool read_before = setup_rows(s, before);
+    if (uint8_t engine = NO_ENGINE; mem::read(reinterpret_cast<uintptr_t>(data) + RECORD_ENGINE, engine))
+        f.engine = engine;
+    read_stock(s, f);
+    orig_create(setup, data);
+    f.driver = player_driver(s);
+    if (f.driver)
+        f.driver_listed = driver_listed(s, *f.driver);
+    if (read_before) {
+        f.rows_before = before.size();
+        if (f.driver)
+            f.row_before = has_row(before, *f.driver);
+    }
+    if (setup_rows(s, after)) {
+        f.rows_after = after.size();
+        f.humans = size_t(std::count_if(after.begin(), after.end(), [](const live::Row &r) { return live::human(r.rec); }));
+        if (f.driver)
+            f.row_after = has_row(after, *f.driver);
+    }
+    swofty::log("[myteam] create: %s", cr::line(f).c_str());
+    if (cr::broken(f))
+        swofty::log("[myteam] create: ERROR: the game made this career without a human player (%s). The career is probably "
+                    "broken: Advance at Team HQ can crash the game",
+                    cr::cause(f));
+}
+
 void create_own(void *setup, void *data)
 {
     log_cash(reinterpret_cast<uintptr_t>(setup), reinterpret_cast<uintptr_t>(data));
-    orig_create(setup, data);
+    run_create(setup, data);
     uintptr_t s = reinterpret_cast<uintptr_t>(setup), e = 0;
     uint32_t made = al::NO_KEY;
     if (mem::read(s + SETUP_ENTITY, e) && mem::read(s + SETUP_TEAM, made))
@@ -1486,7 +1605,7 @@ void create(void *setup, void *data)
     log_cash(s, d);
     building = key;
     open_catch_up(key);
-    orig_create(setup, data);
+    run_create(setup, data);
     building = 0;
     substitute = 0;
     if (sponsor)

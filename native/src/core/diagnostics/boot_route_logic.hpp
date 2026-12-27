@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/diagnostics/crash/stall_order_logic.hpp"
+#include "core/diagnostics/menu_scene_logic.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -102,6 +103,10 @@ struct Snapshot {
     uint64_t listeners_begin = 0, listeners_end = 0;
     size_t listeners_total = 0, listeners_shown = 0;
     uint64_t listener_fn[kMaxListeners] = {}, listener_arg[kMaxListeners] = {};
+
+    // The main menu's scene; shown only where its fields are proven and its switch is on.
+    bool menu_on = false;
+    menu_scene::Scene menu;
 
     uint8_t record_raw[kRecordRaw] = {};
     bool record_row[kRecordRaw / kRow] = {};
@@ -272,6 +277,8 @@ inline size_t text(const Snapshot &s, char *out, size_t cap, Namer name)
                 o.put("    (%zu more not read)\n", s.listeners_total - s.listeners_shown);
         }
     }
+    if (s.menu_on)
+        menu_scene::text(o, s.menu);
     o.put("  record bytes +0x00..+0x%zx at 0x%llx:\n", kRecordRaw, (unsigned long long)s.at.record);
     rows_text(o, s.record_raw, s.record_row, kRecordRaw);
     if (s.job_read && s.job) {

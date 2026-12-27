@@ -3734,6 +3734,7 @@ static void stage_early(void)
            (long long)probe[32], wrap);
     expect(site == 7 && probe[32] == 1 && wrap == 91,
            "stages: the early plugin's site and wrap are installed at the entries of both targets");
+    expect(fake_caller() == 1 && probe[45] == 1, "stages: the early plugin's site runs on a call and the callee is the game's");
     if (mx)
         CloseHandle(mx);
 }
@@ -3780,6 +3781,9 @@ static int stage_window(HWND w)
     expect(probe[40] == 5, "stages: fn<Fake_Stage_Plain>, whose KB address holds other bytes, is found by a scan and runs");
     expect(fake_stage_site() == 7 && probe[32] == 3 && fake_stage_wrap() == 91 && fake_stage_plain() == 5,
            "stages: the game's own calls still go through the early hooks, the unhooked target is vanilla");
+    int64_t sited = probe[45];
+    expect(fake_caller() == 1 && probe[45] == sited + 1,
+           "stages: a redirect that loads after a site on the same call is left out, the site still runs");
     printf("%s (%d failure(s))\n", fails ? "FAILED" : "ALL PASSED", fails);
     DestroyWindow(w);
     return fails != 0;
@@ -4332,7 +4336,9 @@ int main(int argc, char **argv)
                    : "wrap chain on FeHome_Handle_Command: t_chain_c(10) > swofty_core(0, passes through) > t_chain_a(0) > "
                      "t_chain_b(0, loaded later) > game");
     expect(slot8() == 15, "vtable chain on one slot: t_chain_c(10) * 3 around t_chain_a(0) + 5");
+    int64_t sited = probe[7];
     expect(fake_caller() == 101, "redirect: the call reaches the mod, orig is the old callee");
+    expect(probe[7] == sited + 1, "site over redirect: t_chain_c's site runs on the call t_chain_a redirects");
     expect(fake_patchable() == 2, "patch: expect bytes checked, new bytes written");
     expect(probe[0] == 1, "SWOFTY_ON_LOAD ran after the commit; fields are per object and released");
     expect(probe[2] == 1 && probe[3] == 1, "v1 plugin gets API v1 after the mixin commit (wrap already installed)");

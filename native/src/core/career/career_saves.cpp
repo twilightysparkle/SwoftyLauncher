@@ -14,6 +14,7 @@
 #include <swofty/mixin.hpp>
 
 #include "core/apply/content/vehicle_override.hpp"
+#include "core/career/career_entity.hpp"
 #include "core/career/career_saves_logic.hpp"
 #include "core/hooks/core_events.hpp"
 #include "core/hooks/hooks.hpp"
@@ -198,6 +199,8 @@ void refresh_locked(const hk::Facts &f)
         index_.set_int(id, "season", season);
     if (round)
         index_.set_int(id, "round", round);
+    if (uint32_t look = 0; career::game::player_look(look))
+        index_.set_look(id, look);
     std::string label = described.label.empty() ? cs::label_of(group, driver, team, season) : described.label;
     index_.set_text(id, "label", label);
     index_.touch(id)["status"] = Value(cs::STATUS_PRESENT);

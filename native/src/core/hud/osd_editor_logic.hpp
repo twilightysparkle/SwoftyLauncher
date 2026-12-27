@@ -9,6 +9,8 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "core/runtime/json.hpp"
@@ -178,6 +180,23 @@ inline Place clamped(Place p)
     return p;
 }
 
+// Where an element the game links to a group element goes when that one is placed at `leader`. As in the game's own
+// editor it keeps its distance to the group element and takes a changed size, opacity or visibility from it.
+inline Place follow(const Place &leader, const Place &leader_from, const Place &from)
+{
+    Place p = from;
+    p.x += leader.x - leader_from.x;
+    p.y += leader.y - leader_from.y;
+    uint8_t changed = between(leader_from, leader, 0).fields;
+    if (changed & SHOWN)
+        p.enabled = leader.enabled;
+    if (changed & OPACITY)
+        p.opacity = leader.opacity;
+    if (changed & SCALE)
+        p.scale = leader.scale;
+    return p;
+}
+
 struct Preset {
     std::string id, name;
     Patches items;
@@ -224,6 +243,53 @@ struct ElementKey {
     int profile = -1;
 };
 
+// The game's linked elements among those the editor knows. A linked element is placed and hidden with its group
+// element and is not one of its own in the editor.
+struct Links {
+    std::unordered_map<uint32_t, std::vector<uint32_t>> of;
+    std::unordered_map<uint32_t, uint32_t> leader;
+
+    bool operator==(const Links &o) const { return of == o.of; }
+    bool follows(uint32_t key) const { return leader.count(key) != 0; }
+};
+
+inline Links links_of(const std::unordered_map<uint32_t, std::vector<uint32_t>> &table, const std::vector<ElementKey> &elems)
+{
+    Links out;
+    for (const ElementKey &e : elems) {
+        auto it = table.find(e.key);
+        if (it == table.end())
+            continue;
+        for (uint32_t k : it->second)
+            if (k != e.key && !table.count(k) && out.leader.emplace(k, e.key).second)
+                out.of[e.key].push_back(k);
+    }
+    return out;
+}
+
+// The linked elements' new places once the element `key` moved from `was` to `now`. One that still sits at its default
+// while the group element does not was left behind by an older version, which wrote the group element alone: it joins the
+// group again. One with a place of its own keeps its distance. `live` and `defaults` look a key up in the game's two
+// maps: bool(uint32_t, Place &).
+template <class Live, class Defaults>
+std::vector<std::pair<uint32_t, Place>> linked_places(const Links &links, uint32_t key, const Place &was, const Place &now,
+                                                      const Live &live, const Defaults &defaults)
+{
+    std::vector<std::pair<uint32_t, Place>> out;
+    auto it = links.of.find(key);
+    if (it == links.of.end())
+        return out;
+    Place leader_from;
+    bool moved = defaults(key, leader_from) && !same(was, leader_from);
+    for (uint32_t k : it->second) {
+        Place at, from;
+        if (!live(k, at))
+            continue;
+        out.push_back({k, moved && defaults(k, from) && same(at, from) ? follow(now, leader_from, from) : follow(now, was, at)});
+    }
+    return out;
+}
+
 // What hiding asks of the game while the editor is open: the keys of hidden stock elements, whose art the editor
 // draws at no opacity, and of hidden addon slots, whose read tells the addon to draw nothing.
 struct HiddenKeys {
@@ -233,12 +299,16 @@ struct HiddenKeys {
     bool operator==(const HiddenKeys &o) const { return stock == o.stock && slots == o.slots; }
 };
 
-inline HiddenKeys hidden_keys(const Library &lib, const std::vector<ElementKey> &elems)
+inline HiddenKeys hidden_keys(const Library &lib, const std::vector<ElementKey> &elems, const Links &links = {})
 {
     HiddenKeys out;
-    for (const ElementKey &e : elems)
-        if (is_hidden(lib, e.profile, e.comp))
-            (addon_slot(e.comp) ? out.slots : out.stock).push_back(e.key);
+    for (const ElementKey &e : elems) {
+        if (links.follows(e.key) || !is_hidden(lib, e.profile, e.comp))
+            continue;
+        (addon_slot(e.comp) ? out.slots : out.stock).push_back(e.key);
+        if (auto it = links.of.find(e.key); it != links.of.end())
+            out.stock.insert(out.stock.end(), it->second.begin(), it->second.end());
+    }
     std::sort(out.stock.begin(), out.stock.end());
     std::sort(out.slots.begin(), out.slots.end());
     return out;

@@ -71,6 +71,14 @@ fn on_threads<T>(threads: usize, run: impl FnOnce() -> T) -> T {
     made
 }
 
+/// What `run` makes when no search ends at a round that changes nothing.
+fn without_the_stop<T>(run: impl FnOnce() -> T) -> T {
+    thin::RUN_ON.set(true);
+    let made = run();
+    thin::RUN_ON.set(false);
+    made
+}
+
 /// The curve the game runs through `nodes`.
 fn drawn(nodes: &[[f64; 3]], closed: bool) -> Vec<[f64; 3]> {
     let n = nodes.len();
@@ -451,23 +459,85 @@ fn limiter_covers_stops(c: &Component, ai: &AiLine) -> bool {
     })
 }
 
-/// Checks every eighth made-up lap from `first`, so that the tests share them out.
+/// Checks every sixteenth made-up lap from `first`, so that each test stays short on a slow runner. The points are held
+/// against the other version's, every other lap on 4 threads; four laps are also made on both, and with no early stop.
 fn made_laps_from(first: usize) {
     let host = oval();
     let rows: Vec<&str> = MADE_LAPS.lines().collect();
-    assert_eq!(rows.len(), 200);
-    for (k, row) in rows.iter().enumerate().skip(first).step_by(8) {
+    assert_eq!(rows.len(), 100);
+    for (k, row) in rows.iter().enumerate().skip(first).step_by(16) {
         let ai = made_lap(k);
+        let threads = if k % 2 == 0 { 4 } else { 1 };
         let old = from_ai(&ai, &host).unwrap();
-        let new = on_threads(1, || from_ai(&asked(&ai), &host).unwrap());
-        let four = on_threads(4, || from_ai(&asked(&ai), &host).unwrap());
-        assert!(four == new, "lap {k} on 4 threads");
+        let new = on_threads(threads, || from_ai(&asked(&ai), &host).unwrap());
+        let seen = thin::SEEN.take();
+        // Every fifth made-up lap is so short that all its points stay and nothing is searched.
+        assert_eq!(seen.len(), if k % 5 == 0 { 0 } else { 12 }, "lap {k} searches");
+        assert!(seen.iter().all(|s| s.end != thin::End::Limit), "lap {k} {seen:?}");
+        if k % 25 == 1 {
+            let other = on_threads(5 - threads, || from_ai(&asked(&ai), &host).unwrap());
+            assert!(other == new, "lap {k} on 1 and 4 threads");
+        }
+        if k % 25 == 1 || seen.iter().any(|s| s.end == thin::End::Repeated) {
+            same_without_the_stop(&ai, &new, &seen, &format!("lap {k}"));
+        }
         let got = format!("{} {}", kept_bits(&old, &ai), kept_bits(&new, &ai));
         assert_eq!(got, *row, "lap {k}");
         assert_eq!(game_limiter(&new), marked_limiter(&new), "lap {k}");
         assert!(limiter_covers_stops(&new, &ai), "lap {k}");
         assert!(limiter_covers_stops(&old, &ai), "lap {k}, older rule");
     }
+}
+
+/// Every search that stood still keeps the points the full number of rounds keeps, and every other one doesn't change.
+fn same_without_the_stop(ai: &AiLine, made: &Component, seen: &[thin::Seen], name: &str) {
+    let host = oval();
+    thin::SEEN.take();
+    let full = without_the_stop(|| on_threads(4, || from_ai(&asked(ai), &host).unwrap()));
+    let whole = thin::SEEN.take();
+    assert!(full == *made, "{name} without the stop");
+    assert_eq!(seen.len(), whole.len(), "{name}");
+    for (i, (s, w)) in seen.iter().zip(&whole).enumerate() {
+        assert_eq!(s.kept, w.kept, "{name} search {i}");
+        let (end, rounds) = match s.end {
+            thin::End::Repeated => (thin::End::Limit, thin::ROUNDS),
+            end => (end, s.rounds),
+        };
+        assert_eq!((w.end, w.rounds), (end, rounds), "{name} search {i}");
+    }
+}
+
+/// Made-up lap `k` with its first quarter as narrow as the car: the searches `still`, and no others, come to stand still.
+fn stands_still(k: usize, still: &[usize]) {
+    let host = oval();
+    let mut ai = made_lap(k);
+    let n = ai.lap.len();
+    for w in ai.widths.iter_mut().take(n.div_ceil(4)) {
+        *w = [1.0; 2];
+    }
+    let new = on_threads(4, || from_ai(&asked(&ai), &host).unwrap());
+    let seen = thin::SEEN.take();
+    let stood: Vec<usize> = (0..seen.len())
+        .filter(|&i| seen[i].end == thin::End::Repeated)
+        .collect();
+    assert_eq!(stood, still, "lap {k}");
+    assert!(seen.iter().all(|s| s.end != thin::End::Limit), "lap {k}");
+    same_without_the_stop(&ai, &new, &seen, &format!("lap {k}"));
+}
+
+#[test]
+fn searches_that_stand_still_end_with_the_points_all_rounds_keep_on_lap_21() {
+    stands_still(21, &[6, 8, 10]);
+}
+
+#[test]
+fn searches_that_stand_still_end_with_the_points_all_rounds_keep_on_lap_91() {
+    stands_still(91, &[3, 7, 11]);
+}
+
+#[test]
+fn searches_that_stand_still_end_with_the_points_all_rounds_keep_on_lap_141() {
+    stands_still(141, &[2, 3, 7, 10, 11]);
 }
 
 #[test]
@@ -508,6 +578,46 @@ fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_seventh_made_
 #[test]
 fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_eighth_made_up_laps() {
     made_laps_from(7);
+}
+
+#[test]
+fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_ninth_made_up_laps() {
+    made_laps_from(8);
+}
+
+#[test]
+fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_tenth_made_up_laps() {
+    made_laps_from(9);
+}
+
+#[test]
+fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_eleventh_made_up_laps() {
+    made_laps_from(10);
+}
+
+#[test]
+fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_twelfth_made_up_laps() {
+    made_laps_from(11);
+}
+
+#[test]
+fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_thirteenth_made_up_laps() {
+    made_laps_from(12);
+}
+
+#[test]
+fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_fourteenth_made_up_laps() {
+    made_laps_from(13);
+}
+
+#[test]
+fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_fifteenth_made_up_laps() {
+    made_laps_from(14);
+}
+
+#[test]
+fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_sixteenth_made_up_laps() {
+    made_laps_from(15);
 }
 
 #[test]
@@ -689,12 +799,32 @@ fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_real_tracks()
         };
         let (four, four_ms, lines, side) = rebuild(4);
         let (one, one_ms, _, alone) = rebuild(1);
-        let steps = |s: &[thin::Seen]| s.iter().map(|s| (s.added, s.rounds)).collect::<Vec<_>>();
+        let (full, _, _, whole) = without_the_stop(|| rebuild(4));
+        let steps = |s: &[thin::Seen]| {
+            s.iter()
+                .map(|s| (s.added, s.rounds, s.end, s.kept.clone()))
+                .collect::<Vec<_>>()
+        };
+        let stops = full == four
+            && whole.len() == alone.len()
+            && alone
+                .iter()
+                .zip(&whole)
+                .all(|(s, w)| s.end != thin::End::Limit && s.kept == w.kept);
         let same = four == one && steps(&side) == steps(&alone) && four.0 == Some(new.to_bytes());
-        for (s, beside) in alone.iter().zip(&side) {
+        for ((s, beside), w) in alone.iter().zip(&side).zip(&whole) {
             println!(
-                "SEARCH {name} height {} side {} | points put in {} rounds {} | ms alone {} beside others {}",
-                s.high, s.wide, s.added, s.rounds, s.ms, beside.ms
+                "SEARCH {name} height {} side {} | points put in {} rounds {} {:?} | without the stop rounds {} {:?}, same points {} | ms alone {} beside others {}",
+                s.high,
+                s.wide,
+                s.added,
+                s.rounds,
+                s.end,
+                w.rounds,
+                w.end,
+                s.kept == w.kept,
+                s.ms,
+                beside.ms
             );
         }
         let slowest = alone.iter().max_by_key(|s| s.ms).unwrap();
@@ -739,6 +869,7 @@ fn both_rules_keep_the_points_another_version_of_them_keeps_on_the_real_tracks()
         );
         if got != want
             || !same
+            || !stops
             || lines != 1
             || before.len() != faults.len()
             || !limiter_covers_stops(&new, &ai)

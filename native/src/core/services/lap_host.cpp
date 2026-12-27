@@ -15,6 +15,7 @@
 #include "core/runtime/version.hpp"
 #include "core/services/lap_host.hpp"
 #include "core/services/lap_marks_logic.hpp"
+#include "core/services/lap_notice_logic.hpp"
 
 #include <swofty/mixin.hpp>
 #include <swofty/systems/laps.hpp>
@@ -335,6 +336,20 @@ int recorded(const char *path, int32_t time_ms, int32_t valid)
 
 int copy(void *to, const void *from, size_t n) { return swofty_core::hooks::guard::copy_memory(to, from, n); }
 
+// The lap module is optional. Read once during overlay setup so the warning
+// also works without the module and never needs file I/O on a driving frame.
+const std::string &practice_line()
+{
+    static const std::string line = unranked_notice(runtime::read_file(runtime::swofty_root() + L"tt.json", size_t(1) << 20));
+    return line;
+}
+
+bool in_practice()
+{
+    return !practice_line().empty() &&
+           swofty_core::apply::moments::mode_kind() == swofty_core::apply::facts::ModeKind::time_trial;
+}
+
 std::mutex notice_lock;
 std::string notice_text;
 std::atomic<bool> notice_on{false};
@@ -540,18 +555,22 @@ void screen(const char *name)
 
 bool notice_wanted()
 {
+    if (!practice_line().empty()) {
+        swofty_core::apply::moments::mode_watch();
+        return true;
+    }
     auto c = live();
     return c && c->notice_wanted && c->notice_wanted();
 }
 
-bool notice_drawing() { return notice_on.load(std::memory_order_relaxed); }
+bool notice_drawing() { return in_practice() || notice_on.load(std::memory_order_relaxed); }
 
 void notice_paint(hud::drawlist::Frame &f, uint64_t)
 {
-    if (!notice_on.load(std::memory_order_relaxed))
-        return;
     std::string text;
-    {
+    if (in_practice())
+        text = practice_line();
+    else if (notice_on.load(std::memory_order_relaxed)) {
         std::lock_guard<std::mutex> g(notice_lock);
         text = notice_text;
     }

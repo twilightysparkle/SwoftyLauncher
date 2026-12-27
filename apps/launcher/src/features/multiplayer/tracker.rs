@@ -6,6 +6,7 @@ use swofty_i18n::{tr, trf};
 
 use super::career::{career_doing, career_wait_lines, is_career, partner_wait};
 use super::model::{OwnFix, StepCard, StepRow, older_line, repeats};
+use crate::services::game::{closed_not_responding, still_loading};
 
 /// What the launcher itself knows about the room's game, beside the session's state.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -29,6 +30,10 @@ pub(crate) struct Here {
     pub(crate) saved_copy: bool,
     /// What gets this player newer room software, when another player has it.
     pub(crate) own_fix: OwnFix,
+    /// F1 25 still loads and Windows marks its window as not responding.
+    pub(crate) loading_silent: bool,
+    /// The last game was closed while it wasn't responding.
+    pub(crate) not_responding: bool,
 }
 
 impl Here {
@@ -230,11 +235,14 @@ fn focus(
     let mut note = None;
     let title = match mark {
         Mark::Failed | Mark::Warning => {
-            let problem = row.problem.clone().unwrap_or_else(|| Problem {
+            let mut problem = row.problem.clone().unwrap_or_else(|| Problem {
                 text: row.title.clone(),
                 retry: false,
                 detail: None,
             });
+            if here.not_responding && !here.running && problem_code(state, &row.id) == Some("game_crashed") {
+                problem.text = closed_not_responding().to_owned();
+            }
             let title = (!same_words(&problem.text, subtitle)).then(|| problem.text.clone());
             let said = [problem.text.as_str(), subtitle];
             push_new(&mut lines, problem.detail.clone(), &said);
@@ -265,6 +273,11 @@ fn focus(
             let waits = partner_wait(&row.id, row.detail.as_deref(), state).filter(|_| mark == Mark::Active);
             let (title, after) = waits.unwrap_or_else(|| (doing(row, state, here), Vec::new()));
             push_new(&mut lines, launcher_line(row, state, here), &[title.as_str()]);
+            push_new(
+                &mut lines,
+                loading_line(row, mark, live && here.loading_silent),
+                &[],
+            );
             push_new(
                 &mut lines,
                 row.detail.clone().filter(|d| after.is_empty() && !restated(d)),
@@ -335,12 +348,19 @@ fn retry_starts() -> &'static str {
 
 /// The failed step's problem says the game is gone, so Retry starts it again.
 fn game_gone(state: &SessionState, id: &str) -> bool {
-    state
-        .steps
-        .iter()
-        .find(|s| s.id == id)
-        .and_then(|s| s.problem.as_ref())
-        .is_some_and(|p| matches!(p.code.as_str(), "game_exited" | "game_crashed"))
+    matches!(problem_code(state, id), Some("game_exited" | "game_crashed"))
+}
+
+/// The code of the problem the session names for the step `id`.
+fn problem_code<'a>(state: &'a SessionState, id: &str) -> Option<&'a str> {
+    let step = state.steps.iter().find(|s| s.id == id)?;
+    step.problem.as_ref().map(|p| p.code.as_str())
+}
+
+/// Beside a step the game loads in: that it still does, while its window doesn't answer.
+fn loading_line(row: &StepRow, mark: Mark, silent: bool) -> Option<String> {
+    let loads = matches!(row.id.as_str(), "build" | "game" | "network" | "lobby");
+    (silent && loads && mark == Mark::Active).then(|| still_loading().to_owned())
 }
 
 /// A warning step's problem, or the session's problem no step carries, beside the step the session is on. The

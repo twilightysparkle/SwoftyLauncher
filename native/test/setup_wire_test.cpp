@@ -164,6 +164,17 @@ int main()
     expect(c::choose_bulk(lying, t).read == c::WireRead::drop, "a length beyond the data is never read");
     expect(c::choose_bulk(host.at(1), {}).read == c::WireRead::drop, "no table reads nothing");
 
+    const std::vector<c::WireTable> both{{"old_cars", with}, {"other", strange}}, turned{{"other", strange}, {"old_cars", with}};
+    const uint32_t print = c::wire_tables_print(stock, both);
+    expect(print && print == c::wire_tables_print(stock, turned),
+           "the layouts a game knows make one number, whatever their order");
+    expect(print != c::wire_tables_print(stock, {{"old_cars", with}}), "a layout the other game lacks makes another number");
+    expect(print != c::wire_tables_print(stock, {{"old_cars", strange}, {"other", strange}}), "so do other steps of a layout");
+    expect(print != c::wire_tables_print(stock, {{"new_cars", with}, {"other", strange}}),
+           "and another layout with the same steps");
+    expect(c::wire_tables_print(stock, {}) && c::wire_tables_print(stock, {}) != c::wire_tables_print(with, {}),
+           "a game without a layout has a number of its own steps");
+
     c::SetupSteps cells = stock;
     auto rd = [&](int s, float &mn, float &mx, int &st) {
         mn = 0;
@@ -175,10 +186,14 @@ int main()
     c::ScopeSwitch sw;
     sw.enter(layout, rd, wr);
     expect(cells == with, "the layout is on");
-    expect(sw.message_steps(cells, false) == stock, "before the setup screen opened the message goes out without the layout");
-    expect(sw.message_steps(cells, true) == with, "and with it afterwards");
+    expect(sw.message_steps(cells, false, false) == stock,
+           "before the setup screen opened the message goes out without the layout");
+    expect(sw.message_steps(cells, true, false) == with, "and with it afterwards");
+    expect(sw.message_steps(cells, false, true) == with, "and before it when every game in the room reads those steps");
+    expect(sw.message_steps(cells, true, true) == with, "and with it when both are so");
     sw.leave(wr);
-    expect(cells == stock && sw.message_steps(cells, false) == stock && sw.message_steps(cells, true) == stock,
+    expect(cells == stock && sw.message_steps(cells, false, false) == stock && sw.message_steps(cells, true, false) == stock &&
+               sw.message_steps(cells, false, true) == stock,
            "with no layout on the message has the game's steps");
     expect(c::layout_may_be_on(true, false, true), "a layout is on once the setup screen opened, whatever the switches");
     expect(c::layout_may_be_on(false, true, false), "it is on before that when the messages are apart from it");

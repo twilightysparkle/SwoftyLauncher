@@ -82,4 +82,7 @@ private:
 
 extern Overlay overlay;
 
+// Logs how long loading fonts has held up the threads that asked for them so far.
+void log_font_times();
+
 }

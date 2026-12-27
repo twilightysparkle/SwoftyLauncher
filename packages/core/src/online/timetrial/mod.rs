@@ -13,6 +13,7 @@ pub mod queue;
 pub mod swlap;
 pub mod ticks;
 pub mod toast;
+pub mod unranked;
 pub mod upload;
 pub mod watch;
 
@@ -66,6 +67,10 @@ pub fn write_session_keys(game: &Path, session: Option<&Nonce>, bridge: bool) ->
     let _held = SESSION_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = game.join(SESSION_FILE);
     let mut doc = read_object(&path);
+    // A late nonce retry must not arm a practice session.
+    if doc.contains_key(unranked::SESSION_KEY) {
+        return Err(std::io::Error::other("this Time Trial session is unranked"));
+    }
     doc.insert("tt_boards".into(), true.into());
     match session {
         Some(n) => doc.insert("tt_nonce".into(), n.nonce.clone().into()),

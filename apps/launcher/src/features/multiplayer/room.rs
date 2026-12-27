@@ -8,7 +8,7 @@ use gpui_kit::*;
 use swofty_core::online::multiplayer::types::{MemberState, Phase, Problem, RoomContent, SessionState};
 use swofty_i18n::{tr, trf};
 
-use super::career::{career_member_word, is_career};
+use super::career::{career_lost_word, career_member_word, is_career};
 use super::model::*;
 use crate::features::social::people::Person;
 use crate::shell::{Page, Shell};
@@ -31,14 +31,16 @@ impl Shell {
             self.rooms.game.launching || self.launching.launch.is_some() || self.game.build.is_some();
         let after = game_after_room(state.phase.is_over(), starting)
             .map(|text| div().text_size(font_px(13.)).text_color(p.text_muted).child(text));
+        let memory = self.memory_note(state, p, cx);
         if let Some(card) = StepCard::of(state, self.rooms.leaving) {
             let headline = st
                 .problem
                 .as_ref()
                 .map_or(st.progress.label.as_str(), |problem| problem.text.as_str());
             return match self.step_card(&card, headline, state, subtitle, p, cx) {
-                Some(card) => Some(card.children(after)),
-                None => after.map(|after| self.room_card(p).child(after)),
+                Some(card) => Some(card.children(memory).children(after)),
+                None if memory.is_none() && after.is_none() => None,
+                None => Some(self.room_card(p).children(memory).children(after)),
             };
         }
         let over = state.phase.is_over();
@@ -73,6 +75,7 @@ impl Shell {
                 .gap(px(14.))
                 .child(self.status_head(st, state, p, cx))
                 .when(!over, |d| d.child(bar).child(steps))
+                .children(memory)
                 .children(after),
         )
     }
@@ -301,6 +304,14 @@ impl Shell {
                         .on_click(cx.listener(|this, _, _, cx| this.room_show_game(cx))),
                 )
             })
+            .when(!m.leaving && m.careers.again(state).is_some(), |d| {
+                d.child(
+                    Btn::new("mp-room-again", tr("Create a new room"), p)
+                        .icon(IconName::Plus)
+                        .disabled(m.careers.preparing.is_some())
+                        .on_click(cx.listener(|this, _, window, cx| this.room_again(window, cx))),
+                )
+            })
             .child(
                 Btn::new(
                     "mp-leave",
@@ -453,6 +464,8 @@ impl Shell {
             let career = career.and_then(|created| career_member_word(m, created));
             (career.unwrap_or(word), tone)
         });
+        let lost = career.and_then(|_| career_lost_word(m, crate::services::game::now_secs() as u64));
+        let word = lost.unwrap_or_else(|| word.to_owned());
         let who = Person::from(m);
         let open = (!m.me).then(|| m.id.clone());
         let add = (!m.me && !self.person_friend(&who)).then(|| {

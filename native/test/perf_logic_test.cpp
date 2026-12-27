@@ -4,11 +4,13 @@
 // native/test/run_tests.sh perf_logic.
 
 #include "core/diagnostics/perf_logic.hpp"
+#include "core/diagnostics/perf/memory_logic.hpp"
 
 #include <cstdio>
 #include <string>
 
 namespace lg = perf::logic;
+namespace mem = perf::memory;
 
 static int g_fail;
 
@@ -234,6 +236,101 @@ static void slots()
     CHECK(lg::site_slot(0x180001234, 10) != lg::site_slot(0x180001235, 10));
 }
 
+constexpr uint64_t MB = mem::MIB, GB = mem::GIB;
+
+static mem::Process process(uint32_t pid, uint32_t parent, uint64_t created, uint64_t mib, const char *name)
+{
+    return {pid, parent, created, mib * MB, name, true};
+}
+
+static uint64_t group(const mem::Holders &h, const std::string &name)
+{
+    for (const mem::Group &g : h.named)
+        if (g.name == name)
+            return g.bytes / MB;
+    return 0;
+}
+
+static void memory_groups()
+{
+    std::vector<mem::Process> all = {process(10, 1, 100, 160, "Swofty-Launcher.exe"),
+                                     process(11, 10, 110, 90, "msedgewebview2.exe"),
+                                     process(12, 11, 111, 700, "msedgewebview2.exe"),
+                                     process(13, 10, 112, 40, "their-addon-helper.exe"),
+                                     process(14, 10, 113, 5, "cmd.exe"),
+                                     process(15, 14, 114, 300, "steam.exe"),
+                                     process(16, 15, 115, 60, "private-name.exe"),
+                                     process(17, 10, 50, 30, "older-than-its-parent.exe"),
+                                     process(20, 2, 10, 200, "msedgewebview2.exe"),
+                                     process(30, 3, 10, 1000, "chrome.exe"),
+                                     process(31, 30, 11, 500, "chrome.exe"),
+                                     process(40, 4, 10, 2000, "secret-tool.exe"),
+                                     process(41, 40, 11, 1500, "secret-tool.exe"),
+                                     process(50, 5, 10, 14000, "F1_25.exe"),
+                                     process(60, 6, 10, 12, "simhubwpf.exe")};
+    all.push_back({99, 0, 0, 0, "protected.exe", false});
+    mem::Holders h = mem::holders(all);
+    CHECK(group(h, "launcher") == 160 && group(h, "launcher web views") == 790 && group(h, "launcher helpers") == 45);
+    CHECK(group(h, "Steam") == 300 && group(h, "other web views") == 200 && group(h, "Chrome") == 1500);
+    CHECK(group(h, "second copy of the game") == 14000 && group(h, "simhubwpf") == 12);
+    CHECK(h.unnamed == 3590 * MB && h.unnamed_count == 4 && h.largest == 3500 * MB && h.largest_count == 2);
+    CHECK(h.unreadable == 1);
+    mem::Totals t;
+    t.commit = 40000 * MB, t.limit = 41000 * MB, t.game = 15000 * MB;
+    t.paged_pool = 900 * MB, t.nonpaged_pool = 700 * MB, t.pools_known = true, t.hours_up = 366;
+    std::string line = mem::holders_line("less than 2 GB free", t, int64_t(4000 * MB), h, 1.26);
+    CHECK_EQ(
+        line,
+        "[perf] memory use, MiB (less than 2 GB free): commit 40000/41000, game 15000, outside the game 25000 (+4000 since the "
+        "last such line); second copy of the game 14000, Chrome 1500 in 2, launcher web views 790 in 2, Steam 300, other web "
+        "views 200, launcher 160, launcher helpers 45 in 2, smaller known programs 12, other programs 3590 in 4 (the largest "
+        "3500 in 2); Windows kernel 900 paged, 700 nonpaged; Windows up 366 h; not explained 2803; 1 process(es) not "
+        "readable; read in 1.3 ms");
+    for (const char *name : {"secret", "private-name", "their-addon", "cmd.exe", "protected", "older-than"})
+        CHECK(line.find(name) == std::string::npos);
+    std::vector<mem::Process> loop = {process(1, 2, 0, 1, "a.exe"), process(2, 1, 0, 1, "b.exe"), process(3, 3, 0, 1, "c.exe")};
+    CHECK(mem::holders(loop).unnamed_count == 3);
+}
+
+static void memory_watch()
+{
+    mem::Watch steps;
+    CHECK(std::string(steps.due(34 * GB, 54 * GB, 16 * GB)) == "first minute");
+    CHECK(!steps.due(36 * GB, 54 * GB, 16 * GB));
+    CHECK(std::string(steps.due(38 * GB, 54 * GB, 16 * GB)) == "3 GB more outside the game" && steps.since == int64_t(4 * GB));
+    CHECK(!steps.due(39 * GB, 54 * GB, 17 * GB));
+    CHECK(std::string(steps.due(42 * GB, 54 * GB, 17 * GB)) == "3 GB more outside the game");
+    CHECK(!steps.due(46 * GB, 54 * GB, 17 * GB));
+    CHECK(std::string(steps.due(49 * GB, 54 * GB, 17 * GB)) == "less than 6 GB free");
+    CHECK(std::string(steps.due(53 * GB, 54 * GB, 17 * GB)) == "less than 2 GB free");
+    CHECK(steps.lines == 5 && !steps.due(60 * GB, 70 * GB, 17 * GB) && !steps.due(69 * GB, 70 * GB, 17 * GB));
+
+    mem::Watch short_of_memory;
+    const uint64_t commit[] = {33895, 34005, 34087, 35854, 37740, 39406, 40884, 42605},
+                   limit[] = {35085, 37149, 37149, 38190, 38190, 40250, 41279, 42857},
+                   game[] = {13282, 13412, 13431, 13575, 14951, 15200, 14722, 15232};
+    std::string seen;
+    for (int i = 0; i < 8; i++)
+        if (short_of_memory.due(commit[i] * MB, limit[i] * MB, game[i] * MB))
+            seen += std::to_string(i) + " ";
+    CHECK_EQ(seen, "0 5 7 ");
+
+    mem::Watch unknown;
+    CHECK(!unknown.due(0, 0, 0) && unknown.lines == 0);
+}
+
+static void memory_warning()
+{
+    mem::Warning w;
+    CHECK(!w.reading(0, 1 * GB) && !w.reading(5, 1 * GB) && w.reading(10, 1 * GB));
+    CHECK(!w.reading(15, 1 * GB) && !w.reading(60, 5 * GB) && !w.reading(65, 1 * GB) && !w.reading(90, 1 * GB));
+    CHECK(!w.reading(95, 7 * GB) && !w.reading(100, 1 * GB) && !w.reading(105, 3 * GB) && !w.reading(110, 1 * GB));
+    CHECK(!w.reading(115, 1 * GB) && w.reading(120, 1 * GB) && w.count == 2);
+    CHECK(!w.reading(130, 9 * GB) && !w.reading(135, 0) && !w.reading(150, 0) && w.count == 2);
+    CHECK_EQ(mem::warning_line(1, 1500 * MB), "[perf] low memory: a warning would have shown now (1 of 2): 1500 MiB of commit "
+                                              "free, below 2048 MiB for 10 s; nothing was shown to the player");
+}
+
 int main()
 {
     grouped();
@@ -246,6 +343,9 @@ int main()
     busiest();
     event_lines();
     slots();
+    memory_groups();
+    memory_watch();
+    memory_warning();
     if (g_fail) {
         std::printf("%d check(s) failed\n", g_fail);
         return 1;

@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use super::advance::{
     CTX_STEP, DUE, Due, FEEDER_GRID, FEEDER_STALE, FEEDER_STANDINGS, FEEDER_WEEKENDS, IDENTITY, LISTED, Look,
-    MARKER_STEP, MARKET, REHIDE, ROW, SEASON_STAFF, STAFF_STEP, VISIBLE, align, apply, look, policy,
-    snapshot,
+    MARKER_STEP, MARKET, PACE, PACE_DELTA, REHIDE, ROW, SEASON_STAFF, STAFF_STEP, VISIBLE, YOUR_CAR, align,
+    apply, look, paced, policy, snapshot,
 };
 use crate::games::f1_manager_24::build::addons::OnAddon;
 
@@ -1289,5 +1289,64 @@ fn a_season_change_keeps_the_created_team_and_the_team_the_player_manages() {
         };
         assert_eq!(teams("_keep"), kept);
         assert_eq!(teams("_pace_reset"), reset);
+    }
+}
+
+#[test]
+fn a_season_change_moves_the_design_screen_as_far_as_the_score() {
+    let teams = "CREATE TABLE {db}.Parts_TeamExpertise (TeamID INTEGER, PartType INTEGER, PartStat INTEGER,
+           Expertise decimal(8,4), SeasonStartExpertise decimal(8,4), NextSeasonExpertise decimal(8,4));
+         CREATE TABLE {db}.Parts_Designs_StatValues (DesignID INTEGER, PartStat INTEGER, Value decimal(8,4),
+           UnitValue decimal(8,4), DesignFocus decimal(8,4), ExpertiseGain decimal(8,4), ExpertiseEffect decimal(8,4));";
+    for (step, off, to, moved) in [
+        (PACE, false, 700.0, 0.25),
+        (PACE_DELTA, false, 700.0, 0.25),
+        (YOUR_CAR, false, 700.0, 0.25),
+        (PACE, false, 700.4, 0.2505),
+        (PACE_DELTA, false, 700.4, 0.2505),
+        (YOUR_CAR, false, 700.4, 0.2505),
+        (PACE, true, 700.4, 0.2004),
+        (PACE_DELTA, true, 700.4, 0.2004),
+        (YOUR_CAR, true, 700.4, 0.2004),
+    ] {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("ATTACH ':memory:' AS s; ATTACH ':memory:' AS v")
+            .unwrap();
+        for db in ["main", "s", "v"] {
+            c.execute_batch(&teams.replace("{db}", db)).unwrap();
+        }
+        c.execute_batch(
+            "CREATE TEMP TABLE _pace_reset AS SELECT 1 AS TeamID;
+             CREATE TEMP TABLE _pace_follow AS SELECT 1 AS TeamID;
+             CREATE TABLE main.Parts_Designs (DesignID INTEGER PRIMARY KEY, TeamID INTEGER, PartType INTEGER);
+             CREATE TABLE main.Parts_CarLoadout (TeamID INTEGER, DesignID INTEGER);
+             INSERT INTO main.Parts_Designs VALUES (100, 1, 3), (101, 1, 3);
+             INSERT INTO main.Parts_CarLoadout VALUES (1, 100);
+             INSERT INTO main.Parts_Designs_StatValues VALUES (100, 3, 400, 40, 0.7, 0, 0.3), (101, 3, 400, 40, 0.5, 0, 0.3);
+             INSERT INTO main.Parts_TeamExpertise VALUES (1, 3, 3, 500, 500, 500);
+             INSERT INTO v.Parts_TeamExpertise VALUES (1, 3, 3, 500, 500, 500);",
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO s.Parts_TeamExpertise VALUES (1, 3, 3, ?1, ?1, ?1)",
+            [to],
+        )
+        .unwrap();
+        c.execute_batch(&paced(step, off)).unwrap();
+        let read = |design: i64| -> (f64, f64) {
+            c.query_row(
+                "SELECT Value, ExpertiseEffect FROM main.Parts_Designs_StatValues WHERE DesignID = ?1",
+                [design],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        };
+        let (score, effect) = read(100);
+        assert!((score - (to - 100.0)).abs() < 1e-9, "{score}");
+        assert!(
+            (effect - 0.3 - moved).abs() < 1e-9,
+            "off {off}, to {to}: {effect}"
+        );
+        assert_eq!(read(101), (400.0, 0.3));
     }
 }

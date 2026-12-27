@@ -81,4 +81,7 @@ MixinManager &mixins();
 // A mixin kind's name in the loader's lines: wrap, site, vtable, redirect, patch or on_load ("?" for another).
 const char *kind_name(uint32_t k);
 
+// A site and a redirect share one call only with SWOFTY_SHARED_CALL_SITES=1: off until it has run in the real game.
+bool shared_call_sites();
+
 }

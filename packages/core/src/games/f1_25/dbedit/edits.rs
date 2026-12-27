@@ -1092,7 +1092,9 @@ mod tests {
             eprintln!("F1_25_DIR is not set; skipping");
             return;
         };
-        let Ok(bytes) = std::fs::read("/home/swofty/Downloads/Max33Verstappen.json") else {
+        let home = std::env::var_os("HOME").unwrap_or_default();
+        let Ok(bytes) = std::fs::read(std::path::Path::new(&home).join("Downloads/Max33Verstappen.json"))
+        else {
             eprintln!("no sample EGO export; skipping");
             return;
         };

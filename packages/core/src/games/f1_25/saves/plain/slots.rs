@@ -14,7 +14,11 @@ pub(crate) fn bag_at<'a>(b: &'a Bag, key: &str) -> Option<&'a Bag> {
 }
 
 pub(crate) fn text_of(b: &Bag, key: &str) -> Option<String> {
-    let s = match b.get(key)? {
+    text_in(b.get(key)?)
+}
+
+pub(crate) fn text_in(v: &BagValue) -> Option<String> {
+    let s = match v {
         BagValue::S128(t) | BagValue::S256(t) | BagValue::St64(t) | BagValue::St32(t) | BagValue::Sstr(t) => {
             t.as_str()?.trim().to_owned()
         }
@@ -33,7 +37,7 @@ fn unsigned_of(b: &Bag, key: &str) -> Option<u64> {
     }
 }
 
-fn small_of(b: &Bag, key: &str) -> Option<u32> {
+pub(crate) fn small_of(b: &Bag, key: &str) -> Option<u32> {
     match b.get(key)? {
         BagValue::I32(v) => u32::try_from(*v).ok(),
         _ => unsigned_of(b, key).and_then(|v| u32::try_from(v).ok()),

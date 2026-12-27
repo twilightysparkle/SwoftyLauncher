@@ -1,3 +1,4 @@
+use crate::features::ads::release;
 use crate::shell::notices::Notify;
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{font_px, px};
@@ -22,6 +23,22 @@ pub(crate) struct Layout {
     pub(crate) short: bool,
 }
 
+impl release::Slots for Shell {
+    fn slots(&self) -> &crate::features::ads::Ads {
+        &self.ads
+    }
+
+    fn game_runs(&self) -> Option<bool> {
+        if self.overlays.onboarding.is_some() || self.overlays.found_data.is_some() {
+            return None;
+        }
+        Some(matches!(
+            self.play_state(),
+            PlayState::Running | PlayState::Elsewhere(_)
+        ))
+    }
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let _step = crate::app::app_log::ui_step("drawing the window");
@@ -40,30 +57,7 @@ impl Render for Shell {
             return found.children(self.popup_layer(p, cx)).children(self.ads.sweep());
         }
         let state = self.play_state();
-        if self
-            .ads
-            .game(matches!(state, PlayState::Running | PlayState::Elsewhere(_)))
-        {
-            cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(crate::features::ads::RELEASE_AFTER)
-                    .await;
-                let released = this
-                    .update(cx, |this, cx| {
-                        let released = this.ads.release_for_game();
-                        if released.is_some() {
-                            cx.notify();
-                        }
-                        released
-                    })
-                    .ok()
-                    .flatten();
-                if let Some(released) = released {
-                    released.finish();
-                }
-            })
-            .detach();
-        }
+        release::from_draw(self, cx);
         let covered = self.ads_covered(window, cx);
         self.ads.begin(covered);
         let ad_video = self.ad_video(&state, p, cx);

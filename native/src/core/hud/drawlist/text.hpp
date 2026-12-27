@@ -223,7 +223,7 @@ inline void glyph_run(Frame &f, const TextStyle &s, const Layout &lay, float top
 
 inline void text(Frame &f, float x, float y, const TextStyle &s, std::string_view text)
 {
-    if (s.px <= 0 || text.empty() || clipped_out(f))
+    if (s.px <= 0 || text.empty() || clipped_out(f) || (s.face && !s.face->ready()))
         return;
     const Layout &lay = cached_layout(f, s, text);
     float height = s.px + float(lay.lines.size() - 1) * line_step(s);

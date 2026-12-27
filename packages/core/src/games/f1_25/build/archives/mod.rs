@@ -3,11 +3,13 @@ use std::path::{Path, PathBuf};
 
 mod merges;
 mod puts;
+mod shaders;
 mod warnings;
 
 #[cfg(test)]
 pub(super) use self::merges::kept_menus_line;
 pub(super) use self::merges::{carries_handling, merged_later, slice_merges};
+pub(super) use self::shaders::{Shaders, stamp as stamp_shaders};
 #[cfg(test)]
 pub(super) use self::warnings::stock_holders;
 pub(super) use self::warnings::{
@@ -40,6 +42,8 @@ pub(super) struct Archives {
     pub mipmaps: BTreeMap<String, PathBuf>,
     /// The archives put whole that later resource edits were built over.
     pub built_over: BTreeSet<String>,
+    /// The shader archives imported mods put whole, completed with the game's resources they lack.
+    pub shaders: Shaders,
 }
 
 type Puts = BTreeMap<String, ArchivePut>;
@@ -83,6 +87,14 @@ impl Pipeline<'_, '_> {
     ) -> Result<Archives> {
         let run = self.run;
         let (file_ops, mut erp_ops, mut puts) = self.archive_ops()?;
+        let shaders = shaders::complete(&mut self.built, run, &file_ops)?;
+        for (rel, put) in &mut puts {
+            if let Some(merged) = shaders.get(&rel.to_ascii_lowercase())
+                && merged.origin == put.origin
+            {
+                put.path = merged.path.clone();
+            }
+        }
         // A later resource edit makes the composed ERP the final file. The file stage then skips
         // the original put, so start composition from the season's handling, including its base car.
         if !inputs.handling_maps.is_empty() && !puts.is_empty() {
@@ -131,6 +143,7 @@ impl Pipeline<'_, '_> {
             file_ops,
             mipmaps: BTreeMap::new(),
             built_over: BTreeSet::new(),
+            shaders,
         };
         if erp_ops.is_empty() && puts.is_empty() {
             return Ok(archives);
@@ -594,7 +607,7 @@ impl Pipeline<'_, '_> {
 
 /// Whether an overlay archive loads as it is on the runtime route: its resource count, or why it goes in
 /// resource by resource.
-fn overlay_loads_whole(
+pub(super) fn overlay_loads_whole(
     erps: &ErpBuild,
     path: &Path,
     at: usize,
@@ -612,6 +625,14 @@ fn overlay_loads_whole(
         .any(|r| targets.iter().any(|t| erps.keeps(t, &r.name)));
     Ok(match merged_later(slices, at, targets, path)? {
         Some(why) => Err(why),
+        None if let Some(wrong) = &file.wrong_length => Err(format!(
+            "the in-game loader can't read {} for {} as it is: its index states {} bytes for {}, which takes {}",
+            path.file_name().unwrap_or_default().display(),
+            targets.join(", "),
+            wrong.stated,
+            wrong.entry,
+            wrong.real
+        )),
         None if menus => Err("it carries the track menu pictures".to_owned()),
         None if targets.iter().any(|t| !crate::erp::served_at_runtime(t)) => {
             Err("the in-game loader patches only archives under 2025_asset_groups".to_owned())

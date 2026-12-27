@@ -18,6 +18,7 @@ use crate::game_folder::baseline::{DepotHashes, sha256_file};
 use crate::{Error, Result, io_err, write_json};
 
 mod antivirus;
+mod as_installed;
 mod consent;
 mod exec;
 mod fetch;

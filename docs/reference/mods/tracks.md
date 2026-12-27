@@ -234,7 +234,15 @@ Some limits of F1 25 come from reading the game's code rather than from a crash 
   ```text
   testring: Test Ring's AI racing line has gates with fewer than 5 waypoints: gate 3 has 4. F1 25 fills in missing waypoints only after the first 5, so a session on Test Ring can hang or crash as it loads. Ask the track's author to fix it.
   ```
-- **Detail of older collision tiles.** For collision tiles in the older format (version `0x20002`), the game builds the list of triangles per spot itself as it loads. It can use at most 131,072 bytes of that list per tile and 255 triangles per spot. Past the first limit it reads wrong data, so cars there can lose their position and the game can crash. Past the second, some ground or walls can be missing. The fix is to split the tile, or the spot, further. The build also names tiles past 90 % of the first limit, which still work:
+- **Detail of older collision tiles.** For collision tiles in the older format (version `0x20002`), the game builds the list of triangles per spot itself as it loads. It can use at most 131,072 bytes of that list per tile and 255 triangles per spot. Past the first limit it reads wrong data, so cars there can lose their position and the game can crash. Past the second, some ground or walls can be missing. The fix is to split the tile, or the spot, further.
+
+  The launcher can mend such tiles in the copy it builds. That is off by default, as no mended tile was driven on in the game yet. To turn it on, set `SWOFTY_TRACK_TILES` to `1` under `"env"` in `"launch"` in `$DATA/config.json`, then build again. `SWOFTY_TRACK_TILES=1` in the launcher's own environment does the same when `config.json` doesn't set it. It joins neighbouring spots until the list fits and divides spots with too many triangles. The triangles and their materials don't change, and the track's own files stay as they are:
+
+  ```text
+  testring: mended 1 collision tile(s) of Test Ring that F1 25 would read wrong, without changing the ground or walls: qt_10.vcqtc
+  ```
+
+  The build warns about the tiles it doesn't mend, and about tiles past 90 % of the first limit, which still work:
 
   ```text
   testring: Test Ring has collision tiles too detailed for the older tile format they are in: qt_10.vcqtc (132480 bytes). F1 25 can use at most 131072 bytes per tile and reads wrong data past that, so cars there can lose their position and the game can crash. Ask the track's author to split these tiles into smaller ones.

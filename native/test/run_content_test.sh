@@ -17,6 +17,7 @@ python3 content/check_logo_slices.py content/bc7/expect/logo_out.md5 "$OUT/logo_
 "$OUT/slices_test" ../../packages/sdk/std/registries
 "$OUT/garage_test"
 "$OUT/box_ui_test"
+SWOFTY_OVERLAY_LONG_ENTRIES=0 "$OUT/box_ui_test"
 python3 content/check_logo_build.py content/bc7 "$OUT/logo_out"
 "$OUT/rows_test" ../../packages/sdk/std/registries
 "$OUT/vehicle_tower_test"

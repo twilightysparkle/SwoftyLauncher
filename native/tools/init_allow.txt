@@ -113,6 +113,7 @@ src/core/guards/engine/heap_sizes.cpp: HeapSizes guard;
 src/core/guards/engine/param_studio_slots_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::param_studio_slots,
 src/core/guards/engine/particle_life_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::particle_life,
 src/core/guards/engine/phys_nonfinite_guard.cpp: PhysNonfiniteLog guard;
+src/core/guards/engine/save_pool_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::save_pool,
 src/core/guards/engine/slow_load_guard.cpp: SlowLoadGuard guard{
 src/core/guards/engine/watchdog_grace.cpp: guards::SiteGuard guard{
 src/core/guards/frontend/fe_tile_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::fe_tile_guard,
@@ -126,7 +127,7 @@ src/core/guards/garage/garage_setup.cpp: guards::SiteGuard guard{guards::CoreSet
 src/core/guards/garage/garage_slots.cpp: guards::SiteGuard guard{guards::CoreSetId::garage_slots,
 src/core/guards/garage/pit_box.cpp: PitBoxGuard guard;
 src/core/guards/garage/pit_slots.cpp: guards::SiteGuard guard{
-src/core/guards/session/empty_stints_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::empty_stints,
+src/core/guards/session/empty_stints_guard.cpp: guards::SiteGuard guard{
 src/core/guards/session/entrant_vehicle_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::entrant_vehicle,
 src/core/guards/session/estimate_laptime_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::estimate_laptime,
 src/core/guards/session/humans_first_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::humans_first,
@@ -134,6 +135,7 @@ src/core/guards/session/marshal_lights_guard.cpp: guards::SiteGuard guard{guards
 src/core/guards/session/quali_tyres_guard.cpp: QualiTyresGuard guard;
 src/core/guards/session/race_end_probe.cpp: guards::SiteGuard guard{guards::CoreSetId::race_end_probe,
 src/core/guards/session/red_flag_recompute_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::red_flag_recompute,
+src/core/guards/session/saved_race_guard.cpp: SavedRaceLog guard;
 src/core/guards/session/session_enter.cpp: guards::SiteGuard guard{guards::CoreSetId::session_enter,
 src/core/guards/session/team_slots.cpp: guards::SiteGuard guard{guards::CoreSetId::team_slots,
 src/core/guards/session/thrustmaster_lcd.cpp: guards::SiteGuard guard{guards::CoreSetId::thrustmaster_lcd,

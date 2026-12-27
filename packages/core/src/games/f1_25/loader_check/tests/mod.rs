@@ -17,7 +17,7 @@ fn ci(id: u32, file: &str, policy: Option<&str>) -> String {
     format!(
         "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System>\
          <Provider Name='Microsoft-Windows-CodeIntegrity'/><EventID>{id}</EventID><Level>2</Level>\
-         <TimeCreated SystemTime='2026-10-23T16:27:09.6291234Z'/><Computer>MATTHIJS</Computer>\
+         <TimeCreated SystemTime='2026-10-23T16:27:09.6291234Z'/><Computer>SAMPLEPC</Computer>\
          <Security UserID='S-1-5-21-1-2-3-1001'/></System><EventData>\
          <Data Name='File Name Length'>63</Data><Data Name='File Name'>{file}</Data>\
          <Data Name='Process Name'>\\Device\\HarddiskVolume3\\SteamLibrary\\steamapps\\common\\F1 25\\F1_25.exe</Data>\

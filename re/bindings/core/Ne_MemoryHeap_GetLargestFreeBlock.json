@@ -1,0 +1,92 @@
+{
+ "schema": 1,
+ "name": "Ne_MemoryHeap_GetLargestFreeBlock",
+ "table": "functions",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x1439648d0",
+  "level": "L2",
+  "subsystem": "core",
+  "proto": "uint64_t Ne_MemoryHeap_GetLargestFreeBlock(void *heap, uint64_t align)",
+  "evidence": "decomp:own disasm 0x1439648d0-0x143964ae3,0x143964240-0x1439642bf,0x14395e8b0-0x14395e8b8;xref:0x145896b90,0x143964269,0x14364aad9,0x1429ce42a,0x1429d12f7",
+  "notes": "Slot +0x80 of ten heap vtables, SAVE_TEMP_ALLOC's 0x145896b10 among them; two locked wrappers (0x1439717e0, 0x143973470) call it for four more. Returns the size of the largest allocation with this alignment the heap has room for: up to 16 the root of the free tree at heap+0xf8 (size = dword +0xc times 16), above that the best block of the tree, less the guard size at heap+0x108, the alignment padding and 16. Holds the critical section heap+0xa8 points to and leaves it before it returns; while the byte heap+0x128 is 0 it first calls vt+0x130, which sets the heap up. The heap's name is the pointer at heap+0x58 (vt+0xa0). The save, load, career slot, career, events and mail builders allocate exactly the size it answers. | Was a functions.tsv row without a signature (engine-re, 2026-12-10)."
+ },
+ "signature": {
+  "id": "core.memory_heap_get_largest_free_block",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 56 57 53 48 81 EC 20 01 00 00 48 89 D7 48 89 CE 48 8B 89 A8 00 00 00 FF 15 ?? ?? ?? ?? 80 BE 28 01 00 00 00",
+  "match": "0x1439648d0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1439648d0",
+  "kind": "func_start",
+  "names": [
+   "Ne_MemoryHeap_GetLargestFreeBlock"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-26",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/engine/save_pool_guard.cpp"
+  ]
+ },
+ "verify": [
+  {
+   "date": "2026-12-26",
+   "verifier": "save-pool-blind",
+   "kind": "func",
+   "item": "Ne_MemoryHeap_GetLargestFreeBlock",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x1439648d0-0x143964ae3,0x143971e20,0x143972a00,0x14395e8b0;xref:0x145896b10,0x145896b90,0x143964269,0x14364aad9",
+   "notes": "V290003 Agree. Own way there: memory_map.xml's SAVE_TEMP_ALLOC, the heap factory, the table it sets, slot +0x80. Same arguments, result, lock (heap+0xa8, released before the return), first-use set-up (heap+0x128) and name (heap+0x58). Derived without the author's address or reading (result.md sha256 fef415d54e550321), but not from nothing: slot +0x80, the first version of the author's hook code, the knowledge base's names of the memory map functions and its note on the save heaps were known. Main already had a functions.tsv row with this name at this address (engine-re, 2026-12-10); I first saw that row after my result. Same body in Steam 1.0.141 and 1.0.145; the record's pattern matches once there and in both EA dumps. Fourteen heap tables share it, four of them through a locked wrapper. Of the callers named in the record I read save, load and the two career slot ones, not career, events and mail. Another agent on the same GitHub account as the author, not a second person. Code reading only, nothing run. Computed jumps from the still encrypted part of the EA protector section not excluded."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1439648d0",
+    "target": "0x1439648d0"
+   },
+   "sigcheck": "passed",
+   "digest": "a2e208e195b3900cdbb0cc3bce685313c1943af7c74a88c28275e07191afd297"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143966e60",
+    "target": "0x143966e60"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "bab1fd581742fb6801c22a1c20c11c6e879ab6db5fbe25232d85d53f73f6d403"
+  }
+ ]
+}

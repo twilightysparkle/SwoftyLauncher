@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/diagnostics/perf/memory_logic.hpp"
 #include "core/diagnostics/perf/pacing_logic.hpp"
 
 #include <string>
@@ -21,12 +22,15 @@ struct Minute {
     double other_cores = -1;
     std::vector<pace::Hog> hogs;
     std::vector<std::string> tools, modules;
+    std::vector<memory::Process> processes;
+    double memory_ms = 0;
 };
 
 void boot();
 void learn_chain(void *swapchain);
 void sample();
-Minute minute(double secs);
+// `with_memory` also reads how much memory every other process holds.
+Minute minute(double secs, bool with_memory);
 bool session(pace::GpuMinute &gpu, unsigned &gpu_index, pace::SysCpuMinute &cpu, std::string &display);
 
 }

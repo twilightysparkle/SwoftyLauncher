@@ -218,7 +218,7 @@ int Runtime::commit_pass()
     if (!from)
         when_code_ready(RUNTIME_SETUP, runtime::ready);
     size_t total = 0, active = mixins().active_from(from, &total);
-    loader::api->log("[core] commit: %zu of %zu mixin addon(s) active; %zu wrap(s), %zu site(s), %zu vtable slot(s), %zu "
+    loader::api->log("[core] commit: %zu of %zu hook group(s) active; %zu wrap(s), %zu site(s), %zu vtable slot(s), %zu "
                      "redirect(s), %zu patch(es)",
                      active, total, count[SWOFTY_MIXIN_WRAP], count[SWOFTY_MIXIN_SITE], count[SWOFTY_MIXIN_VTABLE],
                      count[SWOFTY_MIXIN_REDIRECT], count[SWOFTY_MIXIN_PATCH]);

@@ -6,6 +6,7 @@ use swofty_core::online::multiplayer::client::Session;
 use swofty_core::online::multiplayer::types::{GameStatus, LaunchAsk, Screen};
 
 use super::model::exit_leaves;
+use super::room_memory::RoomMemory;
 use super::state::{EXIT_WAIT, RoomLaunch};
 
 /// What the room's game asks of the room's session.
@@ -74,6 +75,7 @@ pub(crate) struct RoomGame {
     pub(super) entered: bool,
     /// What the build of the game the room started placed as the in-game room plugin, once it is known.
     pub(super) plugin: Option<RoomPlugin>,
+    pub(super) memory: RoomMemory,
 }
 
 impl RoomGame {
@@ -125,6 +127,7 @@ impl RoomGame {
         self.closing = None;
         self.start_due = false;
         self.plugin = None;
+        self.memory.go();
         RoomPlugin::clear(root);
         let row_ids = match &ask.row_ids {
             Some(ids) => {
@@ -280,12 +283,17 @@ impl RoomGame {
 mod tests {
     use std::cell::RefCell;
     use std::path::{Path, PathBuf};
+    use std::time::Instant;
 
+    use gpui_kit::{Context, IntoElement, Render, TestAppContext, VisualTestContext, Window, div};
     use swofty_core::online::multiplayer::types::{GameStatus, LaunchAsk, Role, Screen};
     use swofty_core::row_ids::Overrides;
 
     use super::{RoomGame, RoomPlugin, RoomSession, Withdrawn};
     use crate::features::multiplayer::RoomLaunch;
+    use crate::features::multiplayer::actions::every_tick;
+    use crate::features::multiplayer::room_memory::WAIT;
+    use crate::features::multiplayer::state::TICK;
 
     fn game(screen: Screen, in_session: bool) -> GameStatus {
         GameStatus {
@@ -447,6 +455,63 @@ mod tests {
         assert!(game.due(&session, false).is_none());
         assert!(game.due(&Told::asking(4, None), false).is_some());
         assert!(session.said().is_empty());
+    }
+
+    struct Launcher {
+        game: RoomGame,
+        session: Told,
+        starts: Vec<Instant>,
+        drawn: usize,
+    }
+
+    impl Render for Launcher {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.drawn += 1;
+            div()
+        }
+    }
+
+    /// The room's own ticks, with nothing drawn and nothing clicked while the start waits.
+    #[gpui_kit::test]
+    fn a_start_held_for_memory_goes_on_by_itself_while_nothing_is_drawn(cx: &mut TestAppContext) {
+        let clock = cx.background_executor.clone();
+        let (launcher, cx) = cx.add_window_view(|window, cx| {
+            every_tick(window, cx, |l: &mut Launcher, _, cx| {
+                let now = cx.background_executor().now();
+                l.game.memory.follow(true, now);
+                let Some(ask) = l.game.due(&l.session, false) else {
+                    return;
+                };
+                if !l.game.memory.holds(false, now) {
+                    l.game.begin(&l.session, ask, Path::new("unused")).unwrap();
+                    l.starts.push(now);
+                }
+            });
+            Launcher {
+                game: RoomGame::default(),
+                session: Told::asking(1, None),
+                starts: Vec::new(),
+                drawn: 0,
+            }
+        });
+        cx.run_until_parked();
+        cx.deactivate_window();
+        let began = clock.now();
+        let drawn = launcher.read_with(cx, |l, _| l.drawn);
+        let run = |cx: &mut VisualTestContext, ticks: u32| {
+            for _ in 0..ticks {
+                clock.advance_clock(TICK);
+                cx.run_until_parked();
+            }
+        };
+        run(cx, 40);
+        launcher.read_with(cx, |l, _| assert!(l.starts.is_empty(), "20 s are not over"));
+        run(cx, 80);
+        launcher.read_with(cx, |l, _| {
+            assert_eq!(l.starts.len(), 1, "started once, without a click");
+            assert_eq!(l.starts[0] - began, WAIT + TICK, "counted from the first tick");
+            assert_eq!(l.drawn, drawn, "nothing was drawn meanwhile");
+        });
     }
 
     #[test]

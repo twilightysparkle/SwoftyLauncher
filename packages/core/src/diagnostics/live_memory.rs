@@ -1,6 +1,8 @@
 //! How much memory the PC and this process have at the moment, for the log lines around long work and a window
 //! that stopped answering.
 
+use std::time::Duration;
+
 /// MEMORYSTATUSEX.
 #[cfg(windows)]
 #[repr(C)]
@@ -68,6 +70,83 @@ fn private_bytes() -> Option<u64> {
     // outlives the call, and the handle is this process's pseudo handle.
     let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) } != 0;
     ok.then_some(counters.private as u64)
+}
+
+/// How long Windows has run without a restart.
+#[cfg(windows)]
+pub(crate) fn uptime() -> Option<Duration> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetTickCount64() -> u64;
+    }
+    // SAFETY: the call takes nothing and can't fail.
+    Some(Duration::from_millis(unsafe { GetTickCount64() }))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn uptime() -> Option<Duration> {
+    None
+}
+
+/// The bytes in the Windows kernel's paged and nonpaged pools, which no process holds.
+#[cfg(windows)]
+fn kernel_pools() -> Option<(u64, u64)> {
+    /// PERFORMANCE_INFORMATION.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Performance {
+        size: u32,
+        commit_total: usize,
+        commit_limit: usize,
+        commit_peak: usize,
+        physical_total: usize,
+        physical_available: usize,
+        system_cache: usize,
+        kernel_total: usize,
+        kernel_paged: usize,
+        kernel_nonpaged: usize,
+        page_size: usize,
+        handles: u32,
+        processes: u32,
+        threads: u32,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn K32GetPerformanceInfo(info: *mut Performance, size: u32) -> i32;
+    }
+    let size = std::mem::size_of::<Performance>() as u32;
+    let mut info = Performance {
+        size,
+        ..Performance::default()
+    };
+    // SAFETY: `info` is a PERFORMANCE_INFORMATION of `size` bytes that outlives the call.
+    let ok = unsafe { K32GetPerformanceInfo(&mut info, size) } != 0;
+    let bytes = |pages: usize| pages as u64 * info.page_size as u64;
+    ok.then(|| (bytes(info.kernel_paged), bytes(info.kernel_nonpaged)))
+}
+
+#[cfg(not(windows))]
+fn kernel_pools() -> Option<(u64, u64)> {
+    None
+}
+
+fn windows_text(up: Option<Duration>, pools: Option<(u64, u64)>) -> String {
+    let up = up.map_or_else(String::new, |up| {
+        format!("; Windows up {} h", up.as_secs() / 3600)
+    });
+    let pools = pools.map_or_else(String::new, |(paged, nonpaged)| {
+        format!(
+            "; Windows kernel {} MB paged, {} MB nonpaged",
+            mb(paged),
+            mb(nonpaged)
+        )
+    });
+    up + &pools
+}
+
+/// How long Windows has run and what its kernel holds, to go after the memory line.
+pub fn windows() -> String {
+    windows_text(uptime(), kernel_pools())
 }
 
 fn mb(bytes: u64) -> u64 {
@@ -140,6 +219,16 @@ mod tests {
             Some("ui: the window answers again after at least 42 s")
         );
         assert_eq!(stall_line(1, &mut reported), None);
+    }
+
+    #[test]
+    fn the_time_since_a_restart_and_the_kernels_memory_follow_the_line() {
+        let up = Some(Duration::from_secs(366 * 3600 + 1500));
+        assert_eq!(
+            windows_text(up, Some((3700 << 20, 3900 << 20))),
+            "; Windows up 366 h; Windows kernel 3700 MB paged, 3900 MB nonpaged"
+        );
+        assert_eq!(windows_text(None, None), "");
     }
 
     #[test]

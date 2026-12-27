@@ -326,6 +326,7 @@ mod tests {
             version: Version::new(1, 2, 0),
             source,
             registry: registry.map(str::to_owned),
+            content: None,
             inputs: None,
             order: None,
             detail: None,

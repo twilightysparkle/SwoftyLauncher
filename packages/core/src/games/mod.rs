@@ -74,6 +74,12 @@ pub trait Build: Sync {
         ))
     }
 
+    /// What a switch in the launcher's environment changes in every build. Players of a room whose builds differ
+    /// in it can load different data, so it counts in the core's print.
+    fn switched(&self) -> Option<&'static str> {
+        None
+    }
+
     /// The textures of the files of `addons` whose data does not match their headers. Reads the files not
     /// read before, which can take minutes: nothing may wait for it.
     fn short_textures(&self, _store: &crate::store::Store, _addons: &[String]) -> Vec<ShortTexture> {

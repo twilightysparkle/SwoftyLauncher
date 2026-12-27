@@ -21,7 +21,8 @@ namespace runtime::era {
 // fastest lap rule byte, +0x04 the bonus, +0x08 the points column, whose i32 values run from +0x08 to +0x10);
 // level 0 is the full race, then the reduced_points_data rows. Presets carry no label, so the era picker finds the
 // one the boot apply added for the box by its points (find_points_preset) and points the race sessions of every
-// swofty_f1 mode's non-sprint structures at it (PointsSwaps).
+// swofty_f1 mode's non-sprint structures at it, and with the switch on the main race of its sprint structures
+// (PointsSwaps); the sprint itself keeps the game's points.
 constexpr size_t MODE_WEEKENDS_BEGIN = 0x198, MODE_WEEKENDS_END = 0x1a0, WEEKEND_SIZE = 0x88, WEEKEND_SPRINT = 0x80;
 constexpr size_t WEEKEND_SESSIONS_BEGIN = 0x08, WEEKEND_SESSIONS_END = 0x10, SESSION_SIZE = 0x10, SESSION_ID = 0x08;
 constexpr size_t SCENARIOS_PRESETS_BEGIN = 0xe8, SCENARIOS_PRESETS_END = 0xf0, PRESET_SIZE = 0x20;
@@ -86,8 +87,13 @@ inline const uint8_t *find_points_preset(const Readable &ok, const uint8_t *begi
     return nullptr;
 }
 
-// The race sessions (race, race_2, race_3) of a setup mode's non-sprint weekend structures that hold a preset.
-inline std::vector<uint64_t *> race_sessions(const Readable &ok, uint8_t *mode)
+// Whether a sprint weekend's main race takes the box's points. In a co-op career each game counts for itself and the two
+// players' launchers may differ, so there it keeps the mode's points on both sides.
+inline bool sprint_weekends_run(bool on, bool room_career) { return on && !room_career; }
+
+// The race sessions (race, race_2, race_3) of a setup mode's non-sprint weekend structures that hold a preset, and with
+// `sprint_weekends` the main race of each sprint structure: the last of its race sessions, when it lists two or more.
+inline std::vector<uint64_t *> race_sessions(const Readable &ok, uint8_t *mode, bool sprint_weekends)
 {
     std::vector<uint64_t *> out;
     uint8_t *wb = nullptr, *we = nullptr;
@@ -97,16 +103,21 @@ inline std::vector<uint64_t *> race_sessions(const Readable &ok, uint8_t *mode)
     for (uint8_t *w = wb; w < we; w += WEEKEND_SIZE) {
         uint8_t sprint = 1;
         uint8_t *sb = nullptr, *se = nullptr;
-        if (!peek(ok, w, WEEKEND_SPRINT, sprint) || sprint || !peek(ok, w, WEEKEND_SESSIONS_BEGIN, sb) ||
+        if (!peek(ok, w, WEEKEND_SPRINT, sprint) || (sprint && !sprint_weekends) || !peek(ok, w, WEEKEND_SESSIONS_BEGIN, sb) ||
             !peek(ok, w, WEEKEND_SESSIONS_END, se) || !sb || se < sb || size_t(se - sb) % SESSION_SIZE ||
             size_t(se - sb) / SESSION_SIZE > SESSIONS_MAX)
             continue;
+        std::vector<uint64_t *> races;
         for (uint8_t *s = sb; s < se; s += SESSION_SIZE) {
             uint32_t id = 0;
             uint64_t preset = 0;
             if (peek(ok, s, SESSION_ID, id) && id >= SESSION_RACE && id <= SESSION_RACE_3 && peek(ok, s, 0, preset) && preset)
-                out.push_back(reinterpret_cast<uint64_t *>(s));
+                races.push_back(reinterpret_cast<uint64_t *>(s));
         }
+        if (!sprint)
+            out.insert(out.end(), races.begin(), races.end());
+        else if (races.size() > 1)
+            out.push_back(races.back());
     }
     return out;
 }

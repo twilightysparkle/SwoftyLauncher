@@ -13,7 +13,7 @@ use crate::ui::format::{ago, duration};
 
 use super::low_memory::MemoryLine;
 use super::{launch_failed, link, status_row};
-use crate::shell::{PlayState, Shell};
+use crate::shell::{Page, PlayState, Shell};
 use crate::ui::theme::Palette;
 use swofty_core::install::Source;
 
@@ -44,12 +44,21 @@ fn memory_lines(line: &MemoryLine, p: Palette) -> Div {
 }
 
 impl Shell {
-    /// This player's frozen game, else those of the others in their room.
+    /// This player's frozen game or one that doesn't respond while it loads, else the frozen games of the others in
+    /// their room.
     pub(super) fn frozen_words(&self, state: &PlayState) -> Option<String> {
         if self.game.frozen && matches!(state, PlayState::Running) {
             return Some(frozen_line(self.rooms.stays_open()).to_owned());
         }
+        if self.game.loading_silent && !self.room_page_says_loading() {
+            return Some(game::still_loading().to_owned());
+        }
         self.rooms.frozen_members()
+    }
+
+    /// The room page is open and its steps say that the game is still loading.
+    fn room_page_says_loading(&self) -> bool {
+        matches!(self.navigation.page, Page::Multiplayer | Page::Coop) && self.rooms.stays_open()
     }
 
     pub(super) fn status(&self, state: &PlayState, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
@@ -225,13 +234,15 @@ impl Shell {
                     .or_else(|| ending.and_then(|e| e.as_ref().ok()).cloned())
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| tr("reading the log…").into());
-                let crashed = trf!(
-                    "Crashed {when}",
-                    when = session
-                        .ended
-                        .map(|e| ago(game::now_secs() - e))
-                        .unwrap_or_default()
-                );
+                let when = session
+                    .ended
+                    .map(|e| ago(game::now_secs() - e))
+                    .unwrap_or_default();
+                let crashed = if session.not_responding() {
+                    trf!("Closed while not responding {when}", when = when)
+                } else {
+                    trf!("Crashed {when}", when = when)
+                };
                 row.items_start()
                     .child(div().mt(px(6.)).child(dot(p.error)))
                     .child(

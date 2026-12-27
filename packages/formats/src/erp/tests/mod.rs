@@ -2,6 +2,7 @@ mod encoders;
 mod file;
 mod frame_cache;
 mod packer;
+mod refit;
 mod resource;
 
 use super::*;

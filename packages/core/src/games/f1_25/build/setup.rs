@@ -109,6 +109,7 @@ impl<'a> Setup<'a> {
             .build_only(&self.config.build_assets)
             .lenient(lenient)
             .names(names)
+            .keep_list_rows(!crate::planner::list_rows::off())
             .overlays(&*self.overlay_names)
             .mipmaps(&*self.mipmap_names)
     }

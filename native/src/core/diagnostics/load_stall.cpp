@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 // Load-stall watchdog. A load that stops moving (1.9.9: a Time Trial at Suzuka sat on loading_transitions for three
 // minutes after "State launch exited", rendering at 242 fps, with no StateLoadSession) leaves nothing in the log, so
@@ -45,8 +46,8 @@
 //
 // And it logs the game window's changes: in front or not, minimised, place and size (window_watch_logic.hpp).
 //
-// While the game starts it logs a window that has stopped answering Windows (start_watch_logic.hpp).
-// SWOFTY_START_WATCH=0 turns that off.
+// While the game starts it logs a window that has stopped answering Windows, and writes swofty\not_responding.json for
+// the launcher while that lasts (start_watch_logic.hpp). SWOFTY_START_WATCH=0 turns that off.
 //
 // SWOFTY_LOAD_STALL=0 turns it all off; SWOFTY_LOAD_STALL_MS sets the loading-screen threshold (tests). The test-only
 // SWOFTY_TEST_LOAD_STALL=<seconds> holds the first game thread that moves a flow to Exiting on a loading screen other
@@ -171,6 +172,32 @@ BOOL CALLBACK own_window(HWND wnd, LPARAM found)
     return FALSE;
 }
 
+std::wstring not_responding_file() { return runtime::swofty_root() + L"not_responding.json"; }
+
+// The launcher reads only how fresh the file is, so it is written again while the window stays silent.
+void tell_silent(bool silent, uint64_t now)
+{
+    constexpr uint64_t AGAIN_MS = 750;
+    static bool told = false;
+    static uint64_t wrote = 0;
+    if (silent) {
+        if (told && now - wrote < AGAIN_MS)
+            return;
+        HANDLE f = CreateFileW(not_responding_file().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
+                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD n = 0;
+            WriteFile(f, "{}\n", 3, &n, nullptr);
+            CloseHandle(f);
+        }
+        told = true;
+        wrote = now;
+    } else if (told) {
+        told = false;
+        DeleteFileW(not_responding_file().c_str());
+    }
+}
+
 // Sends the window nothing and takes no lock of the game's threads, which a frozen game may hold.
 void look_at_start()
 {
@@ -180,15 +207,20 @@ void look_at_start()
         return;
     if (started.load(std::memory_order_relaxed)) {
         start.end();
+        tell_silent(false, 0);
         return;
     }
     // The start's longest silence can come before the first Present, which is what names the game's window.
     HWND wnd = render::d3d12::game_window();
+    const bool presented = wnd != nullptr;
     if (!wnd)
         EnumWindows(own_window, reinterpret_cast<LPARAM>(&wnd));
-    if (!wnd)
+    if (!wnd) {
+        tell_silent(false, 0);
         return;
+    }
     sw::Look l;
+    l.presented = presented;
     l.now = GetTickCount64();
     l.window = true;
     l.hung = IsHungAppWindow(wnd) != FALSE;
@@ -201,6 +233,22 @@ void look_at_start()
     char line[320];
     if (start.line(l, line, sizeof line))
         swofty::log("%s", line);
+    tell_silent(start.tell(l.now), l.now);
+}
+
+// A second until the next look at the load, or less when a signal wakes the thread. A short silence of the window during
+// the start is only seen by looking more often.
+void wait_for_next()
+{
+    constexpr DWORD STEP_MS = 250;
+    for (int i = 0; i < 4; i++) {
+        if (i)
+            look_at_start();
+        if (!wake)
+            Sleep(STEP_MS);
+        else if (WaitForSingleObject(wake, STEP_MS) == WAIT_OBJECT_0)
+            return;
+    }
 }
 
 void tell_frozen(bool reported)
@@ -230,13 +278,11 @@ DWORD WINAPI loop(void *)
         SetEvent(test_report_done);
     }
     for (;;) {
-        if (wake)
-            WaitForSingleObject(wake, 1000);
-        else
-            Sleep(1000);
+        wait_for_next();
         look_at_window();
         look_at_start();
         runtime::graphics_heap_poll();
+        runtime::spare_heap_poll();
         ls::Due d;
         bool front = false;
         {
@@ -376,6 +422,7 @@ void load_stall_setup()
     if (!at_n || at_n >= sizeof test_hold_at)
         test_hold_at[0] = 0;
     runtime::frozen_notice::setup();
+    DeleteFileW(not_responding_file().c_str());
     wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (env_number("SWOFTY_TEST_LOAD_STALL_REPORT", 0))
         test_report_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);

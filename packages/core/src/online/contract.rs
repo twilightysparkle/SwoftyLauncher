@@ -437,6 +437,7 @@ fn fingerprint() -> Value {
         version: semver::Version::new(1, 10, 0),
         source,
         registry: None,
+        content: None,
         inputs: None,
         order: None,
         detail: None,

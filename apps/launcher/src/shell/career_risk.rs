@@ -15,6 +15,7 @@ use super::notices::{Notification, Notify};
 use crate::features::career_notice::season_lines;
 use crate::ui::Answers;
 use crate::ui::scale::px;
+use crate::ui::theme::{SCROLLBAR_GAP, ScrollArea};
 
 const SEASONS_MAX: f32 = 260.;
 
@@ -435,12 +436,12 @@ pub(super) fn needs_files_warning(careers: usize) -> String {
 }
 
 /// The season sentences of a Play dialog, scrolling once there are many.
-fn season_list(lines: &[String]) -> impl IntoElement {
+pub(super) fn season_list(lines: &[String]) -> impl IntoElement {
     v_flex()
-        .id("seasons-list")
         .max_h(px(SEASONS_MAX))
-        .overflow_y_scroll()
+        .pr(px(SCROLLBAR_GAP))
         .gap(px(8.))
+        .scroll_y("seasons-list")
         .children(lines.iter().map(|line| div().child(line.clone())))
 }
 

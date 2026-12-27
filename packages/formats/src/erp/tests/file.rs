@@ -36,6 +36,56 @@ fn two() -> Erp {
     erp
 }
 
+/// `bytes` with `by` added to the length its index states for the entry `name`.
+fn restated(mut bytes: Vec<u8>, name: &str, by: i32) -> Vec<u8> {
+    let at = bytes
+        .windows(name.len())
+        .position(|w| w == name.as_bytes())
+        .unwrap()
+        - 6;
+    let stated = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+    bytes[at..at + 4].copy_from_slice(&stated.wrapping_add_signed(by).to_le_bytes());
+    bytes
+}
+
+#[test]
+fn an_index_entry_may_state_one_byte_too_many_and_nothing_else() {
+    let path = std::env::temp_dir().join(format!("swofty-erp-stated-{}.erp", std::process::id()));
+    let bytes = two().to_bytes().unwrap();
+    for name in [
+        "eaid://ui_package/screens/sample.ui",
+        "eaid://ui_package/screens/other.ui",
+    ] {
+        for (by, fine) in [(0, true), (1, true), (2, false), (-1, false)] {
+            std::fs::write(&path, restated(bytes.clone(), name, by)).unwrap();
+            let file = ErpFile::open(&path).unwrap();
+            assert_eq!(file.erp.resources.len(), 2);
+            let wrong = file
+                .wrong_length
+                .map(|w| (w.entry, w.stated as i64 - w.real as i64));
+            assert_eq!(wrong, (!fine).then(|| (name.to_owned(), i64::from(by))));
+        }
+    }
+    let mut empty = two();
+    for f in empty.resources.iter_mut().flat_map(|r| &mut r.fragments) {
+        *f = Fragment::new(*b"temp", 0, 0, 0, Vec::new());
+    }
+    let bytes = empty.to_bytes().unwrap();
+    for (name, fine) in [
+        ("eaid://ui_package/screens/sample.ui", true),
+        ("eaid://ui_package/screens/other.ui", false),
+    ] {
+        std::fs::write(&path, restated(bytes.clone(), name, 1)).unwrap();
+        let file = ErpFile::open(&path).unwrap();
+        assert_eq!(
+            file.wrong_length.is_none(),
+            fine,
+            "{name}: nothing follows the last entry"
+        );
+    }
+    std::fs::remove_file(&path).ok();
+}
+
 #[test]
 fn streamed_copy_of_every_resource_is_identical() {
     let dir = std::env::temp_dir().join(format!("swofty-erpfile-{}", std::process::id()));

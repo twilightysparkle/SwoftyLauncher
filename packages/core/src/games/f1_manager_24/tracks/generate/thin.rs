@@ -30,8 +30,8 @@ const SAMPLES: usize = 4;
 const STEPS: usize = 16;
 /// How far over the edge a car may hang before it counts, in metres.
 const OVER: f64 = 0.02;
-/// Rounds of moving points at most; it stops by itself after 20 to 40.
-const ROUNDS: usize = 400;
+/// Rounds of moving points at most; the searches seen so far end or stand still after 1 to 43.
+pub(super) const ROUNDS: usize = 400;
 /// Searches at a time at most.
 const THREADS: usize = 4;
 
@@ -230,6 +230,11 @@ struct Search {
     /// The points the last search put in and the rounds it moved them for.
     #[cfg(test)]
     steps: [usize; 2],
+    #[cfg(test)]
+    end: End,
+    /// Whether a round that changes nothing doesn't end the search.
+    #[cfg(test)]
+    run_on: bool,
 }
 
 impl Search {
@@ -255,6 +260,10 @@ impl Search {
             high: HIGH[0],
             #[cfg(test)]
             steps: [0; 2],
+            #[cfg(test)]
+            end: End::Limit,
+            #[cfg(test)]
+            run_on: false,
         }
     }
 
@@ -385,6 +394,7 @@ impl Search {
         #[cfg(test)]
         {
             self.steps = [0; 2];
+            self.end = End::Limit;
         }
         let mut kept = start.clone();
         let mut now = self.cost(&kept);
@@ -406,8 +416,26 @@ impl Search {
         }
         for _ in 0..ROUNDS {
             let Some(next) = self.better(&kept, now) else {
+                #[cfg(test)]
+                {
+                    self.end = End::Ended;
+                }
                 break;
             };
+            // A point taken out can cost so much more than the whole line that the sums lose their small digits, and
+            // putting the same point back looks like a gain. Every later round would do the same, so stopping here
+            // leaves the points as they are and the rule keeps its number. The rounding can also hide a real gain, but
+            // other sums could keep other points, and that takes a new number.
+            let still = next == kept;
+            #[cfg(test)]
+            let still = still && !self.run_on;
+            if still {
+                #[cfg(test)]
+                {
+                    self.end = End::Repeated;
+                }
+                break;
+            }
             #[cfg(test)]
             {
                 self.steps[1] += 1;
@@ -561,21 +589,34 @@ fn in_order<S, T: Send>(
         .collect()
 }
 
+/// Why a search stopped moving points: no change was a gain, a round changed nothing, or [`ROUNDS`] were up.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum End {
+    Ended,
+    Repeated,
+    Limit,
+}
+
 /// What one search did, for the tests.
 #[cfg(test)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct Seen {
     pub high: f64,
     pub wide: f64,
     pub added: usize,
     pub rounds: usize,
+    pub end: End,
+    pub kept: [Vec<usize>; 2],
     pub ms: u128,
 }
 
 #[cfg(test)]
 thread_local! {
-    /// The threads [`thin`] uses instead of the computer's share, and what its last searches did.
+    /// The threads [`thin`] uses instead of the computer's share, whether its searches run on after a round that changes
+    /// nothing, and what the last ones did.
     pub(super) static ON: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    pub(super) static RUN_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static SEEN: std::cell::RefCell<Vec<Seen>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -603,6 +644,8 @@ pub(super) fn thin(whole: &Whole, most: usize) -> (Vec<usize>, Vec<usize>) {
     let on = threads(std::thread::available_parallelism().map_or(1, |n| n.get()));
     #[cfg(test)]
     let on = ON.get().unwrap_or(on);
+    #[cfg(test)]
+    let run_on = RUN_ON.get();
     let found = in_order(
         limits.len(),
         on,
@@ -611,23 +654,29 @@ pub(super) fn thin(whole: &Whole, most: usize) -> (Vec<usize>, Vec<usize>) {
             let (high, wide) = limits[i];
             #[cfg(test)]
             let from = std::time::Instant::now();
+            #[cfg(test)]
+            {
+                search.run_on = run_on;
+            }
             let kept = search.solve(&start, wide, high);
             Found {
                 verdict: search.verdict(&kept),
-                kept,
                 #[cfg(test)]
                 seen: Seen {
                     high,
                     wide,
                     added: search.steps[0],
                     rounds: search.steps[1],
+                    end: search.end,
+                    kept: kept.clone(),
                     ms: from.elapsed().as_millis(),
                 },
+                kept,
             }
         },
     );
     #[cfg(test)]
-    SEEN.set(found.iter().map(|f| f.seen).collect());
+    SEEN.set(found.iter().map(|f| f.seen.clone()).collect());
     let mut best: Option<Found> = None;
     for f in found {
         if best.as_ref().is_none_or(|b| f.verdict < b.verdict) {

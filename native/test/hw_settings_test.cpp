@@ -21,13 +21,13 @@ int main()
     expect(hw::cloud_only(hw::ATTR_OFFLINE), "offline is cloud-only");
     expect(hw::cloud_flags(0x20 | hw::ATTR_RECALL_ON_DATA_ACCESS | hw::ATTR_OFFLINE) == "recall_on_data_access+offline",
            "flags are named in a fixed order");
-    expect(hw::under_onedrive(L"C:\\Users\\malte\\OneDrive\\Dokumente\\My Games\\F1 25"), "OneDrive in the path");
+    expect(hw::under_onedrive(L"C:\\Users\\player\\OneDrive\\Dokumente\\My Games\\F1 25"), "OneDrive in the path");
     expect(hw::under_onedrive(L"C:\\Users\\id\\onedrive - Org\\Documents"), "a business OneDrive folder, any case");
-    expect(!hw::under_onedrive(L"C:\\Users\\vikto\\Documents\\My Games\\F1 25"), "a local Documents folder");
+    expect(!hw::under_onedrive(L"C:\\Users\\player\\Documents\\My Games\\F1 25"), "a local Documents folder");
     expect(!hw::under_onedrive(L"C:\\Users\\id\\Documents\\MyOneDrive"), "OneDrive inside a name is not a OneDrive folder");
 
     hw::Probe p;
-    p.path = "C:\\Users\\malte\\OneDrive\\Dokumente\\My Games\\F1 25\\hardwaresettings\\hardware_settings_config.xml";
+    p.path = "C:\\Users\\player\\OneDrive\\Dokumente\\My Games\\F1 25\\hardwaresettings\\hardware_settings_config.xml";
     p.onedrive = true;
     p.exists = true;
     p.size = 5120;

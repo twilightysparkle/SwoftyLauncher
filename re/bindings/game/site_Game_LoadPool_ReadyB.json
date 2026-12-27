@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "name": "site_Game_LoadPool_ReadyB",
+ "table": "globals",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x14364c623",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "game",
+  "evidence": "decomp:own disasm 0x14364ccc0-0x14364de4b,0x14364e860-0x14364ec80,0x143960d70-0x143962100,0x1504fd670-0x1504fd7e4 (1.0.145 addresses);xref:0x14364ebab,0x14364ec31",
+  "notes": "Load of a plain save: the temp pool at rsp+0x198 is built and its parent heap stored (pool+0xc0, the instruction before); nothing is allocated yet."
+ },
+ "signature": {
+  "id": "game.load_pool_ready_b",
+  "section": ".xtls",
+  "pattern": "48 89 84 24 98 01 00 00 48 89 BC 24 58 02 00 00",
+  "match": "0x14364c613",
+  "anchor": "0x10",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14364c623",
+  "kind": "mid",
+  "expect": "4C 89 B4 24 C0 00 00 00",
+  "names": [
+   "site_Game_LoadPool_ReadyB"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-26",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/engine/save_pool_guard.cpp"
+  ],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x14364eba3",
+  "made_on_target": "0x14364ebb3",
+  "twin": "made on steam-26566308; the target 0x14364ebb3 is KB 0x14364c623: Sess_ScState_VscEnding_Exit (0x364a9e0) and Game_SaveData_SerialiseContainer (0x3650590) on either side both sit 0x2590 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2026-12-26",
+   "verifier": "save-pool-blind",
+   "kind": "global",
+   "item": "site_Game_LoadPool_ReadyB",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x14364bb50-0x14364c6ea;xref:0x14364c607,0x14364c61b,0x14364c64f",
+   "notes": "V290002 Agree. The pool at rsp+0x198 is built and unused, rdi = its heap (also at rsp+0x258). Derived blind (result.md sha256 e8e99fc7e8b66cf3, written before any record was opened): same address, heap register, pool and replaced bytes. The author's first record hooked the instruction before; he moved it here after seeing this result. Checked in Steam 1.0.141 and 1.0.145 and both EA dumps (1789128892, 1794315435): nothing is allocated from the pool before the site, no branch, jump table or pointer found into the replaced bytes, the record's pattern matches once. Another agent on the same GitHub account as the author, not a second person. Code reading only, nothing run. Computed jumps from the still encrypted part of the EA protector section not excluded."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14364c613",
+    "target": "0x14364c623"
+   },
+   "sigcheck": "passed",
+   "digest": "6fcfcf939ebf78533d448890d4533389638d7213525c5a99b829df7b925c95b9"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-26",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14364eba3",
+    "target": "0x14364ebb3"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "e6b63dbecee01832bff7901bd0de4d5cc30df898f053709cc283ca6faf6b8f79"
+  }
+ ]
+}

@@ -796,3 +796,11 @@ test("the career's home is not free under the game's own layers, or when they ca
     for (const over of [layer("0"), layer("2"), layer("11"), layer("9", ["TutorialComms_root"]), layer("9", ["HelpScreen_root"]), layer(null)])
         assert.equal(underDialog(page(layer("9"), over)), true);
 });
+
+test("a load the game never got is failed off the main menu too, and the hub that opens is not the room's", async () => {
+    const error = Object.assign(new Error("Another career is opening."), { notSent: true });
+    const { launch, calls, state } = rig({ action: "load", slot: "save7" }, { api: () => ({ load: () => { state.menu = false; return Promise.reject(error); } }) });
+    assert.equal(await launch.run(), "failed");
+    assert.equal(await launch.resume(), "none");
+    assert.deepEqual(plain(calls.posts), [["/room/failed", { step: "load", why: "Another career is opening." }]]);
+});

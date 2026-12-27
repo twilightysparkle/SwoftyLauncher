@@ -399,7 +399,9 @@ pub fn edit_vtf(res: &Resource, maps: &[ErsMap], packer: &Packer) -> Result<Opti
 /// Whether `rel` is a team archive of a vehicle package, whose handling files take the tracks' entries.
 pub fn is_car_archive(rel: &str) -> bool {
     let rel = rel.to_ascii_lowercase();
-    rel.starts_with("2025_asset_groups/") && rel.contains("_vehicle_package/teams/") && rel.ends_with(".erp")
+    rel.starts_with("2025_asset_groups/")
+        && rel.contains("_vehicle_package/teams/")
+        && crate::erp::is_archive_name(&rel)
 }
 
 pub fn in_teams(rel: &str) -> bool {
@@ -450,7 +452,10 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) -> Result<()> {
         let p = e.map_err(io_err(dir))?.path();
         if p.is_dir() {
             walk(&p, base, out)?;
-        } else if p.extension().is_some_and(|x| x == "erp") {
+        } else if p.extension().is_some_and(|x| x == "erp")
+            && p.file_name()
+                .is_some_and(|n| crate::erp::is_archive_name(&n.to_string_lossy()))
+        {
             out.push(
                 p.strip_prefix(base)
                     .expect("under base")
@@ -875,6 +880,7 @@ mod tests {
             let d = dir.join(teams).join("ferrari/wep");
             std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join("ferrari.erp"), b"").unwrap();
+            std::fs::write(d.join("._ferrari.erp"), [0, 5, 0x16, 7]).unwrap();
         }
         let plain = BTreeMap::from([("HarvestLimitMGUK".to_owned(), serde_json::json!(9000000))]);
         let both = BTreeMap::from([("HarvestLimitMGUK2025".to_owned(), serde_json::json!(9000000))]);
@@ -886,7 +892,9 @@ mod tests {
         assert_eq!(car_archives(&dir, &[map(&plain)]).unwrap().len(), 1);
         let all = car_archives(&dir, &[map(&plain), map(&both)]).unwrap();
         assert_eq!(all.len(), 2);
-        assert!(all.iter().all(|rel| in_teams(rel)));
+        assert!(all.iter().all(|rel| in_teams(rel) && is_car_archive(rel)));
+        assert!(all.iter().all(|rel| rel.ends_with("/wep/ferrari.erp")), "{all:?}");
+        assert!(!is_car_archive(&format!("{TEAMS}/ferrari/wep/._ferrari.erp")));
         std::fs::remove_dir_all(&dir).ok();
     }
 

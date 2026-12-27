@@ -47,6 +47,10 @@ impl Ending {
 /// (native/src/core/boxes/era_logic.hpp `CONTINUE_STOP_EXIT`).
 pub const CORE_STOPPED_LOAD: i32 = 92;
 
+/// The exit code of a game that was closed while Windows had it marked as not responding (`STATUS_APPLICATION_HANG`).
+/// It says nothing about why the game didn't respond.
+pub const NOT_RESPONDING: u32 = 0xcfff_ffff;
+
 pub fn crash_code(code: u32) -> bool {
     (0xc000_0000..0xffff_ffff).contains(&code) || code == 0x8000_0003
 }
@@ -124,6 +128,15 @@ impl SessionRecord {
             Some(e) => e.end == Ending::Crash,
             None => self.exit_code.is_some_and(|c| crash_code(c as u32)),
         }
+    }
+
+    /// Whether the crash is a game closed while it wasn't responding, with no exception the mod loader saw.
+    pub fn not_responding(&self) -> bool {
+        self.crashed()
+            && match &self.end {
+                Some(e) => e.crash_code == Some(NOT_RESPONDING),
+                None => self.exit_code == Some(NOT_RESPONDING as i32),
+            }
     }
 
     pub fn wine_log(&self) -> PathBuf {

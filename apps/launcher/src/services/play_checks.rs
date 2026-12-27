@@ -8,6 +8,7 @@ use swofty_core::data::space::Room;
 use swofty_core::diagnostics::launch;
 use swofty_core::games::TextureFault;
 use swofty_core::online::multiplayer::matching::{self, Barred, LeftOff};
+use swofty_core::stdlib::careers::{MissingRound, Why};
 use swofty_core::store::Store;
 use swofty_i18n::{fill, tr, trf, trn};
 
@@ -85,6 +86,9 @@ pub(crate) struct Inputs {
     pub build_id: Option<u64>,
     /// The launch is for a room that takes cosmetic addons only from the Addon Browser.
     pub room: bool,
+    /// The launch is for any room, whose careers aren't the player's own to ask about.
+    pub any_room: bool,
+    pub steam_saves_once: bool,
 }
 
 pub(crate) struct Checked {
@@ -106,6 +110,9 @@ pub(crate) struct Checked {
     pub entrants_noted: bool,
     /// The addons that draw over the game while RivaTuner Statistics Server is running.
     pub rtss: Vec<String>,
+    /// The rounds to come of the player's careers whose tracks won't be in the game, but for the ones already
+    /// answered.
+    pub career_tracks: Vec<MissingRound>,
 }
 
 pub(crate) fn run(inputs: Inputs) -> Checked {
@@ -115,6 +122,8 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         game,
         build_id,
         room,
+        any_room,
+        steam_saves_once,
     } = inputs;
     let mut timings = Timings::default();
     let gate = timings.time("gate", || Gate {
@@ -129,6 +138,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
     let mut hud_noted = false;
     let mut left_out_noted = false;
     let mut entrants_noted = false;
+    let mut career_tracks = Vec::new();
     let room_stop = match room {
         true => timings.time("room addons", || {
             room_addons(&store, &profile, &mut notes, &mut lines)
@@ -207,11 +217,18 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                     false => timings.time("deps", || swofty_core::stdlib::deps::read_all(&store, &installed)),
                 };
                 let stop = timings.time("track limit", || {
-                    let (note, line, stop) = track_limit_note(&store, &game, build_id, &p, &all);
+                    let (note, line, stop) = track_limit_note(&store, &game, build_id, &p, &all, any_room);
                     notes.extend(note);
                     lines.extend(line);
                     stop
                 });
+                if !p.is_vanilla() && !any_room {
+                    let (missing, line) = timings.time("career tracks", || {
+                        missing_career_tracks(&store, &game, build_id, &p, &all, steam_saves_once)
+                    });
+                    career_tracks = missing;
+                    lines.extend(line);
+                }
                 if !p.is_vanilla() {
                     let last = timings.time("hud", || swofty_core::profile::conflicts::last(&store, &p.name));
                     if let Some(note) = hud_editor_note(last.as_ref(), &p) {
@@ -222,6 +239,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                         left_out_noted = true;
                         notes.push(note);
                     }
+                    notes.extend(timings.time("looks", || look_note(&store, &p, &installed, &catalog)));
                     if let Some(note) = room
                         .then(|| room_missing_entrants_note(last.as_ref(), &p))
                         .flatten()
@@ -270,6 +288,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         left_out_noted,
         entrants_noted,
         rtss,
+        career_tracks,
     }
 }
 
@@ -547,12 +566,150 @@ fn track_stop(checked: Verdict, stop: Option<String>) -> Verdict {
     }
 }
 
+/// The rounds to come of the careers a start of `profile` loads whose tracks won't be in the game, without the ones
+/// the player already chose Play anyway for, and a line for the log. A career that doesn't read, and a track only the
+/// build or the game can tell about, are in the line and never asked about.
+fn missing_career_tracks(
+    store: &Store,
+    game: &std::path::Path,
+    build_id: Option<u64>,
+    profile: &swofty_core::profile::Profile,
+    std16: &std::collections::BTreeMap<String, swofty_core::stdlib::deps::Std>,
+    steam_saves_once: bool,
+) -> (Vec<MissingRound>, Option<String>) {
+    let identity =
+        match swofty_core::game_folder::baseline::Identity::detect_cached(&store.root, game, build_id) {
+            Ok(identity) => identity,
+            Err(e) => {
+                let mut line = String::new();
+                let _ = write!(
+                    line,
+                    "[play] career tracks: not checked, the game's version could not be read ({e})"
+                );
+                return (Vec::new(), Some(line));
+            }
+        };
+    let game = swofty_core::install::Game {
+        dir: game.to_path_buf(),
+        user_reg: None,
+        identity,
+    };
+    let launcher_saves = profile.launcher_saves && !steam_saves_once;
+    let saved = swofty_core::stdlib::careers::list_save(&store.root, &profile.name, launcher_saves, &game);
+    let found = match swofty_core::build::career_tracks(store, &profile.name, &game, std16, &saved) {
+        Ok(found) => found,
+        Err(e) => {
+            let mut line = String::new();
+            let _ = write!(line, "[play] career tracks: not checked ({e})");
+            return (Vec::new(), Some(line));
+        }
+    };
+    let accepted = store.config().career_tracks_accepted;
+    let (line, asked) = career_tracks_line(&saved, &found, &accepted);
+    (asked, line)
+}
+
+/// The missing rounds in `found` the player hasn't answered for, and the log line of the check. No line when every
+/// career read and every track is in the game.
+fn career_tracks_line(
+    saved: &swofty_core::stdlib::careers::ListSave,
+    found: &swofty_core::build::CareerTracks,
+    accepted: &std::collections::BTreeMap<String, BTreeSet<String>>,
+) -> (Option<String>, Vec<MissingRound>) {
+    let asked = unanswered(&found.missing, accepted);
+    let mut parts = String::new();
+    for r in &found.missing {
+        let track = r.track.as_deref().unwrap_or("a track of no known addon");
+        let _ = write!(
+            parts,
+            "; {} round {}: {track} (id {}, {:?})",
+            r.mode, r.round, r.id, r.why
+        );
+    }
+    if !parts.is_empty() {
+        parts.push_str(match asked.is_empty() {
+            true => "; Play anyway was chosen for them before",
+            false => "; Play asks",
+        });
+    }
+    if !found.unsure.is_empty() {
+        let ids: Vec<String> = found.unsure.iter().map(i64::to_string).collect();
+        let _ = write!(parts, "; ids only the game can tell about: {}", ids.join(", "));
+    }
+    if !saved.unread.is_empty() {
+        let _ = write!(parts, "; careers that don't read: {}", saved.unread.join(", "));
+    }
+    let others = saved
+        .careers
+        .len()
+        .saturating_sub(saved.rounds.len() + saved.unread.len());
+    if others > 0 && !parts.is_empty() {
+        let _ = write!(parts, "; {others} career(s) the save holds no calendar of");
+    }
+    let line = parts
+        .strip_prefix("; ")
+        .map(|parts| ["[play] career tracks: ", parts].concat());
+    (line, asked)
+}
+
+/// The rounds of `missing` in the careers with a missing track that `accepted` doesn't hold.
+fn unanswered(
+    missing: &[MissingRound],
+    accepted: &std::collections::BTreeMap<String, BTreeSet<String>>,
+) -> Vec<MissingRound> {
+    let known = |r: &MissingRound| accepted.get(&r.key).is_some_and(|a| a.contains(&r.answer()));
+    let open: BTreeSet<&str> = missing
+        .iter()
+        .filter(|r| !known(r))
+        .map(|r| r.key.as_str())
+        .collect();
+    missing
+        .iter()
+        .filter(|r| open.contains(r.key.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// A line of the question about careers whose tracks are missing: the career, the round, the track and why it's gone.
+pub(crate) fn career_track_line(r: &MissingRound) -> String {
+    let career = match r.career.is_empty() {
+        true => swofty_core::saves::vault::careers::mode_label(Some(&r.mode)),
+        false => format!(
+            "{} ({})",
+            swofty_core::saves::vault::careers::mode_label(Some(&r.mode)),
+            r.career
+        ),
+    };
+    let track = match &r.track {
+        Some(track) => track.clone(),
+        None => trf!("a track Swofty doesn't know (number {id})", id = r.id),
+    };
+    let why = match r.why {
+        Why::Off => tr("its addon is off"),
+        Why::NotInstalled => tr("its addon isn't installed"),
+        Why::NoRoom => tr("the game has no room for it"),
+        Why::NotAdded => tr("its addon can't add it"),
+        Why::Moved => tr(
+            "its number on this PC has changed; with the career loaded, choose it again with Replace track in Career Editor before that round",
+        ),
+        Why::Unknown => tr("no addon on this PC has it"),
+    };
+    trf!(
+        "{career}, round {round}: {track}, {why}",
+        career = career,
+        round = r.round,
+        track = track,
+        why = why
+    )
+}
+
 fn track_limit_note(
     store: &Store,
     game: &std::path::Path,
     build_id: Option<u64>,
     profile: &swofty_core::profile::Profile,
     std16: &std::collections::BTreeMap<String, swofty_core::stdlib::deps::Std>,
+    any_room: bool,
 ) -> (Option<Note>, Option<String>, Option<String>) {
     if profile.is_vanilla() {
         return (None, None, None);
@@ -578,7 +735,7 @@ fn track_limit_note(
         identity,
     };
     let checked = Instant::now();
-    let check = swofty_core::build::track_limit(store, &profile.name, &game, std16);
+    let check = swofty_core::build::track_limit(store, &profile.name, &game, std16, any_room);
     let checking = checked.elapsed();
     let check = match check {
         Ok(check) => check,
@@ -746,9 +903,6 @@ fn kept_to_64_text(why: swofty_core::tracks::KeptTo64) -> String {
     use swofty_core::tracks::KeptTo64;
     match why {
         KeptTo64::Room => tr("Rooms and co-op careers hold 64 tracks, so that every player has the same ones."),
-        KeptTo64::Off => tr(
-            "SWOFTY_TRACK_LIMIT_GUARD turns off the part of Swofty that makes room for more.",
-        ),
         KeptTo64::Failed => tr(
             "The part of Swofty that makes room for more did not start the last time the game ran. Once a start has it working, the next Play holds more again.",
         ),
@@ -785,6 +939,44 @@ fn lonely(
         notes.push(lonely_note(&base, &family));
     }
     notes
+}
+
+/// The notice for careers in the profile's save whose driver wears a look from an addon that is off or not
+/// installed: the game crashes when it shows that driver.
+fn look_note(
+    store: &Store,
+    profile: &swofty_core::profile::Profile,
+    installed: &std::collections::BTreeMap<String, swofty_core::manifest::AddonManifest>,
+    catalog: &[swofty_core::catalog::Addon],
+) -> Option<Note> {
+    use swofty_core::stdlib::careers;
+    let order = swofty_core::profile::resolver::resolve(profile, installed)
+        .ok()?
+        .order;
+    let mut list = careers::read(&careers::data_path(&store.root));
+    list.retain(|c| !careers::missing_looks(c, &order, installed).is_empty());
+    let mut addons = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    for c in careers::in_save_of(&list, &store.root, &profile.name) {
+        for id in careers::missing_looks(c, &order, installed) {
+            let known = installed.get(id).map(|m| m.name.clone());
+            let listed = || catalog.iter().find(|a| a.id == id).map(|a| a.name.clone());
+            addons.insert(known.or_else(listed).unwrap_or_else(|| id.to_owned()));
+        }
+        names.insert(match c.label.is_empty() {
+            true => c.career.clone(),
+            false => c.label.clone(),
+        });
+    }
+    (!addons.is_empty()).then(|| Note::warning(tr("Careers that need addons"), look_text(&names, &addons)))
+}
+
+fn look_text(careers: &BTreeSet<String>, addons: &BTreeSet<String>) -> String {
+    trf!(
+        "Your driver in {careers} wears a look from {addons}, which is off or not installed. F1 25 may crash when you open that career. Install it again or turn it on, then press Play again.",
+        careers = launch::some_of(careers),
+        addons = launch::some_of(addons)
+    )
 }
 
 /// The notice for addons that are on whose installed version was withdrawn from the Addon Browser.
@@ -1103,6 +1295,16 @@ mod tests {
     }
 
     #[test]
+    fn a_career_whose_drivers_look_is_missing_names_the_addon() {
+        let text = look_text(
+            &BTreeSet::from(["Alex Albon, 2021".to_owned()]),
+            &BTreeSet::from(["SWOFTY 2020".to_owned()]),
+        );
+        assert!(text.starts_with("Your driver in Alex Albon, 2021 wears a look from SWOFTY 2020,"));
+        assert!(text.ends_with("Install it again or turn it on, then press Play again."));
+    }
+
+    #[test]
     fn a_mod_whose_database_changes_are_left_out_is_named() {
         let mut p = swofty_core::profile::Profile::new("p");
         p.set_enabled("t.a", true).unwrap();
@@ -1330,7 +1532,6 @@ mod tests {
         let plain = note(None);
         assert_eq!(plain, limit_text(64, &["Mugello".into()]));
         assert!(note(Some(KeptTo64::Room)).ends_with("so that every player has the same ones."));
-        assert!(note(Some(KeptTo64::Off)).contains("SWOFTY_TRACK_LIMIT_GUARD"));
         assert!(note(Some(KeptTo64::Failed)).starts_with(&plain));
         assert!(note(Some(KeptTo64::Failed)).contains("did not start the last time"));
     }
@@ -1514,6 +1715,8 @@ mod tests {
             game: root.join("game"),
             build_id: None,
             room: false,
+            any_room: false,
+            steam_saves_once: false,
         };
         assert!(run(inputs()).damaged.is_empty());
 
@@ -1535,6 +1738,86 @@ mod tests {
         );
         assert!(checked.timings.line().contains("files "));
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    fn missing_round(key: &str, round: usize, id: i64, track: Option<&str>, why: Why) -> MissingRound {
+        MissingRound {
+            mode: "driver_career_26".into(),
+            key: key.into(),
+            career: "Career Save 1".into(),
+            round,
+            track: track.map(str::to_owned),
+            id,
+            why,
+        }
+    }
+
+    #[test]
+    fn play_asks_about_a_career_once_per_set_of_missing_tracks() {
+        use swofty_core::build::CareerTracks;
+        let saved = swofty_core::stdlib::careers::ListSave::default();
+        let mut found = CareerTracks {
+            missing: vec![missing_round("a", 3, 48, Some("Mugello"), Why::Off)],
+            ..CareerTracks::default()
+        };
+        let mut accepted = std::collections::BTreeMap::new();
+        let (line, asked) = super::career_tracks_line(&saved, &found, &accepted);
+        assert_eq!(asked, found.missing);
+        assert_eq!(
+            line.unwrap(),
+            "[play] career tracks: driver_career_26 round 3: Mugello (id 48, Off); Play asks"
+        );
+        accepted.insert("a".to_owned(), BTreeSet::from([asked[0].answer()]));
+        let (line, asked) = super::career_tracks_line(&saved, &found, &accepted);
+        assert!(asked.is_empty());
+        assert!(line.unwrap().ends_with("Play anyway was chosen for them before"));
+
+        found.missing[0].round = 9;
+        assert!(super::unanswered(&found.missing, &accepted).is_empty());
+        found.missing[0].key = "b".into();
+        assert_eq!(super::unanswered(&found.missing, &accepted).len(), 1);
+        found.missing[0].key = "a".into();
+        found.missing.push(missing_round("a", 12, 90, None, Why::Unknown));
+        assert_eq!(super::unanswered(&found.missing, &accepted), found.missing);
+    }
+
+    #[test]
+    fn a_career_that_does_not_read_and_a_track_only_the_game_knows_are_logged_and_not_asked_about() {
+        let saved = swofty_core::stdlib::careers::ListSave {
+            unread: vec!["my_team_career_26".into()],
+            ..Default::default()
+        };
+        let found = swofty_core::build::CareerTracks {
+            unsure: BTreeSet::from([71]),
+            ..Default::default()
+        };
+        let (line, asked) = super::career_tracks_line(&saved, &found, &Default::default());
+        assert!(asked.is_empty());
+        assert_eq!(
+            line.unwrap(),
+            "[play] career tracks: ids only the game can tell about: 71; careers that don't read: my_team_career_26"
+        );
+        let none = super::career_tracks_line(&Default::default(), &Default::default(), &Default::default());
+        assert_eq!(none, (None, Vec::new()));
+    }
+
+    #[test]
+    fn a_missing_track_is_named_with_its_career_round_and_reason() {
+        let line = |track, why| super::career_track_line(&missing_round("a", 3, 48, track, why));
+        assert_eq!(
+            line(Some("Mugello"), Why::Off),
+            "Driver Career 26 (Career Save 1), round 3: Mugello, its addon is off"
+        );
+        assert_eq!(
+            line(Some("Mugello"), Why::Moved),
+            "Driver Career 26 (Career Save 1), round 3: Mugello, its number on this PC has changed; with the career \
+             loaded, choose it again with Replace track in Career Editor before that round"
+        );
+        assert_eq!(
+            line(None, Why::Unknown),
+            "Driver Career 26 (Career Save 1), round 3: a track Swofty doesn't know (number 48), no addon on this PC \
+             has it"
+        );
     }
 
     #[test]
@@ -1582,6 +1865,8 @@ mod tests {
                 game: root.join("game"),
                 build_id: None,
                 room: false,
+                any_room: false,
+                steam_saves_once: false,
             })
         };
         let checked = on(&["william09leo.heavier-damage-realism", "formula-nascar.handling"]);
@@ -1618,6 +1903,8 @@ mod tests {
             game: root.join("game"),
             build_id: None,
             room: false,
+            any_room: false,
+            steam_saves_once: false,
         });
         assert!(
             !matches!(checked.verdict, Verdict::Stop(_)),
@@ -1717,6 +2004,8 @@ mod tests {
             game: root.join("game"),
             build_id: None,
             room: false,
+            any_room: false,
+            steam_saves_once: false,
         });
         assert!(
             !checked.notes.iter().any(|n| n.body.contains("car.erp")),
@@ -1757,6 +2046,8 @@ mod tests {
             game: root.join("game"),
             build_id: None,
             room: false,
+            any_room: false,
+            steam_saves_once: false,
         });
         assert!(
             !matches!(checked.verdict, Verdict::Stop(_)),
@@ -1801,6 +2092,8 @@ mod tests {
             game: root.join("game"),
             build_id: None,
             room: false,
+            any_room: false,
+            steam_saves_once: false,
         });
         assert!(
             !matches!(checked.verdict, Verdict::Stop(_)),
@@ -1852,6 +2145,8 @@ mod tests {
             game: root.join("game"),
             build_id: None,
             room: false,
+            any_room: false,
+            steam_saves_once: false,
         });
         assert!(checked.rtss.is_empty() || swofty_core::platform::process::rtss_running());
         assert!(checked.timings.line().contains("rtss "));

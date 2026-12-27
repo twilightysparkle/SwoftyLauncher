@@ -5334,3 +5334,42 @@ fn the_cadillac_repair_never_touches_a_created_team_beside_the_team_the_player_m
     assert_eq!(super::shift::repair_cadillac(&c).unwrap(), 0);
     assert_eq!(cadillac_seats(&c), vec![(13, 1), (99, 2)]);
 }
+
+#[test]
+fn the_design_screen_shows_the_scores_of_every_start_design_in_every_season_pack() {
+    let Some(fx) = fixtures().filter(|fx| fx.join("volta.db").is_file()) else {
+        eprintln!(
+            "SKIPPED, NOT COVERED: seasons-fixtures/fresh.sav or volta.db is missing, so the design screen check did not run"
+        );
+        return;
+    };
+    let volta = std::fs::read(fx.join("volta.db")).unwrap();
+    let fresh = saves::read(&fx.join("fresh.sav")).unwrap();
+    let mut packs = 0;
+    for year in 2008_i64..=2026 {
+        if !fx.join(format!("addon-{year}/db.json")).is_file() {
+            eprintln!("NOT COVERED: no pack for {year}");
+            continue;
+        }
+        let dir = Dir::new(&format!("design-screen-{year}"));
+        let season = season_db(&fx, &dir.0, year);
+        let (started, _) = rewrite_save(&fresh, &season, &volta, "2026-12-27T00:00:00Z").unwrap();
+        let db = Db::open(&started.db).unwrap();
+        let (designs, worst): (i64, f64) = db
+            .conn
+            .query_row(
+                "SELECT count(*), max(abs(v.Value - 800 * v.ExpertiseEffect \
+                   - 100 * COALESCE((SELECT sum(Value) FROM Parts_Designs_StaffEffects e WHERE e.DesignID = v.DesignID AND e.PartStat = v.PartStat), 0) \
+                   - 100 * COALESCE((SELECT sum(Value) FROM Parts_Designs_BuildingEffects e WHERE e.DesignID = v.DesignID AND e.PartStat = v.PartStat), 0))) \
+                 FROM Parts_Designs_StatValues v JOIN Parts_Designs d USING (DesignID) \
+                 WHERE d.PartType BETWEEN 3 AND 8 AND d.DesignNumber = 1 AND v.PartStat <> 15",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert!(designs > 300, "{year}: only {designs} stats");
+        assert!(worst <= 0.55, "{year}: a stat is {worst} off");
+        packs += 1;
+    }
+    assert!(packs > 0, "no season pack in seasons-fixtures");
+}

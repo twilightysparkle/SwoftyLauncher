@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 pub use loss::{Loss, Lost, PutBack, put_backs};
 pub use manifest::{Container, Event, Manifest, SCHEMA, SLOT_SUFFIX, Slot, Source, is_mode_half, mode_of};
 pub use prune::{Keep, Pruned, prune_all_held};
-pub(crate) use slots::{HIDDEN, bag_at, slots_of, text_of};
+pub(crate) use slots::{HIDDEN, bag_at, slots_of, small_of, text_in, text_of};
 pub use split::{Moved, Outcome, SPLIT, SPLIT_ASIDE, Split, split_all_held, split_profile};
 
 use crate::{Result, io_err};

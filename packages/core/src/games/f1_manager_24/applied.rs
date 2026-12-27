@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::addons::Store;
 use super::native;
 use crate::game_folder::baseline::{Hashes, sha256_opt};
+use crate::platform::ClientNote;
 use crate::{Error, Result, io_err};
 
 /// The folder of the copy the files go in when Play keeps them in the game folder ([`super::Place::Mods`]).
@@ -753,6 +754,93 @@ pub fn database_override_note(players: &[String]) -> Option<String> {
         "These files in the game's Paks folders change its databases, which can make a new career or a season start fail: {}. They are not from the launcher; remove them to play SWOFTY seasons.",
         found.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ")
     ))
+}
+
+/// The hand-placed pak files (from [`players_paks`]) that can replace the game's files: the containers the game
+/// mounts, but for `LogicMods` folders, whose Blueprint mods add to the game, and the launcher's own leftovers.
+pub fn replacing_paks(players: &[String]) -> Vec<&String> {
+    players
+        .iter()
+        .filter(|p| {
+            let lower = p.to_ascii_lowercase();
+            let name = lower.rsplit('/').next().unwrap_or(&lower);
+            matches!(name.rsplit_once('.'), Some((_, "pak" | "utoc" | "ucas")))
+                && !lower.split('/').any(|part| part == "logicmods")
+                && !name.starts_with(PAK_PREFIX)
+        })
+        .collect()
+}
+
+/// What a warning calls the hand-placed pak at `path`: its folder under the Paks folder (under `~mods` the one
+/// below), or the set itself when it is in none.
+fn pak_label(path: &str) -> String {
+    let (saved, rest) = match path.strip_prefix("Saved/Paks/") {
+        Some(rest) => ("Saved/Paks/", rest),
+        None => ("", path),
+    };
+    let parts: Vec<&str> = rest.split('/').collect();
+    let keep = if parts.len() > 1 && parts[0].eq_ignore_ascii_case("~mods") {
+        2
+    } else {
+        1
+    };
+    let mut label = format!("{saved}{}", parts[..keep].join("/"));
+    if keep == parts.len()
+        && let Some((stem, _)) = label.rsplit_once('.')
+    {
+        label = format!("{stem}.pak");
+    }
+    label
+}
+
+const PAKS_NAMED: usize = 4;
+
+fn replacing_paks_note(players: &[String]) -> Option<String> {
+    let databases = database_overrides(players);
+    let found: std::collections::BTreeSet<String> = replacing_paks(players)
+        .into_iter()
+        .filter(|p| !databases.contains(p))
+        .map(|p| pak_label(p))
+        .collect();
+    if found.is_empty() {
+        return None;
+    }
+    let mut named = found
+        .iter()
+        .take(PAKS_NAMED)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if found.len() > PAKS_NAMED {
+        named = format!("{named} and {} more", found.len() - PAKS_NAMED);
+    }
+    let saved_paks = match cfg!(windows) {
+        true => r"%LOCALAPPDATA%\F1Manager24\Saved\Paks",
+        false => "the Saved/Paks folder in the game's Proton prefix",
+    };
+    let in_saved = found.iter().filter(|f| f.starts_with("Saved/Paks/")).count();
+    let mut places = Vec::new();
+    if in_saved < found.len() {
+        places.push("F1Manager24/Content/Paks");
+    }
+    if in_saved > 0 {
+        places.push(saved_paks);
+    }
+    let places = places.join(" and ");
+    Some(format!(
+        "Mods in the game's Paks folders can replace its files: {named}. With a season addon they can make the game crash, and other players in a room don't see them. Before you play a season, move them out of {places}."
+    ))
+}
+
+/// What Play says about the player's own paks: the database ones in the log, as the check before the start raises
+/// them, and with a season addon on a warning for the others that can replace files.
+pub fn players_paks_notes(players: &[String], season_on: bool) -> Vec<ClientNote> {
+    let database = database_override_note(players).map(ClientNote::Log);
+    let others = replacing_paks_note(players).filter(|_| season_on);
+    database
+        .into_iter()
+        .chain(others.map(ClientNote::GameFiles))
+        .collect()
 }
 
 /// The files in the folders the copy loads paks from (its `Content/Paks/` and `Paks/` in its `Saved` folder) that

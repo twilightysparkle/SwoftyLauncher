@@ -104,6 +104,13 @@ rtassets.erp_write(mk(os.path.join(ui, 'screens', 'splash.erp')), [stock_logo])
 pre = lambda n, d: dict(uri='eaid://ui_package/prebuilt/%s.bin' % n, type='ACStringTable', arg=1, frags=[dict(data=d)])
 rtassets.erp_write(mk(os.path.join(ui, 'prebuilt.erp')), [pre('stock', b'STOCKPRE'), pre('other', b'OTHERPRE')])
 rtassets.erp_write(mk(os.path.join(g, 'swofty', 'assets', 'resources', '0.erp')), [pre('stock', b'PREBUILT'), pre('new', b'PREADDED')])
+def restate(name, out, by):
+    b = bytearray(open(os.path.join(g, 'swofty', 'assets', 'resources', '0.erp'), 'rb').read())
+    at = b.index(('eaid://ui_package/prebuilt/%s.bin' % name).encode()) - 6
+    b[at:at + 4] = struct.pack('<I', struct.unpack_from('<I', b, at)[0] + by)
+    open(os.path.join(g, 'swofty', 'assets', 'resources', out), 'wb').write(b)
+restate('new', 'long2.erp', 2)
+restate('new', '0.erp', 1)
 rtassets.erp_write(mk(os.path.join(ui, 'other.erp')), [dict(uri='eaid://ui_package/other.bin', type='ACStringTable', arg=1, frags=[dict(data=b'other')])])
 open(os.path.join(g, 'archive_language_eng.lng'), 'wb').write(rtassets.lngt_build([('lng_press_start', 'PRESS ANY BUTTON'), ('lng_mode_career', 'Career'), ('lng_other', 'Other')], 7))
 sw = os.path.join(g, 'swofty')
@@ -188,6 +195,7 @@ full = {
     ],
     'overlay': True,
     'resource_erps': [{'file': 'assets/resources/0.erp', 'erps': ['2025_asset_groups/ui_package/prebuilt.erp']},
+                      {'file': 'assets/resources/long2.erp', 'erps': ['2025_asset_groups/ui_package/prebuilt.erp']},
                       {'file': 'assets/resources/missing.erp', 'erps': ['2025_asset_groups/ui_package/prebuilt.erp']}],
 }
 replace = {'lang': {'eng': {'replace': 'lang/language_eng.lng'}}}
@@ -299,7 +307,7 @@ for mode in none replace gated late early earlywait secondcopy files; do
         check "loader: the rest load at the window stage" 'addons: loading the addons without "early": true at the window stage'
         check "loader: the window plugin loads then" 'addon t_window\.dll: loaded at .*, API v1 plugin'
         check "loader: the window plugin loads from its addon folder" 'addon t_window\.dll: loading .*[\]swofty[\]addons[\]t\.window[\]native[\]t_window\.dll'
-        check "core: second mixin commit for the window plugins" '\[core\] commit: 0 of 0 mixin addon\(s\) active'
+        check "core: second mixin commit for the window plugins" '\[core\] commit: 0 of 0 hook group\(s\) active'
         check "core: stage handlers ran" '\[assets\] stage window: [1-9] handler\(s\); addons were loaded at the early stage'
         check "gamedb: load wrap installed early" '\[assets\] gamedb: Gdb_Load_GameDatabase hooked at base\+0x[0-9a-f]+ \(g_Gdb_Database = 0+, not built yet\)'
         check "gamedb: edits applied inside the load" '\[assets\] gamedb: database at .* \(right after Gdb_Load_GameDatabase returned\) on thread .*loaded=1'
@@ -401,9 +409,10 @@ for mode in none replace gated late early earlywait secondcopy files; do
         check "resources: unknown type refused" '\[assets\] resources: skipped eaid://swofty/runtime_test/bad_type\.image: type NoSuchType is not used by any resource in the scanned stock ERPs'
         check "resources: over-long type refused" '\[assets\] resources: skipped eaid://swofty/runtime_test/long_type\.image: "type" must be 1 to 15 characters'
         check "resources: per-target overlays" '\[assets\] resources: 3 overlay ERP\(s\) \(2 written, 0 unchanged\) for 2 target ERP\(s\); 2 replaced, 2 added'
-        check "resources: prebuilt overlay ERP loaded" '\[assets\] resources: overlay ERP swofty/assets/resources/0\.erp prebuilt by the launcher \([0-9]+ bytes, 2 resource\(s\): 1 replaced, 1 added\) for 1 target ERP\(s\): 2025_asset_groups/ui_package/prebuilt\.erp'
+        check "resources: an index entry two bytes too long is refused" '\[assets\] resources: prebuilt overlay ERP assets/resources/long2\.erp NOT loaded: its index \(version 3\) does not parse'
+        check "resources: prebuilt overlay ERP whose last entry states one byte too many loaded" '\[assets\] resources: overlay ERP swofty/assets/resources/0\.erp prebuilt by the launcher \([0-9]+ bytes, 2 resource\(s\): 1 replaced, 1 added\) for 1 target ERP\(s\): 2025_asset_groups/ui_package/prebuilt\.erp'
         check "resources: missing prebuilt overlay ERP refused loudly" '\[assets\] resources: prebuilt overlay ERP assets/resources/missing\.erp NOT loaded: the file is missing or not an ERP; its 1 target ERP\(s\) load stock data'
-        check "resources: prebuilt summary" '\[assets\] resources: 1 of 2 prebuilt overlay ERP\(s\) loaded in [0-9]+ ms'
+        check "resources: prebuilt summary" '\[assets\] resources: 1 of 3 prebuilt overlay ERP\(s\) loaded in [0-9]+ ms'
         check "resources: prebuilt group gets its overlay first" '\[assets\] resources: group 2025_asset_groups/ui_package/prebuilt\.assetgroup \(0x[0-9a-f]+\) now reads swofty/assets/resources/0\.erp first'
         check "resources: flow_boot overlay carries both uris" '\[assets\] resources: overlay ERP swofty/cache/rt_[0-9a-f]{16}\.erp written \([0-9]+ bytes, 2 resource\(s\): .*\) for 1 target ERP\(s\): 2025_asset_groups/ui_package/flow_boot\.erp'
         check "resources: splash overlay carries only ps_logo" '\[assets\] resources: overlay ERP swofty/cache/rt_[0-9a-f]{16}\.erp written \([0-9]+ bytes, 1 resource\(s\): eaid://ui_package/art/textures/press_start/ps_logo\.tif\.image\) for 1 target ERP\(s\): 2025_asset_groups/ui_package/screens/splash\.erp'

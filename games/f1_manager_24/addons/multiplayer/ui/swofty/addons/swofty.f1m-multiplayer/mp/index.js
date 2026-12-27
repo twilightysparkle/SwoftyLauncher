@@ -33,6 +33,8 @@ define([], function () {
         { id: "orders" },
         { id: "back" },
         { id: "tell", css: false },
+        // After tell, whose queue of toasts it uses.
+        { id: "parts", css: false },
         { id: "news", css: false },
         { id: "replay", css: false },
         { id: "keepteam", css: false },

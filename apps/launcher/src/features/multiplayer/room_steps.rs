@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use gpui_kit::assets::IconName;
@@ -43,6 +45,8 @@ impl Shell {
             entered: m.game.entered,
             saved_copy: m.game.saved_copy() || client::saved_copy(),
             own_fix: OwnFix::of(self.updates.knows_newer_launcher(), m.newer_module),
+            loading_silent: self.game.loading_silent,
+            not_responding: self.game.session.as_ref().is_some_and(|s| s.not_responding()),
         }
     }
 
@@ -183,6 +187,31 @@ impl Shell {
             .when(!buttons.is_empty(), |d| {
                 d.child(h_flex().pt(px(8.)).gap(px(8.)).flex_wrap().children(buttons))
             })
+    }
+
+    /// The warning that the PC is short of memory, until the room's F1 25 runs; with Start anyway while the start
+    /// waits for it.
+    pub(super) fn memory_note(
+        &self,
+        state: &SessionState,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let here = self.room_here();
+        if here.running || here.leaving || state.phase.is_over() {
+            return None;
+        }
+        let left = self.rooms.game.memory.seconds_left(Instant::now());
+        let note = super::room_memory::note(self.room_memory_line()?, left);
+        Some(self.step_note(&note, p, cx).when(left.is_some(), |d| {
+            d.child(
+                Button::new("mp-start-anyway")
+                    .outline()
+                    .tap_sm()
+                    .label(tr("Start anyway"))
+                    .on_click(cx.listener(|this, _, window, cx| this.room_start_anyway(window, cx))),
+            )
+        }))
     }
 
     fn step_note(&self, note: &Note, p: Palette, cx: &mut Context<Self>) -> Div {

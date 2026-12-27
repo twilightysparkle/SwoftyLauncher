@@ -204,11 +204,17 @@
 %s
 [career] standings rules: not hooked: %s%s
 [career] standings rules: the hook failed
+%s
 [career] standings rules armed: a career season's rules go in before the game builds its standings
 %s
 [career] dropped scores: not hooked: %s%s
 [career] dropped scores: the hook failed
 [career] dropped scores armed (hook at base+0x%llx), first rule set
+[career] standings recount: the game built the standings before the season's points were in, with points of its own on top; they stay as they are until it builds them again
+[career] standings recount: the game built the standings before the season's points were in; it builds them once more, %llu ms after Team HQ's first update
+[career] standings recount: built in %.1f ms
+[career] standings recount: the drivers' points couldn't be read, so their order wasn't compared
+[career] standings recount: order changed by the recount: %s
 [career] dropped scores: data group %s %s
 
 [log career/standings_guard.cpp]
@@ -354,6 +360,14 @@
 [audio] reflection delay guard off: the listener update could not be guarded
 [audio] reflection delay: %llu update(s) of a too distant reflection muted in this session, the longest %u m behind the direct sound
 
+[log engine/spare_heap_guard.cpp]
+[render] spare heap guard off: only SWOFTY_GRAPHICS_HEAP_SPARE=1 turns it on
+[render] spare heap guard off: needs %s, which this build does not resolve
+[render] spare heap guard off: the game's code for a spare block is not the code it was proven on
+[render] spare heap guard off: the order of a spare block could not be guarded
+[render] spare graphics memory: Windows refused the game a spare block, so it goes on without one (left out %llu time(s) since the start)%s
+[render] spare graphics memory: the game got a spare block again (left out %llu time(s) since the start)%s
+
 [log engine/ui_root_children_guard.cpp]
 [ui] root children: cleared the slot pointer of %llu element(s) before tree %d was freed (root %llx, %llu children under one element, past the 255 the game counts)
 [ui] root children guard off (SWOFTY_UI_ROOT_CHILDREN_GUARD=%s)
@@ -373,6 +387,9 @@
 [ui] walk guard off: needs %s, which this build does not resolve
 [ui] walk guard off: the walk's exit is not readable
 [ui] walk guard off: %s is not preceded by the walk's exit
+
+[log engine/save_pool_guard.cpp]
+%s
 
 [log engine/slow_load_guard.cpp]
 [boot] slow load guard: the startup job waited on at F1_25.exe+0x%llx had not finished after %llu ms; ending the game with its own abort
@@ -504,6 +521,8 @@
 %s
 %s
 %s
+%s
+%s
 
 [log overlay/pad_focus_guard.cpp]
 [overlay] pad focus hold: %s pad %llu is held from the game while %s has focus
@@ -519,12 +538,14 @@
 
 [log session/empty_stints_guard.cpp]
 [session] race strategy: car %u has no stints, so its strategy updates are skipped and it gets no pit calls
+[session] race strategy: car %u is on a tyre its strategy has no candidate for, so the tyre counts as one with no life left: %s; tyre rules active %lld mode %lld session %lld
 [session] empty stint list guard: car %u has no stints, so %s takes its no stint path
 [session] empty stint list guard: %s: the code before the loop is not the one read, left unhooked
 [session] empty stint list guard: %s: the hook failed: %s
 [session] empty stint list guard: %s: the hook failed: %s
 [session] empty stint list guard: the pit stop prediction is not found on this build, so it is not guarded
 [session] empty stint list guard: %s: the hook failed: %s
+[session] empty stint list guard: %s
 
 [log session/estimate_laptime_guard.cpp]
 [session] a virtual session lap estimate has no tyre object for vehicle %u, so it returns the lap time unchanged%s
@@ -644,6 +665,16 @@
 [log session/replay_page_guard.cpp]
 [replay] page write: page %u is written again while the next page's write is still queued; waited %llu ms for it%s%s
 [replay] page write guard off: needs %s, which this build does not resolve
+
+[log session/saved_race_guard.cpp]
+[replay] mid-race save of %zu cars, tyre damage setting %d; %s%s
+[replay] saved %s
+[replay] mid-race save not restored: the game's result is 0x%x
+[replay] restored race, record version %u, tyre damage setting %d; %s; %s%s
+[replay] restored race: %s
+[replay] restored race: a state holds %s, so it isn't followed
+[replay] restored %s
+%s
 
 [log session/session_enter.cpp]
 [equal-perf] vehicle slot %u (AI hash %llx) takes the AI record of slot 0's car (%llx): Equal Performance is on (session type %d)%s

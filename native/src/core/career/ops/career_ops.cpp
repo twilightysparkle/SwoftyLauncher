@@ -351,10 +351,13 @@ void run_queued_reports()
 }
 
 void refresh_standings();
+void log_next_standings();
 
 void flow_frame(double, void *)
 {
     run_queued_reports();
+    if (runtime::standings_recount_frame())
+        log_next_standings();
     refresh_standings();
 }
 
@@ -821,6 +824,14 @@ void publish_standings(const cs::Snapshot &snap, const cs::Lineups &l)
     st.snap = snap;
     st.snap.season.seq = ++st.seq;
     log_standings(st, l);
+}
+
+void log_next_standings()
+{
+    StandingsStore &st = standings_store();
+    std::lock_guard<std::mutex> g(st.lock);
+    st.next_ms = 0;
+    st.logged_raced = st.logged_season = -1;
 }
 
 void refresh_standings()

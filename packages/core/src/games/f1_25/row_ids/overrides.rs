@@ -61,6 +61,20 @@ impl Overrides {
         (!ids.is_empty()).then(|| serde_json::json!({ "version": 1, "ids": ids }))
     }
 
+    /// The host's ids of the tracks the core adds from their registry records when the game starts.
+    pub fn track_records(&self) -> impl Iterator<Item = i64> {
+        let entries = self.registry.values().flatten();
+        entries
+            .filter(|(key, _)| key.starts_with("track:"))
+            .map(|(_, id)| *id)
+    }
+
+    /// Whether the host lent an id of a track a build adds.
+    pub fn lends_tracks(&self) -> bool {
+        let mut rows = self.rows.values().flat_map(BTreeMap::keys);
+        rows.any(|row| row.split('/').next() == Some(super::tracks::TRACK_TABLE))
+    }
+
     /// These overrides with `newer` laid over them: a row, option or order `newer` has wins.
     pub fn merged(mut self, newer: Overrides) -> Overrides {
         for (addon, rows) in newer.rows {
@@ -279,6 +293,7 @@ impl Store {
             self.from.insert(key.clone(), IdFrom::Seeded);
         }
         self.lent = wanted;
+        self.lent_career = overrides.career;
         self.read_only = true;
         Ok(self.lent.len())
     }
@@ -327,11 +342,18 @@ impl Store {
 
     /// The first lent row the build gave another id than the host's, or the first row that gave up its id
     /// to a host's row and that the build adds after all, as the message that refuses the build.
-    pub fn lent_missed(&self) -> Option<String> {
+    ///
+    /// A track that gave up its id refuses none: the host's track has the host's id, and only the player's own track
+    /// has another. A track that didn't get the host's refuses a career's build, the host's or a guest's, whose calendar
+    /// may name it: another track has that id here, so the game would load that one. `career` is given for such a
+    /// build, and names the track that has an id. In a race room every other track can be raced, and the room warns
+    /// about this one.
+    pub fn lent_missed(&self, career: Option<&dyn Fn(i64) -> Option<String>>) -> Option<String> {
+        let track = |key: &str| table_of(key) == super::tracks::TRACK_TABLE;
         let added = self
             .lent_moved
             .iter()
-            .find(|(other, _, _)| self.claimed.contains(other));
+            .find(|(other, _, key)| self.claimed.contains(other) && !track(key));
         if let Some((other, id, key)) = added {
             return Some(format!(
                 "the host's stat id {id} for {} is the one your {} uses",
@@ -339,15 +361,24 @@ impl Store {
                 row_name(other)
             ));
         }
-        self.lent.iter().find_map(|(key, &id)| {
-            let got = self.rows.get(key).copied();
-            (got != Some(id)).then(|| {
-                format!(
-                    "the host's stat id {id} for {} can't be used here: the build gave it {}",
-                    row_name(key),
-                    got.map_or("none".to_owned(), |g| g.to_string())
-                )
+        self.lent
+            .iter()
+            .filter(|(key, _)| career.is_some() || !track(key))
+            .find_map(|(key, &id)| {
+                let got = self.rows.get(key).copied();
+                (got != Some(id)).then(|| {
+                    if let Some(other) = career.filter(|_| track(key)).and_then(|holder| holder(id)) {
+                        return format!(
+                            "the host's stat id {id} for {} can't be used here: your track {other} has it",
+                            row_name(key)
+                        );
+                    }
+                    format!(
+                        "the host's stat id {id} for {} can't be used here: the build gave it {}",
+                        row_name(key),
+                        got.map_or("none".to_owned(), |g| g.to_string())
+                    )
+                })
             })
-        })
     }
 }

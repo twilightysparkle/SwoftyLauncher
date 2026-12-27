@@ -591,6 +591,8 @@ inline constexpr fn<"Car_Register_DetachablePart_Thunk", Car_Register_Detachable
 using Car_Reset_LastFittedUpgrade_t = void(void *inst);
 inline constexpr fn<"Car_Reset_LastFittedUpgrade", Car_Reset_LastFittedUpgrade_t> Car_Reset_LastFittedUpgrade{}; // L2 experimental
 inline constexpr address<"Car_Setup_ApplyTuning"> Car_Setup_ApplyTuning{}; // L3 stable
+using Car_State_Read_Snapshot_t = void(void *car_recordable, void *stream, float blend);
+inline constexpr fn<"Car_State_Read_Snapshot", Car_State_Read_Snapshot_t> Car_State_Read_Snapshot{}; // L2 experimental
 inline constexpr address<"Car_SteeringWheelLeds_Update"> Car_SteeringWheelLeds_Update{}; // L2 experimental
 inline constexpr address<"Car_Surface_LookupVehicleEntry"> Car_Surface_LookupVehicleEntry{}; // L2 experimental
 using Car_SuspensionDamage_OnCollision_t = void(void *susp_damage, void *contact);

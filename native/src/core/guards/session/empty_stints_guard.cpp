@@ -1,12 +1,15 @@
 #include "core/guards/guard.hpp"
+#include "core/guards/memory.hpp"
 #include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/runtime.hpp"
+#include "core/runtime/tyre_component.hpp"
 
 #include <windows.h>
 
 #include "core/guards/session/empty_stints_logic.hpp"
 
 #include <safetyhook.hpp>
+#include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
 #include <atomic>
@@ -43,12 +46,41 @@
 // own "no stint" path; the laps left value gets 0 in xmm0 first. A list with stints runs the load as it is. The other
 // readers of the list found so far test for an empty one themselves.
 //
-// SWOFTY_EMPTY_STINTS_GUARD=0 turns it off.
+// The three values read from the stint lie in .data1. Each sets its result to 0 before its own tests for a missing
+// strategy, and those leave to the instruction the hook continues at, so an empty list reads as 0 as well. The laps left
+// pattern matches nothing on the EA App builds, and that value stays unhooked there. These three hooks haven't run in the
+// game yet, so they go in only with SWOFTY_STINT_READERS=1.
+//
+// A second mixin set covers a strategy whose fitted tyre group has no candidates. The strategy holds one list of 0x1c
+// byte candidates per tyre group, by pointer from +0x188, which Sess_RaceStrategy_BuildTyreCandidates empties and fills
+// with the sets the car may use. UpdateVehicle looks the fitted set up in its group's list and takes the list's first
+// entry when it is not there, without testing for an empty list: Sess_RaceStrategy_EvaluateStintTyre reads address 0 at
+// F1_25.exe+0x36a1b40 on Steam build 26566308, seconds after a pit stop, and UpdateVehicle itself does the same at
+// +0x36a0f70. PredictNextPitStop, three functions of the stint planner and readers outside the processor (the strategy
+// view model among them) take the first entry the same way for the current stint. A list that held entries before keeps
+// its memory when it is emptied, so only one that was never filled faults.
+//
+// Each list still without memory after BuildTyreCandidates gets room for one entry from the list's own allocator and
+// stays empty, so the game grows and frees it as its own. The entry names the group, a set no car has, and no life left.
+// EvaluateStintTyre returns at once for it, as the car may hold no set of that group at all, and logs each car once. The
+// next stint's tyre comes from the groups that have candidates, as before.
+//
+// The first BuildTyreCandidates runs inside the function that creates the strategy, before anything else has its
+// address. A snapshot holds a list's entries from begin to end, so the room is in no replay or flashback, and the next
+// entry the game adds overwrites it. No reader uses the set index of a first entry it takes this way.
+//
+// This set hasn't run in the game yet, so it goes in only with SWOFTY_TYRE_CANDIDATES=1, both hooks or neither: room
+// without the test in EvaluateStintTyre would hand the game an entry nobody skips.
+//
+// SWOFTY_EMPTY_STINTS_GUARD=0 turns both off.
 
 namespace {
 
 constexpr const char *MIXIN = "swofty_core.dll (empty stint list guard)";
 constexpr const char *UPDATE = "Sess_RaceStrategy_UpdateVehicle";
+constexpr const char *CANDIDATES_MIXIN = "swofty_core.dll (empty tyre candidate list guard)";
+constexpr const char *BUILD_CANDIDATES = "Sess_RaceStrategy_BuildTyreCandidates";
+constexpr const char *EVALUATE = "Sess_RaceStrategy_EvaluateStintTyre";
 constexpr const char *RED_FLAG = "Sess_RaceStrategy_BuildRedFlagStints";
 
 const runtime::Sig S_PREDICT{"Sess_RaceStrategy_PredictNextPitStop_FromTyreWear",
@@ -67,6 +99,11 @@ using Update = void(void *, void *, void *, void *);
 using RedFlag = void(void *, void *, void *, void *);
 Update *orig_update = nullptr;
 RedFlag *orig_red_flag = nullptr;
+using BuildCandidates = void(void *);
+using Evaluate = void(void *, uint32_t, es::Candidate *, void *);
+BuildCandidates *orig_build_candidates = nullptr;
+Evaluate *orig_evaluate = nullptr;
+std::atomic<bool> noted_candidate[256];
 uintptr_t predict_return = 0;
 safetyhook::MidHook h_predict;
 std::atomic<bool> noted[256];
@@ -95,6 +132,47 @@ void red_flag(void *processor, void *strategy, void *a3, void *a4)
         orig_red_flag(processor, strategy, a3, a4);
 }
 
+void *allocate_candidate(void *allocator)
+{
+    using Allocate = void *(void *, uint64_t, uint32_t);
+    constexpr int ALLOCATE_SLOT = 3;
+    if (!allocator)
+        return nullptr;
+    return (*static_cast<Allocate ***>(allocator))[ALLOCATE_SLOT](allocator, sizeof(es::Candidate), alignof(es::Candidate));
+}
+
+void build_candidates(void *strategy)
+{
+    orig_build_candidates(strategy);
+    es::give_room(strategy, allocate_candidate);
+}
+
+bool read_game(uint64_t address, void *out, size_t n, void *ctx) { return guards::read_if_readable(address, out, n, ctx); }
+
+template <class T> long long tyre_rule(const char *name)
+{
+    T value = 0;
+    auto at = reinterpret_cast<uintptr_t>(swofty::api->resolve(name));
+    return at && swofty::mem::read(at, value) ? static_cast<long long>(value) : -1;
+}
+
+void evaluate(void *context, uint32_t car, es::Candidate *candidate, void *out)
+{
+    if (!es::no_candidate(candidate)) {
+        orig_evaluate(context, car, candidate, out);
+        return;
+    }
+    if (noted_candidate[uint8_t(car)].exchange(true))
+        return;
+    uintptr_t vehicles = 0;
+    swofty::mem::read(reinterpret_cast<uintptr_t>(context) + es::SESSION_VEHICLES, vehicles);
+    std::string fitted = es::fitted_text(runtime::tyre_component::of(vehicles, uint8_t(car)), read_game, nullptr);
+    swofty::log("[session] race strategy: car %u is on a tyre its strategy has no candidate for, so the tyre counts as one "
+                "with no life left: %s; tyre rules active %lld mode %lld session %lld",
+                unsigned(uint8_t(car)), fitted.c_str(), tyre_rule<uint8_t>("g_Sess_TyreRulesActive"),
+                tyre_rule<uint32_t>("g_Sess_TyreRulesMode"), tyre_rule<uint32_t>("g_Sess_TyreRulesSessionType"));
+}
+
 void predict(safetyhook::Context &c)
 {
     if (skips(reinterpret_cast<const void *>(c.rdx)))
@@ -119,10 +197,11 @@ const runtime::Sig S_FINAL_LAP{
 const runtime::Sig S_PIT_LAP{
     "site_Snd_GetIndexedEntryValue_140aa0740_StintListLoad", PIT_LAP_VALUE, 0xaa0793, runtime::Sig::addr, 0, 0, 0};
 const runtime::Sig S_PIT_LAP_FLAG{
-    "site_StintPitLapFlagValue_StintListLoop", PIT_LAP_FLAG_LOOP, 0x90a9d14, runtime::Sig::addr, 0, 0, 0};
+    "site_StintPitLapFlagValue_StintListLoop", PIT_LAP_FLAG_LOOP, 0x90a9d14, runtime::Sig::addr, 0, 0, 0, ".data1"};
 const runtime::Sig S_LAPS_TO_STOP{
-    "site_StintLapsToStopValue_StintListLoad", LAPS_TO_STOP, 0x91679ce, runtime::Sig::addr, 0, 0, 0};
-const runtime::Sig S_LAPS_LEFT{"site_StintLapsLeftValue_StintListLoad", STINT_LAPS_LEFT, 0x91c6da2, runtime::Sig::addr, 0, 0, 0};
+    "site_StintLapsToStopValue_StintListLoad", LAPS_TO_STOP, 0x91679ce, runtime::Sig::addr, 0, 0, 0, ".data1"};
+const runtime::Sig S_LAPS_LEFT{
+    "site_StintLapsLeftValue_StintListLoad", STINT_LAPS_LEFT, 0x91c6da2, runtime::Sig::addr, 0, 0, 0, ".data1"};
 
 struct Reader {
     safetyhook::MidHook hook;
@@ -130,7 +209,7 @@ struct Reader {
     std::atomic<bool> told{false};
 };
 
-enum class Site { wheel, tyre_row, racing_line, final_lap, pit_lap, pit_lap_flag, laps_to_stop, laps_left, count };
+using es::Site;
 
 Reader &reader_of(Site site)
 {
@@ -234,29 +313,70 @@ void hook_predict()
         swofty::log("[session] empty stint list guard: %s: the hook failed: %s", S_PREDICT.what, r.error.c_str());
 }
 
+void hook_site(Site site)
+{
+    switch (site) {
+    case Site::wheel:
+        hook_reader(reader_of(Site::wheel), S_WHEEL, wheel);
+        break;
+    case Site::tyre_row:
+        hook_reader(reader_of(Site::tyre_row), S_TYRE_ROW, tyre_row);
+        break;
+    case Site::racing_line:
+        hook_reader(reader_of(Site::racing_line), S_RACING_LINE, racing_line);
+        break;
+    case Site::final_lap:
+        hook_reader(reader_of(Site::final_lap), S_FINAL_LAP, final_lap);
+        break;
+    case Site::pit_lap:
+        hook_reader(reader_of(Site::pit_lap), S_PIT_LAP, pit_lap);
+        break;
+    case Site::pit_lap_flag:
+        hook_pit_lap_flag();
+        break;
+    case Site::laps_to_stop:
+        hook_reader(reader_of(Site::laps_to_stop), S_LAPS_TO_STOP, laps_to_stop);
+        break;
+    case Site::laps_left:
+        hook_reader(reader_of(Site::laps_left), S_LAPS_LEFT, laps_left);
+        break;
+    case Site::count:
+        break;
+    }
+}
+
 void hook_sites()
 {
     hook_predict();
-    hook_reader(reader_of(Site::wheel), S_WHEEL, wheel);
-    hook_reader(reader_of(Site::tyre_row), S_TYRE_ROW, tyre_row);
-    hook_reader(reader_of(Site::racing_line), S_RACING_LINE, racing_line);
-    hook_reader(reader_of(Site::final_lap), S_FINAL_LAP, final_lap);
-    hook_reader(reader_of(Site::pit_lap), S_PIT_LAP, pit_lap);
-    hook_pit_lap_flag();
-    hook_reader(reader_of(Site::laps_to_stop), S_LAPS_TO_STOP, laps_to_stop);
-    hook_reader(reader_of(Site::laps_left), S_LAPS_LEFT, laps_left);
+    const bool value_readers = guards::env_on(es::VALUE_READERS_ENV);
+    for (int i = 0; i < static_cast<int>(Site::count); i++)
+        if (es::wanted(static_cast<Site>(i), value_readers))
+            hook_site(static_cast<Site>(i));
+    swofty::log("[session] empty stint list guard: %s",
+                es::readers_line([](Site site) { return bool(reader_of(site).hook); }, value_readers).c_str());
 }
 
-guards::SiteGuard guard{guards::CoreSetId::empty_stints,
-                        {
-                            .set = MIXIN,
-                            .name = "[session] empty stint list guard",
-                            .env = "SWOFTY_EMPTY_STINTS_GUARD",
-                            .needs = {UPDATE, RED_FLAG},
-                            .mixins = {{UPDATE, SWOFTY_MIXIN_WRAP, 100, (void *)&update, (void **)&orig_update},
-                                       {RED_FLAG, SWOFTY_MIXIN_WRAP, 100, (void *)&red_flag, (void **)&orig_red_flag}},
-                            .armed = "a car without a race strategy stint gets no pit calls instead of faulting",
-                            .on_armed = hook_sites,
-                        }};
+guards::SiteGuard guard{
+    guards::CoreSetId::empty_stints,
+    {
+        .set = MIXIN,
+        .name = "[session] empty stint list guard",
+        .env = "SWOFTY_EMPTY_STINTS_GUARD",
+        .needs = {UPDATE, RED_FLAG},
+        .mixins = {{UPDATE, SWOFTY_MIXIN_WRAP, 100, (void *)&update, (void **)&orig_update},
+                   {RED_FLAG, SWOFTY_MIXIN_WRAP, 100, (void *)&red_flag, (void **)&orig_red_flag}},
+        .armed = "a car without a race strategy stint gets no pit calls instead of faulting",
+        .parts = {{
+            .set = CANDIDATES_MIXIN,
+            .name = "[session] empty tyre candidate list guard",
+            .needs = {BUILD_CANDIDATES, EVALUATE},
+            .mixins = {{BUILD_CANDIDATES, SWOFTY_MIXIN_WRAP, 100, (void *)&build_candidates, (void **)&orig_build_candidates},
+                       {EVALUATE, SWOFTY_MIXIN_WRAP, 100, (void *)&evaluate, (void **)&orig_evaluate}},
+            .armed = "a car on a tyre without a strategy candidate counts it as worn out instead of "
+                     "faulting",
+            .on_env = "SWOFTY_TYRE_CANDIDATES",
+        }},
+        .on_armed = hook_sites,
+    }};
 
 }

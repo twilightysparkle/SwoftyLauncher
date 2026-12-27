@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/boxes/picker/log_caps.hpp"
+#include "core/guards/career/standings_recount_logic.hpp"
 #include "core/runtime/loader/mixin_gate.hpp"
 #include "core/runtime/log_changed.hpp"
 
@@ -295,7 +296,8 @@ struct CareerSession {
 CareerSession career_session(uintptr_t ctx, bool room_set);
 std::string mode_label(uintptr_t ctx);
 void apply_career_rules();
-void career_rules_before_standings(const char *what, bool season_changed);
+runtime::standings_recount::Rules career_rules_before_standings(const char *what, bool season_changed);
+bool career_points_in();
 void put_back_career_rules(const char *why);
 void forget_career_rules();
 void put_back_failed(const Narrowed &n);

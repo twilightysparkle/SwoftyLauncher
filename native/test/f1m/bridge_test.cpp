@@ -107,6 +107,11 @@ int main()
         expect(!web_ws.open(port, "http://evil.example:8080") && has(web_ws.handshake, "403"),
                "a WebSocket upgrade from a web page is refused too");
     }
+    for (const char *o : {"null", "NULL", "chrome-extension://abc", "moz-extension://abc"}) {
+        Client web_ws;
+        expect(!web_ws.open(port, o) && has(web_ws.handshake, "403"),
+               std::string("a WebSocket upgrade from ") + o + " is refused");
+    }
     {
         Client game_ws;
         expect(game_ws.open(port, "http://127.0.0.1"),

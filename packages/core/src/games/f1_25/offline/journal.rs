@@ -393,6 +393,24 @@ pub enum Slot {
     Unknown,
 }
 
+/// The digests of the files offline play put in the place of `game`'s anti-cheat launcher, as `journal` recorded them.
+pub(super) fn staged_launchers(journal: &Path, game: &Path) -> Result<Vec<String>> {
+    let Some(j) = Journal::read(journal)? else {
+        return Ok(Vec::new());
+    };
+    Ok(j.lines
+        .iter()
+        .filter_map(|l| JournalLine::deserialize(l).ok())
+        .filter(|l| l.op == "copy" && l.to.ends_with(EAC_EXE))
+        .filter(|l| {
+            Path::new(&l.to)
+                .parent()
+                .is_some_and(|dir| crate::game_folder::copies::same_dir(dir, game))
+        })
+        .map(|l| l.sha256)
+        .collect())
+}
+
 struct Staging {
     journal: Journal,
     copy: usize,

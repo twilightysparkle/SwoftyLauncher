@@ -190,7 +190,7 @@ Each session's `end.json` says how the game ended, with its exit code (`null` wh
 | `end` | When |
 |---|---|
 | `quit` | The game exited with code 0. |
-| `crash` | The game exited with a crash code (`0xC0000000` and up, other than -1), or `loader.log` shows an unhandled exception before the exit. |
+| `crash` | The game exited with a crash code (`0xC0000000` and up, other than -1), or `loader.log` shows an unhandled exception before the exit. `0xCFFFFFFF` (`crash_code` 3489660927) means that the game was closed while it wasn't responding, and the reason says so. It doesn't say why the game didn't respond. |
 | `stopped` | **Stop** in the launcher, `swofty run --restart` or a stop signal to the wrapper closed the game. |
 | `unknown` | Anything else, such as -1 with no unhandled exception, or an EA app session whose exit code the session couldn't read. F1 25's crash handler exits with -1, and the game also leaves -1 when it fails while closing. |
 

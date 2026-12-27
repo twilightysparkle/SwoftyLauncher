@@ -456,9 +456,34 @@ static void points_tests()
     span(weekends.data() + era::WEEKEND_SIZE, era::WEEKEND_SESSIONS_BEGIN, era::WEEKEND_SESSIONS_END, s1);
     weekends[era::WEEKEND_SIZE + era::WEEKEND_SPRINT] = 1;
     span(mode.data(), era::MODE_WEEKENDS_BEGIN, era::MODE_WEEKENDS_END, weekends);
-    auto races = era::race_sessions(ok, mode.data());
+    auto races = era::race_sessions(ok, mode.data(), true);
     expect(races.size() == 1 && races[0] == reinterpret_cast<uint64_t *>(s0.data() + era::SESSION_SIZE),
            "only the race of the non-sprint weekend that holds a preset is swapped");
+
+    // a sprint weekend beside a plain one: sprint, qualifying, main race
+    std::vector<uint8_t> two(0x200, 0), pair(2 * era::WEEKEND_SIZE, 0), s3(3 * era::SESSION_SIZE, 0);
+    const uint64_t sprint_points = reinterpret_cast<uint64_t>(presets.data() + era::PRESET_SIZE);
+    session(s3, 0, sprint_points, 15);
+    session(s3, 1, stock_ptr, 5);
+    session(s3, 2, stock_ptr, 16);
+    span(pair.data(), era::WEEKEND_SESSIONS_BEGIN, era::WEEKEND_SESSIONS_END, s0);
+    span(pair.data() + era::WEEKEND_SIZE, era::WEEKEND_SESSIONS_BEGIN, era::WEEKEND_SESSIONS_END, s3);
+    pair[era::WEEKEND_SIZE + era::WEEKEND_SPRINT] = 1;
+    span(two.data(), era::MODE_WEEKENDS_BEGIN, era::MODE_WEEKENDS_END, pair);
+    auto *sprint = reinterpret_cast<uint64_t *>(s3.data());
+    auto *main_race = reinterpret_cast<uint64_t *>(s3.data() + 2 * era::SESSION_SIZE);
+    auto with_sprint = era::race_sessions(ok, two.data(), true);
+    era::PointsSwaps box;
+    for (uint64_t *s : with_sprint)
+        box.swap(s, reinterpret_cast<uint64_t>(found));
+    expect(with_sprint.size() == 2 && *main_race == reinterpret_cast<uint64_t>(found),
+           "a sprint weekend's main race runs on the box's points");
+    expect(*sprint == sprint_points, "and its sprint keeps the game's");
+    expect(box.put_back() == 2 && *main_race == stock_ptr && *sprint == sprint_points, "put back restores the main race");
+    expect(era::race_sessions(ok, two.data(), false).size() == 1, "without the switch sprint weekends are left out");
+    expect(!era::sprint_weekends_run(false, false) && era::sprint_weekends_run(true, false),
+           "sprint weekends run on the box's points only with the switch on");
+    expect(!era::sprint_weekends_run(true, true), "a co-op career keeps the game's on both sides");
 
     era::PointsSwaps swaps;
     uint64_t ours = reinterpret_cast<uint64_t>(found);
@@ -736,6 +761,7 @@ static void coop_rows_tests()
         }
     };
     auto line = [&] { return era::coop_rows_line("StateLoadSession Entering", era::coop_rows(read, MANAGER)); };
+    put(MANAGER + 0x2f8, 0, 1);
     put(MANAGER + 0xf78, SYSTEM, 8);
     put(SYSTEM + 0x2c8, TEAMS, 8);
     put(SYSTEM + 0x328, CARS, 8);
@@ -744,12 +770,13 @@ static void coop_rows_tests()
 
     grid({{476, 208}, {477, 209}, {659, 644}, {16383, 16383}});
     std::string l = line();
-    expect(l == "co-op rows StateLoadSession Entering: entrants 4, not loaded on this PC: 0 of 3 teams, 0 of 3 cars",
+    expect(l == "co-op rows StateLoadSession Entering: entrants 4, not loaded on this PC: 0 of 3 teams, 0 of 3 cars, list being "
+                "changed: no",
            "co-op rows: a career whose rows are all here counts none, and an empty seat is never counted: " + l);
     grid({{476, 893}, {477, 894}, {693, 904}, {693, 904}, {16383, 16383}});
     l = line();
     expect(l == "co-op rows StateLoadSession Entering: entrants 5, not loaded on this PC: 2 of 4 teams (693), 4 of 4 cars "
-                "(893,894,904)",
+                "(893,894,904), list being changed: no",
            "co-op rows: ids past the table's end are missing, counted per entrant and named once: " + l);
     grid({{478, 210}, {476, 208}});
     l = line();
@@ -772,17 +799,17 @@ static void coop_rows_tests()
            "co-op rows: a table that can't be read is not a missing car: " + l);
     put(MANAGER + 0x2e8, ENTRANTS + 1, 8);
     l = line();
-    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 1 bytes)",
+    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 1 bytes), list being changed: no",
            "co-op rows: a broken entrants vector is not walked and not called good: " + l);
     grid({});
     l = line();
-    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 0 bytes)",
+    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 0 bytes), list being changed: no",
            "co-op rows: an empty list is not a good result: " + l);
     put(SYSTEM + 0x328, CARS, 8);
     grid({{900, 900, 1, 1}, {16383, 16383}});
     l = line();
     expect(l == "co-op rows StateLoadSession Entering: entrants 2, not loaded on this PC: teams not checked (no entrant "
-                "names one), cars not checked (no entrant names one)",
+                "names one), cars not checked (no entrant names one), list being changed: no",
            "co-op rows: custom teams and empty seats alone are not a good result: " + l);
     many.assign(212, {476, 208});
     many[64] = {693, 208};
@@ -790,18 +817,41 @@ static void coop_rows_tests()
     grid(many);
     l = line();
     expect(l == "co-op rows StateLoadSession Entering: entrants 212, not loaded on this PC: 1 of 212 teams (693), 1 of 212 "
-                "cars (904)",
+                "cars (904), list being changed: no",
            "co-op rows: a career's whole list is checked, past a grid's 64 entrants: " + l);
     put(MANAGER + 0x2e8, ENTRANTS + 1024 * 0x88, 8);
     expect(era::coop_rows(read, MANAGER).entrants == 1024, "co-op rows: 1024 entrants are still a career's list");
     put(MANAGER + 0x2e8, ENTRANTS + 1025 * 0x88, 8);
     l = line();
-    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 139400 bytes)",
-           "co-op rows: a list longer than any career's is not walked: " + l);
+    expect(
+        l ==
+            "co-op rows StateLoadSession Entering: not checked: no entrants found (list of 139400 bytes), list being changed: no",
+        "co-op rows: a list longer than any career's is not walked: " + l);
     bytes.erase(MANAGER + 0x2e8);
     l = line();
-    expect(l == "co-op rows StateLoadSession Entering: not checked: no entrants found (list of unknown size)",
-           "co-op rows: a list that can't be read is not a good result: " + l);
+    expect(
+        l ==
+            "co-op rows StateLoadSession Entering: not checked: no entrants found (list of unknown size), list being changed: no",
+        "co-op rows: a list that can't be read is not a good result: " + l);
+    grid({{476, 208}});
+    put(MANAGER + 0x2f8, 1, 1);
+    l = line();
+    expect(l == "co-op rows StateLoadSession Entering: entrants 1, not loaded on this PC: 0 of 1 teams, 0 of 1 cars, list "
+                "being changed: yes",
+           "co-op rows: a list the game is changing says so: " + l);
+    grid({});
+    l = line();
+    expect(l.find("(list of 0 bytes), list being changed: yes") != std::string::npos,
+           "co-op rows: an empty list the game is changing says so too: " + l);
+    put(MANAGER + 0x2f8, 7, 1);
+    l = line();
+    expect(l.find(", list being changed: unknown value 7") != std::string::npos,
+           "co-op rows: a value nobody has seen is not called yes: " + l);
+    bytes.erase(MANAGER + 0x2f8);
+    grid({{476, 208}});
+    l = line();
+    expect(l.find("0 of 1 teams, 0 of 1 cars, list being changed: not read") != std::string::npos,
+           "co-op rows: a byte that can't be read is not called no, and the rows are still counted: " + l);
 }
 
 static void continue_tests()

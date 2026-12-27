@@ -7,12 +7,13 @@ use std::sync::{Mutex, PoisonError};
 
 use serde_json::Value;
 
-use super::fingerprint::counted_options;
+use super::fingerprint::{counted_options, same_copy};
 use super::types::{CareerKind, CareerProfile, HostAddon, HostPrint, RoomAddons, SetCandidate, is_companion};
 use crate::addons::builtin::CORE_ID;
 use crate::addons::files::{SinceInstall, since_install};
 use crate::catalog::requires::Event;
 use crate::catalog::{self, Addon, Stage};
+use crate::game_folder::reading::{ReadWatch, Reading};
 use crate::install::Game;
 use crate::manifest::{AddonManifest, AddonOption, Binds, Multiplayer};
 use crate::profile::{CareerCalendar, Profile};
@@ -168,6 +169,7 @@ pub fn listed_addons(addons: &RoomAddons) -> Option<Vec<HostAddon>> {
                 name: a.name.clone(),
                 version: semver::Version::parse(a.version.as_deref()?).ok()?,
                 registry: a.registry.clone(),
+                content: None,
                 order: a.order,
                 builtin: a.builtin,
             })
@@ -195,6 +197,64 @@ pub fn listing<'a>(
         return Err(Unlisted::NeedsLauncher);
     }
     Ok((addon, v))
+}
+
+/// Whether the host's copy of an addon and this player's hold the same files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Copies {
+    Same,
+    Differ,
+    /// One side didn't name its contents, as launchers and session modules from before it don't, or two imports
+    /// of one file or two copies of an addon with a helper program differ ([`same_copy`]).
+    Unknown,
+}
+
+/// Compares `h` with this player's copy at the same version, whose contents are `mine`
+/// ([`AddonPrint::content`](super::fingerprint::AddonPrint::content)). The downloads the copies came from say
+/// nothing: the same files packed twice have two checksums, and files can be changed after an install.
+pub fn copies(h: &HostAddon, mine: Option<&str>) -> Copies {
+    match (h.content.as_deref(), mine) {
+        (Some(host), Some(mine)) => match same_copy(host, mine) {
+            Some(true) => Copies::Same,
+            Some(false) => Copies::Differ,
+            None => Copies::Unknown,
+        },
+        _ => Copies::Unknown,
+    }
+}
+
+/// How this player's copies of the host's addons compare, by the contents of the ones at the same version.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Compared {
+    /// The host's copy holds other files.
+    pub differing: Vec<HostAddon>,
+    /// It can't be told ([`Copies::Unknown`]), and the copies aren't known to come from one download.
+    pub unsure: Vec<HostAddon>,
+}
+
+/// Compares the copies of the `host`'s addons in this player's room profile, whose fingerprint is `mine`. An
+/// addon the room doesn't compare is in neither fingerprint, and a built-in one goes by the launcher.
+pub fn compare_copies(host: &[HostAddon], mine: &super::fingerprint::Fingerprint) -> Compared {
+    let mut out = Compared::default();
+    for h in host.iter().filter(|h| !h.builtin) {
+        let Some(a) = mine
+            .addons
+            .iter()
+            .find(|a| a.id == h.id && a.version == h.version)
+        else {
+            continue;
+        };
+        let one_download = match (&h.registry, &a.registry) {
+            (Some(host), Some(own)) => host.eq_ignore_ascii_case(own),
+            _ => false,
+        };
+        match copies(h, a.content.as_deref()) {
+            Copies::Differ => out.differing.push(h.clone()),
+            Copies::Unknown if !one_download => out.unsure.push(h.clone()),
+            Copies::Unknown | Copies::Same => {}
+        }
+    }
+    out
 }
 
 /// What one of the host's addons needs here.
@@ -306,6 +366,8 @@ pub struct Progress {
     pub name: String,
     pub version: String,
     pub replacing: Option<String>,
+    /// How far reading the addon files is, once the installs are in.
+    pub reading: Option<Reading>,
 }
 
 /// Installs one listed version, reporting the bytes downloaded so far.
@@ -335,6 +397,7 @@ pub fn install_all(
             name: one.addon.name.clone(),
             version: one.version.version.clone(),
             registry: Some(one.version.sha256.clone()),
+            content: None,
             order: None,
             builtin: false,
         };
@@ -737,13 +800,15 @@ pub fn room_check(
 
 /// Writes the room profile for the host's addons ([`room_profile`]) with this player's cosmetic addons and
 /// cosmetic option values from `own_profile` when that profile reads, and returns it as the store reads it
-/// back, with the cosmetic addons it left off ([`Barred`]).
+/// back, with the cosmetic addons it left off ([`Barred`]). A stopped `watch` leaves the saved one as it is, also when
+/// it stops while the listing is fetched: the player may be on the way to another room by then.
 pub fn write_room_profile(
     store: &Store,
     addons: &[HostAddon],
     options: &BTreeMap<String, BTreeMap<String, Value>>,
     own_profile: &str,
     listing: impl FnOnce() -> Option<Vec<Addon>>,
+    watch: &ReadWatch,
 ) -> crate::Result<(Profile, Vec<LeftOff>)> {
     let installed = store.addons()?;
     let own = store.profile(own_profile).ok();
@@ -766,6 +831,7 @@ pub fn write_room_profile(
         keep_own_options(&mut p, own, &installed);
     }
     left_off.retain(|l| p.enabled().all(|id| id != l.id));
+    watch.check()?;
     store.save_profile(&p)?;
     Ok((store.profile(ROOM_PROFILE)?, left_off))
 }

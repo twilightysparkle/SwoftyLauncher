@@ -61,6 +61,27 @@ pub fn moved_stat_id_line(addon: &str, holder: Option<&str>, m: &MovedStatId) ->
     )
 }
 
+/// The build warning for the `rows` rows of `table` that addon `adder` added and the `count` that `by` set hides.
+/// `label` is the label of the row that holds the table. `movable` is whether the player can turn both off and move them.
+pub(super) fn hidden_rows_line(
+    by: &str,
+    adder: &str,
+    table: &str,
+    label: Option<&str>,
+    count: &str,
+    rows: usize,
+    movable: bool,
+) -> String {
+    let label = label.map_or_else(String::new, |l| format!(" ({l})"));
+    let advice = match movable {
+        true => format!(". Turn one of the two off, or move {by} above {adder}"),
+        false => String::new(),
+    };
+    format!(
+        "{by}: its row count hides {rows} row(s) that {adder} added to {table}{label}: the count is {count}, and the game reads no row past it{advice}"
+    )
+}
+
 /// The build warning for the entrant `lists` addon `name` renames or removes.
 pub fn kept_lists_line(name: &str, lists: &[String]) -> String {
     let shown: Vec<&str> = lists.iter().take(8).map(String::as_str).collect();

@@ -2,6 +2,8 @@
 #include <windows.h>
 
 #include "core/hud/hud_drawlist.hpp"
+#include "core/hud/overlay/setup_times.hpp"
+#include "core/hud/overlay/shader_text.hpp"
 #include "core/hud/overlay/textures.hpp"
 #include "core/render/com.hpp"
 
@@ -24,6 +26,12 @@ struct Pso {
     ID3D12PipelineState *pso;
 };
 
+// Points into the blob when compiled here, else into shader_code.hpp.
+struct Shader {
+    ID3DBlob *blob = nullptr;
+    D3D12_SHADER_BYTECODE code{};
+};
+
 struct Slot {
     ID3D12CommandAllocator *alloc = nullptr;
     ID3D12GraphicsCommandList *list = nullptr;
@@ -37,7 +45,8 @@ struct Renderer {
     PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize_root = nullptr;
     ID3D12Device *dev = nullptr;
     ID3D12RootSignature *root = nullptr, *comp_root = nullptr;
-    ID3DBlob *vs = nullptr, *ps = nullptr, *cvs = nullptr, *cps = nullptr;
+    Shader shaders[shader_text::COUNT];
+    bool shipped = false;
     ID3D12PipelineState *geo = nullptr;
     std::vector<Pso> psos;
     ID3D12DescriptorHeap *rtv_heap = nullptr, *srv_heap = nullptr;
@@ -63,8 +72,11 @@ struct Renderer {
     static constexpr DXGI_FORMAT LAYER_FMT = DXGI_FORMAT_R8G8B8A8_UNORM;
 
     bool compile(pD3DCompile fn, const char *entry, const char *model, ID3DBlob **out);
+    void use_shipped_shaders();
+    bool compile_shaders(SetupTimes &times);
+    bool leave_shipped_shaders(SetupTimes &times);
     ID3D12RootSignature *make_sig(const D3D12_ROOT_SIGNATURE_DESC &rs);
-    bool make_root();
+    bool make_root(SetupTimes &times);
     ID3D12PipelineState *make_pso(DXGI_FORMAT fmt, bool composite);
     ID3D12PipelineState *pso_for(DXGI_FORMAT fmt);
     ID3D12Resource *buffer(D3D12_HEAP_TYPE type, UINT64 size, D3D12_RESOURCE_STATES state);
@@ -77,6 +89,7 @@ struct Renderer {
     D3D12_GPU_DESCRIPTOR_HANDLE tex_gpu(UINT i);
     bool same_device(ID3D12CommandQueue *q);
     bool init(ID3D12CommandQueue *q);
+    bool set_up(ID3D12CommandQueue *q, SetupTimes &times);
     void bury();
     bool ensure_layer(UINT w, UINT h);
     void read_timestamps(UINT slot);

@@ -5,7 +5,7 @@ use anyhow::{Result, anyhow};
 use swofty_core::diagnostics::ea_launch as ea_diag;
 use swofty_core::diagnostics::launch;
 use swofty_core::loader_check;
-use swofty_core::offline::{self, Slot};
+use swofty_core::offline::{self, InPlace, Slot};
 use swofty_core::platform::app_control::Block;
 use swofty_core::platform::ea_app;
 use swofty_core::platform::run_as_admin::{self as compat, RunAsAdmin};
@@ -59,6 +59,34 @@ pub(super) fn check_stub(store: &Store, game: &Path) -> Result<()> {
     );
     say_removal(store, game);
     Err(antivirus(store, offline::stub_removed(game)))
+}
+
+/// Before a start that plays F1 25 as the EA app installed it: EA's anti-cheat launcher has to be back in its place,
+/// or the start stops. Says how F1 25 starts then.
+pub(crate) fn check_as_installed(store: &Store, game: &Path) -> Result<&'static str> {
+    let (state, notes) = offline::put_eas_back(&store.root, game);
+    for note in notes {
+        say("ea app", &note);
+    }
+    let repair = match state {
+        InPlace::Eas => return Ok("as installed, with EA AntiCheat"),
+        InPlace::Other => {
+            return Ok(
+                "with the EAAntiCheat.GameServiceLauncher.exe that is there, which is neither offline play's nor \
+                 signed by EA; left as is",
+            );
+        }
+        InPlace::Nothing => {
+            return Ok(
+                "without an EAAntiCheat.GameServiceLauncher.exe in the game folder, which offline play has no \
+                 record of taking",
+            );
+        }
+        InPlace::NotBack => false,
+        InPlace::NoBackup => true,
+    };
+    let failure = record(store, launch::Cause::EaFileOut { repair });
+    Err(anyhow!("{}", failure.text()))
 }
 
 /// After the launch link: the EA app's proxy logs it when it finds no file

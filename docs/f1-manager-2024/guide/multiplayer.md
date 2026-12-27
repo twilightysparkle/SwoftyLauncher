@@ -17,7 +17,7 @@ Up to ten players share one career, each managing one Formula 1 team. Everyone p
 
 ## Host a room
 
-**Create room** opens **New multiplayer career**: career type, team, manager name, first-time guidance, AI and development difficulty, room name, and **Private** (invite code) or **Public** (listed for every player). The game must be closed to create or join a room: the launcher starts F1 Manager 2024 to make the career.
+**Create room** opens **New multiplayer career**: career type, team, manager name, first-time guidance, AI and development difficulty, room name, and **Private** (invite code) or **Public** (listed for every player). With a season addon on, no career type is picked for you: pick a season or **Stock 2024** before **Create room**. The game must be closed to create or join a room: the launcher starts F1 Manager 2024 to make the career.
 
 Once the career is made, the launcher closes the game and starts it again for the room, so your game plays the room live. The room gets an invite code to share. A room always starts a new career, so you can't host one of your own saves.
 

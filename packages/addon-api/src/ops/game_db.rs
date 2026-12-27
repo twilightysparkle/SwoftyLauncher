@@ -4,6 +4,7 @@ use swofty_formats::gvdb::{Gvdb, Record, RecordMut, instance_count_path};
 use swofty_formats::hash::fnv1a64;
 
 use crate::ops::apply::Cx;
+use crate::ops::apply::add_row::counts::Lowered;
 use crate::ops::field_names::FieldNames;
 use crate::ops::resolve::selectors::Selectors;
 use crate::ops::stat_id_cache::StatIdCache;
@@ -22,6 +23,7 @@ pub(crate) struct Db<'a> {
     pub(crate) generation: u64,
     pub(crate) stat_ids: std::cell::RefCell<HashMap<(String, String), StatIdCache>>,
     pub(crate) selectors: std::cell::RefCell<Selectors>,
+    pub(crate) lowered: Vec<Lowered>,
     /// Answers each selector by reading every row, as the kept values must.
     #[cfg(test)]
     pub(crate) scan_selectors: bool,
@@ -46,6 +48,7 @@ impl<'a> Db<'a> {
             generation: 0,
             stat_ids: std::cell::RefCell::new(HashMap::new()),
             selectors: std::cell::RefCell::new(Selectors::default()),
+            lowered: Vec::new(),
             #[cfg(test)]
             scan_selectors: SCAN_SELECTORS.with(std::cell::Cell::get),
         }

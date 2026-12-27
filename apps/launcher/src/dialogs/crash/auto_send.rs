@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use swofty_core::diagnostics::send_logs::{
-    self, Automatic, Bundle, GameInfo, Outcome, Report, RoomRun, Stage, automatic,
+    self, Automatic, Bundle, EventLook, GameInfo, Outcome, Report, RoomRun, Stage, automatic,
 };
 use swofty_core::online::multiplayer::client;
 use swofty_core::online::server::sign_in;
@@ -244,9 +244,11 @@ impl Job {
             eprintln!("swofty-launcher: could not note the automatic send in the session folder: {e}");
         }
         self.at_exit(Instant::now() + EXIT_WAIT, client::snapshot);
+        let record = SessionRecord::read(&self.session);
         let automatic = Automatic {
             session: folder_name(&self.session),
             room: Some(self.room),
+            not_responding: record.not_responding(),
         };
         let mut report = Report::automatic(sender(&self.store), self.game, self.snapshot, automatic);
         report.overcooked_2 = send_logs::overcooked_2_copy(&self.store);
@@ -256,11 +258,16 @@ impl Job {
                 *slot = s;
             }
         };
-        let bundle = Bundle::collect(&self.store, &report);
+        let mut bundle = Bundle::collect(&self.store, &report);
         progress(Stage::Packing);
-        if let Err(e) = bundle.save(&send_logs::kept_dir(&self.store), send_logs::KEPT) {
-            eprintln!("swofty-launcher: could not keep the logs zip: {e}");
-        }
+        let hung = record.ended.filter(|_| cfg!(windows) && record.not_responding());
+        keep(
+            &mut bundle,
+            &send_logs::kept_dir(&self.store),
+            &self.session,
+            hung,
+            &EventLook::real(),
+        );
         let outcome = match send_logs::send(&bundle, &progress) {
             Ok(sent) => Outcome::Sent {
                 parts: sent.parts,
@@ -285,6 +292,24 @@ impl Job {
         };
         note_step(&self.session, &mut self.room, step);
         self.snapshot = Some(state);
+    }
+}
+
+/// Keeps the zip in `dir`, then, for a game that ended at `hung` while it wasn't responding, looks for its hang entry in
+/// the Windows events and replaces the zip. The zip is kept before the wait, so closing the launcher loses no logs.
+fn keep(bundle: &mut Bundle, dir: &Path, session: &Path, hung: Option<f64>, look: &EventLook) {
+    match bundle.save(dir, send_logs::KEPT) {
+        Ok(_) => {
+            if let Err(e) = Outcome::interrupted_kept().write(session) {
+                eprintln!("swofty-launcher: could not note the kept zip in the session folder: {e}");
+            }
+        }
+        Err(e) => eprintln!("swofty-launcher: could not keep the logs zip: {e}"),
+    }
+    if hung.is_some_and(|ended| bundle.look_for_hang(ended, look))
+        && let Err(e) = bundle.save(dir, send_logs::KEPT)
+    {
+        eprintln!("swofty-launcher: could not keep the logs zip with the later events: {e}");
     }
 }
 
@@ -322,11 +347,11 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use serde_json::json;
-    use swofty_core::diagnostics::send_logs::{GameInfo, Outcome, RoomRun, Stage};
+    use swofty_core::diagnostics::send_logs::{Bundle, EventLook, GameInfo, Outcome, RoomRun, Stage};
     use swofty_core::session::{Ending, STOP_FILE, SessionEnd, SessionRecord};
     use swofty_core::store::Store;
 
-    use super::{AutoSend, CrashFacts, GameEnd, Job, Plan, RoomWatch, next_run, sender_from};
+    use super::{AutoSend, CrashFacts, GameEnd, Job, Plan, RoomWatch, keep, next_run, sender_from};
 
     const ACCESS_VIOLATION: i32 = 0xC000_0005_u32 as i32;
 
@@ -583,6 +608,47 @@ mod tests {
         restarted.follow(Some(&running(&dir)), true, None);
         assert_eq!(RoomRun::read(&dir), Some(room("K7Q2PX", true)));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_zip_is_kept_before_the_wait_for_the_hang_entry() {
+        let (session, logs) = (folder("keep-session"), folder("keep-logs"));
+        Outcome::interrupted().write(&session).unwrap();
+        let mut bundle = Bundle {
+            stem: "swofty-logs-t-20261227-053319".into(),
+            name: "t".into(),
+            message: "help".into(),
+            launcher: "1.13.57".into(),
+            os: "Windows".into(),
+            game: "1.17.0".into(),
+            entries: Vec::new(),
+            skipped: Vec::new(),
+            automatic: true,
+        };
+        let zip = logs.join(bundle.file_name());
+        let (waited, before) = (Cell::new(0), Cell::new(0));
+        let read = || Ok("Event[0]\n  Source: Application Hang\nF1_25.exe\n".to_owned());
+        let wait = |_: Duration| {
+            waited.set(waited.get() + 1);
+            before.set(std::fs::metadata(&zip).expect("kept while the job waits").len());
+            assert_eq!(Outcome::read(&session), Some(Outcome::interrupted_kept()));
+        };
+        let look = EventLook {
+            read: &read,
+            wait: &wait,
+            now: &|| 1005.0,
+        };
+        keep(&mut bundle, &logs, &session, None, &look);
+        assert_eq!(waited.get(), 0, "another crash waits for nothing");
+        keep(&mut bundle, &logs, &session, Some(1000.0), &look);
+        assert_eq!(waited.get(), 1);
+        assert!(
+            std::fs::metadata(&zip).unwrap().len() > before.get(),
+            "replaced with the later events"
+        );
+        assert_eq!(std::fs::read_dir(&logs).unwrap().count(), 1);
+        std::fs::remove_dir_all(&session).ok();
+        std::fs::remove_dir_all(&logs).ok();
     }
 
     #[test]

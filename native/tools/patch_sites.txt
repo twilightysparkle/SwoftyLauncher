@@ -181,6 +181,8 @@ core/guards/session/results_points_guard.cpp: const swofty_core::guards::MidHook
 core/guards/session/grid_reveal_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_TEAM
 core/guards/session/track_probe_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ENTRY
 core/guards/engine/phys_freed_body_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_QUEUE
+core/guards/engine/spare_heap_guard.cpp: auto wait = safetyhook::MidHook::create(reinterpret_cast<void *>(order), order_spare); => mid sig S_ORDER
+core/guards/engine/spare_heap_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_REFUSED
 core/guards/session/pit_route_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ROUTE
 core/guards/cars/audio_cue_route_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_ROUTE
 core/guards/cars/tyre_compounds_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_build, at, S_BUILD.what, reinterpret_cast<void *>(&build)); => inline sig S_BUILD

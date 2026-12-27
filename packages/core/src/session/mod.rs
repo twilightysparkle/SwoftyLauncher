@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use crate::asset::Kind;
 
 pub use record::{
-    CORE_STOPPED_LOAD, END_FILE, Ending, LoaderLog, LogMark, STOP_FILE, SessionEnd, SessionRecord,
-    crash_code, request_stop, written_since,
+    CORE_STOPPED_LOAD, END_FILE, Ending, LoaderLog, LogMark, NOT_RESPONDING, STOP_FILE, SessionEnd,
+    SessionRecord, crash_code, request_stop, written_since,
 };
 
 pub const DEFAULT_WINEDEBUG: &str = "+timestamp,+pid,+tid,+loaddll,fixme-all";
@@ -145,6 +145,9 @@ pub struct Config {
     /// `<game>/<profile>`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub career_stranded_accepted: BTreeMap<String, BTreeSet<String>>,
+    /// The missing tracks Play anyway was chosen for, by the F1 25 career's save slot key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub career_tracks_accepted: BTreeMap<String, BTreeSet<String>>,
     /// The newest social notification each account cleared, by user id: it and the older ones stay hidden.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub notices_cleared: BTreeMap<String, String>,

@@ -40,7 +40,7 @@ impl Shell {
                             Kind::Lost => {
                                 this.ask_restore_modes(&restore.0, &restore.3, restore.2, window, cx);
                             }
-                            Kind::Dropped | Kind::Stalled | Kind::Stuck => {
+                            Kind::Dropped | Kind::Stuck => {
                                 this.restore_version(&restore.0, &restore.1, window, cx);
                             }
                         })),
@@ -115,7 +115,6 @@ pub(super) fn dismiss(
     sha: &str,
 ) -> swofty_core::Result<()> {
     match kind {
-        Kind::Stalled => swofty_core::saves::stall::dismiss(root, source, sha),
         Kind::Stuck => swofty_core::saves::stuck::dismiss(root, source, sha),
         Kind::Dropped => Vault::open(root, source)?.dismiss_drop(),
         Kind::Lost => {

@@ -30,6 +30,18 @@ pub fn index_of(path: &Path) -> Option<Vec<u8>> {
     Some(index)
 }
 
+/// Whether `name`, a file name or a path with `/`, is the `._` AppleDouble file macOS leaves beside a file it
+/// copies. It holds none of that file, and the launcher leaves it where it is.
+pub fn is_apple_double(name: &str) -> bool {
+    name.rsplit('/').next().is_some_and(|file| file.starts_with("._"))
+}
+
+/// Whether `name`, a file name or a path with `/`, is a game archive by its name: `.erp` in either case, and
+/// not an AppleDouble file.
+pub fn is_archive_name(name: &str) -> bool {
+    !is_apple_double(name) && name.to_ascii_lowercase().ends_with(".erp")
+}
+
 /// Every archive under `dir`, as `rel/<path>`.
 pub fn erp_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -41,7 +53,7 @@ pub fn erp_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
         let child = format!("{rel}/{name}");
         if path.is_dir() {
             erp_files(&path, &child, out);
-        } else if name.to_ascii_lowercase().ends_with(".erp") {
+        } else if is_archive_name(&name) {
             out.push(child);
         }
     }
@@ -107,6 +119,32 @@ mod tests {
         index
             .windows(needle.len())
             .any(|w| w[0] == needle[0] && w == needle.as_slice())
+    }
+
+    #[test]
+    fn an_apple_double_file_is_not_an_archive() {
+        for name in [
+            "ferrari.erp",
+            "FERRARI.ERP",
+            "a/._b/ferrari.erp",
+            "._a.erp/ferrari.erp",
+        ] {
+            assert!(is_archive_name(name), "{name}");
+        }
+        for name in ["._ferrari.erp", "teams/ferrari/wep/._ferrari.erp", "ferrari.bdl"] {
+            assert!(!is_archive_name(name), "{name}");
+        }
+        let dir = std::env::temp_dir().join(format!("swofty-erp-files-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("wep")).unwrap();
+        for name in ["wep/ferrari.erp", "wep/._ferrari.erp"] {
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+        let mut found = Vec::new();
+        erp_files(&dir, "cars", &mut found);
+        assert_eq!(found, ["cars/wep/ferrari.erp"]);
+        assert!(dir.join("wep/._ferrari.erp").is_file());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

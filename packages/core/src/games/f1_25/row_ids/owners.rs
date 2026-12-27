@@ -9,7 +9,7 @@ use crate::ops::{IdFrom, stat_id_field};
 use crate::stdlib::reports;
 use crate::{Loaded, Result};
 
-use super::{ALIAS_TABLES, File, REGISTRY_TABLES, path};
+use super::{ALIAS_TABLES, File, LOOKS, REGISTRY_TABLES, path};
 
 /// One row the store keeps an id for: its table, label, id and how it got it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,7 +96,7 @@ impl From<BTreeMap<(String, i64), BTreeSet<String>>> for IdOwners {
 
 /// The addons that own each team, vehicle or driver id a save can hold: the ids the store keeps for
 /// their rows, the ids those rows had before, the ids the core's `ids.json` gives their team, vehicle
-/// and driver records now, and the ids it keeps for each career.
+/// and driver records now, and the ids it keeps for each career. The driver looks of `ids.json` go under [`LOOKS`].
 pub fn id_owners(data: &Path) -> IdOwners {
     let file: File = match crate::load_json(&path(data)) {
         Ok(Loaded::Found(f)) => f,
@@ -130,7 +130,7 @@ pub fn id_owners(data: &Path) -> IdOwners {
     let Some(doc) = read_ids(&reports::path(data, reports::IDS)) else {
         return out;
     };
-    for (registry, table) in held_registries() {
+    for (registry, table) in held_registries().chain([(LOOKS, LOOKS)]) {
         for (id, addon) in registry_records(&doc["ids"], registry) {
             out.now.entry((table.to_owned(), id)).or_default().insert(addon);
         }

@@ -10,6 +10,8 @@
 #include "core/boxes/box_options.hpp"
 #include "core/registry/table.hpp"
 
+#include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -130,6 +132,9 @@ void put_back_season(const std::string &why)
     box_rules.career_log.say(why + ": the career season's rules put back");
 }
 
+// Whether the rules the last write() put in hold the season's points; read together with rules().in().
+std::atomic<bool> wrote_points{false};
+
 struct Game {
     uintptr_t ctx = 0;
 
@@ -171,6 +176,7 @@ struct Game {
         apply_fuel(t, list);
         apply_weekend(t, nullptr, list);
         apply_points(t, list);
+        wrote_points = std::find(p.box.runs.begin(), p.box.runs.end(), "points") != p.box.runs.end();
         apply_grid(t, list);
         apply_quali_tyres(t, list);
         apply_career_safety_car(t, p.box);
@@ -192,14 +198,32 @@ void apply_career_rules()
     rules().session_load(game);
 }
 
-void career_rules_before_standings(const char *what, bool season_changed)
+namespace {
+
+uintptr_t current_mode_context()
+{
+    uintptr_t slot = swofty::api ? swofty::api->resolve("g_Game_Manager") : 0, mgr = 0, ctx = 0;
+    if (!slot || !mem::read(slot, mgr) || !mgr || !mem::read(mgr + offsetof(swofty::game::GameManager, mode_context), ctx))
+        return 0;
+    return ctx;
+}
+
+}
+
+runtime::standings_recount::Rules career_rules_before_standings(const char *what, bool season_changed)
 {
     std::unique_lock<std::mutex> g(hold.lock, std::try_to_lock);
-    Game game;
-    uintptr_t slot = swofty::api ? swofty::api->resolve("g_Game_Manager") : 0, mgr = 0;
-    if (!slot || !mem::read(slot, mgr) || !mgr || !mem::read(mgr + offsetof(swofty::game::GameManager, mode_context), game.ctx))
-        game.ctx = 0;
-    rules().rebuild(game, g.owns_lock(), season_changed, what);
+    Game game{current_mode_context()};
+    return career_rebuild::counted(rules().rebuild(game, g.owns_lock(), season_changed, what));
+}
+
+bool career_points_in()
+{
+    std::unique_lock<std::mutex> g(hold.lock, std::try_to_lock);
+    if (!g.owns_lock() || !rules().in() || !wrote_points)
+        return false;
+    const career_rebuild::Gate gate = Game{current_mode_context()}.gate();
+    return gate.career && !gate.off;
 }
 
 void put_back_career_rules(const char *why)
@@ -207,6 +231,7 @@ void put_back_career_rules(const char *why)
     std::lock_guard<std::mutex> g(hold.lock);
     if (rules().unload())
         put_back_season(why);
+    wrote_points = false;
 }
 
 void forget_career_rules() { rules().dropped(); }
@@ -217,9 +242,13 @@ namespace runtime {
 
 void era_career_unloaded() { era_picker::put_back_career_rules("the career unloaded"); }
 
-void era_career_standings_rebuild(const char *what, bool season_changed)
+standings_recount::Rules era_career_standings_rebuild(const char *what, bool season_changed)
 {
-    era_picker::career_rules_before_standings(what, season_changed);
+    return era_picker::career_rules_before_standings(what, season_changed);
 }
+
+bool era_career_points_in() { return era_picker::career_points_in(); }
+
+bool era_career_points_written() { return era_picker::wrote_points.load(std::memory_order_relaxed); }
 
 }

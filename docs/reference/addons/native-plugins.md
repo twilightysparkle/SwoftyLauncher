@@ -79,7 +79,7 @@ addon sample_plugin.dll: loaded at 00006fffea3e0000, calling SwoftyAddonInit (AP
 addon sample_plugin.dll: SwoftyAddonInit returned 1 (ok)
 …
 [sample] hello from the sample mod
-addons: mixin commit done, 2 mixin addon(s) active
+addons: mixin commit done, 2 hook group(s) active
 ```
 
 Write your plugin in C or C++ against [`swofty_api.h`](https://github.com/Swofty-Developments/SwoftyLauncher/blob/main/packages/sdk/include/swofty_api.h) (MIT) and the `swofty/*.hpp` headers beside it.

@@ -45,6 +45,8 @@ pub enum ClientNote {
     Warn(String),
     /// The game is in the folder of another Windows account; the launch goes on.
     OtherAccount(String),
+    /// The player's own files in the game's folders can break this launch; it goes on.
+    GameFiles(String),
     /// The launcher's status line while the launch waits; it goes when the wait ends.
     Stage(&'static str),
     /// Windows refused to start this program for the launch (error 740): it is set to run as
@@ -542,7 +544,9 @@ mod tests {
                     .chars()
                     .map(|c| if c.is_ascii_digit() { '#' } else { c })
                     .collect(),
-                ClientNote::Warn(l) | ClientNote::OtherAccount(l) => format!("warning: {l}"),
+                ClientNote::Warn(l) | ClientNote::OtherAccount(l) | ClientNote::GameFiles(l) => {
+                    format!("warning: {l}")
+                }
                 ClientNote::Stage(s) => format!("stage: {s}"),
                 ClientNote::RunAsAdmin(p) => format!("run as admin: {}", p.display()),
             })

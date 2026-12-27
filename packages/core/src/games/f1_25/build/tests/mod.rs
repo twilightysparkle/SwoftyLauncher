@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use swofty_formats::gvdb::Gvdb;
 
 use super::archives::{
-    carries_handling, merged_later, missing_archives, slice_merges, stock_holders, stock_holders_cached,
-    stray_asset_group_line,
+    carries_handling, merged_later, missing_archives, overlay_loads_whole, slice_merges, stock_holders,
+    stock_holders_cached, stray_asset_group_line,
 };
 use super::buildhash::BuildHash;
 use super::loader::{check_menu_originals, loader_line};
@@ -45,12 +45,14 @@ mod cars;
 mod database;
 mod digests;
 mod failure;
+mod frames;
 mod missing_entrants;
 mod picture;
 mod registry;
 mod reuse;
 mod row_ids;
 mod setup;
+mod shaders;
 mod stale;
 pub(super) mod told_tracks;
 mod tracks;

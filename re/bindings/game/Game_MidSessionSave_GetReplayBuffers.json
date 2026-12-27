@@ -33,7 +33,9 @@
     "how": "static"
    }
   ],
-  "used_by": []
+  "used_by": [
+   "native/src/core/guards/session/saved_race_guard.cpp"
+  ]
  },
  "verify": [
   {
@@ -55,6 +57,16 @@
    "verdict": "agree",
    "evidence": "decomp:re/decomp/142fe06e0.c;xref:0x14111eafd",
    "notes": "V6930 339 decomp lines, strings match current name"
+  },
+  {
+   "date": "2026-12-25",
+   "verifier": "saved-race-blind",
+   "kind": "func",
+   "item": "0x142fe06e0",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/142fe06e0.c;xref:0x14111eafd,0x142c13b56,0x1458008d0",
+   "notes": "V289000 blind derivation; (this, container) -> 0 or error, r8 never read; writes, does not get; callers: census steam 0x2fe06e0. Also, with this+0x210 set, stores a 32 byte checksum of the container at +0x4b0 and sets +0x4d0 = 1, which the record leaves out."
   }
  ],
  "proofs": []

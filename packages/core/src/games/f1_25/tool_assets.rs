@@ -35,7 +35,7 @@ fn walk(root: &Path, rel: &str, out: &mut Vec<String>) -> Result<()> {
         let kind = entry.file_type().map_err(io_err(entry.path()))?;
         if kind.is_dir() {
             walk(root, &child, out)?;
-        } else if kind.is_file() && name.ends_with(".erp") {
+        } else if kind.is_file() && name.ends_with(".erp") && crate::erp::is_archive_name(name) {
             out.push(child);
         }
     }
@@ -229,4 +229,23 @@ pub(crate) fn check_operations(ops: &[crate::asset::AssetOp]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tool_is_not_offered_an_apple_double_file() {
+        let dir = std::env::temp_dir().join(format!("swofty-tool-assets-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join(GROUPS)).unwrap();
+        for name in ["ferrari.erp", "._ferrari.erp"] {
+            std::fs::write(dir.join(GROUPS).join(name), b"").unwrap();
+        }
+        let mut found = Vec::new();
+        walk(&dir, GROUPS, &mut found).unwrap();
+        assert_eq!(found, [format!("{GROUPS}/ferrari.erp")]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

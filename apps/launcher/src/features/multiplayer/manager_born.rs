@@ -11,6 +11,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{Disableable, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::GameId;
 use swofty_core::games::Careers;
@@ -97,6 +98,8 @@ fn level_names() -> [&'static str; 5] {
 pub(crate) struct Create {
     /// The season career type's id, or the stock career.
     pub(crate) career: Option<String>,
+    /// Whether the player picked the career type; with a season on, none is picked for them.
+    pub(crate) picked: bool,
     pub(crate) team: Option<i64>,
     pub(crate) guidance: bool,
     pub(crate) race_ai: u8,
@@ -108,6 +111,7 @@ impl Default for Create {
     fn default() -> Self {
         Self {
             career: None,
+            picked: false,
             team: None,
             guidance: false,
             race_ai: 2,
@@ -118,6 +122,16 @@ impl Default for Create {
 }
 
 impl Create {
+    /// Whether the career type is still to pick. Without a season on, the stock career is the only one.
+    fn kind_unpicked(&self, seasons: &[Season]) -> bool {
+        !self.picked && !seasons.is_empty()
+    }
+
+    /// Whether **Create room** has the choices it needs.
+    fn can_create(&self, seasons: &[Season]) -> bool {
+        self.team.is_some() && !self.kind_unpicked(seasons)
+    }
+
     /// What the game is told to do at its main menu, or what is missing.
     pub(crate) fn intent(&self, first: &str, last: &str) -> Result<LaunchIntent, String> {
         let team = self
@@ -277,6 +291,11 @@ impl Shell {
             && !self.manager_seasons().iter().any(|t| &t.id == id)
         {
             self.manager.error = Some(tr("Turn on the addon of that season first.").to_owned());
+            cx.notify();
+            return;
+        }
+        if c.kind_unpicked(&self.manager_seasons()) {
+            self.manager.error = Some(tr("Pick the career type.").to_owned());
             cx.notify();
             return;
         }
@@ -611,6 +630,8 @@ impl Shell {
         let working = self.manager.working;
         let full = self.manager_careers_full();
         let logos = &self.manager.shown.logos;
+        let seasons = self.manager_seasons();
+        let unpicked = c.kind_unpicked(&seasons);
         let create = Button::new("f1m-mp-create")
             .primary()
             .h(px(38.))
@@ -618,7 +639,7 @@ impl Shell {
             .icon(IconName::Plus)
             .label(tr("Create room"))
             .loading(working == Some(Work::Create))
-            .disabled(c.team.is_none() || working.is_some() || full.is_some())
+            .disabled(!c.can_create(&seasons) || working.is_some() || full.is_some())
             .on_click(cx.listener(|this, _, window, cx| this.manager_create(window, cx)));
         let shell = cx.entity().downgrade();
         let set = move |change: fn(&mut Create, u8), value: u8| {
@@ -629,19 +650,30 @@ impl Shell {
                     .ok();
             }
         };
-        let seasons = self.manager_seasons();
         let kind_shell = cx.entity().downgrade();
         let kind = |career: Option<String>| {
             let shell = kind_shell.clone();
             move |_: &mut Window, cx: &mut App| {
                 let career = career.clone();
                 shell
-                    .update(cx, |s, cx| s.manager_set_new(|c| c.career = career, cx))
+                    .update(cx, |s, cx| {
+                        s.manager_set_new(
+                            |c| {
+                                c.career = career;
+                                c.picked = true;
+                            },
+                            cx,
+                        )
+                    })
                     .ok();
             }
         };
         let kinds = seasons.iter().fold(
-            Segmented::new("f1m-mp-kind", p).item(tr("Stock 2024"), c.career.is_none(), kind(None)),
+            Segmented::new("f1m-mp-kind", p).item(
+                tr("Stock 2024"),
+                c.career.is_none() && !unpicked,
+                kind(None),
+            ),
             |s, t| {
                 s.item(
                     t.name.clone(),
@@ -734,6 +766,15 @@ impl Shell {
             .gap(px(12.))
             .overflow_y_scroll()
             .child(Field::new(tr("Career type"), kinds))
+            .when(unpicked, |body| {
+                body.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(font_px(12.))
+                        .text_color(p.text_muted)
+                        .child(tr("Pick the career type.")),
+                )
+            })
             // The cards clip what doesn't fit, so in a low window they would shrink instead of the dialog scrolling.
             .child(div().flex_shrink_0().child(Field::new(
                 tr("Team"),
@@ -909,6 +950,40 @@ mod tests {
         let ids: Vec<&str> = offered.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["b/2020", "a/2021", "a/2022"]);
         assert_eq!(offered[0].name, "2020 Season");
+    }
+
+    #[test]
+    fn with_a_season_on_no_career_type_is_picked_for_the_player() {
+        let seasons = [Season {
+            id: "a/2021".into(),
+            name: "2021 Season".into(),
+        }];
+        assert!(Create::default().kind_unpicked(&seasons));
+        assert!(
+            !Create::default().kind_unpicked(&[]),
+            "only the stock career is offered"
+        );
+        let picked = Create {
+            picked: true,
+            ..Create::default()
+        };
+        assert!(!picked.kind_unpicked(&seasons), "the stock career, picked");
+        let team = Some(3);
+        assert!(
+            !Create {
+                team,
+                ..Create::default()
+            }
+            .can_create(&seasons)
+        );
+        assert!(
+            Create {
+                team,
+                ..picked.clone()
+            }
+            .can_create(&seasons)
+        );
+        assert!(!picked.can_create(&seasons), "no team");
     }
 
     #[test]

@@ -1290,7 +1290,7 @@ static void ea_stage_probe(const char *when, int window)
 static void finish_batch(int first)
 {
     if (core_commit)
-        slog("addons: mixin commit done, %d mixin addon(s) active", core_commit());
+        slog("addons: mixin commit done, %d hook group(s) active", core_commit());
     for (int i = first; i < deferred_count; i++) {
         slog("addon %ls: calling %s (API v1)", deferred[i].name, deferred[i].symbol);
         int result = core_postfx_init_legacy ? core_postfx_init_legacy(deferred[i].init, &api_v1) : deferred[i].init(&api_v1);

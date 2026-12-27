@@ -6,8 +6,8 @@ use swofty_formats::gvdb::{Gvdb, Record};
 use super::inputs::Inputs;
 use super::run::Run;
 use super::tracks::Tracks;
-use super::{GVDB, Pipeline};
-use crate::activation::db::{Registry, TrackHost, activate_with_video};
+use super::{Built, GVDB, Pipeline};
+use crate::activation::db::{Registry, TrackHost, activate_with_video, settle_track_rows};
 use crate::activation::grid::grid_size;
 use crate::activation::place::{
     AiTeam, LayerWorld, STOCK_AI, ai_teams, difficulty_stand_ins, layer_worlds, own_ai_folders,
@@ -133,6 +133,8 @@ fn missing_entrants(
 struct TrackRows {
     udp: Vec<(String, String, Option<i64>)>,
     ids: Vec<(String, String, i64)>,
+    /// The stat id of each track whose row the game's database already had, the game's own tracks aside.
+    game: Vec<(String, String, i64)>,
 }
 
 /// What recording the added rows gives the later steps.
@@ -185,7 +187,7 @@ impl Pipeline<'_, '_> {
         let row_ids_lock = crate::row_ids::lock(&store.root)?;
         let mut row_ids = self.row_ids(inputs)?;
         let tracks = crate::diagnostics::phases::time_part("build.database.tracks", || {
-            self.add_tracks(&mut db.db, fitted, &ui_lists, &mut row_ids)
+            self.add_tracks(&mut db.db, inputs, &ui_lists, &mut row_ids)
         })?;
         let tracked = db.added_keys();
         let lengths = crate::activation::limits::track_lengths(&db.db);
@@ -276,19 +278,42 @@ impl Pipeline<'_, '_> {
         Ok(row_ids)
     }
 
-    /// Adds each kept track's rows, with the stat id the row id store gives it.
+    /// Adds each kept track's rows, with the stat id the row id store gives it. A track whose row the game's database
+    /// already has keeps that row's id, except in a room, where it takes the host's. In a race room another row that has
+    /// the host's gives it up.
     fn add_tracks(
         &mut self,
         db: &mut Gvdb,
-        fitted: &Tracks,
+        inputs: &Inputs,
         ui_lists: &Lists,
         row_ids: &mut crate::row_ids::Store,
     ) -> Result<TrackRows> {
+        let fitted = &inputs.tracks;
         let run = self.run;
         let built = &mut self.built;
         let mut rows = TrackRows::default();
         let reg = Registry::builtin();
         let older = crate::tracks::read_older(&run.store.root, run.profile);
+        let lent = fitted
+            .kept
+            .iter()
+            .filter(|(_, _, origin)| !fitted.recorded.contains(&origin.addon))
+            .filter_map(|(_, pkg, origin)| {
+                let id = row_ids.lent_track_id(&origin.addon, &pkg.track_code)?;
+                Some((pkg.track_code.clone(), id))
+            })
+            .collect();
+        let there = match fitted.kept.is_empty() {
+            true => Default::default(),
+            false => {
+                let records = inputs.lent_ids.iter().flat_map(|o| o.track_records());
+                let records: BTreeSet<i64> = records.collect();
+                let free = |id: i64| !row_ids.keeps_track_id(id) && !records.contains(&id);
+                let free = inputs.move_tracks.then_some(&free as &dyn Fn(i64) -> bool);
+                settle_track_rows(db, &reg, &lent, free)?
+            }
+        };
+        built.lines.extend(there.lines);
         for ((_, pkg, origin), slot) in fitted.kept.iter().zip(&fitted.slots) {
             if fitted.recorded.contains(&origin.addon) {
                 rows.udp
@@ -327,6 +352,14 @@ impl Pipeline<'_, '_> {
                 .push((origin.addon.clone(), pkg.track_code.clone(), given));
             if let Some(id) = given {
                 rows.ids.push((origin.addon.clone(), pkg.track_code.clone(), id));
+            } else if let Some(&id) = there.ids.get(&pkg.track_code) {
+                built.lines.push(format!(
+                    "{}: its row was in the game's database, with stat id {id}",
+                    pkg.track_code
+                ));
+                if crate::row_ids::is_added_track_id(id) {
+                    rows.game.push((origin.addon.clone(), pkg.track_code.clone(), id));
+                }
             }
             for l in report.lines {
                 built.lines.push(format!("{}: {l}", pkg.track_code));
@@ -382,7 +415,10 @@ impl Pipeline<'_, '_> {
             entrant_breaker: None,
         };
         if let Some(ids) = planner.take_row_ids() {
-            if let Some(missed) = ids.lent_missed() {
+            let career = run.profile == crate::online::multiplayer::matching::CAREER_PROFILE;
+            let holder = |id: i64| track_with_id(&db.db, id);
+            if let Some(missed) = ids.lent_missed(career.then_some(&holder as &dyn Fn(i64) -> Option<String>))
+            {
                 return Err(Error::Resolve(missed));
             }
             applied.id_aliases = ids.id_aliases();
@@ -589,6 +625,13 @@ impl Pipeline<'_, '_> {
                 .or_default()
                 .insert(crate::row_ids::track_row(code), *id);
         }
+        for (addon, code, id) in &tracks.game {
+            built
+                .game_rows
+                .entry(addon.clone())
+                .or_default()
+                .insert(crate::row_ids::track_row(code), *id);
+        }
         edits.udp_ids = crate::game_db::udp_ids::build(&db.db, &copies);
         for (addon, code, stat_id) in &tracks.udp {
             edits.udp_ids.add_track(addon, code, *stat_id);
@@ -769,13 +812,24 @@ pub(super) fn added_row_ids(
     out
 }
 
+/// The code of the track whose row has the stat id `id`.
+fn track_with_id(db: &Gvdb, id: i64) -> Option<String> {
+    let field = |i: usize, name: &str| db.get_text(&format!("tracks.Track_{i}.{name}"));
+    (0..db.instance_count("tracks", "Track")?)
+        .find(|&i| field(i, "statId").and_then(|t| t.trim().parse().ok()) == Some(id))
+        .and_then(|i| field(i, "_metadata_"))
+}
+
 pub(super) fn with_row_ids(
     mut outputs: BTreeMap<String, fingerprint::Output>,
-    row_ids: &BTreeMap<String, BTreeMap<String, i64>>,
+    built: &Built,
 ) -> BTreeMap<String, fingerprint::Output> {
-    for (addon, ids) in row_ids {
-        if let Some(o) = outputs.get_mut(addon) {
+    for (addon, o) in &mut outputs {
+        if let Some(ids) = built.row_ids.get(addon) {
             o.row_ids = ids.clone();
+        }
+        if let Some(ids) = built.game_rows.get(addon) {
+            o.game_rows = ids.clone();
         }
     }
     outputs

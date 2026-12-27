@@ -56,6 +56,8 @@ rva	calls	callers	sections	thunks	thunk_calls	thunk_callers	jumps	lea	pointers
 0x2f62580	153	77	.data1:8,.xtls:145	0	0	0	0	0	0
 0x2f6c8e0	4	3	.xtls:4	0	0	0	0	0	0
 0x2fd95e0	0	0	-	0	0	0	0	0	1
+0x2fe06e0	2	2	.xtls:2	0	0	0	0	0	1
+0x2fe10a0	4	4	.xtls:4	0	0	0	0	0	1
 0x30913f0	11	11	.xtls:11	0	0	0	1	0	0
 0x315d880	0	0	-	0	0	0	0	0	1
 0x34b47f0	2	2	.xtls:2	0	0	0	0	0	0
@@ -85,4 +87,5 @@ rva	calls	callers	sections	thunks	thunk_calls	thunk_callers	jumps	lea	pointers
 0x465fdc0	0	0	-	0	0	0	0	1	0
 0x4676d40	0	0	-	0	0	0	0	0	1
 0x46a4c20	0	0	-	0	0	0	0	0	1
+0x470d760	1	1	.xtls:1	0	0	0	0	0	0
 0x4742c70	1	1	.data1:1	0	0	0	1	0	0

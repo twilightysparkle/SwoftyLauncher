@@ -19,6 +19,8 @@ pub(super) struct Played {
     pub(super) via_ea: bool,
     /// Why the session closed the game itself, before the player saw it.
     pub(super) closed: Option<&'static str>,
+    /// Whether a second F1 25 ran after the one `code` is from.
+    pub(super) second: bool,
     /// When the game ended, in Unix seconds. The wait for a second start comes after it.
     pub(super) ended: f64,
 }
@@ -44,7 +46,13 @@ pub(super) fn end_session(
     } else {
         None
     };
-    let end = SessionEnd::resolve(played.code, &played.unread, stopped, loader.as_ref());
+    let end = SessionEnd::resolve_relaunched(
+        played.code,
+        &played.unread,
+        stopped,
+        loader.as_ref(),
+        played.second,
+    );
     say(
         "info",
         &format!("session end: {}, {}", end.end.as_str(), end.reason),

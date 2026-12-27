@@ -1221,7 +1221,7 @@ fn fake_sandbox(remote: &Path) -> (Vec<u8>, Vec<u8>) {
         noise(64, 3),
     )
     .unwrap();
-    std::fs::write(remote.join("corrupt_saves#76561198803768583.zip"), noise(64, 4)).unwrap();
+    std::fs::write(remote.join("corrupt_saves#76561198083722517.zip"), noise(64, 4)).unwrap();
     std::fs::write(remote.join("savegame@midsessions0#QKRHMYXE"), noise(32, 5)).unwrap();
     (data, index)
 }

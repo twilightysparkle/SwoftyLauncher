@@ -17,7 +17,7 @@ pub(super) enum View {}
 pub(super) enum Closing {}
 
 impl Closing {
-    pub(super) fn finish(self) {
+    pub(super) fn finish(self) -> bool {
         match self {}
     }
 }
@@ -46,6 +46,14 @@ impl Backend {
     }
 
     pub(super) fn moved(&mut self, _: impl Iterator<Item = (Unit, Area)>) {
+        match *self {}
+    }
+
+    pub(super) fn minimised(&mut self, _: bool) {
+        match *self {}
+    }
+
+    pub(super) fn open(&self) -> usize {
         match *self {}
     }
 

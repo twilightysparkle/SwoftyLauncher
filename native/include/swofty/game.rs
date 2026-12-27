@@ -4323,6 +4323,8 @@ pub type Car_Register_DetachablePart_Thunk_t = unsafe extern "C" fn(
     k: f32,
 );
 pub type Car_Reset_LastFittedUpgrade_t = unsafe extern "C" fn(inst: *mut c_void);
+pub type Car_State_Read_Snapshot_t =
+    unsafe extern "C" fn(car_recordable: *mut c_void, stream: *mut c_void, blend: f32);
 pub type Car_SuspensionDamage_OnCollision_t =
     unsafe extern "C" fn(susp_damage: *mut c_void, contact: *mut c_void);
 pub type Car_TerminalDamage_UpdateVehicle_t = unsafe extern "C" fn(system: *mut c_void, veh: u8);
@@ -5505,6 +5507,7 @@ pub type Ne_Map_EraseSubtree_NodeAlloc_t =
     unsafe extern "C" fn(unused: *mut c_void, alloc_ref: *mut *mut c_void, node: *mut c_void);
 pub type Ne_Map_InsertUnique_StringKey_t =
     unsafe extern "C" fn(map: *mut c_void, out_it: *mut c_void, key_node: *mut c_void) -> *mut c_void;
+pub type Ne_MemoryHeap_GetLargestFreeBlock_t = unsafe extern "C" fn(heap: *mut c_void, align: u64) -> u64;
 pub type Ne_MessageQueue_Post_Msg40_145a76790_t =
     unsafe extern "C" fn(queue: *mut c_void, msg: *mut c_void) -> u32;
 pub type Ne_NodePool_GrowBlock_Elem24_140fba280_t = unsafe extern "C" fn(pool: *mut c_void);
@@ -5785,6 +5788,7 @@ pub type Sess_PuPanel_BuildComponents_t = unsafe extern "C" fn(vm: *mut c_void);
 pub type Sess_PuPanel_Destroy_t = unsafe extern "C" fn(self_: *mut c_void);
 pub type Sess_PuPanel_FillComponent_t =
     unsafe extern "C" fn(vm: *mut c_void, a2: u64, slot: u32, a4: u8, a5: u8, entry: *mut c_void);
+pub type Sess_RaceStrategy_BuildTyreCandidates_t = unsafe extern "C" fn(strategy: *mut c_void);
 pub type Sess_RaceStrategy_RedFlagRecompute_t =
     unsafe extern "C" fn(processor: *mut c_void, race_session_data: *mut c_void);
 pub type Sess_RaceStrategy_UpdateVehicle_t =
@@ -6812,6 +6816,11 @@ pub mod bindings {
         id: "Car_Setup_ApplyTuning",
         kind: "func",
         status: Status::Stable,
+    };
+    pub const Car_State_Read_Snapshot: Binding = Binding {
+        id: "Car_State_Read_Snapshot",
+        kind: "func",
+        status: Status::Experimental,
     };
     pub const Car_SteeringWheelLeds_Update: Binding = Binding {
         id: "Car_SteeringWheelLeds_Update",
@@ -12963,6 +12972,16 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_MidSessionSave_GetReplayBuffers: Binding = Binding {
+        id: "Game_MidSessionSave_GetReplayBuffers",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_MidSessionSave_Validate: Binding = Binding {
+        id: "Game_MidSessionSave_Validate",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_MidSession_SaveReplaySnapshot: Binding = Binding {
         id: "Game_MidSession_SaveReplaySnapshot",
         kind: "func",
@@ -17618,6 +17637,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ne_MemoryHeap_GetLargestFreeBlock: Binding = Binding {
+        id: "Ne_MemoryHeap_GetLargestFreeBlock",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ne_MessageQueue_Alloc: Binding = Binding {
         id: "Ne_MessageQueue_Alloc",
         kind: "func",
@@ -21460,6 +21484,11 @@ pub mod bindings {
     };
     pub const Sess_RaceStrategy_BuildRedFlagStints: Binding = Binding {
         id: "Sess_RaceStrategy_BuildRedFlagStints",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Sess_RaceStrategy_BuildTyreCandidates: Binding = Binding {
+        id: "Sess_RaceStrategy_BuildTyreCandidates",
         kind: "func",
         status: Status::Experimental,
     };
@@ -25778,6 +25807,16 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Game_LoadPool_ReadyA: Binding = Binding {
+        id: "site_Game_LoadPool_ReadyA",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Game_LoadPool_ReadyB: Binding = Binding {
+        id: "site_Game_LoadPool_ReadyB",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Game_LobbySuperReadyHumanCount: Binding = Binding {
         id: "site_Game_LobbySuperReadyHumanCount",
         kind: "site",
@@ -25977,6 +26016,11 @@ pub mod bindings {
         id: "site_Game_SaveData_UnclaimedChild",
         kind: "site",
         status: Status::Stable,
+    };
+    pub const site_Game_SavePool_Ready: Binding = Binding {
+        id: "site_Game_SavePool_Ready",
+        kind: "site",
+        status: Status::Experimental,
     };
     pub const site_Game_SaveSlot_Selected: Binding = Binding {
         id: "site_Game_SaveSlot_Selected",

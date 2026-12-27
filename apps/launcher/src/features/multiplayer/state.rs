@@ -10,6 +10,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_core::diagnostics::send_logs::RoomRun;
+use swofty_core::game_folder::reading::{ReadWatch, Reading};
 use swofty_core::install::Game;
 use swofty_core::online::modules::newer::Newer;
 use swofty_core::online::multiplayer::client::{self as diag, Local, Session};
@@ -20,13 +21,14 @@ use swofty_core::online::multiplayer::types::{
     GameStatus, HostAddon, HostPrint, MemberState, RoomMode, RoomSettings, RoomSummary, SessionState,
 };
 use swofty_core::platform::process::GameProcess;
+use swofty_core::profile::VANILLA;
 use swofty_core::store::Store;
 use swofty_i18n::{tr, trf};
 
 use super::career::Careers;
 use super::career_edits::CareerEditor;
 use super::career_set::{NewCareer, SetChange};
-use super::fix::RoomFix;
+use super::fix::{RoomFix, seed_room_saves};
 use super::model::{
     Fit, Mark, OwnPrint, RoomFocus, Start, Tile, exit_notice, form_on, frozen_members, is_coop_room,
     kept_form, leaves_on_exit, return_failed, room_fit, room_focus, room_tiles,
@@ -56,10 +58,15 @@ pub(super) fn room_sizes() -> RangeInclusive<u8> {
     MIN_PLAYERS..=MAX_PLAYERS
 }
 
-pub(super) fn read_local(store: &Store, profile: &str, dir: &Path) -> Result<Local, String> {
+pub(super) fn read_local(
+    store: &Store,
+    profile: &str,
+    dir: &Path,
+    watch: &ReadWatch,
+) -> Result<Local, String> {
     let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
     let profile = store.profile(profile).map_err(|e| e.to_string())?;
-    Local::read(store, &profile, &game).map_err(|e| e.to_string())
+    Local::comparing(store, &profile, &game, &profile.compared, watch).map_err(|e| e.to_string())
 }
 
 /// [`read_local`] of the player's own profile as a private race room's host plays it, with the Addon Browser's
@@ -70,13 +77,14 @@ pub(super) fn read_host(
     dir: &Path,
     compares: &HostCompares,
     listing: impl FnOnce(&Path) -> Option<Vec<Addon>>,
+    watch: &ReadWatch,
 ) -> Result<Local, String> {
     let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
     let profile = store.profile(profile).map_err(|e| e.to_string())?;
     let compared = compares
         .ids(store, &profile, || listing(&store.root))
         .map_err(|e| e.to_string())?;
-    Local::comparing(store, &profile, &game, &compared).map_err(|e| e.to_string())
+    Local::comparing(store, &profile, &game, &compared, watch).map_err(|e| e.to_string())
 }
 
 /// This player's side for the room list: what the player has to match a host with, and the own profile's
@@ -100,12 +108,64 @@ pub(super) fn room_local(
     profile: &str,
     dir: &Path,
     addons: &[HostAddon],
+    watch: &ReadWatch,
 ) -> Result<Local, String> {
-    matching::write_room_profile(store, addons, &Default::default(), profile, || {
-        matching::listing_now(&store.root)
-    })
-    .map_err(|e| e.to_string())?;
-    read_local(store, ROOM_PROFILE, dir)
+    let listing = || matching::listing_now(&store.root);
+    matching::write_room_profile(store, addons, &Default::default(), profile, listing, watch)
+        .map_err(|e| e.to_string())?;
+    read_local(store, ROOM_PROFILE, dir, watch)
+}
+
+/// This player's side for joining a room whose addons aren't known, and whether it is the room profile's: the own
+/// profile's, or with one that doesn't read the room profile's for no addons yet. A stopped read ends there.
+pub(super) fn join_local(
+    store: &Store,
+    profile: &str,
+    dir: &Path,
+    watch: &ReadWatch,
+) -> (Result<Local, String>, bool) {
+    let own = read_local(store, profile, dir, watch);
+    if own.is_ok() || watch.stopped() {
+        return (own, false);
+    }
+    (room_local(store, profile, dir, &[], watch), true)
+}
+
+/// Whether a room starts on the room profile although nothing was matched to it yet: a start on `vanilla` leaves
+/// Swofty's loader out, and a race room can't go on without it. A career builds its own profile.
+pub(super) fn starts_on_room_profile(profile: &str, start: &Start) -> bool {
+    profile == VANILLA && !matches!(start, Start::Create(s) if !s.mode.is_race())
+}
+
+/// [`room_local`] with no addons, for a player on `vanilla`, whose own profile stays as it is. The room's saves
+/// start from that profile's; a read stopped before that leaves them alone.
+pub(super) fn vanilla_local(store: &Store, dir: &Path, watch: &ReadWatch) -> Result<Local, String> {
+    let local = room_local(store, VANILLA, dir, &[], watch)?;
+    watch.pass().map_err(|e| e.to_string())?;
+    let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
+    if let Some(line) = seed_room_saves(store, VANILLA, &game) {
+        diag::line(format!("launcher: {line}"));
+    }
+    Ok(local)
+}
+
+/// What a player on `vanilla` is told before a room starts F1 25 with no addons.
+pub(super) fn vanilla_room_text() -> &'static str {
+    tr(
+        "This room starts F1 25 with Swofty's loader and without EA AntiCheat. Your addons stay off, and your Vanilla profile isn't changed.",
+    )
+}
+
+/// [`vanilla_room_text`] when the player's `own` profile is `vanilla` and the game plays the room profile, `built`,
+/// with none but the launcher's own addons on.
+pub(super) fn vanilla_room_note(store: &Store, own: &str, built: Option<&str>) -> Option<&'static str> {
+    let empty = || {
+        store.profile(ROOM_PROFILE).is_ok_and(|p| {
+            p.enabled()
+                .all(|id| store.is_builtin(id) || id == swofty_core::updates::managed::ID)
+        })
+    };
+    (own == VANILLA && built == Some(ROOM_PROFILE) && empty()).then(vanilla_room_text)
 }
 
 pub(super) fn read_game(dir: &Path, running: bool) -> Option<GameStatus> {
@@ -121,7 +181,8 @@ pub(super) fn session_ended(store: &Store) -> bool {
 
 pub(crate) struct RoomLaunch {
     pub(crate) row_ids: Option<PathBuf>,
-    /// The profile the room's game plays: the room profile for a joiner, the player's own for the host.
+    /// The profile the room's game plays: the room profile for a joiner and for a host on `vanilla`, the player's
+    /// own for any other host.
     pub(crate) profile: Option<String>,
     /// The direct start request the game reads at boot, as `swofty\direct_start.json`: the room target, this
     /// player's role, the host's address and the room configuration (`LaunchAsk::direct_start`).
@@ -143,6 +204,13 @@ pub(crate) enum RoomDialog {
     CareerAddons,
     /// The Co-op page's editor of a saved career's calendar and seats ([`Multiplayer::editor`]).
     CareerEdits,
+}
+
+impl RoomDialog {
+    /// Whether the popup's button opens a room or joins one, so closing it cancels that.
+    pub(super) fn opens_a_room(&self) -> bool {
+        matches!(self, Self::Create | Self::Code | Self::Join(_) | Self::NewCareer)
+    }
 }
 
 /// Which profile the room's game plays, as the session reads its fingerprint again: the player's own, the room
@@ -190,6 +258,12 @@ pub(crate) struct Multiplayer {
     pub(super) public: bool,
     pub(super) max: u8,
     pub(super) starting: Option<String>,
+    /// The read of this player's addons that the room being opened waits for.
+    pub(super) reading: ReadWatch,
+    /// How far that read was when the page last showed it.
+    pub(super) read_shown: Option<Reading>,
+    /// The reads the room's session asks for while it is open.
+    pub(super) rereading: ReadWatch,
     pub(super) session: Option<Session>,
     pub(super) session_account: Option<String>,
     pub(super) state: Option<SessionState>,
@@ -308,6 +382,9 @@ impl Multiplayer {
             public: true,
             max: RoomSettings::default().max_members,
             starting: None,
+            reading: ReadWatch::default(),
+            read_shown: None,
+            rereading: ReadWatch::default(),
             session: None,
             session_account: None,
             state,
@@ -662,7 +739,24 @@ impl Multiplayer {
         self.notice = Some(tr("Your room is no longer open, so you're back at the room list.").to_owned());
     }
 
+    /// Ends the reads of addon files that only the room needed. The page's own read goes on.
+    fn stop_reading(&self) {
+        self.rereading.stop();
+        self.fix.watch.stop();
+    }
+
+    /// Gives up on the room being opened while it still waits for the read of this player's addons. True when it did.
+    pub(super) fn cancel_start(&mut self) -> bool {
+        if self.starting.is_none() || !self.reading.stop() {
+            return false;
+        }
+        self.starting = None;
+        self.read_shown = None;
+        true
+    }
+
     pub(super) fn finish_leaving(&mut self) {
+        self.stop_reading();
         self.session = None;
         self.returning = None;
         self.game = RoomGame::default();
@@ -829,6 +923,7 @@ impl Multiplayer {
         };
         session.leave();
         self.leaving = true;
+        self.stop_reading();
         true
     }
 
@@ -915,6 +1010,8 @@ pub(crate) struct OnlineNeeds<'a> {
     /// The account may list and play its co-op careers.
     pub(crate) coop: bool,
     pub(crate) token: Option<&'a str>,
+    /// The PC has less memory left than F1 25 may need, which the room page says before its start.
+    pub(crate) short_of_memory: bool,
 }
 
 impl Hosted for Multiplayer {
@@ -924,6 +1021,7 @@ impl Hosted for Multiplayer {
 
 impl Host<Multiplayer> for Shell {
     fn split(&mut self) -> (&mut Multiplayer, OnlineNeeds<'_>) {
+        let short_of_memory = self.room_short_of_memory().is_some();
         (
             &mut self.rooms,
             OnlineNeeds {
@@ -945,6 +1043,7 @@ impl Host<Multiplayer> for Shell {
                 rooms: self.account.allowed(),
                 coop: self.account.coop(),
                 token: self.account.session.as_ref().map(|m| m.token.as_str()),
+                short_of_memory,
             },
         )
     }

@@ -340,12 +340,10 @@ fn past_the_lists_every_new_track_row_takes_a_stat_id() {
 fn an_exe_the_core_guard_is_not_proven_on_keeps_the_games_64_tracks() {
     use crate::build_support::{BUILD_1_0_145, BUILD_1_0_145_EA};
     assert_eq!(TrackRoom::at(None), TrackRoom::Listed);
-    assert_eq!(TrackRoom::at(Some(BUILD_1_0_145_EA)), TrackRoom::Listed);
-    assert_eq!(
-        TrackRoom::at(Some((BUILD_1_0_145.0 + 1, BUILD_1_0_145.1))),
-        TrackRoom::Listed
-    );
-    assert_eq!(TrackRoom::at(Some(BUILD_1_0_145)), TrackRoom::StatIds);
+    for (size, stamp) in [BUILD_1_0_145, BUILD_1_0_145_EA] {
+        assert_eq!(TrackRoom::at(Some((size, stamp))), TrackRoom::StatIds);
+        assert_eq!(TrackRoom::at(Some((size + 1, stamp))), TrackRoom::Listed);
+    }
     assert_eq!(
         (TrackRoom::Listed.places(), TrackRoom::StatIds.places()),
         (64, 254)
@@ -353,17 +351,22 @@ fn an_exe_the_core_guard_is_not_proven_on_keeps_the_games_64_tracks() {
 }
 
 #[test]
-fn rooms_and_a_guard_that_is_off_keep_the_games_64_tracks() {
-    use crate::tracks::room::guard_off;
+fn rooms_and_a_guard_that_failed_keep_the_games_64_tracks() {
+    use crate::tracks::room::{guard_on, lifts_limit};
     let raised = TrackRoom::StatIds;
-    assert_eq!(raised.kept(false, || None), (TrackRoom::StatIds, None));
+    assert_eq!(raised.kept(false, || false), (TrackRoom::StatIds, None));
     assert_eq!(
         raised.kept(true, || panic!("a room holds 64 whatever the guard does")),
         (TrackRoom::Listed, Some(KeptTo64::Room))
     );
-    for why in [KeptTo64::Off, KeptTo64::Failed] {
-        assert_eq!(raised.kept(false, || Some(why)), (TrackRoom::Listed, Some(why)));
-    }
+    assert_eq!(
+        raised.kept(false, || true),
+        (TrackRoom::Listed, Some(KeptTo64::Failed))
+    );
+    // After a failure the build holds 64 and still asks for the guard; a room never does.
+    assert!(lifts_limit((raised, None)) && lifts_limit((TrackRoom::Listed, Some(KeptTo64::Failed))));
+    assert!(!lifts_limit((TrackRoom::Listed, None)));
+    assert!(!lifts_limit((TrackRoom::Listed, Some(KeptTo64::Room))));
     // Where the exe has no more room there is nothing to explain.
     assert_eq!(
         TrackRoom::Listed.kept(true, || panic!("not asked")),
@@ -371,11 +374,12 @@ fn rooms_and_a_guard_that_is_off_keep_the_games_64_tracks() {
     );
 
     let env = |v: &str| [("Swofty_Track_Limit_Guard".to_owned(), v.to_owned())].into();
-    assert!(!guard_off(&Default::default(), None));
-    assert!(guard_off(&env("0"), None) && guard_off(&env("off"), None));
-    assert!(guard_off(&Default::default(), Some("0".into())));
+    assert!(!guard_on(&Default::default(), None), "off unless it is turned on");
+    assert!(!guard_on(&env("0"), None) && !guard_on(&env("off"), None) && !guard_on(&env(""), None));
+    assert!(guard_on(&env("1"), None) && guard_on(&env("on"), None));
+    assert!(guard_on(&Default::default(), Some("1".into())));
     // config.json's launch.env wins over the launcher's own environment.
-    assert!(!guard_off(&env("1"), Some("0".into())));
+    assert!(!guard_on(&env("0"), Some("1".into())));
 
     let listed = ListedTracks::of(&stock_lists()).with_room((TrackRoom::Listed, Some(KeptTo64::Failed)));
     let text = track_lists_full_warning(&listed, &["Mugello".into()]).unwrap();

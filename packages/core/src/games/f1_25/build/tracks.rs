@@ -111,10 +111,14 @@ pub(super) struct FittedTracks {
     pub limit: Option<crate::tracks::TrackLimit>,
     /// The room the tracks were fitted to; none when too few are on to fill the game's lists.
     pub room: Option<crate::tracks::TrackRoom>,
+    /// Whether the core has to lift the game's limit for this build.
+    pub lifts_limit: bool,
 }
 
 /// The packages `ops` and the track records of `order` add, with the tracks past the game's track lists' room
 /// left out, as a build and its track check both fit them.
+/// `in_room` keeps to the game's own room, as for every start of a room.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn fit_tracks(
     store: &Store,
     game: &Game,
@@ -123,6 +127,7 @@ pub(super) fn fit_tracks(
     std16: &BTreeMap<String, Std>,
     p: &Profile,
     ops: Vec<Op>,
+    in_room: bool,
 ) -> Result<FittedTracks> {
     let (mut tracks, mut left_out) = track_packages(store, ops)?;
     let recorded = crate::tracks::with_records(order, std16);
@@ -137,12 +142,14 @@ pub(super) fn fit_tracks(
         warning: None,
         limit: None,
         room: None,
+        lifts_limit: false,
     };
     if !crate::tracks::may_fill_track_lists(fitted.tracks.len()) {
         return Ok(fitted);
     }
-    let room = crate::tracks::TrackRoom::for_build(store, &p.name, &game.dir);
+    let room = crate::tracks::TrackRoom::for_build(store, &p.name, &game.dir, in_room);
     fitted.room = Some(room.0);
+    fitted.lifts_limit = crate::tracks::lifts_limit(room);
     let (listed, stock) = shipped_tracks(&original(&store.root, game, GVDB))?;
     let listed = listed.with_room(room);
     let season = crate::tracks::season_tracks(store, order, addons, &stock);
@@ -290,6 +297,8 @@ pub(super) struct Tracks {
     pub videos: Vec<crate::tracks::TrackVideo>,
     /// The codes of the tracks left out that no kept track stands for.
     left_codes: Vec<String>,
+    /// Whether the core has to lift the limit of the game's track lists.
+    lifts_limit: bool,
 }
 
 impl Tracks {
@@ -321,7 +330,8 @@ impl Tracks {
             dropped,
             warning,
             limit,
-            ..
+            room: _,
+            lifts_limit,
         } = fit_tracks(
             store,
             run.game,
@@ -330,6 +340,7 @@ impl Tracks {
             std16,
             run.settings,
             planner.take_tracks(),
+            false,
         )?;
         for (code, name) in &dropped {
             planner.leave_out_track(
@@ -403,6 +414,7 @@ impl Tracks {
             recorded,
             videos,
             left_codes,
+            lifts_limit,
         })
     }
 
@@ -434,6 +446,9 @@ impl Tracks {
 
     pub fn hash(&self, hash: &mut BuildHash, game: &std::path::Path) -> Result<()> {
         hash.update(crate::activation::db::REGISTRY_JSON);
+        if self.lifts_limit {
+            hash.update("track limit lifted");
+        }
         for (dir, pkg, _) in &self.kept {
             hash.json(pkg);
             let erp = dir.join(&pkg.erp);
@@ -480,7 +495,7 @@ impl Tracks {
 
 /// The tracks each AI team of an addon's own folder ships data for that the game has its own 2025 data for: the
 /// pairs the season's pace on an added track is scaled from.
-fn season_references(planner: &Planner, run: &Run, ai_teams: &[AiTeam]) -> Vec<SeasonAi> {
+fn season_references(planner: &Planner, run: &Run, ai_teams: &[AiTeam], coarse_pace: bool) -> Vec<SeasonAi> {
     let root = format!("{ASSET_ROOT}/environment_package/tracks/");
     let mut shipped: BTreeMap<(String, String), BTreeMap<String, PathBuf>> = BTreeMap::new();
     for (origin, source, target) in planner.file_puts() {
@@ -540,6 +555,7 @@ fn season_references(planner: &Planner, run: &Run, ai_teams: &[AiTeam]) -> Vec<S
                 team: t.team.clone(),
                 refs,
                 later,
+                coarse_pace,
             })
         })
         .collect()
@@ -672,7 +688,8 @@ impl Pipeline<'_, '_> {
         let (store, game) = (run.store, run.game);
         let packer = &run.eager_packer();
         let core = loader_dir().is_some();
-        let season_ai = season_references(planner, &run, ai_teams);
+        let coarse_pace = crate::activation::season_ai::coarse::wanted(&store.config().launch.env);
+        let season_ai = season_references(planner, &run, ai_teams, coarse_pace);
         let mut height_tiles = None;
         let count = tracks.kept.len();
         let (checking, data) = (run.checking, store.root.as_path());
@@ -680,6 +697,7 @@ impl Pipeline<'_, '_> {
             true => Ok(()),
             false => crate::game_folder::busy::check(data),
         };
+        let mend_tiles = crate::activation::tile_mend::wanted(&store.config().launch.env);
         for (i, ((dir, pkg, origin), slot)) in tracks.kept.iter().zip(&tracks.slots).enumerate() {
             crate::now_doing(format!(
                 "building the added track {} ({} of {count})",
@@ -731,6 +749,7 @@ impl Pipeline<'_, '_> {
                     season_ai: &season_ai,
                     split_ai,
                     shared_ai: &shared,
+                    mend_tiles,
                     cancel: &cancel,
                 },
                 &store.root.join("cache/maps").join(&pkg.track_code),
@@ -848,6 +867,13 @@ impl Pipeline<'_, '_> {
                     crate::activation::ailine::fixed_note(pkg.display_name(), &placement.spaced)
                 ));
             }
+            if !placement.mended.is_empty() {
+                built.lines.push(format!(
+                    "{}: {}",
+                    pkg.track_code,
+                    crate::activation::tile_mend::note(pkg.display_name(), &placement.mended)
+                ));
+            }
             built
                 .warnings
                 .extend(placement.notes.iter().map(|n| format!("{}: {n}", pkg.track_code)));
@@ -873,6 +899,7 @@ impl Pipeline<'_, '_> {
         }
         if core {
             self.runtime.assets.trackinfo_tiles = height_tiles;
+            self.runtime.assets.track_limit = tracks.lifts_limit.then_some(crate::row_ids::TRACK_STAT_MAX);
         }
         for v in &tracks.videos {
             for p in &v.placed {

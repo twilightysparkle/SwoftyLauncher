@@ -166,7 +166,8 @@ fn known_stall(addon: &str, secs: f64) -> Diagnosis {
 /// What the core logs for each profile load.
 pub(super) const PROFILE_LOAD: &str = "[saves] profile load ";
 
-/// A start-screen stall right after the game read the profile save, with no addon known to cause one.
+/// A start-screen stall right after the game read the profile save, with no addon known to cause one. The game reads
+/// the save on every start, so the stall says nothing about the save.
 pub(super) fn stalled_save(e: &Evidence) -> Option<Diagnosis> {
     let secs = start_screen_secs(e).filter(|s| *s >= crate::saves::stall::STALL_SECS)?;
     if !e.loader.contains(PROFILE_LOAD) {
@@ -174,22 +175,15 @@ pub(super) fn stalled_save(e: &Evidence) -> Option<Diagnosis> {
     }
     Some(Diagnosis {
         id: "stalled_save",
-        title: "F1 25 stayed on the loading screen after reading your save".to_owned(),
+        title: "F1 25 didn't get past its start page".to_owned(),
         what: format!(
-            "F1 25 read your profile save, then stayed on Loading... after Press any button for {} and never \
-             reached the main menu. A save last played with addon content that is off now (a career, livery or \
-             item from an addon) can do this, also from Steam or the EA app without the launcher. When the same \
-             save stalls again, the launcher moves it into the career vault before the next Play and puts back \
-             the newest version that isn't stuck.",
+            "F1 25 stayed on Loading... after Press any button for {} and never reached the main menu. This doesn't \
+             mean that anything is wrong with your save, and the launcher left it as it is.",
             minutes(secs)
         ),
         steps: vec![
-            "Press Play again. If it stalls a second time, the launcher puts back an earlier version of your save; \
-             the stuck one stays on the Saves page."
-                .to_owned(),
-            "To get the stuck save back as it is, turn on the addons you last played it with, then restore it from \
-             the Saves page."
-                .to_owned(),
+            "Press Play again.".to_owned(),
+            "If it happens again, press Send Logs after that start.".to_owned(),
         ],
     })
 }

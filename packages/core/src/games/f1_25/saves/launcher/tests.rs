@@ -15,7 +15,7 @@ fn root(name: &str) -> PathBuf {
 }
 
 fn steam(root: &Path) -> Location {
-    let remote = root.join("steam/userdata/843502855/3059520/remote");
+    let remote = root.join("steam/userdata/123456789/3059520/remote");
     std::fs::create_dir_all(&remote).unwrap();
     std::fs::write(remote.join(DATA), [1u8; 900]).unwrap();
     std::fs::write(remote.join(INDEX), [7u8; 416]).unwrap();
@@ -304,7 +304,7 @@ fn no_steam_save_records_nothing_and_the_next_start_imports() {
 fn an_empty_steam_folder_records_nothing() {
     let r = root("emptysteam");
     let data = r.join("data");
-    let remote = r.join("steam/userdata/843502855/3059520/remote");
+    let remote = r.join("steam/userdata/123456789/3059520/remote");
     std::fs::create_dir_all(&remote).unwrap();
     let from = Location::steam(&remote).unwrap();
     first_start_import_from(

@@ -235,6 +235,15 @@ test("what failed after the car had its set-up stands behind done", () => {
     assert.deepEqual([line.word, line.reason], ["done", "Pit start not checked, Run plan not taken"]);
 });
 
+test("parts that parc ferme keeps stand behind done", () => {
+    const g = game();
+    g.t.press({ car: 4, command: "setup_submit", args: {}, at: 7 }, 0);
+    const note = "only the fuel, tyres and front wing changed: this version of the game can't check a car that breaks parc ferme";
+    g.t.answers([{ car: 4, command: "car_setup", pressed_at: 7, state: "ok", note }], 100);
+    const line = model.lineOf(g.t.view(4), {});
+    assert.deepEqual([line.word, line.reason], ["done", "Locked parts not taken"]);
+});
+
 test("the room's answer corrects a refusal that named no car", () => {
     const g = game();
     for (const car of [4, 5])

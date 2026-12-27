@@ -470,6 +470,105 @@ pub fn activate_with(
     activate_with_video(gvdb, pkg, reg, route, ui_lists, ids, None)
 }
 
+/// What [`settle_track_rows`] found and changed.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct TrackRows {
+    /// The stat id of each track row the database has, by track code.
+    pub ids: BTreeMap<String, i64>,
+    pub lines: Vec<String>,
+}
+
+/// The track rows the game's database has before the build adds any. One a track of the build uses, such as a row an
+/// install by hand left there, takes its id in `lent`, by track code, the room host's for this session. No two rows
+/// end up with one id: a row whose id in `lent` another row has keeps its own, which can cost the next row the id it
+/// was to take, so this goes on until every row has one. The build goes on either way, and the fingerprint names the
+/// id a row really has.
+///
+/// With `free`, which says whether an id is no other track's, an added track's row that has the id `lent` gives
+/// another track moves to a free one first, so that track gets the host's. The database the build reads isn't
+/// written, so the row has its own id again in the next build without `lent`.
+pub(crate) fn settle_track_rows(
+    gvdb: &mut Gvdb,
+    reg: &Registry,
+    lent: &BTreeMap<String, i64>,
+    free: Option<&dyn Fn(i64) -> bool>,
+) -> Result<TrackRows> {
+    struct Row {
+        at: u64,
+        code: String,
+        old: i64,
+        id: i64,
+    }
+    let mut out = TrackRows::default();
+    let tracks = Table::of(&reg.track)?;
+    let (Some(label), Some(unique)) = (reg.track.labels.first(), reg.track.unique.first()) else {
+        return Ok(out);
+    };
+    let mut db = Db::new(gvdb);
+    let mut rows: Vec<Row> = Vec::new();
+    for at in (0..tracks.len(&db)).map(|i| row(tracks.base, i)) {
+        let (Some(code), Some(old)) = (db.text(field(at, label)), db.int(field(at, unique))) else {
+            continue;
+        };
+        // The build uses the first row of a track.
+        let first = !rows.iter().any(|r| r.code == code);
+        let id = lent.get(&code).copied().filter(|_| first).unwrap_or(old);
+        rows.push(Row { at, code, old, id });
+    }
+    let mut aside: BTreeMap<usize, String> = BTreeMap::new();
+    for n in (0..rows.len()).filter(|_| free.is_some()) {
+        let r = &rows[n];
+        let host = lent.iter().find(|(code, id)| **id == r.id && **code != r.code);
+        let Some((host, _)) = host.filter(|_| r.id == r.old && crate::row_ids::is_added_track_id(r.old))
+        else {
+            continue;
+        };
+        let taken =
+            |id: i64| lent.values().any(|l| *l == id) || rows.iter().any(|r| r.old == id || r.id == id);
+        let to =
+            crate::row_ids::aside_track_ids().find(|&id| !taken(id) && free.is_some_and(|free| free(id)));
+        if let Some(id) = to {
+            rows[n].id = id;
+            aside.insert(n, host.clone());
+        }
+    }
+    let holder = |rows: &[Row], n: usize| {
+        let other = |(o, r): &(usize, &Row)| *o != n && r.id == rows[n].id;
+        rows.iter().enumerate().find(other).map(|(_, r)| r.code.clone())
+    };
+    loop {
+        let clash = (0..rows.len())
+            .filter(|&n| rows[n].id != rows[n].old)
+            .find_map(|n| Some((n, holder(&rows, n)?)));
+        let Some((n, other)) = clash else { break };
+        let r = &mut rows[n];
+        out.lines.push(format!(
+            "{}: the room host's stat id {} is the one the track {other} has in your game, so it keeps {}",
+            r.code, r.id, r.old
+        ));
+        r.id = r.old;
+    }
+    for (n, r) in rows.iter().enumerate() {
+        if r.id != r.old {
+            db.set_text(field(r.at, unique), &r.id.to_string(), unique)?;
+            out.lines.push(match aside.get(&n) {
+                Some(host) => format!(
+                    "{}: stat id {} for this session only; the room host's {host} has {}, which its row in the game has",
+                    r.code, r.id, r.old
+                ),
+                None => format!(
+                    "{}: stat id {} is the room host's, for this session only; its row in the game has {}",
+                    r.code, r.id, r.old
+                ),
+            });
+        }
+        if holder(&rows, n).is_none() {
+            out.ids.entry(r.code.clone()).or_insert(r.id);
+        }
+    }
+    Ok(out)
+}
+
 pub(crate) fn activate_with_video(
     gvdb: &mut Gvdb,
     pkg: &TrackPackage,
@@ -969,6 +1068,129 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn track_rows(rows: &[(&str, i64)]) -> Gvdb {
+        let mut records = vec![Record::new(
+            "tracks._Track_instancecount_",
+            0,
+            rows.len().to_string(),
+        )];
+        for (i, (code, id)) in rows.iter().enumerate() {
+            records.push(Record::new(&format!("tracks.Track_{i}._metadata_"), 2, *code));
+            records.push(Record::new(
+                &format!("tracks.Track_{i}.statId"),
+                0,
+                id.to_string(),
+            ));
+        }
+        Gvdb::new(records)
+    }
+
+    fn lent(ids: &[(&str, i64)]) -> BTreeMap<String, i64> {
+        ids.iter().map(|(c, id)| ((*c).to_owned(), *id)).collect()
+    }
+
+    #[test]
+    fn a_track_row_of_the_game_takes_the_hosts_id_only_while_no_other_row_has_it() {
+        let reg = Registry::builtin();
+        let rows = [("melbourne", 0), ("hockenheim", 43), ("sepang", 44)];
+        let settle = |ids: &[(&str, i64)]| {
+            let mut db = track_rows(&rows);
+            let settled = settle_track_rows(&mut db, &reg, &lent(ids), None);
+            let now = [0, 1, 2].map(|i| db.get_text(&format!("tracks.Track_{i}.statId")).unwrap());
+            (settled, now)
+        };
+        let (own, now) = settle(&[]);
+        let own = own.unwrap();
+        assert_eq!((own.ids, own.lines.len()), (lent(&rows), 0));
+        assert_eq!(now, ["0", "43", "44"]);
+
+        let (moved, now) = settle(&[("hockenheim", 70), ("not_here", 0)]);
+        let moved = moved.unwrap();
+        assert_eq!((moved.ids["hockenheim"], moved.lines.len()), (70, 1));
+        assert_eq!(now, ["0", "70", "44"]);
+
+        let (swapped, now) = settle(&[("hockenheim", 44), ("sepang", 43)]);
+        assert_eq!(swapped.unwrap().lines.len(), 2);
+        assert_eq!(now, ["0", "44", "43"]);
+
+        let (kept, now) = settle(&[("hockenheim", 44)]);
+        let kept = kept.unwrap();
+        assert_eq!((kept.ids["hockenheim"], kept.lines.len()), (43, 1));
+        assert!(
+            kept.lines[0].contains("hockenheim") && kept.lines[0].contains("sepang"),
+            "{:?}",
+            kept.lines
+        );
+        assert_eq!(now, ["0", "43", "44"]);
+
+        // Sepang can't take Melbourne's, so it keeps the one Hockenheim was to take, and Hockenheim keeps its own.
+        let (chain, now) = settle(&[("hockenheim", 44), ("sepang", 0)]);
+        let chain = chain.unwrap();
+        assert_eq!((chain.ids, chain.lines.len()), (lent(&rows), 2));
+        assert_eq!(now, ["0", "43", "44"]);
+
+        let (twice, now) = settle(&[("hockenheim", 70), ("sepang", 70)]);
+        assert_eq!(twice.unwrap().lines.len(), 2);
+        assert!(now[1] != now[2], "{now:?}");
+    }
+
+    #[test]
+    fn a_row_of_the_game_moves_aside_for_the_track_the_host_gives_its_id() {
+        let reg = Registry::builtin();
+        let rows = [("melbourne", 0), ("hockenheim", 43), ("sepang", 44)];
+        let settle = |ids: &[(&str, i64)], free: &dyn Fn(i64) -> bool| {
+            let mut db = track_rows(&rows);
+            let settled = settle_track_rows(&mut db, &reg, &lent(ids), Some(free)).unwrap();
+            let now = [0, 1, 2].map(|i| db.get_text(&format!("tracks.Track_{i}.statId")).unwrap());
+            (settled, now)
+        };
+        let (own, now) = settle(&[("outer", 45)], &|_| true);
+        assert_eq!((own.ids, own.lines.len()), (lent(&rows), 0));
+        assert_eq!(now, ["0", "43", "44"], "no row has the host's id");
+
+        let (new, now) = settle(&[("outer", 43)], &|_| true);
+        assert_eq!(now, ["0", "150", "44"], "the build adds Outer with 43");
+        assert_eq!(new.ids["hockenheim"], 150);
+        assert!(
+            new.lines.len() == 1
+                && ["hockenheim", "outer", "43"]
+                    .iter()
+                    .all(|w| new.lines[0].contains(w)),
+            "{:?}",
+            new.lines
+        );
+
+        let (there, now) = settle(&[("sepang", 43)], &|_| true);
+        assert_eq!(now, ["0", "150", "43"]);
+        assert_eq!((there.ids["sepang"], there.lines.len()), (43, 2));
+
+        let (both, now) = settle(&[("sepang", 43), ("outer", 150)], &|id| id != 149);
+        assert_eq!(
+            now,
+            ["0", "148", "43"],
+            "neither an id the host gives nor one that is kept"
+        );
+        assert_eq!(both.ids["hockenheim"], 148);
+
+        let (_, now) = settle(&[("hockenheim", 44), ("sepang", 43)], &|_| true);
+        assert_eq!(now, ["0", "44", "43"], "both have the host's");
+
+        let (stock, now) = settle(&[("outer", 0)], &|_| true);
+        assert_eq!(now, ["0", "43", "44"], "a track the game ships never moves");
+        assert!(stock.lines.is_empty(), "{:?}", stock.lines);
+
+        let (full, now) = settle(&[("sepang", 43)], &|_| false);
+        assert_eq!(now, ["0", "43", "44"], "no id is free, so all keep their own");
+        assert_eq!(full.ids, lent(&rows));
+    }
+
+    #[test]
+    fn an_id_two_rows_of_the_game_share_is_not_told() {
+        let mut db = track_rows(&[("melbourne", 0), ("hockenheim", 43), ("sepang", 43)]);
+        let told = settle_track_rows(&mut db, &Registry::builtin(), &lent(&[]), None).unwrap();
+        assert_eq!((told.ids, told.lines.len()), (lent(&[("melbourne", 0)]), 0));
     }
 
     #[test]

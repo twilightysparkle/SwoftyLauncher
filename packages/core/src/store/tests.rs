@@ -1047,13 +1047,13 @@ fn a_session_on_the_copys_own_save_names_its_plain_root_once_the_launcher_found_
             .plain_saves
             .is_none()
     );
-    crate::saves::plain::remember_copy_source(&root, "steam-843502855");
+    crate::saves::plain::remember_copy_source(&root, "steam-123456789");
     let plain = store
         .session_settings(DEFAULT_PROFILE)
         .unwrap()
         .plain_saves
         .unwrap();
-    assert!(plain.root.ends_with("plain/steam-843502855") || plain.root.ends_with("plain\\steam-843502855"));
+    assert!(plain.root.ends_with("plain/steam-123456789") || plain.root.ends_with("plain\\steam-123456789"));
     std::fs::remove_dir_all(&root).ok();
 }
 

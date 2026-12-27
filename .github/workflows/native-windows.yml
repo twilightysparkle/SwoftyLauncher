@@ -37,3 +37,18 @@ jobs:
         if: always()
         shell: bash
         run: bash native/test/run_window_wait_test.sh
+      - name: F1 Manager 2024 stack overflow record
+        if: always()
+        shell: bash
+        run: bash native/test/run_f1m_stack_windows_test.sh
+      - name: Overlay shaders match their text
+        id: overlay-shaders
+        if: always()
+        shell: bash
+        run: bash native/test/run_overlay_shaders_test.sh
+      - name: Upload the overlay shaders compiled here
+        if: always() && steps.overlay-shaders.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: overlay-shader-code
+          path: native/build/overlay-shaders-test/shader_code.hpp

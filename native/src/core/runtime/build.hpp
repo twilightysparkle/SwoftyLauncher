@@ -39,6 +39,8 @@ bool verified_build();
 uintptr_t manager_entrants_system();
 
 uintptr_t find(const Sig &s, const char *tag, const char *channel = "assets");
+// Finds the functions of shared_functions.hpp, for find() to answer once a hook hides them.
+void find_shared_functions();
 // The running build's distribution as the binding set names it: "steam", "ea" or "unknown", and the exe's SHA-256.
 std::string build_distribution();
 std::string build_exe_sha();

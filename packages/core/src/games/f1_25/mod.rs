@@ -96,6 +96,16 @@ fn store_of(info: &GameInfo, source: Source) -> Option<StoreId> {
     })
 }
 
+/// The switches in the launcher's environment that keep row counts as the addons left them.
+pub(crate) fn row_count_switches() -> Option<&'static str> {
+    match (planner::list_rows::off(), crate::ops::copy_counts_off()) {
+        (false, false) => None,
+        (true, false) => Some("list rows off"),
+        (false, true) => Some("copy counts off"),
+        (true, true) => Some("list rows off, copy counts off"),
+    }
+}
+
 pub struct Pipeline;
 impl Build for Pipeline {
     fn link_option_pages(&self, session: &mut crate::addons::settings::SessionSettings) {
@@ -109,6 +119,10 @@ impl Build for Pipeline {
     ) -> swofty_addon::Result<()> {
         stdlib::screens::lower(dir, m)?;
         stdlib::routes::lower(dir, m)
+    }
+
+    fn switched(&self) -> Option<&'static str> {
+        row_count_switches()
     }
 
     fn short_textures(

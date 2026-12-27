@@ -162,9 +162,8 @@ void on_heap_error(int code, const char *msg, bool is_fatal, void *heap)
         h.used = reinterpret_cast<Stat>(vt[0x70 / 8])(heap);
         h.largest = reinterpret_cast<Largest>(vt[0x80 / 8])(heap, 1);
         h.stats = true;
-    } else if (heap && readable(h.heap, career::save_heap::kPoolFlags + 8) && !(h.heap & 7) &&
-               *reinterpret_cast<uintptr_t *>(h.heap) ==
-                   process.exe_base + (career::save_heap::kPoolVtable - career::save_heap::kImageBase)) {
+    } else if (heap && readable(h.heap, career::save_heap::kPoolCursor + 8) && !(h.heap & 7) &&
+               career::save_heap::is_pool(reinterpret_cast<const uint8_t *>(h.heap))) {
         const uint8_t *p = reinterpret_cast<const uint8_t *>(h.heap);
         auto &pi = h.pool_info;
         memcpy(&pi.start, p + career::save_heap::kPoolStart, 8);

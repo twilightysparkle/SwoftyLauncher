@@ -78,6 +78,7 @@ s.gate;              // the overlay feature is on
 s.killed("paint");   // SWOFTY_OVERLAY_KILL / "overlay_kill" lists this part, or all
 s.before_fg_forced;  // SWOFTY_OVERLAY_FG / "overlay_fg": -1 unset, 0 off, 1 on
 s.rival_forced;      // SWOFTY_OVERLAY_RIVAL / "overlay_rival"
+s.shaders_shipped;   // SWOFTY_OVERLAY_SHADERS / "overlay_shaders", off by default
 s.paper_white;       // SWOFTY_OVERLAY_NITS, 350 by default
 ```
 

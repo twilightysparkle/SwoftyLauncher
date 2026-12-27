@@ -327,10 +327,10 @@ fn a_session_on_the_copys_own_save_writes_no_root_while_the_save_found_last_is_t
     use crate::install::Source::{EaApp, Steam};
     let d = dir("own-roots");
     assert_eq!(root_of_session(&d, "p", false, Steam), None);
-    remember_copy_source(&d, "steam-843502855");
+    remember_copy_source(&d, "steam-123456789");
     assert_eq!(
         root_of_session(&d, "p", false, Steam),
-        Some(d.join("plain/steam-843502855"))
+        Some(d.join("plain/steam-123456789"))
     );
     assert_eq!(root_of_session(&d, "p", false, EaApp), None);
     remember_copy_source(&d, "ea-steamuser");

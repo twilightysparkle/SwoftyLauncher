@@ -326,9 +326,11 @@ std::string now_text()
 
 }
 
-void Profiler::pace_lines(double secs, const pace::Pace &mp, const pace::Presents &pp, uint64_t df, const logic::CpuMinute &pc)
+void Profiler::pace_lines(double secs, const pace::Pace &mp, const pace::Presents &pp, uint64_t df, const logic::CpuMinute &pc,
+                          const logic::MemoryMinute &mem)
 {
-    sys::Minute sm = sys::minute(secs);
+    const char *memory_due = sysmem::due(mem);
+    sys::Minute sm = sys::minute(secs, memory_due != nullptr);
     sm.cpu.game_thread = pc.game_top;
     sm.cpu.game_thread_what = pc.game_top_what;
     pace::Summary fs = pace::summary(mp);
@@ -337,6 +339,8 @@ void Profiler::pace_lines(double secs, const pace::Pace &mp, const pace::Present
     swofty::log("%s", pace::gpu_line(secs, sm.gpu_index, sm.gpu).c_str());
     swofty::log("%s", pace::cpu_line(secs, sm.cpu).c_str());
     swofty::log("%s", pace::others_line(secs, sm.other_cores, sm.hogs, sm.tools, sm.modules).c_str());
+    if (memory_due)
+        sysmem::log_holders(memory_due, mem, sm.processes, sm.memory_ms);
     if (!sm.display.empty())
         swofty::log("%s", sm.display.c_str());
     pace::Facts facts;
@@ -430,8 +434,9 @@ void Profiler::minute_line(Minute &last)
     }
     logic::CpuMinute pc = vq::cpu(last.cpu, secs);
     swofty::log("%s", logic::cpu_line(pc).c_str());
-    swofty::log("%s", logic::memory_line(sysmem::sample(secs)).c_str());
-    pace_lines(secs, mp, pp, df, pc);
+    logic::MemoryMinute mem = sysmem::sample(secs);
+    swofty::log("%s", logic::memory_line(mem).c_str());
+    pace_lines(secs, mp, pp, df, pc, mem);
     last.top = top, last.frames = f, last.ticks = std::move(ticks), last.calls = std::move(calls), last.at = now;
     hitch_lines.store(0, rlx);
 }
@@ -457,6 +462,7 @@ DWORD Profiler::write_loop()
             return 0;
         calibrate();
         sys::sample();
+        sysmem::watch(seconds_now());
         if (tick % LINE_EVERY == 0)
             minute_line(last);
         if (tick % WRITE_EVERY == 0)

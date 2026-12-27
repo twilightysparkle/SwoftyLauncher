@@ -25,8 +25,9 @@
 // they can't lock a row past 64; the benchmark's track option has none.
 //
 // The launcher puts more than 64 listed tracks in a build only for an exe these signatures were proven on (TrackRoom in
-// packages/core/src/games/f1_25/tracks/lists.rs). SWOFTY_TRACK_LIMIT_GUARD=0 turns the guard off, and such a build then
-// stops at the black screen.
+// packages/core/src/games/f1_25/tracks/lists.rs) and only when SWOFTY_TRACK_LIMIT_GUARD is 1 or on. It is off by default.
+// The build then writes track_limit into swofty/assets.json, and without that key the guard does nothing. A build that
+// has the key and is started with SWOFTY_TRACK_LIMIT_GUARD=0 stops at the black screen.
 
 namespace {
 
@@ -121,6 +122,9 @@ void value_index(safetyhook::Context &c)
 
 void setup()
 {
+    // A build that doesn't ask for more than the game's 64 tracks leaves the game as it is, and the log says nothing.
+    if (!tl::wanted(runtime::config()[tl::ASSETS_KEY].num(0)))
+        return;
     char v[16] = {};
     if (guards::env_off("SWOFTY_TRACK_LIMIT_GUARD", v)) {
         swofty::log("[tracks] track limit guard off (SWOFTY_TRACK_LIMIT_GUARD=%s)", v);

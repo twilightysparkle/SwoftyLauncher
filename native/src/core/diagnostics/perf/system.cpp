@@ -426,7 +426,15 @@ std::vector<std::string> modules_seen;
 
 uint64_t ft(FILETIME f) { return (uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; }
 
-void scan(double secs, Minute &m)
+void read_memory(HANDLE process, memory::Process &p)
+{
+    PROCESS_MEMORY_COUNTERS_EX pm{};
+    pm.cb = sizeof pm;
+    p.readable = GetProcessMemoryInfo(process, reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&pm), sizeof pm) != FALSE;
+    p.private_bytes = pm.PrivateUsage;
+}
+
+void scan(double secs, bool with_memory, Minute &m)
 {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE)
@@ -445,14 +453,26 @@ void scan(double secs, Minute &m)
         std::string name = narrow(pe.szExeFile, 64);
         if (pace::known_tool(name) && std::find(m.tools.begin(), m.tools.end(), pace::lower(name)) == m.tools.end())
             m.tools.push_back(pace::lower(name));
+        if (with_memory) {
+            m.processes.emplace_back();
+            m.processes.back().pid = pid, m.processes.back().parent = pe.th32ParentProcessID;
+            m.processes.back().name = name;
+        }
         HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
         if (!h)
             continue;
+        if (with_memory) {
+            auto t0 = std::chrono::steady_clock::now();
+            read_memory(h, m.processes.back());
+            m.memory_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        }
         FILETIME c, e, k, u;
         if (GetProcessTimes(h, &c, &e, &k, &u)) {
             auto [it, fresh] = seen.try_emplace(pid);
             Seen &s = it->second;
             uint64_t cpu = ft(k) + ft(u);
+            if (with_memory)
+                m.processes.back().created = ft(c);
             if (fresh || s.created != ft(c)) {
                 s = Seen();
                 s.created = ft(c);
@@ -776,7 +796,7 @@ void boot()
     boot_windows();
     boot_game_settings();
     Minute primer;
-    procs::scan(1, primer);
+    procs::scan(1, false, primer);
     cpu::sample();
 }
 
@@ -819,7 +839,7 @@ void sample()
     session_cpu.add(c);
 }
 
-Minute minute(double secs)
+Minute minute(double secs, bool with_memory)
 {
     Minute m;
     ChainSeen c;
@@ -834,7 +854,7 @@ Minute minute(double secs)
     std::string text = pace::display_line(w, c.chain);
     if (text != display_logged)
         m.display = display_logged = text;
-    procs::scan(secs, m);
+    procs::scan(secs, with_memory, m);
     procs::modules(m);
     Gpu *gpu = game_gpu();
     std::lock_guard<std::mutex> l(lock);

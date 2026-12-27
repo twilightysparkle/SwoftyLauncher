@@ -4,6 +4,8 @@
 //! games run for hours with nearly all of it in use. A page file that Windows manages grows while a game runs,
 //! up to a size Windows sets and the room its drive has, so that counts as well.
 
+use std::time::Duration;
+
 use crate::game::GameId;
 use crate::platform::disk::Space;
 
@@ -263,6 +265,18 @@ pub(crate) fn full_drive() -> Option<char> {
     None
 }
 
+const LONG_UP: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+
+fn long_up(up: Duration) -> Option<u64> {
+    (up > LONG_UP).then_some(up.as_secs() / (24 * 60 * 60))
+}
+
+/// For how many whole days Windows has run without a restart, None up to three days. Shut down doesn't count as one
+/// where Windows keeps its kernel for a fast start: only Restart gives back what drivers hold.
+pub fn days_up() -> Option<u64> {
+    super::live_memory::uptime().and_then(long_up)
+}
+
 /// The shortage for `game` at the moment, None when there is enough or it can't be told; `before` is the last
 /// answer.
 #[cfg(windows)]
@@ -281,6 +295,15 @@ pub fn now(_: GameId, _: Option<&Shortage>) -> Option<Shortage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restart_is_due_after_more_than_three_days() {
+        let hours = |h: u64| long_up(Duration::from_secs(h * 60 * 60));
+        assert_eq!(hours(5), None);
+        assert_eq!(hours(72), None);
+        assert_eq!(hours(73), Some(3));
+        assert_eq!(hours(366), Some(15));
+    }
 
     fn files(set: &[&str], existing: &[&str]) -> Option<Vec<PageFile>> {
         let own = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();

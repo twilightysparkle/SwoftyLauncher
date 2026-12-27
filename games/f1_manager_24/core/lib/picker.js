@@ -469,6 +469,20 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
         noticeHost.setState({ n: state ? Object.assign({}, state) : null });
     }
 
+    let openingNotice = 0;
+
+    // Says that a career is being opened while its season cars are awaited, unless another notice is up.
+    function setOpening(on) {
+        if (on && !(noticeHost && noticeHost.state.n)) {
+            setNotice({ title: "Opening your career", message: "Getting the season's cars ready. This can take a few seconds.", busy: true });
+            openingNotice = noticeEpoch;
+        }
+        else if (!on && openingNotice && openingNotice === noticeEpoch) {
+            setNotice(null);
+            openingNotice = 0;
+        }
+    }
+
     function startFailedNotice(info) {
         const stock = info.slot ? "the stock save " + info.slot : "the stock save the game just made";
         const act = (id, label, run) => ({ id, label, run });
@@ -587,11 +601,13 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 catMode = false;
                 flowTeam = null;
                 cameFromPicker = false;
+                career.dropLoad();
                 career.reset();
                 career.restoreLooks();
             }
             if (change.screenID === PICKER_ID && !career.isFlowing()) {
                 flowTeam = null;
+                career.dropLoad();
                 career.set("stock", false);
             }
             if (change.screenID === ID.MainMenu || change.screenID === ID.Load)
@@ -662,6 +678,10 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 if ((name === "LoadGame" || name === "ContinueGame") && career.hasTypes() && career.hasBridge() && !career.isBypassing()) {
                     career.load(name === "LoadGame" ? arg : null).catch(() => null);
                     return undefined;
+                }
+                if ((name === "NewCareer" || name === "StartScenario") && !career.isBypassing() && career.dropLoad(true) && name === "StartScenario") {
+                    career.reset();
+                    career.restoreLooks();
                 }
                 if (name === "NewCareer" && career.isPending() && !career.isFlowing() && !career.isBypassing()) {
                     const self = this;
@@ -907,7 +927,7 @@ define(["require", "exports", "./log", "./quiet", "./game", "./style", "../std/s
                 log.core.error("cannot load the picker's stylesheet", e);
             }
             addScreens();
-            career.registerUi({ overlay: setOverlay, blocked, notice: (info) => (info ? startFailedNotice(info) : setNotice(null)) });
+            career.registerUi({ overlay: setOverlay, blocked, opening: setOpening, notice: (info) => (info ? startFailedNotice(info) : setNotice(null)) });
             hookNavigation();
             hookEngine();
             game.load("project/modules/loadSave/LoadSaveUtil").then(hookSaveList);

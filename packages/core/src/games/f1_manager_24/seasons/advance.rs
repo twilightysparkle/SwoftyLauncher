@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -132,9 +133,9 @@ pub(super) const SEASON_STAFF: &str = include_str!("advance_85_season_staff.sql"
 pub(super) const FEEDER_STALE: &str =
     "INSERT OR REPLACE INTO main.Swofty_Career (Key, Value) VALUES ('feeder_stale', '1')";
 const RATINGS: &str = include_str!("advance_40_ratings.sql");
-const PACE: &str = include_str!("advance_50_pace.sql");
-const PACE_DELTA: &str = include_str!("advance_52_pace_delta.sql");
-const YOUR_CAR: &str = include_str!("advance_55_your_car.sql");
+pub(super) const PACE: &str = include_str!("advance_50_pace.sql");
+pub(super) const PACE_DELTA: &str = include_str!("advance_52_pace_delta.sql");
+pub(super) const YOUR_CAR: &str = include_str!("advance_55_your_car.sql");
 const REGS: &str = include_str!("advance_60_regs.sql");
 const CALENDAR: &str = include_str!("advance_70_calendar.sql");
 const CALENDAR_EXTRA: &str = include_str!("advance_71_calendar_extra.sql");
@@ -317,6 +318,16 @@ fn carry_junior_triggers(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// A step's SQL. The design screen counts the expertise effect 800 times, and with its fix switched `off` a season
+/// change moves the effect by a 1000th of the score as before.
+pub(super) fn paced(step: &str, off: bool) -> Cow<'_, str> {
+    if off {
+        Cow::Owned(step.replace("x.dx / 800.0", "x.dx / 1000"))
+    } else {
+        Cow::Borrowed(step)
+    }
+}
+
 fn body(conn: &Connection, due: &Due, steps: Option<&[&str]>, before: i64) -> Result<()> {
     conn.execute_batch("CREATE TEMP TABLE _p (k TEXT PRIMARY KEY, v)")
         .map_err(sql)?;
@@ -331,13 +342,17 @@ fn body(conn: &Connection, due: &Due, steps: Option<&[&str]>, before: i64) -> Re
         put(key, setting(due, key).into())?;
     }
     align(conn)?;
-    match steps {
-        Some(steps) => steps
-            .iter()
-            .try_for_each(|s| conn.execute_batch(s).map_err(sql))?,
-        None => policy(conn, due)?
-            .iter()
-            .try_for_each(|s| conn.execute_batch(s).map_err(sql))?,
+    let owed;
+    let steps = match steps {
+        Some(steps) => steps,
+        None => {
+            owed = policy(conn, due)?;
+            owed.as_slice()
+        }
+    };
+    let off = figures::design_off();
+    for step in steps {
+        conn.execute_batch(&paced(step, off)).map_err(sql)?;
     }
     carry_junior_triggers(conn)?;
     if !exists(conn, "main", "Swofty_Lineage")? {

@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use swofty_core::install::Source;
 use swofty_core::platform::ea_app;
 use swofty_core::platform::process::GameProcess;
+use swofty_i18n::tr;
 
 mod crash;
 mod discovery;
@@ -39,6 +40,16 @@ impl Install {
             .clone()
             .or_else(|| self.build_id.map(|b| b.to_string()))
     }
+}
+
+/// What the launcher says while F1 25 loads and Windows marks its window as not responding.
+pub(crate) fn still_loading() -> &'static str {
+    tr("F1 25 is still loading. Windows may show it as not responding for a moment. Don't close it.")
+}
+
+/// What the launcher says of a game that was closed while it wasn't responding.
+pub(crate) fn closed_not_responding() -> &'static str {
+    tr("F1 25 was closed while it wasn't responding")
 }
 
 /// Whose a running F1 25 is: the active copy's, another listed copy's, or

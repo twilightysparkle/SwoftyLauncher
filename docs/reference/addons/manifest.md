@@ -28,6 +28,8 @@ This manifest uses every field. Only `schema_version`, `id`, `name`, `version` a
   "category": "career",                              // what it is for
   "origin": { "tool": "teamsimplified.mods", "tool_version": "2.0.0", "file": "okayama.zip", "sha256": "9f2c…" },
 
+  // "time_trial": "unranked",                      // unreleased, see time_trial below
+
   // Compatibility and dependencies
   "compat": {
     "game": "f1_25",                                 // the only value
@@ -184,6 +186,20 @@ Both games must reach the same result from the same save, so test the addon with
 1. Publish a version with `"coop": true` and say in its changelog that Co-op is still being tested. If the addon has code of its own (`operations.native` or `launcher.build`), ask in the Swofty Discord before you upload it.
 2. Start a new Co-op career with a partner, race, and compare what both of you see.
 3. If the two games differ, publish a new version without `"coop": true`. New careers then don't offer the addon.
+
+### time_trial {#time-trial}
+
+Use `"time_trial": "unranked"` when an addon needs Time Trial for practice but its laps should stay off the boards.
+
+```json
+"time_trial": "unranked"
+```
+
+One enabled addon with this field makes the whole launch [unranked](../../std/systems/laps.md#unranked-practice). The launcher and the game name the addons responsible. To count laps again, turn those addons off and launch the game again with Time Trial boards on.
+
+Omit the field for normal behaviour. The only accepted value is `"unranked"`. An addon cannot turn recording on or change the player's preference.
+
+**Unreleased.** Older launchers reject the field. Before publishing, set the minimum `compat.launcher` to the first release that includes it. The launcher does not enforce that minimum for the author.
 
 ### origin
 

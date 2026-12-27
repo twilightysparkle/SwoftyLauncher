@@ -1,11 +1,13 @@
+use std::collections::BTreeSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::OnceLock;
 
 use swofty_formats::erp::{ErpFile, Resource};
 use swofty_formats::pkg::{Node, Pkg, Value};
 
 use super::{
-    Fit, Original, VpSet, axes, data_in, field, first_data, floats, loaded, parse_vp, pkg_from, sets,
-    variation,
+    Fit, Original, VpBlock, VpSet, axes, coarse, data_in, field, first_data, floats, loaded, parse_vp,
+    pkg_from, sets, variation,
 };
 
 /// What decides whether AI data can be scaled at all, without the speeds, which only decide the result: scaling
@@ -15,6 +17,9 @@ pub struct Shape {
     variation: Option<String>,
     corners: Option<Vec<Corner>>,
     laps: Option<Vec<Vec<Lap>>>,
+    /// Set when the data has the few steps [`coarse`] knows, which it reads the season's data at. Whether that
+    /// works depends on its numbers too, so this is their hash.
+    coarse: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -66,14 +71,9 @@ fn corners_of(pkg: &Pkg) -> Option<Vec<Corner>> {
     Some(sets(pkg)?.iter().map(Corner::of).collect())
 }
 
-fn laps_of(data: &[u8]) -> Option<Vec<Vec<Lap>>> {
-    let blocks = parse_vp(data)?;
-    Some(
-        blocks
-            .iter()
-            .map(|b| b.sets.iter().map(Lap::of).collect())
-            .collect(),
-    )
+fn laps_of(blocks: &[VpBlock]) -> Vec<Vec<Lap>> {
+    let laps = |block: &VpBlock| block.sets.iter().map(Lap::of).collect();
+    blocks.iter().map(laps).collect()
 }
 
 fn same_laps(added: &[Vec<Lap>], season: &[Vec<Lap>]) -> bool {
@@ -85,15 +85,40 @@ fn same_laps(added: &[Vec<Lap>], season: &[Vec<Lap>]) -> bool {
             .all(|(a, s)| a.len() == s.len() && a.iter().zip(s).all(|(a, s)| a.axes == s.axes && !a.empty))
 }
 
+/// Whether the season has a lap for every flag and mode the added track has laps for.
+fn has_each_use(added: &[Vec<Lap>], season: &[Vec<Lap>]) -> bool {
+    let of = |lap: &Lap| (lap.axes[..4].to_vec(), lap.axes[8..16].to_vec());
+    let uses = |laps: &[Lap]| laps.iter().map(of).collect::<BTreeSet<_>>();
+    let mut blocks = added.iter().zip(season);
+    added.len() == season.len() && blocks.all(|(a, s)| uses(a).is_subset(&uses(s)))
+}
+
+fn hash_of(data: &impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    data.hash(&mut hasher);
+    hasher.finish()
+}
+
 impl Shape {
-    pub fn of(resources: &[Resource]) -> Self {
+    /// Coarse data only counts as such with `coarse_pace`.
+    pub fn of(resources: &[Resource], coarse_pace: bool) -> Self {
         let data = |ext: &str| data_in(resources, ext);
         let pkg = |ext: &str| Pkg::parse(&data(ext)?).ok();
+        let (corner_data, lap_data) = (data("copd"), data("vp_times"));
+        let corners = corner_data.as_ref().and_then(|d| Pkg::parse(d).ok());
+        let laps = lap_data.as_ref().and_then(|d| parse_vp(d));
+        let is_coarse =
+            coarse_pace && matches!((&corners, &laps), (Some(c), Some(l)) if coarse::is_coarse(c, l));
         Self {
             variation: pkg("acpd").and_then(|p| variation(&p)),
-            corners: pkg("copd").and_then(|p| corners_of(&p)),
-            laps: data("vp_times").and_then(|d| laps_of(&d)),
+            corners: corners.as_ref().and_then(corners_of),
+            laps: laps.as_deref().map(laps_of),
+            coarse: is_coarse.then(|| hash_of(&(corner_data, lap_data))),
         }
+    }
+
+    pub fn is_coarse(&self) -> bool {
+        self.coarse.is_some()
     }
 
     /// Whether renaming the team `name` in the data could change its shape.
@@ -108,8 +133,11 @@ impl Shape {
     }
 
     /// False only when no 2025 original can make the season's data fit: it would have to have the same sets as
-    /// both, which differ.
+    /// both, which differ. Coarse data only needs the season to have a lap for each of its uses.
     pub(super) fn lines_up(&self, season: &Original, fit: Fit) -> bool {
+        if self.is_coarse() {
+            return matches!((&self.laps, season.laps()), (Some(a), Some(s)) if has_each_use(a, s));
+        }
         let corners = matches!(
             (&self.corners, season.corners()),
             (Some(a), Some(s)) if a.len() == s.len() && a.iter().zip(s).all(|(a, s)| a.lines_up(s, fit))
@@ -143,6 +171,8 @@ impl Original {
     }
 
     fn laps(&self) -> Option<&Vec<Vec<Lap>>> {
-        self.kept(&self.read.laps, "vp_times", laps_of)
+        self.kept(&self.read.laps, "vp_times", |data| {
+            Some(laps_of(&parse_vp(data)?))
+        })
     }
 }

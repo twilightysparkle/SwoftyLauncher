@@ -584,6 +584,14 @@ fn body(
         ));
     }
     figures::fit(conn)?;
+    if !figures::design_off() {
+        let shown = figures::fit_design_screen(conn)?;
+        if shown > 0 {
+            repairs.push(format!(
+                "set the expertise share of {shown} chassis stat(s), so the design screen shows the scores the race uses"
+            ));
+        }
+    }
     figures::mark(conn)?;
     let removed = allocation::trim(conn)?;
     repairs.extend(allocation::told(conn, removed)?);
@@ -1454,6 +1462,7 @@ pub const FEEDER_DUPLICATES: &str = "feeder_duplicates";
 pub const FEEDER_SEASON: &str = "feeder_season";
 pub const SEAT_STANDINGS: &str = "seat_standings";
 pub const FIGURES: &str = "part_figures";
+pub const DESIGN_SCREEN: &str = "design_screen";
 pub const ENGINEERS: &str = "race_engineers";
 pub const ALLOCATION: &str = "part_allocation";
 pub const STAT_ROLES: &str = "stat_roles";
@@ -1571,6 +1580,10 @@ pub fn repair_save_facts(
             n
         }),
         (FIGURES, guarded(conn, FIGURES, skipped, figures::repair)?),
+        (
+            DESIGN_SCREEN,
+            guarded(conn, DESIGN_SCREEN, skipped, figures::repair_design_screen)?,
+        ),
         (ENGINEERS, {
             let mut told = Vec::new();
             let n = guarded(conn, ENGINEERS, skipped, |c| engineers::repair_told(c, &mut told))?;

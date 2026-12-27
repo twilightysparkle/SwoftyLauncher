@@ -1,14 +1,120 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <iterator>
+#include <string>
 
 namespace runtime::empty_stints {
 
 constexpr uint64_t WORKING_BEGIN = 0xd0;
 constexpr uint64_t WORKING_END = 0xd8;
 constexpr uint64_t CAR_INDEX = 0xc4;
+
+constexpr uint64_t CANDIDATES = 0x188;
+constexpr int TYRE_GROUPS = 5;
+constexpr uint8_t NO_SET = 0xff;
+
+struct Candidate {
+    int32_t group;
+    float wear;
+    float life[4];
+    uint8_t set;
+    uint8_t allowed;
+    uint8_t recommended;
+    uint8_t pad;
+};
+static_assert(sizeof(Candidate) == 0x1c);
+
+struct CandidateList {
+    void *allocator;
+    Candidate *begin;
+    Candidate *end;
+    uint64_t capacity;
+};
+static_assert(sizeof(CandidateList) == 0x20);
+
+using AllocateCandidate = void *(void *allocator);
+
+inline int give_room(void *strategy, AllocateCandidate *allocate)
+{
+    if (!strategy)
+        return 0;
+    int given = 0;
+    for (int group = 0; group < TYRE_GROUPS; group++) {
+        CandidateList *list = nullptr;
+        std::memcpy(&list, static_cast<const uint8_t *>(strategy) + CANDIDATES + group * sizeof list, sizeof list);
+        if (!list || list->begin || list->end || list->capacity)
+            continue;
+        auto *room = static_cast<Candidate *>(allocate(list->allocator));
+        if (!room)
+            continue;
+        *room = Candidate{group, 0, {}, NO_SET, 0, 0, 0};
+        list->begin = list->end = room;
+        list->capacity = 1;
+        given++;
+    }
+    return given;
+}
+
+constexpr uint64_t SESSION_VEHICLES = 0xd8;
+constexpr uint64_t TYRES_ALLOCATION = 0x9c68;
+constexpr uint64_t TYRES_FITTED = 0x9c98;
+constexpr uint64_t FITTED_COPY = 0x70;
+constexpr uint64_t FITTED_GROUP = 0x6c;
+constexpr uint64_t FITTED_SET = 0x68;
+constexpr uint64_t GROUP_SETS = 0x20;
+constexpr uint64_t GROUP_STRIDE = 0x28;
+constexpr uint64_t SET_STRIDE = 0x6c;
+constexpr uint64_t SET_FLAGS = 0x9;
+constexpr uint8_t SET_GONE = 0x9;
+constexpr uint64_t SETS_READ = 32;
+
+using Read = bool(uint64_t address, void *out, size_t n, void *ctx);
+
+inline std::string fitted_text(uint64_t tyres, Read *read, void *ctx)
+{
+    uint64_t fitted = 0, allocation = 0, sets[2] = {};
+    int32_t group = 0;
+    uint8_t set = 0;
+    if (!tyres || !read(tyres + TYRES_FITTED, &fitted, sizeof fitted, ctx) || fitted < FITTED_COPY ||
+        !read(fitted - FITTED_GROUP, &group, sizeof group, ctx) || !read(fitted - FITTED_SET, &set, sizeof set, ctx))
+        return "the fitted set can't be read";
+    char text[96];
+    std::snprintf(text, sizeof text, "fitted tyre group %d set %u", int(group), unsigned(set));
+    std::string out = text;
+    uint64_t count = 0;
+    if (group >= 0 && group < TYRE_GROUPS && read(tyres + TYRES_ALLOCATION, &allocation, sizeof allocation, ctx) && allocation &&
+        read(allocation + GROUP_SETS + uint64_t(group) * GROUP_STRIDE, sets, sizeof sets, ctx) && sets[1] >= sets[0])
+        count = std::min((sets[1] - sets[0]) / SET_STRIDE, SETS_READ);
+    uint32_t tag = 0;
+    uint8_t flags = 0;
+    if (set < count) {
+        uint64_t at = sets[0] + set * SET_STRIDE;
+        if (read(at, &tag, sizeof tag, ctx) && read(at + SET_FLAGS, &flags, sizeof flags, ctx)) {
+            std::snprintf(text, sizeof text, " tag %u flags 0x%x", unsigned(tag), unsigned(flags));
+            out += text;
+        }
+    } else if (read(fitted - FITTED_COPY, &tag, sizeof tag, ctx)) {
+        out += " tag " + std::to_string(tag) + ", not in the allocation";
+    }
+    uint64_t left = 0;
+    std::string tags;
+    for (uint64_t i = 0; i < count; i++) {
+        if (!read(sets[0] + i * SET_STRIDE, &tag, sizeof tag, ctx) ||
+            !read(sets[0] + i * SET_STRIDE + SET_FLAGS, &flags, sizeof flags, ctx))
+            break;
+        left += !(flags & SET_GONE);
+        tags += (tags.empty() ? "" : " ") + std::to_string(tag);
+    }
+    out += "; the group has " + std::to_string(count) + " sets, " + std::to_string(left) + " left";
+    return tags.empty() ? out : out + ", tags " + tags;
+}
+
+inline bool no_candidate(const Candidate *candidate) { return !candidate || candidate->set == NO_SET; }
 
 inline bool no_stints(const void *strategy)
 {
@@ -87,5 +193,43 @@ constexpr const char *STINT_LAPS_LEFT =
     "48 83 C0 38 48 39 C8 74 0E 83 78 14 FF 74 F1 83 78 08 FF 75 EB EB 07 48 83 C1 C8 48 89 C8 8B 40 20 41 39 D0 41 0F 4F "
     "D0 29 D0 31 C9 85 C0 0F 4F C8 C5 F2 2A C1 48 83 C4 20";
 constexpr uintptr_t STINT_LAPS_LEFT_NONE = 0x83;
+
+enum class Site { wheel, tyre_row, racing_line, final_lap, pit_lap, pit_lap_flag, laps_to_stop, laps_left, count };
+
+constexpr const char *VALUE_READERS_ENV = "SWOFTY_STINT_READERS";
+
+// The three values read from the stint, whose code lies in .data1.
+constexpr bool value_reader(Site site)
+{
+    return site == Site::pit_lap_flag || site == Site::laps_to_stop || site == Site::laps_left;
+}
+
+// Whether a reader is hooked: the three values only with SWOFTY_STINT_READERS=1.
+constexpr bool wanted(Site site, bool value_readers) { return value_readers || !value_reader(site); }
+
+// How many of the wanted readers `hooked(site)` holds for, and by name those it doesn't and those switched off.
+template <class Hooked> std::string readers_line(Hooked &&hooked, bool value_readers)
+{
+    constexpr const char *NAMES[] = {"wheel display", "tyre row",     "racing line",  "final lap",
+                                     "pit lap",       "pit lap flag", "laps to stop", "laps left"};
+    static_assert(std::size(NAMES) == static_cast<size_t>(Site::count));
+    std::string missing, off;
+    int on = 0, of = 0;
+    for (int i = 0; i < static_cast<int>(Site::count); i++) {
+        const Site site = static_cast<Site>(i);
+        if (!wanted(site, value_readers)) {
+            off += (off.empty() ? "; switched off: " : ", ") + std::string(NAMES[i]);
+            continue;
+        }
+        of++;
+        if (hooked(site))
+            on++;
+        else
+            missing += (missing.empty() ? "; not hooked: " : ", ") + std::string(NAMES[i]);
+    }
+    if (!off.empty())
+        off += std::string(" (") + VALUE_READERS_ENV + "=1 turns them on)";
+    return std::to_string(on) + " of " + std::to_string(of) + " stint readers hooked" + missing + off;
+}
 
 }

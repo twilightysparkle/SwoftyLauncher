@@ -10,8 +10,8 @@ namespace career::save_heap {
 
 constexpr uint64_t kMiB = 1048576;
 
-constexpr uintptr_t kPoolVtable = 0x14568df40;
-constexpr uintptr_t kImageBase = 0x140000000;
+constexpr char kPoolName[] = "SAVE_PROPERTY_BAG_TEMP";
+constexpr size_t kPoolNameAt = 0x60;
 constexpr size_t kPoolStart = 0x98;
 constexpr size_t kPoolSize = 0xa0;
 constexpr size_t kPoolCursor = 0xa8;
@@ -23,6 +23,9 @@ struct Pool {
     uint64_t used() const { return cursor >= start && cursor - start <= size ? cursor - start : 0; }
     uint64_t free_bytes() const { return size - used(); }
 };
+
+// The pool keeps its name in itself, so it is known on every build. `p` is readable up to kPoolCursor + 8.
+inline bool is_pool(const uint8_t *p) { return std::memcmp(p + kPoolNameAt, kPoolName, sizeof kPoolName) == 0; }
 
 inline uint64_t parse_request(const char *msg)
 {

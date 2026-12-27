@@ -66,15 +66,15 @@ void chain(const Group &g, void *last)
 
 const std::vector<uint8_t> *PatchSet::original_bytes(uintptr_t a, uintptr_t &start) const
 {
+    for (auto &w : written_)
+        if (a - w.first < w.second.size())
+            return start = w.first, &w.second;
     for (auto &h : inline_hooks_)
         if (a - h.target_address() < h.original_bytes().size())
             return start = h.target_address(), &h.original_bytes();
     for (auto &h : mid_hooks_)
         if (a - h.target_address() < h.original_bytes().size())
             return start = h.target_address(), &h.original_bytes();
-    for (auto &w : written_)
-        if (a - w.first < w.second.size())
-            return start = w.first, &w.second;
     return nullptr;
 }
 
@@ -94,6 +94,8 @@ bool PatchSet::write_bytes(uintptr_t at, const void *data, size_t n)
 
 void PatchSet::rollback()
 {
+    mid_hooks_.erase(mid_hooks_.begin() + mark_.mids, mid_hooks_.end());
+    inline_hooks_.erase(inline_hooks_.begin() + mark_.inlines, inline_hooks_.end());
     for (size_t i = written_.size(); i-- > mark_.written;) {
         auto &w = written_[i];
         DWORD old;
@@ -105,8 +107,6 @@ void PatchSet::rollback()
     }
     written_.resize(mark_.written);
     stubs_.erase(stubs_.begin() + mark_.stubs, stubs_.end());
-    mid_hooks_.erase(mid_hooks_.begin() + mark_.mids, mid_hooks_.end());
-    inline_hooks_.erase(inline_hooks_.begin() + mark_.inlines, inline_hooks_.end());
     inline_names_.erase(inline_names_.begin() + mark_.inlines, inline_names_.end());
     for (size_t i = mark_.sites; i < MAX_SITES; i++)
         site_chains_[i].clear();

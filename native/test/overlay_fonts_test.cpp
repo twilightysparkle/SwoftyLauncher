@@ -8,6 +8,7 @@
 #include "core/hud/hud_image.hpp"
 #include "core/hud/hud_png.hpp"
 #include "core/hud/hud_ttf.hpp"
+#include "core/hud/overlay/font_queue.hpp"
 #include "lib/raster.hpp"
 
 #include <swofty/overlay_path.hpp>
@@ -19,6 +20,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 static int failures;
@@ -147,6 +149,76 @@ static void test_cff(Fonts &fs)
     CHECK(near(f.advance(f.index('H')), 0.64f) && near(f.kern(f.index('A'), f.index('V')), -0.08f),
           "CFF advances and GPOS kerning come in em units");
     CHECK(near(f.baseline, (1 - 0.7f - 0.22f) / 2 + 0.7f), "the baseline centres the caps and descenders in the line box");
+}
+
+static bool same_letters(Fonts &a, TtfFace &x, Fonts &b, TtfFace &y)
+{
+    for (uint32_t cp = hud::overlay::FONT_FIRST; cp <= hud::overlay::FONT_LAST; cp++) {
+        hud::drawlist::FaceGlyph p = x.glyph(x.index(cp)), q = y.glyph(y.index(cp));
+        if (p.slot != q.slot || p.x0 != q.x0 || p.y1 != q.y1 || p.u0 != q.u0 || p.v1 != q.v1)
+            return false;
+        if (p.slot >= 0 && a.reg.image(p.slot)->rgba != b.reg.image(q.slot)->rgba)
+            return false;
+    }
+    return x.glyph_count() == y.glyph_count();
+}
+
+static void test_apart(const std::string &ttf, const std::string &cff)
+{
+    using hud::overlay::FontQueue;
+    Fonts now, later;
+    now.ttf = open(now, ttf, "ttf:");
+    now.cff = open(now, cff, "cff:");
+    later.ttf = open(later, ttf, "ttf:");
+    later.cff = open(later, cff, "cff:");
+    CHECK(now.ttf->ready(), "a font that is not held is ready as soon as it is open");
+    now.ttf->warm(hud::overlay::FONT_FIRST, hud::overlay::FONT_LAST);
+    now.cff->warm(hud::overlay::FONT_FIRST, hud::overlay::FONT_LAST);
+    later.ttf->hold();
+    later.cff->hold();
+
+    hud::drawlist::Frame f;
+    hud::drawlist::begin(f, 640, 360);
+    hud::drawlist::TextStyle s;
+    s.px = 32;
+    s.rgba = 0xffffffff;
+    s.face = later.ttf.get();
+    float held = 0, warm = 0;
+    hud::drawlist::measure(s, "Lap 12", &held, nullptr);
+    hud::drawlist::text(f, 10, 10, s, "Lap 12");
+    CHECK(f.verts.empty() && later.ttf->glyph_count() == 0 && later.reg.image_count() == 0,
+          "text in a held font draws nothing and rasterises nothing");
+    s.face = now.ttf.get();
+    hud::drawlist::measure(s, "Lap 12", &warm, nullptr);
+    CHECK(held > 0 && held == warm, "a held font already measures like a ready one");
+
+    FontQueue q;
+    auto dropped = open(later, ttf, "gone:");
+    dropped->hold();
+    CHECK(q.push(later.ttf), "the first waiting font asks for a worker");
+    CHECK(!q.push(dropped) && !q.push(later.cff), "further fonts join the worker that is already asked for");
+    dropped.reset();
+    FontQueue::Drained d;
+    std::thread([&] { d = q.drain(); }).join();
+    CHECK(d.fonts == 2 && later.reg.find_image("gone:0") < 0, "a font replaced while it waited is left out");
+    CHECK(later.ttf->ready() && later.cff->ready(), "drained fonts are ready");
+    CHECK(same_letters(now, *now.ttf, later, *later.ttf) && same_letters(now, *now.cff, later, *later.cff),
+          "letters drawn apart match the ones drawn while loading, in place and in pixels");
+    s.face = later.ttf.get();
+    hud::drawlist::text(f, 10, 10, s, "Lap 12");
+    CHECK(!f.verts.empty(), "the same text draws once the font is ready");
+
+    Fonts order;
+    order.ttf = open(order, ttf, "ttf:");
+    order.cff = open(order, cff, "cff:");
+    order.ttf->hold();
+    order.cff->hold();
+    CHECK(q.push(order.ttf) && !q.push(order.cff), "a font after the worker is done asks for a new one");
+    s.face = order.cff.get();
+    hud::drawlist::text(f, 10, 10, s, "A");
+    CHECK(q.step() && order.cff->glyph_count() > 0 && order.ttf->glyph_count() == 0,
+          "a font a frame has text in goes before one loaded earlier");
+    CHECK(q.step() && order.ttf->ready() && !q.step(), "the others follow");
 }
 
 static void test_measure(Fonts &fs)
@@ -439,6 +511,7 @@ int main(int argc, char **argv)
     }
     test_atlas(fs);
     test_cff(fs);
+    test_apart(ttf, cff);
     test_measure(fs);
     test_fallback(fs);
     test_draw(fs);

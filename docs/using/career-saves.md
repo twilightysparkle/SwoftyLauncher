@@ -167,7 +167,7 @@ p:1  Progressive 2016, progressive, Verstappen, Red Bull, season 2016, round 7, 
     last in the save at snapshot 20261030-221500-after-session
 
 $ swofty saves versions
-2 version(s) in /home/you/.local/share/swofty/career-vault/steam-843502855, 1.9 MB of 500.0 MB
+2 version(s) in /home/you/.local/share/swofty/career-vault/steam-123456789, 1.9 MB of 500.0 MB
 Steam Cloud now: synced
 20261031-201502-after-session  after Play, profile default, 0.9 MB, Steam Cloud: synced, 1 career(s): Classic 2020
 20261030-221500-after-session  after Play, profile progressive, 0.9 MB, Steam Cloud: synced, 2 career(s): Progressive 2016, Classic 2020, pinned (holds-missing-career)
@@ -186,7 +186,7 @@ $ swofty saves careers
 no careers yet: the vault learns them from the career index F1 25 writes in a launcher session
 
 $ swofty saves versions
-1 version(s) in /home/you/.local/share/swofty/career-vault/steam-843502855, 0.4 MB of 500.0 MB
+1 version(s) in /home/you/.local/share/swofty/career-vault/steam-123456789, 0.4 MB of 500.0 MB
 Steam Cloud now: unknown
 20261031-153032-manual  backup, profile default, 0.4 MB, Steam Cloud: unknown, careers unknown, pinned (backup)
 

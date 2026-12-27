@@ -105,7 +105,7 @@ impl ErpBuild<'_> {
                 .into_iter()
                 .flatten()
                 .filter_map(|e| e.ok()?.file_name().into_string().ok())
-                .filter(|n| n.to_ascii_lowercase().ends_with(".erp"))
+                .filter(|n| super::is_archive_name(n))
                 .collect();
             names.sort();
             for name in names {

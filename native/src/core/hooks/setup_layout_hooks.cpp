@@ -157,6 +157,7 @@ using Entry = c::ParsedLayout;
 std::vector<Entry> g_layouts;
 int g_active = -1;
 bool g_loaded, g_screen_opened;
+std::atomic<bool> g_room_reads{false};
 c::ScopeSwitch g_switch;
 std::vector<std::string> g_keys;
 std::set<int> g_row_descs, g_row_names;
@@ -785,8 +786,37 @@ bool wire_write_steps(c::SetupSteps &steps)
     std::lock_guard<std::mutex> g(g_lock);
     if (!steps_now(steps))
         return false;
-    steps = g_switch.message_steps(steps, g_screen_opened);
+    steps = g_switch.message_steps(steps, g_screen_opened, g_room_reads.load());
     return true;
+}
+
+uint32_t layouts_print()
+{
+    if (!g_cells_ok)
+        return 0;
+    std::lock_guard<std::mutex> g(g_lock);
+    if (!g_loaded)
+        load_layouts();
+    c::SetupSteps stock;
+    if (!steps_now(stock))
+        return 0;
+    g_switch.without(stock);
+    std::vector<c::WireTable> all;
+    for (const auto &e : g_layouts)
+        all.push_back({e.layout.id, c::steps_with(e.layout, stock)});
+    return c::wire_tables_print(stock, std::move(all));
+}
+
+void room_reads_layout(bool every_game)
+{
+    static const bool off = [] {
+        char v[8] = {};
+        return GetEnvironmentVariableA("SWOFTY_SETUP_ROOM_WIDTHS", v, sizeof v) && v[0] == '0';
+    }();
+    bool on = every_game && !off;
+    if (g_room_reads.exchange(on) != on)
+        swofty::log("[setups] room: car setups go out %s before the setup screen opened",
+                    on ? "in the layout's steps also" : "without the layout's steps");
 }
 
 void arm()

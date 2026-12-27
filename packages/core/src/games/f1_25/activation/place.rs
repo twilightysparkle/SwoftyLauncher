@@ -16,6 +16,7 @@ use super::grid;
 use super::instances;
 use super::limits;
 use super::season_ai::{self, LATER_AI, SeasonAi, Shape};
+use super::tile_mend;
 use crate::content::track_package::TrackPackage;
 use crate::tools::archive::safe_component;
 use crate::{Error, Result, io_err};
@@ -477,6 +478,8 @@ pub struct PlaceInput<'a> {
     pub season_ai: &'a [SeasonAi],
     pub split_ai: bool,
     pub shared_ai: &'a BTreeSet<String>,
+    /// Whether collision tiles the game would read wrong are mended.
+    pub mend_tiles: bool,
     /// Fails when the player cancelled the build.
     pub cancel: &'a (dyn Fn() -> Result<()> + Sync),
 }
@@ -498,6 +501,8 @@ pub struct Placement {
     pub grid: Option<grid::Extension>,
     pub repaired: Vec<String>,
     pub spaced: Vec<String>,
+    /// The collision tiles that were mended.
+    pub mended: Vec<String>,
     pub notes: Vec<String>,
     /// The lap length in metres along the AI racing line's track route, when the archive has one.
     pub lap_metres: Option<f32>,
@@ -862,6 +867,7 @@ type DonorShape = Arc<OnceLock<Option<Arc<Shape>>>>;
 struct Donors<'a> {
     file: &'a ErpFile,
     code: &'a str,
+    coarse_pace: bool,
     /// By `<package>/<team>`.
     shapes: Mutex<BTreeMap<String, DonorShape>>,
     #[cfg(test)]
@@ -871,10 +877,11 @@ struct Donors<'a> {
 }
 
 impl<'a> Donors<'a> {
-    fn new(file: &'a ErpFile, code: &'a str) -> Self {
+    fn new(file: &'a ErpFile, code: &'a str, coarse_pace: bool) -> Self {
         Self {
             file,
             code,
+            coarse_pace,
             shapes: Mutex::default(),
             #[cfg(test)]
             try_all: TRY_ALL.with(std::cell::Cell::get),
@@ -903,10 +910,41 @@ impl<'a> Donors<'a> {
                 .iter()
                 .filter(|r| r.name.starts_with(&src));
             let data: Vec<Resource> = of_team.map(|r| self.file.load(r).ok()).collect::<Option<_>>()?;
-            let shape = Shape::of(&data);
+            let shape = Shape::of(&data, self.coarse_pace);
             (!shape.names(from)).then(|| Arc::new(shape))
         };
         shape.get_or_init(read).clone()
+    }
+
+    /// The folder a stand-in for `team` is made from. None when the track has none for it.
+    fn source<'t>(&self, team: &'t AiTeam) -> Option<&'t str> {
+        let resources = &self.file.erp.resources;
+        let mut folders = std::iter::once(&team.from).chain(&team.or);
+        let found = folders.find(|from| {
+            let src = ai_dir(self.code, &team.from_package, from);
+            resources.iter().any(|r| r.name.starts_with(&src))
+        });
+        found.map(String::as_str)
+    }
+
+    /// Whether the track's AI data for a season's team has the few steps [`season_ai`] reads a season at. Reads
+    /// only the folders [`team_ai`] needs the shape of anyway.
+    fn any_coarse(&self, input: &PlaceInput) -> bool {
+        let of_season = |t: &&AiTeam| {
+            let mut seasons = input.season_ai.iter();
+            seasons.any(|s| s.coarse_pace && s.package == t.package && s.team == t.team)
+        };
+        let folders: BTreeSet<(&str, &str)> = input
+            .ai_teams
+            .iter()
+            .filter(of_season)
+            .filter_map(|t| Some((t.from_package.as_str(), self.source(t)?)))
+            .collect();
+        let folders = Vec::from_iter(folders);
+        let coarse = in_parallel(&folders, stand_in_threads(), |(package, from)| {
+            self.shape(package, from).is_some_and(|s| s.is_coarse())
+        });
+        coarse.contains(&true)
     }
 }
 
@@ -923,14 +961,9 @@ fn team_ai(
     if file.erp.resources.iter().any(|r| r.name.starts_with(&own)) {
         return Ok(TeamAi::Own);
     }
-    let found = std::iter::once(&team.from).chain(&team.or).find(|from| {
-        let src = ai_dir(code, &team.from_package, from);
-        file.erp.resources.iter().any(|r| r.name.starts_with(&src))
-    });
-    let Some(found) = found else {
+    let Some(mut from) = donors.source(team) else {
         return Ok(TeamAi::Missing);
     };
-    let mut from = found.as_str();
     let mut standins = team_stand_ins(file, code, team, &team.from_package, from, packer)?;
     let mut from_package = team.from_package.as_str();
     let mut scaled = None;
@@ -1042,13 +1075,45 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
         Some(stamp) => stamp,
         None => stamp(input)?,
     };
-    let out = cache.join(match fixed.is_empty() {
-        true => stamp,
-        false => format!("{stamp}-stats"),
-    });
+    let mut tile_notes = Vec::new();
+    let mut mended_tiles = Vec::new();
+    let mut mended = Vec::new();
+    for (i, r) in file.erp.resources.iter().enumerate() {
+        if r.kind() != collision::KIND {
+            continue;
+        }
+        // Collision that does not read is left to the game.
+        let Ok(mut res) = file.load(r) else { continue };
+        let mut edited = false;
+        for index in 0..res.fragments.len() {
+            let Ok(data) = res.fragments[index].data() else {
+                continue;
+            };
+            let wrong = collision::tiles_to_mend(&data);
+            let new = input.mend_tiles.then(|| tile_mend::mend(&data, &wrong)).flatten();
+            let Some((data, names)) = new else {
+                tile_notes.extend(collision::messages(who, &wrong));
+                continue;
+            };
+            set_data(packer, &mut res, index, &data)?;
+            edited = true;
+            mended_tiles.extend(names.iter().cloned());
+            // A mended tile is close to the limit by design, which its author can't change.
+            let mut left = collision::tiles_to_mend(&data);
+            left.retain(|tile| tile.is_wrong() || !names.contains(&tile.name));
+            tile_notes.extend(collision::messages(who, &left));
+        }
+        if edited {
+            mended.push((i, res));
+        }
+    }
+    let donors = Donors::new(&file, code, coarse_pace(input));
+    let coarse = donors.any_coarse(input);
+    let out = cache.join(folder(&stamp, !fixed.is_empty(), !mended.is_empty(), coarse));
     let mut placement = Placement {
         dir: out.clone(),
         repaired: fixed.iter().map(|(_, r)| r.name.clone()).collect(),
+        mended: mended_tiles,
         ..Placement::default()
     };
     let shipped = shipped(input);
@@ -1091,7 +1156,6 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
         true => None,
         false => main_lap_metres(&file, code),
     };
-    let donors = Donors::new(&file, code);
     let stand_ins = in_parallel(input.ai_teams, stand_in_threads(), |team| {
         (input.cancel)()?;
         team_ai(&donors, team, input.season_ai, season_lap, packer)
@@ -1156,7 +1220,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
         }
     }
     placement.mips = repointed.len();
-    for (i, res) in fixed {
+    for (i, res) in mended.into_iter().chain(fixed) {
         repointed.entry(i).or_insert(res);
     }
     for (i, r) in file.erp.resources.iter().enumerate() {
@@ -1242,15 +1306,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             }
         }
     }
-    for r in file.erp.resources.iter().filter(|r| r.kind() == collision::KIND) {
-        // Collision that does not read is left to the game; this only warns.
-        let Ok(res) = file.load(r) else { continue };
-        for data in res.fragments.iter().filter_map(|f| f.data().ok()) {
-            placement
-                .notes
-                .extend(collision::messages(who, &collision::tiles_to_mend(&data)));
-        }
-    }
+    placement.notes.extend(tile_notes);
     let grid_plan = grid::Plan::of(&input.pkg.extra);
     match grid_plan.and_then(|plan| extend_grid(&file, code, input.cars, plan.as_ref(), packer)) {
         Ok(Some((i, res, ext))) => {
@@ -1329,6 +1385,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             grid,
             repaired,
             spaced,
+            mended,
             notes,
             lap_metres,
         } = &placement;
@@ -1344,10 +1401,13 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             grid: grid.clone(),
             repaired: repaired.clone(),
             spaced: spaced.clone(),
+            mended: mended.clone(),
+            mend_tiles: input.mend_tiles,
             notes: notes.clone(),
             lap_metres: *lap_metres,
             shipped: names.clone(),
             used: used.clone(),
+            knows_coarse: coarse_pace(input),
         };
         if crate::write_json_shared(&out.join(KEPT_FILE), &keep).is_err() {
             std::fs::remove_file(out.join(KEPT_FILE)).ok();
@@ -1359,7 +1419,9 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
 /// The file beside a placed archive that keeps what placing it found, read instead of the track's archive
 /// while that archive's size, modified time and change time are unchanged.
 const KEPT_FILE: &str = "placement.json";
-const KEPT_VERSION: u32 = 7;
+const KEPT_VERSION: u32 = 8;
+/// Ends the folder of a track whose coarse AI data was given a season's pace.
+const COARSE: &str = "-coarse";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Kept {
@@ -1375,11 +1437,29 @@ struct Kept {
     grid: Option<grid::Extension>,
     repaired: Vec<String>,
     spaced: Vec<String>,
+    mended: Vec<String>,
+    mend_tiles: bool,
     notes: Vec<String>,
     #[serde(default)]
     lap_metres: Option<f32>,
     shipped: BTreeSet<String>,
     used: BTreeSet<String>,
+    /// Placed with coarse AI data given a season's pace.
+    #[serde(default)]
+    knows_coarse: bool,
+}
+
+impl Kept {
+    /// Placed when no season's pace fitted coarse AI data, with no team at a season's pace: only placing the
+    /// track again tells whether that is why.
+    fn may_be_coarse(&self, input: &PlaceInput) -> bool {
+        !self.knows_coarse && coarse_pace(input) && self.ai_scaled.is_empty()
+    }
+}
+
+/// Whether this build gives coarse AI data a season's pace; false without a season's AI.
+fn coarse_pace(input: &PlaceInput) -> bool {
+    input.season_ai.iter().any(|s| s.coarse_pace)
 }
 
 #[cfg(test)]
@@ -1424,6 +1504,15 @@ fn shipped(input: &PlaceInput) -> BTreeMap<String, PathBuf> {
         .collect()
 }
 
+/// The folder of a placement. One whose archive the launcher repaired has its own, so a copy placed before the
+/// launcher repaired such archives is not used.
+fn folder(stamp: &str, stats: bool, tiles: bool, coarse: bool) -> String {
+    let stats = if stats { "-stats" } else { "" };
+    let tiles = if tiles { "-tiles" } else { "" };
+    let coarse = if coarse { COARSE } else { "" };
+    format!("{stamp}{stats}{tiles}{coarse}")
+}
+
 /// The placement kept for `stamp` beside its archive, when the track's archive is the one it was read from.
 fn kept(
     input: &PlaceInput,
@@ -1431,15 +1520,23 @@ fn kept(
     stamp: &str,
     at: (u64, crate::build::digests::Times),
 ) -> Option<Placement> {
-    let (out, keep) = [stamp.to_owned(), format!("{stamp}-stats")]
+    let (out, keep) = [false, true]
         .into_iter()
+        .flat_map(|stats| [(stats, false), (stats, true)])
+        .flat_map(|(stats, tiles)| [true, false].map(|coarse| (stats, tiles, coarse)))
+        .filter(|(_, _, coarse)| !coarse || coarse_pace(input))
+        .map(|(stats, tiles, coarse)| folder(stamp, stats, tiles, coarse))
         .find_map(|name| {
             let out = cache.join(name);
             if !out.join(".done").is_file() {
                 return None;
             }
             let keep: Kept = serde_json::from_slice(&std::fs::read(out.join(KEPT_FILE)).ok()?).ok()?;
-            (keep.version == KEPT_VERSION && keep.erp == at).then_some((out, keep))
+            let current = keep.version == KEPT_VERSION
+                && keep.erp == at
+                && keep.mend_tiles == input.mend_tiles
+                && !keep.may_be_coarse(input);
+            current.then_some((out, keep))
         })?;
     let shipped = shipped(input);
     if shipped.keys().ne(keep.shipped.iter()) {
@@ -1459,6 +1556,7 @@ fn kept(
         grid: keep.grid,
         repaired: keep.repaired,
         spaced: keep.spaced,
+        mended: keep.mended,
         notes: keep.notes,
         lap_metres: keep.lap_metres,
     };
@@ -1678,6 +1776,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let edited = line("a longer racing line");
@@ -1752,6 +1851,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -1826,6 +1926,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let want = "its world places the tree model st_spruce_a_01 4500 times;";
@@ -1928,6 +2029,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let Err(e) = place(&input, &dir.join("cache"), &Packer::default()) else {
@@ -1967,6 +2069,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let Err(e) = place(&input, &dir.join("cache"), &Packer::default()) else {
@@ -2012,6 +2115,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -2046,6 +2150,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: false,
             cancel: &|| Ok(()),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -2058,6 +2163,97 @@ mod tests {
             "{:?}",
             placement.notes
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn collision_tiles_the_game_reads_wrong_are_mended_only_when_asked() {
+        let dir = std::env::temp_dir().join(format!("swofty-place-tiles-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let tiles = collision::tests::jpak(&[
+            ("qt_01.vcqtc", tile_mend::tests::over_the_limit()),
+            ("qt_10.vcqtc", collision::tests::older_tile(&[60; 4])),
+        ]);
+        let pkg = testring_with_collision(&dir, &limits::tests::laid_out(), None, Some(tiles.clone()));
+        let on = PlaceInput {
+            pkg: &pkg,
+            dir: &dir,
+            game: &dir,
+            slot: None,
+            cars: 22,
+            worlds: &[],
+            ai_teams: &[],
+            season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
+            cancel: &|| Ok(()),
+        };
+        let off = PlaceInput {
+            mend_tiles: false,
+            ..on
+        };
+        let placed = |placement: &Placement| {
+            let file = ErpFile::open(&placement.dir.join(track_file("testring"))).unwrap();
+            let of_kind = |r: &&Resource| r.kind() == collision::KIND;
+            let res = file
+                .load(file.erp.resources.iter().find(of_kind).unwrap())
+                .unwrap();
+            res.fragments[0].data().unwrap()
+        };
+        let warned = |placement: &Placement| placement.notes.iter().any(|n| n.contains("collision tiles"));
+        let cache = dir.join("cache");
+        let packer = Packer::default();
+
+        let plain = place(&off, &cache, &packer).unwrap();
+        assert!(plain.mended.is_empty() && warned(&plain), "{:?}", plain.notes);
+        assert_eq!(placed(&plain), tiles);
+
+        let mended = place(&on, &cache, &packer).unwrap();
+        assert_eq!(mended.mended, ["qt_01.vcqtc"]);
+        assert!(!warned(&mended), "{:?}", mended.notes);
+        assert!(mended.dir.to_string_lossy().ends_with("-tiles"));
+        assert_ne!(mended.dir, plain.dir);
+        assert!(
+            collision::tiles_to_mend(&placed(&mended))
+                .iter()
+                .all(|t| !t.is_wrong())
+        );
+
+        assert_eq!(place(&on, &cache, &packer).unwrap(), mended);
+        assert_eq!(place(&off, &cache, &packer).unwrap(), plain);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// As many tiles and leaves as the largest tracks have, all read; the test's own time bounds the check's.
+    #[test]
+    fn a_track_with_1600_collision_tiles_is_placed() {
+        let dir = std::env::temp_dir().join(format!("swofty-place-many-tiles-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut tile = collision::tests::older_tile(&[22; 140]);
+        tile.resize(6000, 0);
+        let names: Vec<_> = (0..1600).map(|i| format!("qt_{i}.vcqtc")).collect();
+        let tiles: Vec<_> = names.iter().map(|n| (n.as_str(), tile.clone())).collect();
+        let pack = collision::tests::jpak(&tiles);
+        let pkg = testring_with_collision(&dir, &limits::tests::laid_out(), None, Some(pack));
+        let input = PlaceInput {
+            pkg: &pkg,
+            dir: &dir,
+            game: &dir,
+            slot: None,
+            cars: 22,
+            worlds: &[],
+            ai_teams: &[],
+            season_ai: &[],
+            split_ai: false,
+            shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
+            cancel: &|| Ok(()),
+        };
+        let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
+        assert!(placement.mended.is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2083,6 +2279,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -2132,6 +2329,7 @@ mod tests {
                 vec![("lotus".into(), Original::new(dir.join("stock.erp")))],
             )],
             later: Vec::new(),
+            coarse_pace: false,
         }
     }
 
@@ -2154,6 +2352,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &shared,
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let ai = "|ai:f1_2025_vehicle_package/cater<f1_2025_vehicle_package/lotus|None";
@@ -2180,6 +2379,7 @@ mod tests {
             season_ai: &season,
             split_ai: false,
             shared_ai: &shared,
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let old = "|season:sw_2013_vehicle_package/cater@melbourne:None|lotus:None";
@@ -2207,6 +2407,7 @@ mod tests {
                 season_ai,
                 split_ai: false,
                 shared_ai: &shared,
+                mend_tiles: true,
                 cancel: &|| Ok(()),
             };
             place(&input, &dir.join("cache"), &Packer::default()).unwrap().dir
@@ -2247,6 +2448,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let before = opened();
@@ -2303,6 +2505,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let before = opened();
@@ -2379,6 +2582,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let packer = Packer::cached(dir.join("zstd"));
@@ -2505,6 +2709,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -2576,6 +2781,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Err(Error::Cancelled),
         };
         let placed = place(&input, &dir.join("cache"), &Packer::default());
@@ -2684,6 +2890,7 @@ mod tests {
             season_ai: &[],
             split_ai,
             shared_ai: &shared.iter().map(|s| (*s).to_owned()).collect(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let placement = place(&input, &dir.join("cache"), &Packer::default()).unwrap();
@@ -2866,6 +3073,7 @@ mod tests {
             season_ai: &[],
             split_ai: false,
             shared_ai: &BTreeSet::new(),
+            mend_tiles: true,
             cancel: &|| Ok(()),
         };
         let before = opened();

@@ -108,25 +108,19 @@ fn shortens_the_home_folder_in_paths() {
     let short = if cfg!(windows) { "%USERPROFILE%" } else { "~" };
     assert_eq!(
         tidy_with(
-            r"C:\Users\Matthijs Prinsen\AppData\Local\x.dll",
-            Some(r"C:\Users\Matthijs Prinsen")
+            r"C:\Users\Sample Player\AppData\Local\x.dll",
+            Some(r"C:\Users\Sample Player")
         ),
         format!(r"{short}\AppData\Local\x.dll")
     );
     assert_eq!(
-        tidy_with(
-            r"c:/users/matthijs prinsen/x.dll",
-            Some(r"C:\Users\Matthijs Prinsen\")
-        ),
+        tidy_with(r"c:/users/sample player/x.dll", Some(r"C:\Users\Sample Player\")),
         format!("{short}/x.dll")
     );
-    assert_eq!(tidy_with(SYSTEM, Some(r"C:\Users\Matthijs Prinsen")), SYSTEM);
+    assert_eq!(tidy_with(SYSTEM, Some(r"C:\Users\Sample Player")), SYSTEM);
     assert_eq!(
-        tidy_with(
-            r"C:\Users\Matthijs Prinsen2\x.dll",
-            Some(r"C:\Users\Matthijs Prinsen")
-        ),
-        r"C:\Users\Matthijs Prinsen2\x.dll"
+        tidy_with(r"C:\Users\Sample Player2\x.dll", Some(r"C:\Users\Sample Player")),
+        r"C:\Users\Sample Player2\x.dll"
     );
     assert_eq!(tidy_with("/home/a/x.dll", None), "/home/a/x.dll");
 }

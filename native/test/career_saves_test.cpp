@@ -489,12 +489,27 @@ static void online_careers()
     expect(ids.size() == 2 && ids[0] == named && ids[1] == prov, "the provisional id resolves to the shared id");
 }
 
+static void looks()
+{
+    cs::Index ix;
+    auto look = [&] { return swofty::json::parse(ix.to_json())["careers"].if_array()->front()["look_raw"]; };
+    ix.set_look("driver_career:1", 1783u << 16);
+    expect(look().is_int() && look().as_int() == 1783, "the driver's look is recorded by its stat id");
+    ix.set_look("driver_career:1", 1783u << 16 | 1);
+    expect(!look().is_int(), "a look made in the game names no row");
+    ix.set_look("driver_career:1", 5u << 16);
+    expect(look().as_int() == 5, "a stock look is recorded too");
+    ix.set_look("driver_career:1", 0x3fff0000u);
+    expect(!look().is_int(), "a driver with no look records none");
+}
+
 int main()
 {
     index_model();
     missing_and_back();
     slot_list();
     online_careers();
+    looks();
     data_files();
     sdk_over_fake();
     printf("career saves: %d failed\n", fails);

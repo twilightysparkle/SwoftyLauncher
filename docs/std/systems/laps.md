@@ -5,7 +5,7 @@ description: The lap files the Time Trial plugin records, and the two events aro
 
 # Laps
 
-While Time Trial boards are on and the player is signed in with Discord, every completed Time Trial lap is recorded to a file under `laps/` in the launcher's data folder. When the data folder can't be written, the file goes under `swofty/laps/` in the game folder instead. An addon reads those files, adds a section to one before it is written, or reacts when one lands.
+When Time Trial boards are on, the player is signed in with Discord and no enabled addon requests [unranked practice](#unranked-practice), every completed Time Trial lap is recorded to a file under `laps/` in the launcher's data folder. When the data folder can't be written, the file goes under `swofty/laps/` in the game folder instead. An addon reads those files, adds a section to one before it is written, or reacts when one lands.
 
 The recorder is part of the [Time Trial plugin](#the-time-trial-plugin). It runs when the launcher writes `"tt_boards": true` into `swofty/tt.json` and the session is a Time Trial. It samples the player's car at 60 Hz. A lap starts at a line crossing and ends at the next one. The lap out of the garage is not recorded. A lap is dropped when the car is reset or moved, when the session ends, or when it is too short or too long to be a lap.
 
@@ -319,6 +319,14 @@ The launcher answers with `tt/inbox/<seq>.json` beside it, `{ "seq": 12, "status
 
 Guards are off. `"tt_guards": true` in `swofty/tt.json` or `SWOFTY_TT_GUARDS=1` turns them on. A lap in addon content or on a custom track then does not reach the publisher's boards.
 
+## Unranked practice
+
+If any addon enabled in the launch profile declares [`"time_trial": "unranked"`](../../reference/addons/manifest.md#time-trial), Time Trial remains playable for practice. The launcher's Time Trial page names the enabled addons. In the game the same warning appears at the top of the screen only in Time Trial.
+
+The wrapper checks the profile before requesting the integrity module. It starts no lap watcher or nonce request. It writes the warning to `swofty/tt.json` as `tt_unranked` and removes any previous `tt_boards`, `tt_nonce`, `tt_challenge`, `tt_bridge` and `tt_ghost` keys. The notice goes away on exit. The player's Time Trial boards setting is unchanged.
+
+This is independent of the server's barred list. Disabled addons have no effect. Every launch, including Apply & restart, checks the enabled addons again.
+
 ## Barred addons
 
 The boards server rejects a lap recorded with a barred addon enabled. It lists them, without a sign-in:
@@ -343,7 +351,7 @@ While the game is in Time Trial, in the menus and on track, the core paints one 
 
 ```
 [tt-barred] Not allowed in Time Trial, laps won't count: AI Drive
-[tt-barred] the present hook arms for the Time Trial barred addons warning
+[tt-barred] the present hook arms for the Time Trial addon warning
 [tt-barred] warning shown: the game is in Time Trial
 [tt-barred] warning hidden
 ```

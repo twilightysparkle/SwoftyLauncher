@@ -31,6 +31,7 @@ pub(super) struct Backend {
     views: HashMap<Unit, View>,
     opening: HashSet<Unit>,
     events: Rc<RefCell<Vec<Event>>>,
+    minimised: bool,
 }
 
 /// What a slot needs to open, taken out of the backend so it can run with no
@@ -67,18 +68,20 @@ pub(super) struct View {
     popup: isize,
     url: String,
     size: (u32, u32),
+    /// Whether the slot is over the window, unlike one that [`Backend::hide`] took away.
+    placed: bool,
+    /// What WebView2 was last told.
     visible: bool,
 }
 
 pub(super) struct Closing(View);
 
 impl Closing {
-    pub(super) fn finish(self) {
+    /// Whether the slot's window is gone, and its webview with it.
+    pub(super) fn finish(self) -> bool {
         let popup = self.0.popup;
         drop(self.0);
-        unsafe {
-            let _ = DestroyWindow(hwnd(popup));
-        }
+        unsafe { DestroyWindow(hwnd(popup)) }.is_ok()
     }
 }
 
@@ -103,6 +106,7 @@ impl Backend {
             views: HashMap::new(),
             opening: HashSet::new(),
             events: Rc::default(),
+            minimised: false,
         })
     }
 
@@ -117,6 +121,7 @@ impl Backend {
                 view.url = url.to_owned();
             }
             view.place(self.owner, area);
+            view.tell(!(self.minimised && rests(unit)));
             return None;
         }
         if !self.opening.insert(unit) {
@@ -135,8 +140,8 @@ impl Backend {
     /// A hidden slot also tells WebView2, which then throttles the page.
     pub(super) fn hide(&mut self, unit: Unit) {
         if let Some(view) = self.views.get_mut(&unit) {
-            view.visible = false;
-            let _ = view.webview.set_visible(false);
+            view.placed = false;
+            view.tell(false);
             unsafe {
                 let _ = ShowWindow(hwnd(view.popup), SW_HIDE);
             }
@@ -158,9 +163,31 @@ impl Backend {
         for (unit, area) in shown {
             if let Some(view) = self.views.get_mut(&unit) {
                 view.place(self.owner, area);
+                view.tell(!(self.minimised && rests(unit)));
             }
         }
     }
+
+    /// Windows hides the slots' popups with the launcher's window, but WebView2 only throttles a page it is told
+    /// about.
+    pub(super) fn minimised(&mut self, minimised: bool) {
+        self.minimised = minimised;
+        for (unit, view) in &mut self.views {
+            if view.placed && rests(*unit) {
+                view.tell(!minimised);
+            }
+        }
+    }
+
+    pub(super) fn open(&self) -> usize {
+        self.views.len()
+    }
+}
+
+/// Whether the slot rests while the window is minimised. The consent page goes on, since the launcher waits only so
+/// long for its answer.
+fn rests(unit: Unit) -> bool {
+    unit != Unit::Consent
 }
 
 impl View {
@@ -213,9 +240,11 @@ impl View {
             popup: popup.0 as isize,
             url: url.to_owned(),
             size: (area.width, area.height),
+            placed: false,
             visible: false,
         };
         view.place(owner, area);
+        view.tell(true);
         Ok(view)
     }
 
@@ -236,9 +265,14 @@ impl View {
             self.size = (area.width, area.height);
             let _ = self.webview.set_bounds(view::rect(0, 0, area.width, area.height));
         }
-        if !self.visible {
-            self.visible = true;
-            let _ = self.webview.set_visible(true);
+        self.placed = true;
+    }
+
+    /// Tells WebView2 whether the page can be seen.
+    fn tell(&mut self, visible: bool) {
+        if self.visible != visible {
+            self.visible = visible;
+            let _ = self.webview.set_visible(visible);
         }
     }
 }

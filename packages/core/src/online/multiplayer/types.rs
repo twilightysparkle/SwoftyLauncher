@@ -740,6 +740,9 @@ pub struct HostAddon {
     /// The SHA-256 of the Addon Browser download the host's copy came from.
     #[serde(default)]
     pub registry: Option<String>,
+    /// What the host's copy holds, from a host launcher and a session module that name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
     /// Its place in the host's load order among the addons that change game data.
     #[serde(default)]
     pub order: Option<usize>,
@@ -961,6 +964,10 @@ pub struct MemberState {
     /// Another member's session module is newer; a module from before the notice doesn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub outdated: bool,
+    /// The gameplay addons whose copy on the other side holds other files at the same version, as "name version":
+    /// each guest's to the host, the host's to a guest. An older module or launcher on either side doesn't say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_copies: Vec<String>,
     /// The member's launcher lost the room, which waits for it until then, in Unix seconds. An older module or room
     /// server doesn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]

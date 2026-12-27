@@ -11,6 +11,7 @@
   {"dll": "addons/t_chain_c.dll", "mixins": [
    {"target": "FeHome_Handle_Command", "kind": "wrap", "priority": 10},
    {"target": "wine-test:vt_Fake_Other", "kind": "vtable", "slot": 8, "priority": 10},
+   {"target": "wine-test:site_Fake_CalleeCall", "kind": "site"},
    {"target": "wine-test:site_Fake_Patch", "kind": "patch"}]},
   {"dll": "mods/t_chain_b.dll", "mixins": []},
   {"dll": "mods/core/swofty_gamelog.dll", "mixins": [

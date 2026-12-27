@@ -178,7 +178,7 @@ fn a_missed_steam_save_is_told_apart_from_an_empty_one() {
 #[test]
 fn a_picked_folder_may_be_remote_the_app_folder_or_the_steam_root() {
     let base = std::env::temp_dir().join(format!("swofty-pick-{}", std::process::id()));
-    let remote = base.join("Steam Ünï/userdata/843502855/3059520/remote");
+    let remote = base.join("Steam Ünï/userdata/123456789/3059520/remote");
     std::fs::create_dir_all(&remote).unwrap();
     assert!(steam_save_in(&remote).is_none());
     std::fs::write(remote.join("savegame@profile#X"), b"x").unwrap();
@@ -274,7 +274,7 @@ fn steam_source(d: &std::path::Path) -> vault::Location {
     let remote = d
         .join("steam")
         .join("userdata")
-        .join("843502855")
+        .join("123456789")
         .join("3059520")
         .join("remote");
     std::fs::create_dir_all(&remote).unwrap();
@@ -929,6 +929,82 @@ fn a_saves_refresh_overtaken_by_a_newer_one_is_dropped() {
     assert!(page.took(new, build_saves(&store, None, "Race", false)));
     assert_eq!(page.view.as_ref().map(|v| v.profile.as_str()), Some("Race"));
     std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_recorded_start_page_stall_raises_no_banner_and_hides_no_other() {
+    use swofty_core::saves::{stall, stuck};
+    let d = data("stalled");
+    let loc = vault::Location::launcher(&d, "p");
+    std::fs::create_dir_all(&loc.dir).unwrap();
+    let file = loc.dir.join("savegame@profile#NXDSMWW.BWW");
+    let v = Vault::of(&d, &loc).unwrap();
+    std::fs::write(&file, vec![3u8; 64]).unwrap();
+    let good = v
+        .snapshot(&loc, vault::Meta::new(vault::Reason::AfterSession), 1_000)
+        .unwrap()
+        .snapshot()
+        .unwrap()
+        .id
+        .clone();
+    std::fs::write(&file, vec![9u8; 65]).unwrap();
+    let kept = v
+        .snapshot(
+            &loc,
+            vault::Meta::new(vault::Reason::Manual).pin(stall::PIN),
+            2_000,
+        )
+        .unwrap()
+        .snapshot()
+        .unwrap()
+        .id
+        .clone();
+    let sha = swofty_core::game_folder::baseline::sha256_file(&file).unwrap();
+    let recorded = serde_json::json!({
+        "saves": [{
+            "sha256": sha, "size": 65, "sessions": ["20261208-015230", "20261208-021013"], "secs": 176,
+            "profile": "p", "found_at": 3_000
+        }],
+        "moved": [{
+            "source": loc.source, "sha256": sha, "kept": kept, "offer": good, "dismissed": false, "at": 3_000
+        }]
+    });
+    let ledger = stall::Ledger::path(&d);
+    std::fs::create_dir_all(ledger.parent().unwrap()).unwrap();
+    std::fs::write(&ledger, recorded.to_string()).unwrap();
+    assert_eq!(stall::Ledger::read(&d).moved.len(), 1, "the old entry is read");
+    assert!(banner_from(&d, loc.source.clone(), "p".into()).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), vec![9u8; 65]);
+    assert!(v.find(&good).is_ok(), "the earlier version stays in Versions");
+    assert!(v.find(&kept).unwrap().pinned.iter().any(|p| p == stall::PIN));
+
+    let weekend = stuck::Weekend {
+        round: 12,
+        rounds: 22,
+        session: Some("practice_1".into()),
+        track: Some("game/hungaroring".into()),
+        no_race_dates: Some(false),
+    };
+    stuck::Ledger {
+        saves: vec![stuck::Stuck {
+            source: loc.source.clone(),
+            sha256: sha,
+            size: 65,
+            weekend,
+            sessions: vec!["20261120-104632".into()],
+            profile: Some("p".into()),
+            found_at: 3_000,
+            dismissed: false,
+        }],
+        read: Vec::new(),
+    }
+    .write(&d)
+    .unwrap();
+    match banner_from(&d, loc.source.clone(), "p".into()) {
+        Some(Banner::Stuck(_)) => {}
+        _ => panic!("the same save's stuck weekend is still shown"),
+    }
+    std::fs::remove_dir_all(&d).ok();
 }
 
 #[test]

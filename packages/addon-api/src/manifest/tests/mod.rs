@@ -28,6 +28,32 @@ const GRID24: &str = r#"{
     }"#;
 
 #[test]
+fn time_trial_accepts_only_the_unranked_string() {
+    let old = AddonManifest::parse(GRID24).unwrap();
+    assert_eq!(old.time_trial, None);
+    assert!(serde_json::to_value(&old).unwrap().get("time_trial").is_none());
+    let with = |value: &str| {
+        let field = format!(r#""time_trial": {value}, "operations":"#);
+        AddonManifest::parse(&GRID24.replace(r#""operations":"#, &field))
+    };
+    let m = with(r#""unranked""#).unwrap();
+    assert_eq!(m.time_trial, Some(TimeTrial::Unranked));
+    assert_eq!(serde_json::to_value(&m).unwrap()["time_trial"], "unranked");
+    for bad in [
+        r#""ranked""#,
+        r#""Unranked""#,
+        "true",
+        "false",
+        "null",
+        "0",
+        "[]",
+        r#"{"unranked":null}"#,
+    ] {
+        assert!(with(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn source_url_is_the_repository_when_it_is_https() {
     let with = |value: &str| {
         let field = format!(r#""repository": {value}, "operations":"#);

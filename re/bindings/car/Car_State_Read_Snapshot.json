@@ -5,11 +5,11 @@
  "author": "kb-import",
  "row": {
   "addr": "0x14470d760",
-  "level": "L1",
+  "level": "L2",
   "subsystem": "car",
-  "proto": "-",
-  "evidence": "decomp:re/decomp/14470d760.c;doc:re/research/fuel_mix_five.md#sites;xref:0x142f50a80",
-  "notes": "Per-car snapshot deserializer (punctures, tyre deformation, damage, fuel mix, ERS mode, DRS flags); only caller 0x142f50a80 in Car_State_ReadSnapshotAllVehicles 0x142f50a00 with (obj+0x230, stream, float)."
+  "proto": "void Car_State_Read_Snapshot(void *car_recordable, void *stream, float blend)",
+  "evidence": "decomp:re/decomp/14470d760.c;xref:0x142f50a80;doc:re/research/fuel_mix_five.md#sites",
+  "notes": "Reads one car's record from the replay recorder's stream and writes it into the live car. rcx = car+0x230 (first qword the car), stream +0x08 cursor, +0x20 channel, +0x22 record version, blend in xmm2; no return value. Only call 0x142f50a80 in the loop over all cars 0x142f50a00, reached through 0x142f509f0 (blend 1.0) and 0x142f50e20. The record has no length: the parts it reads go by the car's present list +0x2e0..+0x2e8. 1.0.145 reads 4 more bytes from version 12 on. Raised L1 -> L2 by saved-race with --force on the lead's approval, 25 Dec 2026: the saved race log hooks it and subsystem car stays with car-re; evidence re/decomp/14470d760.c."
  },
  "signature": {
   "id": "car.tyre_damage_update",
@@ -33,7 +33,9 @@
     "how": "static"
    }
   ],
-  "used_by": []
+  "used_by": [
+   "native/src/core/guards/session/saved_race_guard.cpp"
+  ]
  },
  "verify": [
   {
@@ -55,6 +57,16 @@
    "verdict": "agree",
    "evidence": "pat:disasm-0x14470e06d-0x14470e082",
    "notes": "V12406 blind re-derivation (own capstone disasm, no write-up read): movzx [rsp+0xd9]; shr 4; and 3; call 0x14468e6a0"
+  },
+  {
+   "date": "2026-12-25",
+   "verifier": "saved-race-blind",
+   "kind": "func",
+   "item": "0x14470d760",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14470d760.c;xref:0x142f50a80",
+   "notes": "V289002 blind derivation, then the proposed row checked; part count min((car+0x2e8 - car+0x2e0)/8, 0x400) from the live car, never compared with the record; a marked part past the end leaves bytes unread, so this car's damage and tyres shift first, then all later cars; callers: census steam 0x470d760."
   }
  ],
  "proofs": []

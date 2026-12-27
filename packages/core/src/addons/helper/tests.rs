@@ -645,7 +645,7 @@ fn answers_the_user_host_call_with_public_profile_or_null() {
 
     let signed_in = FakeAccount(Some(swofty_addon::launcher::LauncherUser {
         id: Some("123456789012345678".into()),
-        name: "Griff".into(),
+        name: "Racer".into(),
         avatar_url: Some("https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128".into()),
     }));
     let cx = Cx::new("t.helper", &p, &data, &cache, None, &state).with_account(&signed_in);
@@ -654,7 +654,7 @@ fn answers_the_user_host_call_with_public_profile_or_null() {
         host_call(&cx, call).unwrap(),
         serde_json::json!({
             "id": "123456789012345678",
-            "name": "Griff",
+            "name": "Racer",
             "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128"
         })
     );

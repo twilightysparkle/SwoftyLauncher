@@ -183,6 +183,12 @@ impl BuildHash {
     ) -> Result<()> {
         self.update(format!("game {};", game.identity.key()));
         self.update(format!("pipeline {};", env!("SWOFTY_PIPELINE")));
+        if super::frames::off() {
+            self.update("frames off;");
+        }
+        if let Some(off) = crate::games::f1_25::row_count_switches() {
+            self.update(format!("{off};"));
+        }
         if let Some(dir) = loader_dir() {
             self.stamp("loader features", &dir.join(crate::planner::FEATURES_FILE));
         }

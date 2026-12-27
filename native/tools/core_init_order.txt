@@ -37,6 +37,7 @@ init
   src/core/guards/ai/ai_vehicle_slots_guard.cpp
   src/core/frontend/showroom_tiles.cpp
   src/core/audio/radio.cpp
+  src/core/guards/engine/save_pool_guard.cpp
   src/core/guards/frontend/lobby_tab_guard.cpp
   src/core/guards/career/scene_head_guard.cpp
   src/core/guards/career/coop_list_guard.cpp
@@ -44,6 +45,7 @@ init
   src/core/guards/engine/ffb_reset_guard.cpp
   src/core/guards/engine/particle_life_guard.cpp
   src/core/guards/engine/param_studio_slots_guard.cpp
+  src/core/guards/session/saved_race_guard.cpp
   src/core/guards/tracks/track_space_gap_guard.cpp
   src/core/guards/tracks/trackinfo_count_guard.cpp
   src/core/guards/session/humans_first_guard.cpp
@@ -219,6 +221,7 @@ init
   src/core/guards/engine/ui_root_children_guard.cpp
   src/core/guards/session/penalty_car_guard.cpp
   src/core/guards/career/career_steps_guard.cpp
+  src/core/guards/engine/spare_heap_guard.cpp
   src/core/guards/tracks/track_limit_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
@@ -317,6 +320,7 @@ exit
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/guards/tracks/track_limit_guard.cpp
+  src/core/guards/engine/spare_heap_guard.cpp
   src/core/guards/career/career_steps_guard.cpp
   src/core/guards/session/penalty_car_guard.cpp
   src/core/guards/engine/ui_root_children_guard.cpp
@@ -492,6 +496,7 @@ exit
   src/core/guards/session/humans_first_guard.cpp
   src/core/guards/tracks/trackinfo_count_guard.cpp
   src/core/guards/tracks/track_space_gap_guard.cpp
+  src/core/guards/session/saved_race_guard.cpp
   src/core/guards/engine/param_studio_slots_guard.cpp
   src/core/guards/engine/particle_life_guard.cpp
   src/core/guards/engine/ffb_reset_guard.cpp
@@ -499,6 +504,7 @@ exit
   src/core/guards/career/coop_list_guard.cpp
   src/core/guards/career/scene_head_guard.cpp
   src/core/guards/frontend/lobby_tab_guard.cpp
+  src/core/guards/engine/save_pool_guard.cpp
   src/core/audio/radio.cpp
   src/core/frontend/showroom_tiles.cpp
   src/core/guards/ai/ai_vehicle_slots_guard.cpp
@@ -570,6 +576,7 @@ mixins
   src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children)
   src/core/guards/session/penalty_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(penalty_car)
   src/core/guards/career/career_steps_guard.cpp  SWOFTY_MID_HOOK_GUARD(career_steps)
+  src/core/guards/engine/spare_heap_guard.cpp  SWOFTY_MID_HOOK_GUARD(spare_heap)
   src/core/guards/tracks/track_limit_guard.cpp  SWOFTY_HOOK_GUARD(track_limit)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
@@ -622,6 +629,7 @@ on-load
   src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children), arms ui_root_children
   src/core/guards/session/penalty_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(penalty_car), arms penalty_car
   src/core/guards/career/career_steps_guard.cpp  SWOFTY_MID_HOOK_GUARD(career_steps), arms career_steps
+  src/core/guards/engine/spare_heap_guard.cpp  SWOFTY_MID_HOOK_GUARD(spare_heap), arms spare_heap
   src/core/guards/tracks/track_limit_guard.cpp  SWOFTY_HOOK_GUARD(track_limit), arms track_limit
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
@@ -675,6 +683,7 @@ explicit
   ui_root_children  src/core/guards/engine/ui_root_children_guard.cpp  SWOFTY_HOOK_GUARD(ui_root_children), arms ui_root_children
   penalty_car  src/core/guards/session/penalty_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(penalty_car), arms penalty_car
   career_steps  src/core/guards/career/career_steps_guard.cpp  SWOFTY_MID_HOOK_GUARD(career_steps), arms career_steps
+  spare_heap  src/core/guards/engine/spare_heap_guard.cpp  SWOFTY_MID_HOOK_GUARD(spare_heap), arms spare_heap
   track_limit  src/core/guards/tracks/track_limit_guard.cpp  SWOFTY_HOOK_GUARD(track_limit), arms track_limit
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD

@@ -6,6 +6,7 @@
 #include "core/render/d3d12/subscribers.hpp"
 #include "core/render/d3d12/swapchains.hpp"
 #include "core/render/d3d12/window_wait_guard.hpp"
+#include "core/render/d3d12/window_wait_leave.hpp"
 #include "core/render/d3d12_hooks.hpp"
 
 #include <safetyhook.hpp>
@@ -216,13 +217,17 @@ HRESULT dispatch_present(IDXGISwapChain3 *sc, UINT sync, UINT flags, void *calle
     follow_window(sc);
     uint64_t before = perf::stamp();
     int slot = window_wait::presents.enter(GetCurrentThreadId(), GetTickCount64());
-    HRESULT hr = original();
-    window_wait::presents.leave(slot);
+    auto left = [slot] {
+        window_wait::presents.leave(slot);
+        presenting--;
+    };
+    HRESULT hr = S_OK;
+    auto present = [&] { hr = original(); };
+    window_wait::run_then(present, left);
     if (!(flags & DXGI_PRESENT_TEST))
         perf::presented(sc, sync, flags, hr, entry, before, perf::stamp());
     for (int i = 0, n = subscribers.presenteds.n.load(); i < n; i++)
         subscribers.presenteds.fns[i](sc, hr);
-    presenting--;
     return hr;
 }
 

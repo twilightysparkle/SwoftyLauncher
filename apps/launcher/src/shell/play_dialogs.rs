@@ -6,8 +6,10 @@ use crate::ui::theme::palette;
 use gpui_kit::component::WindowExt;
 use gpui_kit::*;
 use swofty_core::platform::process::stop_game_in;
+use swofty_core::stdlib::careers::MissingRound;
 
 use super::Shell;
+use super::career_risk::season_list;
 use super::launch_alerts::offline_terms;
 use super::play::Launching;
 use swofty_i18n::tr;
@@ -39,7 +41,77 @@ impl Shell {
         });
     }
 
-    pub(crate) fn rtss_warning(&mut self, addons: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// Says which rounds of the player's careers race a track the game won't have, before Play starts it: the core gives
+    /// such a round another track, and the career keeps that one.
+    pub(crate) fn ask_career_tracks(
+        &mut self,
+        missing: Vec<MissingRound>,
+        steam_saves_once: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let lines: Vec<String> = missing
+            .iter()
+            .map(crate::services::play_checks::career_track_line)
+            .collect();
+        let shell = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let (shell, missing) = (shell.clone(), missing.clone());
+            let footer = Answers::cancel()
+                .keep(tr("Go back"))
+                .or("career-tracks-play-anyway", |b| {
+                    b.outline()
+                        .label(tr("Play anyway"))
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            shell
+                                .update(cx, |s, cx| {
+                                    s.accept_career_tracks(&missing);
+                                    s.launching.tracks_ack_once = true;
+                                    s.launching.steam_saves_once = steam_saves_once;
+                                    if !Launching::play_for(s, None, window, cx) {
+                                        s.launching.tracks_ack_once = false;
+                                        s.launching.steam_saves_once = false;
+                                    }
+                                })
+                                .ok();
+                        })
+                });
+            alert
+                .width(px(560.))
+                .title(tr("Your careers race tracks the game won't have"))
+                .description(tr(
+                    "If you play one of these rounds without its track, the game puts another track there, and the career \
+                     keeps it for good. Go back to put the track right first, or play anyway and stop before the career \
+                     reaches that round.",
+                ))
+                .child(season_list(&lines))
+                .footer(footer)
+        });
+    }
+
+    /// Keeps the tracks of `missing` as answered, so Play asks about a career again only when another one is missing.
+    fn accept_career_tracks(&mut self, missing: &[MissingRound]) {
+        let mut config = self.store.config();
+        for r in missing {
+            config
+                .career_tracks_accepted
+                .entry(r.key.clone())
+                .or_default()
+                .insert(r.answer());
+        }
+        if let Err(e) = self.store.save_config(&config) {
+            crate::app::app_log::action("save settings").failed(&e);
+        }
+    }
+
+    pub(crate) fn rtss_warning(
+        &mut self,
+        addons: Vec<String>,
+        tracks_ack: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let shell = cx.entity().downgrade();
         let text = crate::services::play_checks::rtss_text(&addons);
         window.open_alert_dialog(cx, move |alert, _, _| {
@@ -55,8 +127,10 @@ impl Shell {
                             let room = s.rooms.game.take_held();
                             let is_room = room.is_some();
                             s.launching.rtss_ack_once = true;
+                            s.launching.tracks_ack_once = tracks_ack;
                             if !Launching::play_for(s, room, window, cx) {
                                 s.launching.rtss_ack_once = false;
+                                s.launching.tracks_ack_once = false;
                                 if is_room {
                                     s.rooms.launch_result(false);
                                 }

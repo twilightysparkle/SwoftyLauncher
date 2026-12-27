@@ -35,6 +35,13 @@ int main()
     p.cursor = 5;
     CHECK(p.used() == 0);
 
+    uint8_t object[sh::kPoolCursor + 8] = {};
+    CHECK(!sh::is_pool(object));
+    std::memcpy(object + sh::kPoolNameAt, sh::kPoolName, sizeof sh::kPoolName);
+    CHECK(sh::is_pool(object));
+    object[sh::kPoolNameAt + sizeof sh::kPoolName - 1] = '2';
+    CHECK(!sh::is_pool(object));
+
     std::string s = sh::session_line(200 * sh::kMiB, true, 2, 4420742);
     CHECK(s.find("200.0 MiB (raised)") != std::string::npos);
     CHECK(s.find("2 kept container(s), 4420742 bytes") != std::string::npos);

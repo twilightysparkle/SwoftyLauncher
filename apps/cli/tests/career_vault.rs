@@ -26,7 +26,7 @@ fn steam(root: &Path) -> PathBuf {
     std::fs::create_dir_all(steam.join("steamapps")).unwrap();
     let remote = steam
         .join("userdata")
-        .join("843502855")
+        .join("123456789")
         .join("3059520")
         .join("remote");
     std::fs::create_dir_all(&remote).unwrap();
@@ -34,7 +34,7 @@ fn steam(root: &Path) -> PathBuf {
     std::fs::write(remote.join(INDEX), [7u8; 416]).unwrap();
     std::fs::write(remote.join("savegame@highlights001#QKRHMYXE"), b"replay").unwrap();
     std::fs::write(
-        steam.join("userdata").join("843502855").join("3059520").join("remotecache.vdf"),
+        steam.join("userdata").join("123456789").join("3059520").join("remotecache.vdf"),
         "\"3059520\"\n{\n\t\"savegame@profile#QKRHMYXE\"\n\t{\n\t\t\"size\"\t\t\"416\"\n\t\t\"sha\"\t\t\"00\"\n\t\t\"syncstate\"\t\t\"1\"\n\t}\n}\n",
     )
     .unwrap();
@@ -81,7 +81,7 @@ fn backs_up_lists_shows_and_restores() {
         out,
         format!("the profile save is unchanged since snapshot {id}; pinned it\n")
     );
-    let vault = root.join("data").join("career-vault").join("steam-843502855");
+    let vault = root.join("data").join("career-vault").join("steam-123456789");
     assert_eq!(std::fs::read_dir(vault.join("blobs")).unwrap().count(), 2);
 
     let list = stdout(&swofty(&root, &["saves", "list"]));

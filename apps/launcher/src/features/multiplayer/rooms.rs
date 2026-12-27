@@ -44,6 +44,7 @@ impl Shell {
                     .gap(px(GAP))
                     .children(self.room_strip(Page::Multiplayer, p, cx))
                     .children(self.room_software_line().map(Callout::info))
+                    .children(self.reading_strip(p, cx))
                     .when_some(self.rooms.notice.clone(), |d, n| {
                         d.child(div().text_size(font_px(13.)).text_color(p.text_muted).child(n))
                     })
@@ -54,6 +55,28 @@ impl Shell {
                     .children(ad),
             )
             .into_any_element()
+    }
+
+    /// How far the read is that a room opened without a popup waits for, from an invite or a saved career, with its
+    /// Cancel. A popup shows it on its own button.
+    pub(super) fn reading_strip(&self, p: Palette, cx: &mut Context<Self>) -> Option<Div> {
+        let r = self.rooms.read_shown.filter(|_| self.rooms.dialog.is_none())?;
+        let cancel = Btn::new("mp-reading-cancel", tr("Cancel"), p)
+            .small()
+            .fit()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.rooms.cancel_start();
+                cx.notify();
+            }));
+        Some(
+            h_flex()
+                .gap(px(10.))
+                .items_center()
+                .text_size(font_px(13.))
+                .text_color(p.text_muted)
+                .child(super::fix::reading_line(&r))
+                .child(cancel),
+        )
     }
 
     fn room_head(&self, width: f32, focused: bool, p: Palette, cx: &mut Context<Self>) -> Div {

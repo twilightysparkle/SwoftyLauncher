@@ -115,6 +115,33 @@
     },
     {
       "registry": "string",
+      "key": "F1M_PART_STAYS",
+      "data": {
+        "en": "Only in your game, not in the race.",
+        "de": "Nur in deinem Spiel, nicht im Rennen.",
+        "es": "Solo en tu juego, no en la carrera.",
+        "fr": "Seulement dans votre jeu, pas en course.",
+        "it": "Solo nel tuo gioco, non in gara.",
+        "pt": "Só no seu jogo, não na corrida.",
+        "nl": "Alleen in jouw spel, niet in de race.",
+        "pl": "Tylko w twojej grze, nie w wyścigu.",
+        "ru": "Только в вашей игре, не в гонке.",
+        "tr": "Yalnızca senin oyununda, yarışta değil.",
+        "ja": "自分のゲームのみ。レースには無効です",
+        "ko": "내 게임에만 적용, 레이스에는 미적용",
+        "zh-Hans": "仅在你的游戏中生效，不影响比赛",
+        "zh-Hant": "僅在你的遊戲中生效，不影響比賽",
+        "sv": "Bara i ditt spel, inte i racet.",
+        "nb": "Bare i spillet ditt, ikke i løpet.",
+        "da": "Kun i dit spil, ikke i løbet.",
+        "fi": "Vain omassa pelissäsi, ei kisassa.",
+        "th": "เฉพาะเกมของคุณ ไม่ใช่ในการแข่ง",
+        "hu": "Csak a te játékodban, a versenyen nem.",
+        "cs": "Jen ve tvé hře, v závodě ne."
+      }
+    },
+    {
+      "registry": "string",
       "key": "F1M_SIMULATES_ALL_5",
       "data": {
         "en": "Q2 and Q3 will be simulated",

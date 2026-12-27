@@ -35,6 +35,7 @@ fn a_short_texture_is_found_until_its_file_is_replaced() {
     let at = store.addon_dir("a.addon").join("kit/helmet.erp");
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::write(&at, archive(2047)).unwrap();
+    std::fs::write(at.with_file_name("._helmet.erp"), archive(2047)).unwrap();
     let ids = ["a.addon".to_owned()];
     assert_eq!(known_short_textures(&store, &ids), Vec::new());
     for _ in 0..2 {

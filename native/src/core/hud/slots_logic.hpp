@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // The game's HUD customisation data (the object the game loads hud_customisation.xml into, applies to the HUD,
@@ -24,7 +25,8 @@ inline constexpr uintptr_t C_BOXES = 0x130, C_BOXES_INFO = 0x138;
 inline constexpr uintptr_t L_COUNT = 0x10, L_KEYS = 0x18, L_FILTERS = 0x28, L_FILTERS_END = 0x30, FILTER = 0x28;
 inline constexpr uintptr_t F_KEYS = 0x10, F_KEYS_END = 0x18;
 inline constexpr uintptr_t B_MIN = 0x10, B_MAX = 0x20, B_VALID = 0x34;
-inline constexpr size_t MAX_ENTRIES = 1 << 16;
+inline constexpr uintptr_t LINKED = 0x6e0, LINKED_ENTRY = 0x28, LINKED_KEYS = 0x10, LINKED_KEYS_END = 0x18;
+inline constexpr size_t MAX_ENTRIES = 1 << 16, MAX_LINKED = 64;
 
 inline uint32_t djb2(const std::string &s)
 {
@@ -121,6 +123,33 @@ template <class Mem> struct Reader {
             return e;
         }
         return e;
+    }
+
+    // The elements the game places together (dynamicGroup in hud_layouts): the group element's key, then the keys of
+    // the elements that go where it goes. Each has a map entry of its own.
+    std::unordered_map<uint32_t, std::vector<uint32_t>> linked(uintptr_t data) const
+    {
+        std::unordered_map<uint32_t, std::vector<uint32_t>> out;
+        uintptr_t entries = ptr(data + LINKED + MAP_ENTRIES), info = ptr(data + LINKED + MAP_INFO);
+        if (!entries || info <= entries || (info - entries) % LINKED_ENTRY || (info - entries) / LINKED_ENTRY > MAX_ENTRIES)
+            return out;
+        size_t n = (info - entries) / LINKED_ENTRY;
+        for (size_t i = 0; i < n; i++) {
+            uint8_t used = 0;
+            uint32_t k = 0;
+            uintptr_t at = entries + i * LINKED_ENTRY;
+            if (!get(info + i, used) || !used || !get(at, k))
+                continue;
+            uintptr_t b = ptr(at + LINKED_KEYS), e = ptr(at + LINKED_KEYS_END);
+            if (!b || e <= b || (e - b) % 4 || (e - b) / 4 > MAX_LINKED)
+                continue;
+            for (uintptr_t p = b; p < e; p += 4) {
+                uint32_t f = 0;
+                if (get(p, f) && f != k)
+                    out[k].push_back(f);
+            }
+        }
+        return out;
     }
 
     uintptr_t editor(uintptr_t data) const

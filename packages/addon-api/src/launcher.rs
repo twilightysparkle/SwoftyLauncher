@@ -525,7 +525,7 @@ mod tests {
 
         let user = LauncherUser {
             id: Some("123456789012345678".into()),
-            name: "Griff".into(),
+            name: "Racer".into(),
             avatar_url: Some("https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128".into()),
         };
         let signed_in = FakeAccount(Some(user.clone()));
@@ -541,7 +541,7 @@ mod tests {
             wire,
             serde_json::json!({
                 "id": "123456789012345678",
-                "name": "Griff",
+                "name": "Racer",
                 "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128"
             })
         );
@@ -549,11 +549,11 @@ mod tests {
 
         let minimal = LauncherUser {
             id: None,
-            name: "Griff".into(),
+            name: "Racer".into(),
             avatar_url: None,
         };
         let minimal_wire = serde_json::to_value(&minimal).unwrap();
-        assert_eq!(minimal_wire, serde_json::json!({"name": "Griff"}));
+        assert_eq!(minimal_wire, serde_json::json!({"name": "Racer"}));
         assert_eq!(
             serde_json::from_value::<LauncherUser>(minimal_wire).unwrap(),
             minimal

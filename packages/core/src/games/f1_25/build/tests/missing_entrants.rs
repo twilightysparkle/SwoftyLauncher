@@ -270,3 +270,45 @@ fn an_imported_mod_that_is_left_out_is_not_asked_about_as_well() {
     assert_eq!(built.report.left_out_db.len(), 1);
     assert_eq!(built.report.missing_entrants, []);
 }
+
+#[test]
+fn an_imported_mod_that_lowers_the_pool_and_the_entrants_keeps_its_database_changes() {
+    if loader_dir().is_some() {
+        return;
+    }
+    let mut stock = stock();
+    let pool = format!("{LISTS}.entrant_list_0");
+    let label = format!("{pool}._metadata_");
+    let offered = "content_sets.content_set_0.available_entrant_lists_0.entrant_lists";
+    let renamed = [label.as_str(), offered].map(swofty_formats::hash::fnv1a64);
+    stock.retain(|r| !renamed.contains(&r.key));
+    stock.push(Record::new(&label, 4, "f1_2026_driver_pool"));
+    stock.push(Record::new(offered, 4, "f1_2026_driver_pool"));
+    let l = Lineups::new("pool", stock);
+    let row = |entrant: &str| {
+        format!(
+            r#"{{ "op": "add-row", "table": "{pool}", "from": "{pool}.entrant[_metadata_=seat]",
+                 "set": {{ "_metadata_": "{entrant}", "entrant_reference": "{entrant}" }} }}"#
+        )
+    };
+    let lowers = |table: &str| {
+        format!(r#"{{ "op": "set", "select": "{table}", "field": "_entrant_instancecount_", "value": "1" }}"#)
+    };
+    l.add(
+        "t.drivers",
+        "Drivers",
+        &format!("{}, {}", adds("dm_208"), row("dm_208")),
+    );
+    l.add_from(
+        "t.season",
+        "Season",
+        r#""origin": { "tool": "teamsimplified.mods", "file": "Season.zip" },"#,
+        &format!("{}, {}", lowers(&pool), lowers(&format!("{LISTS}.entrants"))),
+    );
+    let built = l.build();
+    assert_eq!(built.order, [CORE_ID, "t.drivers", "t.season"]);
+    assert!(built.report.left_out_db.is_empty());
+    assert_eq!(built.report.missing_entrants, []);
+    let line = "whose entrant has no row any more; the count is 1";
+    assert!(built.lines.iter().any(|l| l.ends_with(line)), "{:?}", built.lines);
+}

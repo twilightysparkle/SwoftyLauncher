@@ -17,6 +17,7 @@ pub const WATCHED: [&str; 4] = [
 pub const SHORT_LIVED: Duration = Duration::from_secs(30);
 pub const EVENT_WINDOW_MS: u64 = 24 * 3_600_000;
 pub const EVENTS_KEPT: usize = 40;
+pub const STEAM_EVENTS_KEPT: usize = 10;
 pub const EVENTS_READ: usize = 400;
 pub const LOG_FILES: usize = 4;
 pub const LOG_TAIL: u64 = 256 << 10;
@@ -236,6 +237,8 @@ pub fn ea_app_elevation() -> Option<Option<bool>> {
         .map(|p| crate::platform::process::elevation(p.pid))
 }
 
+const STEAM_PROGRAMS: [&str; 2] = ["steam.exe", "steamwebhelper.exe"];
+
 pub fn event_query(window_ms: u64) -> String {
     format!("*[System[TimeCreated[timediff(@SystemTime) <= {window_ms}]]]")
 }
@@ -263,9 +266,38 @@ pub fn is_relevant(event: &str) -> bool {
             || lower.contains("overcooked2.exe"))
 }
 
+/// Whether a crash or hang entry is about Steam itself. The program is the first one the entry names, whatever
+/// language its labels are in.
+fn is_steam_crash(event: &str) -> bool {
+    let lower = event.to_ascii_lowercase();
+    ["application error", "windows error reporting", "application hang"]
+        .iter()
+        .any(|source| lower.contains(source))
+        && lower
+            .split(|c: char| {
+                c.is_whitespace() || matches!(c, ',' | ':' | ';' | '"' | '\u{ff0c}' | '\u{ff1a}' | '\u{3001}')
+            })
+            .find(|word| word.ends_with(".exe"))
+            .is_some_and(|program| STEAM_PROGRAMS.contains(&program))
+}
+
+/// The newest `keep` entries about our programs, and the newest [`STEAM_EVENTS_KEPT`] about Steam.
 pub fn relevant_events(text: &str, keep: usize) -> Vec<&str> {
-    let all: Vec<&str> = events(text).into_iter().filter(|e| is_relevant(e)).collect();
-    all.into_iter().take(keep).collect()
+    let (mut ours, mut steam) = (0, 0);
+    events(text)
+        .into_iter()
+        .filter(|event| {
+            let (count, limit) = if is_relevant(event) {
+                (&mut ours, keep)
+            } else if is_steam_crash(event) {
+                (&mut steam, STEAM_EVENTS_KEPT)
+            } else {
+                return false;
+            };
+            *count += 1;
+            *count <= limit
+        })
+        .collect()
 }
 
 /// The fields of a Windows event that name the computer or the account.
@@ -371,16 +403,42 @@ fn scrub_events_for(text: &str, user: &str, computer: &str) -> String {
     scrub_name(&scrub_name(&out, computer, "[computer]"), user, "[user]")
 }
 
+/// How long after the game ended Windows has surely written its entry for a hang.
+const HANG_SETTLED: Duration = Duration::from_secs(60);
+
+/// How much longer the events in `report` are worth reading again, for a game that ended at `ended` (Unix seconds)
+/// while it wasn't responding: Windows writes its hang entry some time after the game is gone. None when the entry is
+/// there or had its time.
+pub fn hang_wait(report: &str, ended: f64, now: f64) -> Option<Duration> {
+    let hung = |e: &&str| {
+        let e = e.to_ascii_lowercase();
+        e.contains("f1_25.exe") && (e.contains("application hang") || e.contains("apphang"))
+    };
+    let told = events(report)
+        .into_iter()
+        .filter(hung)
+        .any(|e| event_time(e).is_none_or(|at| at + 1.0 >= ended));
+    let left = HANG_SETTLED.as_secs_f64() - (now - ended);
+    (!told && left > 0.0).then(|| Duration::from_secs_f64(left))
+}
+
+/// When an entry was written, in Unix seconds, from its `Date:` line.
+fn event_time(event: &str) -> Option<f64> {
+    let line = event.lines().find_map(|l| l.trim().strip_prefix("Date:"))?;
+    let (whole, _) = line.trim().split_once('.')?;
+    crate::catalog::epoch(&format!("{whole}Z")).map(|s| s as f64)
+}
+
 pub fn events_report(text: &str) -> String {
     let kept = relevant_events(text, EVENTS_KEPT);
     if kept.is_empty() {
-        return "no Application log entries naming the launcher, F1_25.exe, F1Manager24.exe, Overcooked2.exe, EAAntiCheat or the EA app \
-                in the last 24 hours\n"
+        return "no Application log entries naming the launcher, F1_25.exe, F1Manager24.exe, Overcooked2.exe, Steam, EAAntiCheat or the EA \
+                app in the last 24 hours\n"
             .to_owned();
     }
     let mut out = format!(
         "{} Application log entries from the last 24 hours that name the launcher, F1_25.exe, F1Manager24.exe, Overcooked2.exe, \
-         EAAntiCheat or the EA app, newest first\n\n",
+         Steam, EAAntiCheat or the EA app, newest first\n\n",
         kept.len()
     );
     for e in kept {
@@ -753,6 +811,32 @@ Description:\nFaulting application name: F1Manager24.exe, version: 0.0.0.0\nExce
     }
 
     #[test]
+    fn waits_for_the_hang_entry_of_a_game_that_just_ended_not_responding() {
+        let ended = crate::catalog::epoch("2026-12-27T05:33:19Z").unwrap() as f64;
+        let entry = |at: &str, what: &str| {
+            format!(
+                "Event[0]\n  Log Name: Application\n  Source: {what}\n  Date: {at}.4140000Z\n  Description: \nF1_25.exe\n"
+            )
+        };
+        let secs = |report: &str, after: f64| hang_wait(report, ended, ended + after).map(|d| d.as_secs());
+        assert_eq!(secs("no Application log entries", 22.0), Some(38));
+        assert_eq!(secs("no Application log entries", 61.0), None, "it had its time");
+        assert_eq!(
+            secs(&entry("2026-12-27T05:33:25", "Application Hang"), 22.0),
+            None
+        );
+        assert_eq!(
+            secs(&entry("2026-12-27T04:10:00", "Application Hang"), 22.0),
+            Some(38),
+            "an earlier game's hang"
+        );
+        assert_eq!(
+            secs(&entry("2026-12-27T05:33:25", "Application Error"), 22.0),
+            Some(38)
+        );
+    }
+
+    #[test]
     fn finds_the_ea_app_failing_to_create_its_own_start_of_the_launch_file() {
         let link = crate::catalog::epoch("2026-11-13T09:59:55Z").unwrap();
         let at = crate::catalog::epoch("2026-11-13T10:00:06Z").unwrap();
@@ -791,6 +875,52 @@ Description:\nFaulting application name: F1Manager24.exe, version: 0.0.0.0\nExce
         assert!(is_relevant(OVERCOOKED_2_CRASH));
         assert_eq!(relevant_events(OVERCOOKED_2_CRASH, 10).len(), 1);
         assert!(events_report(OVERCOOKED_2_CRASH).starts_with("1 Application log entries"));
+    }
+
+    #[test]
+    fn takes_only_crashes_of_steam_itself() {
+        let crash = |line: &str| format!("Source: Application Error\nDescription:\n{line}\n");
+        assert!(is_steam_crash(&crash(
+            "Faulting application name: steam.exe, version: 1.0"
+        )));
+        assert!(is_steam_crash(&crash(
+            "Nom de l\u{2019}application d\u{e9}faillante Steam.exe, version : 1.0"
+        )));
+        assert!(is_steam_crash(&crash(
+            "\u{540d}\u{79f0}\u{ff1a}steam.exe\u{ff0c}\u{7248}\u{672c}"
+        )));
+        assert!(is_steam_crash(
+            "Source: Windows Error Reporting\nFault bucket 1, type 4\nP1: steamwebhelper.exe\n"
+        ));
+        assert!(is_steam_crash(
+            "Source: Application Hang\nThe program steam.exe version 1.0 stopped\n"
+        ));
+        assert!(!is_steam_crash(&crash(
+            "Faulting application name: mysteam.exe, version: 1.0"
+        )));
+        assert!(!is_steam_crash(&crash(
+            "Faulting application name: other.exe, version: 1.0\nParent: steam.exe"
+        )));
+        assert!(!is_steam_crash(&crash(r"Path: C:\Steam\steam.exe")));
+        assert!(!is_steam_crash(
+            "Source: Steam Client Service\nsteam.exe was updated"
+        ));
+    }
+
+    #[test]
+    fn many_steam_crashes_do_not_push_out_a_game_crash() {
+        let mut text = String::new();
+        for n in 0..50 {
+            text.push_str(&format!(
+                "Event[{n}]:\n  Source: Application Error\n  Description:\nFaulting application name: steamwebhelper.exe, version: {n}\n\n"
+            ));
+        }
+        text.push_str(SAMPLE);
+        let kept = relevant_events(&text, EVENTS_KEPT);
+        assert_eq!(kept.len(), STEAM_EVENTS_KEPT + 2);
+        assert!(kept[0].contains("version: 0"));
+        assert!(kept[STEAM_EVENTS_KEPT].contains("F1_25.exe"));
+        assert_eq!(relevant_events(&text, 1).len(), STEAM_EVENTS_KEPT + 1);
     }
 
     #[test]

@@ -26,7 +26,7 @@ pub use hud::{
     MFD_ROW_LABEL_MAX, MFD_ROW_VALUE_MAX, MFD_ROW_VALUES_MAX, MFD_ROWS_MAX, MFD_STOCK_PAGE_ROWS_MAX,
     MFD_TEXT_MAX, MfdRowIcon, MfdRowPage,
 };
-pub use kind::{Category, ExperimentalFeature, Kind, Multiplayer, Origin};
+pub use kind::{Category, ExperimentalFeature, Kind, Multiplayer, Origin, TimeTrial};
 pub use launcher::{
     CAREER_SETUP_BACK, CAREER_SETUP_MY_TEAM_ENTRY, CAREER_SETUP_MY_TEAM_MESSAGE, CAREER_SETUP_NEXT,
     CAREER_SETUP_ROUTE_LEN, CareerSetup, HUB_TAB_OPTIONS, HubTab, Launcher, Saves,
@@ -126,6 +126,13 @@ pub struct AddonManifest {
     /// [`AddonManifest::multiplayer`] for the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiplayer: Option<Multiplayer>,
+    /// Keep Time Trial playable without recording laps for this launch.
+    #[serde(
+        default,
+        deserialize_with = "TimeTrial::read",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub time_trial: Option<TimeTrial>,
     /// Whether the addon is marked for online careers; see [`AddonManifest::coop`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coop: Option<bool>,
@@ -172,6 +179,7 @@ impl AddonManifest {
             && self.career_setup.is_none()
             && self.career_setup_my_team.is_none()
             && self.multiplayer.is_none()
+            && self.time_trial.is_none()
             && self.shader.is_none()
             && self.postfx.is_empty()
             && self.postfx_textures.is_empty()

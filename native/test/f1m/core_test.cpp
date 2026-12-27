@@ -467,8 +467,11 @@ static void websocket()
                browser_origin("http://127.0.0.1:80/x") && browser_origin("http://127.0.0.1:") && browser_origin("http://[::1") &&
                browser_origin("http://127.0.0.2") && !loopback_origin("https://localhost"),
            "look-alike and non-loopback hosts stay web pages");
-    expect(!browser_origin("") && !browser_origin("null") && !browser_origin("coui://uiresources") && !browser_origin("file://"),
-           "no origin, null, coui and file are not");
+    expect(!browser_origin("") && !browser_origin("coui://uiresources") && !browser_origin("file://"),
+           "no origin, coui and file are not");
+    expect(browser_origin("null") && browser_origin(" NULL") && browser_origin("chrome-extension://abc") &&
+               browser_origin("moz-extension://abc"),
+           "null and a browser extension's origins are a browser's");
 
     Frame f;
     std::string small = encode_masked(TEXT, "hello", 0x01020304);

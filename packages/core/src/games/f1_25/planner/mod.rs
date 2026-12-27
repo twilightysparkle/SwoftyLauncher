@@ -11,7 +11,9 @@ use crate::game_db::entrant_lists::StockLists;
 use crate::ops::{DbOps, ErpOp, Rewrite};
 
 mod db;
+mod hidden_rows;
 mod lines;
+pub(crate) mod list_rows;
 mod results;
 mod setup;
 mod writers;
@@ -19,7 +21,7 @@ mod writers;
 #[cfg(test)]
 mod tests;
 
-use self::lines::stat_row;
+use self::lines::{hidden_rows_line, stat_row};
 pub use self::lines::{
     kept_lists_line, lost_entrants_line, moved_stat_id_line, stock_removals_line, track_removals_line,
     waiting_lines,
@@ -158,6 +160,9 @@ pub struct Planner<'a> {
     overlays: Option<&'a OverlayNames<'a>>,
     mipmaps: Option<&'a MipmapNames<'a>>,
     row_ids: Option<RefCell<crate::row_ids::Store>>,
+    keep_list_rows: bool,
+    // The driver pools whose added rows a lowered count would have hidden, by path.
+    kept_pools: BTreeSet<String>,
 }
 
 /// The resource names in an `erp.overlay` op's archive.

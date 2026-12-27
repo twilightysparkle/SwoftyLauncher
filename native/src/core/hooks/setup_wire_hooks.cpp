@@ -33,7 +33,8 @@
 // game reads it: the game would build a driver of kind 3 and, with the NETWORK/V log on, read its name past the end of a
 // three entry table. The game does not ask for a dropped message again; the cars keep the setups they have here.
 // Writing: a layout that is on before the setup screen opened (setup_layout_hooks.cpp) is not on in a launcher without
-// these hooks, so until the screen opened the cars go out in the widths without it, as such a launcher expects them.
+// these hooks, so until the screen opened the cars go out in the widths without it, as such a launcher expects them, unless
+// the room said that every game in it has these hooks on (setup_layout_hooks room_reads_layout).
 
 namespace {
 

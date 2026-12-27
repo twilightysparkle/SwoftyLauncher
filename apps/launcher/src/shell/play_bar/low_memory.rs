@@ -1,6 +1,6 @@
 use swofty_core::diagnostics::start_memory::{Level, Shortage};
 use swofty_core::session::SessionRecord;
-use swofty_i18n::{tr, trf};
+use swofty_i18n::{tr, trf, trn};
 
 use crate::dialogs::crash::CrashView;
 
@@ -13,20 +13,30 @@ pub(crate) struct MemoryLine {
     pub quiet: bool,
 }
 
-fn help(short: Option<&Shortage>) -> String {
-    match short {
+/// `days_up` is for how many days Windows has gone without a restart, None for a few.
+fn help(short: Option<&Shortage>, days_up: Option<u64>) -> String {
+    let close = match short {
         Some(s) if s.full_drive.is_some() => trf!(
             "Close your browser and other programs, free up space on drive {drive}: and let Windows manage the page file.",
             drive = s.full_drive.unwrap_or_default()
         ),
         Some(s) if !s.page_file => tr("Close your browser and other programs before you start.").to_owned(),
         _ => tr("Close your browser and other programs, and let Windows manage the page file.").to_owned(),
-    }
+    };
+    let Some(days) = days_up else {
+        return close;
+    };
+    let restart = trn(
+        days as usize,
+        "Windows hasn't restarted in {count} day. Choosing Restart in the Start menu can free up memory.",
+        "Windows hasn't restarted in {count} days. Choosing Restart in the Start menu can free up memory.",
+    );
+    [restart, close].join(" ")
 }
 
 /// The lines about memory before Play: `ran_out` is whether the last start ended for lack of it, `short` what is
-/// missing now.
-pub(crate) fn line(ran_out: bool, short: Option<&Shortage>) -> Option<MemoryLine> {
+/// missing now and `days_up` for how many days Windows has gone without a restart, None for a few.
+pub(crate) fn line(ran_out: bool, short: Option<&Shortage>, days_up: Option<u64>) -> Option<MemoryLine> {
     let headline = match (ran_out, short) {
         (false, None) => return None,
         (true, None) => tr("The last start ran out of memory.").to_owned(),
@@ -48,7 +58,7 @@ pub(crate) fn line(ran_out: bool, short: Option<&Shortage>) -> Option<MemoryLine
     };
     Some(MemoryLine {
         headline,
-        help: help(short),
+        help: help(short, days_up),
         quiet: !ran_out && short.is_some_and(|s| s.level == Level::Tight),
     })
 }
@@ -102,8 +112,8 @@ mod tests {
 
     #[test]
     fn too_little_memory_is_a_warning_with_the_figures() {
-        assert_eq!(line(false, None), None);
-        let l = line(false, Some(&short(None))).unwrap();
+        assert_eq!(line(false, None, None), None);
+        let l = line(false, Some(&short(None)), None).unwrap();
         assert_eq!(
             l.headline,
             "Not enough memory: about 9 GB is left, and this game needs at least 13 GB."
@@ -114,7 +124,7 @@ mod tests {
 
     #[test]
     fn a_tight_fit_is_a_quiet_line_with_the_figures() {
-        let l = line(false, Some(&tight())).unwrap();
+        let l = line(false, Some(&tight()), None).unwrap();
         assert_eq!(
             l.headline,
             "Memory could get tight: about 16 GB is left, and this game can use 17 GB or more."
@@ -129,7 +139,7 @@ mod tests {
             left_gb: 14,
             ..tight()
         };
-        let l = line(false, Some(&risky)).unwrap();
+        let l = line(false, Some(&risky), None).unwrap();
         assert_eq!(
             l.headline,
             "Memory could get tight: about 14 GB is left, and this game can use 17 GB or more."
@@ -140,7 +150,7 @@ mod tests {
     #[test]
     fn a_full_drive_and_a_small_page_file_are_named() {
         assert_eq!(
-            line(false, Some(&short(Some('C')))).unwrap().help,
+            line(false, Some(&short(Some('C'))), None).unwrap().help,
             "Close your browser and other programs, free up space on drive C: and let Windows manage the page file."
         );
         let small = Shortage {
@@ -148,9 +158,22 @@ mod tests {
             ..short(None)
         };
         assert_eq!(
-            line(false, Some(&small)).unwrap().help,
+            line(false, Some(&small), None).unwrap().help,
             "Close your browser and other programs, and let Windows manage the page file."
         );
+    }
+
+    #[test]
+    fn windows_without_a_restart_for_days_is_told_to_restart_first() {
+        let l = line(false, Some(&short(None)), Some(15)).unwrap();
+        assert_eq!(
+            l.help,
+            "Windows hasn't restarted in 15 days. Choosing Restart in the Start menu can free up memory. \
+             Close your browser and other programs before you start."
+        );
+        assert_eq!(line(false, None, Some(15)), None, "enough memory says nothing");
+        let l = line(true, None, Some(4)).unwrap();
+        assert!(l.help.starts_with("Windows hasn't restarted in 4 days."));
     }
 
     #[test]
@@ -175,13 +198,13 @@ mod tests {
 
     #[test]
     fn a_last_start_that_ran_out_is_told_whatever_is_free_now() {
-        let l = line(true, None).unwrap();
+        let l = line(true, None, None).unwrap();
         assert_eq!(l.headline, "The last start ran out of memory.");
         assert_eq!(
             l.help,
             "Close your browser and other programs, and let Windows manage the page file."
         );
-        let l = line(true, Some(&tight())).unwrap();
+        let l = line(true, Some(&tight()), None).unwrap();
         assert_eq!(
             l.headline,
             "The last start ran out of memory. About 16 GB is left now, and this game can use 17 GB or more."
@@ -200,6 +223,7 @@ mod tests {
                 steps: Vec::new(),
             }),
             crashed: true,
+            not_responding: false,
             summary: String::new(),
             auto: None,
         }

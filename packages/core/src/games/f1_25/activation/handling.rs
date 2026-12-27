@@ -1754,7 +1754,10 @@ fn archive_with(dir: &Path, resource: &str) -> Option<String> {
             let path = e.path();
             if path.is_dir() {
                 stack.push(path);
-            } else if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("erp")) {
+            } else if path
+                .file_name()
+                .is_some_and(|n| crate::erp::is_archive_name(&n.to_string_lossy()))
+            {
                 found.push(path);
             }
         }
@@ -2206,6 +2209,18 @@ mod tests {
         }
         .to_bytes()
         .unwrap()
+    }
+
+    #[test]
+    fn the_archive_with_a_resource_is_never_an_apple_double_file() {
+        let dir = std::env::temp_dir().join(format!("swofty-handling-double-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["._ferrari.erp", "ferrari.erp"] {
+            std::fs::write(dir.join(name), erp_with(&["eaid://a"])).unwrap();
+        }
+        assert_eq!(archive_with(&dir, "eaid://a").as_deref(), Some("ferrari.erp"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

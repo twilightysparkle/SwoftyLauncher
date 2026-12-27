@@ -2,12 +2,14 @@ mod addons;
 mod archives;
 mod broadcast;
 mod buildhash;
+mod career_tracks;
 mod cars;
 mod database;
 pub(crate) mod digests;
 mod failure;
 mod files;
 mod finish;
+mod frames;
 mod hooks;
 mod inputs;
 mod loader;
@@ -48,6 +50,7 @@ use crate::profile::resolver::resolve;
 use crate::store::Store;
 use crate::{Error, Result};
 
+pub use self::career_tracks::{CareerTracks, career_tracks};
 pub use self::failure::{check_refusal, named, refused_fix, stale_text};
 pub use self::loader::{Plugins, build_menus, plugin_files, screen_files};
 pub use self::lock::{BuildLock, lock};
@@ -87,6 +90,8 @@ pub struct Built {
     /// Each addon's added rows with a stat id, its `track.add` track rows among them, as `<table>.<row>/<label>` to
     /// the id the build gave.
     pub row_ids: BTreeMap<String, BTreeMap<String, i64>>,
+    /// The same for each track an addon adds whose row the game's database already had, the game's own tracks aside.
+    pub game_rows: BTreeMap<String, BTreeMap<String, i64>>,
     /// The track addons left out because the game's track lists are full.
     pub track_limit: Option<crate::tracks::TrackLimit>,
     /// The build restored a saved build with the same hash instead of building again.
@@ -164,12 +169,13 @@ pub struct TrackLimitCheck {
 /// The track addons `profile` would lose to the game's full track lists: the tracks the on addons' op files and
 /// track records add, fitted to the lists the way a build fits them, without planning or placing the rest of the
 /// build and without starting any addon's program. `std16` is [`crate::stdlib::deps::read_all`] of the installed
-/// addons. None, and no fitting, when too few tracks are on to fill the lists.
+/// addons and `in_room` whether the start is a room's. None, and no fitting, when too few tracks are on to fill the lists.
 pub fn track_limit(
     store: &Store,
     profile: &str,
     game: &Game,
     std16: &BTreeMap<String, crate::stdlib::deps::Std>,
+    in_room: bool,
 ) -> Result<TrackLimitCheck> {
     let started = std::time::Instant::now();
     let addons = store.registry()?.manifests();
@@ -177,7 +183,7 @@ pub fn track_limit(
     let order = resolve(&p, &addons)?.order;
     let mut check = TrackLimitCheck {
         added: crate::tracks::added_count(store, &order, &addons),
-        room: crate::tracks::TrackRoom::of(&game.dir),
+        room: crate::tracks::TrackRoom::for_build(store, profile, &game.dir, in_room).0,
         counting: started.elapsed(),
         ..TrackLimitCheck::default()
     };
@@ -192,7 +198,7 @@ pub fn track_limit(
     let shipped = originals::Shipped::new(&store.root, game);
     start::trackless_options(store, &shipped, &p, &order, &addons, &mut on);
     let ops = tracks::track_ops(store, &p, &on, &order, &addons, std16)?;
-    let fit = tracks::fit_tracks(store, game, &addons, &order, std16, &p, ops)?;
+    let fit = tracks::fit_tracks(store, game, &addons, &order, std16, &p, ops, in_room)?;
     check.fitted = true;
     check.room = fit.room.unwrap_or(check.room);
     check.limit = fit.limit;
@@ -453,6 +459,8 @@ fn build_pass(
     crate::now_doing("placing files");
     pipeline.place_files(&inputs, archives, &ers_maps)?;
     pipeline.split_track_archives()?;
+    crate::diagnostics::phases::time_part("build.frames", || pipeline.fit_frames(&inputs.tracks))?;
+    crate::now_doing("placing files");
     pipeline.loader_files(&inputs, &edits, &std16)?;
     pipeline
         .finish(inputs, edits, &setup)

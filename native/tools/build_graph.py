@@ -30,6 +30,7 @@ SEH_SOURCES = {
     'src/core/diagnostics/crash/stall_walk.cpp': [],
     'src/core/diagnostics/perf/pdh.cpp': ['-I$sdk'],
     'src/core/diagnostics/session_freeze_step.cpp': [],
+    'src/core/render/d3d12/window_wait_leave.cpp': [],
 }
 
 # Core sources whose float results must equal the game's bit for bit: every product and sum rounds on its own (no

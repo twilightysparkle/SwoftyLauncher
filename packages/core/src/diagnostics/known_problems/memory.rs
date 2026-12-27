@@ -287,8 +287,7 @@ pub(super) fn windows_memory(e: &Evidence) -> Diagnosis {
     }
 }
 
-/// The exit code of a game Windows closed because it had stopped responding.
-pub(super) const NOT_RESPONDING: u32 = 0xcfff_ffff;
+pub(super) use crate::session::NOT_RESPONDING;
 
 /// A game that stopped responding with Windows' memory nearly used up and nothing in the log that says why it froze.
 pub(super) fn froze_nearly_full(c: &Crash) -> Option<Diagnosis> {

@@ -116,7 +116,7 @@ placed …/F1Manager24/Saved/Paks/zzzz_swofty_P.utoc (f4efe9c391fb)
 placed …/F1Manager24/Saved/Paks/zzzz_swofty_P.ucas (6691dc2682f3)
 ```
 
-At the next Play, files already in place are kept and not written again. A mod of your own in the game's pak folders gets a line: `the game's pak folders also have files the launcher leaves alone: SepangReplaceBahrain_P.pak`.
+At the next Play, files already in place are kept and not written again. A mod of your own in the game's pak folders gets a line: `the game's pak folders also have files the launcher leaves alone: SepangReplaceBahrain_P.pak`. With a season addon on, **Play** also warns about such mods when they can replace the game's files; see [Season addons](/f1-manager-2024/guide/seasons#your-own-mods).
 
 On Linux the log also has:
 

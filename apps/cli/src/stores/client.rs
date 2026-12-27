@@ -36,9 +36,10 @@ impl<L: FnMut(&str, &str)> Notes<L> {
 
     pub(crate) fn note(&mut self, note: ClientNote) {
         match note {
-            ClientNote::Warn(line) | ClientNote::OtherAccount(line) | ClientNote::Log(line) => {
-                (self.log)(self.tag, &line)
-            }
+            ClientNote::Warn(line)
+            | ClientNote::OtherAccount(line)
+            | ClientNote::GameFiles(line)
+            | ClientNote::Log(line) => (self.log)(self.tag, &line),
             ClientNote::Stage(text) => self
                 .stage
                 .get_or_insert_with(|| StageFile(self.stage_path.clone()))

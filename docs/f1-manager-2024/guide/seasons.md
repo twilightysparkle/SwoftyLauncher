@@ -19,6 +19,10 @@ If the build fails, the screen says **Could not build your 2021 season** with th
 
 With no season addon on, **New Career** is the game's own.
 
+## Your own mods
+
+Mods you put in the game's `Content/Paks` or `Saved/Paks` folders by hand can replace the files a season builds on, which can make the game crash, and in a room the other players don't see them. With a season addon on, **Play** and a room's start show a warning that names their folders, once each time you open the launcher and again if the folders change. The launcher leaves the files as they are and starts the game; move them out of the Paks folders before you play a season. `LogicMods` folders and files that aren't `.pak`, `.utoc` or `.ucas` get no warning.
+
 ## Your seasons later
 
 A career remembers its type. **Load Career** and **Continue** open it with its season's database, whether or not you press **Play** with other addons on.

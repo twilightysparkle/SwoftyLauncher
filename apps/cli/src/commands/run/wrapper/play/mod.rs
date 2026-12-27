@@ -140,6 +140,7 @@ pub(crate) fn play(
             unread,
             via_ea,
             closed,
+            second,
             ended,
         },
         launched,

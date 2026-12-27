@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use swofty_formats::gvdb::{Gvdb, Record};
 use swofty_formats::hash::fnv1a64;
 
+use crate::ops::apply::add_row::counts::raise_filled;
 use crate::ops::apply::add_row::{AddRow, add_row};
 use crate::ops::apply::walk::{Walk, walk};
 use crate::ops::db_ops::{DbOp, DbOps};
@@ -79,6 +80,7 @@ pub fn apply_db_ops_report(
     let mut replaced = Vec::new();
     for op in &ops.ops {
         let applied = apply(&mut db, op, &schema, &mut cx);
+        raise_filled(&mut db);
         db.drain_ties(&mut cx)?;
         replaced.extend(applied?);
     }
@@ -107,6 +109,7 @@ pub fn apply_db_ops_lenient(
     let mut failed = Vec::new();
     for (i, op) in ops.ops.iter().enumerate() {
         let applied = apply(&mut db, op, &schema, &mut cx);
+        raise_filled(&mut db);
         let ties = db.drain_ties(&mut cx);
         match applied.and_then(|key| ties.map(|()| key)) {
             Ok(key) => replaced.extend(key),

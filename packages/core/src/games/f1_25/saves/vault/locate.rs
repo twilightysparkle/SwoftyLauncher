@@ -360,21 +360,21 @@ mod tests {
     #[test]
     fn steam_layout_keys_profile_files_only() {
         let root = tmp("steam");
-        let remote = root.join("userdata/843502855/3059520/remote");
+        let remote = root.join("userdata/123456789/3059520/remote");
         std::fs::create_dir_all(&remote).unwrap();
         for n in [
             "savegame@profile#NXDSMWW.BWW",
             "savegame@profile#QKRHMYXE",
             "savegame@highlights001#QKRHMYXE",
-            "corrupt_saves#76561198803768583.zip",
+            "corrupt_saves#76561198083722517.zip",
         ] {
             std::fs::write(remote.join(n), b"x").unwrap();
         }
         let loc = Location::steam(&remote).unwrap();
-        assert_eq!(loc.source, "steam-843502855");
+        assert_eq!(loc.source, "steam-123456789");
         assert_eq!(
             loc.remotecache(),
-            Some(root.join("userdata/843502855/3059520/remotecache.vdf"))
+            Some(root.join("userdata/123456789/3059520/remotecache.vdf"))
         );
         let keys: Vec<String> = loc.files().unwrap().into_iter().map(|f| f.key).collect();
         assert_eq!(keys, ["profile/NXDSMWW.BWW", "profile/QKRHMYXE"]);
@@ -410,7 +410,7 @@ mod tests {
     fn profile_save_follows_launcher_saves() {
         let d = tmp("choose");
         let steam = Location::steam(&{
-            let r = d.join("userdata/843502855/3059520/remote");
+            let r = d.join("userdata/123456789/3059520/remote");
             std::fs::create_dir_all(&r).unwrap();
             r
         })
@@ -428,7 +428,7 @@ mod tests {
         let on_unknown = Location::choose(&d, "Race", true, None, || Some(steam.clone())).unwrap();
         assert_eq!(on_unknown.source, "launcher-Race");
         let off = Location::choose(&d, "Race", false, steam_copy, || Some(steam.clone())).unwrap();
-        assert_eq!(off.source, "steam-843502855");
+        assert_eq!(off.source, "steam-123456789");
         let off_ea = Location::choose(&d, "Race", false, ea_copy, || Some(ea.clone())).unwrap();
         assert_eq!(off_ea.source, "ea-steamuser");
         assert_eq!(off_ea.layout, Layout::Ea);

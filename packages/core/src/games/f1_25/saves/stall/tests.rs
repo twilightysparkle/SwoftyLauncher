@@ -68,7 +68,7 @@ fn put(loc: &Location, bytes: &[u8]) {
 }
 
 fn steam(root: &Path, bytes: &[u8]) -> Location {
-    let remote = root.join("steam/userdata/221994709/3059520/remote");
+    let remote = root.join("steam/userdata/123456789/3059520/remote");
     std::fs::create_dir_all(&remote).unwrap();
     let loc = Location::steam(&remote).unwrap();
     put(&loc, bytes);
@@ -222,7 +222,7 @@ fn a_save_that_ever_loaded_is_never_learned_and_is_forgotten() {
 }
 
 #[test]
-fn the_sweep_pins_a_stalled_store_save_and_offers_the_last_good_one_without_touching_it() {
+fn the_sweep_pins_a_stalled_store_save_without_touching_it() {
     let root = tmp("sweep");
     let s = store(&root, &["colorgrading-testing"]);
     let loc = crate::saves::launcher::location(&s.root, "colorgrading-testing");
@@ -243,6 +243,12 @@ fn the_sweep_pins_a_stalled_store_save_and_offers_the_last_good_one_without_touc
         lines[1]
     );
     assert!(lines[1].contains("the save is left as it is"), "{}", lines[1]);
+    assert!(
+        lines
+            .iter()
+            .all(|l| !l.contains("offer") && !l.contains("restore")),
+        "{lines:?}"
+    );
     assert_eq!(data_of(&loc), bad, "the sweep never swaps the live save");
 
     let ledger = Ledger::read(&s.root);
@@ -258,25 +264,24 @@ fn the_sweep_pins_a_stalled_store_save_and_offers_the_last_good_one_without_touc
         "the vault keeps the stalled save"
     );
 
-    let found = super::offers(&s.root);
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].source, loc.source);
-    assert_eq!(found[0].kept.as_deref(), Some(kept.as_str()));
-    let good_snap = v.find(found[0].snapshot.as_ref().unwrap()).unwrap();
-    assert_eq!(data_entry(&good_snap).unwrap().sha256, sha(&good));
-
     assert!(
         sweep(&s, None, Running::default(), T0 + 5 * 86_400).is_empty(),
         "nothing more to do"
     );
     assert_eq!(data_of(&loc), bad);
 
+    let good_snap = v
+        .list()
+        .unwrap()
+        .into_iter()
+        .find(|x| data_entry(x).is_some_and(|f| f.sha256 == sha(&good)))
+        .unwrap();
     crate::saves::vault::restore::restore(&v, &good_snap.id, &loc, Running::default(), T0 + 6 * 86_400)
         .unwrap();
-    assert_eq!(data_of(&loc), good, "the player's restore puts the version back");
-    assert!(
-        super::offers(&s.root).is_empty(),
-        "a restored save has no offer left"
+    assert_eq!(
+        data_of(&loc),
+        good,
+        "an earlier version can still be restored by hand"
     );
 }
 
@@ -314,7 +319,7 @@ fn the_same_bytes_in_the_steam_save_are_flagged_too_and_stay_while_steam_runs() 
 }
 
 #[test]
-fn with_no_other_version_nothing_is_offered_and_a_dismissal_holds() {
+fn a_stalled_save_with_no_other_version_is_pinned_and_left_as_it_is() {
     let root = tmp("empty");
     let s = store(&root, &["colorgrading-testing"]);
     let bad = [9u8; 9_329];
@@ -326,9 +331,7 @@ fn with_no_other_version_nothing_is_offered_and_a_dismissal_holds() {
 
     let lines = sweep(&s, Some(&steam), Running::default(), T0 + 1_000);
     assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("holds no earlier version to offer")),
+        lines.iter().any(|l| l.contains("the save is left as it is")),
         "{lines:?}"
     );
     assert!(
@@ -337,18 +340,31 @@ fn with_no_other_version_nothing_is_offered_and_a_dismissal_holds() {
     );
     assert_eq!(data_of(&steam), bad);
 
-    let found = offers(&s.root);
-    assert!(found.iter().all(|o| o.snapshot.is_none()));
-    let first = &found[0];
-    dismiss(&s.root, &first.source, &first.sha256).unwrap();
-    assert!(offers(&s.root).iter().all(|o| o.source != first.source));
     let kept = Ledger::read(&s.root).moved[0].kept.clone().unwrap();
     let snap = Vault::of(&s.root, &loc).unwrap().find(&kept).unwrap();
     assert!(snap.pinned.iter().any(|p| p == PIN));
 }
 
 #[test]
-fn the_launcher_never_copies_a_stalled_save() {
+fn an_entry_an_older_launcher_wrote_is_still_read() {
+    let root = tmp("older");
+    let s = store(&root, &[]);
+    let path = Ledger::path(&s.root);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"saves":[{"sha256":"bad","size":9329,"sessions":["a","b"],"secs":162,"profile":"p","found_at":1}],
+            "moved":[{"source":"launcher-p","sha256":"bad","kept":"k","restored":null,"offer":"o","dismissed":true,"at":1}]}"#,
+    )
+    .unwrap();
+    let ledger = Ledger::read(&s.root);
+    assert!(ledger.stalled("bad").is_some());
+    assert!(ledger.moved_from("launcher-p", "bad"), "not pinned a second time");
+    assert_eq!(ledger.moved[0].kept.as_deref(), Some("k"));
+}
+
+#[test]
+fn a_recorded_save_is_imported_copied_and_exported_like_any_other() {
     let root = tmp("copy");
     let s = store(&root, &["colorgrading-testing", "default"]);
     let bad = [9u8; 9_329];
@@ -361,26 +377,35 @@ fn the_launcher_never_copies_a_stalled_save() {
     );
     ledger.saves[0].size = bad.len() as u64;
     ledger.write(&s.root).unwrap();
+    assert!(
+        stalled_in(&ledger, &steam).is_some(),
+        "the save is a recorded one"
+    );
 
-    let e = crate::saves::launcher::seed(&s.root, "default", &steam, Reason::Imported, T0).unwrap_err();
-    assert!(e.to_string().contains("does not copy it"), "{e}");
-    assert!(!crate::saves::launcher::has_files(
-        &crate::saves::launcher::location(&s.root, "default")
-    ));
+    let store_of = |p: &str| crate::saves::launcher::location(&s.root, p);
+    crate::saves::launcher::seed(&s.root, "default", &steam, Reason::Imported, T0).unwrap();
+    assert_eq!(data_of(&store_of("default")), bad, "imported into an empty store");
 
-    let e = crate::saves::launcher::copy_to(&s.root, &steam, "default", Running::default(), T0).unwrap_err();
-    assert!(e.to_string().contains("does not copy it"), "{e}");
+    put(&store_of("default"), &[3u8; 7_151]);
+    crate::saves::launcher::copy_to(&s.root, &steam, "default", Running::default(), T0 + 10).unwrap();
+    assert_eq!(data_of(&store_of("default")), bad, "imported over another save");
 
-    let from = crate::saves::launcher::location(&s.root, "colorgrading-testing");
+    let from = store_of("colorgrading-testing");
     put(&from, &bad);
-    let e = crate::saves::launcher::copy_to(&s.root, &from, "default", Running::default(), T0).unwrap_err();
-    assert!(e.to_string().contains("does not copy it"), "{e}");
-    let e = crate::saves::launcher::export(&s.root, "colorgrading-testing", &steam, Running::default(), T0)
-        .unwrap_err();
-    assert!(e.to_string().contains("does not copy it"), "{e}");
+    put(&store_of("default"), &[3u8; 7_151]);
+    crate::saves::launcher::copy_to(&s.root, &from, "default", Running::default(), T0 + 20).unwrap();
+    assert_eq!(data_of(&store_of("default")), bad, "copied between profiles");
 
     put(&steam, &[3u8; 7_151]);
-    assert!(crate::saves::launcher::seed(&s.root, "default", &steam, Reason::Imported, T0).is_ok());
+    crate::saves::launcher::export(
+        &s.root,
+        "colorgrading-testing",
+        &steam,
+        Running::default(),
+        T0 + 30,
+    )
+    .unwrap();
+    assert_eq!(data_of(&steam), bad, "exported to Steam");
 }
 
 #[test]

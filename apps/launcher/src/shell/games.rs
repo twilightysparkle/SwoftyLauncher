@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui_kit::component::WindowExt;
@@ -1381,6 +1381,18 @@ impl Shell {
         ));
         let asked = opening.clone();
         let pressed = SystemTime::now();
+        // Said as soon as it is known, so before the game is up.
+        let (tell, mut told) = tokio::sync::mpsc::unbounded_channel::<String>();
+        cx.spawn_in(window, async move |_, cx| {
+            while let Some(line) = told.recv().await {
+                cx.update(|window, cx| {
+                    let title = tr("Other mods in the game's folder");
+                    window.notify(Notification::warning(line).title(title).autohide(false), cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
         cx.spawn_in(window, async move |this, cx| {
             let (started, report, room, fixed, warned, asks, waits) = cx
                 .background_executor()
@@ -1395,6 +1407,12 @@ impl Shell {
                         ClientNote::OtherAccount(line) => {
                             crate::app::app_log::note(&format!("play: {name}: warning: {line}"));
                             warned.push((tr("Game in another Windows account's folder"), line));
+                        }
+                        ClientNote::GameFiles(line) => {
+                            crate::app::app_log::note(&format!("play: {name}: warning: {line}"));
+                            if is_news(&GAME_FILES_SAID, &line) {
+                                tell.send(line).ok();
+                            }
                         }
                         ClientNote::Stage(text) => {
                             if let Ok(mut s) = stage.lock() {
@@ -2151,6 +2169,15 @@ fn fix_notices(fix: games::CareerFix) -> Vec<(&'static str, String)> {
     .collect()
 }
 
+/// The last warning about the player's own mods shown in this run of the launcher.
+static GAME_FILES_SAID: Mutex<Option<String>> = Mutex::new(None);
+
+/// Whether `line` differs from the last one in `said`, which then holds it.
+fn is_news(said: &Mutex<Option<String>>, line: &str) -> bool {
+    let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
+    said.replace(line.to_owned()).as_deref() != Some(line)
+}
+
 #[cfg(test)]
 mod tests {
     use super::Lookup;
@@ -2283,6 +2310,15 @@ mod tests {
         asks.unread = false;
         asks.stranded = None;
         assert_eq!(asks.settled_stranded(), None);
+    }
+
+    #[test]
+    fn a_warning_about_the_players_mods_shows_again_only_when_it_changes() {
+        let said = std::sync::Mutex::new(None);
+        assert!(super::is_news(&said, "Cars"));
+        assert!(!super::is_news(&said, "Cars"));
+        assert!(super::is_news(&said, "Cars, Helmets"));
+        assert!(super::is_news(&said, "Cars"));
     }
 
     #[test]

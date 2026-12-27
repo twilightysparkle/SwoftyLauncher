@@ -32,7 +32,8 @@ long parse_request(std::string_view buf, Request &out, size_t max_head = 16384);
 // Whether an Origin header is the game's own page on this machine: http://127.0.0.1, http://localhost or http://[::1],
 // with or without a port and nothing after it (the game's WebSocket sends one of these).
 bool loopback_origin(std::string_view origin);
-// Whether an Origin header is a web page's (http or https, any case) other than a loopback one: the bridge refuses those.
+// Whether an Origin header is a browser's: a web page's (http or https, any case) other than a loopback one, null, or an
+// extension's. The bridge refuses those.
 bool browser_origin(std::string_view origin);
 // Whether a comma list header value (Connection: keep-alive, Upgrade) has `token`, any case.
 bool has_token(std::string_view value, std::string_view token);

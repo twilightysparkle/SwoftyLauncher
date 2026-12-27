@@ -24,6 +24,11 @@ inline std::string off(const std::string &name, const std::string &env, const st
     return name + " off (" + env + "=" + value + ")";
 }
 
+inline std::string off_by_default(const std::string &name, const std::string &env)
+{
+    return name + " off (" + env + "=1 turns it on)";
+}
+
 inline std::string unresolved(const std::string &name, const std::vector<const char *> &needs)
 {
     return name + " off: needs " + listed(needs) + ", which this build does not resolve";

@@ -703,6 +703,8 @@ inline constexpr address<"Ne_Math_Mat4Multiply"> Ne_Math_Mat4Multiply{}; // L2 e
 inline constexpr address<"Ne_Math_Matrix4x4_Invert"> Ne_Math_Matrix4x4_Invert{}; // L2 experimental
 inline constexpr address<"Ne_Math_ObbOverlapTest"> Ne_Math_ObbOverlapTest{}; // L2 experimental
 inline constexpr address<"Ne_Math_QuatFromEulerXYZ"> Ne_Math_QuatFromEulerXYZ{}; // L2 experimental
+using Ne_MemoryHeap_GetLargestFreeBlock_t = uint64_t(void *heap, uint64_t align);
+inline constexpr fn<"Ne_MemoryHeap_GetLargestFreeBlock", Ne_MemoryHeap_GetLargestFreeBlock_t> Ne_MemoryHeap_GetLargestFreeBlock{}; // L2 experimental
 inline constexpr address<"Ne_MessageQueue_Alloc"> Ne_MessageQueue_Alloc{}; // L2 experimental
 using Ne_MessageQueue_Post_Msg40_145a76790_t = uint32_t(void *queue, void *msg);
 inline constexpr fn<"Ne_MessageQueue_Post_Msg40_145a76790", Ne_MessageQueue_Post_Msg40_145a76790_t> Ne_MessageQueue_Post_Msg40_145a76790{}; // L2 experimental

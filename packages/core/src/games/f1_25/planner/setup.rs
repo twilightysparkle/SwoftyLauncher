@@ -39,7 +39,15 @@ impl<'a> Planner<'a> {
             overlays: None,
             mipmaps: None,
             row_ids: None,
+            keep_list_rows: true,
+            kept_pools: BTreeSet::new(),
         }
+    }
+
+    /// Whether a row count an addon sets on a driver pool leaves the rows other addons added; on unless set.
+    pub fn keep_list_rows(mut self, on: bool) -> Self {
+        self.keep_list_rows = on;
+        self
     }
 
     pub fn overlays(mut self, names: &'a OverlayNames<'a>) -> Self {

@@ -51,9 +51,6 @@ CORE = os.path.join(SRC, 'core')
 # Signatures known not to match once on both images: (file, name) -> (hits on ref, hits on port, why).
 OPEN = {
     ('replay_page_guard.cpp', 'S_WRITE'): (0, 1, 'made on Steam 1.0.145; the guard is off on 1.0.141'),
-    ('empty_stints_guard.cpp', 'S_PIT_LAP_FLAG'): (0, 0, 'looks in .xtls, the code is in .data1 (#3120)'),
-    ('empty_stints_guard.cpp', 'S_LAPS_TO_STOP'): (0, 0, 'looks in .xtls, the code is in .data1 (#3120)'),
-    ('empty_stints_guard.cpp', 'S_LAPS_LEFT'): (0, 0, 'looks in .xtls, the code is in .data1 (#3120)'),
 }
 
 

@@ -89,6 +89,7 @@ pub(super) fn prove(
                 version: installed.get(addon).map(|m| m.version.to_string()),
                 need: None,
                 why: Some(why.to_owned()),
+                look: false,
             });
             true
         }

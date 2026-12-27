@@ -17,6 +17,11 @@
 // signature of FeFlow_StateFTUE_OnUpdate gives the update, and its two rip-relative operands give the route record
 // and its flag. Nothing is hooked. The report reads the record and its job with the core's page-table checked reads,
 // which never raise an exception and never touch a page.
+//
+// The section also shows the main menu's scene (menu_scene_logic.hpp), which splash_transition waits for. The flow events
+// the career tracker already passes on (career.cpp) give the StateFTUE node; it is kept while that state is entered or
+// updating, and only the report reads it. On a build whose fields are not proven nothing is read or shown.
+// SWOFTY_MENU_SCENE_LOG=0 turns this part off.
 
 namespace {
 
@@ -28,10 +33,17 @@ const runtime::Sig S_FTUE_UPDATE{"FeFlow_StateFTUE_OnUpdate", br::kPattern, br::
 constexpr bp::Proof LAYOUT{"the boot route record's name (+0x20) and the job's listeners (+0x100, +0x108)",
                            bp::bit(bp::Build::kb) | bp::bit(bp::Build::ea) | bp::bit(bp::Build::steam_1_0_145) |
                                bp::bit(bp::Build::ea_1_0_145)};
+constexpr bp::Proof MENU_LAYOUT{"the front end scene manager's fields behind StateFTUE (+0xc88)",
+                                bp::bit(bp::Build::kb) | bp::bit(bp::Build::ea) | bp::bit(bp::Build::steam_1_0_145) |
+                                    bp::bit(bp::Build::ea_1_0_145)};
+constexpr bp::Gate MENU_GATE{"the main menu's scene in the load-stall report", &MENU_LAYOUT};
+
 constexpr bp::Gate GATE{"the boot route record's decoded fields", &LAYOUT};
 
 constinit std::atomic<bool> off{true};
 constinit std::atomic<bool> decoded{false};
+constinit std::atomic<bool> menu_on{false};
+constinit std::atomic<uint64_t> ftue_node{0};
 constinit std::atomic<uint64_t> fn_at{0}, record_at{0}, flag_at{0};
 char off_why[256] = "not set up";
 char proof_line[320];
@@ -46,6 +58,13 @@ bool read_game(uint64_t at, void *out, size_t n)
 
 constinit br::Snapshot snapshot{};
 
+bool menu_switched_on()
+{
+    char v[8] = {};
+    DWORD n = GetEnvironmentVariableA("SWOFTY_MENU_SCENE_LOG", v, sizeof v);
+    return !(n && n < sizeof v && (!std::strcmp(v, "0") || !std::strcmp(v, "off")));
+}
+
 }
 
 namespace runtime {
@@ -56,6 +75,7 @@ void boot_route_setup()
     if (done)
         return;
     done = true;
+    menu_on.store(runtime::proven(MENU_GATE) && menu_switched_on());
     uintptr_t fn = runtime::find(S_FTUE_UPDATE, "boot route", "stall");
     br::Where w;
     if (!fn || !br::locate(read_game, fn, w)) {
@@ -78,6 +98,12 @@ void boot_route_setup()
                 (unsigned long long)(w.flag - base), decoded.load() ? "" : " (name and listeners not decoded)");
 }
 
+void boot_route_flow(uint32_t hash, uint32_t to, uint64_t node)
+{
+    if (hash == menu_scene::kStateFtue)
+        ftue_node.store(to == 1 || to == 2 ? node : 0, std::memory_order_relaxed);
+}
+
 size_t boot_route_report(char *out, size_t cap, void (*name)(char *out, size_t cap, uint64_t at))
 {
     br::Snapshot &s = snapshot;
@@ -91,8 +117,13 @@ size_t boot_route_report(char *out, size_t cap, void (*name)(char *out, size_t c
     s.at.flag = flag_at.load();
     s.proven = decoded.load();
     std::snprintf(s.proof, sizeof s.proof, "%s", proof_line);
-    if (!s.off)
+    if (!s.off) {
         br::capture(read_game, s);
+        uint64_t node = ftue_node.load(std::memory_order_relaxed);
+        s.menu_on = menu_on.load() && node;
+        if (s.menu_on)
+            menu_scene::capture(read_game, node, s.menu);
+    }
     return br::text(s, out, cap, name);
 }
 

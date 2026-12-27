@@ -63,6 +63,16 @@ export default {
           ],
         },
         {
+          text: "Next version",
+          items: [
+            { text: "What an addon can do", link: "/f1-manager-2024/preview/", icon: "file" },
+            { text: "Native plugins", link: "/f1-manager-2024/preview/native-plugins", icon: "file" },
+            { text: "std.native", link: "/f1-manager-2024/preview/std-native", icon: "file" },
+            { text: "swofty.json", link: "/f1-manager-2024/preview/swofty-json", icon: "file" },
+            { text: "Tracks", link: "/f1-manager-2024/preview/tracks", icon: "file" },
+          ],
+        },
+        {
           text: "Registries",
           items: [
             { text: "track", link: "/f1-manager-2024/registries/track", icon: "file" },

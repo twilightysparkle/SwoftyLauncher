@@ -13,6 +13,7 @@ mod stat_ids;
 mod tests;
 
 pub use apply::add_row::add_row_name;
+pub use apply::add_row::counts::copy_counts_off;
 pub use apply::{
     AddedRow, DbReport, Rewrite, apply_db_op, apply_db_ops, apply_db_ops_lenient, apply_db_ops_report,
     row_keys,

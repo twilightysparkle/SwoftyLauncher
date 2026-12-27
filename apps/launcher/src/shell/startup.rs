@@ -181,6 +181,10 @@ impl Shell {
             window.notify(note, cx);
         }
         let lookups = cx.observe_self(Self::look_for_unloadable);
+        cx.observe_window_visibility(window, |shell, visibility, _, _| {
+            shell.ads.window_visible(visibility.is_visible())
+        })
+        .detach();
         let window_moved = cx.observe_window_bounds(window, |this, _, _| this.ads.moved());
         let mut shell = Self {
             library,

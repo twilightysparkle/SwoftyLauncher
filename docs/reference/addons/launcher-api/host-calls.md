@@ -289,7 +289,7 @@ Reply when signed in:
 ```json
 { "id": 13, "result": {
     "id": "123456789012345678",
-    "name": "Griff",
+    "name": "Racer",
     "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=128" } }
 ```
 

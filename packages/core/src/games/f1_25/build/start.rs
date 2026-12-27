@@ -251,6 +251,9 @@ pub(super) fn career_warnings(run: Run, shipped: &Shipped) -> Vec<String> {
     if let Some(line) = crate::stdlib::careers::stop_line(&scoped, run.order, run.addons) {
         out.push(line);
     }
+    if let Some(line) = crate::stdlib::careers::look_line(&scoped, run.order, run.addons) {
+        out.push(line);
+    }
     if let Some(line) = crate::stdlib::careers::unowned_line(
         &scoped,
         run.order,

@@ -1,4 +1,5 @@
 #include "core/career/my_team/adopt_logic.hpp"
+#include "core/career/my_team/create_report_logic.hpp"
 
 #include <cstdio>
 #include <vector>
@@ -25,8 +26,61 @@ static bool released(const Plan &p, uint32_t driver)
     return false;
 }
 
+static bool has(const std::string &text, const char *part) { return text.find(part) != std::string::npos; }
+
+static void creation_report()
+{
+    namespace cr = career::my_team::create_report;
+    cr::Facts good;
+    good.engine = 31;
+    good.stock_engines = std::vector<uint8_t>{30, 31, 32};
+    good.stock_cars = 3;
+    good.driver = driver_key(20);
+    good.driver_listed = good.row_before = good.row_after = true;
+    good.rows_before = good.rows_after = 85;
+    good.humans = 1;
+    CHECK(cr::stock_match(good) == true && !cr::broken(good), "a creation with a human row is not broken");
+    CHECK(cr::line(good) == "engine 31, stock My Team car with it: yes (3 with engines [30 31 32]); driver 00140000, in the "
+                            "driver table: yes, has an entrant row: yes before, yes after; entrant rows 85 before, 85 after, "
+                            "human rows 1",
+          "the line names the engine, the stock cars, the driver's key and the rows");
+
+    cr::Facts engine = good;
+    engine.engine = 150;
+    engine.humans = 0;
+    CHECK(cr::broken(engine) && has(cr::cause(engine), "no stock My Team car"), "an engine no stock car has is named");
+    engine.engine = cr::NO_ENGINE;
+    CHECK(cr::stock_match(engine) == false && has(cr::cause(engine), "no engine was picked") &&
+              has(cr::line(engine), "engine none picked"),
+          "no engine picked is named");
+
+    cr::Facts driver = good;
+    driver.humans = 0;
+    driver.row_after = false;
+    CHECK(cr::broken(driver) && has(cr::cause(driver), "no row in the entrant list"), "a database driver without a row is named");
+    driver.driver = driver_key(3) | 1;
+    CHECK(has(cr::cause(driver), "cause not found"), "a created driver needs no row of his own, so that is not the cause");
+    driver.driver_listed = false;
+    CHECK(has(cr::cause(driver), "not in the driver table"), "a driver outside the driver table is named");
+
+    cr::Facts partial = good;
+    partial.engine = 150;
+    partial.stock_engines = std::vector<uint8_t>{30, 31};
+    CHECK(!cr::stock_match(partial) && has(cr::line(partial), "with it: unread") && has(cr::line(partial), "1 unread"),
+          "a stock car whose engine did not read leaves the match open");
+
+    cr::Facts unread;
+    CHECK(!cr::broken(unread), "rows that did not read are not called a broken career");
+    CHECK(has(cr::cause(unread), "cause not found"), "values that did not read are no cause");
+    CHECK(has(cr::line(unread), "engine unread") && has(cr::line(unread), "driver unread") && !has(cr::line(unread), ": no"),
+          "a value that did not read is written as unread, never as no");
+    unread.humans = 0;
+    CHECK(cr::broken(unread), "no human row is broken even when nothing else read");
+}
+
 int main()
 {
+    creation_report();
     const uint32_t ferrari = team_key(5), mclaren = team_key(2);
     const uint32_t leclerc = driver_key(10), hamilton = driver_key(11), player = driver_key(900) | 1, market = driver_key(60);
     const uint32_t ferrari_car = 7u << 16, created_car = (40u << 16) | 1;

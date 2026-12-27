@@ -749,6 +749,80 @@ static void scripted_undo()
     expect(it && !it->place.enabled && m.undo == 2 && m.redo == 0, "Ctrl+Y twice redoes the drag and the Delete");
 }
 
+// Goals and Development Boosts: one panel in the editor, an entry for the group and one per element in the game's map.
+static void linked_panels()
+{
+    int practice = o::profile_of("practice");
+    const uint32_t group = o::element_key("practice", "favourite_goals"),
+                   boosts = o::element_key("practice", "practice_notifications"),
+                   goals = o::element_key("practice", "story_objective"), map = o::element_key("practice", "minimap");
+    std::vector<o::ElementKey> elems = {{group, "favourite_goals", practice},
+                                        {boosts, "practice_notifications", practice},
+                                        {goals, "story_objective", practice},
+                                        {map, "minimap", practice}};
+    o::Links links = o::links_of({{group, {boosts, goals}}, {99, {map}}}, elems);
+    expect(links.follows(boosts) && links.follows(goals) && !links.follows(group) && !links.follows(map),
+           "linked: only the elements of a group the editor knows follow it");
+
+    std::map<uint32_t, o::Place> defs = {{group, {0.4f, 0.2f, 1, 1, true}},
+                                         {boosts, {0.4f, 0.2f, 1, 1, true}},
+                                         {goals, {0.4f, -1.8f, 1, 1, true}},
+                                         {map, {-8, -4, 1, 1, true}}};
+    auto live = defs;
+    auto in = [](const std::map<uint32_t, o::Place> &m) {
+        return [&m](uint32_t k, o::Place &out) {
+            auto it = m.find(k);
+            if (it == m.end())
+                return false;
+            out = it->second;
+            return true;
+        };
+    };
+    auto place = [&](uint32_t key, o::Place p, const std::map<uint32_t, o::Place> &from) {
+        o::Place was = live[key];
+        live[key] = p;
+        for (const auto &[k, to] : o::linked_places(links, key, was, p, in(live), in(from)))
+            live[k] = to;
+    };
+    place(group, {5.4f, 3.2f, 0.5f, 1.5f, false}, defs);
+    expect(near(live[boosts].x, 5.4f) && near(live[boosts].y, 3.2f) && near(live[goals].x, 5.4f) && near(live[goals].y, 1.2f),
+           "linked: moving the panel moves each element in it by the same distance");
+    expect(near(live[boosts].scale, 1.5f) && near(live[goals].scale, 1.5f) && near(live[goals].opacity, 0.5f) &&
+               !live[boosts].enabled && !live[goals].enabled,
+           "linked: they take its size, opacity and visibility");
+    expect(near(live[map].x, -8) && near(live[map].scale, 1), "linked: no other element changes");
+    place(group, defs[group], defs);
+    expect(o::same(live[boosts], defs[boosts]) && o::same(live[goals], defs[goals]),
+           "linked: putting the panel back puts each element back to its own default");
+
+    live[group] = {5.4f, 3.2f, 1, 1.5f, true};
+    place(group, {5.5f, 3.2f, 1, 1.5f, true}, defs);
+    expect(near(live[boosts].x, 5.5f) && near(live[boosts].y, 3.2f) && near(live[boosts].scale, 1.5f),
+           "linked: an element a saved file left behind joins the panel on its next move");
+
+    live = defs;
+    live[boosts] = {-3, 2, 0.8f, 1.2f, true};
+    place(group, {1.4f, 0.2f, 1, 1, true}, defs);
+    expect(near(live[boosts].x, -2) && near(live[boosts].y, 2) && near(live[boosts].scale, 1.2f) &&
+               near(live[boosts].opacity, 0.8f),
+           "linked: an element saved at a place of its own keeps it and moves along from there");
+    for (int i = 1; i <= 100; i++)
+        place(group, {1.4f, 0.2f, 1, 1 + 0.001f * float(i), true}, defs);
+    expect(near(live[boosts].scale, 1.1f) && near(live[goals].scale, 1.1f), "linked: a slow drag of the size reaches them");
+
+    live = defs;
+    place(group, {1.4f, 0.2f, 1, 1, true}, {});
+    expect(near(live[boosts].x, 1.4f) && near(live[goals].y, -1.8f),
+           "linked: without defaults they move by what the panel moved");
+
+    o::Library lib;
+    o::set_hidden(lib, practice, "favourite_goals", true);
+    expect(o::hidden_keys(lib, elems, links).stock.size() == 3, "linked: hiding the panel hides what is in it");
+    lib.hidden = {};
+    o::set_hidden(lib, practice, "practice_notifications", true);
+    expect(o::hidden_keys(lib, elems, links).empty(), "linked: an element without a row of its own can't stay hidden");
+}
+
 static void hidden_logic()
 {
     int race = o::profile_of("race"), practice = o::profile_of("practice");
@@ -1333,6 +1407,7 @@ int main(int argc, char **argv)
     history();
     scripted_undo();
     hidden_logic();
+    linked_panels();
     scripted_hide();
     grouped_layers();
     live_layout();

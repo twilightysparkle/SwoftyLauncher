@@ -4004,6 +4004,80 @@ fn paks_that_replace_the_database_are_named_and_others_are_not() {
 }
 
 #[test]
+fn hand_placed_mods_are_warned_about_only_with_a_season_on() {
+    use crate::platform::ClientNote;
+    let players: Vec<String> = [
+        "Cars/cars_P.pak",
+        "Cars/cars_P.ucas",
+        "Helmets/helmets_P.utoc",
+        "Liveries/one/a_P.pak",
+        "Saved/Paks/UI/ui_P.pak",
+        "Teams Extra/teams_P.pak",
+        "loose_P.ucas",
+        "loose_P.utoc",
+        "~mods/extra/b_P.pak",
+        "LogicMods/logic_P.pak",
+        "notes/readme.txt",
+        "zzzz_swofty_old_P.pak",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert!(applied::players_paks_notes(&players, false).is_empty());
+    let warned = |players: &[String]| match &applied::players_paks_notes(players, true)[..] {
+        [ClientNote::GameFiles(line)] => line.clone(),
+        other => panic!("one warning: {other:?}"),
+    };
+    let line = warned(&players);
+    assert!(
+        line.contains(": Cars, Helmets, Liveries, Saved/Paks/UI and 3 more."),
+        "{line}"
+    );
+    let content = warned(&players[..1]);
+    assert!(
+        content.contains("out of F1Manager24/Content/Paks.") && !content.contains("Saved"),
+        "{content}"
+    );
+    let saved = warned(&players[4..5]);
+    assert!(
+        saved.contains("Saved") && !saved.contains("Content/Paks"),
+        "{saved}"
+    );
+    let harmless = ["LogicMods/logic_P.pak", "notes/readme.txt"].map(String::from);
+    assert!(applied::players_paks_notes(&harmless, true).is_empty());
+
+    let database = ["DataBase/db_P.pak".to_owned()];
+    for season_on in [false, true] {
+        assert!(matches!(
+            applied::players_paks_notes(&database, season_on)[..],
+            [ClientNote::Log(_)]
+        ));
+    }
+}
+
+#[test]
+fn a_season_is_on_while_an_addon_with_a_career_type_is() {
+    use crate::games::Addons as _;
+    let t = Tree::new("season-on");
+    let data = t.0.join("data");
+    let src = ui_addon(&t, "src/o", "a.ui", "f1_manager_24");
+    t.file(
+        "src/o/registry/career.json",
+        serde_json::json!({ "records": [
+            { "registry": "career", "key": "2021", "data": { "name": "2021 Season", "year": 2021 } }
+        ] })
+        .to_string()
+        .as_bytes(),
+    );
+    let players = ["Cars/cars_P.pak".to_owned()];
+    let warned = || !play::players_paks_said(&data, &players).is_empty();
+    assert!(!warned());
+    addons::Store::new(&data).install_folder(&src, None).unwrap();
+    assert!(warned());
+    SHELF.set_enabled(&data, "a.ui", false).unwrap();
+    assert!(!warned());
+}
+
+#[test]
 fn other_launcher_processes_are_found_without_this_one_and_named_in_the_notice() {
     assert_eq!(play::other_launchers_among(&[12, 7, 12, 99], 99), vec![7, 12]);
     assert!(play::other_launchers_among(&[5], 5).is_empty());

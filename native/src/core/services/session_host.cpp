@@ -1,3 +1,5 @@
+#include "core/hooks/setup_layout_hooks.hpp"
+#include "core/hooks/setup_wire_hooks.hpp"
 #include "core/hud/room_cover.hpp"
 #include "core/services/session_message.hpp"
 #include "core/runtime/runtime.hpp"
@@ -162,6 +164,13 @@ void api_on_career_restore(SwoftySessionRestoreFn fn, void *user) { restore.set(
 
 void api_on_track_missing(SwoftySessionTrackFn fn, void *user) { track_missing.set(fn, user); }
 
+uint32_t api_room_setups(int layout_steps)
+{
+    if (layout_steps == 0 || layout_steps == 1)
+        swofty_core::setup_layout_hooks::room_reads_layout(layout_steps == 1);
+    return swofty_core::setup_wire_hooks::armed() ? swofty_core::setup_layout_hooks::layouts_print() : 0;
+}
+
 int api_room_terms(const char *json, char *why, size_t cap)
 {
     std::string reason;
@@ -195,6 +204,7 @@ const SwoftySessionHost g_table = {
     api_on_career_restore,
     api_room_terms,
     api_on_track_missing,
+    api_room_setups,
 };
 
 }

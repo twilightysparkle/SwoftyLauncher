@@ -1,5 +1,7 @@
 #include "core/hud/overlay/renderer.hpp"
 
+#include "core/hud/overlay/settings.hpp"
+#include "core/hud/overlay/shaders.hpp"
 #include "core/render/d3d12_hooks.hpp"
 
 #include <swofty/mixin.hpp>
@@ -13,31 +15,8 @@ namespace hud::overlay {
 
 bool Renderer::compile(pD3DCompile fn, const char *entry, const char *model, ID3DBlob **out)
 {
-    static constexpr char hlsl[] =
-        "cbuffer C:register(b0){float2 inv;}"
-        "Texture2D T:register(t1);SamplerState S:register(s0);"
-        "struct I{float2 p:POSITION;float2 t:TEXCOORD;float4 c:COLOR;uint m:MODE;};"
-        "struct O{float4 p:SV_POSITION;float2 t:TEXCOORD;float4 c:COLOR;nointerpolation uint m:MODE;};"
-        "O VS(I i){O o;o.p=float4(i.p.x*inv.x-1.0,1.0-i.p.y*inv.y,0,1);o.t=i.t;o.c=i.c;o.m=i.m;return o;}"
-        "float4 PS(O i):SV_TARGET{float4 s=T.Sample(S,i.t);float w=max(fwidth(s.r),1e-5);uint k=i.m&255;"
-        "float4 t=float4(1,1,1,1);if(k==1)t=s;else if(k==2){float e=0.5-float((i.m>>8)&255)/510.0;"
-        "float h=w*(0.5+float((i.m>>16)&255)/16.0);float a=smoothstep(e-h,e+h,s.r);t=float4(a,a,a,a);}"
-        "return float4(t.rgb*i.c.rgb*i.c.a,t.a*i.c.a);}"
-        "Texture2D L:register(t0);"
-        "cbuffer K:register(b1){uint mode;float white;}"
-        "float4 CVS(uint id:SV_VertexID):SV_POSITION{float2 t=float2((id<<1)&2,id&2);"
-        "return float4(t*float2(2,-2)+float2(-1,1),0,1);}"
-        "float3 lin(float3 c){return c<=0.04045?c/12.92:pow((c+0.055)/1.055,2.4);}"
-        "float3 pq(float3 n){float3 y=pow(max(n/10000.0,0),0.1593017578125);"
-        "return pow((0.8359375+18.8515625*y)/(1+18.6875*y),78.84375);}"
-        "float4 CPS(float4 p:SV_POSITION):SV_TARGET{float4 v=L.Load(int3(p.xy,0));if(v.a<=0.0)discard;"
-        "float3 c=v.rgb/v.a;"
-        "if(mode==1){float3 l=lin(c);l=float3(dot(l,float3(0.6274040,0.3292820,0.0433136)),"
-        "dot(l,float3(0.0690970,0.9195400,0.0113612)),dot(l,float3(0.0163916,0.0880132,0.8955950)));c=pq(l*white);}"
-        "else if(mode==2){c=lin(c)*(white/80.0);}"
-        "return float4(c*v.a,v.a);}";
     ID3DBlob *err = nullptr;
-    HRESULT hr = fn(hlsl, sizeof hlsl - 1, nullptr, nullptr, nullptr, entry, model, 0, 0, out, &err);
+    HRESULT hr = fn(shader_text::HLSL, sizeof shader_text::HLSL - 1, nullptr, nullptr, nullptr, entry, model, 0, 0, out, &err);
     if (err) {
         if (FAILED(hr))
             swofty::log("[overlay] %s: %.*s", entry, int(err->GetBufferSize()),
@@ -60,19 +39,53 @@ ID3D12RootSignature *Renderer::make_sig(const D3D12_ROOT_SIGNATURE_DESC &rs)
     return SUCCEEDED(hr) ? sig : nullptr;
 }
 
-bool Renderer::make_root()
+void Renderer::use_shipped_shaders()
 {
+    for (size_t i = 0; i < shader_text::COUNT; i++)
+        shaders[i].code = {SHIPPED_SHADERS[i].data, SHIPPED_SHADERS[i].size};
+    swofty::log("[overlay] the renderer uses its shipped shaders and does not load d3dcompiler_47.dll for them");
+}
+
+bool Renderer::compile_shaders(SetupTimes &times)
+{
+    times.compiler = GetModuleHandleA("d3dcompiler_47.dll") ? SetupTimes::already_loaded : SetupTimes::loaded_now;
     HMODULE compiler = LoadLibraryA("d3dcompiler_47.dll");
     auto compile_fn = compiler ? reinterpret_cast<pD3DCompile>(GetProcAddress(compiler, "D3DCompile")) : nullptr;
+    times.done(SetupTimes::library);
     if (!compile_fn) {
         swofty::log("[overlay] d3dcompiler_47.dll!D3DCompile is unavailable; overlay rendering off");
         return false;
     }
-    if (!compile(compile_fn, "VS", "vs_5_0", &vs) || !compile(compile_fn, "PS", "ps_5_0", &ps) ||
-        !compile(compile_fn, "CVS", "vs_5_0", &cvs) || !compile(compile_fn, "CPS", "ps_5_0", &cps)) {
-        swofty::log("[overlay] overlay shader compilation failed");
-        return false;
+    for (size_t i = 0; i < shader_text::COUNT; i++) {
+        Shader &s = shaders[i];
+        bool ok = compile(compile_fn, shader_text::ENTRIES[i].name, shader_text::ENTRIES[i].model, &s.blob);
+        times.done(SetupTimes::Step(SetupTimes::vs + i));
+        if (!ok) {
+            swofty::log("[overlay] overlay shader compilation failed");
+            return false;
+        }
+        s.code = {s.blob->GetBufferPointer(), s.blob->GetBufferSize()};
     }
+    return true;
+}
+
+// The way back when the driver refuses a pipeline made of the shipped shaders: they are compiled as without them.
+bool Renderer::leave_shipped_shaders(SetupTimes &times)
+{
+    if (!shipped)
+        return false;
+    shipped = false;
+    swofty::log("[overlay] a pipeline with the shipped shaders could not be made; the shaders are compiled instead");
+    return compile_shaders(times);
+}
+
+bool Renderer::make_root(SetupTimes &times)
+{
+    shipped = settings().shaders_shipped;
+    if (shipped)
+        use_shipped_shaders();
+    else if (!compile_shaders(times))
+        return false;
     D3D12_DESCRIPTOR_RANGE trange{};
     trange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
     trange.NumDescriptors = 1;
@@ -113,7 +126,16 @@ bool Renderer::make_root()
     crs.NumParameters = 2;
     crs.pParameters = cp;
     comp_root = make_sig(crs);
-    return root && comp_root && (geo = make_pso(LAYER_FMT, false));
+    times.done(SetupTimes::roots);
+    if (!root || !comp_root)
+        return false;
+    geo = make_pso(LAYER_FMT, false);
+    times.done(SetupTimes::pipeline);
+    if (!geo && leave_shipped_shaders(times)) {
+        geo = make_pso(LAYER_FMT, false);
+        times.done(SetupTimes::pipeline);
+    }
+    return geo != nullptr;
 }
 
 ID3D12PipelineState *Renderer::make_pso(DXGI_FORMAT fmt, bool composite)
@@ -125,9 +147,8 @@ ID3D12PipelineState *Renderer::make_pso(DXGI_FORMAT fmt, bool composite)
         {"MODE", 0, DXGI_FORMAT_R32_UINT, 0, 20, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}};
     D3D12_GRAPHICS_PIPELINE_STATE_DESC pd{};
     pd.pRootSignature = composite ? comp_root : root;
-    ID3DBlob *v = composite ? cvs : vs, *p = composite ? cps : ps;
-    pd.VS = {v->GetBufferPointer(), v->GetBufferSize()};
-    pd.PS = {p->GetBufferPointer(), p->GetBufferSize()};
+    pd.VS = shaders[composite ? 2 : 0].code;
+    pd.PS = shaders[composite ? 3 : 1].code;
     if (!composite)
         pd.InputLayout = {layout, 4};
     pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
@@ -156,6 +177,8 @@ ID3D12PipelineState *Renderer::pso_for(DXGI_FORMAT fmt)
         if (p.fmt == fmt)
             return p.pso;
     ID3D12PipelineState *pso = make_pso(fmt, true);
+    if (SetupTimes untold; !pso && leave_shipped_shaders(untold))
+        pso = make_pso(fmt, true);
     if (pso)
         psos.push_back({fmt, pso});
     return pso;
@@ -253,14 +276,25 @@ bool Renderer::same_device(ID3D12CommandQueue *q)
     return same;
 }
 
+bool Renderer::set_up(ID3D12CommandQueue *q, SetupTimes &times)
+{
+    if (!make_root(times))
+        return false;
+    bool ok = make_resources(q);
+    times.done(SetupTimes::buffers);
+    return ok;
+}
+
 bool Renderer::init(ID3D12CommandQueue *q)
 {
     if (FAILED(q->GetDevice(IID_PPV_ARGS(&dev))))
         return false;
-    if (!make_root() || !make_resources(q))
-        return false;
-    ready = true;
-    return true;
+    SetupTimes times;
+    ready = set_up(q, times);
+    char line[512];
+    if (!settings().killed("times") && times.text(line, sizeof line, ready))
+        swofty::log("%s", line);
+    return ready;
 }
 
 void Renderer::bury()
@@ -460,10 +494,10 @@ void Renderer::shutdown()
     release(ts_buf);
     release(root);
     release(comp_root);
-    release(vs);
-    release(ps);
-    release(cvs);
-    release(cps);
+    for (Shader &s : shaders) {
+        release(s.blob);
+        s.code = {};
+    }
     release(dev);
     ready = false;
 }

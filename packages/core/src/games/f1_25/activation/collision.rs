@@ -9,10 +9,14 @@ pub const KIND: &str = "TRN~";
 const OLDER_FORMAT: usize = 0x20002;
 const MOST_BYTES: usize = 0x8000 * 4;
 /// The first leaf start the game can't keep: with every bit set it means an empty leaf.
-const FIRST_LOST_START: usize = 0x7fff * 4;
+pub(super) const FIRST_LOST_START: usize = 0x7fff * 4;
 const CLOSE_BYTES: usize = MOST_BYTES / 10 * 9;
-const MOST_LEAF_TRIANGLES: usize = 255;
+pub(super) const MOST_LEAF_TRIANGLES: usize = 255;
 const NAMED_TILES: usize = 3;
+/// The most bytes read for one leaf and for all leaves of a tile. Real tiles stay far below both; a damaged one
+/// past them is left out, so it can't hold up a build.
+const LONGEST_LEAF: usize = 0x2000;
+const MOST_LEAF_READS: usize = 0x10_0000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TileList {
@@ -25,38 +29,68 @@ pub struct TileList {
     pub crowded: usize,
 }
 
-fn u32_at(data: &[u8], at: usize) -> Option<usize> {
+pub(super) fn u32_at(data: &[u8], at: usize) -> Option<usize> {
     let bytes = data.get(at..at.checked_add(4)?)?;
     usize::try_from(u32::from_le_bytes(bytes.try_into().ok()?)).ok()
 }
 
-/// The names and contents of a JPAK's files. A file that lies outside the data is left out.
-fn files(jpak: &[u8]) -> Vec<(String, &[u8])> {
+impl TileList {
+    /// Whether the game reads the tile wrong, not only close to it.
+    pub fn is_wrong(&self) -> bool {
+        self.lost > 0 || self.crowded > 0
+    }
+}
+
+/// An older tile in a JPAK.
+pub(super) struct Packed<'a> {
+    pub name: String,
+    pub data: &'a [u8],
+    /// Where `data` starts in the JPAK.
+    pub start: usize,
+    /// Where the JPAK keeps the offset of its name, its size, its start and its size again.
+    pub entry: usize,
+}
+
+/// The older tiles of a JPAK. A file that lies outside the data is left out.
+pub(super) fn tiles(jpak: &[u8]) -> Vec<Packed<'_>> {
     if !jpak.starts_with(b"JPAK") {
         return Vec::new();
     }
     let count = u32_at(jpak, 8).unwrap_or(0);
     (0..count)
-        .map_while(|i| jpak.get(0x20 + i * 0x20..0x30 + i * 0x20))
-        .filter_map(|entry| {
-            let name = jpak.get(u32_at(entry, 0)?..)?;
-            let name = &name[..name.iter().position(|b| *b == 0)?];
-            let start = u32_at(entry, 8)?;
-            let data = jpak.get(start..start.checked_add(u32_at(entry, 4)?)?)?;
-            Some((String::from_utf8_lossy(name).into_owned(), data))
+        .map(|i| 0x20 + i * 0x20)
+        .map_while(|entry| Some((entry, jpak.get(entry..entry + 0x10)?)))
+        .filter_map(|(entry, fields)| {
+            let name = jpak.get(u32_at(fields, 0)?..)?;
+            let name = String::from_utf8_lossy(&name[..name.iter().position(|b| *b == 0)?]).into_owned();
+            let start = u32_at(fields, 8)?;
+            let data = jpak.get(start..start.checked_add(u32_at(fields, 4)?)?)?;
+            let older = name.ends_with(".vcqtc") && u32_at(data, 0) == Some(OLDER_FORMAT);
+            older.then_some(Packed {
+                name,
+                data,
+                start,
+                entry,
+            })
         })
         .collect()
 }
 
-/// How many triangles an older leaf lists: a 2-byte index, then one step per byte up to 0xff, where 0xfe adds
-/// to the next step instead of ending one.
-fn leaf_triangles(leaf: &[u8]) -> Option<usize> {
-    let steps = leaf.get(2..)?;
-    let end = steps.iter().position(|b| *b == 0xff)?;
-    Some(1 + steps[..end].iter().filter(|b| **b != 0xfe).count())
+/// How much of the game's rebuilt list a leaf of `count` triangles takes.
+pub(super) fn list_bytes(count: usize) -> usize {
+    (6 + 2 * count).next_multiple_of(4) + 4 * count
 }
 
-fn tile_list(name: &str, tile: &[u8]) -> Option<TileList> {
+/// How many triangles an older leaf lists: a 2-byte index, then one step per byte up to 0xff, where 0xfe adds
+/// to the next step instead of ending one.
+fn leaf_triangles(leaf: &[u8], read: &mut usize) -> Option<usize> {
+    let steps = leaf.get(2..)?;
+    let end = steps.iter().take(LONGEST_LEAF).position(|b| *b == 0xff)?;
+    *read += end + 1;
+    (*read <= MOST_LEAF_READS).then(|| 1 + steps[..end].iter().filter(|b| **b != 0xfe).count())
+}
+
+pub(super) fn tile_list(name: &str, tile: &[u8]) -> Option<TileList> {
     let (nodes, triangles, leaves) = (u32_at(tile, 0x30)?, u32_at(tile, 0x38)?, u32_at(tile, 0x40)?);
     let mut list = TileList {
         name: name.to_owned(),
@@ -64,26 +98,26 @@ fn tile_list(name: &str, tile: &[u8]) -> Option<TileList> {
         lost: 0,
         crowded: 0,
     };
+    let mut read = 0;
     for node in tile.get(nodes..triangles)?.chunks_exact(2) {
         if node[0] & 0x80 == 0 || node == [0xff, 0xff] {
             continue;
         }
         let at = usize::from(u16::from_be_bytes([node[0] & 0x7f, node[1]]));
-        let count = leaf_triangles(tile.get(leaves + at..)?)?;
+        let count = leaf_triangles(tile.get(leaves + at..)?, &mut read)?;
         list.lost += usize::from(list.bytes >= FIRST_LOST_START);
         list.crowded += usize::from(count > MOST_LEAF_TRIANGLES);
-        list.bytes += (6 + 2 * count).next_multiple_of(4) + 4 * count;
+        list.bytes += list_bytes(count);
     }
     Some(list)
 }
 
 /// The tiles in the older format whose rebuilt leaf list is over a limit of the game or close to one.
 pub fn tiles_to_mend(jpak: &[u8]) -> Vec<TileList> {
-    files(jpak)
+    tiles(jpak)
         .into_iter()
-        .filter(|(name, tile)| name.ends_with(".vcqtc") && u32_at(tile, 0) == Some(OLDER_FORMAT))
-        .filter_map(|(name, tile)| tile_list(&name, tile))
-        .filter(|t| t.lost > 0 || t.crowded > 0 || t.bytes >= CLOSE_BYTES)
+        .filter_map(|tile| tile_list(&tile.name, tile.data))
+        .filter(|t| t.is_wrong() || t.bytes >= CLOSE_BYTES)
         .collect()
 }
 
@@ -195,9 +229,17 @@ pub(crate) mod tests {
 
     #[test]
     fn a_leaf_counts_its_steps_without_the_long_ones() {
-        assert_eq!(leaf_triangles(&[0, 9, 0xff]), Some(1));
-        assert_eq!(leaf_triangles(&[0, 9, 1, 0xfe, 3, 0xff, 1]), Some(3));
-        assert_eq!(leaf_triangles(&[0, 9, 1]), None);
+        assert_eq!(leaf_triangles(&[0, 9, 0xff], &mut 0), Some(1));
+        assert_eq!(leaf_triangles(&[0, 9, 1, 0xfe, 3, 0xff, 1], &mut 0), Some(3));
+        assert_eq!(leaf_triangles(&[0, 9, 1], &mut 0), None);
+    }
+
+    #[test]
+    fn a_tile_that_takes_too_much_reading_is_left_out() {
+        let within = older_tile(&[8000; 100]);
+        assert_eq!(tile_list("qt_00.vcqtc", &within).unwrap().crowded, 100);
+        assert_eq!(tile_list("qt_00.vcqtc", &older_tile(&[8000; 140])), None);
+        assert_eq!(tile_list("qt_00.vcqtc", &older_tile(&[0x2002])), None);
     }
 
     #[test]

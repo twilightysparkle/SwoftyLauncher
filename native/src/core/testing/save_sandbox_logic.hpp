@@ -341,7 +341,7 @@ inline bool ansi_path(std::string_view p)
     return !p.empty() && std::all_of(p.begin(), p.end(), [](char c) { return c >= 0x20 && c < 0x7f; });
 }
 
-// A store path from settings.json is UTF-8 (a Windows user folder can be "C:\\Users\\Hüseyin"); the sandbox opens it
+// A store path from settings.json is UTF-8 (a Windows user folder can be "C:\\Users\\Pläyer"); the sandbox opens it
 // through wide paths, so any well-formed UTF-8 without control characters is accepted.
 inline bool utf8_path(std::string_view p)
 {

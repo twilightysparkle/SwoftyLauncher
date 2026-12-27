@@ -14,13 +14,13 @@ fn root(name: &str) -> PathBuf {
 fn steam(root: &Path) -> PathBuf {
     let steam = root.join("steam");
     std::fs::create_dir_all(steam.join("steamapps")).unwrap();
-    let remote = steam.join("userdata/843502855/3059520/remote");
+    let remote = steam.join("userdata/123456789/3059520/remote");
     std::fs::create_dir_all(&remote).unwrap();
     std::fs::write(remote.join(DATA), [1u8; 900]).unwrap();
     std::fs::write(remote.join(INDEX), [7u8; 416]).unwrap();
     std::fs::write(remote.join("savegame@highlights001#QKRHMYXE"), b"replay").unwrap();
     std::fs::write(
-        steam.join("userdata/843502855/3059520/remotecache.vdf"),
+        steam.join("userdata/123456789/3059520/remotecache.vdf"),
         "\"3059520\"\n{\n}\n",
     )
     .unwrap();
@@ -202,7 +202,7 @@ fn export_needs_steam_and_the_game_closed_and_spares_remotecache() {
     let list = ok(&swofty(
         &root,
         "",
-        &["saves", "list", "--source", "steam-843502855"],
+        &["saves", "list", "--source", "steam-123456789"],
     ));
     assert!(list.contains("before a restore"), "{list}");
     let err = refused(&swofty(&root, "", &["saves", "export", "--to", "somewhere"]));
@@ -225,12 +225,12 @@ fn list_defaults_to_the_active_profiles_launcher_store() {
     let list = ok(&swofty(&root, "", &["saves", "list"]));
     let want = std::path::Path::new("career-vault").join("launcher-default");
     assert!(list.contains(&want.display().to_string()), "{list}");
-    assert!(!list.contains("steam-843502855"), "{list}");
+    assert!(!list.contains("steam-123456789"), "{list}");
     std::fs::write(
         root.join("data").join("config.json"),
         r#"{"active_profile":"vanilla"}"#,
     )
     .unwrap();
     let list = ok(&swofty(&root, "", &["saves", "list"]));
-    assert!(list.contains("steam-843502855"), "{list}");
+    assert!(list.contains("steam-123456789"), "{list}");
 }

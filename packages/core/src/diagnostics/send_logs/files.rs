@@ -8,7 +8,9 @@ use memchr::memmem::Finder;
 
 use crate::diagnostics::known_problems;
 
-use super::{EVIDENCE_KEEP, GAP_NOTE, LOADER_KEEP, ROOM_KEEP, SESSION_KEEP, WINDOW_KEEP, size};
+use super::{
+    EVIDENCE_KEEP, GAP_NOTE, LOADER_KEEP, REFUSALS_KEEP, ROOM_KEEP, SESSION_KEEP, WINDOW_KEEP, size,
+};
 
 /// The loader's line for the start of the window stage (native/src/loader/version.c stage_window).
 const WINDOW_STAGE: &[u8] = b"] stage: window (";
@@ -31,13 +33,49 @@ pub(super) const SESSION_LOAD: [&str; 13] = [
     "onLeavingSession: reason",
     "[stall] load-stall report ",
 ];
-/// What a live session log of the F1 Manager multiplayer module says of the orders, the notices, the career's days, the
-/// stages of a session and a start that is kept for the lights: few and short lines among its many frames and boards.
-/// The core's `command` calls are not among them, since each stands beside the order it carries out.
-pub(super) const ROOM_LINES: [&str; 16] = [
+/// Lines a cut log keeps of the part left out, at most `keep` bytes of them and one `share`th of the log's room. The
+/// groups never take each other's place.
+#[derive(Debug)]
+pub(super) struct Group {
+    pub(super) lines: &'static [&'static str],
+    pub(super) keep: u64,
+    share: u64,
+    /// What they are, for the note that says the limit was reached.
+    name: &'static str,
+}
+
+/// What a live session log of the F1 Manager multiplayer module keeps. Its many frames, boards and `hello`s are not
+/// among them, nor are the core's `command` calls, since each stands beside the order it carries out. A line belongs to
+/// the first group that names it.
+pub(super) const ROOM_LINES: [Group; ROOM_GROUPS] = [
+    Group {
+        lines: &ROOM_ORDERS,
+        keep: ROOM_KEEP,
+        share: 4,
+        name: "the room's orders",
+    },
+    Group {
+        lines: &ROOM_TURNS,
+        keep: ROOM_KEEP,
+        share: 8,
+        name: "the room's lines",
+    },
+    Group {
+        lines: &ROOM_REFUSALS,
+        keep: REFUSALS_KEEP,
+        share: 16,
+        name: "the game's refusals",
+    },
+];
+const ROOM_GROUPS: usize = 3;
+pub(super) const ROOM_ORDERS: [&str; 3] = [
     r#""kind":"command""#,
     r#""kind":"command_result""#,
     r#""event":"race.local_command""#,
+];
+/// The course of a room: who comes, goes or is lost, the career's days and loads, the sessions and their starts, the
+/// notices and what could not be sent. Few and short lines, a few KB an hour.
+pub(super) const ROOM_TURNS: [&str; 31] = [
     r#""dir":"notice""#,
     r#""kind":"notice""#,
     r#""kind":"starting""#,
@@ -46,12 +84,32 @@ pub(super) const ROOM_LINES: [&str; 16] = [
     r#""kind":"stage""#,
     r#""kind":"career""#,
     r#""kind":"bye""#,
+    r#""kind":"ready""#,
+    r#""kind":"unready""#,
+    r#""kind":"blocked""#,
+    r#""kind":"stale""#,
     r#""event":"state_changed""#,
     r#""event":"weekend_stage_changed""#,
+    r#""event":"session_started""#,
     r#""event":"session_ended""#,
     r#""event":"day_advanced""#,
+    r#""event":"continue_pressed""#,
+    r#""event":"gate."#,
     r#""dir":"press""#,
+    r#""dir":"serve""#,
+    r#""dir":"link""#,
+    r#""dir":"send_error""#,
+    r#""dir":"read_timeout""#,
+    r#""dir":"late""#,
+    r#""dir":"hold""#,
+    r#""dir":"day""#,
+    r#""dir":"unsent""#,
+    r#""dir":"ai""#,
+    r#""method":"import""#,
+    r#""method":"set_human_teams""#,
 ];
+/// A call the game refused, with its reason.
+pub(super) const ROOM_REFUSALS: [&str; 1] = [r#""status":{"reason""#];
 const SEARCH_CHUNK: u64 = 1 << 20;
 /// How often the end of a room's log makes way for just the lines kept so far, before it makes way for all that may be
 /// kept, as another log's does at once.
@@ -138,13 +196,13 @@ pub(super) fn read_cut(path: &Path, cap: u64, head: u64) -> std::io::Result<(Vec
 }
 
 /// The end of a log and what of the rest is worth its place: the known-problem lines, those of session loads and
-/// those that hold one of `also`.
+/// those of the groups in `also`.
 pub(super) fn read_cut_within(
     path: &Path,
     cap: u64,
     head: u64,
     scan: Scan,
-    also: &'static [&'static str],
+    also: &'static [Group],
 ) -> std::io::Result<(Vec<u8>, Cut, Missed)> {
     let len = std::fs::metadata(path)?.len();
     if len <= cap || head == 0 {
@@ -160,7 +218,7 @@ pub(super) fn read_cut_within(
     }
     let head = data.len() as u64;
     let rest = cap.saturating_sub(head + GAP_NOTE);
-    let room = Room::of(rest, !also.is_empty());
+    let room = Room::of(rest, also);
     if let Some((at, window)) = window_stage(path, head, len, rest, scan.bytes)? {
         let end = at + window.len() as u64;
         let tail_cap = rest.saturating_sub(window.len() as u64 + GAP_NOTE);
@@ -203,8 +261,9 @@ pub(super) fn read_cut_within(
     let (mut tail, _) = read_tail(path, rest)?;
     let mut kept = Evidence::new(also);
     kept.scan(path, head, len - tail.len() as u64, room, scan)?;
+    let notes = GAP_NOTE * if also.is_empty() { 2 } else { 3 };
     let mut tries = 0;
-    while !kept.is_empty() && !tail.is_empty() && tail.len() as u64 + kept.len() + 2 * GAP_NOTE > rest {
+    while !kept.is_empty() && !tail.is_empty() && tail.len() as u64 + kept.len() + notes > rest {
         // A room's log keeps as much of its end as it can. The part the end gives up can hold such lines too, so each
         // try needs a little more room than the one before.
         let reserved = if !also.is_empty() && tries < TAIL_TRIES {
@@ -214,7 +273,7 @@ pub(super) fn read_cut_within(
         };
         tries += 1;
         let scanned = len - tail.len() as u64;
-        tail = read_tail(path, rest.saturating_sub(reserved + 2 * GAP_NOTE))?.0;
+        tail = read_tail(path, rest.saturating_sub(reserved + notes))?.0;
         kept.scan(path, scanned, len - tail.len() as u64, room, scan)?;
     }
     let left = len.saturating_sub(head + tail.len() as u64);
@@ -237,15 +296,15 @@ pub(super) fn read_cut_within(
 struct Room {
     problems: u64,
     loads: u64,
-    also: u64,
+    also: [u64; ROOM_GROUPS],
 }
 
 impl Room {
-    fn of(rest: u64, also: bool) -> Self {
+    fn of(rest: u64, also: &[Group]) -> Self {
         Self {
             problems: EVIDENCE_KEEP.min(rest / 4),
             loads: SESSION_KEEP.min(rest / 8),
-            also: if also { ROOM_KEEP.min(rest / 4) } else { 0 },
+            also: std::array::from_fn(|i| also.get(i).map_or(0, |g| g.keep.min(rest / g.share))),
         }
     }
 
@@ -253,12 +312,12 @@ impl Room {
         Self {
             problems: self.problems.saturating_sub(used.problems),
             loads: self.loads.saturating_sub(used.loads),
-            also: self.also.saturating_sub(used.also),
+            also: std::array::from_fn(|i| self.also[i].saturating_sub(used.also[i])),
         }
     }
 
     fn total(self) -> u64 {
-        self.problems + self.loads + self.also
+        self.problems + self.loads + self.also.iter().sum::<u64>()
     }
 }
 
@@ -271,13 +330,14 @@ struct Evidence {
     used: Room,
     problems_capped: bool,
     loads_capped: bool,
-    also: &'static [&'static str],
-    also_capped: bool,
+    also: &'static [Group],
+    also_capped: [bool; ROOM_GROUPS],
+    also_room: [u64; ROOM_GROUPS],
     missed: Missed,
 }
 
 impl Evidence {
-    fn new(also: &'static [&'static str]) -> Self {
+    fn new(also: &'static [Group]) -> Self {
         Self {
             also,
             ..Self::default()
@@ -289,19 +349,24 @@ impl Evidence {
     }
 
     fn is_empty(&self) -> bool {
-        self.lines == 0 && !self.problems_capped && !self.loads_capped && !self.also_capped
+        self.lines == 0 && !self.problems_capped && !self.loads_capped && !self.also_capped.contains(&true)
     }
 
     /// Adds the matching lines of `from..to`, a part of the file that starts and ends at a line start, while
     /// all of this evidence fits in `room`; reads the part line by line, never whole, as far as `limits` goes.
     fn scan(&mut self, path: &Path, from: u64, to: u64, room: Room, limits: Scan) -> std::io::Result<()> {
-        let also_done = self.also_capped || self.also.is_empty();
+        self.also_room = room.also;
+        let also_done = self.also_capped.iter().take(self.also.len()).all(|c| *c);
         if from >= to || (self.problems_capped && self.loads_capped && also_done) {
             return Ok(());
         }
         let problems: Vec<Finder> = known_problems::log_needles().iter().map(Finder::new).collect();
         let loads = SESSION_LOAD.map(Finder::new);
-        let also: Vec<Finder> = self.also.iter().map(Finder::new).collect();
+        let also: Vec<Vec<Finder>> = self
+            .also
+            .iter()
+            .map(|g| g.lines.iter().map(Finder::new).collect())
+            .collect();
         let mut f = std::fs::File::open(path)?;
         let start = from.max(to.saturating_sub(limits.bytes));
         f.seek(SeekFrom::Start(start))?;
@@ -325,8 +390,8 @@ impl Evidence {
                 (&mut self.used.problems, room.problems, &mut self.problems_capped)
             } else if holds_any(&line, &loads) {
                 (&mut self.used.loads, room.loads, &mut self.loads_capped)
-            } else if holds_any(&line, &also) {
-                (&mut self.used.also, room.also, &mut self.also_capped)
+            } else if let Some(i) = also.iter().position(|g| holds_any(&line, g)) {
+                (&mut self.used.also[i], room.also[i], &mut self.also_capped[i])
             } else {
                 continue;
             };
@@ -352,7 +417,7 @@ impl Evidence {
         }
         let kinds = match (
             self.used.loads > 0 || self.loads_capped,
-            self.used.also > 0 || self.also_capped,
+            self.used.also.iter().any(|u| *u > 0) || self.also_capped.contains(&true),
         ) {
             (false, false) => "known problems",
             (true, false) => "known problems and session loads",
@@ -370,11 +435,16 @@ impl Evidence {
         let reached: Vec<String> = [
             (self.problems_capped, "them", EVIDENCE_KEEP),
             (self.loads_capped, "session loads", SESSION_KEEP),
-            (self.also_capped, "the room's lines", ROOM_KEEP),
         ]
-        .iter()
+        .into_iter()
+        .chain(
+            self.also
+                .iter()
+                .zip(self.also_capped.into_iter().zip(self.also_room))
+                .map(|(g, (capped, room))| (capped, g.name, room)),
+        )
         .filter(|(capped, ..)| *capped)
-        .map(|(_, what, keep)| format!("the {} limit for {what} was reached", size(*keep)))
+        .map(|(_, what, keep)| format!("the {} limit for {what} was reached", size(keep)))
         .collect();
         if reached.is_empty() {
             return;

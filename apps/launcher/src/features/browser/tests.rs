@@ -917,12 +917,68 @@ fn switching_games_discards_old_replies_even_after_switching_back() {
     let mut feed = Feed::default();
     let first = feed.visit();
     assert!(feed.begin_fetch());
+    assert!(feed.begin_pictures());
+    assert!(!feed.begin_pictures());
     assert!(feed.begin_sync());
     assert!(feed.current(&first));
     assert!(!Feed::default().current(&first));
     feed.leave_game();
     assert!(!feed.current(&first));
     assert!(feed.begin_fetch());
+    assert!(feed.begin_pictures());
     assert!(feed.begin_sync());
     assert!(feed.current(&feed.visit()));
+}
+
+#[test]
+fn the_catalogs_pictures_are_asked_for_once_in_batches_with_the_icons_first() {
+    use std::collections::BTreeSet;
+
+    use super::sync::{Picture, next_pictures};
+
+    let addon = |id: &str, icon: &str, coop: bool| {
+        let mut a = in_category(id, serde_json::Value::Null);
+        a.icon = Some(icon.to_owned());
+        a.coop_only = coop;
+        a
+    };
+    let creators = vec![
+        serde_json::from_value(serde_json::json!({ "id": "c", "avatar": "https://x/face" })).unwrap(),
+        serde_json::from_value(serde_json::json!({ "id": "d", "avatar": "file:///etc/passwd" })).unwrap(),
+    ];
+    let addons = [
+        addon("a", "https://x/a", false),
+        addon("b", "https://x/a", false),
+        addon("room", "https://x/room", true),
+    ];
+    let none = BTreeSet::new();
+    let icon = Picture::Icon("https://x/a".into());
+    let room = Picture::RoomIcon("https://x/room".into());
+    let face = Picture::Avatar("https://x/face".into());
+    assert_eq!(
+        next_pictures(&addons, &creators, true, &none),
+        [icon.clone(), room, face.clone()]
+    );
+    assert_eq!(
+        next_pictures(&addons, &creators, false, &none),
+        [icon, face.clone()]
+    );
+    let asked = BTreeSet::from(["https://x/a".to_owned()]);
+    assert_eq!(next_pictures(&addons, &creators, false, &asked), [face]);
+
+    let many: Vec<Addon> = (0..40)
+        .map(|n| addon("m", &format!("https://x/{n}"), false))
+        .collect();
+    let mut asked = BTreeSet::new();
+    let mut turns = 0;
+    loop {
+        let next = next_pictures(&many, &[], false, &asked);
+        if next.is_empty() {
+            break;
+        }
+        assert!(next.len() <= 12);
+        asked.extend(next.iter().map(|p| p.url().to_owned()));
+        turns += 1;
+    }
+    assert_eq!((asked.len(), turns), (40, 4));
 }

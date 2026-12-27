@@ -6,11 +6,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // An ERP archive (version 3 and later) read from a byte source and written again with some fragments replaced
@@ -72,6 +74,18 @@ inline uint64_t rd64(const std::string &s, size_t at)
     return v;
 }
 
+// Whether an index entry's stated end fits where its fields end. Some packing tools state one byte too many; the game
+// goes on from where the fields end, but first waits until the file has given it every byte up to the stated end, so that
+// byte has to exist: `readable` is the index's size and all data after it. SWOFTY_OVERLAY_LONG_ENTRIES=0 allows no extra byte.
+inline bool entry_end_fits(size_t stated, size_t end, uint64_t readable)
+{
+    static const bool extra = [] {
+        const char *v = std::getenv("SWOFTY_OVERLAY_LONG_ENTRIES");
+        return !v || std::string_view(v) != "0";
+    }();
+    return stated == end || (extra && stated == end + 1 && stated <= readable);
+}
+
 inline bool open(const Source &src, Archive &out, std::string &why)
 {
     out = {};
@@ -95,7 +109,7 @@ inline bool open(const Source &src, Archive &out, std::string &why)
         uint32_t esz = rd32(idx, p);
         uint16_t nlen = uint16_t(uint8_t(idx[p + 4]) | uint8_t(idx[p + 5]) << 8);
         size_t q = p + 6;
-        if (!nlen || p + 4 + esz > idx.size() || q + nlen + 16 + unk + 1 > idx.size())
+        if (!nlen || q + nlen + 16 + unk + 1 > idx.size())
             return why = "an index entry is cut off", false;
         Entry e;
         e.name.assign(idx.data() + q, nlen - 1);
@@ -103,7 +117,10 @@ inline bool open(const Source &src, Archive &out, std::string &why)
         e.mid.assign(idx.data() + q, 16 + unk);
         q += 16 + unk;
         uint8_t nf = uint8_t(idx[q++]);
-        if (q + size_t(nf) * 0x21 + 16 != p + 4 + esz)
+        size_t end = q + size_t(nf) * 0x21 + 16;
+        if (end > idx.size())
+            return why = "an index entry is cut off", false;
+        if (!entry_end_fits(p + 4 + esz, end, src.size - info_off))
             return why = "an index entry has a different size than its fragments", false;
         for (uint8_t j = 0; j < nf; j++, q += 0x21) {
             Frag f;
@@ -113,7 +130,7 @@ inline bool open(const Source &src, Archive &out, std::string &why)
             f.flags = rd32(idx, q + 20);
             f.comp = uint8_t(idx[q + 24]);
             f.packed = rd64(idx, q + 25);
-            if (f.off + f.packed > src.size - out.data_off)
+            if (f.packed > src.size - out.data_off || f.off > src.size - out.data_off - f.packed)
                 return why = "a fragment lies past the end of the file", false;
             e.frags.push_back(f);
         }

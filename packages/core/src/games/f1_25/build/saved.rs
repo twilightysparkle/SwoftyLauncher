@@ -44,6 +44,8 @@ pub(super) struct Saved {
     report: Option<Report>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     row_ids: BTreeMap<String, BTreeMap<String, i64>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    game_rows: BTreeMap<String, BTreeMap<String, i64>>,
 }
 
 fn output_stamp(meta: &std::fs::Metadata) -> (u128, u64) {
@@ -94,6 +96,7 @@ impl Saved {
             waiting: built.waiting.clone(),
             report: Some(built.report.clone()),
             row_ids: built.row_ids.clone(),
+            game_rows: built.game_rows.clone(),
         })
     }
 
@@ -207,6 +210,7 @@ impl Saved {
         built.conflicts = self.conflicts;
         built.waiting = self.waiting;
         built.row_ids = self.row_ids;
+        built.game_rows = self.game_rows;
         Ok(())
     }
 }

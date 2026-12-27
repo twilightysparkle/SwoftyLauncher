@@ -136,6 +136,9 @@ public:
     virtual void unlock(uintptr_t cs) = 0;
     // The calling thread's id (GetCurrentThreadId), to compare with the thread a game object says owns it.
     virtual uint32_t thread_id() = 0;
+    // Keeps room on the calling thread's stack for the record of its own overflow (crash.hpp); the line for the log, ""
+    // where there is none. Starts the guard page lines too.
+    virtual std::string reserve_stack() { return {}; }
     // The CPU time of the whole process in microseconds, -1 where it is not known.
     virtual int64_t process_cpu_us() { return -1; }
     // The bytes the game's process has committed; 0 when that does not read.

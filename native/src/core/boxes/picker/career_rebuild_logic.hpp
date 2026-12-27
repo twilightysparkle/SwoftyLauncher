@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/guards/career/standings_recount_logic.hpp"
+
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -26,6 +28,24 @@ inline Step step(const Facts &f)
 }
 
 inline bool runs(Step s) { return s == Step::apply; }
+
+// What the standings the game builds after the step count with.
+inline runtime::standings_recount::Rules counted(Step s)
+{
+    using runtime::standings_recount::Rules;
+    switch (s) {
+    case Step::apply:
+    case Step::keep:
+        return Rules::in;
+    case Step::nothing:
+    case Step::not_career:
+        return Rules::out;
+    case Step::off:
+    case Step::busy:
+        break;
+    }
+    return Rules::unchanged;
+}
 
 struct Season {
     std::string career, data_group;
@@ -159,6 +179,8 @@ public:
     }
 
     void dropped() { applied_.clear(); }
+
+    bool in() const { return !applied_.empty(); }
 
 private:
     template <class Host> void put_in(Host &host)
