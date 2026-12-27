@@ -1539,8 +1539,11 @@ fn track_room_game(root: &Path, stock: usize) -> Game {
 
 // Installs and turns on a track addon `mod.<code>`; `launcher` goes into its manifest as is.
 fn track_room_addon(store: &Store, root: &Path, code: &str, launcher: &str) {
-    let id = format!("mod.{code}");
-    let src = root.join("src").join(&id);
+    track_room_addon_as(store, root, &format!("mod.{code}"), code, launcher);
+}
+
+fn track_room_addon_as(store: &Store, root: &Path, id: &str, code: &str, launcher: &str) {
+    let src = root.join("src").join(id);
     std::fs::create_dir_all(src.join("track")).unwrap();
     std::fs::write(
             src.join("swofty.json"),
@@ -1565,8 +1568,40 @@ fn track_room_addon(store: &Store, root: &Path, code: &str, launcher: &str) {
     .unwrap();
     store.install_addon(&src).unwrap();
     store
-        .update_profile("default", |p| p.set_enabled(&id, true))
+        .update_profile("default", |p| p.set_enabled(id, true))
         .unwrap();
+}
+
+#[test]
+fn a_round_at_a_removed_addons_track_names_the_one_other_copy_that_is_on() {
+    use crate::stdlib::careers::Why;
+    let root = std::env::temp_dir().join(format!("swofty-career-copy-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let store = Store::new(root.join("data"));
+    let game = career_track_game(&root, &store, &[("ring", 44)]);
+    let why = || {
+        let all = crate::stdlib::deps::read_all(&store, &store.addons().unwrap());
+        let rounds = career_of(&[("0", 44)]);
+        let found = career_tracks(&store, "default", &game, &all, &rounds, false).unwrap();
+        assert_eq!(found.missing.len(), 1, "{:?}", found.missing);
+        assert_eq!(found.missing[0].track.as_deref(), Some("ring"));
+        found.missing[0].why.clone()
+    };
+    assert_eq!(why(), Why::NotInstalled);
+    track_room_addon_as(&store, &root, "a.ring", "ring", "");
+    assert_eq!(why(), Why::OtherCopy("ring".into()));
+    store
+        .update_profile("default", |p| p.set_enabled("a.ring", false))
+        .unwrap();
+    assert_eq!(why(), Why::NotInstalled);
+    store
+        .update_profile("default", |p| p.set_enabled("a.ring", true))
+        .unwrap();
+    track_room_addon_as(&store, &root, "b.ring", "ring", "");
+    let all = crate::stdlib::deps::read_all(&store, &store.addons().unwrap());
+    let twice = career_tracks(&store, "default", &game, &all, &career_of(&[("0", 44)]), false);
+    assert!(matches!(twice, Err(Error::TrackTwice(_))), "{twice:?}");
+    std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]

@@ -2603,6 +2603,7 @@
   "a track Swofty doesn't know (number {id})": "трасса, которую Swofty не знает (номер {id})",
   "its addon is off": "её аддон выключен",
   "its addon isn't installed": "её аддон не установлен",
+  "the career was made with another copy of this track; with the career loaded, choose the one from {addon} with Replace track in Career Editor before that round": "карьера создана с другой копией этой трассы; загрузите карьеру и до этого этапа выберите трассу из {addon} через «Replace track» в редакторе карьеры",
   "the game has no room for it": "в игре для неё нет места",
   "its addon can't add it": "её аддон не может её добавить",
   "its number on this PC has changed; with the career loaded, choose it again with Replace track in Career Editor before that round": "её номер на этом ПК изменился; загрузите карьеру и до этого этапа выберите трассу заново через «Replace track» в редакторе карьеры",

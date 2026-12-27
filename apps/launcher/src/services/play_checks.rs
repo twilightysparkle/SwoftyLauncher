@@ -686,15 +686,20 @@ pub(crate) fn career_track_line(r: &MissingRound) -> String {
         Some(track) => track.clone(),
         None => trf!("a track Swofty doesn't know (number {id})", id = r.id),
     };
-    let why = match r.why {
-        Why::Off => tr("its addon is off"),
-        Why::NotInstalled => tr("its addon isn't installed"),
-        Why::NoRoom => tr("the game has no room for it"),
-        Why::NotAdded => tr("its addon can't add it"),
+    let why = match &r.why {
+        Why::Off => tr("its addon is off").to_owned(),
+        Why::NotInstalled => tr("its addon isn't installed").to_owned(),
+        Why::OtherCopy(addon) => trf!(
+            "the career was made with another copy of this track; with the career loaded, choose the one from {addon} with Replace track in Career Editor before that round",
+            addon = addon
+        ),
+        Why::NoRoom => tr("the game has no room for it").to_owned(),
+        Why::NotAdded => tr("its addon can't add it").to_owned(),
         Why::Moved => tr(
             "its number on this PC has changed; with the career loaded, choose it again with Replace track in Career Editor before that round",
-        ),
-        Why::Unknown => tr("no addon on this PC has it"),
+        )
+        .to_owned(),
+        Why::Unknown => tr("no addon on this PC has it").to_owned(),
     };
     trf!(
         "{career}, round {round}: {track}, {why}",

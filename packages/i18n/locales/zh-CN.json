@@ -2603,6 +2603,7 @@
   "a track Swofty doesn't know (number {id})": "Swofty 不认识的赛道（编号 {id}）",
   "its addon is off": "其插件已关闭",
   "its addon isn't installed": "其插件未安装",
+  "the career was made with another copy of this track; with the career loaded, choose the one from {addon} with Replace track in Career Editor before that round": "此生涯是用该赛道的另一个版本创建的；请在载入生涯后、该分站开始前，用生涯编辑器的 Replace track 选择 {addon} 中的赛道",
   "the game has no room for it": "游戏没有空位容纳它",
   "its addon can't add it": "其插件无法添加它",
   "its number on this PC has changed; with the career loaded, choose it again with Replace track in Career Editor before that round": "它在此电脑上的编号已更改；请在该站之前载入生涯，用生涯编辑器中的“Replace track”重新选择它",

@@ -60,6 +60,27 @@ impl Present<'_> {
         }
     }
 
+    /// The name of the addon that adds `code`, when exactly one that is on does.
+    fn other_copy(&self, code: &str) -> Option<String> {
+        let mut adding: BTreeSet<&str> = self
+            .fitted
+            .tracks
+            .iter()
+            .filter(|(_, pkg, _)| pkg.track_code == code)
+            .map(|(_, _, origin)| origin.addon.as_str())
+            .collect();
+        let addon = adding.pop_first()?;
+        let name = &self.addons.get(addon)?.name;
+        adding.is_empty().then(|| name.clone())
+    }
+
+    fn gone(&self, key: &TrackKey) -> Found {
+        let why = self
+            .other_copy(&key.code)
+            .map_or(Why::NotInstalled, Why::OtherCopy);
+        Found::Missing(Some(self.name(key)), why)
+    }
+
     fn find(&self, id: i64, weekend: &str) -> Found {
         let codes = named_codes(weekend);
         if self.stock.contains_key(&id) || codes.iter().any(|c| self.has_code(c)) {
@@ -73,13 +94,14 @@ impl Present<'_> {
                 Some(key) if self.addons.contains_key(&key.addon) => {
                     Found::Missing(Some(self.name(key)), Why::Moved)
                 }
-                Some(key) => Found::Missing(Some(self.name(key)), Why::NotInstalled),
+                Some(key) => self.gone(key),
                 None => Found::Missing(codes.last().map(|c| (*c).to_owned()), Why::Unknown),
             };
         };
-        let why = if !self.addons.contains_key(&key.addon) {
-            Why::NotInstalled
-        } else if !self.order.contains(&key.addon) {
+        if !self.addons.contains_key(&key.addon) {
+            return self.gone(key);
+        }
+        let why = if !self.order.contains(&key.addon) {
             Why::Off
         } else if self
             .fitted

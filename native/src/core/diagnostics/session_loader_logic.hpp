@@ -25,6 +25,12 @@
 // steps with bounded loops and a read that fails instead of faulting. The game answers 0 for an id that is not in the
 // map and for one whose row is missing; lookup() tells the two apart.
 //
+// While the byte at +0x11b is 0, Sess_Loader_Update (0x142d4a480) only calls Sess_Loader_StartFrontendAssetLoad
+// (0x142d47210), which calls the method at vtable +0x100 of the object [[[loader+0xa8]+0x88]+0x260], stores the answer
+// at +0x11b and returns while it is 0. The section prints the byte and, while it is 0, that chain, the object's vtable,
+// the method and the first 0x100 bytes of the object, without calling the method. The chain was read in the code of the
+// KB build and Steam 1.0.145; the EA App's file can't be read that way.
+//
 // On Steam 1.0.145 and EA App 1.0.145 the section also decodes the state 5 unload tick (Sess_Module_OnSessionUnloaded, 0x142d4d3b0): block A
 // (+0x1c == 5, every module in [+0x200,+0x208) answers vcall +0x30), block B (+0x24 == 2, the +0x1f0 task) and block C
 // (+0xc, +0x14, +0x1c, +0x10, +0x110 all 0 and every sub-task in [+0x1d8,+0x1e0) answers +0x30). It prints the gate fields,
@@ -87,6 +93,12 @@ constexpr uint64_t kIdsBegin = 0x188;
 constexpr uint64_t kIdsEnd = 0x190;
 constexpr uint64_t kDone = 0x220;
 constexpr uint64_t kDoneArg = 0x228;
+constexpr uint64_t kFrontendGate = 0x11b;
+constexpr uint64_t kGateOwner = 0xa8;
+constexpr uint64_t kGateHolder = 0x88;
+constexpr uint64_t kGateObject = 0x260;
+constexpr uint64_t kGateSlot = 0x100;
+constexpr size_t kGateRaw = 0x100;
 
 constexpr uint64_t kOwner = 0x20;
 constexpr uint64_t kMultiplier = 0x70;
@@ -282,6 +294,7 @@ struct Loader {
     bool read = false;
     uint32_t state = 0, assets = 0, subtasks = 0;
     uint64_t id_system = 0, batch = 0, ids_begin = 0, ids_end = 0, done = 0, done_arg = 0;
+    uint8_t frontend = 0;
 };
 
 template <class Read> Loader read_loader(Read &&read, uint64_t at)
@@ -290,8 +303,37 @@ template <class Read> Loader read_loader(Read &&read, uint64_t at)
     l.read = fetch(read, at + kState, l.state) && fetch(read, at + kAssets, l.assets) &&
              fetch(read, at + kSubtasks, l.subtasks) && fetch(read, at + kIdSystem, l.id_system) &&
              fetch(read, at + kBatch, l.batch) && fetch(read, at + kIdsBegin, l.ids_begin) &&
-             fetch(read, at + kIdsEnd, l.ids_end) && fetch(read, at + kDone, l.done) && fetch(read, at + kDoneArg, l.done_arg);
+             fetch(read, at + kIdsEnd, l.ids_end) && fetch(read, at + kDone, l.done) && fetch(read, at + kDoneArg, l.done_arg) &&
+             fetch(read, at + kFrontendGate, l.frontend);
     return l;
+}
+
+// How many links of the front-end gate's chain were read and are not null, in the order owner, holder, object, vtable,
+// method.
+struct FrontendGate {
+    int got = 0;
+    uint64_t link[5] = {};
+    uint8_t raw[kGateRaw] = {};
+    bool raw_row[kGateRaw / kRow] = {};
+};
+
+template <class Read> void read_frontend_gate(Read &&read, uint64_t loader, FrontendGate &g)
+{
+    g = FrontendGate{};
+    const uint64_t offset[5] = {kGateOwner, kGateHolder, kGateObject, 0, kGateSlot};
+    uint64_t from = loader;
+    for (int i = 0; i < 5; i++) {
+        uint64_t v = 0;
+        if (!fetch(read, from + offset[i], v) || !v)
+            break;
+        g.link[i] = v;
+        g.got = i + 1;
+        from = v;
+    }
+    if (g.got < 3)
+        return;
+    for (size_t r = 0; r < kGateRaw / kRow; r++)
+        g.raw_row[r] = read(g.link[2] + r * kRow, g.raw + r * kRow, kRow);
 }
 
 enum IdsVerdict : uint8_t { IdsUnread, IdsOk, IdsEmpty, IdsBackwards, IdsRagged, IdsHuge };
@@ -570,6 +612,7 @@ struct Snapshot {
     bool proven = false;
     char proof[320] = {};
     Loader loader;
+    FrontendGate frontend;
     IdsVerdict verdict = IdsUnread;
     size_t ids_total = 0, ids_read = 0;
     bool looked = false;
@@ -730,6 +773,7 @@ template <class Read> void capture(Read &&read, Snapshot &s)
     s.verdict = IdsUnread;
     s.looked = false;
     s.loader = Loader{};
+    s.frontend = FrontendGate{};
     s.at = pick(s.update, s.unload, s.tick, s.other);
     if (!s.at)
         return;
@@ -741,6 +785,8 @@ template <class Read> void capture(Read &&read, Snapshot &s)
     s.loader = read_loader(read, s.at);
     if (!s.loader.read)
         return;
+    if (!s.loader.frontend)
+        read_frontend_gate(read, s.at, s.frontend);
     for (size_t r = 0; r < kBatchRaw / kRow; r++)
         s.batch_row[r] = s.loader.batch && read(s.loader.batch + r * kRow, s.batch + r * kRow, kRow);
     s.verdict = ids_verdict(s.loader);
@@ -1052,6 +1098,28 @@ inline void rva_into(char *out, size_t cap, uint64_t at, uint64_t base)
         std::snprintf(out, cap, "0x%llx", (unsigned long long)at);
 }
 
+inline void frontend_text(stall_order::Out &o, const Snapshot &s, Namer name)
+{
+    const FrontendGate &g = s.frontend;
+    o.put("  +0x11b  front-end gate %u\n", s.loader.frontend);
+    if (s.loader.frontend)
+        return;
+    const char *step[5] = {"[loader+0xa8]", "[+0x88]", "[+0x260], the object", "its vtable", "its method at vtable +0x100"};
+    for (int i = 0; i < g.got; i++) {
+        char w[512];
+        w[0] = 0;
+        if (name && i >= 2)
+            name(w, sizeof w, g.link[i]);
+        o.put("    %s 0x%llx%s%s%s\n", step[i], (unsigned long long)g.link[i], w[0] ? " (" : "", w, w[0] ? ")" : "");
+    }
+    if (g.got < 5)
+        o.put("    %s is 0 or not readable\n", step[g.got]);
+    if (g.got >= 3) {
+        o.put("    object bytes +0x000..+0x%zx:\n", kGateRaw);
+        rows_text(o, g.raw, g.raw_row, kGateRaw);
+    }
+}
+
 inline void world_text(stall_order::Out &o, const char *label, const World &w)
 {
     char n[kNameMax + 4];
@@ -1229,7 +1297,10 @@ inline size_t text(const Snapshot &s, char *out, size_t cap, Namer name)
         const Loader &l = s.loader;
         char w[512];
         o.put("  +0x8    state %u: %s\n", l.state, state_text(l.state));
-        o.put("  +0x10   asset load %u: %s\n", l.assets, assets_text(l.assets));
+        bool gated = !l.frontend && !l.assets && l.state != 7;
+        o.put("  +0x10   asset load %u: %s\n", l.assets,
+              gated ? "not started; Sess_Loader_Update does not get that far while +0x11b is 0" : assets_text(l.assets));
+        frontend_text(o, s, name);
         o.put("  +0x1c   sub-task state %u\n", l.subtasks);
         o.put("  +0x158  load batch 0x%llx\n", (unsigned long long)l.batch);
         if (l.done || l.done_arg) {

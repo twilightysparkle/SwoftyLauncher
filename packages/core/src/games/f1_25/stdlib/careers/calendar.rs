@@ -93,6 +93,9 @@ pub enum Why {
     Off,
     /// The track's addon isn't installed.
     NotInstalled,
+    /// The track's addon isn't installed, and one other addon that is on adds a track of the same name, under an id
+    /// of its own. Holds that addon's name.
+    OtherCopy(String),
     /// The game's track lists are full without it.
     NoRoom,
     /// Its addon is on and doesn't add it.

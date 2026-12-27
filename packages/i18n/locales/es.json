@@ -2603,6 +2603,7 @@
   "a track Swofty doesn't know (number {id})": "un circuito que Swofty no conoce (número {id})",
   "its addon is off": "su addon está desactivado",
   "its addon isn't installed": "su addon no está instalado",
+  "the career was made with another copy of this track; with the career loaded, choose the one from {addon} with Replace track in Career Editor before that round": "la carrera se creó con otra copia de este circuito; con la carrera cargada, elige el de {addon} con «Replace track» en el Editor de trayectorias antes de esa ronda",
   "the game has no room for it": "el juego no tiene sitio para él",
   "its addon can't add it": "su addon no puede añadirlo",
   "its number on this PC has changed; with the career loaded, choose it again with Replace track in Career Editor before that round": "su número en este PC ha cambiado; con la carrera cargada, elígelo de nuevo con «Replace track» en el Editor de trayectorias antes de esa ronda",

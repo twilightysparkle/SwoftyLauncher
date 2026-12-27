@@ -123,7 +123,7 @@ The gamepad fields come from `xinput1_4.dll!XInputGetState`, read while an addon
 | `pad_lx`, `pad_ly`, `pad_rx`, `pad_ry` | the first connected pad's sticks, -1 to 1 with a deadzone, up positive |
 | `pad_lt`, `pad_rt` | the triggers, 0 to 1 |
 
-While an addon holds focus, the core keeps mouse moves, button presses, the wheel, typed characters, key presses and raw input (`WM_INPUT`) from the game and draws a cursor. A key's release is kept from the game exactly when its press was, also after focus has ended, so the release of a key pressed before focus still reaches the game. Mouse button releases and Alt key combinations still reach the game. The newest `focus(true)` wins. The focus goes back by itself when its addon has not painted for 2 s, and `swofty/loader.log` says so.
+While an addon holds focus, the core keeps mouse moves, button presses, the wheel, typed characters, key presses and raw input (`WM_INPUT`) from the game and draws a cursor. A key's release is kept from the game exactly when its press was, also after focus has ended, so the release of a key pressed before focus still reaches the game. Mouse button releases and Alt key combinations still reach the game. The newest `focus(true)` wins. Focus that another addon took does not come back by itself: an addon whose window stays open should check `focused` and, once nobody holds focus (`x` and `y` are not both -1, or `pad_connected` or `joy_connected` is not 0), call `focus(true)` again, or close its window. The focus goes back by itself when its addon has not painted for 2 s, and `swofty/loader.log` says so.
 
 A key's auto-repeat after focus has ended reaches the game, and then so does its release: no key can stay down in the game.
 

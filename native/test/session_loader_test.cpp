@@ -457,6 +457,50 @@ static void capture_done_and_states()
     CHECK(!std::strcmp(sl::assets_text(1), "the update returns at once"));
 }
 
+static void frontend_gate()
+{
+    Loader l({{0x1, 2}}, 1, 0);
+    uint64_t owner = l.m.alloc(0x100), holder = l.m.alloc(0x300), object = l.m.alloc(0x100), vtable = l.m.alloc(0x200);
+    const uint64_t method = 0x143709d90ull;
+    l.m.put<uint64_t>(l.at + sl::kGateOwner, owner);
+    l.m.put<uint64_t>(owner + sl::kGateHolder, holder);
+    l.m.put<uint64_t>(holder + sl::kGateObject, object);
+    l.m.put<uint64_t>(object, vtable);
+    l.m.put<uint64_t>(vtable + sl::kGateSlot, method);
+    l.m.put<uint64_t>(object + 0xf8, 0xfeedull);
+    sl::Snapshot &s = fresh(l.at);
+    sl::capture(l.m.reader(), s);
+    sl::text(s, g_out, sizeof g_out, namer);
+    CHECK(s.frontend.got == 5 && s.frontend.link[2] == object && s.frontend.link[4] == method);
+    CHECK(has(g_out, "  +0x10   asset load 0: not started; Sess_Loader_Update does not get that far while +0x11b is 0\n"));
+    CHECK(has(g_out, "  +0x11b  front-end gate 0\n"));
+    CHECK(has(g_out, "    its method at vtable +0x100 0x143709d90 (F1_25.exe+0x3709d90)\n"));
+    CHECK(has(g_out, "    object bytes +0x000..+0x100:\n"));
+    CHECK(has(g_out, "    +0f0  0000000000000000 000000000000feed\n"));
+    CHECK(!has(g_out, "is 0 or not readable"));
+
+    const uint64_t at[5] = {l.at + sl::kGateOwner, owner + sl::kGateHolder, holder + sl::kGateObject, object,
+                            vtable + sl::kGateSlot};
+    const char *stops[5] = {"    [loader+0xa8] is 0 or not readable\n", "    [+0x88] is 0 or not readable\n",
+                            "    [+0x260], the object is 0 or not readable\n", "    its vtable is 0 or not readable\n",
+                            "    its method at vtable +0x100 is 0 or not readable\n"};
+    for (int i = 4; i >= 0; i--) {
+        l.m.put<uint64_t>(at[i], 0);
+        sl::capture(l.m.reader(), s);
+        sl::text(s, g_out, sizeof g_out, namer);
+        CHECK(s.frontend.got == i);
+        CHECK(has(g_out, stops[i]));
+        CHECK(has(g_out, "object bytes") == (i >= 3));
+    }
+
+    l.m.put<uint8_t>(l.at + sl::kFrontendGate, 1);
+    sl::capture(l.m.reader(), s);
+    sl::text(s, g_out, sizeof g_out, namer);
+    CHECK(has(g_out, "  +0x10   asset load 0: the update starts the asset load and sets 1\n"));
+    CHECK(has(g_out, "  +0x11b  front-end gate 1\n"));
+    CHECK(!has(g_out, "[loader+0xa8]"));
+}
+
 static void blind_stop()
 {
     Loader l({{0x1, 2}, {0x2, 0}, {0x3, 1}});
@@ -1109,6 +1153,7 @@ int main()
     endless_probe();
     capture_stuck();
     capture_done_and_states();
+    frontend_gate();
     blind_stop();
     verdicts();
     capped();
