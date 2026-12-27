@@ -1385,12 +1385,16 @@ impl Shell {
             let (started, report, room, fixed, warned, asks, waits) = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut warned: Vec<String> = Vec::new();
+                    let mut warned = Vec::new();
                     let mut note = |n: ClientNote| match n {
                         ClientNote::Log(line) => crate::app::app_log::note(&format!("play: {name}: {line}")),
                         ClientNote::Warn(line) => {
                             crate::app::app_log::note(&format!("play: {name}: warning: {line}"));
-                            warned.push(line);
+                            warned.push((tr("An addon needs an update"), line));
+                        }
+                        ClientNote::OtherAccount(line) => {
+                            crate::app::app_log::note(&format!("play: {name}: warning: {line}"));
+                            warned.push((tr("Game in another Windows account's folder"), line));
                         }
                         ClientNote::Stage(text) => {
                             if let Ok(mut s) = stage.lock() {
@@ -1469,10 +1473,8 @@ impl Shell {
                 for (title, line) in fixed {
                     window.notify(Notification::info(line).title(title), cx);
                 }
-                for line in warned {
-                    let note = Notification::warning(line)
-                        .title(tr("An addon needs an update"))
-                        .autohide(false);
+                for (title, line) in warned {
+                    let note = Notification::warning(line).title(title).autohide(false);
                     window.notify(note, cx);
                 }
                 if let Some(still) = asks.settled_stranded() {

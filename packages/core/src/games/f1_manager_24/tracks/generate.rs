@@ -13,6 +13,8 @@ use super::component::{Component, Edge, Node, PitMapping, Position};
 use super::reverse::{Line, idx, metres};
 use crate::{Error, Result};
 
+mod thin;
+
 const FLAT_OUT: f32 = 400.0;
 /// How far apart the nodes of a new link are, in metres.
 const SPACING: f64 = 20.0;
@@ -40,6 +42,17 @@ const SETTLE: f64 = 30.0;
 pub const MAX_NODES: usize = 200;
 /// An AI line with more nodes than this is thinned to about it, the stock lines' density.
 const THIN_TO: usize = 150;
+/// The rule for thinning an AI line whose file asks for it, picked by the curve the game runs through the nodes
+/// ([`thin`]). A file without the field keeps the older one, since a room's games need the same nodes.
+const THINNING: u64 = 2;
+/// An AI line thinned by [`THINNING`] keeps at most this many nodes, as many as the longest stock line; more only when
+/// the points that have to stay and the gaps between them need more.
+const THIN_BY_CURVE: usize = 153;
+/// Set to anything, it thins every AI line by the older rule, for a comparison on one PC: in a room the two games'
+/// lines would have different nodes, and the guest would not see the host's race.
+pub const OLD_THINNING_ENV: &str = "SWOFTY_F1M_OLD_THINNING";
+/// What a line file that asks for a rule this launcher doesn't have says.
+const NEWER: &str = "This track needs a newer launcher. Update the launcher and try again.";
 /// Thinning keeps any point further than this from the line through the kept ones, in metres on the ground, at
 /// first; it widens until the line is down to [`THIN_TO`].
 const THIN_TOLERANCE: f64 = 1.5;
@@ -225,6 +238,10 @@ pub struct AiLine {
     /// and corner types still come from the shape.
     #[serde(default)]
     pub corners: Vec<Turn>,
+    /// Which rule thins a line with too many points for the game: 2 picks them by the curve the game runs through the
+    /// nodes and the room beside it; left out, the older rule.
+    #[serde(default)]
+    pub thinning: Option<u64>,
 }
 
 /// One of a real circuit's turns: its number and how far its apex is along the lap from the finish line, in metres.
@@ -243,8 +260,24 @@ pub enum Source {
     Splice(Splice),
 }
 
+/// The line file `data` holds.
+pub fn read(data: &[u8]) -> Result<Source> {
+    #[derive(Deserialize)]
+    struct Asks {
+        #[serde(default)]
+        thinning: Option<serde_json::Value>,
+    }
+    let asks = serde_json::from_slice::<Asks>(data).ok().and_then(|a| a.thinning);
+    if asks.is_some_and(|rule| rule.as_u64() != Some(THINNING)) {
+        return Err(Error::Other(NEWER.into()));
+    }
+    serde_json::from_slice(data).map_err(|e| Error::Other(e.to_string()))
+}
+
 /// The race line `source` describes, on the base track whose line is `base`.
 pub fn build(source: &Source, base: &Component) -> Result<Component> {
+    #[cfg(test)]
+    tests::BUILT.set(tests::BUILT.get() + 1);
     let line = match source {
         Source::Ai(ai) => from_ai(ai, base)?,
         Source::Splice(spec) => generate(&splice(base, spec)?, base)?,
@@ -1517,8 +1550,8 @@ fn simplify(pos: &[[f64; 3]], anchors: &[usize], closed: bool, tol: f64, gap: f6
 /// offsets kept inside the track's narrower side), or with `from_shape` are worked out from the line's own shape.
 /// Runoff the line doesn't carry is the stock tracks' usual, and the host's barriers are left out, since they stand
 /// where the host's roads run. Corner speeds and braking are worked out on every point of the AI line; a line with
-/// more nodes than [`THIN_TO`] is then thinned to about that, keeping the start, finish, pit ends, apexes and braking
-/// starts, and each kept lap node takes the slowest speed, the widths and runoff of the points from it to the next
+/// more nodes than [`THIN_TO`] is then thinned to about that (by [`thin`] when its file asks for it), keeping the
+/// start, finish, pit ends, apexes and braking starts, and each kept lap node takes the slowest speed, the widths and runoff of the points from it to the next
 /// kept one, and, where it is flat out and not just past an apex, a bend's or a straight's type by the radius most of
 /// that stretch has.
 pub fn from_ai(ai: &AiLine, host: &Component) -> Result<Component> {
@@ -1645,7 +1678,20 @@ pub fn from_ai(ai: &AiLine, host: &Component) -> Result<Component> {
     };
     stops.extend(lane_points.iter().copied().find(|&j| lane_at[j] >= zone_lo));
     stops.extend(lane_points.iter().copied().rev().find(|&j| lane_at[j] <= zone_hi));
+    let by_curve = ai.thinning == Some(THINNING) && std::env::var_os(OLD_THINNING_ENV).is_none();
     let (kept, lane) = match dt + ai.pit.len() + 2 > THIN_TO {
+        true if by_curve => thin::thin(
+            &thin::Whole {
+                lap: &dense,
+                widths: pts.iter().map(|x| x.width.map(f64::from)).collect(),
+                anchors: &anchors,
+                pit: &ai.pit,
+                stops: &stops,
+                entrance: ends[2],
+                exit: ends[3],
+            },
+            THIN_BY_CURVE,
+        ),
         false => (
             (0..dt).collect::<Vec<usize>>(),
             (0..ai.pit.len()).collect::<Vec<usize>>(),

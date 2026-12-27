@@ -7,11 +7,30 @@ const CLOSE_ASKED: [&str; 2] = [
     "[crash] the game's app state is exiting",
 ];
 const STALL_REPORT: &str = "[stall] load-stall report ";
+/// The one kind of stall that is over as soon as the game draws; a load can stand still while its screen is drawn.
+const NO_FRAMES: &str = ": the session froze: the game has drawn no frame ";
+const FLOW_MOVED: &str = "[career] flow \"";
+const FRAME_COUNT: &str = "[perf] last ";
 
 /// How long after it was asked for a fault still belongs to the close (`CLOSE_MS` in
 /// native/src/core/diagnostics/crash/exit_logic.hpp), and how long before it a fault may be why the player closed
 /// the game.
 const CLOSE_SECS: f64 = 60.0;
+
+/// A hang the core reported and the game has not come back from yet.
+#[derive(Debug)]
+struct Hang {
+    reported: f64,
+    no_frames: bool,
+}
+
+impl Hang {
+    /// Whether `line`, logged at `now`, shows that the game went on after the report.
+    fn over(&self, line: &str, now: f64) -> bool {
+        line.contains(FLOW_MOVED)
+            || (self.no_frames && frames_since(line, now).is_some_and(|from| from >= self.reported))
+    }
+}
 
 /// Follows one game process's loader log, line by line.
 #[derive(Debug, Default)]
@@ -19,19 +38,27 @@ pub(super) struct CloseWatch {
     asked: Option<f64>,
     last_fault: Option<f64>,
     fault_led_to_close: bool,
-    stall_reported_before_close: bool,
+    hang_before_close: Option<Hang>,
     first_fault_in_close: Option<String>,
 }
 
 impl CloseWatch {
     pub(super) fn line(&mut self, line: &str) {
         if line.contains(STALL_REPORT) {
-            self.stall_reported_before_close |= self.asked.is_none();
+            if self.asked.is_none() {
+                self.hang_before_close = Some(Hang {
+                    reported: log_time(line).unwrap_or(f64::INFINITY),
+                    no_frames: line.contains(NO_FRAMES),
+                });
+            }
             return;
         }
         let Some(now) = log_time(line) else {
             return;
         };
+        if self.asked.is_none() {
+            self.hang_before_close.take_if(|hang| hang.over(line, now));
+        }
         if CLOSE_ASKED.iter().any(|c| line.contains(c)) {
             self.close(now);
         } else if let Some(at) = fault_at(line) {
@@ -51,9 +78,10 @@ impl CloseWatch {
         self.first_fault_in_close = None;
     }
 
-    /// Where the game faulted on its way out, unless a fault or a reported stall came before the close.
+    /// Where the game faulted on its way out, unless a fault came right before the close or the
+    /// game was closed out of a reported hang.
     pub(super) fn fault(self) -> Option<String> {
-        if self.fault_led_to_close || self.stall_reported_before_close {
+        if self.fault_led_to_close || self.hang_before_close.is_some() {
             return None;
         }
         let ended_in_close = within(self.asked?, self.last_fault?);
@@ -63,6 +91,14 @@ impl CloseWatch {
 
 fn within(from: f64, to: f64) -> bool {
     (0.0..=CLOSE_SECS).contains(&(to - from))
+}
+
+/// When the minute began whose frames a frame count line logged at `now` gives, if the game drew any in it.
+fn frames_since(line: &str, now: f64) -> Option<f64> {
+    let (_, text) = line.split_once(FRAME_COUNT)?;
+    let (secs, rest) = text.split_once(" s: ")?;
+    let (frames, _) = rest.split_once(" frame(s)")?;
+    (frames.parse::<u64>().ok()? > 0).then_some(now - secs.parse::<f64>().ok()?)
 }
 
 /// The module and offset, or the address outside any module, a `[crash]` exception line names.
@@ -128,6 +164,49 @@ mod tests {
     fn a_game_with_a_reported_stall_before_the_close_was_not_just_closed() {
         assert_eq!(fault(&[STALL, CLOSE, NULL_CALL]), None);
         assert_eq!(fault(&[CLOSE, STALL, NULL_CALL]).as_deref(), Some("0x0"));
+    }
+
+    const FROZE: &str = "2026-12-22 22:10:00.500 [21244] [stall] load-stall report 1 of at most 3: the session froze: the \
+                         game has drawn no frame for 6.4 s, 37.3 s after the session started running; 231 thread(s) read \
+                         in 78 ms; written to swofty/stall-1.txt";
+    const STUCK_LOAD: &str = "2026-12-22 22:10:00.500 [21244] [stall] load-stall report 1 of at most 2: the load has not \
+                              moved for 45.2 s (no flow transition or screen open; threshold 45 s); 90 thread(s) read in \
+                              12 ms; written to swofty/stall-1.txt";
+    const FRAMES: &str = "2026-12-22 22:11:30.000 [ 3564] [perf] last 60 s: 3451 frame(s) (58 fps, p99 23.6 ms, 0 over 50 \
+                          ms); swofty 19.451 ms/s on game threads; worst call 1.00 ms";
+    const FLOW: &str = "2026-12-22 22:20:00.000 [16348] [career] flow \"StateSession\" Updating -> Exiting";
+
+    #[test]
+    fn a_hang_the_game_came_back_from_does_not_count() {
+        let closed = Some("ntdll.dll+0x1d868");
+        assert_eq!(fault(&[FROZE, FRAMES, CLOSE, UNWIND]).as_deref(), closed);
+        assert_eq!(fault(&[FROZE, FLOW, CLOSE, UNWIND]).as_deref(), closed);
+        assert_eq!(fault(&[STUCK_LOAD, FLOW, CLOSE, UNWIND]).as_deref(), closed);
+    }
+
+    #[test]
+    fn a_hang_the_game_was_closed_out_of_counts() {
+        let before_it = FRAMES.replace("22:11:30.000", "22:10:50.000");
+        let none_drawn = FRAMES.replace("3451 frame(s)", "0 frame(s)");
+        let memory = FRAMES.replace("3451 frame(s) (58 fps", "memory: RAM 12333/16313 MiB (");
+        for line in [&before_it, &none_drawn, &memory] {
+            assert_eq!(fault(&[FROZE, line, CLOSE, UNWIND]), None, "{line}");
+        }
+        assert_eq!(fault(&[FROZE, CLOSE, UNWIND]), None);
+        assert_eq!(
+            fault(&[FROZE, CLOSE, &FLOW.replace("22:20:00", "22:26:53"), UNWIND]),
+            None
+        );
+        assert_eq!(fault(&[STUCK_LOAD, FRAMES, CLOSE, UNWIND]), None);
+        let physics = FROZE.replace(
+            "the game has drawn no frame",
+            "a physics update has not come back",
+        );
+        assert_eq!(fault(&[&physics, FRAMES, CLOSE, UNWIND]), None);
+        let again = FROZE
+            .replace("22:10:00.500", "22:26:45.000")
+            .replace("report 1", "report 2");
+        assert_eq!(fault(&[FROZE, FRAMES, &again, CLOSE, UNWIND]), None);
     }
 
     #[test]

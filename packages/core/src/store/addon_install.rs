@@ -413,9 +413,23 @@ impl Store {
         self.remove_addon_with(id, |d| std::fs::remove_dir_all(d))
     }
 
+    /// Removes an addon the launcher itself made and couldn't finish, and keeps no copy of it.
+    pub(crate) fn discard_addon(&self, id: &str) -> Result<()> {
+        self.take_addon_out(id, false, |d| std::fs::remove_dir_all(d))
+    }
+
     pub(crate) fn remove_addon_with(
         &self,
         id: &str,
+        delete: impl FnMut(&Path) -> std::io::Result<()>,
+    ) -> Result<()> {
+        self.take_addon_out(id, true, delete)
+    }
+
+    fn take_addon_out(
+        &self,
+        id: &str,
+        keep: bool,
         mut delete: impl FnMut(&Path) -> std::io::Result<()>,
     ) -> Result<()> {
         if self.is_builtin(id) {
@@ -432,11 +446,11 @@ impl Store {
         }
         let name = AddonManifest::load(&dir).map_or_else(|_| id.to_owned(), |m| m.name);
         crate::game_folder::busy::refuse_change(&self.root, id, &name)?;
-        let listed = replaced::listed_again(&self.root, GAME, id, &dir, &Feed::f1_25(&self.root));
+        let keep = keep && !replaced::listed_again(&self.root, GAME, id, &dir, &Feed::f1_25(&self.root));
         let _write = profile_write();
         self.helpers.forget(id);
         let mut rename = |from: &Path, to: &Path| std::fs::rename(from, to);
-        if listed {
+        if !keep {
             delete_addon_dir(&dir, &name, &mut rename, &mut delete)?;
         } else {
             let gone = replaced::Removal {

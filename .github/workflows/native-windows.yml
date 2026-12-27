@@ -29,3 +29,11 @@ jobs:
         if: always()
         shell: bash
         run: bash native/test/run_pdh_test.sh
+      - name: Refused swapchain resize
+        if: always()
+        shell: bash
+        run: bash native/test/run_refused_resize_test.sh
+      - name: Window wait during a stuck Present
+        if: always()
+        shell: bash
+        run: bash native/test/run_window_wait_test.sh

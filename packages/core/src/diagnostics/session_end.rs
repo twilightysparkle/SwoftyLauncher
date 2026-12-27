@@ -453,6 +453,23 @@ mod tests {
     }
 
     #[test]
+    fn a_hang_the_game_came_back_from_leaves_the_end_as_it_was() {
+        let hang = "2026-12-22 20:40:00.100 [21244] [stall] load-stall report 1 of at most 3: the session froze: the game \
+                    has drawn no frame for 6.4 s, 37.3 s after the session started running; 90 thread(s) read in 12 ms; \
+                    written to swofty/stall-1.txt\n";
+        let raced_on = "2026-12-22 20:41:30.000 [ 3564] [perf] last 60 s: 3451 frame(s) (58 fps, p99 23.6 ms, 0 over 50 \
+                        ms); swofty 19.451 ms/s on game threads; worst call 1.00 ms\n";
+        assert_eq!(
+            resolve(&format!("{ATTACHED}{hang}{raced_on}{ASKED}{FAULT}{DIED}")).end,
+            Ending::ClosedFault
+        );
+        let hung = resolve(&format!("{ATTACHED}{hang}{DIED}"));
+        assert_eq!((hung.end, hung.crash_code), (Ending::Crash, Some(0xc000_0005)));
+        let crashed = resolve(&format!("{ATTACHED}{hang}{raced_on}{FAULT}{DIED}"));
+        assert_eq!((crashed.end, crashed.fault), (Ending::Crash, None));
+    }
+
+    #[test]
     fn a_fault_in_an_earlier_process_or_long_after_the_close_stays_a_crash() {
         let late = FAULT.replace("22:27:06.808", "22:28:06.808");
         assert_eq!(

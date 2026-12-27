@@ -1,0 +1,131 @@
+{
+ "schema": 1,
+ "name": "site_Ne_InputDeviceDirectInput_ResetResult",
+ "table": "globals",
+ "author": "ffb-reset-guard",
+ "row": {
+  "addr": "0x1446f304e",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "core",
+  "evidence": "decomp:own capstone disasm 0x1446f2ec0-0x1446f3660;xref:0x1446f301f,0x1446f31e8",
+  "notes": "In Ne_InputDeviceDirectInput_ResetForceFeedback (0x1446f2ec0), the instruction after the device's Acquire: edi = what SendForceFeedbackCommand(reset) answered at 0x1446f301f, rbx = the wheel [rsi+0x1e0], rsi = the effect set. The function only logs edi and goes on to CreateEffect at 0x1446f31e8. Not reached when the wheel has no device or the reset answers 0x80004001. The instruction is a cmp of a global byte with 1, and the jne after it uses its flags."
+ },
+ "signature": {
+  "id": "core.input_device_direct_input_reset_result",
+  "section": ".xtls",
+  "pattern": "48 8B 4B 10 48 8B 01 FF 50 38 80 3D ?? ?? ?? ?? 01",
+  "match": "0x1446f3044",
+  "anchor": "0xa",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1446f304e",
+  "kind": "mid",
+  "names": [
+   "site_Ne_InputDeviceDirectInput_ResetResult"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-27",
+    "by": "ffb-reset-guard",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/engine/ffb_reset_guard.cpp"
+  ],
+  "expect": "80 3D"
+ },
+ "verify": [
+  {
+   "date": "2026-12-27",
+   "verifier": "save-pool-blind",
+   "kind": "global",
+   "item": "site_Ne_InputDeviceDirectInput_ResetResult",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own capstone disasm 0x1446f2ec0-0x1446f3660;xref:0x1446f301f,0x1446f304b",
+   "notes": "V290007 Agree at L2. Addresses 1.0.141. edi = answer to SendForceFeedbackCommand(1), rbx = holder [rsi+0x1e0] with the device at +0x10, rsi = the object. eax = answer of Acquire, never used. Also not reached when the request byte is 0, less than 501 ms have passed, or the holder is null. Derived blind (result.md sha256 36252e27f26788e1, sealed before the record, the guard or the PR was opened). The function is equal instruction by instruction in Steam 1.0.141, Steam 1.0.145 and the EA 1.0.145 dump except the offsets of the request byte (+0x220, +0x218 on 1.0.145) and the section pointer (+0x228, +0x220 on 1.0.145). Another agent on the same account, not a second person. Code reading only, nothing run."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "ffb-reset-guard",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446f3044",
+    "target": "0x1446f304e"
+   },
+   "sigcheck": "passed",
+   "digest": "30d6ad91281f04b77ac6b6ee70bd7a9e057d4e458f307674a81bf2724cfaa28a"
+  },
+  {
+   "by": "ffb-reset-guard",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446f57d4",
+    "target": "0x1446f57de"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "a336ef749f1d94b52a3c4f4bf5ad85ac7f8daac6204340e84d30061714a30cee"
+  },
+  {
+   "by": "save-pool-blind",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446f3044",
+    "target": "0x1446f304e"
+   },
+   "sigcheck": "passed",
+   "digest": "30d6ad91281f04b77ac6b6ee70bd7a9e057d4e458f307674a81bf2724cfaa28a"
+  },
+  {
+   "by": "save-pool-blind",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446f57d4",
+    "target": "0x1446f57de"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "a336ef749f1d94b52a3c4f4bf5ad85ac7f8daac6204340e84d30061714a30cee"
+  }
+ ]
+}

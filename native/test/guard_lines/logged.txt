@@ -304,6 +304,11 @@
 [session] blank UI element guard off: needs %s and the return after it, which this build does not resolve
 [session] blank UI element guard off: the callers that need the element could not be guarded
 
+[log engine/ffb_reset_guard.cpp]
+[ffb] the wheel answered the force feedback reset with 0x%08x after %u failed tries (acquire 0x%08x), so the game makes its effects again%s
+[ffb] the force feedback reset failed (0x%08x, acquire 0x%08x) on a wheel that took none before, so the game goes on as it would alone%s
+[ffb] the wheel did not answer the force feedback reset (0x%08x, acquire 0x%08x), so the game makes no effects for it and tries again later%s
+
 [log engine/heap_sizes.cpp]
 %s
 %s

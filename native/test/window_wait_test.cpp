@@ -63,8 +63,81 @@ struct Game {
     bool present_stuck() const { return presents.stuck(WINDOW, now); }
 };
 
+// The places an exe keeps the function's address in: slots its import table names, and ones only their value gives away.
+struct Table {
+    struct Slot {
+        int id = -1;
+    };
+    int named = 0, by_address = 0;
+    bool writable = true;
+    int address_searches = 0;
+    std::vector<int> taken;
+
+    template <class F> void imports(F &&visit)
+    {
+        for (int i = 0; i < named; i++)
+            visit(Slot{i});
+    }
+    template <class F> void values(F &&visit)
+    {
+        address_searches++;
+        for (int i = 0; i < by_address; i++)
+            visit(Slot{100 + i});
+    }
+    bool take(const Slot &s)
+    {
+        if (writable)
+            taken.push_back(s.id);
+        return writable;
+    }
+};
+
+static void slots()
+{
+    using ww::State;
+    {
+        Table t{.named = 1, .by_address = 3};
+        ww::Armed a = ww::take_slots(t);
+        check(a.state == State::ARMED && !a.by_value && a.slots == 1 && t.taken == std::vector<int>{0} && !t.address_searches,
+              "a slot the import table names is taken and nothing is looked for by address");
+    }
+    {
+        Table t{.named = 2};
+        ww::Armed a = ww::take_slots(t);
+        check(a.state == State::ARMED && a.slots == 2 && t.taken.size() == 2, "every slot the import table names is taken");
+    }
+    {
+        Table t{.named = 1, .by_address = 1, .writable = false};
+        ww::Armed a = ww::take_slots(t);
+        check(a.state == State::REFUSED && !a.by_value && !t.address_searches,
+              "a named slot that cannot be written is not made up for by address");
+    }
+    {
+        Table t{.by_address = 1};
+        ww::Armed a = ww::take_slots(t);
+        check(a.state == State::ARMED && a.by_value && a.slots == 1 && t.taken == std::vector<int>{100},
+              "with no named slot the single one found by address is taken");
+    }
+    {
+        Table t{.by_address = 2};
+        ww::Armed a = ww::take_slots(t);
+        check(a.state == State::SEVERAL && a.slots == 2 && t.taken.empty(), "of two found by address none is taken");
+    }
+    {
+        Table t{};
+        ww::Armed a = ww::take_slots(t);
+        check(a.state == State::NONE && a.slots == 0 && t.taken.empty(), "with none found nothing is taken");
+    }
+    {
+        Table t{.by_address = 1, .writable = false};
+        ww::Armed a = ww::take_slots(t);
+        check(a.state == State::REFUSED && a.by_value && a.slots == 1, "one found by address that cannot be written is told");
+    }
+}
+
 int main()
 {
+    slots();
     {
         Game g;
         g.present(3);

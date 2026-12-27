@@ -298,6 +298,14 @@ impl Package {
         store.remove_addon(id)
     }
 
+    /// Deletes a package that couldn't be finished. Unlike [`Package::delete`] it keeps no copy.
+    pub(super) fn discard(store: &Store, id: &str) -> Result<()> {
+        if !is_package(store, id) {
+            return Err(not_a_package(id));
+        }
+        store.discard_addon(id)
+    }
+
     pub fn export_zip(store: &Store, id: &str, out: &Path) -> Result<()> {
         if !is_package(store, id) {
             return Err(not_a_package(id));

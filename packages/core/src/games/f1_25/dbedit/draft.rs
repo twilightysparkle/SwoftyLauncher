@@ -317,7 +317,7 @@ impl Draft {
                 p.save(store, catalog)
             });
         if let Err(e) = made {
-            Package::delete(store, &p.id).ok();
+            Package::discard(store, &p.id).ok();
             return Err(e);
         }
         if !d.author.trim().is_empty() {

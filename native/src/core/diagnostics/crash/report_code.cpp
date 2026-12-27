@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/diagnostics/crash/capture.hpp"
 #include "core/diagnostics/crash/code_bytes_logic.hpp"
 #include "core/diagnostics/crash/constants.hpp"
 #include "core/diagnostics/crash/process.hpp"
@@ -203,15 +204,18 @@ void section_code(const Request &r)
             function(shown, "called last before it", last, last, true);
     }
     // The thread of an earlier exception has run on since, over the stack it had then.
-    if (!prior)
-        walk(c, r.lo, r.hi, REPORT_FRAMES, [&](int i, const CONTEXT &frame) {
-            if (i && game_code(frame.Rip)) {
+    if (!prior) {
+        CONTEXT from = walk_from(r.has_exception ? &r.rec : nullptr, c, r.lo, r.hi);
+        bool at_caller = from.Rip != c.Rip;
+        walk(from, r.lo, r.hi, REPORT_FRAMES, [&](int i, const CONTEXT &frame) {
+            if ((i || at_caller) && game_code(frame.Rip)) {
                 char role[24];
                 snprintf(role, sizeof role, "stack #%d", i);
                 function(shown, role, frame.Rip, frame.Rip - 1, false);
             }
             return shown.n < cb::FUNCTIONS;
         });
+    }
     if (!shown.n)
         report_writer.out.put("  none of it is the game's\n");
 }

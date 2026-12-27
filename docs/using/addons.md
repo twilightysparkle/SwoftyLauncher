@@ -138,6 +138,8 @@ The launcher keeps your copy for 14 days, unless the Addon Browser has the same 
 
 When you uninstall an addon or install a file over it, the launcher keeps the copy you had for 14 days in `$DATA/set-aside/replaced-addons/f1_25/` and says so. Each copy's folder is named after the addon's id, its version and a number for the time. The launcher keeps none when the new files are the same, or when the Addon Browser still has that very version and you haven't changed it. For an addon installed with an earlier launcher version it always keeps one. An update from the Addon Browser keeps none.
 
+**Settings** › **Storage** › **Cleanup** shows how much space the kept copies take. **Open folder** opens their folder, and **Delete copies** deletes all of them.
+
 To get a copy back, close the game and drop its folder on the launcher. Its settings, its place in the order and whether it was on aren't in it. If there isn't enough space to keep a copy, the launcher says so and changes nothing.
 
 ## Addons that can't be used

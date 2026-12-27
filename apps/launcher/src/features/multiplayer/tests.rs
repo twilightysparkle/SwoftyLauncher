@@ -1498,6 +1498,8 @@ mod room_fit {
         let line = kept_line(&job.take_kept()).unwrap();
         assert!(line.contains("Look, Track") && line.contains("kept"), "{line}");
         assert_eq!(kept_line(&job.take_kept()), None);
+        let one = kept_line(&[("Look".into(), "kept/a".into())]).unwrap();
+        assert_eq!(one, "Your previous copy of Look is kept for 14 days in kept.");
     }
 
     #[test]

@@ -55,6 +55,79 @@ void backtrace(CONTEXT ctx, bool skip_self)
     }
 }
 
+namespace {
+
+struct ProcessMemory {
+    bool read(uint64_t from, void *to, size_t n) const
+    {
+        SIZE_T got = 0;
+        return readable(from, n) && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(from), to, n, &got) &&
+               got == n;
+    }
+    bool code(uint64_t a) const
+    {
+        constexpr DWORD EXECUTABLE = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        MEMORY_BASIC_INFORMATION m;
+        return VirtualQuery(reinterpret_cast<const void *>(a), &m, sizeof m) && m.State == MEM_COMMIT && m.Type == MEM_IMAGE &&
+               (m.Protect & EXECUTABLE) && !(m.Protect & (PAGE_GUARD | PAGE_NOACCESS));
+    }
+};
+
+CONTEXT start_at(const lost_code::Found &found, CONTEXT ctx)
+{
+    ctx.Rip = found.caller_known ? found.top().value : 0;
+    ctx.Rsp += found.caller_known ? 8 : 0;
+    return ctx;
+}
+
+}
+
+bool lost_code_at(const EXCEPTION_RECORD *rec, const CONTEXT &ctx, uintptr_t lo, uintptr_t hi, lost_code::Found &found)
+{
+    if (!rec)
+        return false;
+    lost_code::Fault f{rec->ExceptionCode, rec->NumberParameters, 0, 0, ctx.Rip, ctx.Rsp, lo, hi};
+    if (f.parameters >= 2) {
+        f.access = rec->ExceptionInformation[0];
+        f.target = rec->ExceptionInformation[1];
+    }
+    return lost_code::look(f, ProcessMemory{}, found);
+}
+
+void lost_module(uint64_t a, char *out, size_t cap)
+{
+    constexpr int MAPPED_FILE_NAME = 2;
+    struct {
+        USHORT length, capacity;
+        const wchar_t *text;
+        wchar_t room[512];
+    } name;
+    MEMORY_BASIC_INFORMATION m;
+    if (!VirtualQuery(reinterpret_cast<const void *>(a), &m, sizeof m)) {
+        snprintf(out, cap, "0x%llx", (unsigned long long)a);
+        return;
+    }
+    auto base = reinterpret_cast<uintptr_t>(m.AllocationBase);
+    char file[64];
+    snprintf(file, sizeof file, "the module at 0x%llx", (unsigned long long)base);
+    if (process.query_memory &&
+        process.query_memory(GetCurrentProcess(), m.AllocationBase, MAPPED_FILE_NAME, &name, sizeof name, nullptr) >= 0) {
+        int end = name.length / 2, from = end, n = 0;
+        while (from > 0 && name.text[from - 1] != L'\\')
+            from--;
+        for (; from < end && n < int(sizeof file) - 1; from++)
+            file[n++] = name.text[from] >= 0x20 && name.text[from] < 0x7f ? char(name.text[from]) : '?';
+        file[n] = 0;
+    }
+    snprintf(out, cap, "%s+0x%llx", file, (unsigned long long)(a - base));
+}
+
+CONTEXT walk_from(const EXCEPTION_RECORD *rec, const CONTEXT &ctx, uintptr_t lo, uintptr_t hi)
+{
+    lost_code::Found found;
+    return lost_code_at(rec, ctx, lo, hi, found) ? start_at(found, ctx) : ctx;
+}
+
 bool first_time(uintptr_t ip)
 {
     LONG n = capture.seen_count < MAX_SEEN ? capture.seen_count : MAX_SEEN;
@@ -104,7 +177,18 @@ void report(const char *when, EXCEPTION_POINTERS *e)
            b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
     }
     cl("[crash]   stack:");
-    backtrace(*c, false);
+    uintptr_t lo, hi;
+    stack_bounds(lo, hi);
+    lost_code::Found found;
+    if (!lost_code_at(r, *c, lo, hi, found)) {
+        backtrace(*c, false);
+        return;
+    }
+    char line[lost_code::LINE];
+    lost_code::headline(found, line, sizeof line);
+    cl("[crash]   %s", line);
+    lost_code::details(found, lost_module, [](const char *text) { cl("[crash]   %s", text); });
+    backtrace(start_at(found, *c), false);
 }
 
 bool enter() { return InterlockedCompareExchange(&capture.busy, (LONG)GetCurrentThreadId(), 0) == 0; }

@@ -56,7 +56,7 @@ pub(crate) struct HowArgs {
 fn note(n: ClientNote) {
     match n {
         ClientNote::Log(line) => crate::console::output::say("info", &line),
-        ClientNote::Warn(line) => crate::console::output::say("warn", &line),
+        ClientNote::Warn(line) | ClientNote::OtherAccount(line) => crate::console::output::say("warn", &line),
         ClientNote::Stage(text) => crate::console::output::say("info", text),
         ClientNote::RunAsAdmin(program) => crate::console::output::say(
             "warn",

@@ -45,11 +45,18 @@ pub(super) type Kept = Vec<(String, PathBuf)>;
 pub(crate) fn kept_line(kept: &[(String, PathBuf)]) -> Option<String> {
     let folder = kept.first()?.1.parent()?;
     let names: Vec<&str> = kept.iter().map(|(name, _)| name.as_str()).collect();
-    Some(trf!(
-        "The copies of {addons} you had before are kept for 14 days in {folder}.",
-        addons = names.join(", "),
-        folder = folder.display()
-    ))
+    Some(match names.as_slice() {
+        [name] => trf!(
+            "Your previous copy of {addon} is kept for 14 days in {folder}.",
+            addon = name,
+            folder = folder.display()
+        ),
+        _ => trf!(
+            "Your previous copies of {addons} are kept for 14 days in {folder}.",
+            addons = names.join(", "),
+            folder = folder.display()
+        ),
+    })
 }
 
 impl MatchJob {

@@ -562,6 +562,30 @@ pub fn choose(
     }
 }
 
+/// What Play says before it starts the exe of a copy in the profile folder of another Windows account than `profile`,
+/// the one the launcher runs in: the Epic Games Launcher keeps its list of installed games in the profile that installed
+/// them, so the copy looks like one no store reports, and the game closes without that account's Epic sign-in.
+pub fn other_account(game_dir: &Path, profile: &Path) -> Option<String> {
+    let lower = |p: &Path| -> Vec<String> {
+        p.components()
+            .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+            .collect()
+    };
+    let (game, own) = (lower(game_dir), lower(profile));
+    let at = own.len().checked_sub(1)?;
+    let owner = game.get(at)?;
+    if game[..at] != own[..at] || *owner == own[at] || owner == "public" || game.len() <= own.len() {
+        return None;
+    }
+    let owner: PathBuf = game_dir.components().take(own.len()).collect();
+    Some(format!(
+        "F1 Manager 2024 is in {}, the folder of another Windows account than the one Swofty Launcher runs in. If the \
+         Epic Games Launcher installed it there, the game closes again without that account's sign-in. Close both \
+         launchers and start both normally from that account, not as administrator",
+        owner.display()
+    ))
+}
+
 /// The current launcher version, for the session and the inputs.
 fn launcher() -> String {
     crate::updates::release::current_version().to_string()
@@ -952,6 +976,10 @@ pub fn start_with(
             host.open_uri(&uri)?;
         }
         Route::Direct => {
+            let profile = std::env::var_os("USERPROFILE").map(PathBuf::from);
+            if let Some(line) = profile.and_then(|p| other_account(game_dir, &p)) {
+                note(ClientNote::OtherAccount(line));
+            }
             note(ClientNote::Log(format!(
                 "starting {} for the session {}",
                 game_dir.join(EXE).display(),

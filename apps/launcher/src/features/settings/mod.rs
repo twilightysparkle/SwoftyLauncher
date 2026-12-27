@@ -32,7 +32,7 @@ use form::SettingsSection;
 use group::{Card, Found, Group, Query};
 
 pub use category::{Category, General};
-pub use usage::{GameCopy, clear_logs_at_start, low_space_warning};
+pub use usage::{GameCopy, KeptCopies, clear_logs_at_start, low_space_warning};
 
 const SECTION_GAP: f32 = 20.;
 // Reserve enough room for the label beside long controls at the active UI scale.
@@ -154,6 +154,8 @@ pub struct Settings {
     pub category: Category,
     pub usage: Option<Usage>,
     pub prunable: swofty_core::data::space::Pruned,
+    /// The copies kept of addons the player replaced or uninstalled.
+    pub kept: KeptCopies,
     pub measuring: bool,
     pub clearing: bool,
     pub cache: GameCopy,
@@ -205,6 +207,7 @@ impl Shell {
     pub(crate) fn settings_follow_game(&mut self) {
         let rail = self.settings_rail_groups();
         self.settings.category = self.settings.category.for_game(self.games.active, &rail);
+        self.settings.kept.count_again();
     }
 
     pub(crate) fn settings_page(&mut self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -222,10 +225,11 @@ impl Shell {
             .iter()
             .find(|t| t.categories.contains(&category))
             .map_or(std::slice::from_ref(&category), |t| t.categories.as_slice());
-        if (query.is_some() || shown.contains(&Category::General(General::Storage)))
-            && self.settings.usage.is_none()
-        {
-            Settings::measure(self, cx);
+        if query.is_some() || shown.contains(&Category::General(General::Storage)) {
+            if self.settings.usage.is_none() {
+                Settings::measure(self, cx);
+            }
+            self.count_kept(cx);
         }
         if query.is_some() || matches!(category, Category::General(General::Account | General::Privacy)) {
             privacy::SocialSettings::load(self, cx);

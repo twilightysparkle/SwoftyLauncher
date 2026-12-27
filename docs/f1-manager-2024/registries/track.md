@@ -159,6 +159,7 @@ A line file is the race line for `layout`: an AI line in the level, for a track 
 - Per lap point, each optional: `widths` (metres either side, inside then outside), `runoff` (inside then outside, metres from the track's edge to the first barrier or wall: 0 is a wall at the edge, at most 20), `offsets` (dynamic line offsets in metres) and `kerbs` (high risk kerb flags). A list has one entry per lap point.
 - Marks, each optional: `finish`, `grid`, `garages`, `pit_stops`, `sectors` and `drs` (each zone's detection point, start and end). A mark left out goes where the base track has it, by share of the lap or the pit lane.
 - `offsets` and `kerbs` left out come from the base track by share of the lap. `"from_shape": true` works them out from the line's own shape and widths instead.
+- `"thinning": 2` picks the points a dense line keeps by the curve the game drives and the `widths`, so the car stays closer to `lap`, sideways and in height. It needs a launcher that knows it. Left out, the older rule applies.
 - `runoff` left out is the stock tracks' usual away from the streets. The base track's barriers are left out, and a dense line is thinned to the stock lines' density.
 - `corners` are the real circuit's turns in lap order from turn 1, with `at` in metres along `lap` from the finish line to the turn's apex. The line then has one corner per turn, numbered as the circuit numbers them, in place of one per bend worked out from its shape. Speeds, braking and corner types still come from the shape.
 

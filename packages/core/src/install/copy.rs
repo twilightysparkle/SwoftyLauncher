@@ -377,6 +377,7 @@ impl<'a> Installer<'a> {
                 ));
                 told = std::time::Instant::now();
             }
+            !(self.session && crate::game_folder::busy::cancel_requested(self.data))
         });
         match synced {
             Ok(s) => LinkCache {
@@ -386,9 +387,13 @@ impl<'a> Installer<'a> {
                 unlinkable: false,
             },
             Err(why) => {
-                (self.out)(&format!(
-                    "installing: link cache unavailable ({why}); copying instead"
-                ));
+                if why == crate::cache::link::STOPPED {
+                    (self.out)("installing: cancelled; the files copied so far stay for the next Play");
+                } else {
+                    (self.out)(&format!(
+                        "installing: link cache unavailable ({why}); copying instead"
+                    ));
+                }
                 LinkCache {
                     failure: Some(why),
                     ..LinkCache::default()

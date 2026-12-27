@@ -669,6 +669,52 @@ fn a_build_cancelled_mid_copy_leaves_the_game_folder_as_it_was() {
 }
 
 #[test]
+fn a_build_cancelled_while_it_copies_to_the_game_drive_leaves_the_game_folder_and_keeps_the_copies() {
+    let f = Fixture::new("cancel-cache");
+    let original = f.snapshot();
+    let game = f.game();
+    let _wrapper = SessionLock::try_acquire(&f.data).unwrap().unwrap();
+    let seen = std::cell::RefCell::new(Vec::new());
+    let progress = |done: usize, total: usize| {
+        seen.borrow_mut().push((done, total));
+        if done == 2 {
+            busy::request_cancel(&f.data).unwrap();
+        }
+    };
+    let inst = Installer {
+        session: true,
+        progress: &progress,
+        free_space: |_| Some(1 << 40),
+        ..Installer::new(&f.data, &game)
+    };
+    let Err(swofty_core::Error::Cancelled) = inst.apply(&f.plan()) else {
+        panic!("the cancel must stop the copy to the game drive");
+    };
+    let seen = seen.into_inner();
+    let total = seen[0].1;
+    assert!(total > 2, "{seen:?}");
+    assert_eq!(seen, [(1, total), (2, total)]);
+    assert_eq!(f.read(GVDB), "db-v1", "nothing was placed yet");
+    Installer::new(&f.data, &game).roll_back(false).unwrap();
+    assert_eq!(f.snapshot(), original);
+
+    busy::clear_cancel(&f.data);
+    let lines = std::cell::RefCell::new(Vec::new());
+    let out = |line: &str| lines.borrow_mut().push(line.to_owned());
+    let inst = Installer {
+        session: true,
+        out: &out,
+        free_space: |_| Some(1 << 40),
+        ..Installer::new(&f.data, &game)
+    };
+    inst.apply(&f.plan()).unwrap();
+    let lines = lines.into_inner();
+    let went_on = format!("{} copied into it, 2 reused", total - 2);
+    assert!(lines.iter().any(|l| l.contains(&went_on)), "{lines:?}");
+    assert_eq!(f.read(GVDB), "db-modded");
+}
+
+#[test]
 fn a_build_whose_process_died_is_cleaned_up_by_the_next_session() {
     let f = Fixture::new("died");
     let original = f.snapshot();

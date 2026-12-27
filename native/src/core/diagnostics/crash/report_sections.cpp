@@ -51,16 +51,23 @@ bool call_before(uintptr_t v)
     return rd.read(v - 8, b, 8) && report_text::call_before(b);
 }
 
-void section_stack(const CONTEXT &ctx, uintptr_t lo, uintptr_t hi, const char *title)
+void section_stack(const EXCEPTION_RECORD *rec, const CONTEXT &ctx, uintptr_t lo, uintptr_t hi, const char *title)
 {
     report_writer.out.put("\n== %s\n", title);
     char w[512];
-    int frames = walk(ctx, lo, hi, REPORT_FRAMES, [&](int i, const CONTEXT &c) {
+    lost_code::Found found;
+    bool lost = lost_code_at(rec, ctx, lo, hi, found);
+    if (lost) {
+        lost_code::headline(found, w, sizeof w);
+        report_writer.out.put("  %s\n", w);
+        lost_code::details(found, lost_module, [](const char *text) { report_writer.out.put("  %s\n", text); });
+    }
+    int frames = walk(walk_from(rec, ctx, lo, hi), lo, hi, REPORT_FRAMES, [&](int i, const CONTEXT &c) {
         where_into(w, sizeof w, c.Rip, true);
         report_writer.out.put("  #%-2d %016llx rsp=%016llx  %s\n", i, (unsigned long long)c.Rip, (unsigned long long)c.Rsp, w);
         return true;
     });
-    if (frames <= 1)
+    if (frames <= 1 && !lost)
         report_writer.out.put("  (the unwind stopped at the first frame)\n");
     report_writer.out.put("\n== Return addresses found on the stack (rsp to +0x%zx)\n", STACK_SCAN);
     uintptr_t end = std::min<uintptr_t>(hi, ctx.Rsp + STACK_SCAN);
@@ -131,7 +138,9 @@ void summary_line(const Request &r)
     std::string frames;
     char w[512];
     int kept = 0;
-    walk(prior ? r.prior.ctx : r.ctx, prior ? r.prior.lo : r.lo, prior ? r.prior.hi : r.hi, 24, [&](int, const CONTEXT &c) {
+    uintptr_t lo = prior ? r.prior.lo : r.lo, hi = prior ? r.prior.hi : r.hi;
+    const EXCEPTION_RECORD *rec = prior ? &r.prior.rec : r.has_exception ? &r.rec : nullptr;
+    walk(walk_from(rec, prior ? r.prior.ctx : r.ctx, lo, hi), lo, hi, 24, [&](int, const CONTEXT &c) {
         const Mod *m = modules.at(c.Rip);
         if (m && m->base == reinterpret_cast<uintptr_t>(process.self))
             return true;
@@ -192,7 +201,7 @@ void step_prior(Request &r)
     pr.hi = p.hi;
     pr.tid = p.tid;
     section_registers(pr);
-    section_stack(p.ctx, p.lo, p.hi, "Stack of the earlier exception");
+    section_stack(&p.rec, p.ctx, p.lo, p.hi, "Stack of the earlier exception");
 }
 
 void step_dred(Request &r)
@@ -228,7 +237,9 @@ const Step STEPS[NSTEPS] = {
     {"the Exception section", [](Request &r) { section_exception(r); }},
     {"the Registers section", [](Request &r) { section_registers(r); }},
     {"the Stack section",
-     [](Request &r) { section_stack(r.ctx, r.lo, r.hi, "Stack (unwound with the modules' exception data)"); }},
+     [](Request &r) {
+         section_stack(r.has_exception ? &r.rec : nullptr, r.ctx, r.lo, r.hi, "Stack (unwound with the modules' exception data)");
+     }},
     {"the Earlier fatal-class exception section", step_prior},
     {"the Code around rip and Memory sections", [](Request &r) { section_memory(r); }},
     {"the Ne heap section", [](Request &r) { section_heap(r); }},

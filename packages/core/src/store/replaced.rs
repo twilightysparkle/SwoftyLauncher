@@ -53,6 +53,37 @@ struct Replaced {
     moving: bool,
 }
 
+/// The copies kept when they were counted, and what they took on the disk.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Copies {
+    pub bytes: u64,
+    folders: Vec<PathBuf>,
+}
+
+impl Copies {
+    /// Those of `folders` that are there. Walks their files.
+    fn of(folders: impl IntoIterator<Item = PathBuf>) -> Self {
+        let folders: Vec<PathBuf> = folders.into_iter().filter(|at| at.is_dir()).collect();
+        Self {
+            bytes: folders.iter().map(|at| crate::data::space::dir_size(at)).sum(),
+            folders,
+        }
+    }
+
+    pub fn count(&self) -> usize {
+        self.folders.len()
+    }
+}
+
+/// What [`delete_copies`] did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Deleted {
+    pub count: usize,
+    pub bytes: u64,
+    /// The copies it should have deleted that are still there.
+    pub left: usize,
+}
+
 /// What is in an addon's folder by its path there: a file, or None for a folder.
 type Parts = BTreeMap<String, Option<File>>;
 
@@ -62,11 +93,72 @@ struct File {
     sha256: String,
 }
 
+/// Where the replaced addons of all games are in the data folder `data`.
+pub fn root(data: &Path) -> PathBuf {
+    crate::game_folder::recovery::set_aside_dir(data).join("replaced-addons")
+}
+
 /// Where the replaced addons of `game` are in the data folder `data`.
 pub fn dir(data: &Path, game: &str) -> PathBuf {
-    crate::game_folder::recovery::set_aside_dir(data)
-        .join("replaced-addons")
-        .join(game)
+    root(data).join(game)
+}
+
+/// The folders of the games that have an index in the data folder `data`.
+fn games(data: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(root(data))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|dir| dir.join(INDEX).is_file())
+        .collect()
+}
+
+/// The copies kept of every game, but none that may be the only copy of an installed addon. Walks their files, so run
+/// it off the UI thread.
+pub fn copies(data: &Path) -> Copies {
+    Copies::of(games(data).into_iter().flat_map(|dir| {
+        let kept = noted(&dir).kept;
+        kept.into_iter()
+            .filter(|r| !r.moving && plain(&r.folder))
+            .map(move |r| dir.join(r.folder))
+    }))
+}
+
+/// Deletes the copies `counted` holds, as [`copies`] gave them. One kept since then stays, and so does one that may be
+/// the only copy of an installed addon.
+pub fn delete_copies(data: &Path, counted: &Copies) -> Result<Deleted> {
+    let there = Copies::of(counted.folders.iter().cloned());
+    for dir in games(data) {
+        let game = Some(dir.as_path());
+        if counted.folders.iter().any(|at| at.parent() == game) {
+            let _held = locked(&dir)?;
+            clean_held(&dir, |r| counted.folders.contains(&dir.join(&r.folder)));
+        }
+    }
+    let left = Copies::of(there.folders.iter().cloned());
+    Ok(Deleted {
+        count: there.count() - left.count(),
+        bytes: there.bytes.saturating_sub(left.bytes),
+        left: left.count(),
+    })
+}
+
+/// How often this launcher changed the copies kept, by the folder [`root`] gives.
+static CHANGES: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
+
+/// A number that is another one once this launcher kept or deleted a copy in the data folder `data`.
+pub fn changes(data: &Path) -> u64 {
+    let changes = CHANGES.lock().unwrap_or_else(PoisonError::into_inner);
+    changes.get(&root(data)).copied().unwrap_or_default()
+}
+
+/// Has [`changes`] say that the copies in `dir`, a game's folder, may be others now.
+fn changed(dir: &Path) {
+    if let Some(root) = dir.parent() {
+        let mut changes = CHANGES.lock().unwrap_or_else(PoisonError::into_inner);
+        *changes.entry(root.to_path_buf()).or_default() += 1;
+    }
 }
 
 fn noted(dir: &Path) -> Index {
@@ -448,6 +540,7 @@ fn clean_held(dir: &Path, goes: impl Fn(&Replaced) -> bool) {
     if left != index {
         note(dir, &left).ok();
     }
+    changed(dir);
 }
 
 /// Puts back into `addons` an addon whose replacement stopped between the two renames, which left it only here, then
@@ -763,6 +856,101 @@ pub(crate) mod tests {
         assert_eq!((text(&kept), text(&dest)), ("mine".into(), "host".into()));
         settled(&data, 14 * DAY + 1);
         assert!(!kept.exists());
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn the_player_can_delete_every_copy_but_the_only_one_of_an_addon() {
+        let data = data("delete");
+        assert_eq!(copies(&data), Copies::default());
+        assert_eq!(
+            delete_copies(&data, &Copies::default()).unwrap(),
+            Deleted::default()
+        );
+        let dest = addon(&data, "a.one", "mine");
+        let kept = room(&data, "a.one", "room", 0).unwrap();
+        let own = dir(&data, "g").join("not-noted");
+        folder(&own, "own");
+        let counted = copies(&data);
+        assert_eq!((counted.count(), counted.bytes), (1, 4));
+
+        addon(&data, "a.two", "only");
+        let stopped = put(&data, "a.two", "room", 1, |_, dest, kept| {
+            std::fs::rename(dest, kept.unwrap()).unwrap();
+            Err(Error::Other("stopped".into()))
+        });
+        assert!(stopped.is_err());
+        assert_eq!(copies(&data), counted, "the only copy isn't offered");
+        let deleted = Deleted {
+            count: 1,
+            bytes: 4,
+            left: 0,
+        };
+        assert_eq!(delete_copies(&data, &counted).unwrap(), deleted);
+        assert_eq!(
+            delete_copies(&data, &counted).unwrap(),
+            Deleted::default(),
+            "gone already"
+        );
+        assert!(!kept.exists() && own.exists());
+        assert_eq!(text(&dest), "room");
+        assert_eq!(settled(&data, 2).len(), 1);
+        assert_eq!(text(&data.join("addons/a.two")), "only");
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn a_copy_kept_after_the_count_stays_when_the_counted_ones_are_deleted() {
+        let data = data("later");
+        addon(&data, "a.one", "one");
+        addon(&data, "a.two", "two");
+        let first = room(&data, "a.one", "room", 0).unwrap();
+        let counted = copies(&data);
+        assert_eq!(counted.count(), 1);
+
+        let later = room(&data, "a.two", "room", 1).unwrap();
+        addon(&data, "a.one", "one again");
+        let again = room(&data, "a.one", "next", 2).unwrap();
+        let deleted = delete_copies(&data, &counted).unwrap();
+        assert_eq!((deleted.count, deleted.left), (1, 0));
+        assert!(!first.exists());
+        assert_eq!((text(&later), text(&again)), ("two".into(), "one again".into()));
+        assert_eq!(copies(&data).count(), 2);
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn every_way_a_copy_is_kept_or_deleted_is_noticed_once_it_is_done() {
+        let data = data("noticed");
+        let seen = std::cell::Cell::new(changes(&data));
+        let noticed = |why: &str| {
+            assert!(changes(&data) > seen.get(), "{why}");
+            seen.set(changes(&data));
+        };
+
+        addon(&data, "a.one", "mine");
+        room(&data, "a.one", "room", 0).unwrap();
+        noticed("a room");
+        addon(&data, "a.one", "mine again");
+        by_hand(&data, "a.one", "file", 1).unwrap();
+        noticed("an install from a file");
+        let dest = addon(&data, "a.two", "mine");
+        let gone = Removal {
+            id: "a.two",
+            name: "Two",
+            version: "1.0.0",
+            now: 2,
+        };
+        remove_keeping(&data, "g", &gone, |kept| {
+            std::fs::rename(&dest, kept).map_err(io_err(&dest))?;
+            assert_eq!(changes(&data), seen.get(), "not before it is there");
+            Ok(())
+        })
+        .unwrap();
+        noticed("a removal");
+        delete_copies(&data, &copies(&data)).unwrap();
+        noticed("a deletion");
+        take_news(&data);
         std::fs::remove_dir_all(&data).ok();
     }
 

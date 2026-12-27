@@ -192,7 +192,14 @@ fn lists_duplicates_and_deletes() {
         ("dbedit.beta-copy", "2.0.0", "Max", 1)
     );
     assert_eq!(info.game_build, cat.build_id());
+    let news = || crate::store::replaced::take_news(&s.root).len();
+    news();
+    let half = Package::create(&s, "Half made").unwrap();
+    Package::discard(&s, &half.id).unwrap();
+    assert!(!is_package(&s, &half.id) && Package::discard(&s, &half.id).is_err());
+    assert_eq!(news(), 0, "the launcher's own, so no copy is kept");
     Package::delete(&s, &b.id).unwrap();
+    assert_eq!(news(), 1, "the player's delete keeps a copy");
     assert!(!is_package(&s, &b.id) && Package::open(&s, &b.id).is_err());
     assert!(Package::delete(&s, "swofty.core").is_err());
     assert_eq!(list(&s).unwrap().len(), 2);

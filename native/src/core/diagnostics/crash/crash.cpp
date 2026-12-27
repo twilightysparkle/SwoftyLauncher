@@ -189,6 +189,8 @@ void crash_attach(SwoftyApi *a, const std::wstring &dir)
     HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
     process.query_thread =
         reinterpret_cast<ThreadInfoFn>(reinterpret_cast<void *>(GetProcAddress(ntdll, "NtQueryInformationThread")));
+    process.query_memory =
+        reinterpret_cast<QueryMemoryFn>(reinterpret_cast<void *>(GetProcAddress(ntdll, "NtQueryVirtualMemory")));
     process.wine_version =
         reinterpret_cast<const char *(*)()>(reinterpret_cast<void *>(GetProcAddress(ntdll, "wine_get_version")));
     auto describe = reinterpret_cast<HRESULT(WINAPI *)(HANDLE, PCWSTR)>(

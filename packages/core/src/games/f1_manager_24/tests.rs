@@ -3933,6 +3933,30 @@ fn a_copy_with_an_egstore_folder_is_followed_through_the_epic_restart() {
 }
 
 #[test]
+fn a_copy_in_another_accounts_folder_is_named_before_its_exe_starts() {
+    let other = |game: &str| play::other_account(Path::new(game), Path::new("/Users/User"));
+    let said = other("/Users/Sam/Epic Games/F1Manager2024")
+        .unwrap()
+        .replace('\\', "/");
+    assert!(said.contains(" in /Users/Sam, the folder"), "{said}");
+    for own in [
+        "/Users/User/Epic Games/F1Manager2024",
+        "/users/USER/Epic Games/F1Manager2024",
+        "/Users/Public/F1Manager2024",
+        "/Program Files/Epic Games/F1Manager2024",
+        "/Games/F1Manager2024",
+        "/Users/F1Manager2024",
+        "/",
+    ] {
+        assert_eq!(other(own), None, "{own}");
+    }
+    assert_eq!(
+        play::other_account(Path::new("/Users/Sam/Game"), Path::new("")),
+        None
+    );
+}
+
+#[test]
 fn a_restart_counts_only_when_it_runs_from_the_game_folder() {
     let dir = Path::new(r"E:\Games\F1Manager2024");
     assert!(crate::games::runs_from(
@@ -4058,4 +4082,45 @@ fn the_players_own_copy_stays_when_a_file_goes_over_it_or_after_an_uninstall() {
     assert!(!dest.exists());
     install(&host);
     assert_eq!((&*code(&removed[0]), &*code(&dest)), ("mine", "host"));
+}
+
+#[test]
+fn play_places_nothing_when_a_track_is_left_out_while_building() {
+    use crate::games::Addons as _;
+    let t = Tree::new("track-left-out");
+    let data = t.0.join("data");
+    let game = game(&t);
+    let stock = snapshot(&game);
+    let src = ui_addon(&t, "src/o", "a.track", "f1_manager_24");
+    t.file(
+        "src/o/registry/track.json",
+        serde_json::json!({ "records": [{ "registry": "track", "key": "korea", "data": {
+            "slot": "sochi", "base": "bahrain", "layout": "lines/korea.line.json", "name": "Korea" } }] })
+        .to_string()
+        .as_bytes(),
+    );
+    t.file(
+        "src/o/lines/korea.line.json",
+        br#"{ "lap": [[0, 0, 0]], "pit": [[0, 0, 0]], "start": [0, 0, 0], "thinning": 2 }"#,
+    );
+    let store = addons::Store::new(&data);
+    store.install_folder(&src, None).unwrap();
+    assert!(SHELF.core_problems(&data).is_empty(), "only the build finds it");
+
+    let mut host = FakeHost::default();
+    let e = play::start_with(&data, &game, &play::Route::Direct, true, &mut host, &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("isn't whole, so nothing was placed in the game"),
+        "{e}"
+    );
+    assert!(e.contains("track korea is left out"), "{e}");
+    assert!(
+        host.asked.is_empty() && host.launched.is_none(),
+        "{:?}",
+        host.asked
+    );
+    assert!(applied::Applied::read(&store).is_none());
+    assert_eq!(snapshot(&game), stock);
 }

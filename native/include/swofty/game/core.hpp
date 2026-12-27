@@ -1353,6 +1353,8 @@ inline constexpr call<"site_Ne_HwInt_VolFogMapWidth"> site_Ne_HwInt_VolFogMapWid
 inline constexpr call<"site_Ne_HwInt_WorldShadowMapSize"> site_Ne_HwInt_WorldShadowMapSize{}; // L2 experimental
 inline constexpr call<"site_Ne_HwXmlParseCall"> site_Ne_HwXmlParseCall{}; // L2 experimental
 inline constexpr call<"site_Ne_HwXmlWriteCall"> site_Ne_HwXmlWriteCall{}; // L2 experimental
+inline constexpr site<"site_Ne_InputDeviceDirectInput_ResetEnd"> site_Ne_InputDeviceDirectInput_ResetEnd{}; // L2 experimental
+inline constexpr site<"site_Ne_InputDeviceDirectInput_ResetResult"> site_Ne_InputDeviceDirectInput_ResetResult{}; // L2 experimental
 inline constexpr site<"site_Ne_JobSignal_LateFinish"> site_Ne_JobSignal_LateFinish{}; // L2 experimental
 inline constexpr site<"site_Ne_JobSignal_SecondWait"> site_Ne_JobSignal_SecondWait{}; // L2 experimental
 inline constexpr site<"site_Ne_MemoryMapHeapSize"> site_Ne_MemoryMapHeapSize{}; // L2 experimental

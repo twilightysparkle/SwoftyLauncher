@@ -77,6 +77,7 @@ fn planned<'a>(r: &'a Record, on: &'a OnAddon) -> Planned<'a> {
         track,
         addon: on,
         index: 0,
+        line: OnceCell::new(),
     }
 }
 

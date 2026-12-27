@@ -216,7 +216,7 @@ pub fn install(store: &Store, root: &Path) -> Result<(Package, Option<String>)> 
             package.write(store)
         });
     if let Err(e) = filled {
-        Package::delete(store, &package.id).ok();
+        Package::discard(store, &package.id).ok();
         return Err(e);
     }
     Ok((package, renamed_from))

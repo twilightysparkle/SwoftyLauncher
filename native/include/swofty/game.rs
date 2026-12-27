@@ -26323,6 +26323,16 @@ pub mod bindings {
         kind: "call",
         status: Status::Experimental,
     };
+    pub const site_Ne_InputDeviceDirectInput_ResetEnd: Binding = Binding {
+        id: "site_Ne_InputDeviceDirectInput_ResetEnd",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Ne_InputDeviceDirectInput_ResetResult: Binding = Binding {
+        id: "site_Ne_InputDeviceDirectInput_ResetResult",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Ne_JobSignal_LateFinish: Binding = Binding {
         id: "site_Ne_JobSignal_LateFinish",
         kind: "site",

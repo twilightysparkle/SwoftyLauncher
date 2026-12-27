@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "core/diagnostics/crash/constants.hpp"
+#include "core/diagnostics/crash/lost_code_logic.hpp"
 #include "core/diagnostics/crash/request.hpp"
 #include "safetyhook.hpp"
 
@@ -36,6 +37,13 @@ struct FaultCapture {
 extern FaultCapture capture;
 
 void backtrace(CONTEXT ctx, bool skip_self);
+// For an execute fault at an address without code: what the stack [lo, hi) of its thread says about where it came from.
+// False for every other exception. It reads through ReadProcessMemory and asks the system directly, so it takes no lock,
+// allocates nothing and cannot fault. lost_module names an address found that way as module+offset.
+bool lost_code_at(const EXCEPTION_RECORD *rec, const CONTEXT &ctx, uintptr_t lo, uintptr_t hi, lost_code::Found &found);
+void lost_module(uint64_t a, char *out, size_t cap);
+// Where a stack list starts: ctx itself, or after such a fault its caller, and nowhere (rip 0) without a known one.
+CONTEXT walk_from(const EXCEPTION_RECORD *rec, const CONTEXT &ctx, uintptr_t lo, uintptr_t hi);
 bool first_time(uintptr_t ip);
 void report(const char *when, EXCEPTION_POINTERS *e);
 bool enter();

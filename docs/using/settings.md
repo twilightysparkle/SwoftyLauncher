@@ -61,6 +61,7 @@ Storage has three sections. Moving the launcher to another drive never moves you
 | **Usage** | **Size** | The folder's total size and the free space on its drive. When F1 25's own drive is another one, also the free space there: the drive with your Windows profile, or on Linux the drive with the game's Proton prefix (its Steam library). |
 | | **Breakdown** | How much each part takes, largest first: addons, the game backup, session logs, the cache, the career vault, save snapshots, addon data and the rest. |
 | **Cleanup** | **Session logs** | How many game sessions are kept. **Clear old** removes the old ones (see below). |
+| | **Kept addon copies** | How many copies of addons you replaced or uninstalled the launcher still keeps, and their size (see [Get an old copy back](/using/addons#get-an-old-copy-back)). Shown only when there are some. **Open folder** opens their folder. **Delete copies** deletes all of them. |
 | | **Game drive copy** | The size of the copy of your mods that Play keeps on F1 25's drive (see below). **Clear** deletes it. |
 
 When either drive has less than 3 GB free, **Usage** says so: F1 25 won't start with less than 2 GB free on its `C:` drive, which under Proton is the prefix.

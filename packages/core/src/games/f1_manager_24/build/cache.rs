@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use super::addons::OnAddon;
 
 /// Raised when the build's output changes for the same inputs.
-const SCHEMA: u32 = 5;
+const SCHEMA: u32 = 6;
 
 fn files(hash: &mut Sha256, dir: &Path) {
     for (rel, path) in super::ui::files_under(dir) {

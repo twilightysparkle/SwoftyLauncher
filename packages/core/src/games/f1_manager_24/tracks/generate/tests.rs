@@ -6,6 +6,13 @@ use swofty_formats::unreal::zen::Package as Zen;
 use super::*;
 use crate::games::f1_manager_24::build::stock::{Paks, Stock};
 
+mod thinning;
+
+thread_local! {
+    /// How many race lines [`build`] was asked for on this thread.
+    pub(super) static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn at(node: usize, distance: f32, off_line: f32) -> Position {
     Position {
         node: node as i32,

@@ -12,6 +12,7 @@
 namespace crash {
 
 using ThreadInfoFn = LONG(NTAPI *)(HANDLE, int, void *, ULONG, ULONG *);
+using QueryMemoryFn = LONG(NTAPI *)(HANDLE, const void *, int, void *, SIZE_T, SIZE_T *);
 using DescriptionFn = HRESULT(WINAPI *)(HANDLE, PWSTR *);
 
 // The game process as the crash code sees it from attach on: the exe image, the core module, the clock the
@@ -27,6 +28,7 @@ struct ProcessInfo {
     volatile LONG window_reached;
     std::wstring swofty_dir;
     ThreadInfoFn query_thread;
+    QueryMemoryFn query_memory;
     DescriptionFn thread_description;
     const char *(*wine_version)();
 };

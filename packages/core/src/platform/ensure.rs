@@ -43,6 +43,8 @@ pub enum ClientNote {
     Log(String),
     /// Something the player should know about this launch, which goes on.
     Warn(String),
+    /// The game is in the folder of another Windows account; the launch goes on.
+    OtherAccount(String),
     /// The launcher's status line while the launch waits; it goes when the wait ends.
     Stage(&'static str),
     /// Windows refused to start this program for the launch (error 740): it is set to run as
@@ -540,7 +542,7 @@ mod tests {
                     .chars()
                     .map(|c| if c.is_ascii_digit() { '#' } else { c })
                     .collect(),
-                ClientNote::Warn(l) => format!("warning: {l}"),
+                ClientNote::Warn(l) | ClientNote::OtherAccount(l) => format!("warning: {l}"),
                 ClientNote::Stage(s) => format!("stage: {s}"),
                 ClientNote::RunAsAdmin(p) => format!("run as admin: {}", p.display()),
             })

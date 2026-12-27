@@ -98,8 +98,9 @@ pub(super) const HOOKS: &[Hook] = &[
     Hook {
         prefix: "pid.dll",
         product: "Windows' force feedback driver for your wheel",
-        step: "Update your wheel's driver and software (for example Logitech G HUB, Fanatec, Thrustmaster or \
-               Moza), plug the wheel straight into the PC, and make sure only one wheel program is running.",
+        step: "Your wheel probably stopped responding for a moment. Check its power and USB cables, and plug it \
+               straight into the PC, not through a USB hub. Then update its driver and software (for example \
+               Logitech G HUB, Fanatec, Thrustmaster or Moza), and make sure only one wheel program is running.",
         own_only: true,
     },
 ];

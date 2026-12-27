@@ -39,6 +39,7 @@ use self::records::{Dropped, Schemas};
 use self::stock::{Paks, Stock};
 use self::ui::{Tree, UI_ROOT};
 use crate::games::Conflict;
+use crate::games::f1_manager_24::tracks::generate::OLD_THINNING_ENV;
 use crate::{Result, io_err};
 
 pub const BUILD_DIR: &str = "build";
@@ -504,6 +505,11 @@ pub fn build(
     let standins = source.standins(&std_lib.schemas);
     let startup_intro = source.startup_intro();
     let extra = format!("{extra}\nstandins {standins:?}\nstartup_intro {startup_intro}");
+    let old_thinning = std::env::var_os(OLD_THINNING_ENV).is_some();
+    let extra = match old_thinning {
+        true => format!("{extra}\nold thinning"),
+        false => extra,
+    };
     let bridge = source.bridge();
     let extra = match &bridge {
         Some(url) => format!("{extra}\nbridge {url}"),
@@ -592,6 +598,12 @@ pub fn build(
             .collect::<Vec<_>>()
             .join(", ")
     ));
+
+    if old_thinning {
+        built.warnings.push(format!(
+            "{OLD_THINNING_ENV} is set: every track's line is thinned by the older rule. Not for rooms, where every player's lines need the same points"
+        ));
+    }
 
     let mut resolved = records::resolve(&on, &std_lib.schemas, &picks);
     resolved.skip_core_intro = !startup_intro;

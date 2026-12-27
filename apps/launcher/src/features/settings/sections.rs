@@ -334,7 +334,10 @@ impl Shell {
             .icon(IconName::RefreshCw)
             .label(tr("Refresh"))
             .disabled(self.settings.measuring)
-            .on_click(cx.listener(|this, _, _, cx| super::Settings::measure(this, cx)));
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.settings.kept.count_again();
+                super::Settings::measure(this, cx);
+            }));
         let group = Group::new(tr("Usage")).action(refresh);
         let Some(u) = &self.settings.usage else {
             return group.row(SettingRow::new(tr("Size")).description(tr("Measuring…")));
@@ -452,6 +455,29 @@ impl Shell {
                 .label(tr("Clear cache"))
                 .disabled(bytes == 0 || self.settings.clearing || self.game_busy() || self.game.build.is_some() || self.launching.restoring || self.addons.conflicts.checking || self.data_move_locked())
                 .on_click(cx.listener(|this, _, window, cx| this.confirm_clear_build_cache(window, cx))));
+        let kept = self.settings.kept.copies();
+        let copies = (kept.count() > 0).then(|| {
+            let folder = swofty_core::store::replaced::root(&self.store.root);
+            let open = Button::new("settings-open-kept")
+                .outline()
+                .icon(IconName::FolderOpen)
+                .label(tr("Open folder"))
+                .on_click(move |_, _, cx| cx.open_with_system(&crate::services::reveal::real_path(&folder)));
+            let delete = Button::new("settings-delete-kept")
+                .outline()
+                .icon(IconName::Eraser)
+                .label(tr("Delete copies"))
+                .disabled(self.settings.clearing)
+                .on_click(cx.listener(|this, _, window, cx| this.confirm_delete_kept(window, cx)));
+            SettingRow::new(tr("Kept addon copies"))
+                .description(trf!(
+                    "Copies of addons you replaced or uninstalled: {count}. The launcher deletes each one after {days} days.",
+                    count = kept.count(),
+                    days = swofty_core::store::replaced::KEEP_DAYS
+                ))
+                .control(ValuePill::new(size(kept.bytes)))
+                .below(h_flex().gap(px(8.)).child(open).child(delete))
+        });
         let clear = Button::new("settings-clear-cache")
             .outline()
             .icon(IconName::Eraser)
@@ -459,7 +485,7 @@ impl Shell {
             .disabled(cache.bytes == 0 || self.settings.clearing)
             .on_click(cx.listener(|this, _, window, cx| this.settings_clear_cache(window, cx)));
         Some(
-            Group::new(tr("Cleanup")).row(generated).maybe((cache.apart || cache.bytes > 0).then(||
+            Group::new(tr("Cleanup")).row(generated).maybe(copies).maybe((cache.apart || cache.bytes > 0).then(||
                 SettingRow::new(tr("Game drive copy"))
                     .description(trf!(
                         "Play keeps a copy of your {what} on F1 25's drive and links the game's files to it, which keeps Play fast ({size}). Press Play to rebuild it after clearing.",

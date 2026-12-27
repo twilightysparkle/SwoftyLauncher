@@ -291,6 +291,7 @@ src/core/guards/tracks/trackinfo_count_guard.cpp
 src/core/guards/tracks/track_space_gap_guard.cpp
 src/core/guards/engine/param_studio_slots_guard.cpp
 src/core/guards/engine/particle_life_guard.cpp
+src/core/guards/engine/ffb_reset_guard.cpp
 src/core/guards/career/cutscene_car_guard.cpp
 src/core/guards/career/coop_list_guard.cpp
 src/core/guards/career/scene_head_guard.cpp

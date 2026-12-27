@@ -15,6 +15,8 @@ const OVERLAY: &str = "overlay";
 const ORIGINALS: &str = "originals";
 const INDEX: &str = "index.json";
 const PROBE: &str = ".swofty-link-probe";
+/// Why a [`sync`] whose `progress` said not to go on failed.
+pub const STOPPED: &str = "the build was cancelled";
 /// Room left on the game's drive after the cache is filled.
 pub const MARGIN: u64 = 2 << 30;
 
@@ -198,12 +200,13 @@ pub fn pending(
 /// SHA-256 the source is named with, as a rebuild that wrote the same bytes
 /// again does. Leaves the rest, and deletes what the overlay no longer has. Fails
 /// with the reason when the game's drive hasn't room for what is left to copy
-/// plus `MARGIN`, or a copy fails; the cache then holds what was copied.
+/// plus `MARGIN`, a copy fails, or `progress`, told the files copied and to copy after each one, says not to go on;
+/// the cache then holds what was copied.
 pub fn sync(
     game: &Path,
     sources: &[Wanted<'_>],
     free_space: fn(&Path) -> Option<u64>,
-    progress: &mut dyn FnMut(usize, usize),
+    progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Synced, String> {
     let cache = root(game);
     let wanted: BTreeMap<&str, (&Path, Option<&str>)> = sources
@@ -278,7 +281,10 @@ pub fn sync(
         );
         out.files.insert(k.to_owned(), at);
         out.copied += 1;
-        progress(n + 1, total);
+        if !progress(n + 1, total) {
+            save(game, &index).ok();
+            return Err(STOPPED.to_owned());
+        }
     }
     save(game, &index).map_err(|e| format!("cannot write the cache index: {e}"))?;
     Ok(out)
@@ -413,7 +419,7 @@ mod tests {
             .zip(srcs.iter().map(|p| p.as_path()))
             .map(|(rel, src)| (rel, src, None))
             .collect();
-        sync(game, &refs, roomy, &mut |_, _| {})
+        sync(game, &refs, roomy, &mut |_, _| true)
     }
 
     #[test]
@@ -533,8 +539,8 @@ mod tests {
             .unwrap()
             .set_modified(when)
             .unwrap();
-        sync(&game, &[("db.bin", a.as_path(), None)], roomy, &mut |_, _| {}).unwrap();
-        let s = sync(&game, &[("db.bin", b.as_path(), None)], roomy, &mut |_, _| {}).unwrap();
+        sync(&game, &[("db.bin", a.as_path(), None)], roomy, &mut |_, _| true).unwrap();
+        let s = sync(&game, &[("db.bin", b.as_path(), None)], roomy, &mut |_, _| true).unwrap();
         assert_eq!((s.copied, s.reused), (1, 0));
         assert_eq!(
             std::fs::read_to_string(root_of(&game).join("db.bin")).unwrap(),
@@ -611,7 +617,7 @@ mod tests {
                 .iter()
                 .map(|(rel, src, sha)| (rel.as_str(), src.as_path(), Some(sha.as_str())))
                 .collect();
-            sync(&game, &v, roomy, &mut |_, _| {}).unwrap()
+            sync(&game, &v, roomy, &mut |_, _| true).unwrap()
         };
         let first = call(wanted(&a, &[("db.bin", "database"), ("ui/menu.erp", "menus")]));
         assert_eq!((first.copied, first.reused), (2, 0));
@@ -637,6 +643,35 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_copy_ends_after_its_file_and_the_next_one_goes_on_from_there() {
+        let root = tmp("stopped");
+        let game = root.join("game");
+        let srcs: Vec<PathBuf> = ["a.bin", "b.bin", "c.bin"]
+            .iter()
+            .map(|n| root.join("built").join(n))
+            .collect();
+        for src in &srcs {
+            put(src, "body");
+        }
+        let wanted: Vec<Wanted> = ["a.bin", "b.bin", "c.bin"]
+            .into_iter()
+            .zip(&srcs)
+            .map(|(rel, src)| (rel, src.as_path(), None))
+            .collect();
+        let mut told = Vec::new();
+        let err = sync(&game, &wanted, roomy, &mut |done, total| {
+            told.push((done, total));
+            done < 2
+        })
+        .unwrap_err();
+        assert_eq!(err, STOPPED);
+        assert_eq!(told, [(1, 3), (2, 3)]);
+        assert!(!root_of(&game).join("c.bin").exists());
+        let s = sync(&game, &wanted, roomy, &mut |_, _| true).unwrap();
+        assert_eq!((s.copied, s.reused), (1, 2));
+    }
+
+    #[test]
     fn a_named_digest_never_keeps_a_copy_that_differs_or_was_written_through_its_link() {
         let root = tmp("digest-guard");
         let game = root.join("game");
@@ -648,14 +683,14 @@ mod tests {
             &game,
             &[("db.bin", a.as_path(), Some(&sha_a))],
             roomy,
-            &mut |_, _| {},
+            &mut |_, _| true,
         )
         .unwrap();
         let s = sync(
             &game,
             &[("db.bin", b.as_path(), Some(&sha_b))],
             roomy,
-            &mut |_, _| {},
+            &mut |_, _| true,
         )
         .unwrap();
         assert_eq!((s.copied, s.reused), (1, 0));
@@ -670,7 +705,7 @@ mod tests {
             &game,
             &[("db.bin", a.as_path(), Some(&sha_a))],
             roomy,
-            &mut |_, _| {},
+            &mut |_, _| true,
         )
         .unwrap();
         assert_eq!((s.copied, s.reused), (1, 0));
@@ -680,7 +715,7 @@ mod tests {
             &game,
             &[("db.bin", b.as_path(), Some(&sha_a))],
             roomy,
-            &mut |_, _| {},
+            &mut |_, _| true,
         )
         .unwrap();
         assert_eq!((s.copied, s.reused), (1, 0));
@@ -734,7 +769,7 @@ mod tests {
             &game,
             &[("db.bin", a.as_path(), Some(&digest))],
             roomy,
-            &mut |_, _| {},
+            &mut |_, _| true,
         )
         .unwrap();
         let mut asked = 0;
@@ -774,10 +809,10 @@ mod tests {
         put(&built.join("a.bin"), "one");
         let src = built.join("a.bin");
         let refs = [("a.bin", src.as_path(), None)];
-        let err = sync(&game, &refs, |_| Some(MARGIN), &mut |_, _| {}).unwrap_err();
+        let err = sync(&game, &refs, |_| Some(MARGIN), &mut |_, _| true).unwrap_err();
         assert!(err.contains("game drive"), "{err}");
         assert!(!root_of(&game).join("a.bin").exists());
-        let ok = sync(&game, &refs, |_| Some(MARGIN + 3), &mut |_, _| {}).unwrap();
+        let ok = sync(&game, &refs, |_| Some(MARGIN + 3), &mut |_, _| true).unwrap();
         assert_eq!(ok.copied, 1);
         std::fs::remove_dir_all(&root).ok();
     }
@@ -817,7 +852,7 @@ mod tests {
         let game = dir.join("game");
         std::fs::create_dir_all(&game).unwrap();
         let wanted: [Wanted<'_>; 1] = [("registry/content.json", &src, Some(&sha))];
-        let run = || sync(&game, &wanted, |_| None, &mut |_, _| {}).unwrap();
+        let run = || sync(&game, &wanted, |_| None, &mut |_, _| true).unwrap();
         let at = run().files["registry/content.json"].clone();
         let was = std::fs::metadata(&at).unwrap().modified().unwrap();
         std::fs::write(&at, [0u8; 7]).unwrap();

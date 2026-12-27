@@ -20,6 +20,7 @@ pub mod tiles;
 #[cfg(test)]
 mod tests;
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
@@ -503,6 +504,8 @@ struct Planned<'a> {
     base: &'static Slot,
     addon: &'a OnAddon,
     index: usize,
+    /// Its race line once [`layout_line`] has made it, for the level and for the lap's length.
+    line: OnceCell<Drawn>,
 }
 
 /// The `track` registry's applier.
@@ -848,6 +851,7 @@ fn plan<'a>(r: &'a Record, cx: &'a Ctx) -> Result<Planned<'a>> {
         base,
         addon: &cx.on[index],
         index,
+        line: OnceCell::new(),
     })
 }
 
@@ -888,11 +892,11 @@ fn level(p: &Planned, cx: &Ctx, notes: &mut Vec<String>) -> Result<Option<Packag
             let zen = Zen::parse(&stock)?;
             let at = spline_at(&zen, &rel)?;
             let (line, shape) = layout_line(p, &zen, at, layout)?;
-            lap = shape;
-            zen.replace_export(at, &line)?
+            lap = shape.as_ref();
+            zen.replace_export(at, line)?
         }
     };
-    if let Some(lap) = &lap {
+    if let Some(lap) = lap {
         if let Some(file) = p.track.minimap.get("minimap") {
             let svg = String::from_utf8_lossy(&addon_file(&p.addon.dir, file)?).into_owned();
             notes.extend(minimap::picture_note(
@@ -943,7 +947,14 @@ fn spline_at(zen: &Zen, rel: &str) -> Result<usize> {
 
 type Lap = Vec<[f64; 3]>;
 
-fn layout_line(p: &Planned, zen: &Zen, at: usize, layout: &Layout) -> Result<(Vec<u8>, Option<Lap>)> {
+/// A race line as the level holds it, and the lap its file draws.
+type Drawn = (Vec<u8>, Option<Lap>);
+
+/// The race line of `p`, made the first time it is asked for: thinning one can take seconds.
+fn layout_line<'p>(p: &'p Planned, zen: &Zen, at: usize, layout: &Layout) -> Result<&'p Drawn> {
+    if let Some(line) = p.line.get() {
+        return Ok(line);
+    }
     let mut lap = None;
     let line = match layout {
         Layout::Reverse => reverse::reverse(&component::Component::parse(zen.export_data(at)?)?).to_bytes(),
@@ -955,7 +966,7 @@ fn layout_line(p: &Planned, zen: &Zen, at: usize, layout: &Layout) -> Result<(Ve
             line
         }
         Layout::Line(file) => {
-            let source: generate::Source = serde_json::from_slice(&addon_file(&p.addon.dir, file)?)
+            let source = generate::read(&addon_file(&p.addon.dir, file)?)
                 .map_err(|e| Error::Other(format!("{file}: {e}")))?;
             let base = component::Component::parse(zen.export_data(at)?)?;
             let built = generate::build(&source, &base).map_err(|e| Error::Other(format!("{file}: {e}")))?;
@@ -972,7 +983,7 @@ fn layout_line(p: &Planned, zen: &Zen, at: usize, layout: &Layout) -> Result<(Ve
         }
         Layout::Base => unreachable!("the base layout keeps the level"),
     };
-    Ok((line, lap))
+    Ok(p.line.get_or_init(|| (line, lap)))
 }
 
 /// The slot's lap length over its base's, from the two race lines; 1 when the slot keeps the base's line.
@@ -987,7 +998,7 @@ fn lap_ratio(p: &Planned, cx: &Ctx) -> Result<f64> {
     let at = spline_at(&zen, &rel)?;
     let base = reverse::lap_metres(&component::Component::parse(zen.export_data(at)?)?);
     let (line, _) = layout_line(p, &zen, at, &layout)?;
-    let own = reverse::lap_metres(&component::Component::parse(&line)?);
+    let own = reverse::lap_metres(&component::Component::parse(line)?);
     Ok(own / base)
 }
 
