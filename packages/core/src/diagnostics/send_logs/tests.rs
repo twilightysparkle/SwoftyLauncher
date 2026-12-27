@@ -4015,7 +4015,7 @@ fn bundles_the_two_newest_live_session_logs_and_the_launch_trace() {
 }
 
 /// One line of each kind [`ROOM_LINES`] names, as the module writes them.
-const ROOM_SAID: [&str; 35] = [
+const ROOM_SAID: [&str; 36] = [
     r#"{"at_ms":1,"dir":"received","from":"a","msg":{"car":4,"command":"release","id":7,"kind":"command","second":2.5}}"#,
     r#"{"at_ms":2,"dir":"sent","msg":{"id":7,"kind":"command_result","reason":null,"status":"ok"},"to":"a"}"#,
     r#"{"at_ms":3,"data":{"car":5,"command":"pit"},"dir":"event","event":"race.local_command"}"#,
@@ -4051,6 +4051,7 @@ const ROOM_SAID: [&str; 35] = [
     r#"{"args":{},"at_ms":33,"capability":"career.live","dir":"call","id":4,"method":"import"}"#,
     r#"{"args":{"teams":[1]},"at_ms":34,"capability":"career.humans","dir":"call","id":2,"method":"set_human_teams"}"#,
     r#"{"at_ms":35,"dir":"answer","id":4,"status":{"reason":"the game is loading","status":"busy"}}"#,
+    r#"{"at_ms":36,"car":0,"damage":0,"dir":"car","fuel":85.6,"lap":4.74,"lap_fuel":null,"pit":0,"why":"minute"}"#,
 ];
 
 #[test]
@@ -4177,7 +4178,7 @@ fn a_cut_room_log_keeps_the_orders_and_the_course_of_the_part_it_leaves_out() {
     assert!(text.starts_with(lines[0].as_str()));
     assert!(text.ends_with(lines.last().unwrap()));
     assert!(text.contains(
-        "[swofty: 35 line(s) from the part left out, kept for known problems and the room's orders, notices \
+        "[swofty: 36 line(s) from the part left out, kept for known problems and the room's orders, notices \
          and stages]\n"
     ));
     let kept: Vec<&str> = kept_for_known_problems(text)
@@ -4214,6 +4215,69 @@ fn a_room_log_full_of_orders_stays_within_its_limit_and_keeps_its_known_problems
         [TYRE_LINE],
         "another log keeps no such lines"
     );
+}
+
+#[test]
+fn a_set_up_said_again_and_again_leaves_the_race_of_a_cut_room_log_its_place() {
+    let dir = tmp("f1m-room-resent");
+    let path = dir.join("room.jsonl");
+    let practice = |i: usize| match i % 3 {
+        0 => format!(
+            r#"{{"at_ms":{i},"dir":"received","from":"a","msg":{{"args":{{"fuel":5.5}},"car":8,"command":"car_setup","id":{i},"kind":"command","stage":5}}}}"#
+        ),
+        1 => format!(
+            r#"{{"at_ms":{i},"dir":"sent","msg":{{"id":{i},"kind":"command_result","reason":"a later order took its place","result":null,"status":"replaced"}},"to":"a"}}"#
+        ),
+        _ => format!(
+            r#"{{"args":{{"fuel":5.5}},"at_ms":{i},"car":8,"command":"car_setup","dir":"event","event":"race.local_command"}}"#
+        ),
+    };
+    let race = r#"{"at_ms":9000,"dir":"received","from":"a","msg":{"args":{"fuel":101.5},"car":8,"command":"car_setup","id":9000,"kind":"command","stage":9}}"#;
+    let car = r#"{"at_ms":9001,"car":8,"dir":"car","fuel":98.5,"lap":0.5,"why":"minute"}"#;
+    let lines = room_log(12_000, |i| match i {
+        1000..7000 => Some(practice(i)),
+        7000 => Some(race.to_owned()),
+        7001 => Some(car.to_owned()),
+        _ => None,
+    });
+    put(&path, lines.concat());
+    let (data, ..) = read_cut_within(&path, 1 << 20, 4096, SCAN, &ROOM_LINES).unwrap();
+    let text = String::from_utf8(data).unwrap();
+    let kept: Vec<&str> = kept_for_known_problems(&text)
+        .iter()
+        .map(|l| l.trim_end())
+        .collect();
+    assert_eq!(kept.len(), 5, "each repeated line once: {}", kept.len());
+    assert_eq!(&kept[3..], [race, car]);
+    assert!(!text.contains("more such lines were left out"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_set_up_changed_back_is_kept_in_a_cut_room_log() {
+    let dir = tmp("f1m-room-changed-back");
+    let path = dir.join("room.jsonl");
+    let order = |i: usize, fuel: &str| {
+        format!(
+            r#"{{"at_ms":{i},"dir":"received","from":"a","msg":{{"args":{{"fuel":{fuel}}},"car":8,"command":"car_setup","id":{i},"kind":"command","stage":9}}}}"#
+        )
+    };
+    let said = [order(1000, "101.5"), order(1001, "98.5"), order(1003, "101.5")];
+    let lines = room_log(12_000, |i| match i {
+        1000 | 1001 => Some(said[i - 1000].clone()),
+        1002 => Some(order(i, "98.5")),
+        1003 => Some(said[2].clone()),
+        _ => None,
+    });
+    put(&path, lines.concat());
+    let (data, ..) = read_cut_within(&path, 1 << 20, 4096, SCAN, &ROOM_LINES).unwrap();
+    let text = String::from_utf8(data).unwrap();
+    let kept: Vec<&str> = kept_for_known_problems(&text)
+        .iter()
+        .map(|l| l.trim_end())
+        .collect();
+    assert_eq!(kept, said);
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]

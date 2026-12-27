@@ -99,10 +99,17 @@ fn repair_importer(store: &Store, profile: &str, out: &dyn Fn(&str)) {
 /// Names the addon or game file a build stopped on when it is missing or cut
 /// short, and what to do about it.
 fn named(store: &Store, g: &Game, e: anyhow::Error) -> anyhow::Error {
-    match e.downcast::<swofty_core::Error>() {
-        Ok(e) => swofty_core::build::named(store, &g.dir, e).into(),
-        Err(e) => e,
-    }
+    let e = match e.downcast::<swofty_core::Error>() {
+        Ok(e) => e,
+        Err(e) => match e.downcast_ref::<std::io::Error>() {
+            Some(io) if swofty_core::platform::disk::is_out_of_room(io) => swofty_core::Error::Io {
+                path: store.root.clone(),
+                source: std::io::ErrorKind::StorageFull.into(),
+            },
+            _ => return e,
+        },
+    };
+    swofty_core::build::named(store, &g.dir, e).into()
 }
 
 /// Names the folder and the fix when Windows refused a write in the game

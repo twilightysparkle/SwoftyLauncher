@@ -68,6 +68,10 @@ impl ArchiveWrite {
         } = self;
         archive.write_to(&path).map_err(|e| match e {
             swofty_formats::Error::IoAt { .. } => Error::Formats(e),
+            swofty_formats::Error::Io(source) => Error::Formats(swofty_formats::Error::IoAt {
+                path: path.clone(),
+                source,
+            }),
             e => fail(format!("{rel}: {e}")),
         })?;
         if let Some(e) = entry {

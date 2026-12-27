@@ -90,6 +90,13 @@ pub enum Error {
     Dependencies(String),
     #[error("{}", no_space(drive, *need, *free))]
     NoSpace { drive: String, need: u64, free: u64 },
+    /// A write of a build found `drive` full; `data` is the data folder when it is on that drive.
+    #[error("{}", disk_full(drive, *free, data.as_deref()))]
+    DiskFull {
+        drive: String,
+        free: u64,
+        data: Option<std::path::PathBuf>,
+    },
     /// F1 25 would find less free space than it starts with: `left` bytes on `drive`, `short` too few.
     #[error("{}", no_room_to_start(drive, *left, *short))]
     NoRoomToStart { drive: String, left: u64, short: u64 },
@@ -119,6 +126,21 @@ fn no_space(drive: &str, need: u64, free: u64) -> String {
     format!(
         "not enough free space on {drive}{colon} this profile needs about {} GB, {} GB free",
         platform::disk::gb(need),
+        platform::disk::gb(free)
+    )
+}
+
+fn disk_full(drive: &str, free: u64, data: Option<&std::path::Path>) -> String {
+    let colon = if drive.ends_with(':') { "" } else { ":" };
+    let shown = data.map_or_else(String::new, |d| {
+        format!(
+            "; Settings shows what the launcher's data folder takes there ({})",
+            d.display()
+        )
+    });
+    format!(
+        "not enough free space on {drive}{colon} the build ran out of room there, {} GB free. Free room on that \
+         drive, then press Play again{shown}",
         platform::disk::gb(free)
     )
 }

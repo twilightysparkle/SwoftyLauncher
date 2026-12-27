@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::Error;
 use crate::store::Store;
@@ -7,6 +7,7 @@ use crate::store::Store;
 /// addon or game file it is and what to do about it. Any other error is
 /// returned as it is.
 pub fn named(store: &Store, game: &Path, e: Error) -> Error {
+    let e = out_of_room(&store.root, e);
     if let Error::Formats(swofty_formats::Error::Frame {
         path: Some(path),
         resource,
@@ -76,6 +77,57 @@ pub fn named(store: &Store, game: &Path, e: Error) -> Error {
         });
     }
     e
+}
+
+/// For an error that says a drive is full, the file whose write found it so, when the error names one.
+fn full_write(e: &Error) -> Option<Option<&Path>> {
+    let (path, source) = match e {
+        Error::Io { path, source }
+        | Error::Formats(swofty_formats::Error::IoAt { path, source })
+        | Error::Addon(swofty_addon::Error::Io { path, source }) => (Some(path.as_path()), source),
+        Error::Formats(swofty_formats::Error::Io(source)) | Error::Zip(zip::result::ZipError::Io(source)) => {
+            (None, source)
+        }
+        _ => return None,
+    };
+    crate::platform::disk::is_out_of_room(source).then_some(path)
+}
+
+/// `e`, or for a full drive the drive's name, what it has free and, when the data folder `data` is on it, where
+/// that folder is. A write that names no file is one of the data folder's, where a build writes.
+pub fn out_of_room(data: &Path, e: Error) -> Error {
+    let Some(path) = full_write(&e) else {
+        return e;
+    };
+    let (at, data_at) = (real(path.unwrap_or(data)), real(data));
+    let volume = crate::platform::disk::volume(&at);
+    let shared = volume
+        .as_ref()
+        .is_some_and(|v| crate::platform::disk::volume(&data_at).is_some_and(|d| d.id == v.id));
+    Error::DiskFull {
+        drive: volume.map_or_else(|| at.display().to_string(), |v| v.name),
+        free: crate::platform::disk::free_space(&at).unwrap_or(0),
+        data: shared.then(|| data.to_path_buf()),
+    }
+}
+
+/// The nearest folder or file of `path` that exists, through any link a moved data folder left, in the form
+/// Windows names a drive by.
+fn real(path: &Path) -> PathBuf {
+    let there = path.ancestors().find(|a| a.exists()).unwrap_or(path);
+    let real = std::fs::canonicalize(there).unwrap_or_else(|_| there.to_path_buf());
+    match real.to_str().and_then(|r| r.strip_prefix(r"\\?\")) {
+        Some(plain) if plain.as_bytes().get(1) == Some(&b':') => PathBuf::from(plain),
+        _ => real,
+    }
+}
+
+/// `e` as a failure of `what`; a full drive stays as it is, for [`out_of_room`] to name.
+pub(super) fn while_doing(what: impl std::fmt::Display, e: Error) -> Error {
+    match full_write(&e) {
+        Some(_) => e,
+        None => Error::Other(format!("{what}: {e}")),
+    }
 }
 
 /// `rest` with forward slashes, as the launcher names a file inside a folder.
@@ -221,6 +273,7 @@ pub fn stale_text(detail: &str, rel: &str, play: bool) -> String {
 
 /// The refusal a check before Play shows for a build that stopped on `e`.
 pub fn check_refusal(data: &Path, game: &Path, e: Error) -> Error {
+    let e = out_of_room(data, e);
     if let Error::StaleInput { rel, detail } = &e {
         return Error::Other(stale_text(detail, rel, true));
     }

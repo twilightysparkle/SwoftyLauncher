@@ -581,6 +581,19 @@ bool runtime::file_route_target(const std::string &game_path, std::string &targe
     return found;
 }
 
+bool runtime::file_replaced(const std::string &game_path)
+{
+    std::string rel = runtime::lower(game_path);
+    uint64_t h = runtime::fnv64(rel);
+    auto in = [&](const auto &list) {
+        return std::any_of(list.begin(), list.end(), [&](const auto &e) { return e.first == h && e.second->rel == rel; });
+    };
+    AcquireSRWLockShared(&redirect_lock);
+    bool found = in(routes) || in(by_hash);
+    ReleaseSRWLockShared(&redirect_lock);
+    return found;
+}
+
 bool runtime::file_route(const std::string &game_path, const std::string *target, const std::string &source, std::string &why,
                          bool only_if_free)
 {

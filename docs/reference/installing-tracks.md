@@ -83,6 +83,8 @@ On Steam 1.0.145 and EA App 1.0.145, `SWOFTY_TRACK_LIMIT_GUARD` set to `1` or `o
 - A room or a co-op career. Its players match addons and stat ids, not the tracks a build left out, so every PC leaves out the same ones.
 - `loader.log` of the last start says the track limit guard was off or its hook failed. The guard tries again at every start, so once a start has it working, the next Play holds 254 again.
 
+The launch output of such a start has a `[tracks]` line with the number of tracks it holds and whether it was marked as a room's.
+
 A track left out this way keeps its `statId` ([The database](#the-database)).
 
 A change from any addon to a row of a left-out track is skipped, and the rest of the profile still loads:

@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -465,10 +466,21 @@ private:
     uint32_t day_ = UINT32_MAX;
 };
 
+struct RaceDay {
+    uint16_t first = 0, last = 0;
+    uint8_t state = 0;
+
+    auto operator<=>(const RaceDay &) const = default;
+};
+
+// dates holds every race weekend in day order.
 struct RaceDates {
     size_t weekends = 0, left = 0, begun = 0, past = 0, outside = 0, same_day = 0, unknown = 0;
     size_t later = 0, begun_today = 0, waiting_today = 0;
     int first = -1, last = -1;
+    std::vector<RaceDay> dates;
+
+    bool operator==(const RaceDates &) const = default;
 };
 
 inline bool race_dates(uint64_t calendar, uint16_t day, const Layout &L, Read rd, void *user, RaceDates &out)
@@ -495,6 +507,7 @@ inline bool race_dates(uint64_t calendar, uint16_t day, const Layout &L, Read rd
     out.weekends = weekends.size();
     std::vector<uint16_t> days;
     for (const Item &it : weekends) {
+        out.dates.push_back({it.first, it.last, it.state});
         bool today = it.first <= day && it.last >= day;
         out.begun_today += today && it.state != 0;
         out.waiting_today += today && it.state == 0;
@@ -511,6 +524,7 @@ inline bool race_dates(uint64_t calendar, uint16_t day, const Layout &L, Read rd
             days.push_back(it.first);
     }
     out.left = days.size();
+    std::sort(out.dates.begin(), out.dates.end());
     return true;
 }
 
@@ -576,14 +590,65 @@ inline CalendarPick pick_calendar(const CalendarList &l, const uint32_t *owner, 
 // Only a My Team career whose driver calendars don't read is looked up among the teams.
 inline bool looks_at_teams(bool my_team, bool no_driver_calendars) { return my_team && no_driver_calendars; }
 
-// Ends the race dates line when it was not counted from the calendar of a career's one human driver.
-inline std::string source_text(const char *owners, const CalendarPick &p, bool chosen)
+// The calendars of a career's two human drivers, found by their driver keys. matches is how many calendars that read have
+// each key. dates holds both counts when each key has exactly one. agree means every figure is the same on both, the days
+// and states of all race weekends included, so it doesn't matter which one is counted; only then may a warning rest on it.
+struct HumanCalendars {
+    size_t humans = 0;
+    size_t matches[2] = {};
+    RaceDates dates[2];
+    bool found = false, same_days = false, agree = false;
+};
+
+inline HumanCalendars human_calendars(const CalendarList &l, const std::vector<uint32_t> &keys, uint16_t day, const Layout &L,
+                                      Read rd, void *user)
+{
+    HumanCalendars h;
+    h.humans = keys.size();
+    if (keys.size() != 2 || same_owner(keys[0], keys[1]))
+        return h;
+    h.found = true;
+    for (size_t i = 0; i < 2; ++i) {
+        CalendarPick p = pick_calendar(l, &keys[i], day, L, rd, user);
+        h.matches[i] = p.matches;
+        h.found = h.found && p.matches == 1 && race_dates(p.at, day, L, rd, user, h.dates[i]);
+    }
+    if (!h.found)
+        return h;
+    h.same_days = std::ranges::equal(h.dates[0].dates, h.dates[1].dates,
+                                     [](const RaceDay &a, const RaceDay &b) { return a.first == b.first && a.last == b.last; });
+    h.agree = h.dates[0] == h.dates[1];
+    return h;
+}
+
+inline std::string humans_text(const HumanCalendars &h)
 {
     auto n = [](size_t v) { return std::to_string(v); };
-    return std::string("; source: ") + owners + " calendars, " +
-           (chosen ? "the player's" : "the one with the most race weekends") + " (" +
-           (chosen ? n(p.matches) + " with the player's key, " : std::string()) + n(p.read) + " of " + n(p.calendars) +
-           " read, " + n(p.least) + " to " + n(p.most) + " race weekends each)";
+    std::string out = "; human drivers: " + n(h.humans);
+    if (h.humans != 2)
+        return out + ", their calendars are not compared, no warning";
+    if (!h.found)
+        return out + ", " + n(h.matches[0]) + " and " + n(h.matches[1]) +
+               " calendar(s) with their keys, not compared, no warning";
+    out += ", " + n(h.dates[0].weekends) + " and " + n(h.dates[1].weekends) + " race weekends, " + n(h.dates[0].left) + " and " +
+           n(h.dates[1].left) + " date(s) left, ";
+    if (!h.same_days)
+        return out + "the days differ, no warning";
+    return out + (h.agree ? "same days" : "same days but not the same otherwise, no warning");
+}
+
+enum class Source { player, humans, fullest };
+
+// Ends the race dates line when it was not counted from the calendar of a career's one human driver.
+inline std::string source_text(const char *owners, const CalendarPick &p, Source source)
+{
+    auto n = [](size_t v) { return std::to_string(v); };
+    const char *whose = source == Source::player   ? "the player's"
+                        : source == Source::humans ? "the human drivers'"
+                                                   : "the one with the most race weekends";
+    return std::string("; source: ") + owners + " calendars, " + whose + " (" +
+           (source == Source::player ? n(p.matches) + " with the player's key, " : std::string()) + n(p.read) + " of " +
+           n(p.calendars) + " read, " + n(p.least) + " to " + n(p.most) + " race weekends each)";
 }
 
 // The rounds still to start: a weekend in progress is not one of them, nor is its date one of the dates left.

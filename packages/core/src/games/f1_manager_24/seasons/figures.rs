@@ -7,8 +7,9 @@ const MARKER_KEY: &str = "part_figures";
 const SHARED: &str = "Swofty_Lineage";
 const DURABILITY: i64 = 15;
 const OFF: f64 = 0.05;
-/// `0` leaves the design screen's part of a new career's chassis designs as the season wrote it.
-const DESIGN_OFF_ENV: &str = "SWOFTY_F1M_DESIGN_FIGURES";
+/// `1` makes the design screen show a season career's real part scores, on its start designs and at its season
+/// changes. Off until it was seen in the game.
+const DESIGN_SCORES_ENV: &str = "SWOFTY_F1M_DESIGN_SCORES";
 const DESIGN_OFF: f64 = 0.5;
 /// `1` also corrects the design screen's part in careers already running. Off until it was seen in the game.
 const DESIGN_REPAIR_ENV: &str = "SWOFTY_F1M_REPAIR_DESIGN_FIGURES";
@@ -90,13 +91,18 @@ pub fn fit(conn: &Connection) -> Result<usize> {
     Ok(changed)
 }
 
-pub(super) fn design_off() -> bool {
-    std::env::var(DESIGN_OFF_ENV).is_ok_and(|v| v.trim() == "0")
-}
-
 #[cfg(test)]
 thread_local! {
+    pub(super) static SCORES_IN_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static REPAIR_IN_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn design_scores_on() -> bool {
+    #[cfg(test)]
+    if SCORES_IN_TEST.get() {
+        return true;
+    }
+    std::env::var(DESIGN_SCORES_ENV).is_ok_and(|v| v.trim() == "1")
 }
 
 fn design_repair_on() -> bool {

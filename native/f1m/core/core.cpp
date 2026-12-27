@@ -256,6 +256,7 @@ int Core::start(const Env &env)
         in.held["race.rules.ers_limit"] = "SWOFTY_F1M_ERS_LIMIT turns it off";
     if (off(env.release_cards_env))
         in.held["race.control.release_cards"] = "SWOFTY_F1M_RELEASE_CARDS turns it off";
+    live().write_start_fuel(env.start_fuel_env == "1");
     live().stock_skipped_wear(off(env.ers_wear_env));
     if (off(env.ers_wear_env))
         log().line("race.rules: ERS wear of simulated sessions is left to the game: SWOFTY_F1M_ERS_WEAR");

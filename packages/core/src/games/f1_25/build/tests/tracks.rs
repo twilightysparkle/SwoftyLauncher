@@ -2808,8 +2808,9 @@ fn a_career_round_whose_track_is_off_or_removed_is_missing_and_one_whose_track_i
         .unwrap();
     let kept = std::fs::read(crate::row_ids::path(&store.root)).unwrap();
     let all = crate::stdlib::deps::read_all(&store, &store.addons().unwrap());
-    let check =
-        |rounds: &[(&str, i64)]| career_tracks(&store, "default", &game, &all, &career_of(rounds)).unwrap();
+    let check = |rounds: &[(&str, i64)]| {
+        career_tracks(&store, "default", &game, &all, &career_of(rounds), false).unwrap()
+    };
     let found = check(&[
         ("0", 3),
         ("1", 44),
@@ -2862,7 +2863,7 @@ fn a_career_round_whose_track_has_another_id_by_now_says_so_while_its_addon_is_i
     std::fs::write(&file, ids.to_string()).unwrap();
     let all = crate::stdlib::deps::read_all(&store, &store.addons().unwrap());
     let rounds = career_of(&[("0", 44), ("1", 50), ("2", 51), ("3", 52)]);
-    let found = career_tracks(&store, "default", &game, &all, &rounds).unwrap();
+    let found = career_tracks(&store, "default", &game, &all, &rounds, false).unwrap();
     let got: Vec<_> = found
         .missing
         .iter()
@@ -2898,6 +2899,7 @@ fn a_career_round_at_a_track_the_full_lists_leave_out_is_missing() {
         &game,
         &all,
         &career_of(&[("0", 44), ("1", 65)]),
+        false,
     )
     .unwrap();
     assert_eq!(found.missing.len(), 1, "{:?}", found.missing);
@@ -2971,7 +2973,29 @@ fn the_raised_track_limit_is_off_unless_it_is_turned_on_and_never_holds_in_a_roo
     let limit = room.limit.unwrap();
     assert_eq!(limit.names, ["added_21"]);
     assert_eq!(limit.kept_to_64, Some(KeptTo64::Room));
+    // Turned off again, the next build is fitted to 64 like before the switch.
+    track_limit_switch(&store, "0");
+    let off = check(false);
+    assert_eq!((off.room, off.limit), (TrackRoom::Listed, before.limit));
     std::fs::remove_dir_all(&root).ok();
+}
+
+// The core stops at the black screen on a build made for more tracks with its guard off, so Play may never take such
+// a build up again once the switch is off.
+#[test]
+fn a_build_that_lifts_the_track_limit_is_not_reused_for_one_that_does_not() {
+    use super::super::tracks::Tracks;
+    let hash = |lifts_limit| {
+        let mut hash = BuildHash::new();
+        let mut tracks = Tracks::default();
+        if lifts_limit {
+            tracks.lifts_limit = true;
+        }
+        tracks.hash(&mut hash, Path::new("")).unwrap();
+        hash.finish()
+    };
+    assert_eq!(hash(true), hash(true));
+    assert_ne!(hash(true), hash(false));
 }
 
 #[cfg(unix)]
@@ -2991,14 +3015,15 @@ fn a_career_round_past_the_limit_in_force_is_missing_at_64_tracks_and_at_254() {
     }
     let all = crate::stdlib::deps::read_all(&store, &store.addons().unwrap());
     let rounds = career_of(&[("0", 44), ("1", 64), ("2", 65), ("3", 253), ("4", 254)]);
-    let missing = || -> Vec<(usize, String, Why)> {
-        career_tracks(&store, "default", &game, &all, &rounds)
+    let missing_in = |room: bool| -> Vec<(usize, String, Why)> {
+        career_tracks(&store, "default", &game, &all, &rounds, room)
             .unwrap()
             .missing
             .into_iter()
             .map(|r| (r.round, r.track.unwrap(), r.why))
             .collect()
     };
+    let missing = || missing_in(false);
     assert_eq!(
         missing(),
         [
@@ -3009,6 +3034,11 @@ fn a_career_round_past_the_limit_in_force_is_missing_at_64_tracks_and_at_254() {
     );
     track_limit_switch(&store, "1");
     assert_eq!(missing(), [(5, "added_210".into(), Why::NoRoom)]);
+    assert_eq!(
+        missing_in(true).len(),
+        3,
+        "a room holds 64 tracks with the switch on"
+    );
     // The last start said the guard failed, so this one holds 64 again.
     let session = store.sessions_dir().join("20261227-010000");
     std::fs::create_dir_all(&session).unwrap();

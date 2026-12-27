@@ -626,7 +626,7 @@ static void whose_calendar()
     hc::RaceDates d;
     expect(hc::race_dates(p.at, 14, L, read, &team, d) && d.weekends == 2 && d.left == 1 && d.first == 0 && d.last == 60,
            "which holds its race dates");
-    std::string text = hc::source_text("team", p, true);
+    std::string text = hc::source_text("team", p, hc::Source::player);
     expect(text == "; source: team calendars, the player's (1 with the player's key, 3 of 3 read, 1 to 2 race weekends each)",
            "named in the line" + text);
     const uint32_t absent = 0x0fff0001, renumbered = own ^ 0x0500;
@@ -638,7 +638,7 @@ static void whose_calendar()
     p = hc::pick_calendar(l, nullptr, 14, L, read, &team);
     expect(!p.matches, "with no owner none matches");
     expect(p.at == LISTED + hc::TEAM_CALENDAR_SIZE, "with no owner the first one with the most race weekends");
-    text = hc::source_text("driver", p, false);
+    text = hc::source_text("driver", p, hc::Source::fullest);
     expect(text.find("driver calendars, the one with the most race weekends (3 of 3") != std::string::npos, "said so" + text);
 
     Memory drivers;
@@ -656,6 +656,77 @@ static void whose_calendar()
     team.put<uint64_t>(SEASON + hc::TEAM_CALENDARS_END, LISTED + hc::TEAM_CALENDAR_SIZE + 8);
     l = hc::team_calendars(SEASON, read, &team);
     expect(!hc::list_reads(l) && !hc::pick_calendar(l, &own, 14, L, read, &team).calendars, "nor one of another size");
+}
+
+static void two_human_drivers()
+{
+    constexpr uint64_t LISTED = 0x100000, SIZE = 0xc8, SPAN = 0x4000;
+    const uint32_t host = 0x01230001, guest = 0x01240001, ai = 0x01250001;
+    using Items = std::vector<std::pair<uint16_t, uint8_t>>;
+    struct Owner {
+        uint32_t key;
+        Items weekends;
+    };
+    auto look = [&](const std::vector<Owner> &owners, const std::vector<uint32_t> &humans, uint16_t day = 14) {
+        Memory m;
+        const Def defs[] = {{1, hc::START_SEASON, 1}, {2, hc::RACE_WEEKEND, 4}, {3, hc::END_SEASON, 1}};
+        for (size_t d = 0; d < 3; ++d) {
+            m.put<uint16_t>(DEFS + d * 0x100 + 0x08, defs[d].id);
+            m.put<uint8_t>(DEFS + d * 0x100 + 0x10, defs[d].type);
+            m.put<uint16_t>(DEFS + d * 0x100 + 0x12, defs[d].duration);
+        }
+        for (size_t c = 0; c < owners.size(); ++c) {
+            uint64_t list = LIST + c * SPAN, items = list + SPAN / 2, at = LISTED + c * SIZE;
+            size_t n = 0;
+            auto add = [&](uint16_t first, uint8_t state, uint64_t def) {
+                m.put<uint64_t>(items + n * 0x20, 0x1456d10d0ull);
+                m.put<uint16_t>(items + n * 0x20 + 0x0a, first);
+                m.put<uint8_t>(items + n * 0x20 + 0x0c, state);
+                m.put<uint64_t>(items + n * 0x20 + 0x10, DEFS + def * 0x100);
+                m.put<uint64_t>(list + n * 16 + 8, items + n * 0x20);
+                ++n;
+            };
+            add(0, 2, 0);
+            for (auto [first, state] : owners[c].weekends)
+                add(first, state, 1);
+            add(60, 0, 2);
+            m.put<uint64_t>(at + 0x50, list);
+            m.put<uint64_t>(at + 0x58, list + 16 * n);
+            m.put<uint32_t>(at + 0xc0, owners[c].key);
+        }
+        return hc::human_calendars({LISTED, LISTED + owners.size() * SIZE, SIZE, 0xc0}, humans, day, L, read, &m);
+    };
+    const Items season{{10, 2}, {20, 0}, {30, 0}};
+    const Items fuller{{10, 2}, {20, 0}, {30, 0}, {40, 0}};
+
+    hc::HumanCalendars h = look({{ai, fuller}, {guest, season}, {host, {{30, 0}, {10, 2}, {20, 0}}}}, {host, guest});
+    expect(h.found && h.same_days && h.agree && h.dates[0].weekends == 3 && h.dates[0].left == 2,
+           "both humans' calendars are taken, not a fuller one of another driver, in any order of days");
+    expect(hc::humans_text(h) == "; human drivers: 2, 3 and 3 race weekends, 2 and 2 date(s) left, same days",
+           "the line says so" + hc::humans_text(h));
+
+    h = look({{host, season}, {guest, {{10, 2}, {20, 0}, {31, 0}}}}, {host, guest});
+    expect(h.found && !h.same_days && !h.agree && h.dates[0].left == h.dates[1].left, "same numbers on another day don't match");
+    expect(hc::humans_text(h).ends_with("the days differ, no warning"), "said so" + hc::humans_text(h));
+    h = look({{host, season}, {guest, fuller}}, {host, guest});
+    expect(h.found && !h.agree && hc::humans_text(h).find("3 and 4 race weekends, 2 and 3 date(s) left") != std::string::npos,
+           "a race weekend only one of them has doesn't match");
+    h = look({{host, season}, {guest, {{10, 2}, {20, 2}, {30, 0}}}}, {host, guest});
+    expect(h.same_days && !h.agree && hc::humans_text(h).ends_with("not the same otherwise, no warning"),
+           "nor do the same days in another state");
+
+    h = look({{host, season}, {ai, season}}, {host, guest});
+    expect(!h.found && !h.agree && h.matches[0] == 1 && !h.matches[1], "a human without a calendar stops the comparison");
+    expect(hc::humans_text(h) == "; human drivers: 2, 1 and 0 calendar(s) with their keys, not compared, no warning", "said so");
+    h = look({{host, season}, {guest, season}, {guest ^ 0x0500u, season}}, {host, guest});
+    expect(!h.found && !h.agree && h.matches[1] == 2, "so does a key two calendars have");
+    h = look({{host, season}, {guest, season}}, {host, host ^ 0x0500u});
+    expect(!h.found && !h.agree, "and two humans with one key");
+    for (const std::vector<uint32_t> &humans : {std::vector<uint32_t>{}, {host}, {host, guest, ai}}) {
+        h = look({{host, season}, {guest, season}, {ai, season}}, humans);
+        expect(!h.agree && hc::humans_text(h).ends_with("not compared, no warning"),
+               std::to_string(humans.size()) + " human driver(s) are not compared");
+    }
 }
 
 static void fixes_on_a_team_calendar()
@@ -712,6 +783,7 @@ int main()
 {
     race_dates_left();
     whose_calendar();
+    two_human_drivers();
     fixes_on_a_team_calendar();
     rounds_against_dates();
     more_weekends_than_rounds();

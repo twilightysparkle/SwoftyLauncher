@@ -39,7 +39,7 @@ pub use self::records::{
 };
 use self::refs::TRACK_DATA;
 pub(crate) use self::refs::{keep_track_refs, untracked_weekends};
-pub use self::room::{KeptTo64, lifts_limit, starting_room};
+pub use self::room::{KeptTo64, lifts_limit, start_line, starting_room};
 pub(crate) use self::schedule::{
     Schedule, drop_left_out_orders, option_tracks, restore_weekends, season_tracks,
 };

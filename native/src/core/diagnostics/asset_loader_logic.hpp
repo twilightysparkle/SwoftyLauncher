@@ -36,6 +36,11 @@
 // The manifest behind a second global names the archives: a robin-hood map at +0x1f8 from the hash to the place of the path's
 // first token, the tokens at +0x1d8 (a word's place and the separator after it) and the words at +0x1c0 (assets.cpp).
 //
+// The manifest's map at +0x10 is from an asset group's hash to the place of its archives in the array at +0x58 (hashes at
+// +0x8, their count at +0x18), the first in the low 32 bits and their number in the next 24 (assets.cpp). While the boot's
+// load job runs, the resources not ready of that group's archives are listed, from the files the loader has in hand or has
+// not finished. Requests that still wait have no decoded layout and are only counted.
+//
 // The temporary memory's size is +0xd8, its use +0x110 and +0x120 together (up to 16 KB too much on one kind of heap), and its
 // largest free piece is in the root of the free tree (+0xf8), less the game's header (+0x108). It is not made before its first
 // use (+0x128).
@@ -96,9 +101,17 @@ constexpr uint64_t kWords = 0x1c0;
 constexpr uint64_t kTokens = 0x1d8;
 constexpr uint64_t kTokenCount = 0x1e8;
 constexpr uint64_t kNames = 0x1f8;
+constexpr uint64_t kGroups = 0x10;
+constexpr uint64_t kErps = 0x58;
+constexpr uint64_t kErpData = 0x8;
+constexpr uint64_t kErpCount = 0x18;
 
 constexpr uint32_t kStopped = 0, kReading = 1, kWaiting = 2, kIdle = 3, kFailed = 4;
 constexpr size_t kMaxPending = 4;
+constexpr const char *kBootGroup = "asset_groups/ui_package/flow_boot.assetgroup";
+constexpr size_t kMaxGroupArchives = 64;
+constexpr size_t kMaxGroupFiles = 256;
+constexpr size_t kMaxGroupLines = 20;
 constexpr size_t kNameMax = 96;
 constexpr size_t kTypeMax = 16;
 constexpr size_t kArchiveMax = 200;
@@ -188,14 +201,13 @@ template <class Read> Resource resource(Read &read, uint64_t at)
     return r;
 }
 
-// The archive's place in the token list, from the manifest's name map. The map keeps the distance from a key's own place in
-// one byte per slot and sorts by it, so a smaller one ends the search, after 256 slots at the latest.
-template <class Read> bool archive_token(Read &read, uint64_t manifest, uint64_t hash, uint32_t &token)
+// The value of a hash in one of the manifest's maps. A map keeps the distance from a key's own place in one byte per slot
+// and sorts by it, so a smaller one ends the search, after 256 slots at the latest.
+template <class Read> bool map_value(Read &read, uint64_t map, uint64_t hash, uint64_t &value)
 {
     uint64_t mult = 0, slots = 0, info = 0, mask = 0;
     uint32_t inc = 0, shift = 0;
-    uint64_t map = manifest + kNames;
-    if (!manifest || !fetch(read, map + 0x10, mult) || !fetch(read, map + 0x18, slots) || !fetch(read, map + 0x20, info) ||
+    if (!fetch(read, map + 0x10, mult) || !fetch(read, map + 0x18, slots) || !fetch(read, map + 0x20, info) ||
         !fetch(read, map + 0x30, mask) || !fetch(read, map + 0x40, inc) || !fetch(read, map + 0x44, shift) || !slots || !info ||
         !inc)
         return false;
@@ -213,11 +225,21 @@ template <class Read> bool archive_token(Read &read, uint64_t manifest, uint64_t
         if (!fetch(read, slots + at * sizeof slot, slot))
             return false;
         if (slot[0] == hash) {
-            token = uint32_t(slot[1]) & 0xffffff;
+            value = slot[1];
             return true;
         }
     }
     return false;
+}
+
+// The archive's place in the token list, from the manifest's name map.
+template <class Read> bool archive_token(Read &read, uint64_t manifest, uint64_t hash, uint32_t &token)
+{
+    uint64_t value = 0;
+    if (!manifest || !map_value(read, manifest + kNames, hash, value))
+        return false;
+    token = uint32_t(value) & 0xffffff;
+    return true;
 }
 
 template <class Read> bool archive_path(Read &read, uint64_t manifest, uint64_t hash, char (&out)[kArchiveMax + 1])
@@ -519,6 +541,82 @@ inline void text(stall_order::Out &o, const Loader &l)
     else
         o.put("    temporary memory: %.2f of %.2f MB used, largest free piece %.2f MB\n", mib(l.heap.used), mib(l.heap.size),
               mib(l.heap.largest));
+}
+
+// The archives an asset group lists. 0 when the manifest or the group is not readable.
+template <class Read>
+size_t group_archives(Read &read, uint64_t manifest_global, uint64_t group, uint64_t (&out)[kMaxGroupArchives], uint32_t &listed)
+{
+    uint64_t manifest = 0, value = 0, data = 0;
+    uint32_t total = 0;
+    listed = 0;
+    if (!fetch(read, manifest_global, manifest) || !manifest || !map_value(read, manifest + kGroups, group, value) ||
+        !fetch(read, manifest + kErps + kErpData, data) || !data || !fetch(read, manifest + kErps + kErpCount, total))
+        return 0;
+    uint32_t start = uint32_t(value), count = uint32_t(value >> 32) & 0xffffff;
+    if (uint64_t(start) + count > total)
+        return 0;
+    listed = count;
+    size_t n = 0;
+    for (; n < count && n < kMaxGroupArchives; n++)
+        if (!fetch(read, data + (uint64_t(start) + n) * 8, out[n]))
+            break;
+    return n;
+}
+
+template <class Read, class Ours>
+void group_text(stall_order::Out &o, Read &&read, uint64_t global, uint64_t manifest_global, uint64_t group, Ours &&ours)
+{
+    o.put("  the boot job's asset group, flow_boot:");
+    uint64_t archives[kMaxGroupArchives] = {};
+    uint32_t listed = 0;
+    size_t known = group_archives(read, manifest_global, group, archives, listed);
+    uint64_t module = 0, at = 0, in_hand = 0, begin = 0, manifest = 0;
+    if (!known || !fetch(read, global, module) || !module || !fetch(read, module + kLoader, at) || !at) {
+        o.put(" its archives or the loader are not readable\n");
+        return;
+    }
+    fetch(read, manifest_global, manifest);
+    o.put(" %u archive(s); resources not ready in files the loader has in hand or has not finished (waiting requests are not "
+          "listed)\n",
+          listed);
+    fetch(read, at + kFile, in_hand);
+    Files pending = files(read, at + kPending, at + kPendingEnd, begin);
+    size_t lines = 0;
+    uint64_t more = 0;
+    for (uint64_t i = 0; i <= pending.total && i <= kMaxGroupFiles; i++) {
+        uint64_t info = in_hand, hash = 0, list = 0;
+        if (i && !fetch(read, begin + (i - 1) * 8, info))
+            break;
+        uint32_t resources = 0, first = 0;
+        if (!info || (i && info == in_hand) || !fetch(read, info + kArchive, hash) ||
+            std::find(archives, archives + known, hash) == archives + known || !fetch(read, info + kResources, resources) ||
+            resources > kMaxResources || !fetch(read, info + kDone, first) || !fetch(read, info + kResourceList, list) || !list)
+            continue;
+        char archive[kArchiveMax + 1];
+        archive_name(read, manifest, hash, archive);
+        bool overlay = ours(hash);
+        for (; first < resources; first++) {
+            uint64_t entry = 0;
+            uint8_t status = 0;
+            if (!fetch(read, list + uint64_t(first) * 8, entry) || !fetch(read, entry + kStatus, status))
+                break;
+            if (status == kReady)
+                continue;
+            if (lines == kMaxGroupLines) {
+                more++;
+                continue;
+            }
+            o.put("    ");
+            resource_text(o, resource(read, entry));
+            o.put(", from %s%s\n", archive, overlay ? " (our overlay)" : "");
+            lines++;
+        }
+    }
+    if (more)
+        o.put("    %llu more not shown\n", (unsigned long long)more);
+    else if (!lines)
+        o.put("    none found\n");
 }
 
 // One process of the PC while its memory is summed. No name is kept: the report holds sums only.

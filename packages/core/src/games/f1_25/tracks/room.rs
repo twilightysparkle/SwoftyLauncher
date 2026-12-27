@@ -55,6 +55,26 @@ pub fn starting_room(on: bool) {
     ROOM_START.store(on, Ordering::Relaxed);
 }
 
+/// The log's line on how many tracks a start of `profile` holds, and whether it is a room's. None where the switch is
+/// off or the exe in `dir` has no more room, so that a start without it says nothing.
+pub fn start_line(store: &Store, profile: &str, dir: &Path) -> Option<String> {
+    let (room, kept_to_64) = TrackRoom::for_build(store, profile, dir, false);
+    let why = match kept_to_64 {
+        Some(why) => format!(" ({})", why.text()),
+        None if room == TrackRoom::StatIds => String::new(),
+        None => return None,
+    };
+    let marked = if ROOM_START.load(Ordering::Relaxed) {
+        "marked as a room's"
+    } else {
+        "not marked as a room's"
+    };
+    Some(format!(
+        "[tracks] {GUARD_VAR} is on: this start, {marked}, holds {} tracks{why}",
+        room.places()
+    ))
+}
+
 /// Whether the core has to lift the limit for a build [`TrackRoom::for_build`] gave this room. After a start where the
 /// guard failed the build holds 64 and still asks for the guard, so that the next log says whether it works.
 pub fn lifts_limit((room, kept_to_64): (TrackRoom, Option<KeptTo64>)) -> bool {

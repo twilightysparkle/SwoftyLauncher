@@ -3,6 +3,7 @@
 #include "core/apply/content/erp_file.hpp"
 #include "core/apply/content/overlay_copies.hpp"
 #include "core/assets/erp_zstd.hpp"
+#include "core/diagnostics/boot_route_logic.hpp"
 
 #include <safetyhook.hpp>
 #include <swofty/mixin.hpp>
@@ -84,6 +85,8 @@ bool overlay_ok, trace_on;
 HANDLE built_event;
 std::once_flag build_once, copies_once;
 std::atomic<bool> dropped{false};
+std::atomic<bool> registered{false}, boot_listed{false};
+std::atomic<size_t> boot_replaced{0};
 std::unordered_map<uint64_t, std::unique_ptr<Watch>> watches;
 std::vector<uint64_t> overlay_hashes;
 std::atomic<bool> watches_ready{false};
@@ -715,6 +718,13 @@ void load_prebuilt()
         }
         overlay.replaced += replaced;
         overlay.added += uris.size() - replaced;
+        for (auto &t : p.erps)
+            if (runtime::lower(t) == runtime::boot_route::kGroupArchive) {
+                boot_listed = true;
+                for (auto &u : uris)
+                    boot_replaced += stock[t].count(u);
+                break;
+            }
         runtime::OverlayErp e;
         e.path = sw.substr(root.size()) + p.file;
         e.size = size;
@@ -810,6 +820,11 @@ void build_declared()
         }
         e.targets = targets;
         reused ? reused_count++ : written++;
+        if (std::find(targets.begin(), targets.end(), runtime::boot_route::kGroupArchive) != targets.end()) {
+            boot_listed = true;
+            for (auto *r : list)
+                boot_replaced += !r->added;
+        }
         keep.insert(e.path.substr(rel_dir.size()));
         std::string uris, tl;
         for (auto *r : list)
@@ -955,9 +970,23 @@ void overlay_dropped(const std::string &why)
                 why.c_str());
 }
 
+BootOverlay boot_overlay()
+{
+    if (!registered.load(std::memory_order_acquire) || dropped.load() || !boot_listed.load())
+        return {};
+    return {true, boot_replaced.load()};
+}
+
+bool overlay_archive(uint64_t hash)
+{
+    return registered.load(std::memory_order_acquire) &&
+           std::find(overlay_hashes.begin(), overlay_hashes.end(), hash) != overlay_hashes.end();
+}
+
 void overlay_registered(const std::vector<uint64_t> &erp_hashes, size_t groups)
 {
     overlay_hashes = erp_hashes;
+    registered.store(true, std::memory_order_release);
     if (trace_on)
         watches_ready.store(true, std::memory_order_release);
     swofty::log("[assets] resources: %zu overlay ERP(s) registered, prepended in %zu manifest group(s); first-reader trace %s",

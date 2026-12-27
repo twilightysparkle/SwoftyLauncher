@@ -224,7 +224,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                 });
                 if !p.is_vanilla() && !any_room {
                     let (missing, line) = timings.time("career tracks", || {
-                        missing_career_tracks(&store, &game, build_id, &p, &all, steam_saves_once)
+                        missing_career_tracks(&store, &game, build_id, &p, &all, steam_saves_once, any_room)
                     });
                     career_tracks = missing;
                     lines.extend(line);
@@ -576,6 +576,7 @@ fn missing_career_tracks(
     profile: &swofty_core::profile::Profile,
     std16: &std::collections::BTreeMap<String, swofty_core::stdlib::deps::Std>,
     steam_saves_once: bool,
+    any_room: bool,
 ) -> (Vec<MissingRound>, Option<String>) {
     let identity =
         match swofty_core::game_folder::baseline::Identity::detect_cached(&store.root, game, build_id) {
@@ -596,7 +597,8 @@ fn missing_career_tracks(
     };
     let launcher_saves = profile.launcher_saves && !steam_saves_once;
     let saved = swofty_core::stdlib::careers::list_save(&store.root, &profile.name, launcher_saves, &game);
-    let found = match swofty_core::build::career_tracks(store, &profile.name, &game, std16, &saved) {
+    let found = match swofty_core::build::career_tracks(store, &profile.name, &game, std16, &saved, any_room)
+    {
         Ok(found) => found,
         Err(e) => {
             let mut line = String::new();

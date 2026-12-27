@@ -219,11 +219,13 @@ Last at each Team HQ entry the core sets the rounds left against the dates left 
 
 A date counts as left when it is a race weekend of the player's calendar for the season that has not started, begins that day or later, lies between the season's `StartSeason` and `EndSeason` items and is the only one counted for its day. A weekend in progress is neither a round left nor a date left. `calendar season` is the season the calendar runs in and `championship season` the one the championship is in; the line ends `(they differ)` when the two are not the same. The line only reports.
 
-In a career with two human drivers there is no single player calendar, so the core counts the driver calendar with the most race weekends. The line then ends with its source:
+In a career with two human drivers the core finds both their calendars by driver key and compares them. The line then ends with its source and both counts:
 
 ```text
-; source: driver calendars, the one with the most race weekends (22 of 22 read, 24 to 24 race weekends each)
+; source: driver calendars, the human drivers' (22 of 22 read, 24 to 24 race weekends each); human drivers: 2, 24 and 24 race weekends, 23 and 23 date(s) left, same days
 ```
+
+When the two calendars are not the same, or one of them is not found, the core counts the driver calendar with the most race weekends instead, the line says why, and there is no warning. The season break fix and the overlapping race weekend fix don't run in these careers.
 
 A My Team career has no driver calendars. The core counts the calendar of the player's team there, and the line ends with `; source: team calendars, the player's (...)`. Where the game keeps the team calendars is known from its code only, so in My Team the line gives no warning yet. `SWOFTY_MY_TEAM_CALENDAR=1` turns on, for My Team, the warning, the season break fix and the overlapping race weekend fix on the team calendar. Both fixes then write to the items of that calendar, and only when exactly one team calendar has the player's team key. It is off by default. The warning never advises **Repair the round count** there, because the Career Mode Editor can't change the number of rounds in My Team.
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <climits>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -394,7 +395,10 @@ void Live::poll_state()
             day_.reset();
         s.day = day_;
     }
+    if (s.weekend_stage)
+        std::erase_if(start_fuel_, [&](const auto &f) { return f.second.stage != *s.weekend_stage; });
     if (s.screen == Screen::main_menu || s.screen == Screen::career) {
+        start_fuel_.clear();
         puppet_.left();
         handlers_ = checked_sim_ = 0;
     }
@@ -1261,6 +1265,7 @@ uint8_t Live::on_start_tyre(uint8_t car, uint8_t game_value)
                  ", not on the game thread " + std::to_string(game_thread_.load()) + ": the game picks every set");
         return game_value;
     }
+    give_start_fuel(car);
     const auto ordered = start_tyres_.find(car);
     if (ordered == start_tyres_.end() || puppeted())
         return game_value;
@@ -1280,20 +1285,75 @@ uint8_t Live::on_start_tyre(uint8_t car, uint8_t game_value)
     return given ? set : game_value;
 }
 
+void Live::keep_start_fuel(uintptr_t sim, uint8_t car, float kg)
+{
+    if (!orders::before_session(*p_, sim))
+        return;
+    start_fuel_.erase(car);
+    if (puppeted() || orders::own_car(*p_, sim, car))
+        return;
+    if (!std::isfinite(kg) || kg <= 0 || kg > grid::MAX_START_FUEL_KG)
+        return;
+    if (const auto stage = read_state(*p_, state_rows_, false).weekend_stage)
+        start_fuel_[car] = {kg, *stage};
+}
+
+// The game builds a race with its own fuel in every car's stored set-up, and starts each car with what that holds.
+void Live::give_start_fuel(uint8_t car)
+{
+    if (!p_ || puppeted())
+        return;
+    const GameState g = read_state(*p_, state_rows_, false);
+    uintptr_t session = 0, entries = 0;
+    uint8_t kind = 0;
+    if (!g.sim || !p_->get(g.sim + sim::SESSION, &session) || !session || !p_->get(session + car_setup::STAGE, &kind) ||
+        (kind != car_setup::RACE && kind != car_setup::SPRINT) || !remote_car(g.sim, car))
+        return;
+    int32_t number = -1;
+    float has = 0;
+    if (!p_->get(g.sim + grid::ENTRIES, &entries) || !entries)
+        return;
+    const uintptr_t entry = entries + car * grid::ENTRY_STRIDE;
+    if (!p_->get(entry + grid::ENTRY_CAR, &number) || number != car || !p_->get(entry + grid::ENTRY_FUEL, &has))
+        return;
+    auto kg = [](float v) {
+        char text[32];
+        std::snprintf(text, sizeof text, "%.2f kg", static_cast<double>(v));
+        return std::string(text);
+    };
+    const auto found = start_fuel_.find(car);
+    const bool ordered = found != start_fuel_.end() && g.weekend_stage == found->second.stage;
+    const bool differs = ordered && !(std::abs(has - found->second.kg) <= 0.05f);
+    const bool on = write_start_fuel_;
+    const bool written = on && differs && p_->put(entry + grid::ENTRY_FUEL, found->second.kg);
+    if (!log_)
+        return;
+    const auto stored = car_setup::stored(*p_, command_handlers(), car);
+    log_("race.control.start_fuel: car " + std::to_string(car) + ", ordered " +
+         (ordered ? kg(found->second.kg) : std::string("none")) + ", stored " +
+         (stored ? kg(stored->fuel) : std::string("unread")) + ", the game's " + kg(has) + ", " +
+         (!on       ? std::string("off, nothing written")
+          : written ? "written " + kg(found->second.kg)
+                    : std::string(differs ? "the write failed" : "nothing written")));
+}
+
+bool Live::remote_car(uintptr_t sim, uint8_t car)
+{
+    if (orders::own_car(*p_, sim, car))
+        return false;
+    const auto teams = car_teams(*p_, sim);
+    std::lock_guard<std::mutex> lock(m_);
+    const auto who = car < teams.size() ? controllers_.teams.find(teams[car]) : controllers_.teams.end();
+    return who != controllers_.teams.end() && who->second == Controller::remote;
+}
+
 bool Live::keeps_setup(uint8_t car)
 {
     if (setups_off_ || !on_game_thread() || puppeted())
         return false;
     const uintptr_t s = sim();
-    if (!s || orders::own_car(*p_, s, car))
+    if (!s || !remote_car(s, car))
         return false;
-    const auto teams = car_teams(*p_, s);
-    {
-        std::lock_guard<std::mutex> lock(m_);
-        const auto who = car < teams.size() ? controllers_.teams.find(teams[car]) : controllers_.teams.end();
-        if (who == controllers_.teams.end() || who->second != Controller::remote)
-            return false;
-    }
     if (log_)
         log_("race.control.practice_setups: car " + std::to_string(car) + " keeps its player's set-up in this practice");
     return true;
@@ -2269,6 +2329,7 @@ Status Live::command(int32_t car, std::string_view name, std::string_view args, 
                 done(Status::refused(*refusal), {});
                 return;
             }
+            keep_start_fuel(s, static_cast<uint8_t>(car), params.car->fuel);
             if (!params.car->start_tyre)
                 start_tyres_.erase(static_cast<uint8_t>(car));
             else if (orders::before_session(*p_, s))

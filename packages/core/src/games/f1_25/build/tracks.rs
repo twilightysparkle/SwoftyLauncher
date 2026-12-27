@@ -298,7 +298,7 @@ pub(super) struct Tracks {
     /// The codes of the tracks left out that no kept track stands for.
     left_codes: Vec<String>,
     /// Whether the core has to lift the limit of the game's track lists.
-    lifts_limit: bool,
+    pub lifts_limit: bool,
 }
 
 impl Tracks {

@@ -9,13 +9,14 @@ use std::thread::JoinHandle;
 
 use super::buildhash::{BuildHash, SourceStamps};
 use super::digests::Digests;
+use super::failure::while_doing;
 use super::run::Run;
+use crate::Result;
 use crate::addons::build_tracks::BuildTracks;
 use crate::addons::helper::HookRun;
 use crate::addons::registry::{Entry, Host, Registry};
 use crate::asset::{AssetBatch, AssetOp, Features};
 use crate::launcher::BuildCx;
-use crate::{Error, Result};
 
 /// A hook's ops, lines and fields, and whether a helper ran its build or reused its kept reply.
 pub(super) type Reply = (AssetBatch, Option<HookRun>);
@@ -200,5 +201,5 @@ fn call(
         Some(plugin) => plugin.build_kept(&cx, kept),
         None => entry.addon.build(&cx).map(|batch| (batch, None)),
     }
-    .map_err(|e| Error::Other(format!("building {id}: {e}")))
+    .map_err(|e| while_doing(format_args!("building {id}"), e.into()))
 }

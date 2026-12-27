@@ -350,7 +350,7 @@ fn body(conn: &Connection, due: &Due, steps: Option<&[&str]>, before: i64) -> Re
             owed.as_slice()
         }
     };
-    let off = figures::design_off();
+    let off = !figures::design_scores_on();
     for step in steps {
         conn.execute_batch(&paced(step, off)).map_err(sql)?;
     }

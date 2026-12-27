@@ -44,6 +44,8 @@ constinit std::atomic<bool> off{true};
 constinit std::atomic<bool> decoded{false};
 constinit std::atomic<bool> menu_on{false};
 constinit std::atomic<uint64_t> ftue_node{0};
+constinit std::atomic<uint64_t> ftue_since{0};
+constinit std::atomic<const char *> ftue_hold{nullptr};
 constinit std::atomic<uint64_t> fn_at{0}, record_at{0}, flag_at{0};
 char off_why[256] = "not set up";
 char proof_line[320];
@@ -100,8 +102,33 @@ void boot_route_setup()
 
 void boot_route_flow(uint32_t hash, uint32_t to, uint64_t node)
 {
-    if (hash == menu_scene::kStateFtue)
-        ftue_node.store(to == 1 || to == 2 ? node : 0, std::memory_order_relaxed);
+    if (hash != menu_scene::kStateFtue)
+        return;
+    bool in = to == 1 || to == 2;
+    ftue_node.store(in ? node : 0, std::memory_order_relaxed);
+    if (const char *hold = direct_start_hold())
+        ftue_hold.store(hold);
+    if (in) {
+        uint64_t none = 0;
+        ftue_since.compare_exchange_strong(none, GetTickCount64());
+    } else if (uint64_t since = ftue_since.exchange(0)) {
+        BootOverlay overlay = boot_overlay();
+        char line[512];
+        br::left_text(line, sizeof line, GetTickCount64() - since, overlay.listed, file_replaced(br::kGroupArchive),
+                      overlay.replaced, ftue_hold.exchange(nullptr));
+        swofty::log("%s", line);
+    }
+}
+
+bool boot_job_running()
+{
+    if (off.load() || !ftue_node.load(std::memory_order_relaxed))
+        return false;
+    br::Snapshot s;
+    s.at.record = record_at.load();
+    s.at.flag = flag_at.load();
+    br::capture(read_game, s);
+    return br::verdict(s) == br::Stays;
 }
 
 size_t boot_route_report(char *out, size_t cap, void (*name)(char *out, size_t cap, uint64_t at))

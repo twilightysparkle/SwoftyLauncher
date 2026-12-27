@@ -323,6 +323,8 @@ public:
     void set_looks_guard(std::unique_ptr<LooksGuard> guard);
     // SWOFTY_F1M_LOOKS from the environment, handed to career.looks (Looks::set_env).
     void set_looks_env(std::string env) { looks_env_ = std::move(env); }
+    // Whether a race starts another player's car with the fuel that player chose (SWOFTY_F1M_ROOM_START_FUEL).
+    void write_start_fuel(bool on) { write_start_fuel_ = on; }
     // career.looks: on the game thread through the queue; the status is read there too.
     Status looks_apply(std::string json, Done done);
     Status looks_restore(Done done);
@@ -562,6 +564,18 @@ private:
     // The tyre sets the cars were given before the session, until it runs; on the game thread.
     std::map<uint8_t, uint8_t> start_tyres_;
     std::atomic<bool> start_off_thread_{false};
+    // The fuel another player's car_setup gave each car for the start of one weekend stage, kept through a restart of its
+    // session and dropped with the stage; on the game thread.
+    struct StartFuel {
+        float kg;
+        int64_t stage;
+    };
+    std::map<uint8_t, StartFuel> start_fuel_;
+    std::atomic<bool> write_start_fuel_{false};
+    void keep_start_fuel(uintptr_t sim, uint8_t car, float kg);
+    void give_start_fuel(uint8_t car);
+    // Whether another player of the room drives the car.
+    bool remote_car(uintptr_t sim, uint8_t car);
     std::atomic<bool> setups_off_{false};
     std::atomic<uint64_t> setups_conn_{0};
     std::atomic<bool> ers_rules_off_{false}, ers_limit_told_{false}, stock_skipped_wear_{false};

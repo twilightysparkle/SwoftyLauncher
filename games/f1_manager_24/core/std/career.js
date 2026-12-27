@@ -242,6 +242,8 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             if (reply.status !== 200) {
                 const err = http.failure(reply);
                 err.code = reply.json && reply.json.code ? reply.json.code : null;
+                if (err.code === "start_failed" && reply.json.error)
+                    err.message = String(reply.json.error);
                 err.slot = reply.json && typeof reply.json.slot === "string" ? reply.json.slot : null;
                 throw err;
             }
@@ -1245,7 +1247,7 @@ define(["require", "exports", "../lib/log", "../lib/quiet", "../lib/http", "../l
             year: type.year,
             slot: typeof o.slot === "string" ? o.slot : null,
             title: older ? "The season could not be applied to this career" : e && e.notApplied ? e.notApplied : null,
-            reason: older ? "The saved career" + (e.slot ? " (" + e.slot + ")" : "") + " looks older than the one just created, so nothing was changed." : String((e && e.message) || e) + ".",
+            reason: older ? "The saved career" + (e.slot ? " (" + e.slot + ")" : "") + " looks older than the one just created, so nothing was changed." : String((e && e.message) || e).replace(/\.?$/, "."),
         });
     }
 

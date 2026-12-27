@@ -2,7 +2,10 @@ use std::cell::Cell;
 
 use rusqlite::Connection;
 
-use super::figures::{REPAIR_IN_TEST, fit, fit_design_screen, relation, repair, repair_design_screen};
+use super::figures::{
+    REPAIR_IN_TEST, SCORES_IN_TEST, design_scores_on, fit, fit_design_screen, relation, repair,
+    repair_design_screen,
+};
 use super::shift::chassis;
 use super::start::{repair_before_share, repair_before_share_while, repair_feeder};
 use crate::games::f1_manager_24::saves;
@@ -310,4 +313,12 @@ fn a_save_keeps_its_bytes_while_the_design_repair_is_off_and_is_kept_in_versions
     assert_eq!(saves::backups(&dir).len(), 1);
     REPAIR_IN_TEST.set(false);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_design_screen_keeps_the_games_figures_until_it_is_switched_on() {
+    assert!(!design_scores_on());
+    SCORES_IN_TEST.set(true);
+    assert!(design_scores_on());
+    SCORES_IN_TEST.set(false);
 }

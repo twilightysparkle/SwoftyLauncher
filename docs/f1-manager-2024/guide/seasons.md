@@ -15,7 +15,7 @@ A season addon adds a **career type**: a way to start a career, such as a past s
 4. Pick your team. The step says **Choose your team** and shows the season's teams with their drivers. A season without its own team list says **Choose your team in the game**, and the game's own team step follows.
 5. The game's **Building your season** screen builds the career's database, then the career starts with the game's own settings screen.
 
-If the build fails, the screen says **Could not build your 2021 season** with the reason and **Back to the menu**.
+If the build fails, the screen says **Could not build your 2021 season** with the reason and **Back to the menu**. When the career database fails its check, the reason names your own database mods to move out of the Paks folders, or asks you to send logs.
 
 With no season addon on, **New Career** is the game's own.
 

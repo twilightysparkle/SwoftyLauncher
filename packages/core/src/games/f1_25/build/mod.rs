@@ -51,7 +51,7 @@ use crate::store::Store;
 use crate::{Error, Result};
 
 pub use self::career_tracks::{CareerTracks, career_tracks};
-pub use self::failure::{check_refusal, named, refused_fix, stale_text};
+pub use self::failure::{check_refusal, named, out_of_room, refused_fix, stale_text};
 pub use self::loader::{Plugins, build_menus, plugin_files, screen_files};
 pub use self::lock::{BuildLock, lock};
 pub use self::op_files::read_op_file;
@@ -125,6 +125,17 @@ pub fn source_dir(store: &Store, addon: &str, root: crate::asset::Root) -> PathB
 }
 
 pub fn build(store: &Store, profile: &str, game: &Game) -> Result<Built> {
+    let room = || crate::platform::disk::free_space(&store.root).map_or(0, |free| free >> 20);
+    let before = room();
+    let built = build_healing(store, profile, game).map_err(|e| out_of_room(&store.root, e));
+    crate::diagnostics::phases::note(format!(
+        "space data drive: {before} MB free before the build, {} MB after",
+        room()
+    ));
+    built
+}
+
+fn build_healing(store: &Store, profile: &str, game: &Game) -> Result<Built> {
     let mut healed: Vec<String> = Vec::new();
     let mut notes = Vec::new();
     loop {
@@ -247,7 +258,7 @@ pub(crate) fn build_as(store: &Store, profile: &str, game: &Game, checking: bool
 /// Check the normal build inputs and reuse a valid overlay, stopping before
 /// writing a new build if those inputs changed.
 pub fn build_cached(store: &Store, profile: &str, game: &Game) -> Result<Option<Built>> {
-    let built = build_inner(store, profile, game, false, true)?;
+    let built = build_inner(store, profile, game, false, true).map_err(|e| out_of_room(&store.root, e))?;
     Ok(built.map(|built| with_sound_bundles(store, game, built)))
 }
 

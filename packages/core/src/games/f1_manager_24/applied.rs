@@ -733,11 +733,11 @@ pub(crate) fn stock_pak(name: &str) -> bool {
 }
 
 /// The hand-placed pak files (from [`players_paks`]) whose names say they replace the game's databases or base data:
-/// a `Database`, `DataBase` or `Modular` folder or file. A season shift is built on the game's own database, so a
+/// a `Database`, `DataBase` or `Modular` folder or file, of the [`replacing_paks`] ones. A season shift is built on the game's own database, so a
 /// changed one can break a new career.
 pub fn database_overrides(players: &[String]) -> Vec<&String> {
-    players
-        .iter()
+    replacing_paks(players)
+        .into_iter()
         .filter(|p| {
             let lower = p.to_ascii_lowercase();
             lower.contains("database") || lower.contains("modular")
@@ -794,6 +794,39 @@ fn pak_label(path: &str) -> String {
 }
 
 const PAKS_NAMED: usize = 4;
+
+const DATABASES_NAMED: usize = 3;
+
+/// What the game shows when a season start is refused because the database it was built from is broken: the
+/// player's own database paks to move out, or without any, Send Logs. None for a refusal of another kind, whose
+/// `reason` is shown as it is.
+pub fn season_refusal(reason: &str, players: &[String]) -> Option<String> {
+    let lower = reason.to_ascii_lowercase();
+    let broken = ["foreign key", "not null constraint", "query returned no rows"];
+    if !broken.iter().any(|b| lower.contains(b)) {
+        return None;
+    }
+    let found: std::collections::BTreeSet<String> = database_overrides(players)
+        .into_iter()
+        .map(|p| pak_label(p))
+        .collect();
+    if found.is_empty() {
+        return Some(
+            "This season couldn't be built because the career database didn't pass its check. Press Send Logs in \
+             Swofty Launcher so we can look into it"
+                .to_owned(),
+        );
+    }
+    let mut named: Vec<String> = found.iter().take(DATABASES_NAMED).cloned().collect();
+    if found.len() > DATABASES_NAMED {
+        named.push(format!("{} more", found.len() - DATABASES_NAMED));
+    }
+    Some(format!(
+        "This season couldn't be built because mods you added yourself most likely replace the game's database: \
+         {}. Close the game, move them out of its Paks folders, press Play again, then start a new career",
+        named.join(", ")
+    ))
+}
 
 fn replacing_paks_note(players: &[String]) -> Option<String> {
     let databases = database_overrides(players);

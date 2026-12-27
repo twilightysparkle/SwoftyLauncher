@@ -14,6 +14,10 @@ namespace f1m::grid {
 
 // The sim's start entries, one a car in the order of the cars: the car's place (int32, from 0) and its number (int32).
 inline constexpr uintptr_t ENTRIES = 0x972f70, ENTRY_STRIDE = 0x1320, ENTRY_PLACE = 0x7b0, ENTRY_CAR = 0x7b4;
+// Where an entry keeps the set-up its car starts with, the fuel in kg first: the game's session start copies the stored
+// set-up there (rva 0x22891ae) and then puts it on the car (rva 0x2294cc3). A car starts with 110 kg at most.
+inline constexpr uintptr_t ENTRY_FUEL = 0x7c0;
+inline constexpr float MAX_START_FUEL_KG = 110;
 // The same places by car, a byte each with the car's turn in the pit lane (0xff: none) behind it.
 inline constexpr uintptr_t PLACES = 0xe58, PLACES_STRIDE = 2;
 

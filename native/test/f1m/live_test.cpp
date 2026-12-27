@@ -4195,6 +4195,99 @@ static void car_setups()
     l.puppet(false);
     l.on_engine_tick();
 
+    // The game builds a race with its own fuel in every car's stored set-up, and starts each car with what that holds.
+    {
+        uintptr_t manager = ue_world.obj(0x2eb00, ue_world.cls("RaceWeekendManager"), "RaceWeekendManager_0");
+        uintptr_t stages = ue_world.obj(0x40, 0, "stages"), stage = ue_world.obj(0x40, 0, "stage");
+        ue_world.put(ue_world.race_mode + state::SIM_MODE_WEEKEND, manager);
+        ue_world.put(manager + state::WEEKEND_STAGES + state::STAGES_ARRAY, stages);
+        ue_world.put(manager + state::WEEKEND_STAGES + state::STAGES_CURRENT, int32_t{0});
+        ue_world.put(stages, stage);
+        ue_world.allow_all(p);
+        auto weekend_stage = [&](uint8_t value) { ue_world.put(stage + state::STAGE_VALUE, value); };
+        std::vector<uint8_t> entries(4 * grid::ENTRY_STRIDE, 0);
+        p.allow(entries.data(), entries.size());
+        put(grid::ENTRIES, addr(entries));
+        auto start = [&](unsigned i, float games) {
+            uint8_t *entry = entries.data() + i * grid::ENTRY_STRIDE;
+            const auto number = static_cast<int32_t>(i);
+            std::memcpy(entry + grid::ENTRY_CAR, &number, 4);
+            std::memcpy(entry + grid::ENTRY_FUEL, &games, 4);
+            built(i);
+            float kg = 0;
+            std::memcpy(&kg, entry + grid::ENTRY_FUEL, 4);
+            return kg;
+        };
+        auto order = [&](float kg) {
+            put(sim::SESSION_TYPE, uint8_t(0));
+            v->fuel = kg;
+            expect(give(car_setup::dump(*v)).ok(), "a set-up before the session");
+        };
+        auto said_of = [&](const std::string &line) {
+            return std::any_of(logged.begin(), logged.end(), [&](const std::string &x) { return has(x, line); });
+        };
+        weekend_stage(9);
+        session[car_setup::STAGE] = car_setup::RACE;
+        order(101.5f);
+        std::memcpy(stored + setup::FUEL, std::array{98.0f}.data(), 4);
+        expect(start(2, 98) == 98 && said_of("race.control.start_fuel: car 2, ordered 101.50 kg, stored 98.00 kg, the "
+                                             "game's 98.00 kg, off, nothing written"),
+               "unless switched on, nothing is written and the line says so");
+        l.write_start_fuel(true);
+        expect(start(2, 98) == 101.5f, "another player's car starts with the fuel that player chose");
+        expect(said_of("race.control.start_fuel: car 2, ordered 101.50 kg, stored 98.00 kg, the game's 98.00 kg, written "
+                       "101.50 kg"),
+               "and says so");
+        expect(start(2, 98) == 101.5f, "a restarted race gives it again");
+        expect(start(2, 101.46f) == 101.46f, "one as good as the order stays");
+        expect(start(3, 97) == 97 && said_of("car 3, ordered none"), "a car without an order starts with the game's");
+        expect(start(0, 96) == 96, "and so does the host's own");
+        session[car_setup::STAGE] = car_setup::SPRINT;
+        expect(start(2, 98) == 101.5f, "a sprint the same way");
+        session[car_setup::STAGE] = 3;
+        expect(start(2, 98) == 98, "another session is left alone");
+        session[car_setup::STAGE] = car_setup::RACE;
+        p.thread++;
+        expect(start(2, 98) == 98, "off the game thread too");
+        p.thread--;
+        l.puppet(true);
+        expect(start(2, 98) == 98, "and on a game that shows another's race");
+        l.puppet(false);
+
+        {
+            const uintptr_t at = sim::CARS + 2 * sim::CAR_STRIDE;
+            put(at + orders::CAR_PIT_RUN, orders::IN_GARAGE);
+            put(at + car_setup::CAR_READY, 0.0f);
+            sim.data()[sim::DRIVER_COMMANDS + 2 * sim::COMMAND_STRIDE + orders::RELEASE] = 0;
+            session[car_setup::STAGE] = 3;
+            put(sim::SESSION_TYPE, uint8_t(2));
+            v->submit = true;
+            v->fuel = 40;
+            expect(give(car_setup::dump(*v)).ok(), "a set-up in a running session");
+            v->submit = false;
+            put(sim::SESSION_TYPE, uint8_t(0));
+            session[car_setup::STAGE] = car_setup::RACE;
+            expect(start(2, 98) == 101.5f, "leaves the race's start fuel as it was ordered");
+        }
+
+        order(150);
+        expect(start(2, 98) == 98, "more than a car can start with is not written, nor the order before it");
+
+        weekend_stage(5);
+        order(40);
+        weekend_stage(9);
+        expect(start(2, 98) == 98, "a qualifying's fuel never reaches the race");
+
+        order(101.5f);
+        weekend_stage(1);
+        check::pass_time(600);
+        l.on_engine_tick();
+        weekend_stage(9);
+        expect(start(2, 98) == 98, "nor does a race's reach the next weekend's");
+        put(grid::ENTRIES, uintptr_t(0));
+        ue_world.put(ue_world.race_mode + state::SIM_MODE_WEEKEND, uintptr_t(0));
+    }
+
     // The sim's step takes a car sent out through its order block (rva 0x2272a2e) and notes it on the pit card: the first
     // car's for controller 1, the second's for any other. Cars 0 and 1 are the host's.
     constexpr uintptr_t STAGE = 0x288;

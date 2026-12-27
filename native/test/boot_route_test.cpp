@@ -612,8 +612,24 @@ static void test_small_buffer()
     CHECK(br::text(s, nullptr, 0, namer) == 0);
 }
 
+static void test_left_line()
+{
+    char b[512];
+    br::left_text(b, sizeof b, 12340, true, false, 3, nullptr);
+    CHECK(std::string(b) == "[stall] boot route: StateFTUE left after 12.3 s waiting on flow_boot's load job; flow_boot has a "
+                            "resource overlay (3 replaced resource(s) in the overlay)");
+    br::left_text(b, sizeof b, 0, true, true, 0, nullptr);
+    CHECK(std::string(b).find("a resource overlay and a file replacement") != std::string::npos);
+    br::left_text(b, sizeof b, 0, false, true, 0, nullptr);
+    CHECK(std::string(b).find("has a file replacement") != std::string::npos);
+    br::left_text(b, sizeof b, 0, false, false, 0, "direct start");
+    CHECK(std::string(b).find("no resource overlay or file replacement") != std::string::npos);
+    CHECK(std::string(b).ends_with("held it: direct start"));
+}
+
 int main()
 {
+    test_left_line();
     test_signature_and_operands();
     test_pending_route();
     test_verdicts();

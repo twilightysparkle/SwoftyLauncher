@@ -19,6 +19,7 @@ pub(super) use self::warnings::{
 use self::merges::{contested_in, keep_menus, record_merge, ui_merge_notes};
 use self::puts::{ArchivePut, after_puts, archive_puts};
 use self::warnings::{duplicate_entry, missing_resource};
+use super::failure::while_doing;
 use super::inputs::Inputs;
 use super::{Built, Pipeline, source_dir};
 use crate::activation::ers::{self, ErsMap};
@@ -362,7 +363,7 @@ impl Pipeline<'_, '_> {
                                 &origin,
                                 &resolve,
                             )
-                            .map_err(|e| Error::Other(format!("applying {}: {e}", op.origin)))?;
+                            .map_err(|e| while_doing(format_args!("applying {}", op.origin), e))?;
                             ui_merge_notes(built, planner, erps.take_ui_merges(), &name);
                         }
                     }
@@ -400,9 +401,7 @@ impl Pipeline<'_, '_> {
                                 detail: format!("applying {}: {detail}", op.origin),
                             });
                         }
-                        Err(e) => {
-                            return Err(Error::Other(format!("applying {}: {e}", op.origin)));
-                        }
+                        Err(e) => return Err(while_doing(format_args!("applying {}", op.origin), e)),
                     }
                     for m in erps.take_merges() {
                         record_merge(built, planner, &op.origin, m);

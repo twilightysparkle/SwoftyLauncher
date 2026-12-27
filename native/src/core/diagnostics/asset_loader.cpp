@@ -1,7 +1,9 @@
 #include "core/diagnostics/asset_loader.hpp"
 #include "core/diagnostics/asset_loader_logic.hpp"
+#include "core/diagnostics/boot_route.hpp"
 #include "core/diagnostics/crash/stall_limit_logic.hpp"
 #include "core/runtime/build.hpp"
+#include "core/runtime/hashing.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -148,6 +150,8 @@ size_t asset_loader_report(char *out, size_t cap)
         if (loader.thread)
             loader.thread_id = GetThreadId(reinterpret_cast<HANDLE>(uintptr_t(loader.thread)));
         al::text(o, loader);
+        if (boot_job_running())
+            al::group_text(o, read_game, at, manifest_at.load(), fnv64(al::kBootGroup), overlay_archive);
         if (cut)
             o.put("    the reading was cut after %llu ms: what is missing above was not read\n",
                   (unsigned long long)(GetTickCount64() - began));

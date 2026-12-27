@@ -534,3 +534,37 @@ fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
     .unwrap();
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_archive_write_that_finds_the_drive_full_names_its_file() {
+    let root = std::env::temp_dir().join(format!("swofty-erpbuild-full-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let (game, addon, out) = (root.join("game"), root.join("addon"), root.join("out"));
+    let shader = "shader_package_2025/object_flag.nefx2.sm51.erp";
+    std::fs::create_dir_all(game.join("shader_package_2025")).unwrap();
+    std::fs::create_dir_all(addon.join("mods")).unwrap();
+    std::fs::create_dir_all(out.join("shader_package_2025")).unwrap();
+    std::fs::write(game.join(shader), erp(&[("eaid://shader", layer(&["shader"]))])).unwrap();
+    std::fs::write(
+        addon.join("mods/car.erp"),
+        erp(&[("eaid://car", layer(&["car"]))]),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink("/dev/full", out.join(shader).with_extension("erp.tmp")).unwrap();
+    let ops = erp_ops(&format!(
+        r#"{{"schema_version":1,"ops":[{{"op":"put-resource","erp":"{shader}","resource":"eaid://car","source":"mods/car.erp"}}]}}"#
+    ));
+    let original = |rel: &str| game.join(rel);
+    let mut b = ErpBuild::new(&original);
+    apply(&mut b, &ops, &addon).unwrap();
+
+    let e = b.take_outside(&out, None).unwrap_err();
+    assert!(
+        matches!(&e, crate::Error::Formats(swofty_formats::Error::IoAt { path, .. }) if *path == out.join(shader)),
+        "{e}"
+    );
+    let told = crate::build::out_of_room(&root, e).to_string();
+    assert!(told.starts_with("not enough free space on "), "{told}");
+    std::fs::remove_dir_all(&root).ok();
+}

@@ -42,6 +42,11 @@ pub fn is_full(e: &std::io::Error) -> bool {
         || (cfg!(windows) && matches!(e.raw_os_error(), Some(ERROR_HANDLE_DISK_FULL | ERROR_DISK_FULL)))
 }
 
+/// Whether `e` says the volume itself is full: [`is_full`] but for a quota, which leaves the volume its free space.
+pub fn is_out_of_room(e: &std::io::Error) -> bool {
+    is_full(e) && e.kind() != std::io::ErrorKind::QuotaExceeded
+}
+
 /// `bytes` in the binary gigabytes Windows shows, to one decimal.
 pub fn gb(bytes: u64) -> String {
     format!("{:.1}", bytes as f64 / (1u64 << 30) as f64)
@@ -205,6 +210,12 @@ mod tests {
     fn tells_a_full_disk_from_other_errors() {
         assert!(is_full(&std::io::Error::from(std::io::ErrorKind::StorageFull)));
         assert!(is_full(&std::io::Error::from(std::io::ErrorKind::QuotaExceeded)));
+        assert!(is_out_of_room(&std::io::Error::from(
+            std::io::ErrorKind::StorageFull
+        )));
+        assert!(!is_out_of_room(&std::io::Error::from(
+            std::io::ErrorKind::QuotaExceeded
+        )));
         assert!(!is_full(&std::io::Error::from(
             std::io::ErrorKind::PermissionDenied
         )));

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "core/runtime/layout.hpp"
 #include "core/guards/career/myteam_vehicle_heal_logic.hpp"
@@ -159,6 +160,27 @@ template <class E = g::CareerEntity, class R = g::EntrantRecord> bool human_look
     }
 }
 
+template <class E = g::CareerEntity, class R = g::EntrantRecord> std::vector<uint32_t> human_keys(uintptr_t e)
+{
+    std::vector<uint32_t> keys;
+    if constexpr (layout::CAREER && layout::ENTRANT) {
+        uintptr_t b = 0, en = 0;
+        if (!e || !mem::read(e + offsetof(E, entrants_begin), b) || !mem::read(e + offsetof(E, entrants_end), en) || !b ||
+            en < b || (en - b) % sizeof(R) || (en - b) / sizeof(R) > MAX_ENTRANTS || (en != b && !mem::readable(b, en - b)))
+            return keys;
+        for (uintptr_t p = b; p < en; p += sizeof(R)) {
+            uint32_t flags = 0, key = 0;
+            if (!mem::read(p + offsetof(R, ordinal_flags), flags) || !mem::read(p + offsetof(R, id_lo), key))
+                return {};
+            if (flags & HUMAN_FLAG)
+                keys.push_back(key);
+        }
+    } else {
+        (void)e;
+    }
+    return keys;
+}
+
 template <class E = g::CareerEntity, class R = g::EntrantRecord> void heal_my_team_cars()
 {
     if constexpr (layout::CAREER && layout::ENTRANT) {
@@ -204,6 +226,12 @@ bool player_look(uint32_t &out)
         return false;
     mem::Trust trust(runtime::HEAP_TRUST_MS);
     return human_look(championship_entity(), out);
+}
+
+std::vector<uint32_t> human_drivers()
+{
+    mem::Trust trust(runtime::HEAP_TRUST_MS);
+    return human_keys(championship_entity());
 }
 
 void heal_my_team() { heal_my_team_cars(); }

@@ -61,6 +61,15 @@ struct Overlay {
 };
 
 const Overlay *resource_overlay(DWORD wait_ms);
+struct BootOverlay {
+    bool listed = false;
+    size_t replaced = 0;
+};
+// The registered overlay archives of flow_boot.erp and how many of its stock resources they replace.
+BootOverlay boot_overlay();
+bool overlay_archive(uint64_t hash);
+// The core's file route serves another file for this game path.
+bool file_replaced(const std::string &game_path);
 void overlay_registered(const std::vector<uint64_t> &erp_hashes, size_t groups);
 void overlay_dropped(const std::string &why);
 std::string erp_name(uint64_t hash);

@@ -54,6 +54,8 @@ constexpr uint64_t kListeners = 0x100;
 constexpr uint64_t kListenersEnd = 0x108;
 constexpr uint64_t kListener = 16;
 
+constexpr const char *kGroupArchive = "2025_asset_groups/ui_package/flow_boot.erp";
+
 constexpr size_t kNameMax = 0x80;
 constexpr size_t kMaxListeners = 16;
 constexpr size_t kRow = 16;
@@ -192,6 +194,19 @@ inline const char *verdict_text(Verdict v)
     default:
         return "not readable";
     }
+}
+
+// The line of every boot when StateFTUE is left.
+inline void left_text(char *out, size_t cap, uint64_t ms, bool overlay, bool file, size_t replaced, const char *hold)
+{
+    const char *what = overlay && file ? "a resource overlay and a file replacement"
+                       : overlay       ? "a resource overlay"
+                       : file          ? "a file replacement"
+                                       : "no resource overlay or file replacement";
+    std::snprintf(out, cap,
+                  "[stall] boot route: StateFTUE left after %.1f s waiting on flow_boot's load job; flow_boot has %s "
+                  "(%zu replaced resource(s) in the overlay)%s%s",
+                  double(ms) / 1000, what, replaced, hold ? "; the launcher's own start held it: " : "", hold ? hold : "");
 }
 
 using Namer = void (*)(char *out, size_t cap, uint64_t at);

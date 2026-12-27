@@ -494,8 +494,55 @@ static void test_small_buffer()
     }
 }
 
+static void test_group()
+{
+    Game g;
+    constexpr uint64_t group = 0x60, gslots = 0x14000, gmarks = 0x15000, erps = 0x16000, many = 0x17000, entries = 0x18000;
+    for (uint64_t a : {gslots, gmarks, erps})
+        g.m.map(a, 0x800);
+    g.m.map(many, 0x1000);
+    g.m.map(entries, 0x1000);
+    uint64_t map = Game::manifest + al::kGroups;
+    g.m.put<uint64_t>(map + 0x10, 1);
+    g.m.put<uint64_t>(map + 0x18, gslots);
+    g.m.put<uint64_t>(map + 0x20, gmarks);
+    g.m.put<uint64_t>(map + 0x30, 7);
+    g.m.put<uint32_t>(map + 0x40, 0x20);
+    g.m.put<uint8_t>(gmarks + 3, 0x20);
+    g.m.put<uint64_t>(gslots + 3 * 16, group);
+    g.m.put<uint64_t>(gslots + 3 * 16 + 8, (uint64_t(1) << 32) | 1);
+    g.m.put<uint64_t>(Game::manifest + al::kErps + al::kErpData, erps);
+    g.m.put<uint32_t>(Game::manifest + al::kErps + al::kErpCount, 2);
+    g.m.put<uint64_t>(erps + 8, Game::archive);
+    auto text = [&](uint64_t wanted, bool ours) {
+        static char b[16384];
+        runtime::stall_order::Out o(b, sizeof b);
+        al::group_text(o, g.m.reader(), Game::global, Game::manifest_global, wanted, [&](uint64_t) { return ours; });
+        return std::string(b, o.size());
+    };
+    CHECK(has(text(group, false), "1 archive(s)"));
+    CHECK(has(text(group, false), "    none found\n"));
+    CHECK(has(text(group + 1, false), "not readable"));
+    g.pending_one(9, 0);
+    g.m.put<uint8_t>(Game::others + 2 * 0x40 + al::kStatus, 2);
+    std::string s = text(group, true);
+    CHECK(has(s, "eaid://car/part_2, type image, status 2 (its data is read, it is not made), from "));
+    CHECK(has(s, "(our overlay)\n"));
+    CHECK(!has(s, "part_3"));
+    CHECK(!has(text(group, false), "(our overlay)"));
+    g.file(many, 30, 0, entries);
+    for (uint64_t i = 0; i < 30; i++) {
+        g.m.put<uint64_t>(entries + i * 8, Game::others);
+    }
+    g.m.put<uint8_t>(Game::others + al::kStatus, 0);
+    g.m.put<uint64_t>(Game::loader + al::kFile, many);
+    s = text(group, false);
+    CHECK(has(s, "11 more not shown"));
+}
+
 int main()
 {
+    test_group();
     test_idle();
     test_waits_for_memory();
     test_swap();

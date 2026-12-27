@@ -106,13 +106,15 @@ impl Present<'_> {
 
 /// The rounds to come in `saved` whose tracks a start of `profile` won't have: the game's own tracks and the ones the
 /// on addons add, fitted to the game's track lists the way a build fits them. Nothing is read when no round is to
-/// come. `std16` is [`crate::stdlib::deps::read_all`] of the installed addons.
+/// come. `std16` is [`crate::stdlib::deps::read_all`] of the installed addons and `in_room` whether the start is a
+/// room's, which holds the game's own number of tracks.
 pub fn career_tracks(
     store: &Store,
     profile: &str,
     game: &Game,
     std16: &BTreeMap<String, Std>,
     saved: &ListSave,
+    in_room: bool,
 ) -> Result<CareerTracks> {
     let mut out = CareerTracks::default();
     if saved.rounds.iter().all(|c| c.rounds.is_empty()) {
@@ -139,7 +141,7 @@ pub fn career_tracks(
     start::trackless_options(store, &shipped, &p, &order, &addons, &mut on);
     let ops = track_ops(store, &p, &on, &order, &addons, std16)?;
     let present = Present {
-        fitted: fit_tracks(store, game, &addons, &order, std16, &p, ops, false)?,
+        fitted: fit_tracks(store, game, &addons, &order, std16, &p, ops, in_room)?,
         owners: crate::row_ids::track_owners(&store.root, profile),
         last: crate::tracks::for_profile(&store.root, game, profile)
             .map(|t| t.tracks.iter().map(|t| i64::from(t.stat_id)).collect())

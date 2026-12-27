@@ -1,4 +1,6 @@
 use super::*;
+use crate::build::failure::while_doing;
+use crate::build::out_of_room;
 
 #[test]
 fn a_file_another_program_holds_gets_its_own_hint() {
@@ -391,4 +393,70 @@ fn a_missing_build_output_file_does_not_send_the_player_to_verify_the_game() {
         "{stock}"
     );
     assert!(stock.contains("verify the game files in Steam"), "{stock}");
+}
+
+/// The error every system gives a write that found no room, under words of its own language.
+fn no_space() -> std::io::Error {
+    std::io::Error::from_raw_os_error(if cfg!(windows) { 112 } else { 28 })
+}
+
+#[test]
+fn a_full_drive_anywhere_in_a_build_names_the_drive_and_what_it_has_free() {
+    let root = std::env::temp_dir().join(format!("swofty-out-of-room-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let file = root.join("cache/overlay/p/build1/track.erp");
+    let cases = [
+        Error::Formats(swofty_formats::Error::Io(no_space())),
+        Error::Formats(swofty_formats::Error::IoAt {
+            path: file.clone(),
+            source: no_space(),
+        }),
+        Error::Io {
+            path: file,
+            source: std::io::Error::new(std::io::ErrorKind::StorageFull, "Kein Speicherplatz"),
+        },
+        Error::Zip(zip::result::ZipError::Io(no_space())),
+        Error::Addon(swofty_addon::Error::Io {
+            path: root.join("kept.json"),
+            source: no_space(),
+        }),
+    ];
+    for e in cases {
+        let e = out_of_room(&root, while_doing("applying mod.ring", e));
+        let text = e.to_string();
+        assert!(
+            matches!(&e, Error::DiskFull { data: Some(d), .. } if *d == root),
+            "{text}"
+        );
+        assert!(text.starts_with("not enough free space on "), "{text}");
+        assert!(text.contains(" GB free. Free room on that drive"), "{text}");
+        assert!(text.contains(&root.display().to_string()), "{text}");
+        assert_eq!(out_of_room(&root, e).to_string(), text);
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn any_other_failure_keeps_its_words() {
+    let root = Path::new("/data/Swofty");
+    let denied = || {
+        Error::Formats(swofty_formats::Error::Io(
+            std::io::ErrorKind::PermissionDenied.into(),
+        ))
+    };
+    assert_eq!(out_of_room(root, denied()).to_string(), denied().to_string());
+    assert_eq!(
+        while_doing("building mod.ring", denied()).to_string(),
+        format!("building mod.ring: {}", denied())
+    );
+}
+
+#[test]
+fn a_quota_that_is_used_up_is_not_called_a_full_drive() {
+    let root = Path::new("/data/Swofty");
+    let quota = || Error::Io {
+        path: root.join("cache"),
+        source: std::io::Error::from(std::io::ErrorKind::QuotaExceeded),
+    };
+    assert_eq!(out_of_room(root, quota()).to_string(), quota().to_string());
 }

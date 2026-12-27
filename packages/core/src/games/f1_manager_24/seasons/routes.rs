@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::start::{self, Of};
 use crate::games::Probe;
 use crate::games::f1_manager_24::addons::Store;
+use crate::games::f1_manager_24::applied;
 use crate::games::f1_manager_24::build::{self, BUILD_DIR};
 use crate::games::f1_manager_24::{saved_dir, saves, volta};
 
@@ -177,6 +178,17 @@ fn failure_with(status: u16, code: &str, why: impl ToString, picked: Option<&Pic
 enum Refused {
     Stale(Picked),
     Failed(Option<Picked>, String),
+}
+
+/// The answer for a season start refused for `why`. When the game is shown plain words instead, `why` goes in
+/// `detail`, which the bridge notes in `bridge.log` with the rest of the answer.
+pub(super) fn start_refused(why: String, players: &[String], picked: Option<&Picked>) -> (u16, Value) {
+    let shown = applied::season_refusal(&why, players);
+    let (status, mut body) = failure_with(500, "start_failed", shown.as_deref().unwrap_or(&why), picked);
+    if shown.is_some() {
+        body["detail"] = json!(why);
+    }
+    (status, body)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -461,8 +473,15 @@ impl Career {
                 ),
                 Some(&picked),
             ),
-            Err(Refused::Failed(picked, e)) => failure_with(500, "start_failed", e, picked.as_ref()),
+            Err(Refused::Failed(picked, e)) => start_refused(e, &self.players_paks(), picked.as_ref()),
         }
+    }
+
+    fn players_paks(&self) -> Vec<String> {
+        let ours = applied::Applied::read(&Store::new(&self.root));
+        self.game_dir()
+            .map(|dir| applied::players_paks(&dir, ours.as_ref()))
+            .unwrap_or_default()
     }
 
     fn release(&self, body: &[u8]) -> (u16, Value) {

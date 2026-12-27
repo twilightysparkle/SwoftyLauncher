@@ -51,6 +51,8 @@ A car of another player keeps its set-up as a practice starts. The `hello` of a 
 
 A car of another player sent out in practice or qualifying leaves the pit cards of this game's own cars alone. The `hello` of a game that can do this has `race.control.release_cards`; without it, the game takes such a car for its player's second one, whose "Send out" then stays off until its set-up changes. `SWOFTY_F1M_RELEASE_CARDS=0` in the environment turns it off.
 
+With `SWOFTY_F1M_ROOM_START_FUEL=1` in the environment, a race or sprint starts another player's car with the fuel that player chose before it, where the game would put its own. It is off by default; either way the log says what each such car was ordered and starts with.
+
 The answer to a `car_setup` order for another player's car has `setup` with what the car has now: `fuel`, `tyre`, `tyre_type`, `toe`, `camber`, `anti_roll`, `front_wing` and `rear_wing`.
 
 `race.control` `frame_limit` takes `{ "on": true | false }`. On holds the game to 60 frames a second with the engine's own limit (`t.MaxFPS`), and leaves a lower limit as it is. It lasts 15 seconds unless asked again, and ends early when the page that asked or the launcher is gone; the limit from before is then back. `std.gate` asks for it while it keeps a session start, so an addon that holds the start gets it without asking.
