@@ -55,7 +55,9 @@ Every `ai/<vehicle_package>/<team>/` folder, stand-ins included, is written to `
 okayama: 12 team AI folder(s) go in archives of their own
 ```
 
-The game's track lists hold 64 tracks: the 35 stock tracks with a `TrackData` row in some dataset (`madrid` isn't listed) and 29 added ones. A track takes a place when its base track has `TrackData`; a track that replaces a listed stock track takes none. A 65th track stops F1 25 at a black screen after the EA logo. A build keeps the tracks in load order until the lists are full and leaves out the rest:
+On Steam 1.0.145, the core lifts the limit of the game's track lists, and a build holds 254 tracks. The game reads a track's `statId` as one byte, and every track row takes one: the 43 rows the game ships and each track that is added under a new code. That leaves 211 added tracks.
+
+On every other version, the EA App's included, the game's track lists hold 64 tracks: the 35 stock tracks with a `TrackData` row in some dataset (`madrid` isn't listed) and 29 added ones. A track takes a place when its base track has `TrackData`; a track that replaces a listed stock track takes none. A 65th track stops F1 25 at a black screen after the EA logo. Either way, a build keeps the tracks in load order until the room is full and leaves out the rest:
 
 ```text
 warning: Too many tracks: 7 track(s) are left out of this build because the game has room for 64 tracks, 35 of its own and 29 added ones, and more stop it at a black screen after the EA logo: Mugello, Okayama, ... Turn some track addons off to play them
@@ -66,7 +68,7 @@ Tracks from track records take their places first: the core adds their rows in g
 
 Then come the tracks the build's season calendars race at: the track of every race weekend and calendar event that an on addon's database op files add (`add-row` into `schedule.activities` or `schedule.all_track_events`), whichever option gates the row. They take their places before the other tracks, wherever their addon is in the load order, so a season keeps its rounds while a track nobody's calendar uses is left out. The kept tracks stay in load order. Rounds an addon's program adds while the profile builds, and tracks a custom championship or career calendar was saved with, are not known to the check.
 
-Play shows the same count and the first four names as a warning titled **Too many tracks**, and the Addons page marks each addon that loses a track with **Left out: the game holds 64 tracks**. The check runs when Play is pressed, so the marker follows the last Play.
+Play shows the same count and the first four names as a warning titled **Too many tracks**, and the Addons page marks each addon that loses a track with **Left out: the game holds 64 tracks**, or 254. The check runs when Play is pressed, so the marker follows the last Play.
 
 The check fits the tracks of the on addons' op files and track records the way a build fits them, without building the profile or starting any addon's program. A track that an addon's program adds while the profile builds counts in the build's notice only.
 

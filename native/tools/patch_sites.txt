@@ -252,6 +252,10 @@ core/guards/on_demand.hpp: virtual bool install() = 0; => none
 core/guards/session/race_retirement_guard.cpp: const guards::MidHookSpec spec{ => mid binding SITE
 core/guards/session/penalty_car_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid sig S_WALK
 core/guards/career/career_steps_guard.cpp: const swofty_core::guards::MidHookSpec spec{ => mid binding SITE
+core/guards/tracks/track_limit_guard.cpp: auto placed = runtime::loader::install(h_list, list, S_VALUE_LIST.what, reinterpret_cast<void *>(&value_list)); => inline sig S_VALUE_LIST
+core/guards/tracks/track_limit_guard.cpp: placed = runtime::loader::install(h_index, index, S_INDEX.what, value_index); => mid sig S_INDEX
+core/guards/tracks/track_limit_guard.cpp: placed = runtime::loader::install(h_end, end, S_LIST_END.what, list_end); => mid sig S_LIST_END
+core/guards/tracks/track_limit_guard.cpp: placed = runtime::loader::install(h_bit, bit, S_TRACK_BIT.what, track_bit); => mid sig S_TRACK_BIT
 core/guards/engine/ui_root_children_guard.cpp: auto hooked = runtime::loader::install(h_remove, at, S_REMOVE.what, remove_root); => mid sig S_REMOVE
 core/guards/frontend/mfd_pip_guard.cpp: auto first = runtime::loader::install(h_count, count + pip::COUNT_HOOK_AT, S_COUNT_CHANGED.what, in_rcx); => mid sig S_COUNT_CHANGED
 core/guards/frontend/mfd_pip_guard.cpp: auto second = runtime::loader::install(h_leave, count + pip::LEAVE_HOOK_AT, S_COUNT_CHANGED.what, in_rcx); => mid sig S_COUNT_CHANGED

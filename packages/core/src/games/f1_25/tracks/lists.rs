@@ -5,18 +5,54 @@ use serde::{Deserialize, Serialize};
 use swofty_formats::gvdb::Gvdb;
 
 use crate::Result;
+use crate::build_support;
 use crate::content::track_package::{TrackPackage, Unusable};
+use crate::row_ids::TRACK_STAT_MAX;
 
 use super::{BuildTrack, TRACK_DATA, TRACKS};
 
-/// The most tracks the game's track lists hold. F1 25 gives each listed track one bit of a 64-bit set when it
+/// The most tracks the game's own track lists hold. F1 25 gives each listed track one bit of a 64-bit set when it
 /// loads its options at boot (`cmp eax, 0x40` then `bts` at 0x142ae87c7 on Steam) and throws
-/// `Ne_Std_ThrowInvalidBitsetPosition` for the 65th, which leaves the screen black after the EA logo.
+/// `Ne_Std_ThrowInvalidBitsetPosition` for the 65th, which leaves the screen black after the EA logo. The core lifts
+/// this on the builds [`TrackRoom::of`] names.
 pub const TRACK_LIST_ROOM: usize = 64;
 /// The track the game leaves out of those lists by name.
 const UNLISTED_TRACK: &str = "madrid";
 /// The fewest added tracks that can fill the lists: F1 25 ships 43 track rows.
 pub const FILL_FROM: usize = TRACK_LIST_ROOM - 43 + 1;
+
+/// How many tracks the game has room for, and which of them take a place.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TrackRoom {
+    /// The game's own track lists: [`TRACK_LIST_ROOM`] tracks with a TrackData row.
+    #[default]
+    Listed,
+    /// The core lifts that limit (`native/src/core/guards/tracks/track_limit_guard.cpp`), which leaves the stat id:
+    /// every track row takes one, listed or not, and the game reads it in a byte.
+    StatIds,
+}
+
+impl TrackRoom {
+    /// The room in the game in `dir`: the core's guard is proven on Steam 1.0.145 only, and any other exe would stop
+    /// at boot if its signatures did not match.
+    pub fn of(dir: &Path) -> Self {
+        Self::at(build_support::identity(&dir.join(crate::GAME_EXE)))
+    }
+
+    pub(super) fn at(exe: Option<(u64, u32)>) -> Self {
+        match exe {
+            Some(build_support::BUILD_1_0_145) => Self::StatIds,
+            _ => Self::Listed,
+        }
+    }
+
+    pub fn places(self) -> usize {
+        match self {
+            Self::Listed => TRACK_LIST_ROOM,
+            Self::StatIds => TRACK_STAT_MAX as usize,
+        }
+    }
+}
 
 /// The tracks a database puts in the game's track lists: its tracks.Track rows with a TrackData row in any
 /// dataset, but madrid.
@@ -24,6 +60,7 @@ pub const FILL_FROM: usize = TRACK_LIST_ROOM - 43 + 1;
 pub struct ListedTracks {
     rows: BTreeSet<String>,
     with_data: BTreeSet<String>,
+    room: TrackRoom,
 }
 
 impl ListedTracks {
@@ -43,22 +80,45 @@ impl ListedTracks {
             let table = format!("{TRACK_DATA}_{s}.TrackData");
             with_data.extend((0..count(&table)).filter_map(|i| text(&format!("{table}_{i}.track"))));
         }
-        Self { rows, with_data }
+        Self {
+            rows,
+            with_data,
+            room: TrackRoom::default(),
+        }
     }
 
-    /// How many of the game's own tracks the lists hold.
+    pub fn with_room(self, room: TrackRoom) -> Self {
+        Self { room, ..self }
+    }
+
+    /// How many places the game's own tracks take.
     pub fn stock(&self) -> usize {
-        self.rows.iter().filter(|c| self.lists(c)).count()
+        match self.room {
+            TrackRoom::Listed => self.rows.iter().filter(|c| self.lists(c)).count(),
+            TrackRoom::StatIds => self.rows.len(),
+        }
+    }
+
+    fn places(&self) -> usize {
+        self.room.places()
+    }
+
+    fn places_left(&self) -> usize {
+        self.places().saturating_sub(self.stock())
     }
 
     pub(super) fn lists(&self, code: &str) -> bool {
         code != UNLISTED_TRACK && self.rows.contains(code) && self.with_data.contains(code)
     }
 
-    /// Whether activating `pkg` adds a track to the lists: activation copies its base track's TrackData rows to
-    /// it, so a track whose base has none stays out of them, and a code the lists hold already adds nothing.
+    /// Whether activating `pkg` takes a place. Every new track row takes a stat id. The lists only take one with track
+    /// data: activation copies its base track's TrackData rows to it, so a track whose base has none stays out of them,
+    /// and a code the lists hold already adds nothing.
     fn adds(&self, pkg: &TrackPackage) -> bool {
         let code = pkg.track_code.as_str();
+        if self.room == TrackRoom::StatIds {
+            return !self.rows.contains(code);
+        }
         code != UNLISTED_TRACK
             && !self.lists(code)
             && pkg
@@ -85,7 +145,7 @@ pub fn fit_track_lists(
     career: &[String],
     season: &BTreeSet<String>,
 ) -> (Vec<BuildTrack>, Vec<(BuildTrack, Unusable)>) {
-    let room = TRACK_LIST_ROOM.saturating_sub(listed.stock());
+    let room = listed.places_left();
     let used = tracks
         .iter()
         .filter(|(_, p, o)| recorded.contains(&o.addon) && listed.adds(p))
@@ -158,16 +218,13 @@ pub(crate) fn weekend_is_at(weekend: &str, code: &str) -> bool {
 }
 
 fn track_lists_full(listed: &ListedTracks, place: Place) -> String {
-    let stock = listed.stock();
+    let (places, stock, added) = (listed.places(), listed.stock(), listed.places_left());
     let who = match place {
         Place::Career(_) => "other tracks of the career's calendar fill them first",
         Place::Season => "the tracks other season calendars race at fill them first",
         Place::LoadOrder => "the track addons before it in the load order fill them",
     };
-    format!(
-        "the game has room for {TRACK_LIST_ROOM} tracks, {stock} of its own and {} added ones, and {who}",
-        TRACK_LIST_ROOM.saturating_sub(stock)
-    )
+    format!("the game has room for {places} tracks, {stock} of its own and {added} added ones, and {who}")
 }
 
 /// The build's notice for the tracks [`fit_track_lists`] leaves out, given by name.
@@ -177,13 +234,15 @@ pub fn track_lists_full_warning(listed: &ListedTracks, left_out: &[String]) -> O
         n if n <= 8 => left_out.join(", "),
         n => format!("{} and {} more", left_out[..8].join(", "), n - 8),
     };
-    let stock = listed.stock();
+    let (places, stock, added) = (listed.places(), listed.stock(), listed.places_left());
+    let past = match listed.room {
+        TrackRoom::Listed => ", and more stop it at a black screen after the EA logo",
+        TrackRoom::StatIds => "",
+    };
     Some(format!(
-        "Too many tracks: {} track(s) are left out of this build because the game has room for {TRACK_LIST_ROOM} \
-         tracks, {stock} of its own and {} added ones, and more stop it at a black screen after the EA logo: \
-         {shown}. Turn some track addons off to play them",
+        "Too many tracks: {} track(s) are left out of this build because the game has room for {places} tracks, \
+         {stock} of its own and {added} added ones{past}: {shown}. Turn some track addons off to play them",
         left_out.len(),
-        TRACK_LIST_ROOM.saturating_sub(stock)
     ))
 }
 
@@ -213,7 +272,7 @@ pub struct TrackLimit {
 impl TrackLimit {
     pub fn new(listed: &ListedTracks, names: Vec<String>, addons: Vec<String>) -> Option<Self> {
         (!names.is_empty()).then(|| Self {
-            room: TRACK_LIST_ROOM,
+            room: listed.places(),
             stock: listed.stock(),
             names,
             addons: addons.into_iter().collect::<BTreeSet<_>>().into_iter().collect(),
@@ -228,6 +287,8 @@ const LIMIT_FILE: &str = "state/track-limit.json";
 struct LimitRecord {
     profile: String,
     addons: Vec<String>,
+    #[serde(default)]
+    room: Option<usize>,
 }
 
 /// Remembers which addons the last check of `profile` found left out for the full track lists.
@@ -242,15 +303,18 @@ pub fn record_track_limit(data: &Path, profile: &str, limit: Option<&TrackLimit>
         &LimitRecord {
             profile: profile.to_owned(),
             addons,
+            room: limit.map(|l| l.room),
         },
     )
 }
 
-/// The addons the last check of `profile` found left out for the full track lists.
-pub fn recorded_track_limit(data: &Path, profile: &str) -> BTreeSet<String> {
+/// The addons the last check of `profile` found left out for the full track lists, and how many tracks they hold.
+pub fn recorded_track_limit(data: &Path, profile: &str) -> (BTreeSet<String>, usize) {
     crate::read_json::<LimitRecord>(&data.join(LIMIT_FILE))
         .ok()
         .filter(|r| r.profile == profile)
-        .map(|r| r.addons.into_iter().collect())
-        .unwrap_or_default()
+        .map_or_else(
+            || (BTreeSet::new(), TRACK_LIST_ROOM),
+            |r| (r.addons.into_iter().collect(), r.room.unwrap_or(TRACK_LIST_ROOM)),
+        )
 }

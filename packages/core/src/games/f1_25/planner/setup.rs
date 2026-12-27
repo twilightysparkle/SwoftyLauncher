@@ -86,18 +86,21 @@ impl<'a> Planner<'a> {
     }
 
     /// Skips, with a warning, any addon's change whose row of track `code` is still missing after every addon's
-    /// changes: the build leaves that track, named `track`, out because the game's track lists are full.
-    pub fn leave_out_track(&mut self, code: &str, track: &str) {
-        self.left_out_tracks.insert(code.to_owned(), track.to_owned());
+    /// changes: the build leaves that track, named `track`, out because the game has
+    /// room for `room` tracks.
+    pub fn leave_out_track(&mut self, code: &str, track: &str, room: usize) {
+        self.left_out_tracks
+            .insert(code.to_owned(), (track.to_owned(), room));
     }
 
-    // The name of the left-out track whose row `e`'s selector matches no row of; `None` for any other failure.
-    pub(super) fn left_out_track(&self, e: &swofty_addon::Error) -> Option<&str> {
+    // The name of the left-out track whose row `e`'s selector matches no row of, and how many tracks the game has room
+    // for; `None` for any other failure.
+    pub(super) fn left_out_track(&self, e: &swofty_addon::Error) -> Option<(String, usize)> {
         if !no_row(e) {
             return None;
         }
         let failing = no_row_selectors(e).pop()?;
-        self.left_out_tracks.get(failing.want.trim()).map(String::as_str)
+        self.left_out_tracks.get(failing.want.trim()).cloned()
     }
 
     /// Records that the core adds rows to `tables` at the game's start, from

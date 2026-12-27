@@ -80,7 +80,7 @@ fn any_addons_change_to_a_track_left_out_for_room_is_skipped_with_a_warning() {
     let features = Features::default();
     let opt_in = BTreeSet::new();
     let mut p = Planner::new(&features, &opt_in).names(named(&[(CAREER, "Classic Career")]));
-    p.leave_out_track("anderst", "Anderstorp");
+    p.leave_out_track("anderst", "Anderstorp", 64);
     p.push(op(
         CAREER,
         &set_round("TrackDataSet[_metadata_=f1_2026].TrackData[_metadata_=anderst]"),
@@ -112,7 +112,7 @@ fn a_change_to_a_missing_track_that_is_not_left_out_still_fails_the_build() {
     let features = Features::default();
     let opt_in = BTreeSet::new();
     let mut p = Planner::new(&features, &opt_in).names(named(&[(CAREER, "Classic Career")]));
-    p.leave_out_track("anderst", "Anderstorp");
+    p.leave_out_track("anderst", "Anderstorp", 64);
     p.push(op(
         CAREER,
         &set_round("TrackDataSet[_metadata_=f1_2026].TrackData[_metadata_=imola]"),

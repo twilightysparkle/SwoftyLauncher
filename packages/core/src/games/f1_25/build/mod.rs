@@ -151,6 +151,8 @@ pub struct TrackLimitCheck {
     pub added: usize,
     /// The track addons left out because the game's track lists are full.
     pub limit: Option<crate::tracks::TrackLimit>,
+    /// How many tracks the game has room for.
+    pub room: crate::tracks::TrackRoom,
     /// How long reading the profile and counting its tracks took.
     pub counting: std::time::Duration,
     /// Whether the tracks were fitted to the game's track lists: false when too few are on to fill them.
@@ -175,6 +177,7 @@ pub fn track_limit(
     let order = resolve(&p, &addons)?.order;
     let mut check = TrackLimitCheck {
         added: crate::tracks::added_count(store, &order, &addons),
+        room: crate::tracks::TrackRoom::of(&game.dir),
         counting: started.elapsed(),
         ..TrackLimitCheck::default()
     };

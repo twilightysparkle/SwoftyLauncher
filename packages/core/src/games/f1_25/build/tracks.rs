@@ -139,6 +139,7 @@ pub(super) fn fit_tracks(
         return Ok(fitted);
     }
     let (listed, stock) = shipped_tracks(&original(&store.root, game, GVDB))?;
+    let listed = listed.with_room(crate::tracks::TrackRoom::of(&game.dir));
     let season = crate::tracks::season_tracks(store, order, addons, &stock);
     let tracks = std::mem::take(&mut fitted.tracks);
     let (kept, full) =
@@ -325,7 +326,11 @@ impl Tracks {
             planner.take_tracks(),
         )?;
         for (code, name) in &dropped {
-            planner.leave_out_track(code, name);
+            planner.leave_out_track(
+                code,
+                name,
+                limit.as_ref().map_or(crate::tracks::TRACK_LIST_ROOM, |l| l.room),
+            );
         }
         built.warnings.extend(warning);
         built.track_limit = limit;

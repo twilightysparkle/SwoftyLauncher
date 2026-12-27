@@ -638,7 +638,8 @@ impl std::fmt::Display for LeftOut {
 }
 
 pub(crate) fn limit_line(check: &swofty_core::build::TrackLimitCheck, t: &LimitTimes) -> String {
-    use swofty_core::tracks::{FILL_FROM, TRACK_LIST_ROOM};
+    use swofty_core::tracks::FILL_FROM;
+    let room = check.room.places();
     let added = Tracks(check.added);
     let identity = t.identity.as_millis();
     let counting = check.counting.as_millis();
@@ -648,7 +649,7 @@ pub(crate) fn limit_line(check: &swofty_core::build::TrackLimitCheck, t: &LimitT
         let _ = write!(
             line,
             "[play] track limit: the on addons add {added}, under the {FILL_FROM} that can fill the game's track lists \
-             ({TRACK_LIST_ROOM} tracks), so nothing was fitted ({} ms: identity {identity} ms, counting {counting} ms, \
+             ({room} tracks), so nothing was fitted ({} ms: identity {identity} ms, counting {counting} ms, \
              record {record} ms)",
             t.total.as_millis(),
         );
@@ -658,7 +659,7 @@ pub(crate) fn limit_line(check: &swofty_core::build::TrackLimitCheck, t: &LimitT
     let _ = write!(
         line,
         "[play] track limit: the on addons add {added}, at least the {FILL_FROM} that can fill the game's track lists \
-         ({TRACK_LIST_ROOM} tracks), so the check fitted their tracks to the lists: {} ms (identity {identity} ms, \
+         ({room} tracks), so the check fitted their tracks to the lists: {} ms (identity {identity} ms, \
          counting {counting} ms, fitting {} ms, record {record} ms); {left_out}",
         t.total.as_millis(),
         check.fitting.as_millis(),
@@ -1318,6 +1319,7 @@ mod tests {
     fn limit_line_times_the_fit_and_counts_the_tracks_left_out() {
         let mut check = swofty_core::build::TrackLimitCheck {
             added: 31,
+            room: Default::default(),
             counting: Duration::from_millis(8),
             fitted: true,
             fitting: Duration::from_millis(412),

@@ -150,7 +150,7 @@ pub struct Planner<'a> {
     lenient: BTreeMap<String, String>,
     names: BTreeMap<String, String>,
     // The tracks the build leaves out because the game's track lists are full, by code, each with its name.
-    left_out_tracks: BTreeMap<String, String>,
+    left_out_tracks: BTreeMap<String, (String, usize)>,
     // The records each origin's database ops changed, by the origin's rank.
     rewrites: Vec<(usize, Rewrite)>,
     core_rows: BTreeMap<String, BTreeSet<String>>,

@@ -686,6 +686,13 @@
 [acclim] Track Acclimatisation programme 0x%llx has no targets at this track (targets 0x%llx); refresh skipped%s
 [acclim] Track Acclimatisation programme 0x%llx has no targets at this track (targets 0x%llx); penalty flag skipped%s
 
+[log tracks/track_limit_guard.cpp]
+[tracks] track limit guard: a settings row lists %zu of its option's %zu values, past the 64 the game has room for
+[tracks] track limit guard off (SWOFTY_TRACK_LIMIT_GUARD=%s)
+[tracks] track limit guard off: the 64-track checks are not found on this build
+[tracks] track limit guard: the hook failed: %s
+[tracks] track limit guard armed: the game starts with more than 64 tracks, and the benchmark lists them all
+
 [log tracks/track_list_guard.cpp]
 %s
 %s

@@ -223,7 +223,7 @@ const std::vector<std::string> HOOKED = {
     "teamhq_track",      "setup_vm",         "teammate_pairs",   "race_retirement",
     "sequencer_records", "activity_resume",  "grid_reveal",      "track_probe",
     "reflect_delay",     "blank_element",    "option_condition", "ui_root_children",
-    "penalty_car",       "career_steps",
+    "penalty_car",       "career_steps",     "track_limit",
 };
 
 int failures = 0;

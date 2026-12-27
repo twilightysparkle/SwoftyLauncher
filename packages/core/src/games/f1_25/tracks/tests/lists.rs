@@ -113,12 +113,13 @@ fn the_track_limit_lists_each_addon_once_and_is_remembered_per_profile() {
     assert_eq!(limit.addons, ["x.one", "x.two"]);
     let root = std::env::temp_dir().join(format!("swofty-track-limit-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
-    assert!(recorded_track_limit(&root, "p").is_empty());
+    assert!(recorded_track_limit(&root, "p").0.is_empty());
     record_track_limit(&root, "p", Some(&limit)).unwrap();
-    assert_eq!(recorded_track_limit(&root, "p").len(), 2);
-    assert!(recorded_track_limit(&root, "other").is_empty());
+    let (addons, room) = recorded_track_limit(&root, "p");
+    assert_eq!((addons.len(), room), (2, 64));
+    assert!(recorded_track_limit(&root, "other").0.is_empty());
     record_track_limit(&root, "p", None).unwrap();
-    assert!(recorded_track_limit(&root, "p").is_empty());
+    assert!(recorded_track_limit(&root, "p").0.is_empty());
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -296,4 +297,57 @@ fn a_weekend_names_its_track_in_either_season_style() {
     assert!(at("rw_spa_26", "spa_26"));
     assert!(!at("rw_mugello_26", "mugell"));
     assert!(!at("rw_mugello_2", "mugello"));
+}
+
+#[test]
+fn past_the_lists_every_new_track_row_takes_a_stat_id() {
+    let listed = ListedTracks::of(&stock_lists());
+    let rows = listed.clone().with_room(TrackRoom::StatIds);
+    let stock = rows.stock();
+    assert!(
+        stock > listed.stock(),
+        "madrid and the rows without track data hold an id too"
+    );
+    let mut tracks: Vec<BuildTrack> = (0..254 - stock + 2)
+        .map(|i| build_track(&format!("mod.r{i}"), &format!("r{i}"), "melbourne"))
+        .collect();
+    // A row the game has takes no new id; one copied from a base without track data does.
+    tracks.push(build_track("mod.bahrain24", "bahrain24", "bahrain"));
+    tracks.insert(0, build_track("mod.ricard", "magny_cours", "paul_ricard"));
+    let (kept, left_out) = fit_track_lists(&rows, tracks, &BTreeSet::new(), &[], &BTreeSet::new());
+    assert_eq!(kept.len(), 254 - stock + 1);
+    let kept = codes(&kept);
+    assert!(kept.contains(&"magny_cours") && kept.contains(&"bahrain24"));
+    assert_eq!(left_out.len(), 3);
+    assert!(
+        left_out[0].1.why.starts_with(&format!(
+            "the game has room for 254 tracks, {stock} of its own and {} added",
+            254 - stock
+        )),
+        "{}",
+        left_out[0].1.why
+    );
+    let warning = track_lists_full_warning(&rows, &["Mugello".into()]).unwrap();
+    assert!(
+        warning.contains("254 tracks") && !warning.contains("black screen"),
+        "{warning}"
+    );
+    let limit = TrackLimit::new(&rows, vec!["Mugello".into()], vec!["mod.mugello".into()]).unwrap();
+    assert_eq!((limit.room, limit.stock), (254, stock));
+}
+
+#[test]
+fn an_exe_the_core_guard_is_not_proven_on_keeps_the_games_64_tracks() {
+    use crate::build_support::{BUILD_1_0_145, BUILD_1_0_145_EA};
+    assert_eq!(TrackRoom::at(None), TrackRoom::Listed);
+    assert_eq!(TrackRoom::at(Some(BUILD_1_0_145_EA)), TrackRoom::Listed);
+    assert_eq!(
+        TrackRoom::at(Some((BUILD_1_0_145.0 + 1, BUILD_1_0_145.1))),
+        TrackRoom::Listed
+    );
+    assert_eq!(TrackRoom::at(Some(BUILD_1_0_145)), TrackRoom::StatIds);
+    assert_eq!(
+        (TrackRoom::Listed.places(), TrackRoom::StatIds.places()),
+        (64, 254)
+    );
 }
