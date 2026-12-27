@@ -49,6 +49,17 @@ inline constexpr size_t MAX_RESOURCE = size_t(256) << 20, MAX_URI = 1023, MAX_AR
 inline constexpr uint32_t HEAD_FORMAT = 8, HEAD_WIDTH = 12, HEAD_HEIGHT = 16, HEAD_LEVELS = 24, HEAD_LAYERS = 28, HEAD_SIZE = 32,
                           MAX_SIDE = 16384;
 
+// Whether the file rel names is an archive: .erp in either case, and not the ._ AppleDouble file macOS leaves beside
+// a file it copies.
+inline bool archive_name(std::string_view rel)
+{
+    std::string_view name = rel.substr(rel.rfind('/') + 1);
+    if (name.size() <= 4 || name.starts_with("._"))
+        return false;
+    std::string_view ext = name.substr(name.size() - 4);
+    return ext[0] == '.' && (ext[1] | 32) == 'e' && (ext[2] | 32) == 'r' && (ext[3] | 32) == 'p';
+}
+
 struct Env {
     std::string root_folder = "2025_asset_groups/";
     std::function<std::vector<std::string>(const std::string &folder)> list;

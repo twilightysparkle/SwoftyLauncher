@@ -5,6 +5,7 @@ use swofty_formats::erp::ErpFile;
 use super::{ASSET_GROUPS, unread};
 use crate::Result;
 use crate::addons::builtin::loader_files;
+use crate::games::is_apple_double;
 
 pub fn served_at_runtime(rel: &str) -> bool {
     rel.starts_with(ASSET_GROUPS)
@@ -28,12 +29,6 @@ pub fn index_of(path: &Path) -> Option<Vec<u8>> {
     f.seek(SeekFrom::Start(at)).ok()?;
     f.read_exact(&mut index).ok()?;
     Some(index)
-}
-
-/// Whether `name`, a file name or a path with `/`, is the `._` AppleDouble file macOS leaves beside a file it
-/// copies. It holds none of that file, and the launcher leaves it where it is.
-pub fn is_apple_double(name: &str) -> bool {
-    name.rsplit('/').next().is_some_and(|file| file.starts_with("._"))
 }
 
 /// Whether `name`, a file name or a path with `/`, is a game archive by its name: `.erp` in either case, and

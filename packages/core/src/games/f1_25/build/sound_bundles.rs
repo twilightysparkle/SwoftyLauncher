@@ -22,7 +22,7 @@ pub fn damaged(game: &Path) -> Vec<String> {
         .flatten()
         .filter(|e| {
             let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-            name.ends_with(".bdl") && !crate::erp::is_apple_double(&name)
+            name.ends_with(".bdl") && !crate::games::is_apple_double(&name)
         })
         .filter(|e| not_a_bundle(&e.path()))
         .map(|e| e.file_name().to_string_lossy().into_owned())

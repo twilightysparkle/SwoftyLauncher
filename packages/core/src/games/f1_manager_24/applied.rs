@@ -867,7 +867,10 @@ pub fn players_paks(game_dir: &Path, ours: Option<&Applied>) -> Vec<String> {
                     && (name.ends_with(PART) || self.ours.is_some_and(|a| a.sha(&name).is_some()));
                 if kind.is_dir() {
                     self.walk(&entry.path(), &path);
-                } else if !(placed || (dir == self.stock_dir && stock_pak(&name))) {
+                } else if !(placed
+                    || crate::games::is_apple_double(&name)
+                    || (dir == self.stock_dir && stock_pak(&name)))
+                {
                     self.out.push(path);
                 }
             }

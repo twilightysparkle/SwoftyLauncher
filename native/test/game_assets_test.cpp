@@ -69,7 +69,7 @@ static gf::Env disk_env(const fs::path &root)
         std::vector<std::string> out;
         std::error_code ec;
         for (fs::recursive_directory_iterator it(root / folder, ec), end; !ec && it != end; it.increment(ec))
-            if (it->is_regular_file(ec) && it->path().extension() == ".erp")
+            if (it->is_regular_file(ec) && gf::archive_name(it->path().filename().generic_string()))
                 out.push_back(it->path().lexically_relative(root).generic_string());
         std::sort(out.begin(), out.end());
         return out;
@@ -96,6 +96,21 @@ static void write(const fs::path &p, const std::string &bytes)
 {
     fs::create_directories(p.parent_path());
     std::ofstream(p, std::ios::binary) << bytes;
+}
+
+static void apple_double(const fs::path &dir)
+{
+    expect(gf::archive_name("2025_asset_groups/p/a.erp") && gf::archive_name("2025_asset_groups/p/A.ERP"),
+           "an .erp in either case is an archive");
+    expect(!gf::archive_name("2025_asset_groups/p/._a.erp") && !gf::archive_name("._a.erp") && !gf::archive_name("a.bdl"),
+           "an AppleDouble file is not an archive");
+    fs::remove_all(dir);
+    write(dir / "2025_asset_groups/p/a.erp", make_erp({{"eaid://p/a.bin", {"a"}}}));
+    write(dir / "2025_asset_groups/p/._a.erp", std::string("\0\x05\x16\x07", 4));
+    expect(disk_env(dir).list("2025_asset_groups/p/") == std::vector<std::string>{"2025_asset_groups/p/a.erp"},
+           "the file beside a good archive is not listed");
+    expect(fs::exists(dir / "2025_asset_groups/p/._a.erp"), "the AppleDouble file is left where it is");
+    fs::remove_all(dir);
 }
 
 static void synthetic(const fs::path &dir)
@@ -353,6 +368,7 @@ static void real(const fs::path &game)
 
 int main()
 {
+    apple_double(fs::temp_directory_path() / ("game_assets_double." + std::to_string(std::rand())));
     synthetic(fs::temp_directory_path() / ("game_assets_test." + std::to_string(std::rand())));
     known_archive(fs::temp_directory_path() / ("game_assets_known." + std::to_string(std::rand())));
     fonts(fs::temp_directory_path() / ("game_assets_fonts." + std::to_string(std::rand())));

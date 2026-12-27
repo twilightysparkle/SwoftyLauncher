@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Live image service's tyre catalogues, mod routes and archive worker: tyre_images_test.cpp, then the tyre cases of
-# badge_images_test.cpp against src/core/render/badges/badge_images.cpp, both built for Windows and run under Wine.
+# badge_images_test.cpp against src/core/render/badges/badge_images.cpp, then badge_archive_test.cpp, all built for Windows
+# and run under Wine.
 set -euo pipefail
 SELF=$(readlink -f "$0")
 cd "$(dirname "$SELF")"
@@ -22,5 +23,7 @@ FLAGS=(-target x86_64-windows-gnu -std=c++23 -O2 -Wall -Wextra -fms-extensions -
 "${PIN[@]}" zig c++ "${FLAGS[@]}" tyre_images_test.cpp "${OBJECTS[@]}" -o "$OUT/tyre_images_test.exe"
 "${PIN[@]}" zig c++ "${FLAGS[@]}" ../src/core/render/badges/badge_images.cpp badge_images_test.cpp "${OBJECTS[@]}" \
     -ld3d12 -ldxgi -o "$OUT/badge_images_test.exe"
+"${PIN[@]}" zig c++ "${FLAGS[@]}" badge_archive_test.cpp "${OBJECTS[@]}" -o "$OUT/badge_archive_test.exe"
 timeout 300 "${PIN[@]}" xvfb-run -a wine "$OUT/tyre_images_test.exe"
 timeout 300 "${PIN[@]}" xvfb-run -a wine "$OUT/badge_images_test.exe" --tyres
+timeout 300 "${PIN[@]}" xvfb-run -a wine "$OUT/badge_archive_test.exe"

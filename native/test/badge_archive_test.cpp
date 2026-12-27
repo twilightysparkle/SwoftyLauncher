@@ -63,6 +63,15 @@ static void source_selection()
         return resources.read("eaid://ui_package/test.uidb", data) && data == std::vector<std::string>{expected};
     };
     assert(read("stock"));
+    {
+        std::ofstream file(root / "2025_asset_groups/ui_package/._a.erp", std::ios::binary);
+        file.write("\0\x05\x16\x07", 4);
+    }
+    {
+        archive::Resources resources(env);
+        assert(resources.available() && resources.count() == 1);
+    }
+    assert(read("stock") && fs::exists(root / "2025_asset_groups/ui_package/._a.erp"));
     env.routes["2025_asset_groups/ui_package/a.erp"] = "swofty/active.erp";
     assert(read("redirected"));
     env.routes.clear();

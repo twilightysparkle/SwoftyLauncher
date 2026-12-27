@@ -168,7 +168,8 @@ public:
                 it.disable_recursion_pending();
                 continue;
             }
-            if (it->is_regular_file(ec) && it->path().extension() == ".erp")
+            if (it->is_regular_file(ec) && it->path().extension() == ".erp" &&
+                !it->path().filename().generic_string().starts_with("._"))
                 paths.push_back(it->path().lexically_relative(env.root).generic_string());
             if (paths.size() > 8192) {
                 valid = false;

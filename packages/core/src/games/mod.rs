@@ -23,6 +23,12 @@ use swofty_addon::manifest::Kind;
 pub use core_options::{CoreOption, State as CoreOptionState};
 pub use detect::{Detect, Found, Probe};
 
+/// Whether `name`, a file name or a path with `/`, is the `._` AppleDouble file macOS leaves beside a file it
+/// copies. It holds none of that file, and the launcher leaves it where it is.
+pub fn is_apple_double(name: &str) -> bool {
+    name.rsplit('/').next().is_some_and(|file| file.starts_with("._"))
+}
+
 /// A texture of an addon's file whose data does not match its header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShortTexture {

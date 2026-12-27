@@ -79,7 +79,7 @@ void list_erps(const std::wstring &dir, const std::string &rel, std::vector<std:
         std::string r = rel + runtime::narrow(n);
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             list_erps(dir + n + L"\\", r + "/", out, depth + 1);
-        else if (r.size() > 4 && runtime::lower(r.substr(r.size() - 4)) == ".erp")
+        else if (gf::archive_name(r))
             out.push_back(r);
     } while (FindNextFileW(h, &fd));
     FindClose(h);

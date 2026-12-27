@@ -614,6 +614,10 @@ fn the_players_own_paks_are_listed_apart_from_the_games_and_the_launchers() {
     t.file("game/F1Manager24/Content/Paks/~mods/community_P.pak", b"theirs");
     t.file("game/F1Manager24/Content/Paks/SepangReplaceBahrain_P.utoc", b"x");
     t.file("game/F1Manager24/Content/Paks/mods/broadcast_P.pak", b"x");
+    t.file(
+        "game/F1Manager24/Content/Paks/mods/._broadcast_P.pak",
+        b"\0\x05\x16\x07",
+    );
     let ours = applied::Applied {
         game_dir: game.clone(),
         dir: applied::mods_dir(&game),

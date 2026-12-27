@@ -991,6 +991,7 @@ fn a_players_ui_mod_with_its_own_loader_config_goes_in_front_of_the_cores_in_the
         &[(hook::TARGET, b"stock")],
     );
     t.file("game/Content/Paks/Broken_P.pak", b"not a pak");
+    t.file("game/Content/Paks/._a_mod_P.pak", b"\0\x05\x16\x07");
     ui_mod(
         &t,
         "saved/Paks/zzzz_swofty_P.pak",
