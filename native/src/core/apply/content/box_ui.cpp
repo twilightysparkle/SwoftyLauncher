@@ -2,6 +2,7 @@
 
 #include "core/apply/applier.hpp"
 #include "core/apply/content/appliers.hpp"
+#include "core/apply/content/cached_archives.hpp"
 #include "core/apply/content/garage_build.hpp"
 #include "core/apply/files_api.hpp"
 #include "core/runtime/runtime.hpp"
@@ -273,9 +274,6 @@ private:
             }
             uint64_t k = bu::mix(bu::mix(key, rel), std::to_string(fs->src.size) + ":" + std::to_string(fs->stamp));
             std::string file = bu::copy_name(rel, k);
-            std::wstring path = runtime::under_swofty(dir + file);
-            uint64_t have = 0;
-            bool reused = runtime::file_size(path, &have) && have > 0;
             bu::Plan plan;
             if (!bu::plan(arc, payload->src, payload->arc, payload->only, plan, why)) {
                 report.refused++;
@@ -288,9 +286,17 @@ private:
                 report.lines.push_back(who + rel + " holds none of the textures; not routed");
                 continue;
             }
-            if (!reused && !write_copy(path, fs->src, arc, plan.changes, why)) {
+            cached_archives::Obtained got =
+                cached_archives::obtain(runtime::under_swofty(dir), file, {}, true,
+                                        [&](const std::filesystem::path &to, uint64_t &resources, std::string &failed) {
+                                            resources = arc.entries.size();
+                                            return write_copy(to.wstring(), fs->src, arc, plan.changes, failed);
+                                        });
+            if (!got.damaged.empty())
+                report.lines.push_back(who + got.damaged);
+            if (got.use == cached_archives::Use::stock) {
                 report.refused++;
-                report.lines.push_back(who + rel + " not swapped: " + why);
+                report.lines.push_back(who + rel + " not swapped: " + got.why);
                 continue;
             }
             files::Outcome o = files::redirect(rel, bu::CACHE_ADDON, file, bu::REGISTRY, r.id, bu::SCOPE);
@@ -302,8 +308,8 @@ private:
             report.applied++;
             swapped.insert(plan.swapped.begin(), plan.swapped.end());
             report.lines.push_back(who + rel + " -> swofty/" + dir + file + " (" + std::to_string(plan.swapped.size()) +
-                                   " resource(s), " + (reused ? "cached copy" : "written") + " in " +
-                                   std::to_string(GetTickCount() - t0) + " ms)");
+                                   " resource(s), " + (got.use == cached_archives::Use::reused ? "cached copy" : "written") +
+                                   " in " + std::to_string(GetTickCount() - t0) + " ms)");
         }
         for (auto &e : payload->arc.entries) {
             if ((!payload->only.empty() && !payload->only.count(e.name)) || bu::stem_of(e.name) == e.name)

@@ -44,8 +44,7 @@ ID3D12Resource *DepthCopy::for_source(ID3D12Resource *src, const D3D12_RESOURCE_
 }
 
 void DepthCopy::record(ID3D12GraphicsCommandList *list, UINT n, const D3D12_RESOURCE_BARRIER *barriers, const GpuContext &gpu,
-                       const ResourceWatch &watched, std::recursive_mutex &lock, RetireQueue &retired,
-                       const unsigned &frame_count)
+                       const ResourceWatch &watched, PipelineLock &lock, RetireQueue &retired, const unsigned &frame_count)
 {
     for (UINT i = 0; i < n; i++) {
         const D3D12_RESOURCE_BARRIER &b = barriers[i];
@@ -63,7 +62,7 @@ void DepthCopy::record(ID3D12GraphicsCommandList *list, UINT n, const D3D12_RESO
             return;
         ID3D12Resource *dst;
         {
-            std::lock_guard<std::recursive_mutex> g(lock);
+            std::lock_guard<PipelineLock> g(lock);
             dst = for_source(src, d, gpu, retired, frame_count);
         }
         if (!dst)

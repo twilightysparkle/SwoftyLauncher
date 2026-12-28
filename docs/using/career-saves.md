@@ -38,6 +38,10 @@ Versions use 2.7 MB of 500 MB · Change · Open folder
 
 The list is built at **Play** from the save the game loads in that session: the profile's launcher save with **Use launcher saves** on, and the game's own Steam or EA app save with it off. A restore on the **Saves** page shows in the list at the next **Play**. See [The save the career list reads](/reference/saves#the-save-the-career-list-reads).
 
+A career you start is added to the list at the next **Play**. To go back to it before then, choose **New Career**, then **Driver Career** or **My Team** and the career's season: the game's own Resume Career screen opens and has it.
+
+In an add-on career whose seasons rename the teams, a row names the team as that season does.
+
 ```text
 CAREER                                                                    10 careers
 

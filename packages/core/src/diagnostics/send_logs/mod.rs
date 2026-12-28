@@ -13,6 +13,7 @@ mod collect;
 mod crashes;
 mod f1_manager_24;
 mod files;
+mod hud;
 mod late_events;
 mod not_found;
 mod overcooked_2;

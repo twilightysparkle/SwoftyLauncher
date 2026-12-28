@@ -47,5 +47,28 @@ int main()
     hw::Probe none;
     none.path = "C:\\x.xml";
     expect(hw::line(none) == "[hwsettings] C:\\x.xml: onedrive=no exists=no", "a missing file is one short line");
+
+    p.attrs = 0x20;
+    const std::string xml = "<hardware_settings_config>\n"
+                            "<antialiasing taa=\"false\" cas=\"0\" dlss=\"true\" fsr3=\"0\" />\n"
+                            "<aa_quality value=\"2\" />\n"
+                            "<texture_streaming sizeInMiB=\"1536\" texelDensityBias=\"0.0\" />\n"
+                            "<rt_shadows enabled=\"true\" />\n<rt_ao enabled=\"false\" />\n"
+                            "</hardware_settings_config>";
+    const std::string quality = hw::quality_line(p, xml);
+    expect(quality == "[hwsettings] quality: upscaler taa=false dlss=true fsr3=0 xess=missing cas=0, mode aa_quality=2; "
+                      "textures streaming sizeInMiB=1536 texelDensityBias=0.0 anisotropic=missing; "
+                      "ray tracing shadows on, ao off",
+           "speed and texture settings are named: " + quality);
+    expect(hw::quality_line(p, "<a/>").find("ray tracing options missing") != std::string::npos, "no settings, all missing");
+    expect(hw::quality_line(p, "").find("could not be read") != std::string::npos, "an unread file says so");
+    p.size = 0;
+    expect(hw::quality_line(p, "").find("the file is empty") != std::string::npos, "an empty file says so");
+    p.size = hw::XML_LIMIT + 1;
+    expect(hw::quality_line(p, "").find("over 1 MiB") != std::string::npos, "a file too big to read says so");
+    p.size = 5120;
+    p.attrs = hw::ATTR_OFFLINE;
+    expect(hw::quality_line(p, "").find("cloud-only") != std::string::npos, "a cloud-only file is not read");
+    expect(hw::quality_line(none, "").find("no settings file") != std::string::npos, "a missing file says so");
     return fails ? 1 : 0;
 }

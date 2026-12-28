@@ -195,10 +195,15 @@ impl Depots {
     /// why they can't be read. Any depot without a readable manifest makes the
     /// whole list unknown, so a partial list never reports a file as foreign.
     pub fn load(install: &GameInstall) -> std::result::Result<Self, String> {
+        Self::load_app(install, STEAM_APP_ID)
+    }
+
+    /// [`Self::load`] for the game Steam knows as `app_id`.
+    pub fn load_app(install: &GameInstall, app_id: u32) -> std::result::Result<Self, String> {
         let acf = install
             .library
             .join("steamapps")
-            .join(format!("appmanifest_{STEAM_APP_ID}.acf"));
+            .join(format!("appmanifest_{app_id}.acf"));
         let text = std::fs::read_to_string(&acf).map_err(|e| format!("{}: {e}", acf.display()))?;
         let doc = crate::platform::steam::vdf::parse(&text)
             .ok_or_else(|| format!("{} does not parse", acf.display()))?;

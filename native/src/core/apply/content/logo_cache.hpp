@@ -205,6 +205,13 @@ inline std::string manifest_text(int built, const Routes &routes, const Sources 
     return out;
 }
 
+// A name that stays inside the folder it is looked up in: no path part, no drive letter, and no ending Windows drops.
+inline bool plain_name(const std::string &name)
+{
+    return !name.empty() && name.back() != '.' && name.back() != ' ' && name.find_first_of("/\\:") == std::string::npos &&
+           std::none_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20; });
+}
+
 inline bool manifest_parse(const std::string &text, const std::function<bool(const std::string &file)> &exists, int &built,
                            Routes &routes, Sources *sources = nullptr)
 {
@@ -235,7 +242,7 @@ inline bool manifest_parse(const std::string &text, const std::function<bool(con
     }
     bool whole = built >= 0 && !routes.empty();
     for (auto &r : routes)
-        whole = whole && exists(r.second);
+        whole = whole && plain_name(r.second) && exists(r.second);
     if (!whole) {
         routes.clear();
         if (sources)

@@ -24,6 +24,7 @@ mod setup;
 pub mod sound_bundles;
 mod start;
 mod tracks;
+mod vp_tables;
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
@@ -69,6 +70,9 @@ const PACKED_BYTES: u64 = 3 << 30;
 /// How long another profile's latest build keeps its cache folders after it was last built.
 const OTHER_PROFILE_AGE: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 3600);
 const ARCHIVE_AGE: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 3600);
+/// How long a refit of an archive's frames stays unused, within [`ARCHIVE_BYTES`] like every archive.
+const FRAMES_AGE: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 3600);
+/// The rebuilt archives kept between builds, but for those an overlay links: they take no room of their own.
 const ARCHIVE_BYTES: u64 = 10 << 30;
 pub const ADDONS_DIR: &str = "addons";
 const LOCK_FILE: &str = "build.lock";
@@ -470,6 +474,9 @@ fn build_pass(
     crate::now_doing("placing files");
     pipeline.place_files(&inputs, archives, &ers_maps)?;
     pipeline.split_track_archives()?;
+    crate::diagnostics::phases::time_part("build.vp_tables", || {
+        pipeline.fit_velocity_tables(&inputs.tracks)
+    })?;
     crate::diagnostics::phases::time_part("build.frames", || pipeline.fit_frames(&inputs.tracks))?;
     crate::now_doing("placing files");
     pipeline.loader_files(&inputs, &edits, &std16)?;

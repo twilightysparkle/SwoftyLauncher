@@ -403,6 +403,8 @@ pub(super) fn with_room_addons(addons: &mut Vec<Addon>, room: Vec<Addon>) {
 pub(crate) struct Feed {
     pub(super) visit: Arc<()>,
     pub(super) fetching: bool,
+    /// Something changed while a fetch was under way, so another follows it.
+    pub(super) fetch_again: bool,
     /// Whether the catalog's pictures are being loaded.
     pub(super) pictures: bool,
     pub(super) checked: Option<Instant>,
@@ -428,6 +430,7 @@ impl Feed {
     pub(super) fn leave_game(&mut self) {
         self.visit = Arc::default();
         self.fetching = false;
+        self.fetch_again = false;
         self.pictures = false;
         self.syncing = false;
         self.sync_again = false;
@@ -436,6 +439,16 @@ impl Feed {
 
     pub(super) fn begin_fetch(&mut self) -> bool {
         !std::mem::replace(&mut self.fetching, true)
+    }
+
+    /// Asks for a list newer than now: true to fetch it now, else it is fetched after the one under way.
+    pub(super) fn want_fetch(&mut self) -> bool {
+        self.fetch_again |= self.fetching;
+        !self.fetching
+    }
+
+    pub(super) fn take_again(&mut self) -> bool {
+        std::mem::take(&mut self.fetch_again)
     }
 
     pub(super) fn begin_pictures(&mut self) -> bool {

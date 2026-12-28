@@ -173,6 +173,8 @@ pub struct Unavailable {
     /// The file was offered and its download broke off with every try used, so nothing asks again by itself for a
     /// while.
     pub broke_off: bool,
+    /// The system refused to load the file.
+    pub fault: Option<library::Fault>,
 }
 
 /// What kept a signed file from the session.
@@ -194,6 +196,7 @@ impl Unavailable {
             kind: Kind::Invalid,
             status: 0,
             broke_off: false,
+            fault: None,
         }
     }
 

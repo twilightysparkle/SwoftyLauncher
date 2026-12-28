@@ -25,6 +25,7 @@
 #include "core/career/ops/lineup.hpp"
 #include "core/career/ops/ops_api.hpp"
 #include "core/career/ops/report_queue.hpp"
+#include "core/career/ops/rival.hpp"
 #include "core/career/ops/tables.hpp"
 #include "core/runtime/loader/core_rank.hpp"
 
@@ -43,6 +44,39 @@ namespace career::ops::live {
 
 Bindings bindings;
 Tables tables;
+
+// The loaded career's current season: the Season at the Championship's season_index. LATE off the flow thread, with
+// no career entity or while it is busy, and while the championship or the season entry doesn't check out;
+// UNAVAILABLE when the championship's or the season's vtable doesn't bind.
+int current_season(uintptr_t &season, uint32_t &season_index)
+{
+    if (!on_flow_thread())
+        return SWOFTY_ASSET_LATE;
+    uintptr_t e = entity();
+    uintptr_t champ_vt = bind("vt_Career_Championship"), season_vt = bind("vt_Career_Season");
+    if (!champ_vt || !season_vt)
+        return SWOFTY_ASSET_UNAVAILABLE;
+    if (!e)
+        return SWOFTY_ASSET_LATE;
+    g::CareerEntity ent{};
+    if (!mem::read(e, ent) || ent.entrant_update_busy)
+        return SWOFTY_ASSET_LATE;
+    uintptr_t ch = rdv<uintptr_t>(e + offsetof(g::CareerEntity, current_championship));
+    g::Championship champ{};
+    if (!ch || rdv<uintptr_t>(ch) != champ_vt || !mem::read(ch, champ))
+        return SWOFTY_ASSET_LATE;
+    auto b = reinterpret_cast<uintptr_t>(champ.seasons_begin), en = reinterpret_cast<uintptr_t>(champ.seasons_end);
+    size_t n = en > b && !((en - b) % sizeof(g::ChampionshipSeasonEntry)) ? (en - b) / sizeof(g::ChampionshipSeasonEntry) : 0;
+    if (!n || n > 64 || champ.season_index >= n)
+        return SWOFTY_ASSET_LATE;
+    g::ChampionshipSeasonEntry entry{};
+    if (!mem::read(b + champ.season_index * sizeof entry, entry) || !entry.season ||
+        rdv<uintptr_t>(reinterpret_cast<uintptr_t>(entry.season)) != season_vt)
+        return SWOFTY_ASSET_LATE;
+    season = reinterpret_cast<uintptr_t>(entry.season);
+    season_index = static_cast<uint32_t>(champ.season_index);
+    return SWOFTY_ASSET_OK;
+}
 
 }
 
@@ -356,6 +390,7 @@ void log_next_standings();
 void flow_frame(double, void *)
 {
     run_queued_reports();
+    run_teammate_check();
     if (runtime::standings_recount_frame())
         log_next_standings();
     refresh_standings();
@@ -533,39 +568,6 @@ int api_team_stat(const char *ref, uint32_t *out)
     if (s < 0)
         return SWOFTY_ASSET_INVALID;
     *out = static_cast<uint32_t>(s);
-    return SWOFTY_ASSET_OK;
-}
-
-// The loaded career's current season: the Season at the Championship's season_index. LATE off the flow thread, with
-// no career entity or while it is busy, and while the championship or the season entry doesn't check out;
-// UNAVAILABLE when the championship's or the season's vtable doesn't bind.
-int current_season(uintptr_t &season, uint32_t &season_index)
-{
-    if (!on_flow_thread())
-        return SWOFTY_ASSET_LATE;
-    uintptr_t e = entity();
-    uintptr_t champ_vt = bind("vt_Career_Championship"), season_vt = bind("vt_Career_Season");
-    if (!champ_vt || !season_vt)
-        return SWOFTY_ASSET_UNAVAILABLE;
-    if (!e)
-        return SWOFTY_ASSET_LATE;
-    g::CareerEntity ent{};
-    if (!mem::read(e, ent) || ent.entrant_update_busy)
-        return SWOFTY_ASSET_LATE;
-    uintptr_t ch = rdv<uintptr_t>(e + offsetof(g::CareerEntity, current_championship));
-    g::Championship champ{};
-    if (!ch || rdv<uintptr_t>(ch) != champ_vt || !mem::read(ch, champ))
-        return SWOFTY_ASSET_LATE;
-    auto b = reinterpret_cast<uintptr_t>(champ.seasons_begin), en = reinterpret_cast<uintptr_t>(champ.seasons_end);
-    size_t n = en > b && !((en - b) % sizeof(g::ChampionshipSeasonEntry)) ? (en - b) / sizeof(g::ChampionshipSeasonEntry) : 0;
-    if (!n || n > 64 || champ.season_index >= n)
-        return SWOFTY_ASSET_LATE;
-    g::ChampionshipSeasonEntry entry{};
-    if (!mem::read(b + champ.season_index * sizeof entry, entry) || !entry.season ||
-        rdv<uintptr_t>(reinterpret_cast<uintptr_t>(entry.season)) != season_vt)
-        return SWOFTY_ASSET_LATE;
-    season = reinterpret_cast<uintptr_t>(entry.season);
-    season_index = static_cast<uint32_t>(champ.season_index);
     return SWOFTY_ASSET_OK;
 }
 

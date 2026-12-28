@@ -148,7 +148,7 @@ struct Flow {
     SessionComponents sessions;
     std::atomic<int> sessions_state{0};
     History history;
-    std::array<Places, PROFILES> base;
+    std::array<Places, PROFILES> base, opened;
     std::array<size_t, PROFILES> saved{};
 
     safetyhook::InlineHook dynamic;
@@ -635,6 +635,21 @@ void read_view(Flow &fl, const sl::Reader<Mem> &r, uintptr_t data, View &v)
     }
 }
 
+// The game's entry for each of `reads`' slots in every session layout that has one, as slots::pick reads them.
+std::array<Places, PROFILES> slot_entries(const sl::Reader<Mem> &r, const View &v,
+                                          const std::map<std::string, sl::Default> &reads)
+{
+    std::array<Places, PROFILES> out;
+    for (const auto &[comp, def] : reads)
+        for (int p = 0; p < PROFILES; p++) {
+            auto at = v.live.find(element_key(kProfiles[p].layout, comp));
+            Place place;
+            if (at != v.live.end() && read_place(r, at->second, place))
+                out[size_t(p)][comp] = place;
+        }
+    return out;
+}
+
 // Places an element and the ones the game links to it; true when written.
 bool place_element(Flow &fl, const View &v, int profile, const std::string &comp, const Place &p)
 {
@@ -986,9 +1001,7 @@ void frame(double, void *)
             fl.open.store(false, std::memory_order_release);
             uint32_t how = fl.leave.exchange(0);
             if (how == CMD_DISCARD) {
-                Hidden hidden = fl.lib.hidden;
-                fl.lib = fl.at_open;
-                fl.lib.hidden = std::move(hidden);
+                discard(fl.lib, fl.at_open);
                 fl.lib_serial++;
                 swofty::log("[osd-editor] the HUD editor closed discarding its changes; the preset layers are back as they were");
             } else {
@@ -997,6 +1010,10 @@ void frame(double, void *)
                 for (int p = 0; p < PROFILES; p++)
                     reconcile(fl.lib, p, v.base_places[size_t(p)], v.live_places[size_t(p)]);
                 swofty::log("[osd-editor] the HUD editor closed%s", how == CMD_SAVE ? " saving its changes" : "");
+                const std::map<std::string, sl::Default> reads = sl::read_defaults();
+                const std::string what = close_summary(fl.opened, v.live_places, slot_entries(r, v, reads), reads);
+                if (!what.empty())
+                    swofty::log("[osd-editor] as it closed: %s", what.c_str());
             }
             fl.base = {};
             fl.saved = {};
@@ -1060,6 +1077,7 @@ void frame(double, void *)
             saved += fl.saved[i];
         }
         fl.at_open = fl.lib;
+        fl.opened = {};
         fl.lib_serial++;
         fl.placed = fl.changed = fl.told_placed = fl.placed_why_logged = false;
         uint8_t custom = 0;
@@ -1072,6 +1090,8 @@ void frame(double, void *)
                     layout, profile >= 0 ? kProfiles[profile].layout : "?", live, defaults, saved, edits,
                     fl.vm.load() ? "known" : "not seen yet");
     }
+    for (int p = 0; p < PROFILES; p++)
+        fl.opened[size_t(p)].insert(v.live_places[size_t(p)].begin(), v.live_places[size_t(p)].end());
     std::vector<Cmd> cmds;
     {
         std::lock_guard<std::mutex> g(fl.lock);

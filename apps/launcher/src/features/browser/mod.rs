@@ -27,7 +27,7 @@ mod tiles;
 mod tracks;
 mod updates;
 
-pub(crate) use authors::View;
+pub(crate) use authors::{Ring, View, publishers_line};
 pub(crate) use model::DetailTab;
 pub(crate) use sidebar::shelf_glyph;
 pub(crate) use state::Browser;

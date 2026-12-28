@@ -20,6 +20,13 @@ use crate::diagnostics::quarantine::ATTACHED;
 use crate::platform::app_control::{Block, SMART_APP_CONTROL_OFF};
 use crate::{Result, io_err, read_json, write_json};
 
+/// The CLI's exit code when a drive ran out of room, which says so when nothing can be written.
+pub const DRIVE_FULL_EXIT: u8 = 228;
+/// What the CLI and the launcher say and read for that.
+pub const DRIVE_FULL: &str = "a drive ran out of space";
+/// What the CLI says of a wrapper that exited and left no error.
+pub const NO_REASON: &str = "without saying why";
+
 /// A clean exit this soon after the start, before the window, is a launch
 /// that failed. A player quitting from the menu has been in the game longer.
 pub const EARLY_EXIT: Duration = Duration::from_secs(15);

@@ -17,6 +17,7 @@ swofty-shaders.workspace = true
 ureq.workspace = true
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "dx12", "spirv", "wgsl"] }
 zip.workspace = true
+zstd.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

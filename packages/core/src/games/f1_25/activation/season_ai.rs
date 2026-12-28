@@ -10,6 +10,7 @@ use crate::Result;
 use crate::games::f1_25::erp::pack::set_fragment_at;
 
 pub(crate) mod coarse;
+pub(crate) mod length;
 mod shape;
 
 pub use shape::Shape;
@@ -50,7 +51,7 @@ const MIN_PER_BIN: usize = 3;
 const FP32: [u8; 4] = *b"fp32";
 /// The zstd level of a scaled velocity profile, one of several MB for every team on every added track:
 /// level 19 takes over thirty times as long for a frame under 1% smaller.
-const VP_LEVEL: i32 = 3;
+pub(crate) const VP_LEVEL: i32 = 3;
 
 /// A track the season ships AI data for that the game has its own 2025 data for too: the pair shows how the
 /// season's cars differ from the 2025 ones.
@@ -452,6 +453,24 @@ fn ratio_at(curve: &[(f32, f32)], speed: f32) -> f32 {
     ya + (yb - ya) * (speed - xa) / (xb - xa)
 }
 
+/// The lap of `times`, one every `spacing` metres, driven at the speeds `curve` makes of its own.
+fn drive(times: &[f32], spacing: f32, curve: &[(f32, f32)]) -> Vec<f32> {
+    let Some(mut t) = times.first().copied() else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(times.len());
+    out.push(t);
+    for speed in lap_speeds(times, spacing) {
+        let scaled = match speed > 0.0 {
+            true => (speed * ratio_at(curve, speed).clamp(0.5, 1.5)).max(0.1),
+            false => 0.1,
+        };
+        t += spacing / scaled;
+        out.push(t);
+    }
+    out
+}
+
 /// The season's velocity profile on an added track: each set's lap along the added track's 2025 profile with its
 /// speeds scaled by the season-to-2025 speed ratio the reference track shows for that set, under the season's
 /// own masses and the added track's own difficulty axis. The added track's longest sets are its laps, which
@@ -499,17 +518,7 @@ fn rescale_laps(
                 true => spacing_of(lap_len, lap_metres),
                 false => SPACING,
             };
-            let mut times = Vec::with_capacity(sa.times.len());
-            let mut t = sa.times[0];
-            times.push(t);
-            for speed in lap_speeds(&sa.times, spacing) {
-                let scaled = match speed > 0.0 {
-                    true => (speed * ratio_at(&curve, speed).clamp(0.5, 1.5)).max(0.1),
-                    false => 0.1,
-                };
-                t += spacing / scaled;
-                times.push(t);
-            }
+            let times = drive(&sa.times, spacing, &curve);
             let mut head = ss.head;
             head[8..12].copy_from_slice(&sa.head[8..12]);
             block.sets.push(VpSet { head, times });
@@ -763,4 +772,4 @@ fn apply_refs(
 }
 
 #[cfg(test)]
-pub(super) mod tests;
+pub(crate) mod tests;

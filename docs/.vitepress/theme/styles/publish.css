@@ -43,7 +43,8 @@
   }
 
   .sw-bar a,
-  .sw-foot nav a {
+  .sw-foot nav a,
+  .lp-footer p:not(.lp-credit) a {
     color: inherit;
   }
 
@@ -2936,6 +2937,186 @@
 
     .dash-toolbar .pub-search {
       width: 100%;
+    }
+  }
+
+  .pub-people {
+    --sw-ring: var(--sw-bg);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pub-invitations {
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--line-strong);
+  }
+
+  .pub > .pub-invitations {
+    margin-bottom: 1.25rem;
+  }
+
+  .pub-people [tabindex="-1"]:focus-visible {
+    outline-offset: 4px;
+  }
+
+  .pub-people-head + .pub-hint {
+    margin-top: 0.35rem;
+  }
+
+  .pub-invitations > .dash-card-title {
+    width: fit-content;
+  }
+
+  .pub-norole a.pub-btn--primary:not(:hover) {
+    color: var(--accent-ink);
+  }
+
+  .pub-people-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+
+  .pub-people-count {
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pub-people-sub {
+    margin: 1.75rem 0 0.25rem;
+    font-family: var(--font-head);
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  .pub-people .pub-people-done {
+    color: var(--sw-green);
+    font-size: 0.92rem;
+  }
+
+  .pub-people .pub-people-done:not(:empty) {
+    margin-top: 0.75rem;
+  }
+
+  .pub-people-done a {
+    text-decoration: underline;
+  }
+
+  .pub-people-list {
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pub-people-list li {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    margin: 0;
+    padding: 0.8rem 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .pub-people-friends {
+    max-height: 18rem;
+    overflow-y: auto;
+  }
+
+  .pub-person {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    line-height: 1.5;
+  }
+
+  .pub-person > a,
+  .pub-person > strong {
+    justify-self: start;
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .pub-person > a:hover {
+    color: var(--accent);
+  }
+
+  .pub-person-note {
+    color: var(--faint);
+    font-size: 0.86rem;
+  }
+
+  .pub-person-warn {
+    color: var(--gold);
+    font-size: 0.86rem;
+  }
+
+  .pub-person-by {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.92rem;
+  }
+
+  .pub-invite-icon {
+    flex-shrink: 0;
+    align-self: flex-start;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+
+  .pub-invite-actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .pub-invite-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .pub-invite-row .pub-input {
+    flex: 1 1 14rem;
+    width: auto;
+    max-width: 28rem;
+  }
+
+  .pub-invite-row .pub-input:focus-visible {
+    outline: 2px solid var(--sw-violet-hi);
+    outline-offset: 1px;
+  }
+
+  .dash-byline {
+    margin: 0.35rem 0 0 3.25rem;
+    color: var(--faint);
+    font-size: 0.82rem;
+  }
+
+  .dash-addon-head .sw-byline {
+    --sw-ring: var(--sw-surface);
+  }
+
+  @media (max-width: 639px) {
+    .pub-invitations .pub-people-list li {
+      flex-wrap: wrap;
+    }
+
+    .pub-invitations .pub-person {
+      flex-basis: calc(100% - 4rem);
+    }
+
+    .pub-invite-actions {
+      padding-left: 3.9rem;
+    }
+
+    .dash-byline {
+      margin-left: 0;
+    }
+
+    .dash-addon-text .dash-row-name {
+      white-space: normal;
     }
   }
 

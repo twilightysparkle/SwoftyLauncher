@@ -181,6 +181,10 @@ pub trait Boards {
     fn upload(&self, lap: &[u8], meta: &Meta) -> Result<Uploaded, ApiError>;
 }
 
+/// The later notification kinds this launcher can show; the server leaves them out for one that doesn't say.
+const NOTES_HEADER: &str = "X-Swofty-Notes";
+const NOTES: &str = "copublish";
+
 #[derive(Clone)]
 pub struct Api {
     server: String,
@@ -422,6 +426,7 @@ impl Api {
         let sent = open(&url)
             .header("Authorization", &format!("Bearer {}", self.token))
             .header("User-Agent", "swofty-launcher")
+            .header(NOTES_HEADER, NOTES)
             .config()
             .timeout_global(Some(timeout))
             .timeout_connect(Some(Duration::from_secs(10)))
@@ -546,6 +551,7 @@ impl Api {
         let mut all = vec![
             ("Authorization", auth.as_str()),
             ("User-Agent", "swofty-launcher"),
+            (NOTES_HEADER, NOTES),
         ];
         all.extend_from_slice(headers);
         if method != "GET" {
@@ -657,6 +663,45 @@ pub(in crate::online) mod tests {
             .sessions(None)
             .unwrap_err();
         assert!(e.message.contains("couldn't reach"));
+    }
+
+    #[test]
+    fn reads_writes_and_the_events_poll_say_which_notes_they_can_show() {
+        let says = |call: fn(&Api)| {
+            let (url, t) = serve("200 OK", "{}");
+            call(&Api::with_server(&url, "tok"));
+            let request = String::from_utf8_lossy(&t.join().unwrap()).to_ascii_lowercase();
+            request.contains("\r\nx-swofty-notes: copublish\r\n")
+        };
+        assert!(says(|api| {
+            api.get_json::<Value>("/v1/social/me").unwrap();
+        }));
+        assert!(says(|api| {
+            api.post_value("/v1/social/notifications/read", &Value::Null)
+                .unwrap();
+        }));
+        assert!(says(|api| {
+            api.get_json_within::<Value>("/v1/social/events?cursor=0", Duration::from_secs(5))
+                .unwrap();
+        }));
+    }
+
+    #[test]
+    fn a_redirect_takes_the_note_kinds_to_no_other_host() {
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        other.set_nonblocking(true).unwrap();
+        let moved = format!(
+            "302 Found\r\nLocation: http://{}/v1/social/me",
+            other.local_addr().unwrap()
+        );
+        type Call = fn(&Api, &str) -> Result<Value, ApiError>;
+        let calls: [Call; 2] = [Api::get_json, |api, path| api.call_json("POST", path, None)];
+        for call in calls {
+            let (url, t) = serve(&moved, "");
+            assert!(call(&Api::with_server(&url, "tok"), "/v1/social/me").is_err());
+            t.join().unwrap();
+        }
+        assert!(other.accept().is_err(), "nothing followed");
     }
 
     #[test]

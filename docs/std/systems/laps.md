@@ -182,6 +182,14 @@ if (host->version >= 4 && host->size >= SWOFTY_LAP_HOST_V3_SIZE + sizeof(void *)
 
 `input` answers 0 for a NULL table or one shorter than `SwoftyLapInput`. It reads nothing from the game.
 
+From lap host version 5 `share_setup` answers 1 while the driver's choice on the Time Trial team select is to share the car setup, and 0 otherwise:
+
+```c
+bool shared = host->version >= 5 && host->size > SWOFTY_LAP_HOST_V4_SIZE && host->share_setup() == 1;
+```
+
+The plugin then writes `"setup_shared": true` beside `setup` in the lap's header. Swofty's server shows a setup to others only with it.
+
 Without the plugin no lap is recorded and the in-game boards are off.
 
 The plugin records laps and runs the in-game boards on Steam F1 25 1.0.141 and 1.0.145.2472 and on the EA app's 1.0.141 and 1.0.145. On any other build of the game, a game update included, `loader.log` says `[boards] off: ...` and, in a Time Trial, `[laps] NO LAP IS RECORDED IN THIS SESSION: ...`.

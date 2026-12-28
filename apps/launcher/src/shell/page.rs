@@ -8,6 +8,8 @@ pub enum Page {
     Addons,
     Browser,
     Modpacks,
+    /// The car setups drivers share from Time Trial.
+    Setups,
     Levels,
     /// F1 Manager 2024's DB Editor: its career saves, opened and edited.
     SaveEditor,
@@ -38,6 +40,7 @@ impl Page {
             Self::Addons => tr("Addons"),
             Self::Browser => tr("Addon Browser"),
             Self::Modpacks => tr("Mod Packs"),
+            Self::Setups => tr("Setups"),
             Self::Levels => tr("Levels"),
             Self::SaveEditor => tr("DB Editor"),
             Self::Downloads => tr("Downloads"),

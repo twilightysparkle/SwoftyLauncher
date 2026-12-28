@@ -107,7 +107,7 @@ fn clear(input: &Entity<TextareaState>, window: AnyWindowHandle, cx: &mut App) {
 
 impl Shell {
     /// The signed-in player's id, or a made-up one when the comments are mocked for a fake sign-in.
-    pub(super) fn comment_me(&self) -> Option<String> {
+    pub(crate) fn comment_me(&self) -> Option<String> {
         match &self.account.session {
             Some(s) => s.id.clone(),
             None => (mocked() && self.account.display_name().is_some()).then(|| mock::ME.to_owned()),

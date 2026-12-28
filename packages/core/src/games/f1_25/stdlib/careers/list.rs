@@ -366,7 +366,7 @@ pub fn save_careers(plain: &Plain) -> (Vec<SaveCareer>, Created) {
     (generation_careers(plain, &m), created)
 }
 
-fn key_of(s: &Slot) -> String {
+pub(super) fn key_of(s: &Slot) -> String {
     match u64::from_str_radix(s.guid.trim_start_matches("0x"), 16) {
         Ok(g) if g != 0 => format!("{g:016x}"),
         _ => s.slot.to_string(),
@@ -683,7 +683,9 @@ pub fn resume_list_for(
         .map(|c| (key_of(&c.slot), c.mode.clone()))
         .collect();
     super::mark_unowned_modes(&mut needs, &kept, &installed, &super::mode_owners(&index));
-    let rows = resume_rows(&saved.careers, &saved.created, &needs, &names);
+    let mut rows = resume_rows(&saved.careers, &saved.created, &needs, &names);
+    let season_teams = super::season_teams::SeasonTeams::of(store, order);
+    super::season_teams::rename(&mut rows, &saved.careers, &careers, &season_teams);
     Some((needs, rows))
 }
 

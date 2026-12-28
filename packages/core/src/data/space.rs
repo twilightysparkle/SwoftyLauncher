@@ -117,7 +117,7 @@ pub fn measure(root: &Path) -> Usage {
 /// A folder on the drive F1 25 checks for 2 GB free: its `C:`. On Windows
 /// that is the profile's drive; under Proton, `C:` is the prefix, which lives
 /// in the game's Steam library.
-fn game_drive() -> Option<PathBuf> {
+pub fn game_drive() -> Option<PathBuf> {
     if cfg!(windows) {
         return std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     }

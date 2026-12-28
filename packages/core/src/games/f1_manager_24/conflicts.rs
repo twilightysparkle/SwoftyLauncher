@@ -215,41 +215,41 @@ pub fn ue4ss_mods(text: &str) -> (Vec<String>, Vec<String>) {
     (on, off)
 }
 
-/// The warning Play and the page show when UE4SS loads mods of the player's own next to an addon on that makes the
-/// season's wheels (a `car.wheels` record): such mods have hidden the wheels of the season cars. None otherwise, so a
-/// copy with UE4SS and only its own mods, or with no season that makes wheels, says nothing.
-pub fn wheels_line(root: &Path, game_dir: &Path) -> Option<String> {
+/// The warning Play and the page show when a dll loads UE4SS and an addon on asks for `career.looks`: whichever of UE4SS
+/// and the native core gets the game's engine tick first keeps it, so the season's cars load only some of the time. None
+/// otherwise.
+pub fn ue4ss_line(root: &Path, game_dir: &Path) -> Option<String> {
     let found = ue4ss(game_dir)?;
-    found.loader?;
-    let mods = found.players_mods();
-    if mods.is_empty() || !wheels_on(root) {
+    let loader = found.loader?;
+    let store = super::addons::Store::new(root);
+    let looks = store.on().iter().any(|a| {
+        a.manifest
+            .native
+            .iter()
+            .any(|n| n == super::build::records::CAREER_LOOKS)
+    });
+    if !looks {
         return None;
     }
-    let folder = found.dir.join("Mods");
-    let list = folder.join("mods.txt");
-    let (by_folder, by_list): (Vec<&String>, Vec<&String>) =
-        mods.iter().partition(|m| found.by_folder.contains(m));
-    let named = by_folder
-        .iter()
-        .map(|m| m.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let how = match (by_list.is_empty(), by_folder.is_empty()) {
-        (_, true) => format!("set them to 0 in {}", list.display()),
-        (true, _) => format!(
-            "take the file enabled.txt out of the mod's own folder ({named}) in {}",
-            folder.display()
-        ),
-        _ => format!(
-            "set them to 0 in {}. For {named}, take the file enabled.txt out of the mod's own folder there",
-            list.display()
-        ),
+    let last = super::play::session_since(&store, game_dir, 0)
+        .is_some_and(|session| super::native::ue4ss_kept_looks_off(&session));
+    let does = match last {
+        true => "did stop season liveries and cars from loading last time",
+        false => "can stop season liveries and cars from loading",
     };
-    Some(format!(
-        "UE4SS mods are on ({}). Mods that change cars or tyres can hide the wheels of the SWOFTY season cars. If the \
-         cars have no wheels, turn those mods off: {how}",
-        mods.join(", "),
-    ))
+    let mut line = format!(
+        "UE4SS is installed and {does}. To fix it, close the game and move {loader} out of {}. UE4SS mods don't run \
+         while it is out.",
+        super::native::win64_dir(game_dir).display()
+    );
+    let mods = found.players_mods();
+    if !mods.is_empty() && wheels_on(root) {
+        line.push_str(&format!(
+            " That includes {}, which can hide the wheels of the season cars.",
+            mods.join(", ")
+        ));
+    }
+    Some(line)
 }
 
 /// Whether an addon on has a `car.wheels` record in its `registry/` files.
@@ -391,16 +391,31 @@ mod tests {
     }
 
     fn season_with_wheels(root: &Path, on: bool) {
+        season(root, &["career.looks"], true, on);
+    }
+
+    fn season(root: &Path, native: &[&str], wheels: bool, on: bool) {
         let addon = root.join("games/f1_manager_24/addons/swofty.f1m-seasons-2018");
         std::fs::create_dir_all(addon.join("registry")).unwrap();
         std::fs::write(
             addon.join(crate::manifest::MANIFEST_FILE),
-            r#"{"id":"swofty.f1m-seasons-2018","name":"SWOFTY 2018","version":"1.0.2","compat":{"game":"f1_manager_24"}}"#,
+            serde_json::json!({
+                "id": "swofty.f1m-seasons-2018",
+                "name": "SWOFTY 2018",
+                "version": "1.0.2",
+                "compat": { "game": "f1_manager_24" },
+                "native": native,
+            })
+            .to_string(),
         )
         .unwrap();
+        let registry = match wheels {
+            true => "car.wheels",
+            false => "car.data",
+        };
         std::fs::write(
             addon.join("registry/car-wheels.json"),
-            r#"{"records":[{"registry":"car.wheels","key":"2018","data":{}}]}"#,
+            format!(r#"{{"records":[{{"registry":"{registry}","key":"2018","data":{{}}}}]}}"#),
         )
         .unwrap();
         let enabled = match on {
@@ -424,46 +439,86 @@ mod tests {
     }
 
     #[test]
-    fn ue4ss_mods_on_next_to_a_season_with_wheels_warn_and_name_the_tyre_mod_first() {
+    fn bare_ue4ss_next_to_a_season_without_wheels_warns_with_the_loader_and_its_folder() {
+        let dir = temp("b");
+        let game = game(&dir);
+        let root = dir.join("data");
+        season(&root, &["career.looks"], false, true);
+        ue4ss_with(&game, "Keybinds : 1\n2021tyres : 1\n");
+        let line = ue4ss_line(&root, &game).unwrap();
+        assert_eq!(
+            line,
+            format!(
+                "UE4SS is installed and can stop season liveries and cars from loading. To fix it, close the game \
+                 and move dwmapi.dll out of {}. UE4SS mods don't run while it is out.",
+                crate::games::f1_manager_24::native::win64_dir(&game).display()
+            )
+        );
+    }
+
+    #[test]
+    fn a_season_with_wheels_and_mods_of_the_players_own_gets_one_line_naming_them() {
         let dir = temp("w");
         let game = game(&dir);
         let root = dir.join("data");
         season_with_wheels(&root, true);
-        ue4ss_with(
-            &game,
-            "CheatManagerEnablerMod : 1\nBPModLoaderMod : 1\n2021Q2 : 1\n2021RulesNative : 1\n2021tyres : 1\nOld : 0\n",
-        );
-        let line = wheels_line(&root, &game).unwrap();
+        ue4ss_with(&game, "BPModLoaderMod : 1\n2021Q2 : 1\n2021tyres : 1\nOld : 0\n");
+        let line = ue4ss_line(&root, &game).unwrap();
+        assert_eq!(line.matches("UE4SS is installed").count(), 1, "{line}");
         assert!(
-            line.starts_with(
-                "UE4SS mods are on (2021tyres, 2021Q2, 2021RulesNative). Mods that change cars or tyres"
-            ),
-            "{line}"
-        );
-        assert!(
-            line.contains("hide the wheels of the SWOFTY season cars"),
+            line.ends_with(" That includes 2021tyres, 2021Q2, which can hide the wheels of the season cars."),
             "{line}"
         );
     }
 
     #[test]
-    fn ue4ss_says_nothing_with_only_its_own_mods_no_wheels_season_or_no_loader() {
+    fn ue4ss_says_nothing_with_no_loader_or_no_addon_on_that_needs_the_looks() {
         let dir = temp("q");
         let game = game(&dir);
         let root = dir.join("data");
-        season_with_wheels(&root, true);
-        ue4ss_with(
-            &game,
-            "CheatManagerEnablerMod : 1\nBPModLoaderMod : 1\nKeybinds : 1\n2021tyres : 0\n",
-        );
-        assert_eq!(wheels_line(&root, &game), None);
         ue4ss_with(&game, "2021tyres : 1\n");
+        assert_eq!(ue4ss_line(&root, &game), None);
         season_with_wheels(&root, false);
-        assert_eq!(wheels_line(&root, &game), None);
+        assert_eq!(ue4ss_line(&root, &game), None);
+        season(&root, &["race.rules"], true, true);
+        assert_eq!(ue4ss_line(&root, &game), None);
         season_with_wheels(&root, true);
-        assert!(wheels_line(&root, &game).is_some());
+        assert!(ue4ss_line(&root, &game).is_some());
         std::fs::remove_file(game.join(INNER_EXE).parent().unwrap().join("dwmapi.dll")).unwrap();
-        assert_eq!(wheels_line(&root, &game), None);
+        assert_eq!(ue4ss_line(&root, &game), None);
+    }
+
+    #[test]
+    fn the_line_says_it_did_when_the_last_session_refused_the_looks_for_ue4ss() {
+        let dir = temp("l");
+        let game = game(&dir);
+        let root = dir.join("data");
+        season_with_wheels(&root, true);
+        ue4ss_with(&game, "");
+        let sessions = crate::games::f1_manager_24::addons::Store::new(&root).sessions_dir();
+        let session = |name: &str, started: i64, log: &str| {
+            let at = sessions.join(name);
+            std::fs::create_dir_all(&at).unwrap();
+            let record = serde_json::json!({
+                "launcher": "1", "game_dir": game, "started": started, "addons": [], "applied": [],
+            });
+            std::fs::write(
+                at.join(crate::games::f1_manager_24::play::SESSION_FILE),
+                record.to_string(),
+            )
+            .unwrap();
+            std::fs::write(at.join("native.log"), log).unwrap();
+        };
+        session(
+            "20260101-000000",
+            1,
+            "1 capability career.looks: unavailable: conflicting mod UE4SS (dwmapi.dll in Win64)\n",
+        );
+        let line = ue4ss_line(&root, &game).unwrap();
+        assert!(line.contains("did stop season liveries"), "{line}");
+        session("20260102-000000", 2, "1 capability career.looks: ok\n");
+        let line = ue4ss_line(&root, &game).unwrap();
+        assert!(line.contains("can stop season liveries"), "{line}");
     }
 
     #[test]
@@ -479,31 +534,6 @@ mod tests {
         assert!(found.listed);
         assert_eq!(found.on, ["CarSwap"]);
         assert_eq!(found.by_folder, ["CarSwap"]);
-    }
-
-    #[test]
-    fn the_wheels_warning_says_where_each_mod_is_turned_off() {
-        let dir = temp("f");
-        let game = game(&dir);
-        let root = dir.join("data");
-        season_with_wheels(&root, true);
-        ue4ss_with(&game, "Keybinds : 1\n");
-        let mods = game.join(INNER_EXE).parent().unwrap().join("ue4ss/Mods/DRS mod");
-        std::fs::create_dir_all(&mods).unwrap();
-        std::fs::write(mods.join("enabled.txt"), b"").unwrap();
-        let line = wheels_line(&root, &game).unwrap();
-        assert!(
-            line.contains("take the file enabled.txt out of the mod's own folder (DRS mod)"),
-            "{line}"
-        );
-        assert!(!line.contains("mods.txt"), "{line}");
-        ue4ss_with(&game, "2021tyres : 1\n");
-        let line = wheels_line(&root, &game).unwrap();
-        assert!(line.contains("set them to 0 in"), "{line}");
-        assert!(line.contains("For DRS mod, take the file enabled.txt"), "{line}");
-        ue4ss_with(&game, "2021tyres : 1\nDRS mod : 1\n");
-        let line = wheels_line(&root, &game).unwrap();
-        assert!(!line.contains("enabled.txt"), "{line}");
     }
 
     #[test]

@@ -288,6 +288,9 @@ impl F1Manager24 {
             };
             at(&mut out, "Native layer", &layer);
         }
+        if let Some(file) = self.game_dir().and_then(|d| game::steam_file::check(&d)) {
+            at(&mut out, "Steam API file", &steam_file_line(&file));
+        }
         let found = self
             .game_dir()
             .map(|d| game::conflicts::find(&d))
@@ -635,6 +638,23 @@ pub(super) fn over_std_files(rivals: &[game::build::hook::Rival]) -> String {
         mount::order(mount::Folder::Saved, &loader),
         mount::order(mount::Folder::Saved, "zzzz_swofty_P.pak"),
     )
+}
+
+fn steam_file_line(file: &game::steam_file::SteamFile) -> String {
+    use game::steam_file::State;
+
+    let state = match file.state {
+        State::Original => "the original".to_owned(),
+        State::NotOriginal => "not the original".to_owned(),
+        State::Missing => "missing".to_owned(),
+        State::NotChecked(why) => format!("not checked: {why}"),
+    };
+    let size = file.size.map(|n| format!(", {n} bytes")).unwrap_or_default();
+    let beside = file
+        .beside
+        .map(|n| format!(", steam_api64_o.dll beside it, {n} bytes"))
+        .unwrap_or_default();
+    format!("{state} ({}{size}){beside}", file.path)
 }
 
 /// The summary's UE4SS line: where it is, which dll loads it, and the mods it turns on and off.

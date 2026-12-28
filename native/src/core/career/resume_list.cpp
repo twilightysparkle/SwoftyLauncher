@@ -39,6 +39,7 @@ bool table_read = false, target_on = false;
 std::vector<Entry> table;
 Target target_;
 uint64_t target_at = 0, new_career_at = 0, press_at = 0;
+Started started;
 std::string press_state;
 
 const std::vector<Entry> &entries_locked()
@@ -180,6 +181,18 @@ bool new_career_requested()
         return false;
     new_career_at = 0;
     return true;
+}
+
+void career_loaded(bool my_team, bool from_slot)
+{
+    std::lock_guard<std::mutex> g(mu);
+    started.loaded(my_team, from_slot);
+}
+
+bool started_unlisted(bool my_team)
+{
+    std::lock_guard<std::mutex> g(mu);
+    return started.unlisted(my_team);
 }
 
 void press_noted(const std::string &state)

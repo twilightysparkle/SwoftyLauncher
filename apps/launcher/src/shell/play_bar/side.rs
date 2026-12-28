@@ -5,6 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable, Icon, Side as MenuSide, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -223,11 +224,38 @@ impl Shell {
                 });
                 let memory = self.low_memory_line();
                 let warns = memory.as_ref().is_some_and(|m| !m.quiet);
-                let colour = if warns { p.warning } else { p.success };
-                let (text, under) = super::low_memory::beside(memory, failed, || match side.core_version() {
-                    Some(v) => trf!("{addons} · Swofty Core {version}", addons = addons, version = v),
-                    None => addons.clone(),
+                let colour = if warns || side.odd_file {
+                    p.warning
+                } else {
+                    p.success
+                };
+                let odd = side.odd_file.then(|| {
+                    let headline = trf!(
+                        "{file} in your game folder isn't the original file.",
+                        file = "steam_api64.dll"
+                    );
+                    let detail = tr("The game may not start. Verify the game files in Steam.").to_owned();
+                    let others = failed
+                        .iter()
+                        .cloned()
+                        .chain(memory.iter().flat_map(|m| [m.headline.clone(), m.help.clone()]));
+                    let all: Vec<String> = [headline.clone(), detail.clone()]
+                        .into_iter()
+                        .chain(others)
+                        .collect();
+                    (headline, detail, all)
                 });
+                let (mut text, mut under) =
+                    super::low_memory::beside(memory, failed, || match side.core_version() {
+                        Some(v) => trf!("{addons} · Swofty Core {version}", addons = addons, version = v),
+                        None => addons.clone(),
+                    });
+                let mut tip = None;
+                if let Some((headline, detail, all)) = odd {
+                    text = headline;
+                    under = Some(detail);
+                    tip = Some(all);
+                }
                 let log = side
                     .ended
                     .as_ref()
@@ -238,13 +266,23 @@ impl Shell {
                     .filter(|l| l.is_file());
                 let row = row.text_color(p.text_muted).child(dot(colour)).child(
                     v_flex()
+                        .id("side-ready-lines")
                         .min_w_0()
                         .gap(px(2.))
                         .child(div().min_w_0().truncate().child(text))
                         .children(
                             under
                                 .map(|under| div().min_w_0().text_size(font_px(12.)).truncate().child(under)),
-                        ),
+                        )
+                        .when_some(tip, |d, tip| {
+                            d.tooltip(move |window, cx| {
+                                let tip = tip.clone();
+                                Tooltip::element(move |_, _| {
+                                    v_flex().max_w(px(480.)).gap(px(4.)).children(tip.clone())
+                                })
+                                .build(window, cx)
+                            })
+                        }),
                 );
                 match log {
                     Some(log) => row

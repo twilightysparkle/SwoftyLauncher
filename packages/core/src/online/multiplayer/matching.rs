@@ -115,6 +115,12 @@ pub enum Blocker {
     },
     Game,
     Dlc,
+    /// The addon the launcher keeps up to date itself, which this player lacks or has at another version.
+    Managed {
+        name: String,
+        version: semver::Version,
+        mine: Option<semver::Version>,
+    },
     /// A built-in addon the host's launcher has and this one doesn't, at that version.
     Builtin {
         name: String,
@@ -233,10 +239,12 @@ pub struct Compared {
 }
 
 /// Compares the copies of the `host`'s addons in this player's room profile, whose fingerprint is `mine`. An
-/// addon the room doesn't compare is in neither fingerprint, and a built-in one goes by the launcher.
+/// addon the room doesn't compare is in neither fingerprint. A built-in one, and the one the launcher keeps up to
+/// date itself, go by their versions.
 pub fn compare_copies(host: &[HostAddon], mine: &super::fingerprint::Fingerprint) -> Compared {
     let mut out = Compared::default();
-    for h in host.iter().filter(|h| !h.builtin) {
+    let installed_by_players = |h: &&HostAddon| !h.builtin && !crate::updates::managed::is_managed(&h.id);
+    for h in host.iter().filter(installed_by_players) {
         let Some(a) = mine
             .addons
             .iter()
@@ -282,6 +290,16 @@ pub fn needs(addons: &[HostAddon], launcher: Option<&str>, own: &Own) -> Vec<Nee
                     });
                 }
                 return Need::Have;
+            }
+            if crate::updates::managed::is_managed(&h.id) {
+                return match mine {
+                    Some(m) if m.version == h.version => Need::Have,
+                    _ => Need::Blocked(Blocker::Managed {
+                        name: h.name.clone(),
+                        version: h.version.clone(),
+                        mine: mine.map(|m| m.version.clone()),
+                    }),
+                };
             }
             let other_copy = |m: &Have| match (&m.from, &h.registry) {
                 (Some(from), Some(host)) => !from.eq_ignore_ascii_case(host),

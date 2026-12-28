@@ -23,6 +23,7 @@ use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Trade, TradeDri
 use swofty_i18n::{tr, trf};
 
 use super::manager::sentence;
+use super::model::module_why;
 use super::room_dialog::dialog_card;
 use crate::shell::notices::{Notification, post};
 use crate::ui::scale::{font_px, px};
@@ -347,7 +348,7 @@ impl TradeDialog {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let client = mp::load(&root, &token).map_err(|e| e.why.to_string())?;
+                    let client = mp::load(&root, &token).map_err(|e| module_why(&e))?;
                     job(&client, &token)
                 })
                 .await;

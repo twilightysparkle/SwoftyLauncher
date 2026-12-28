@@ -12,7 +12,7 @@ use super::archives::{Added, ArchiveWriter, read_frag, write_archive_copying};
 use super::era::{first_root, set_dbentry, set_layout, template_mut};
 use super::node::*;
 use super::track_select::{self as tt, TAB_BAR};
-use super::{Patch, Writer, check, hub, idf, ui_file};
+use super::{Patch, Writer, check, hub, idf, share_setup, ui_file};
 use crate::Result;
 
 pub const ARCHIVES: [&str; 2] = ["flow_frontend.erp", "screens/solo_container.erp"];
@@ -256,6 +256,9 @@ pub(super) fn edit(
     let built = (|| -> Result<Option<Edit>> {
         let ui = read_frag(&src, UI, FRAGMENT)?;
         if has_tabs(&ui)? {
+            if !share_setup::has_row(&ui)? {
+                warnings.push(share_setup::left_out(writer, rel, "it already has other tabs"));
+            }
             return Ok(None);
         }
         let tt_ui = read_frag(&tt_src, tt::UI, 0)?;
@@ -265,7 +268,10 @@ pub(super) fn edit(
         }))
     })();
     match built {
-        Ok(Some(e)) => Ok(Some(e)),
+        Ok(Some(mut e)) => {
+            share_setup::add(input, writer, rel, &mut e, warnings);
+            Ok(Some(e))
+        }
         Ok(None) => {
             lines.push(format!(
                 "ui: the Grand Prix track select in {rel} already has Base and Addon tabs; left as it is"
@@ -284,7 +290,8 @@ pub(super) fn edit(
             let Some(addon) = by else { return Err(e) };
             warnings.push(format!(
                 "ui: {addon} has its own copy of the Grand Prix track select in {rel}, which Swofty can't edit; it \
-                 keeps every track on one list there while it's on ({e})"
+                 keeps every track on one list there, and the Time Trial team select has no Share Car Setup row, \
+                 while it's on ({e})"
             ));
             Ok(None)
         }

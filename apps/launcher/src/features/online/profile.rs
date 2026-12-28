@@ -6,7 +6,7 @@ use super::{Load, Online};
 use crate::shell::{Page, Shell};
 use crate::ui::format::{iso_date, lap_time};
 use crate::ui::kit::DisplayText;
-use crate::ui::scale::{font_px, px};
+use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -222,8 +222,7 @@ impl Shell {
             .enumerate()
             .flat_map(|(i, (b, byline))| {
                 let mut out = vec![self.best_row(b, byline, &format!("best-{i}"), p, cx)];
-                if SHOW_SETUPS
-                    && self.online.setup_open.as_deref() == Some(b.lap_id.as_str())
+                if self.online.setup_open.as_deref() == Some(b.lap_id.as_str())
                     && let Some(setup) = &b.setup
                 {
                     out.push(self.setup_panel(setup, None, p, cx));
@@ -400,7 +399,11 @@ impl Shell {
                     .text_color(p.text_muted)
                     .child(iso_date(&b.date).to_owned()),
             )
-            .children(SHOW_SETUPS.then(|| self.setup_button(key, &b.lap_id, b.setup.is_some(), cx)))
+            .children(
+                b.setup
+                    .is_some()
+                    .then(|| self.setup_button(key, &b.lap_id, cx).outline().tap_xs()),
+            )
             .on_click(cx.listener(move |this, _, _, cx| this.tt_open_board(&lap, cx)))
             .into_any_element()
     }

@@ -27,7 +27,7 @@ struct List {
 
 constexpr const char *ENV = "SWOFTY_STANDINGS_RECOUNT";
 
-// Whether a rebuild may ever be owed: only when turned on, and then when the build's layout holds.
+// Whether a rebuild may ever be owed: unless turned off, and then when the build's layout holds.
 template <class Layout> bool armed(bool on, Layout &&layout_holds) { return on && layout_holds(); }
 
 constexpr uint64_t SETTLED_MS = 750;

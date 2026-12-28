@@ -2,7 +2,7 @@
 //! later build stranded.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::files::drop_partial;
 use super::wine_override::remove_override;
@@ -11,8 +11,27 @@ use crate::diagnostics::phases;
 use crate::game_folder::baseline::Hashes;
 use crate::game_folder::journal::{Journal, Op, State};
 use crate::game_folder::placed::{self, Placed};
+use crate::parallel::{DELETING, over_files};
 use crate::stdlib::careers;
 use crate::{Result, addons::storage as addon_storage, io_err, with_retry};
+
+/// Deletes the files `j` created in `game` that still hold what it wrote, on several threads, and says for each entry
+/// whether its file is gone. `hashes` tells without reading any: a file it doesn't know, one that holds something else
+/// and one that can't be deleted now stay for the rollback, which goes over what is left one by one. A rollback cut
+/// short here is done again from the journal, which takes a file that is gone for rolled back.
+fn delete_created(game: &Path, j: &Journal, hashes: &Hashes) -> Vec<bool> {
+    over_files(&j.entries, DELETING, |e| {
+        if e.op != Op::CreateFile || e.after.is_none() {
+            return false;
+        }
+        let path = game.join(&e.path);
+        if hashes.known(&path) != e.after {
+            return false;
+        }
+        drop_partial(&path);
+        crate::remove_placed(&path).is_ok()
+    })
+}
 
 impl<'a> Installer<'a> {
     pub fn recover(&self) -> Result<Vec<Drift>> {
@@ -115,7 +134,14 @@ impl<'a> Installer<'a> {
                 Drift::LeftInPlace(path.to_owned())
             }
         };
-        for e in j.entries.iter().rev() {
+        let deleted = delete_created(&self.game.dir, &j, hashes);
+        for (e, _) in j
+            .entries
+            .iter()
+            .zip(deleted)
+            .rev()
+            .filter(|(_, deleted)| !deleted)
+        {
             match e.op {
                 Op::ReplaceFile => {
                     let path = self.path(&e.path);

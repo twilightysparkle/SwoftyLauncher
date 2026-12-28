@@ -25,15 +25,23 @@ put() {
     --cache-control "$3" ${4:+--content-type "$4"}
 }
 
+# The CDN can answer 404 for minutes after an upload, so a failed download is tried again for up to 10 minutes.
 fetch_sha() {
-  local url=$1 sha
-  for attempt in 1 2 3 4 5 6 7 8 9 10; do
-    if sha=$(curl -fsSL --retry 3 "$url" | sha256sum | cut -d' ' -f1) && [ -n "$sha" ]; then
+  local url=$1 sha waited=0 step=5
+  while true; do
+    # A stalled download fails too: no connection in 30 s, or under 10 kB/s for 60 s.
+    if sha=$(curl -fsSL --connect-timeout 30 --speed-limit 10240 --speed-time 60 "$url" | sha256sum | cut -d' ' -f1) && [ -n "$sha" ]; then
       echo "$sha"
       return 0
     fi
-    sleep $((attempt * 3))
+    [ "$waited" -lt 600 ] || break
+    [ "$step" -le $((600 - waited)) ] || step=$((600 - waited))
+    echo "$url is not there yet, trying again in $step s ($waited s waited)" >&2
+    sleep "$step"
+    waited=$((waited + step))
+    step=$((step * 2 < 60 ? step * 2 : 60))
   done
+  echo "::error::$url still could not be downloaded after $((waited / 60)) minutes of trying; it was uploaded, so re-run the publish once the CDN serves it" >&2
   return 1
 }
 

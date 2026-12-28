@@ -437,6 +437,7 @@ impl Shell {
             let gate = self.update_gate(&self.play_state());
             let attention = side.notice.is_some()
                 || side.state() == SideState::NoCore
+                || (side.state() == SideState::Ready && side.odd_file)
                 || (side.state() == SideState::Ready && self.low_memory_line().is_some())
                 || !matches!(gate, Gate::Play | Gate::Installing | Gate::Restarting);
             if !attention {

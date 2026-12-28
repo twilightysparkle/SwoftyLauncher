@@ -60,6 +60,16 @@ inline bool archive_name(std::string_view rel)
     return ext[0] == '.' && (ext[1] | 32) == 'e' && (ext[2] | 32) == 'r' && (ext[3] | 32) == 'p';
 }
 
+// The asset group an auto rule makes of the loose file rel ("2025_asset_groups/.../x.erp"); empty when rel is no
+// archive, as a ._ AppleDouble file isn't.
+inline std::string auto_group(std::string_view rel)
+{
+    if (!archive_name(rel) || !rel.starts_with("2025_"))
+        return {};
+    rel.remove_prefix(5);
+    return std::string(rel.substr(0, rel.size() - 4)) + ".assetgroup";
+}
+
 struct Env {
     std::string root_folder = "2025_asset_groups/";
     std::function<std::vector<std::string>(const std::string &folder)> list;

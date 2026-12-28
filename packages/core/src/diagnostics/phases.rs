@@ -79,6 +79,7 @@ fn step_phase(step: &str) -> &'static str {
         "reading the addons" => "build.inputs",
         "editing the game database" => "build.database",
         "editing the car files" => "build.cars",
+        "building the added tracks" => "build.tracks",
         "building the added tracks' menus" => "build.track_menus",
         "placing files" => "build.place_files",
         "compressing the changed fragments" => "build.compress",
@@ -151,6 +152,7 @@ mod tests {
             "reading the addons",
             "editing the game database",
             "building the added track testring (1 of 2)",
+            "building the added tracks",
             "building the added tracks' menus",
             "editing the car files",
             "compressing the changed fragments",
@@ -167,6 +169,10 @@ mod tests {
         assert_eq!(
             step_phase("applying swofty.core"),
             step_phase("applying kizi.ai-tweaks")
+        );
+        assert_eq!(
+            step_phase("building the added tracks"),
+            step_phase("building the added track testring (1 of 1)")
         );
         assert_eq!(step_phase("writing a.erp"), "build.write");
     }

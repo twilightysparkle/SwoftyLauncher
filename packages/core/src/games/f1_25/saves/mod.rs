@@ -9,6 +9,7 @@ pub mod plain;
 pub mod remap;
 pub mod stall;
 pub mod stuck;
+pub mod team_check;
 pub mod vault;
 pub mod warning;
 

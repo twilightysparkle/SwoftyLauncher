@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use swofty_core::game::GameId;
 use swofty_core::online::server::sign_in::Ban;
 use swofty_core::social::{
-    DmPage, Event, Friend, FriendRequest, Friends, Me, Message, Notification, Profile, RoomMessage, Status,
-    Unread, UserCard,
+    DmPage, Event, Friend, FriendRequest, Friends, Me, Message, Notification, NotificationKind, Profile,
+    RoomMessage, Status, Unread, UserCard,
 };
 
 /// Where the social data stands.
@@ -150,7 +150,25 @@ pub(crate) fn after_cleared(id: &str, cleared: Option<&str>) -> bool {
     cleared.is_none_or(|c| id > c)
 }
 
+/// Whether the panel lists `n`: newer than what was cleared. An unread publishing note is listed either way, for
+/// a launcher without co-publishing is never sent it, so clearing there passes over it unseen.
+pub(crate) fn listed(n: &Notification, cleared: Option<&str>) -> bool {
+    n.kind != NotificationKind::Other && (after_cleared(&n.id, cleared) || (n.kind.copublish() && !n.read))
+}
+
 impl Data {
+    /// Marks everything read and moves `cleared` up to the newest note, so none is listed again; false when the
+    /// panel had nothing to clear.
+    pub(crate) fn clear_listed(&mut self, cleared: &mut Option<String>) -> bool {
+        if !self.notifications.iter().any(|n| listed(n, cleared.as_deref())) {
+            return false;
+        }
+        let newest = self.notifications.iter().map(|n| n.id.clone()).max();
+        *cleared = newest.max(cleared.take());
+        self.mark_all_read();
+        true
+    }
+
     pub(crate) fn took_me(&mut self, me: Me) {
         self.me = Some(me.profile);
         self.unread = me.unread;
@@ -264,6 +282,22 @@ impl Data {
             if !n.read {
                 n.read = true;
                 self.notifications_unread = self.notifications_unread.saturating_sub(1);
+            }
+        }
+    }
+
+    /// Notes this launcher's answer to the publishing invitation `invite_id` on its notifications; `None` takes
+    /// the note off again.
+    pub(crate) fn answer_publisher_invite(&mut self, invite_id: &str, answer: Option<&str>) {
+        for n in self.notifications.iter_mut().filter(|n| {
+            n.kind == NotificationKind::CopublishInvite
+                && n.data.get("invite_id").and_then(serde_json::Value::as_str) == Some(invite_id)
+        }) {
+            if let Some(data) = n.data.as_object_mut() {
+                match answer {
+                    Some(answer) => data.insert("answer".into(), answer.into()),
+                    None => data.remove("answer"),
+                };
             }
         }
     }

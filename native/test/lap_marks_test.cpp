@@ -19,7 +19,7 @@ static void expect(bool ok, const std::string &what)
 
 static void table_layout()
 {
-    expect(SWOFTY_LAP_HOST_VERSION == 4, "the lap host table is version 4");
+    expect(SWOFTY_LAP_HOST_VERSION == 5, "the lap host table is version 5");
     expect(offsetof(SwoftyLapHost, attach) == 8 && offsetof(SwoftyLapHost, sealing) == 8 + 34 * sizeof(void *) &&
                offsetof(SwoftyLapHost, name_tick) == 8 + 38 * sizeof(void *),
            "the version 1 fields keep their offsets");
@@ -31,8 +31,11 @@ static void table_layout()
                SWOFTY_LAP_HOST_V3_SIZE == SWOFTY_LAP_HOST_V2_SIZE + sizeof(void *),
            "core_version is the one field version 3 adds");
     expect(offsetof(SwoftyLapHost, input) == SWOFTY_LAP_HOST_V3_SIZE &&
-               sizeof(SwoftyLapHost) == SWOFTY_LAP_HOST_V3_SIZE + sizeof(void *),
-           "input is the one field version 4 adds, at the end");
+               SWOFTY_LAP_HOST_V4_SIZE == SWOFTY_LAP_HOST_V3_SIZE + sizeof(void *),
+           "input is the one field version 4 adds");
+    expect(offsetof(SwoftyLapHost, share_setup) == SWOFTY_LAP_HOST_V4_SIZE &&
+               sizeof(SwoftyLapHost) == SWOFTY_LAP_HOST_V4_SIZE + sizeof(void *),
+           "share_setup is the one field version 5 adds, at the end");
 }
 
 static void marks()

@@ -196,6 +196,10 @@ core/guards/career/absent_team_guard.cpp: runtime::loader::Installed r = runtime
 core/guards/career/absent_team_guard.cpp: int armed = arm(h_loop, S_LOOP, loop_at, loop_row); => mid sig S_LOOP
 core/guards/career/absent_team_guard.cpp: armed += arm(h_player, S_PLAYER, player_at, player_row); => mid sig S_PLAYER
 core/guards/career/absent_team_guard.cpp: armed += arm(h_panel, S_PANEL, panel_at, panel); => mid sig S_PANEL
+core/guards/career/absent_team_guard.cpp: int session = arm(h_garage, S_GARAGE, garage_at, garage_colours); => mid sig S_GARAGE
+core/guards/career/absent_team_guard.cpp: session += arm(h_livery, S_LIVERY, livery_at, livery_colours); => mid sig S_LIVERY
+core/guards/career/absent_team_guard.cpp: session += arm(h_clothes, S_CLOTHES, clothes_at, crew_clothes); => mid sig S_CLOTHES
+core/guards/career/absent_team_guard.cpp: session += arm(h_engineer, S_ENGINEER, engineer_at, lead_engineer); => mid sig S_ENGINEER
 core/guards/career/activity_resume_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot, at, s.what, skip); => via
 core/guards/session/empty_stints_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_predict, entry, S_PREDICT.what, predict); => mid sig S_PREDICT
 core/guards/session/empty_stints_guard.cpp: runtime::loader::Installed r = runtime::loader::install(reader.hook, reader.load, sig.what, fn); => via
@@ -233,6 +237,7 @@ core/guards/engine/phys_list_guard.cpp: n += armed(runtime::loader::install(h_fo
 core/guards/engine/phys_list_guard.cpp: n += armed(runtime::loader::install(h_fold_b, at[2], S_FOLD_B.what, fold_b)); => mid sig S_FOLD_B
 core/guards/engine/phys_list_guard.cpp: n += armed(runtime::loader::install(h_world, at[3], S_WORLD.what, world)); => mid sig S_WORLD
 core/guards/career/driver_head_miss_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_lookup, at, S_HEAD_LOOKUP.what, head_lookup); => mid sig S_HEAD_LOOKUP
+core/guards/career/driver_head_miss_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_group, at, S_HEAD_GROUP.what, menu_group); => mid sig S_HEAD_GROUP
 core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed f = runtime::loader::install(h_first_key, first, S_FIRST_KEY.what, first_lookup); => mid sig S_FIRST_KEY
 core/guards/career/team_move_sort_guard.cpp: runtime::loader::Installed r = runtime::loader::install(h_compare, compare_at, S_COMPARE.what, compare); => mid sig S_COMPARE
 core/guards/career/teamhq_track_guard.cpp: runtime::loader::Installed r = runtime::loader::install(slot, at, s.what, fn); => via

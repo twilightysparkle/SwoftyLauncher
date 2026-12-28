@@ -118,6 +118,29 @@ pub enum Requested {
     Friend(Friend),
 }
 
+/// Why the server did not take an answer to a co-publish invitation.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InviteRefusal {
+    /// The server's sentence, when it sent one.
+    pub message: Option<String>,
+    /// The invitation was taken back, ran out or was answered already.
+    pub gone: bool,
+    /// The sign-in is no longer good.
+    pub signed_out: bool,
+}
+
+impl InviteRefusal {
+    fn read(status: u16, body: &str) -> Self {
+        let doc: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+        let text = |key: &str| doc.get(key).and_then(Value::as_str).filter(|t| !t.is_empty());
+        Self {
+            message: text("message").or_else(|| text("error")).map(str::to_owned),
+            gone: text("code") == Some("gone"),
+            signed_out: status == 401,
+        }
+    }
+}
+
 /// Who a friend request goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target<'a> {
@@ -359,6 +382,24 @@ impl Client {
     pub fn decline_invite(&self, invite_id: &str) -> Result<()> {
         let path = format!("/v1/social/invites/{}/decline", percent(invite_id));
         self.post::<Value>(&path, &json!({})).map(drop)
+    }
+
+    /// Accepts or declines the invitation to publish an addon.
+    pub fn answer_publisher_invite(
+        &self,
+        invite_id: &str,
+        accept: bool,
+    ) -> std::result::Result<(), InviteRefusal> {
+        let verb = if accept { "accept" } else { "decline" };
+        let path = format!("/v1/publisher-invites/{}/{verb}", percent(invite_id));
+        match self.api.call_raw("POST", &path, Some(&json!({}))) {
+            Ok((200..=299, _, _)) => Ok(()),
+            Ok((status, _, body)) => Err(InviteRefusal::read(status, &body)),
+            Err(e) => Err(InviteRefusal {
+                message: Some(e.message),
+                ..InviteRefusal::default()
+            }),
+        }
     }
 
     /// The room's chat after the message `after`, or all of it kept.

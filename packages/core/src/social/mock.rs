@@ -713,6 +713,21 @@ pub fn notifications(now: i64) -> Notifications {
             game_invite(now),
         ),
         n(
+            "n_mock_11",
+            NotificationKind::CopublishInvite,
+            8 * MIN,
+            false,
+            Some(JORDI),
+            json!({
+                "invite_id": "p_mock_1",
+                "addon": "swofty.f1-1990",
+                "addon_name": "F1 1990",
+                "game": "f1_25",
+                "expires_at": now + 14 * DAY,
+                "open": true,
+            }),
+        ),
+        n(
             "n_mock_2",
             NotificationKind::FriendRequest,
             12 * MIN,
@@ -1070,7 +1085,7 @@ mod tests {
                 .all(|w| w[0].id < w[1].id && w[0].at < w[1].at)
         );
         let kinds: std::collections::HashSet<_> = notifications(NOW).items.iter().map(|n| n.kind).collect();
-        assert_eq!(kinds.len(), 8);
+        assert_eq!(kinds.len(), 9);
         let in_game = |game: &str| {
             f.friends
                 .iter()

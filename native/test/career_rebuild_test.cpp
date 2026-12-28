@@ -455,16 +455,17 @@ void scores_that_do_not_read()
 }
 }
 
-static void off_by_default()
+static void recount_switch()
 {
     namespace recount = runtime::standings_recount;
     int asked = 0;
     auto layout = [&] { return ++asked > 0; };
-    for (const char *value : {static_cast<const char *>(nullptr), "", "0", "off", "on"})
-        CHECK(!recount::armed(swofty_core::guards::switch_on(value), layout),
-              "without SWOFTY_STANDINGS_RECOUNT=1 no rebuild is owed");
+    auto on = [](const char *value) { return !swofty_core::guards::switch_off(value); };
+    for (const char *value : {"0", "off"})
+        CHECK(!recount::armed(on(value), layout), "SWOFTY_STANDINGS_RECOUNT=0 turns the recount off");
     CHECK(!asked, "and the layout isn't looked up");
-    CHECK(recount::armed(swofty_core::guards::switch_on("1"), layout), "SWOFTY_STANDINGS_RECOUNT=1 turns the recount on");
+    for (const char *value : {static_cast<const char *>(nullptr), "", "1", "on"})
+        CHECK(recount::armed(on(value), layout), "without that the recount is on");
     CHECK(!recount::armed(true, [] { return false; }), "but not on a build whose layout doesn't hold");
 }
 
@@ -494,6 +495,6 @@ int main()
     team_hq();
     order_around_the_rebuild();
     scores_that_do_not_read();
-    off_by_default();
+    recount_switch();
     return failures ? 1 : 0;
 }

@@ -1,3 +1,24 @@
+// The std macros panic when the stream can't be written, as on a full drive: the wrapper then exited 101 with its
+// error lost. These drop the line.
+#[cfg(not(test))]
+macro_rules! println {
+    ($($arg:tt)*) => {{
+        let _ = swofty_core::write_out(std::io::stdout(), format_args!("{}\n", format_args!($($arg)*)));
+    }};
+}
+#[cfg(not(test))]
+macro_rules! print {
+    ($($arg:tt)*) => {{
+        let _ = swofty_core::write_out(std::io::stdout(), format_args!($($arg)*));
+    }};
+}
+#[cfg(not(test))]
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        let _ = swofty_core::write_out(std::io::stderr(), format_args!("{}\n", format_args!($($arg)*)));
+    }};
+}
+
 mod addon_commands;
 mod commands;
 mod console;
@@ -15,6 +36,7 @@ use swofty_core::store::Store;
 
 use crate::addon_commands::AddonCommands;
 use crate::commands::cli::{Cli, Command, data_dir_arg};
+use crate::commands::run::wrapper_process::DriveFull;
 use crate::commands::{Execute, Invocation, doctor, registry};
 
 fn main() -> ExitCode {
@@ -27,15 +49,28 @@ fn main() -> ExitCode {
     match run_cli(&store, args) {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("swofty: {}", causes(&e));
-            let stopped = e
-                .chain()
-                .any(|c| matches!(c.downcast_ref(), Some(swofty_core::Error::Dependencies(_))));
-            match stopped {
-                true => ExitCode::from(swofty_core::stdlib::deps::STOP_EXIT),
-                false => ExitCode::FAILURE,
-            }
+            let written = swofty_core::write_out(std::io::stderr(), format_args!("swofty: {}\n", causes(&e)));
+            ExitCode::from(exit_code(&e, written))
         }
+    }
+}
+
+/// The exit code for `e`, whose message was `written` or not: a full drive has its own, so the reason reaches the
+/// launcher when the log can't take it.
+fn exit_code(e: &anyhow::Error, written: std::io::Result<()>) -> u8 {
+    use swofty_core::platform::disk::is_out_of_room;
+    let full = e
+        .chain()
+        .any(|c| c.is::<DriveFull>() || c.downcast_ref::<std::io::Error>().is_some_and(is_out_of_room));
+    if full || written.is_err_and(|w| is_out_of_room(&w)) {
+        swofty_core::diagnostics::launch::DRIVE_FULL_EXIT
+    } else if e
+        .chain()
+        .any(|c| matches!(c.downcast_ref(), Some(swofty_core::Error::Dependencies(_))))
+    {
+        swofty_core::stdlib::deps::STOP_EXIT
+    } else {
+        1
     }
 }
 

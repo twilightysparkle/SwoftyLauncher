@@ -193,6 +193,8 @@ pub(crate) struct Side {
     pub(crate) checking_undo: bool,
     /// Why no native files are placed in the copy, for Settings.
     pub(crate) native_note: Option<String>,
+    /// The copy's Steam API file is not the one Steam installed, which the play bar says; set off the UI thread.
+    pub(crate) odd_file: bool,
     /// When the Play that gave up waiting for the game was pressed, while the launcher looks for the game starting
     /// late.
     pub(crate) gave_up: Option<SystemTime>,
@@ -235,6 +237,7 @@ impl Side {
             unloadable: Lookup::default(),
             checking_undo: false,
             native_note: None,
+            odd_file: false,
             gave_up: None,
             following: false,
         };
@@ -771,7 +774,7 @@ impl Shell {
             Page::Profile => self
                 .profile_origin_tab()
                 .or_else(|| self.signed_in().then_some(Tab::Friends)),
-            page => page.tab_with_tools(false),
+            page => page.tab(),
         }
     }
 
@@ -780,7 +783,7 @@ impl Shell {
         if self.navigation.profile_outside {
             return None;
         }
-        self.navigation.profile_from.tab_with_tools(false)
+        self.navigation.profile_from.tab()
     }
 
     /// The catalogs the launcher holds, each with its game: the Addon Browser's on screen, then the one kept for the
@@ -1032,19 +1035,30 @@ impl Shell {
                                 swofty_core::games::detect::play_copy(d.info, &copies, picked.as_deref())
                                     .map(|c| &c.dir);
                             let made = copy.and_then(|dir| d.launch?.made_setup(&root, dir));
-                            (d.info.game, copies, d.loader.and_then(|l| l.core_dir()), made)
+                            let odd_file = d.info.game == GameId::F1Manager24
+                                && copy.is_some_and(|dir| {
+                                    swofty_core::games::f1_manager_24::steam_file::not_original(dir)
+                                });
+                            (
+                                d.info.game,
+                                copies,
+                                d.loader.and_then(|l| l.core_dir()),
+                                made,
+                                odd_file,
+                            )
                         })
                         .collect::<Vec<_>>()
                 })
                 .await;
             this.update(cx, |this, cx| {
                 let root = this.store.root.clone();
-                for (game, copies, core, made) in found {
+                for (game, copies, core, made, odd_file) in found {
                     if let Some(side) = this.games.sides.iter_mut().find(|s| s.game() == game) {
                         side.copies = copies;
                         side.core = core;
                         side.detected = true;
                         side.made_setup = made;
+                        side.odd_file = odd_file;
                         side.refresh_copy(&root);
                         side.follow_copy(&root);
                     }
@@ -1447,7 +1461,7 @@ impl Shell {
                         crate::app::app_log::note(&format!("play: {name}: {line}"));
                     }
                     let waits = matches!(&ready, Err(e) if e.waits);
-                    let fixed: Vec<_> = fixes.into_iter().flat_map(fix_notices).collect();
+                    let mut fixed: Vec<_> = fixes.into_iter().flat_map(fix_notices).collect();
                     for (_, line) in &fixed {
                         crate::app::app_log::note(&format!("play: {name}: {line}"));
                     }
@@ -1458,6 +1472,11 @@ impl Shell {
                             asks.seasons = careers.warnings;
                         }
                     }
+                    // Read before the game is up: its core rewrites the marker as it loads.
+                    let looks_held = (game == GameId::F1Manager24)
+                        .then(|| swofty_core::games::f1_manager_24::saved_dir(&copy))
+                        .flatten()
+                        .and_then(|saved| swofty_core::games::f1_manager_24::native::looks_held(&saved));
                     let started = ready
                         .map_err(|e| swofty_core::Error::Other(e.why))
                         .and_then(|()| {
@@ -1465,6 +1484,17 @@ impl Shell {
                                 launch, &root, &copy, opening, set_up, accepted, &mut asks, how, &mut note,
                             )
                         });
+                    if let Some(starts) = looks_held
+                        && matches!(&started, Ok(Begun::Started(_)))
+                        && swofty_core::games::f1_manager_24::native::arms_looks(
+                            &copy,
+                            std::env::var("SWOFTY_F1M_LOOKS").ok().as_deref(),
+                        )
+                    {
+                        let line = looks_held_line(starts);
+                        crate::app::app_log::note(&format!("play: {name}: {line}"));
+                        fixed.push((tr("Season cars are off this time"), line));
+                    }
                     let report = match &started {
                         Ok(Begun::Started(_)) => usage::Session::start(&root, game, &copy, None),
                         _ => None,
@@ -2169,6 +2199,18 @@ fn fix_notices(fix: games::CareerFix) -> Vec<(&'static str, String)> {
     .collect()
 }
 
+/// Why the season's cars are stock in the start just made, and when the core tries them again.
+fn looks_held_line(starts: u32) -> String {
+    match starts {
+        1 => tr("The season's cars are stock this time because the game crashed just after they were last put on, and the next start tries them again.")
+            .to_owned(),
+        _ => trf!(
+            "The game crashed just after the season's cars were last put on, so {count} starts in a row, this one included, have stock cars, and the start after those tries them again.",
+            count = starts
+        ),
+    }
+}
+
 /// The last warning about the player's own mods shown in this run of the launcher.
 static GAME_FILES_SAID: Mutex<Option<String>> = Mutex::new(None);
 
@@ -2176,6 +2218,17 @@ static GAME_FILES_SAID: Mutex<Option<String>> = Mutex::new(None);
 fn is_news(said: &Mutex<Option<String>>, line: &str) -> bool {
     let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
     said.replace(line.to_owned()).as_deref() != Some(line)
+}
+
+#[cfg(test)]
+mod looks_held_tests {
+    #[test]
+    fn a_held_start_says_when_the_season_cars_are_tried_again() {
+        let next = super::looks_held_line(1);
+        assert!(next.contains("next start"), "{next}");
+        let later = super::looks_held_line(3);
+        assert!(later.contains("3 starts in a row, this one included"), "{later}");
+    }
 }
 
 #[cfg(test)]
@@ -2348,6 +2401,7 @@ mod tests {
             Page::Shaders,
             Page::Importer,
             Page::Tools,
+            Page::Setups,
             Page::Careers,
             Page::Database,
             Page::Multiplayer,
@@ -2394,6 +2448,7 @@ mod tests {
             Page::Shaders,
             Page::Importer,
             Page::Tools,
+            Page::Setups,
             Page::Careers,
             Page::Database,
             Page::Multiplayer,

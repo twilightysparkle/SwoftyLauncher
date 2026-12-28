@@ -8,6 +8,7 @@
 #include "core/render/postfx/gpu.hpp"
 #include "core/render/postfx/list_placement.hpp"
 #include "core/render/postfx/pass_recorder.hpp"
+#include "core/render/postfx/pipeline_lock.hpp"
 #include "core/render/postfx/stock_lens_logic.hpp"
 #include "core/render/postfx/menu_hold_logic.hpp"
 #include "core/render/postfx/report.hpp"
@@ -26,10 +27,12 @@
 namespace render::postfx {
 
 // The post-processing pipeline: everything the D3D12 hooks, the flow tick and the addons' calls reach, under one
-// recursive lock. There is one, a namespace-scope object of postfx.cpp; its parts reach each other through it.
+// recursive lock (callout_lock.hpp: what may not happen under it). There is one, a namespace-scope object of
+// postfx.cpp; its parts reach each other through it.
 class Pipeline {
 public:
-    std::recursive_mutex lock;
+    PipelineLock lock{
+        [this](const NamedResource &n) { placement.apply_name(n.resource, n.name.c_str(), n.described ? &n.desc : nullptr); }};
     ResourceWatch watched;
     ShaderConfig config{*this};
     ListPlacement placement{*this};

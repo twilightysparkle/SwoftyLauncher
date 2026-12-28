@@ -4,7 +4,9 @@ use sha1::{Digest, Sha1};
 use swofty_core::game_folder::baseline::{Baseline, Identity, Objects, Source, sha256_file};
 use swofty_core::game_folder::placed::Placed;
 use swofty_core::game_folder::stock::{self, Depots, Entry};
+use swofty_core::games::f1_manager_24::steam_file::{self, State};
 use swofty_core::install::Game;
+use swofty_core::platform::steam::GameInstall;
 
 const DB: &str = "2025_asset_groups/ui_package/databases.erp";
 const UI: &str = "2025_asset_groups/ui_package/common_front_end.erp";
@@ -994,4 +996,79 @@ fn without_steams_list_a_restore_still_sets_the_blocked_file_aside() {
     assert_eq!(done.set_aside.len(), 1);
     assert_eq!(std::fs::read(&done.set_aside[0]).unwrap(), b"stock db");
     assert_eq!(std::fs::read(f.game.dir.join(DB)).unwrap(), b"old recorded db");
+}
+
+const API: &str = "Engine/Binaries/ThirdParty/Steamworks/Steamv155/Win64/steam_api64.dll";
+
+fn manager_install(root: &Path, listed: Option<&[u8]>, flags: &str) -> GameInstall {
+    let install = GameInstall {
+        steam_root: root.join("steam"),
+        library: root.join("steam"),
+        dir: root.join("game"),
+        build_id: None,
+        compatdata: None,
+    };
+    let put = |path: PathBuf, data: &[u8]| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, data).unwrap();
+    };
+    let acf = format!(
+        r#""AppState" {{ "StateFlags" "{flags}" "InstalledDepots" {{ "2591281" {{ "manifest" "7" }} }} }}"#
+    );
+    put(
+        install.library.join("steamapps/appmanifest_2591280.acf"),
+        acf.as_bytes(),
+    );
+    if let Some(body) = listed {
+        let mut payload = Vec::new();
+        field(1, &mapping(&API.replace('/', "\\"), body, 0), &mut payload);
+        let mut out = Vec::new();
+        section(0x71F6_17D0, &payload, &mut out);
+        put(install.steam_root.join("depotcache/2591281_7.manifest"), &out);
+    }
+    install
+}
+
+fn signed(by: &str) -> Vec<u8> {
+    let mut b = vec![0u8; 0x200];
+    b[0x3c] = 0x40;
+    b[0x58..0x5a].copy_from_slice(&0x20b_u16.to_le_bytes());
+    let entry = 0x58 + 112 + 32;
+    b[entry..entry + 4].copy_from_slice(&0x200_u32.to_le_bytes());
+    b[entry + 4..entry + 8].copy_from_slice(&(by.len() as u32).to_le_bytes());
+    b.extend_from_slice(by.as_bytes());
+    b
+}
+
+#[test]
+fn a_steam_api_file_goes_by_steams_list_of_the_installed_build() {
+    let root = std::env::temp_dir().join(format!("swofty-steam-file-{}", std::process::id()));
+    let state = |listed: Option<&[u8]>, flags: &str, file: &[u8], beside: bool| {
+        std::fs::remove_dir_all(&root).ok();
+        let install = manager_install(&root, listed, flags);
+        let path = install.dir.join(API);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, file).unwrap();
+        if beside {
+            std::fs::write(path.with_file_name("steam_api64_o.dll"), b"x").unwrap();
+        }
+        steam_file::check_install(&install.dir, Some(&install))
+            .unwrap()
+            .state
+    };
+    let listed = Some(&b"listed"[..]);
+    assert_eq!(state(listed, "4", b"listed", false), State::Original);
+    assert_eq!(state(listed, "4", b"listed", true), State::Original);
+    assert_eq!(state(listed, "4", b"other", false), State::NotOriginal);
+    assert!(matches!(
+        state(listed, "1026", b"other", false),
+        State::NotChecked(_)
+    ));
+    assert!(matches!(state(None, "4", b"other", false), State::NotChecked(_)));
+    assert_eq!(state(None, "4", b"other", true), State::NotOriginal);
+    assert!(matches!(
+        state(None, "4", &signed("Valve Corp."), true),
+        State::NotChecked(_)
+    ));
+    std::fs::remove_dir_all(&root).ok();
 }

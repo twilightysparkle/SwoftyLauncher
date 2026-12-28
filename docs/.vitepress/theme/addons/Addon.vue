@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import Icon from "../components/Icon.vue";
+import Byline from "../site/Byline.vue";
 import UserAvatar from "../site/UserAvatar.vue";
 import { me } from "../site/account";
 import { read } from "../site/api";
@@ -38,7 +39,8 @@ const shot = computed(() => a.value?.media?.[at.value]);
       <div>
         <h1 class="tt-title">{{ a.name }}</h1>
         <p class="ab-by">
-          <a v-for="p in a.publishers" :key="p.id" class="tt-driver" :href="place.link({ creator: p.id })"><UserAvatar :user="p" :size="26" />{{ p.name }}</a>
+          <Byline v-if="a.publishers?.length > 1" :people="a.publishers" :size="26" :href="(pid) => place.link({ creator: pid })" />
+          <template v-else><a v-for="p in a.publishers" :key="p.id" class="tt-driver" :href="place.link({ creator: p.id })"><UserAvatar :user="p" :size="26" />{{ p.name }}</a></template>
           <a class="ab-cat" :href="place.link({ game: a.game === 'f1_25' ? null : a.game, category: category.id })">{{ category.name }}</a>
         </p>
         <p class="ab-summary">{{ a.summary }}</p>

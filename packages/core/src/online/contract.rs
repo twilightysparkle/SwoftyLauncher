@@ -188,6 +188,10 @@ fn shape(raw: &[u8]) -> Value {
         let (name, value) = (name.trim().to_ascii_lowercase(), value.trim());
         let value = match name.as_str() {
             "host" | "content-length" => continue,
+            "x-swofty-notes" => {
+                assert_eq!(value, "copublish");
+                continue;
+            }
             "authorization" => {
                 assert_eq!(value, format!("Bearer {TOKEN}"));
                 "Bearer <token>".to_owned()

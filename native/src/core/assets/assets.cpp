@@ -18,6 +18,7 @@
 
 #include "core/assets/asset_template_logic.hpp"
 #include "core/assets/fs_snapshot.hpp"
+#include "core/assets/game_files.hpp"
 #include "core/runtime/json.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/runtime/pages.hpp"
@@ -750,9 +751,8 @@ void add_auto(const Manifest &mf, std::vector<Entry> &entries)
             scan_dir(dir, rel, files, 0);
         size_t added = 0;
         for (auto &f : files) {
-            std::string body = f.substr(strlen("2025_"));
-            std::string group = body.substr(0, body.size() - 4) + ".assetgroup";
-            if (have.count(group) || mf.groups.find(runtime::fnv64(group)))
+            std::string group = swofty_core::assets::game_files::auto_group(f);
+            if (group.empty() || have.count(group) || mf.groups.find(runtime::fnv64(group)))
                 continue;
             Entry e;
             e.group = group;

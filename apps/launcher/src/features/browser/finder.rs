@@ -479,7 +479,7 @@ impl Shell {
                     .browser
                     .addons
                     .iter()
-                    .filter_map(|a| a.owner())
+                    .flat_map(|a| a.owner().into_iter().chain(&a.publishers))
                     .find(|o| o.id == *id)
                     .and_then(|o| o.avatar.clone());
                 self.publisher_avatar(id, name, url.as_deref(), 20., p)

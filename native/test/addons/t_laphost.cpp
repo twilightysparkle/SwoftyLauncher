@@ -76,6 +76,8 @@ SWOFTY_ON_LOAD
                 host->version, host->size >= sizeof(SwoftyLapHost) ? "ok" : "short", swofty_root.empty() ? "empty" : "set",
                 files_root.empty() ? "empty" : "set", host->build(), host->attach(&client));
     host->notice("");
+    if (host->version >= 5 && host->size > SWOFTY_LAP_HOST_V4_SIZE)
+        swofty::log("[t_laphost] share setup %d", host->share_setup());
     if (host->version >= 4 && host->size >= SWOFTY_LAP_HOST_V3_SIZE + sizeof(void *)) {
         SwoftyLapInput in{};
         in.size = sizeof in;

@@ -5,11 +5,11 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_core::catalog::Addon;
 use swofty_core::catalog::publishers::{self};
+use swofty_core::catalog::{Addon, Publisher};
 use swofty_i18n::{tr, trf, trn};
 
-use super::{MORE_INSTALLED, MORE_SHOWN, View, stats_line, text_link};
+use super::{MORE_INSTALLED, MORE_SHOWN, Ring, View, stats_line, text_link};
 use crate::features::browser::tiles::box_head;
 use crate::features::browser::*;
 use crate::shell::Shell;
@@ -19,6 +19,11 @@ use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{label, tag};
 
+/// The portal's publishers section of the addon `id`.
+fn publishers_url(id: &str) -> String {
+    format!("https://launcher.swofty.net/publish/#addon/{id}/publishers")
+}
+
 impl Shell {
     pub(in crate::features::browser) fn published_by(
         &self,
@@ -26,6 +31,9 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
+        if a.shared() {
+            return Some(self.published_by_several(a, &a.everyone(), p, cx));
+        }
         let owner = a.owner()?;
         let creator = self.browser.creator(&owner.id);
         let bio = creator
@@ -33,25 +41,6 @@ impl Shell {
             .and_then(|c| c.bio.lines().find(|l| !l.trim().is_empty()))
             .map(str::to_owned);
         let target = owner.id.clone();
-        let others: Vec<AnyElement> = a
-            .publishers
-            .iter()
-            .filter(|pb| pb.id != owner.id)
-            .map(|pb| {
-                h_flex()
-                    .gap(px(8.))
-                    .child(self.publisher_avatar(&pb.id, &pb.name, pb.avatar.as_deref(), 20., p))
-                    .child(self.author_link(
-                        format!("browser-copublisher-{}", pb.id),
-                        &pb.id,
-                        &pb.name,
-                        13.,
-                        p,
-                        cx,
-                    ))
-                    .into_any_element()
-            })
-            .collect();
         Some(
             surface(p)
                 .px(px(24.))
@@ -106,21 +95,72 @@ impl Shell {
                             .child(bio),
                     )
                 })
-                .when(!others.is_empty(), |d| {
-                    d.child(
-                        v_flex()
-                            .pt(px(14.))
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .text_size(font_px(13.))
-                                    .text_color(p.text_placeholder)
-                                    .child(tr("With")),
-                            )
-                            .children(others),
-                    )
-                }),
+                .children(self.manage_publishers(a)),
         )
+    }
+
+    fn published_by_several(
+        &self,
+        a: &Addon,
+        everyone: &[&Publisher],
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let ids: Vec<&str> = everyone.iter().map(|who| who.id.as_str()).collect();
+        let creators = self.browser.creators_of(&ids);
+        let rows: Vec<AnyElement> = everyone
+            .iter()
+            .zip(creators)
+            .map(|(who, creator)| {
+                h_flex()
+                    .gap(px(14.))
+                    .items_center()
+                    .child(self.publisher_avatar(&who.id, &who.name, who.avatar.as_deref(), 44., p))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.))
+                            .child(
+                                self.author_link(
+                                    format!("browser-publisher-{}", who.id),
+                                    &who.id,
+                                    &who.name,
+                                    22.,
+                                    p,
+                                    cx,
+                                )
+                                .display(22.),
+                            )
+                            .when_some(creator.as_ref(), |d, c| {
+                                d.child(stats_line(c.addons, c.downloads, c.stars, p))
+                            }),
+                    )
+                    .into_any_element()
+            })
+            .collect();
+        surface(p)
+            .px(px(24.))
+            .py(px(22.))
+            .child(box_head(tr("Published by"), None))
+            .child(v_flex().pt(px(16.)).gap(px(14.)).children(rows))
+            .children(self.manage_publishers(a))
+    }
+
+    /// The way to the portal's publishers section, on an addon the player publishes.
+    fn manage_publishers(&self, a: &Addon) -> Option<Div> {
+        let me = self.comment_me()?;
+        a.published_by(&me).then(|| {
+            let url = publishers_url(&a.id);
+            h_flex().pt(px(14.)).child(
+                Button::new("browser-manage-publishers")
+                    .link()
+                    .tap_sm()
+                    .icon(IconName::ExternalLink)
+                    .label(tr("Manage publishers"))
+                    .on_click(move |_, _, cx| cx.open_url(&url)),
+            )
+        })
     }
 
     pub(super) fn compact_card(&self, a: &Addon, p: Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -195,22 +235,24 @@ impl Shell {
         if others.is_empty() {
             return None;
         }
-        let target = owner.id.clone();
+        let several = a.shared();
+        let title = if several {
+            tr("More from these publishers").to_owned()
+        } else {
+            trf!("More from {name}", name = owner.name)
+        };
+        let see_all = (!several).then(|| {
+            let target = owner.id.clone();
+            text_link("browser-more-all".into(), tr("See all"), p)
+                .text_color(p.tab_discover)
+                .on_click(cx.listener(move |this, _, _, cx| this.browse(View::Author(target.clone()), cx)))
+                .into_any_element()
+        });
         Some(
             surface(p)
                 .px(px(24.))
                 .py(px(22.))
-                .child(box_head(
-                    trf!("More from {name}", name = owner.name),
-                    Some(
-                        text_link("browser-more-all".into(), tr("See all"), p)
-                            .text_color(p.tab_discover)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.browse(View::Author(target.clone()), cx)
-                            }))
-                            .into_any_element(),
-                    ),
-                ))
+                .child(box_head(title, see_all))
                 .child(
                     v_flex()
                         .mt(px(12.))
@@ -280,6 +322,18 @@ impl Shell {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
+        if a.shared() {
+            let line = self.publisher_line(
+                &a.everyone(),
+                "addon-registry-publishers",
+                13.,
+                Ring::flat(p.surface),
+                Some(from),
+                p,
+                cx,
+            );
+            return Some(h_flex().flex_1().min_w_0().child(line));
+        }
         a.owner().map(|o| {
             let (from, target) = (from.to_owned(), o.id.clone());
             h_flex()
@@ -357,16 +411,17 @@ impl Shell {
             })
             .collect();
         (!rows.is_empty()).then(|| {
-            let name = a
-                .owner()
-                .map_or_else(|| tr("this author").to_owned(), |o| o.name.clone());
+            let title = if a.shared() {
+                tr("MORE FROM THESE PUBLISHERS").to_owned()
+            } else {
+                let name = a
+                    .owner()
+                    .map_or_else(|| tr("this author").to_owned(), |o| o.name.clone());
+                trf!("MORE FROM {name}", name = name.to_uppercase())
+            };
             v_flex()
                 .gap(px(2.))
-                .child(
-                    div()
-                        .pb(px(4.))
-                        .child(label(trf!("MORE FROM {name}", name = name.to_uppercase()), p)),
-                )
+                .child(div().pb(px(4.)).child(label(title, p)))
                 .children(rows)
         })
     }
@@ -424,5 +479,16 @@ impl Shell {
                 .child(view)
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn manage_publishers_opens_the_addons_section_of_the_portal() {
+        assert_eq!(
+            super::publishers_url("swofty.f1-1990"),
+            "https://launcher.swofty.net/publish/#addon/swofty.f1-1990/publishers"
+        );
     }
 }

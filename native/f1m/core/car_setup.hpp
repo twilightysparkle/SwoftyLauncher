@@ -17,8 +17,8 @@ namespace f1m::car_setup {
 
 // From the car's stored set-up: where the values on the pre-session screen are, which that screen's sliders write.
 inline constexpr uintptr_t SHOWN = 0xc04, STORED = 0x1d3c;
-// RaceSimCar.
-inline constexpr uintptr_t CAR_SETUP = 0xed0, CAR_PLAN = 0xf10;
+// RaceSimCar. CAR_FUEL_KG is what the car drives with; a start puts the stored set-up's there (rva 0x2251100).
+inline constexpr uintptr_t CAR_SETUP = 0xed0, CAR_PLAN = 0xf10, CAR_FUEL_KG = 0x778;
 // The car's tyre sets, from the weekend object: a TArray of 0x1c-byte sets, each with its tyre type at +1.
 inline constexpr uintptr_t TYRE_SETS = 0x460, TYRE_SETS_STRIDE = 0x50, TYRE_SET_SIZE = 0x1c, TYRE_SET_TYPE = 1;
 // The qualifying run plans of the player's two cars, from the sim.

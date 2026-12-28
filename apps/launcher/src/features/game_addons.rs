@@ -145,8 +145,8 @@ impl Shell {
         ]
     }
 
-    /// The notice for a mod in the copy that can clash with the addons on, such as UE4SS mods next to a season that
-    /// makes its own wheels. Nothing to move: the player turns the mods off.
+    /// The notice for a mod in the copy that can clash with the addons on, such as UE4SS next to a season whose cars it
+    /// can keep from loading. Nothing to move: the player does that.
     fn side_mod_warning(&self) -> Vec<AnyElement> {
         let Some(text) = self.games.side().and_then(|s| s.mod_warning.clone()) else {
             return Vec::new();

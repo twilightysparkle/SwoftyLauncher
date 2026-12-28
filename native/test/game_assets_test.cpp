@@ -104,6 +104,8 @@ static void apple_double(const fs::path &dir)
            "an .erp in either case is an archive");
     expect(!gf::archive_name("2025_asset_groups/p/._a.erp") && !gf::archive_name("._a.erp") && !gf::archive_name("a.bdl"),
            "an AppleDouble file is not an archive");
+    expect(gf::auto_group("2025_asset_groups/p/a.erp") == "asset_groups/p/a.assetgroup", "a loose archive gets its group");
+    expect(gf::auto_group("2025_asset_groups/p/._a.erp").empty(), "an auto rule makes no group of an AppleDouble file");
     fs::remove_all(dir);
     write(dir / "2025_asset_groups/p/a.erp", make_erp({{"eaid://p/a.bin", {"a"}}}));
     write(dir / "2025_asset_groups/p/._a.erp", std::string("\0\x05\x16\x07", 4));

@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 use crate::GAME_EXE;
 use crate::install::PROXY;
 
+/// What an exclusion can't do in McAfee, said only when the antivirus is known to be McAfee.
+const MCAFEE_EXCLUSIONS: &str = "McAfee drops an exclusion when the file changes, so after a launcher update the \
+     block can come back: exclude the folder if McAfee lets you, or report the false alarm to McAfee.";
+
 /// What kept version.dll from running in the game, from what the session
 /// found once the loader missed it (see `loader_check`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -375,13 +379,20 @@ impl Cause {
                         .to_owned(),
                 }
             }
-            Self::Antivirus { names, .. } => format!(
-                "To fix it, close F1 25, open {}, restore or allow {PROXY} and F1_25.exe if it blocked them, add \
-                 exclusions for the game folder ({}) and the launcher folder, and turn off its DLL or behaviour \
-                 protection for F1_25.exe (a folder exclusion is often not enough), then launch again.",
-                names[0],
-                game.display()
-            ),
+            Self::Antivirus { names, .. } => {
+                let mcafee = match names.iter().any(|n| n.to_ascii_lowercase().contains("mcafee")) {
+                    true => format!(" {MCAFEE_EXCLUSIONS}"),
+                    false => String::new(),
+                };
+                format!(
+                    "To fix it, close F1 25, open {}, restore or allow {PROXY} and F1_25.exe if it blocked them, \
+                     add exclusions for the game folder ({}) and the launcher folder, and turn off its DLL or \
+                     behaviour protection for F1_25.exe (a folder exclusion is often not enough), then launch \
+                     again.{mcafee}",
+                    names[0],
+                    game.display()
+                )
+            }
             Self::Unexplained { hooks, .. } => {
                 let close = if hooks.is_empty() {
                     String::new()

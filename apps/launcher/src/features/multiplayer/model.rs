@@ -1,5 +1,7 @@
+use std::path::Path;
 use std::time::Duration;
 
+use swofty_core::online::modules::Unavailable;
 use swofty_core::online::modules::newer::Newer;
 use swofty_core::online::multiplayer::client::Local;
 use swofty_core::online::multiplayer::matching::{
@@ -10,6 +12,7 @@ use swofty_core::online::multiplayer::types::{
     GameStatus, MemberStage, MemberState, Phase, Problem, Progress, RoomAddon, RoomContent, RoomInfo,
     RoomSettings, RoomSummary, Screen, SessionState, SessionStep, Step, StepState,
 };
+use swofty_core::platform::app_control::Blocker as Blocks;
 use swofty_i18n::{tr, trf, trn};
 
 use super::career::{career_step_title, is_career, keeps_detail, skips_step};
@@ -141,6 +144,30 @@ pub(crate) fn blocker_line(b: &Blocker) -> String {
         ),
         Blocker::Game => tr("Your F1 25 is another version than the host's").to_owned(),
         Blocker::Dlc => tr("Your F1 25 content differs from the host's").to_owned(),
+        Blocker::Managed {
+            name,
+            version,
+            mine: Some(mine),
+        } if mine < version => trf!(
+            "Your {name} is {mine} and the host has {version}; press Update in Swofty Launcher, restarting it first if Play doesn't say Update",
+            name = name,
+            mine = mine,
+            version = version
+        ),
+        Blocker::Managed {
+            name,
+            version,
+            mine: Some(mine),
+        } => trf!(
+            "The host's {name} is {version}, older than your {mine}; ask them to press Update in Swofty Launcher, restarting it first if Play doesn't say Update",
+            name = name,
+            version = version,
+            mine = mine
+        ),
+        Blocker::Managed { name, mine: None, .. } => trf!(
+            "You don't have {name} yet. Swofty Launcher installs it by itself: restart it, wait for that to finish, then join",
+            name = name
+        ),
         Blocker::Builtin { name, version } => trf!(
             "The host's launcher has {name} {version} built in; update to the same version to join",
             name = name,
@@ -973,6 +1000,103 @@ pub(crate) fn downloading(at: swofty_core::online::modules::Progress) -> String 
     trf!("Downloading {amount}", amount = format!("{done} / {size} MB"))
 }
 
+/// Why a module isn't there, as the player reads it: what to do when the system refused to load its file, else
+/// the reason as it is.
+pub(crate) fn module_why(e: &Unavailable) -> String {
+    let Some(fault) = &e.fault else {
+        return e.why.clone();
+    };
+    let path = fault.file.to_string_lossy();
+    let name = file_name(&path);
+    let Some(code) = fault.code else {
+        return match fault.smart_app_control {
+            true => trf!(
+                "Windows didn't load {name}. Smart App Control is on and may be the reason. Send your logs if it stays.",
+                name = name
+            ),
+            false => e.why.clone(),
+        };
+    };
+    match Blocks::from_code(code) {
+        Some(Blocks::AppControl) if fault.smart_app_control => smart_app_control_text(name, code),
+        _ => load_refused(&fault.file, code),
+    }
+}
+
+/// What the log keeps of a module that didn't load: no path, which can hold the Windows user name.
+pub(crate) fn module_log(e: &Unavailable) -> String {
+    let Some(fault) = &e.fault else {
+        return e.why.clone();
+    };
+    let path = fault.file.to_string_lossy();
+    let code = fault
+        .code
+        .map_or_else(|| "unknown".to_owned(), |code| code.to_string());
+    [
+        "the module didn't load: ",
+        file_name(&path),
+        " (error ",
+        &code,
+        ")",
+    ]
+    .concat()
+}
+
+fn smart_app_control_text(name: &str, code: i32) -> String {
+    trf!(
+        "Smart App Control blocked {name} (error {code}). Swofty's programs aren't code-signed, and Smart App Control can't make an exception for one app. To use Swofty, turn Smart App Control off in Windows Security > App & browser control > Smart App Control settings. Windows may not let you switch it back on without a reset.",
+        name = name,
+        code = code
+    )
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+fn load_refused(file: &Path, code: i32) -> String {
+    let path = file.to_string_lossy();
+    let name = file_name(&path);
+    match Blocks::from_code(code) {
+        Some(Blocks::SmartAppControl) => smart_app_control_text(name, code),
+        Some(Blocks::AppControl) => trf!(
+            "Smart App Control or an app control policy blocked {name} (error {code}). Swofty's programs aren't code-signed, and Smart App Control can't make an exception for one app. Turn Smart App Control off in Windows Security > App & browser control > Smart App Control settings. Windows may not let you switch it back on without a reset. If it is already off, an app control policy set by whoever manages this PC blocked it.",
+            name = name,
+            code = code
+        ),
+        Some(Blocks::Policy) => trf!(
+            "A Windows policy on this PC blocked {name} (error {code}). Swofty's programs aren't code-signed, and this policy only lets approved programs run. Whoever manages this PC can allow Swofty Launcher's folder.",
+            name = name,
+            code = code
+        ),
+        Some(Blocks::Antivirus) => trf!(
+            "An antivirus blocked {name} as a threat (error {code}). Restore it from your antivirus's protection history, then try again.",
+            name = name,
+            code = code
+        ),
+        Some(Blocks::AccessDenied) => trf!(
+            "Windows denied access to {name} (error {code}). An antivirus or Windows Controlled folder access most likely blocked it. Allow Swofty Launcher there, then try again.",
+            name = name,
+            code = code
+        ),
+        None if code == 126 => trf!(
+            "Windows couldn't load {name} (error {code}): a file it needs is missing. Restart Swofty Launcher, and send your logs if it stays.",
+            name = name,
+            code = code
+        ),
+        None if code == 193 => trf!(
+            "Windows couldn't load {name} (error {code}): the file is damaged or is the wrong kind of file. Restart Swofty Launcher, and send your logs if it stays.",
+            name = name,
+            code = code
+        ),
+        None => trf!(
+            "Windows couldn't load {name} (error {code}). Restart Swofty Launcher, and send your logs if it stays.",
+            name = name,
+            code = code
+        ),
+    }
+}
+
 pub(crate) fn refusal_text(why: &str) -> String {
     trf!("Online sessions aren't available: {why}", why = why)
 }
@@ -1348,4 +1472,100 @@ pub(crate) enum RoomFilter {
     All,
     WithFriends,
     Ready,
+}
+
+#[cfg(test)]
+mod module_tests {
+    use super::{module_log, module_why};
+    use swofty_core::online::modules::Unavailable;
+    use swofty_core::online::modules::library::Fault;
+
+    const FILE: &str = r"C:\Users\Someone\AppData\Local\Swofty\modules\mp.dll";
+
+    fn refused(code: Option<i32>, smart_app_control: bool) -> Unavailable {
+        Unavailable {
+            fault: Some(Fault {
+                file: FILE.into(),
+                code,
+                smart_app_control,
+            }),
+            ..Unavailable::from("module mp: couldn't be loaded")
+        }
+    }
+
+    #[test]
+    fn smart_app_control_is_named_as_the_cause_only_for_a_policy_block() {
+        for code in [4551, 577, 4556, 4557, 4558, 4559, 4580, 4581, 4582] {
+            let text = module_why(&refused(Some(code), true));
+            assert!(
+                text.starts_with("Smart App Control blocked mp.dll"),
+                "{code}: {text}"
+            );
+            assert!(text.contains("exception for one app"), "{code}: {text}");
+            assert!(
+                text.contains("may not let you switch it back on"),
+                "{code}: {text}"
+            );
+        }
+        for (code, start) in [
+            (
+                126,
+                "Windows couldn't load mp.dll (error 126): a file it needs is missing.",
+            ),
+            (
+                193,
+                "Windows couldn't load mp.dll (error 193): the file is damaged",
+            ),
+            (225, "An antivirus blocked mp.dll as a threat (error 225)."),
+        ] {
+            let text = module_why(&refused(Some(code), true));
+            assert!(text.starts_with(start), "{code}: {text}");
+            assert!(!text.contains("Smart App Control"), "{code}: {text}");
+        }
+        let text = module_why(&refused(None, true));
+        assert!(
+            text.contains("may be the reason") && !text.contains("turn"),
+            "{text}"
+        );
+        let plain = Unavailable::from("the server was busy");
+        assert_eq!(module_why(&plain), "the server was busy");
+    }
+
+    #[test]
+    fn a_refused_module_says_what_to_do_by_the_error_number() {
+        for (code, holds) in [
+            (4556, "turn Smart App Control off"),
+            (4551, "If it is already off"),
+            (1260, "can allow Swofty Launcher's folder"),
+            (5, "Controlled folder access"),
+            (1114, "Windows couldn't load mp.dll (error 1114). "),
+        ] {
+            let text = module_why(&refused(Some(code), false));
+            assert!(text.contains(holds), "{code}: {text}");
+        }
+    }
+
+    #[test]
+    fn neither_the_log_nor_the_message_holds_the_module_folder() {
+        for code in [
+            None,
+            Some(5),
+            Some(126),
+            Some(225),
+            Some(1260),
+            Some(4551),
+            Some(4556),
+        ] {
+            for smart_app_control in [false, true] {
+                let failed = refused(code, smart_app_control);
+                for text in [module_log(&failed), module_why(&failed)] {
+                    assert!(!text.contains("Someone") && !text.contains("AppData"), "{text}");
+                }
+            }
+        }
+        assert_eq!(
+            module_log(&refused(Some(225), false)),
+            "the module didn't load: mp.dll (error 225)"
+        );
+    }
 }

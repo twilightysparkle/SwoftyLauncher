@@ -93,25 +93,52 @@ impl Addon {
         self.publisher.as_ref().or(self.publishers.first())
     }
 
+    /// Everyone who publishes it, the owner first, then in the registry's order.
+    pub fn everyone(&self) -> Vec<&Publisher> {
+        let mut out: Vec<&Publisher> = Vec::new();
+        for p in self.owner().into_iter().chain(&self.publishers) {
+            if out.iter().all(|seen| seen.id != p.id) {
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    /// Whether more than one person publishes it, without collecting them.
+    pub fn shared(&self) -> bool {
+        self.owner()
+            .is_some_and(|o| self.publishers.iter().any(|p| p.id != o.id))
+    }
+
     pub fn published_by(&self, id: &str) -> bool {
         self.owner().is_some_and(|o| o.id == id) || self.publishers.iter().any(|p| p.id == id)
     }
 
-    /// The manifest's author when it names someone other than the owner.
+    /// The manifest's author when it names none of the publishers.
     pub fn credit(&self) -> Option<&str> {
         let author = self.author.trim();
-        let owner = self.owner().map_or("", |o| o.name.trim());
-        (!author.is_empty() && !owner.is_empty() && !author.eq_ignore_ascii_case(owner)).then_some(author)
+        if author.is_empty() {
+            return None;
+        }
+        let mut named = false;
+        for p in self.owner().into_iter().chain(&self.publishers) {
+            let name = p.name.trim();
+            if author.eq_ignore_ascii_case(name) {
+                return None;
+            }
+            named |= !name.is_empty();
+        }
+        named.then_some(author)
     }
 }
 
-/// The owners of `addons` with how many each owns, most first.
+/// The publishers of `addons` with how many each publishes, most first.
 pub fn by_publisher(addons: &[Addon]) -> Vec<(Publisher, usize)> {
     let mut out: Vec<(Publisher, usize)> = Vec::new();
-    for owner in addons.iter().filter_map(Addon::owner) {
-        match out.iter_mut().find(|(p, _)| p.id == owner.id) {
+    for publisher in addons.iter().flat_map(Addon::everyone) {
+        match out.iter_mut().find(|(p, _)| p.id == publisher.id) {
             Some((_, n)) => *n += 1,
-            None => out.push((owner.clone(), 1)),
+            None => out.push((publisher.clone(), 1)),
         }
     }
     out.sort_by(|a, b| {
@@ -121,14 +148,12 @@ pub fn by_publisher(addons: &[Addon]) -> Vec<(Publisher, usize)> {
     out
 }
 
-/// Up to `limit` of the other listed addons `a`'s owner publishes, most starred first.
+/// Up to `limit` of the other listed addons any of `a`'s publishers publishes, most starred first.
 pub fn more_from<'a>(addons: &'a [Addon], a: &Addon, limit: usize) -> Vec<&'a Addon> {
-    let Some(owner) = a.owner() else {
-        return Vec::new();
-    };
+    let theirs = a.everyone();
     let mut out: Vec<&Addon> = addons
         .iter()
-        .filter(|x| x.id != a.id && x.published_by(&owner.id))
+        .filter(|x| x.id != a.id && theirs.iter().any(|p| x.published_by(&p.id)))
         .collect();
     out.sort_by(|x, y| {
         y.stars
@@ -145,12 +170,7 @@ pub fn more_from<'a>(addons: &'a [Addon], a: &Addon, limit: usize) -> Vec<&'a Ad
 pub fn from_catalog(addons: &[Addon]) -> Vec<Creator> {
     let mut out: Vec<Creator> = Vec::new();
     for a in addons {
-        let mut seen: Vec<&str> = Vec::new();
-        for p in a.owner().into_iter().chain(&a.publishers) {
-            if seen.contains(&p.id.as_str()) {
-                continue;
-            }
-            seen.push(&p.id);
+        for p in a.everyone() {
             let i = match out.iter().position(|c| c.id == p.id) {
                 Some(i) => i,
                 None => {
@@ -279,7 +299,7 @@ mod tests {
             .iter()
             .map(|(p, n)| (p.id.as_str(), p.name.as_str(), *n))
             .collect();
-        assert_eq!(named, [("1", "Retro Grid", 4), ("2", "Jane", 2)]);
+        assert_eq!(named, [("1", "Retro Grid", 5), ("2", "Jane", 2)]);
     }
 
     #[test]
@@ -287,7 +307,7 @@ mod tests {
         let c = catalog();
         assert_eq!(c[0].credit(), None);
         assert_eq!(c[1].credit(), Some("Jane D."));
-        assert_eq!(c[5].credit(), Some("Retro Grid"));
+        assert_eq!(c[5].credit(), None, "a co-publisher is not credited apart");
         assert_eq!(c[6].credit(), None);
         let mut lower = c[0].clone();
         lower.author = "retro grid".into();
@@ -309,10 +329,38 @@ mod tests {
         assert_eq!(ids(&c[0], 4), ["helmets", "season", "shared", "grids"]);
         assert_eq!(ids(&c[0], 2), ["helmets", "season"]);
         assert_eq!(ids(&c[4], 4), ["shared"]);
-        assert_eq!(ids(&c[5], 4), ["tracks"]);
+        assert_eq!(
+            ids(&c[5], 9),
+            ["liveries", "helmets", "season", "tracks", "grids"],
+            "from every publisher, each addon once"
+        );
         assert!(ids(&c[6], 4).is_empty());
         let alone = vec![c[4].clone()];
         assert!(more_from(&alone, &c[4], 4).is_empty());
+    }
+
+    #[test]
+    fn lists_every_publisher_once_with_the_first_in_front() {
+        let mut a: Addon = serde_json::from_value(serde_json::json!({
+            "id": "x", "name": "X", "later": true,
+            "publisher": {"id": "2", "name": "B", "later": 1},
+            "publishers": [{"id": "2", "name": "B"}, {"id": "3", "name": "C"}, {"id": "1", "name": "A"},
+                {"id": "3", "name": "C"}],
+        }))
+        .unwrap();
+        let ids = |a: &Addon| a.everyone().iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&a), ["2", "3", "1"]);
+        assert!(a.shared());
+        assert!(!catalog()[0].shared() && !catalog()[6].shared());
+        assert!(["1", "2", "3"].iter().all(|id| a.published_by(id)));
+        assert_eq!(by_publisher(std::slice::from_ref(&a)).len(), 3);
+        assert!(
+            from_catalog(std::slice::from_ref(&a))
+                .iter()
+                .all(|c| c.addons == 1)
+        );
+        a.publisher = None;
+        assert_eq!(ids(&a), ["2", "3", "1"], "a server that only lists them");
     }
 
     #[test]

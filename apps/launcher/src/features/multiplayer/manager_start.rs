@@ -2,12 +2,14 @@
 //! starts, and a warning with what to do only when something is really wrong. The technical reasons go to the log.
 
 use std::fmt;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use swofty_core::games::f1_manager_24::conflicts::ue4ss;
 use swofty_core::games::f1_manager_24::multiplayer::{Fault, LivePage, Notice, Room, Seat, refused_players};
 use swofty_i18n::{tr, trf};
 
@@ -255,6 +257,24 @@ pub(super) fn own_fault_text(fault: &Fault) -> String {
         Fault::Core => tr("Your game is missing something rooms need. Close it, restart the launcher and press Play again.").to_owned(),
         Fault::Other(why) => format!("{} {}", sentence(why), tr("Close the game, then press Play here.")),
     }
+}
+
+/// `text` with the line about the player's own game missing something naming the file, when UE4SS is loaded into the
+/// copy at `game`.
+pub(super) fn name_ue4ss(text: String, game: Option<&Path>) -> String {
+    let plain = own_fault_text(&Fault::Core);
+    if !text.contains(&plain) {
+        return text;
+    }
+    let Some(file) = game.and_then(ue4ss).and_then(|u| u.loader) else {
+        return text;
+    };
+    let named = trf!(
+        "Your game is missing something rooms need, and UE4SS in your F1 Manager 2024 folder may be why. Close the game, move {file} out of {folder} while you play in rooms (put it back afterwards), then press Play again.",
+        file = file,
+        folder = r"F1Manager24\Binaries\Win64"
+    );
+    text.replace(&plain, &named)
 }
 
 /// What `name` does about their game when the room can't play with it.
@@ -510,6 +530,10 @@ impl Shell {
         let line = match waits {
             Some(text) => Line::Loading(text),
             None => own_line(room, &self.manager.start, page)?,
+        };
+        let line = match line {
+            Line::Warning(text) => Line::Warning(name_ue4ss(text, self.manager_copy().as_deref())),
+            other => other,
         };
         let calm = matches!(line, Line::Loading(_));
         Some(
@@ -817,6 +841,26 @@ mod tests {
         doc.not_live_kind = None;
         doc.blocked = None;
         assert_eq!(log_notices(&doc).len(), 2);
+    }
+
+    #[test]
+    fn a_game_missing_something_names_the_ue4ss_file_when_ue4ss_is_in_it() {
+        let game = std::env::temp_dir().join(format!("swofty-room-ue4ss-{}", std::process::id()));
+        let exe_dir = swofty_core::games::f1_manager_24::native::win64_dir(&game);
+        std::fs::create_dir_all(exe_dir.join("ue4ss/Mods")).unwrap();
+        let plain = own_fault_text(&Fault::Core);
+        assert_eq!(name_ue4ss(plain.clone(), Some(&game)), plain, "nothing loads it");
+
+        std::fs::write(exe_dir.join("dwmapi.dll"), b"MZ").unwrap();
+        let text = name_ue4ss(plain.clone(), Some(&game));
+        assert!(
+            text.contains("UE4SS") && text.contains("move dwmapi.dll out of"),
+            "{text}"
+        );
+        assert!(text.contains("put it back"), "{text}");
+        assert_eq!(name_ue4ss("Another line.".into(), Some(&game)), "Another line.");
+        assert_eq!(name_ue4ss(plain.clone(), None), plain);
+        std::fs::remove_dir_all(&game).ok();
     }
 
     #[test]

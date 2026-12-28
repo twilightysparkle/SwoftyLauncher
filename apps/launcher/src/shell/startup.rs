@@ -85,6 +85,7 @@ impl Shell {
             "time-trial" | "timetrial" => self.open_page(Page::Online, cx),
             "browser" => self.open_page(Page::Browser, cx),
             "modpacks" => self.open_page(Page::Modpacks, cx),
+            "setups" => self.open_page(Page::Setups, cx),
             "levels" => self.open_page(Page::Levels, cx),
             "db-editor" => self.open_page(Page::SaveEditor, cx),
             link if link == "account" || link.starts_with("settings") => {

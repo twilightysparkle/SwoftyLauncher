@@ -38,6 +38,8 @@ You'll see **Launching…** on the button, then **Stop** while the game runs. Wh
 
 To follow the logs as you play, select the arrow next to **Play** and choose **Play with console**, or run `swofty run` from a terminal.
 
+If a launch stops because a drive is full, free up space on the drive it names and press **Play** again; **Settings > Storage** shows what takes the room.
+
 ## If the mods don't load
 
 An antivirus such as Windows Defender can delete, quarantine or block the launcher's `version.dll` and its other DLLs, and F1 25 would then run without mods.
@@ -57,7 +59,7 @@ To fix it:
 
 1. Close F1 25 if it is running.
 2. Open **Windows Security** > **Virus & threat protection** > **Protection history** and restore the files the dialog names.
-3. Add exclusions for the game folder and the launcher folder (`%LOCALAPPDATA%\Programs\SwoftyLauncher`).
+3. Add exclusions for the game folder and the launcher folder (`%LOCALAPPDATA%\Programs\SwoftyLauncher`). McAfee drops an exclusion when the file changes, so after a launcher update the block can come back: exclude the folder if McAfee lets you, or report the false alarm to McAfee.
 4. Press **Play** again.
 
 ### If version.dll stays in the game folder but doesn't load

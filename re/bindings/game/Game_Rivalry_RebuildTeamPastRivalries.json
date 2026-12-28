@@ -1,0 +1,90 @@
+{
+ "schema": 1,
+ "name": "Game_Rivalry_RebuildTeamPastRivalries",
+ "table": "functions",
+ "author": "Swofty-Developments",
+ "row": {
+  "addr": "0x14124fc90",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_Rivalry_RebuildTeamPastRivalries(void *rival_manager_component)",
+  "evidence": "decomp:own disasm 0x14124fc90-0x141250165;xref:0x14124fab2",
+  "notes": "this = RivalManagerComponent. Prunes stale rivals (0x14125a4b0 per driver manager +0xbd8..+0xbe0, 0x14125a7d0 per team manager +0xbf8..+0xc00), moves every entry with complete byte +0x1e into the past list, then tail-jumps to Game_Rivalry_StartForStatIds 0x14124fad0, which starts a teammate rivalry (type 0) for each driver manager without one. Callers 0x14124f9a0, 0x141250d10"
+ },
+ "signature": {
+  "id": "game.rivalry_rebuild_team_past_rivalries",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 78 C5 F8 29 74 24 60 48 8B B1 D8 0B 00 00",
+  "match": "0x14124fc90",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14124fc90",
+  "kind": "func_start",
+  "names": [
+   "Game_Rivalry_RebuildTeamPastRivalries"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-27",
+    "by": "Swofty-Developments",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-08",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Game_Rivalry_RebuildTeamPastRivalries",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/14124fc90.c",
+   "notes": "V20307 Truncated body; visible: InvalidateStaleRivals on driver list, Career_Rivals_PruneInvalid on team list, constructs TeamPastRivalry objects, then restarts rivalries by stat id (duplicate of StartForStatIds loop)."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14124fc90",
+    "target": "0x14124fc90"
+   },
+   "sigcheck": "passed",
+   "digest": "1b8d0e18f945ef370cb3f1341fd6d39c126309e1c1b5652a3c8f2eb62bfb8696"
+  },
+  {
+   "by": "Swofty-Developments",
+   "date": "2026-12-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1412502d0",
+    "target": "0x1412502d0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "7aca379101bc0c84a6a7c502bdf2d0be5dcf20e9ad2b181491f9f5dc090823f1"
+  }
+ ]
+}

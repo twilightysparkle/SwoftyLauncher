@@ -11,6 +11,7 @@
 #include "core/hooks/hooks.hpp"
 #include "core/live/input_devices.hpp"
 #include "core/live/live_car.hpp"
+#include "core/frontend/share_setup.hpp"
 #include "core/frontend/view_state.hpp"
 #include "core/runtime/version.hpp"
 #include "core/services/lap_host.hpp"
@@ -30,7 +31,8 @@
 // core beyond the SDK, and the module's callbacks the core calls where it has the moment (flow tick, session
 // enter and end, a new lap, hook set offer and settle). The module's timing marks (version 2) are stamped on the
 // caller's thread and written for the launcher by a writer thread of their own (lap_marks_logic.hpp). The input
-// devices and the virtual pad (version 4) come from live/input_devices.cpp.
+// devices and the virtual pad (version 4) come from live/input_devices.cpp, the driver's Share Car Setup choice
+// (version 5) from frontend/share_setup.cpp.
 namespace runtime {
 
 void player_name_probe_tick();
@@ -446,6 +448,8 @@ const char *core_version() { return SWOFTY_CORE_VERSION; }
 
 int input(SwoftyLapInput *out) { return input_devices::input(out); }
 
+int share_setup() { return frontend::share_setup::shares() ? 1 : 0; }
+
 const SwoftyLapHost table = {sizeof(SwoftyLapHost),
                              SWOFTY_LAP_HOST_VERSION,
                              attach,
@@ -489,7 +493,8 @@ const SwoftyLapHost table = {sizeof(SwoftyLapHost),
                              name_tick,
                              mark,
                              core_version,
-                             input};
+                             input,
+                             share_setup};
 
 const SwoftyLapClient *live() { return client.load(std::memory_order_acquire); }
 

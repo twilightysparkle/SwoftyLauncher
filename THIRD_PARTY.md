@@ -28,6 +28,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Setup car
+
+`packages/preview/assets/setup-car.zst`, the car the launcher shows setups on, is made from "2011 Toro Rosso STR6" by Dave Love, <https://sketchfab.com/3d-models/2011-toro-rosso-str6-18c734c84cc1433d8edb68fb41da37dc>, used under the Creative Commons Attribution 4.0 licence, <https://creativecommons.org/licenses/by/4.0/>.
+
+Changed from the original: the livery and textures are removed, the mesh is simplified and split into the parts a setup changes, and brake discs, a differential, a fuel cell and baked shading are added. `tools/setup-car/build.py` makes it.
+
 ## JSONTestSuite
 
 `native/test/json/suite/` holds the `y_`, `n_` and `i_` parsing cases of JSONTestSuite at commit 1ef36fa, <https://github.com/nst/JSONTestSuite>, unchanged. The `swofty::json` unit test runs them.

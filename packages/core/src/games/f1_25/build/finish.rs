@@ -5,8 +5,8 @@ use super::saved::Saved;
 use super::setup::Setup;
 use super::tracks::track_files;
 use super::{
-    ARCHIVE_AGE, ARCHIVE_BYTES, Built, OTHER_PROFILE_AGE, PACKED_AGE, PACKED_BYTES, PLAN_FILE, Pipeline,
-    SAVED_FILE, source_dir,
+    ARCHIVE_AGE, ARCHIVE_BYTES, Built, FRAMES_AGE, OTHER_PROFILE_AGE, PACKED_AGE, PACKED_BYTES, PLAN_FILE,
+    Pipeline, SAVED_FILE, source_dir,
 };
 use crate::addons::builtin::CORE_ID;
 use crate::asset::{Op, Source};
@@ -155,6 +155,7 @@ impl Pipeline<'_, '_> {
         crate::cache::prune_archives(
             &store.root.join("cache").join(crate::cache::ARCHIVES_DIR),
             ARCHIVE_AGE,
+            FRAMES_AGE,
             ARCHIVE_BYTES,
         );
         // A check keeps no row ids, so a build that reused this one would never keep them

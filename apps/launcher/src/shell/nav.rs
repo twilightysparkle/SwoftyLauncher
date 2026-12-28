@@ -119,6 +119,9 @@ impl Shell {
         if page == Page::Modpacks {
             self.enter_modpacks(cx);
         }
+        if page == Page::Setups {
+            crate::features::online::Online::enter_setups(self, cx);
+        }
         if page == Page::Addons {
             self.load_pack_icons(cx);
         }

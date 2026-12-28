@@ -1456,3 +1456,47 @@ fn a_game_started_again_turns_off_what_changed_since_the_profile_was_written() {
     assert_eq!(why(&again()), [("x.hud", Barred::Changed)]);
     assert_eq!(on(&rig.store.profile(CAREER_PROFILE).unwrap()), ["x.other"]);
 }
+
+#[test]
+fn the_addon_the_launcher_keeps_goes_by_its_version_alone() {
+    use crate::online::multiplayer::fingerprint::{AddonPrint, Fingerprint, Source};
+    use crate::updates::managed::{ID, NAME};
+
+    let theirs = HostAddon {
+        content: Some("import::c1".into()),
+        ..host(ID, NAME, "0.14.6", None, None)
+    };
+    let same = own(&[(ID, have("0.14.6", None))], Vec::new());
+    assert_eq!(needs(std::slice::from_ref(&theirs), None, &same), [Need::Have]);
+    for (mine, me) in [
+        (Some("0.14.5"), own(&[(ID, have("0.14.5", None))], Vec::new())),
+        (None, own(&[], Vec::new())),
+    ] {
+        assert_eq!(
+            needs(std::slice::from_ref(&theirs), None, &me),
+            [Need::Blocked(Blocker::Managed {
+                name: NAME.into(),
+                version: theirs.version.clone(),
+                mine: mine.map(|v| semver::Version::parse(v).unwrap()),
+            })]
+        );
+    }
+    let game = crate::game_folder::baseline::Identity {
+        build_id: "1".into(),
+        exe_sha256: sha('e'),
+    };
+    let print = AddonPrint {
+        id: ID.into(),
+        name: NAME.into(),
+        version: theirs.version.clone(),
+        source: Source::Built("b".into()),
+        registry: None,
+        content: Some("import::c2".into()),
+        inputs: None,
+        order: None,
+        detail: None,
+        stat_ids: BTreeMap::new(),
+    };
+    let mine = Fingerprint::new(game, None, vec![print], BTreeMap::new(), None);
+    assert_eq!(compare_copies(&[theirs], &mine), Compared::default());
+}

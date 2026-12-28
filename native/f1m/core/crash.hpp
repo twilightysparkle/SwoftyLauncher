@@ -26,6 +26,7 @@ inline constexpr bool STACK_RESERVE_ON = false;
 // Whether the crash context names who touched a guard page. It needs no reserve.
 inline constexpr bool GUARD_PAGE_LINES_ON = true;
 inline constexpr size_t WRITTEN_SLOTS = 8192;
+inline constexpr size_t MAX_SWALLOWED = 16;
 inline constexpr size_t WRITTEN_LINES = 8;
 inline constexpr uint64_t WRITTEN_BEFORE = 0x40;
 inline constexpr uint64_t WRITTEN_AFTER = 0x200;
@@ -68,6 +69,25 @@ struct Place {
     uint64_t base = 0;
     char module[MODULE_NAME] = {};
 };
+
+// Names the step the calling thread's calls into the game belong to for as long as it lives; `name` must be a literal.
+class Step {
+public:
+    explicit Step(const char *name);
+    ~Step();
+    Step(const Step &) = delete;
+    Step &operator=(const Step &) = delete;
+
+private:
+    const char *before_;
+};
+
+// Claims the line for a fault a guarded call into the game swallowed, on raw addresses, so a repeat looks nothing up:
+// the line's number from 1, or 0 when this step, callee and faulting address were claimed before or MAX_SWALLOWED were.
+size_t claim_swallowed(uint64_t at, uint64_t callee);
+
+// The claimed line, its step the thread's Step, else its Writing part.
+size_t format_swallowed(uint32_t code, const Place &at, const Place &callee, size_t seq, char *out, size_t cap);
 
 struct Fault {
     uint32_t code = 0;

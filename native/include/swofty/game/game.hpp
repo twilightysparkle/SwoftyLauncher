@@ -1297,6 +1297,8 @@ inline constexpr address<"Game_ResultsContainerVM_OnDeactivate"> Game_ResultsCon
 inline constexpr address<"Game_RetrieveConsumableEntitlementsTask_Ctor"> Game_RetrieveConsumableEntitlementsTask_Ctor{}; // L2 experimental
 inline constexpr address<"Game_RetrieveConsumableEntitlementsTask_RequestSteamPrices"> Game_RetrieveConsumableEntitlementsTask_RequestSteamPrices{}; // L2 experimental
 inline constexpr address<"Game_RewardSequence_PlayCutscene"> Game_RewardSequence_PlayCutscene{}; // L2 experimental
+using Game_Rivalry_RebuildTeamPastRivalries_t = void(void *rival_manager_component);
+inline constexpr fn<"Game_Rivalry_RebuildTeamPastRivalries", Game_Rivalry_RebuildTeamPastRivalries_t> Game_Rivalry_RebuildTeamPastRivalries{}; // L2 experimental
 inline constexpr address<"Game_RndPropScene_Spawn"> Game_RndPropScene_Spawn{}; // L2 experimental
 using Game_Rnd_CalcUpgradeTypeProgress_t = float(void *const *instances, uint8_t type, uint8_t state, const void *meta);
 inline constexpr fn<"Game_Rnd_CalcUpgradeTypeProgress", Game_Rnd_CalcUpgradeTypeProgress_t> Game_Rnd_CalcUpgradeTypeProgress{}; // L2 experimental
@@ -1382,6 +1384,7 @@ inline constexpr address<"Game_SocialHubFriendsVM_OnFriendSelected"> Game_Social
 inline constexpr address<"Game_SocialHubFriendsVM_OnInviteResult"> Game_SocialHubFriendsVM_OnInviteResult{}; // L2 experimental
 inline constexpr address<"Game_SocialNotifications_Update"> Game_SocialNotifications_Update{}; // L2 experimental
 inline constexpr address<"Game_Social_OnFriendSearchDone"> Game_Social_OnFriendSearchDone{}; // L2 experimental
+inline constexpr address<"Game_SoloTeamSelectVm_HandleCommand"> Game_SoloTeamSelectVm_HandleCommand{}; // L2 experimental
 inline constexpr address<"Game_Sort_SponsorEntries_AdjustHeap"> Game_Sort_SponsorEntries_AdjustHeap{}; // L2 experimental
 inline constexpr address<"Game_Sort_SponsorEntries_Introsort"> Game_Sort_SponsorEntries_Introsort{}; // L2 experimental
 inline constexpr address<"Game_Sort_SponsorEntries_MedianPivot"> Game_Sort_SponsorEntries_MedianPivot{}; // L2 experimental

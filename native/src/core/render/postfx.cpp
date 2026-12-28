@@ -313,7 +313,7 @@ void Pipeline::on_present(IDXGISwapChain3 *sc, const d3d12::Swapchain *known, vo
 {
     static const uint32_t probe = perf::probe("core", "postfx Present");
     perf::Scope p(probe);
-    std::lock_guard<std::recursive_mutex> g(lock);
+    std::lock_guard<PipelineLock> g(lock);
     ULONGLONG now = GetTickCount64();
     present_at.store(now, std::memory_order_relaxed);
     if (broken) {
@@ -359,7 +359,7 @@ void Pipeline::flow_frame(double, void *)
     ULONGLONG now = GetTickCount64(), presented = present_at.load(std::memory_order_relaxed);
     if (!postfx::presents_gone(now, presented, started))
         return;
-    std::lock_guard<std::recursive_mutex> g(lock);
+    std::lock_guard<PipelineLock> g(lock);
     if (broken) {
         poll_broken_stock_lens(now);
         return;
@@ -378,7 +378,7 @@ void Pipeline::flow_frame(double, void *)
 // addons' code gave before then to a pass that isn't there go, and from now on only these passes get any.
 void Pipeline::passes_listed()
 {
-    std::lock_guard<std::recursive_mutex> g(lock);
+    std::lock_guard<PipelineLock> g(lock);
     std::lock_guard<std::mutex> d(recorder.data_lock);
     recorder.pass_data.listed([this](const std::string &k) {
         for (const RenderPass &p : config.passes)
@@ -490,6 +490,20 @@ namespace runtime {
 
 void postfx_setup() { render::postfx::pipeline.setup(); }
 
+// Takes no lock: a stall report is written while the threads that hold them may never run again.
+size_t core_locks_report(char *out, size_t cap)
+{
+    using render::postfx::pipeline;
+    const uint64_t now = render::postfx::milliseconds();
+    const uint32_t owner = pipeline.lock.owner();
+    int n = owner ? std::snprintf(out, cap, "\n== Core locks\n  the post-processing lock is held by thread %u for %llu ms\n",
+                                  unsigned(owner), static_cast<unsigned long long>(pipeline.lock.held_ms(now)))
+                  : std::snprintf(out, cap, "\n== Core locks\n  the post-processing lock is free\n");
+    if (n < 0 || size_t(n) >= cap)
+        return 0;
+    return size_t(n) + render::postfx::observer_calls.report(out + n, cap - size_t(n), now);
+}
+
 }
 
 namespace render::postfx {
@@ -558,7 +572,7 @@ extern "C" __declspec(dllexport) int SwoftyCorePostfxSetData(const char *addon_i
     }
     bool known = false, running = false;
     {
-        std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+        std::lock_guard<PipelineLock> g(pipeline.lock);
         for (const RenderPass &p : pipeline.config.passes)
             if (p.addon_id == addon_id && p.name == pass) {
                 known = true;

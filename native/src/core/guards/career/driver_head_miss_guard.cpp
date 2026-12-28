@@ -33,6 +33,10 @@
 //
 // Both function addresses come from the rel32 of the two calls at the site, which must land in the game's image.
 //
+// The menu driver's spawn has the same kind of miss one level up: a career driver with no look record has no head group,
+// and the spawn reads the group it did not find (F1_25.exe+0x1b33ba, reading 0x38). Such a driver is given the table's
+// first group, which is not the driver's own look.
+//
 // SWOFTY_DRIVER_HEAD_GUARD=0 turns it off.
 
 namespace {
@@ -50,6 +54,9 @@ const runtime::Sig S_HEAD_LOOKUP{"site_Entrants_DriverHeadRowLookup",
                                  8,
                                  0};
 
+const runtime::Sig S_HEAD_GROUP{
+    "site_Entrants_MenuDriverHeadGroupTest", dh::GROUP_PATTERN, 0x1b33af, runtime::Sig::addr, 0, dh::GROUP_ANCHOR, 0};
+
 using RowFinder = void *(*)(void *spec, void *out, const char *label, uint8_t *found);
 using KeyFinder = uintptr_t *(*)(void *path, const char *field, uint64_t flags);
 
@@ -57,7 +64,8 @@ RowFinder find_row = nullptr;
 KeyFinder find_key = nullptr;
 uintptr_t skip_at = 0;
 std::atomic<size_t> said{0};
-safetyhook::MidHook h_lookup;
+safetyhook::MidHook h_lookup, h_group;
+std::atomic<bool> group_said{false};
 
 struct Game {
     uint64_t find(uint64_t path, const char *field)
@@ -98,6 +106,28 @@ void head_lookup(safetyhook::Context &c)
         swofty::log("[drivers] %s", dh::line(miss).c_str());
 }
 
+void menu_group(safetyhook::Context &c)
+{
+    Game game;
+    if (dh::stock_group(game, c) && !group_said.exchange(true))
+        swofty::log("[drivers] menu driver: head group %u is not in the table (a driver with no look record?); it wears the "
+                    "first group",
+                    unsigned(c.rax));
+}
+
+void arm_group()
+{
+    uintptr_t at = runtime::find(S_HEAD_GROUP, "career", "career");
+    if (!at)
+        return;
+    runtime::loader::Installed r = runtime::loader::install(h_group, at, S_HEAD_GROUP.what, menu_group);
+    if (!r) {
+        swofty::log("[drivers] menu driver guard: the hook failed: %s", r.error.c_str());
+        return;
+    }
+    swofty::log("[drivers] menu driver guard armed: a driver with no head group is given the first one instead of faulting");
+}
+
 void setup()
 {
     char v[16] = {};
@@ -105,6 +135,7 @@ void setup()
         swofty::log("[drivers] head guard off (SWOFTY_DRIVER_HEAD_GUARD=%s)", v);
         return;
     }
+    arm_group();
     uintptr_t at = runtime::find(S_HEAD_LOOKUP, "career", "career");
     if (!at)
         return;

@@ -15,7 +15,7 @@ use super::{
     FRONTEND_TRANSITION, GAME_ROUTES, HUD_MESSAGES, LEADERBOARD_UI, MESSAGES, MenuBuild, MfdRow,
     OPTIONS_FLOW, OVERRIDES, PERSISTENT_UI, PageRow, Patch, REGIONS, ROUTES, TOOLTIPS, UI_DATA,
     WIZARD_ROUTES, Writer, car_category, career_row, career_select, check, era, home_rows, icons, mfd,
-    mfd_page_rows, mfd_templates, patch, pit_info, rows, stock_rows, tile_image, track_select,
+    mfd_page_rows, mfd_templates, patch, pit_info, rows, share_setup, stock_rows, tile_image, track_select,
     track_select_gp, ui_file,
 };
 use crate::addons::settings::{SessionScreen, UI_DIR, screen_file};
@@ -276,9 +276,10 @@ pub(super) fn route_problems(
 /// Writes databases.erp: the adjust tooltip, ADDON SETTINGS' state and the icon overrides.
 pub(super) fn write_databases(
     at: &(PathBuf, PathBuf),
-    state: Vec<(String, Node)>,
+    mut state: Vec<(String, Node)>,
     archives: &ArchiveWriter,
 ) -> Result<()> {
+    state.extend(share_setup::state());
     write_erp(
         &at.0,
         &at.1,

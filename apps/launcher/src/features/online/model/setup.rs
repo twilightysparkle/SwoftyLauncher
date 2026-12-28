@@ -1,4 +1,7 @@
-//! A lap's car setup, grouped as the setup screen groups it.
+//! A lap's car setup, grouped as the setup screen groups it, and the setups drivers share.
+
+use super::overview::{Driver, SeasonCard};
+use crate::features::online::look::year_of;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Setup {
@@ -14,6 +17,123 @@ pub enum Unit {
     Degrees,
     Psi,
     Kg,
+}
+
+/// A setup a driver shares: the one of their fastest lap on a track in a car.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SharedSetup {
+    pub lap_id: String,
+    pub driver: Driver,
+    pub season: String,
+    pub track: String,
+    pub wet: bool,
+    pub car: String,
+    pub time_ms: u64,
+    pub setup: Setup,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetupSeason {
+    pub id: String,
+    pub name: String,
+    pub setups: u32,
+    pub tracks: Vec<SetupTrack>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetupTrack {
+    pub id: String,
+    pub name: String,
+    pub flag: Option<String>,
+    pub layout: Option<String>,
+    pub setups: u32,
+}
+
+/// Where the Setups page is: every season, a season's tracks, or a track's setups.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SetupPlace {
+    pub season: Option<String>,
+    pub track: Option<String>,
+}
+
+/// A season's box on the Setups page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeasonBox {
+    pub id: String,
+    pub name: String,
+    pub year: Option<String>,
+    pub cover: Option<String>,
+    pub setups: u32,
+}
+
+/// Every season, newest year first and those without a year last, also the seasons nobody shared a setup of yet.
+pub fn season_boxes(shared: &[SetupSeason], all: &[SeasonCard]) -> Vec<SeasonBox> {
+    let of = |id: &str, name: &str, cover: Option<String>, setups: u32| SeasonBox {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        year: year_of(name),
+        cover,
+        setups,
+    };
+    let mut boxes: Vec<SeasonBox> = shared
+        .iter()
+        .map(|s| {
+            let card = all.iter().find(|c| c.id == s.id);
+            of(&s.id, &s.name, card.and_then(|c| c.cover.clone()), s.setups)
+        })
+        .collect();
+    boxes.extend(
+        all.iter()
+            .filter(|c| shared.iter().all(|s| s.id != c.id))
+            .map(|c| of(&c.id, &c.name, c.cover.clone(), 0)),
+    );
+    boxes.sort_by(|a, b| {
+        (&b.year, b.setups > 0)
+            .cmp(&(&a.year, a.setups > 0))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    boxes
+}
+
+/// The tracks `query` names, in the season `within` or in all of them.
+pub fn tracks_named<'a>(
+    seasons: &'a [SetupSeason],
+    within: Option<&str>,
+    query: &str,
+) -> Vec<(&'a SetupSeason, &'a SetupTrack)> {
+    let query = query.to_lowercase();
+    seasons
+        .iter()
+        .filter(|s| within.is_none_or(|id| s.id == id))
+        .flat_map(|s| s.tracks.iter().map(move |t| (s, t)))
+        .filter(|(_, t)| t.name.to_lowercase().contains(&query))
+        .collect()
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SetupList {
+    pub seasons: Vec<SetupSeason>,
+    pub rows: Vec<SharedSetup>,
+    pub total: u32,
+    /// How many rows the server has sent so far, the offset of the next page: `rows` can hold fewer.
+    pub read: u32,
+}
+
+impl SetupList {
+    pub fn add(&mut self, next: SetupList) {
+        self.total = next.total;
+        self.read = if next.read == 0 {
+            self.total
+        } else {
+            self.read + next.read
+        };
+        self.seasons = next.seasons;
+        self.rows.extend(next.rows);
+    }
+
+    pub fn more(&self) -> bool {
+        self.read < self.total
+    }
 }
 
 pub type SetupRow = (&'static str, &'static str, Unit);

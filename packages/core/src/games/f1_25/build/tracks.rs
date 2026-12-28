@@ -1,6 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+use swofty_formats::erp::Packer;
 use swofty_formats::gvdb::Gvdb;
 
 use super::buildhash::BuildHash;
@@ -12,9 +15,9 @@ use super::registry::replaced_operations;
 use super::run::Run;
 use super::{Built, GVDB, Pipeline, original, source_dir};
 use crate::activation::place::{
-    ASSET_ROOT, AiTeam, PlaceInput, SLOTS, ai_alias_lines, ai_scaled_lines, group_erp, missing_worlds, place,
-    room_for, shared_ai, slot_asset_group, slot_file, split_archive, stock_track_file, track_file,
-    track_group,
+    ASSET_ROOT, AiTeam, LayerWorld, PlaceInput, Placement, SLOTS, ai_alias_lines, ai_scaled_lines, group_erp,
+    missing_worlds, place, room_for, shared_ai, slot_asset_group, slot_file, split_archive, stock_track_file,
+    track_file, track_group,
 };
 use crate::activation::season_ai::{LATER_AI, Original, Reference, STOCK_TEAMS, SeasonAi};
 use crate::activation::ui::{Kept, MapUi, build_ui, plan_lists};
@@ -677,99 +680,57 @@ impl Pipeline<'_, '_> {
     /// Places each kept track's archive, world files and the AI data the added AI teams borrow in the plan,
     /// and registers its asset groups.
     pub(super) fn place_tracks(&mut self, tracks: &Tracks, places: &TrackPlaces) -> Result<()> {
-        let TrackPlaces {
-            worlds,
-            ai_teams,
-            grid,
-            lengths,
-        } = places;
         let (run, planner, built, caches) = (self.run, &mut self.planner, &mut self.built, &mut self.caches);
         let split_later = &mut self.split_later;
         let (store, game) = (run.store, run.game);
         let packer = &run.eager_packer();
         let core = loader_dir().is_some();
         let coarse_pace = crate::activation::season_ai::coarse::wanted(&store.config().launch.env);
-        let season_ai = season_references(planner, &run, ai_teams, coarse_pace);
-        let mut height_tiles = None;
-        let count = tracks.kept.len();
-        let (checking, data) = (run.checking, store.root.as_path());
-        let cancel = move || match checking {
-            true => Ok(()),
-            false => crate::game_folder::busy::check(data),
+        let season_ai = &season_references(planner, &run, &places.ai_teams, coarse_pace);
+        let placing = Placing {
+            data: &store.root,
+            game: &game.dir,
+            checking: run.checking,
+            season_ai,
+            mend_tiles: crate::activation::tile_mend::wanted(&store.config().launch.env),
+            packer,
+            #[cfg(test)]
+            starts: STARTS.with_borrow(Clone::clone),
         };
-        let mend_tiles = crate::activation::tile_mend::wanted(&store.config().launch.env);
-        for (i, ((dir, pkg, origin), slot)) in tracks.kept.iter().zip(&tracks.slots).enumerate() {
-            crate::now_doing(format!(
-                "building the added track {} ({} of {count})",
-                pkg.track_code,
-                i + 1
-            ));
-            height_tiles = height_tiles.max(track_height_tiles(dir, pkg, core, built)?);
-            let slot_original = slot.map(|s| run.original(&slot_file(s)));
-            let track_worlds = missing_worlds(worlds, &pkg.track_code, |group| {
-                planner.last_writer(&[Target::Group(group.to_owned())]).is_some()
-            });
-            let cars = room_for(&track_worlds, *grid);
-            let track_ai: Vec<_> = ai_teams
-                .iter()
-                .filter(|t| {
-                    planner
-                        .last_writer(&[Target::Group(t.group(&pkg.track_code))])
-                        .is_none()
-                })
-                .cloned()
-                .collect();
-            let main = track_file(&pkg.track_code);
-            let split_ai = slot.is_none() && !edited(planner, &main);
-            let stock = |rel: &str| game.dir.join(rel).is_file() && !left_over(store, game, rel);
-            let replaces_stock = slot.is_none() && stock(&stock_track_file(&pkg.track_code));
-            let shared = shared_ai(
-                &pkg.track_code,
-                planner.registered_groups(),
-                planner
-                    .file_puts()
-                    .filter(|(by, _, target)| {
-                        !(replaces_stock && stock(target)) || made_for(run.addons, &by.addon, &origin.addon)
-                    })
-                    .map(|(_, _, target)| target),
-            );
-            cancel()?;
+        let mut height_tiles = None;
+        let to_place: Vec<(ToPlace, FromPlan)> = tracks
+            .kept
+            .iter()
+            .zip(&tracks.slots)
+            .map(|(kept, slot)| {
+                let track = ToPlace::new(run, kept, *slot);
+                let from_plan = track.look_up(run, planner, places);
+                (track, from_plan)
+            })
+            .collect();
+        for ((track, before), ready) in to_place.iter().zip(placing.all(&to_place)) {
+            let (pkg, origin, slot, main) = (track.pkg, track.origin, track.slot, &track.main);
             #[cfg(test)]
             super::tests::told_tracks::count(|work| work.placed += 1);
-            let started = std::time::Instant::now();
-            let mut placement = place(
-                &PlaceInput {
-                    pkg,
-                    dir,
-                    game: &game.dir,
-                    slot: slot.zip(slot_original.as_deref()),
-                    cars,
-                    worlds: &track_worlds,
-                    ai_teams: &track_ai,
-                    season_ai: &season_ai,
-                    split_ai,
-                    shared_ai: &shared,
-                    mend_tiles,
-                    cancel: &cancel,
-                },
-                &store.root.join("cache/maps").join(&pkg.track_code),
-                packer,
-            )?;
-            crate::diagnostics::phases::note(format!(
-                "track {}: placed in {} ms with {} AI stand-in(s), {} at season pace",
-                pkg.track_code,
-                started.elapsed().as_millis(),
-                placement.ai_aliases.len(),
-                placement.ai_scaled.len()
-            ));
+            // A track before this one can have changed what the planner says of it.
+            let now = track.look_up(run, planner, places);
+            let ready = match ready.filter(|_| now == *before) {
+                Some(ready) => ready?,
+                None => placing.one(track, &now)?,
+            };
+            let (cars, split_ai) = (now.cars, now.split_ai);
+            height_tiles = height_tiles.max(track_height_tiles(pkg, ready.tiles, core, built));
+            let mut placement = ready.placement;
             caches.push(placement.dir.clone());
-            if replaces_stock {
+            if track.replaces_stock {
                 let (code, files) = (&pkg.track_code, &placement.ai_files);
-                keep_track_ai(built, planner, code, files, &origin.addon, run.addons, stock);
+                keep_track_ai(built, planner, code, files, &origin.addon, run.addons, |rel| {
+                    is_stock(run, rel)
+                });
             }
             if !split_ai {
                 for rel in placement.ai_files.values() {
-                    planner.retarget_archive_edits(rel, &main);
+                    planner.retarget_archive_edits(rel, main);
                 }
             }
             let at = match slot {
@@ -879,7 +840,7 @@ impl Pipeline<'_, '_> {
                 .extend(placement.notes.iter().map(|n| format!("{}: {n}", pkg.track_code)));
             if let Some(lap) = placement.lap_metres {
                 built.warnings.extend(
-                    crate::activation::limits::manifest_hints(pkg, lap, lengths)
+                    crate::activation::limits::manifest_hints(pkg, lap, &places.lengths)
                         .into_iter()
                         .map(|n| format!("{}: {n}", pkg.track_code)),
                 );
@@ -930,13 +891,230 @@ impl Pipeline<'_, '_> {
     }
 }
 
+/// Whether `rel` is one of the game's own files.
+pub(super) fn is_stock(run: Run, rel: &str) -> bool {
+    run.game.dir.join(rel).is_file() && !left_over(run.store, run.game, rel)
+}
+
+/// A kept track to place.
+struct ToPlace<'a> {
+    dir: &'a Path,
+    pkg: &'a TrackPackage,
+    origin: &'a Origin,
+    slot: Option<&'static str>,
+    slot_original: Option<PathBuf>,
+    main: String,
+    replaces_stock: bool,
+}
+
+/// What the plan says of a track to place, which registering the tracks before it can change: an addon's change
+/// left out at one track may have read another's archive.
+#[derive(PartialEq)]
+struct FromPlan {
+    worlds: Vec<LayerWorld>,
+    cars: u32,
+    ai_teams: Vec<AiTeam>,
+    split_ai: bool,
+    shared_ai: BTreeSet<String>,
+}
+
+impl<'a> ToPlace<'a> {
+    fn new(
+        run: Run,
+        (dir, pkg, origin): &'a (PathBuf, TrackPackage, Origin),
+        slot: Option<&'static str>,
+    ) -> Self {
+        Self {
+            dir,
+            pkg,
+            origin,
+            slot,
+            slot_original: slot.map(|s| run.original(&slot_file(s))),
+            main: track_file(&pkg.track_code),
+            replaces_stock: slot.is_none() && is_stock(run, &stock_track_file(&pkg.track_code)),
+        }
+    }
+
+    fn look_up(&self, run: Run, planner: &Planner, places: &TrackPlaces) -> FromPlan {
+        let code = &self.pkg.track_code;
+        let registered = |group: String| planner.last_writer(&[Target::Group(group)]).is_some();
+        let worlds = missing_worlds(&places.worlds, code, |group| registered(group.to_owned()));
+        FromPlan {
+            cars: room_for(&worlds, places.grid),
+            worlds,
+            ai_teams: places
+                .ai_teams
+                .iter()
+                .filter(|t| !registered(t.group(code)))
+                .cloned()
+                .collect(),
+            split_ai: self.slot.is_none() && !edited(planner, &self.main),
+            shared_ai: shared_ai(
+                code,
+                planner.registered_groups(),
+                planner
+                    .file_puts()
+                    .filter(|(by, _, target)| {
+                        !(self.replaces_stock && is_stock(run, target))
+                            || made_for(run.addons, &by.addon, &self.origin.addon)
+                    })
+                    .map(|(_, _, target)| target),
+            ),
+        }
+    }
+}
+
+/// A track placed in the cache, not yet in the plan.
+struct Ready {
+    tiles: HeightTiles,
+    placement: Placement,
+}
+
+/// What every track of a build is placed with.
+struct Placing<'a> {
+    data: &'a Path,
+    game: &'a Path,
+    checking: bool,
+    season_ai: &'a [SeasonAi],
+    mend_tiles: bool,
+    packer: &'a Packer,
+    #[cfg(test)]
+    starts: Option<OnStart>,
+}
+
+/// The most tracks placed at once. A fourth gained little on an SSD.
+const TRACKS_AT_ONCE: usize = 3;
+
+#[cfg(test)]
+pub(super) type OnStart = std::sync::Arc<dyn Fn(&str) + Send + Sync>;
+
+#[cfg(test)]
+thread_local! {
+    /// How many tracks this test thread's builds place at once, whatever the drives say.
+    pub(super) static AT_ONCE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    /// Called with the code of each track this test thread's builds start to place, on the thread that places it.
+    pub(super) static STARTS: std::cell::RefCell<Option<OnStart>> = const { std::cell::RefCell::new(None) };
+}
+
+impl Placing<'_> {
+    fn cancel(&self) -> Result<()> {
+        match self.checking {
+            true => Ok(()),
+            false => crate::game_folder::busy::check(self.data),
+        }
+    }
+
+    fn one(&self, track: &ToPlace, from_plan: &FromPlan) -> Result<Ready> {
+        let tiles = HeightTiles::read(track.dir, track.pkg)?;
+        self.cancel()?;
+        let code = &track.pkg.track_code;
+        #[cfg(test)]
+        if let Some(starts) = &self.starts {
+            starts(code);
+        }
+        let started = std::time::Instant::now();
+        let placement = place(
+            &PlaceInput {
+                pkg: track.pkg,
+                dir: track.dir,
+                game: self.game,
+                slot: track.slot.zip(track.slot_original.as_deref()),
+                cars: from_plan.cars,
+                worlds: &from_plan.worlds,
+                ai_teams: &from_plan.ai_teams,
+                season_ai: self.season_ai,
+                split_ai: from_plan.split_ai,
+                shared_ai: &from_plan.shared_ai,
+                mend_tiles: self.mend_tiles,
+                cancel: &|| self.cancel(),
+            },
+            &self.data.join("cache/maps").join(code),
+            self.packer,
+        )?;
+        crate::diagnostics::phases::note(format!(
+            "track {code}: placed in {} ms with {} AI stand-in(s), {} at season pace",
+            started.elapsed().as_millis(),
+            placement.ai_aliases.len(),
+            placement.ai_scaled.len()
+        ));
+        Ok(Ready { tiles, placement })
+    }
+
+    /// Each of `tracks` placed, several at once. Those after one that failed may be left out, since the build ends
+    /// with the first error in the tracks' order.
+    fn all(&self, tracks: &[(ToPlace, FromPlan)]) -> Vec<Option<Result<Ready>>> {
+        const STEP: &str = "building the added tracks";
+        let count = tracks.len();
+        match tracks {
+            [] => return Vec::new(),
+            [(only, _)] => crate::now_doing(format!(
+                "building the added track {} (1 of 1)",
+                only.pkg.track_code
+            )),
+            _ => {
+                crate::now_doing(STEP);
+                crate::now_counting(STEP, 0, count);
+            }
+        }
+        let (failed, done) = (AtomicUsize::new(usize::MAX), Mutex::new(0));
+        let numbered: Vec<_> = tracks.iter().enumerate().collect();
+        let out = crate::parallel::in_parallel(&numbered, self.at_once(tracks), |(n, (track, from_plan))| {
+            if *n > failed.load(Ordering::Relaxed) {
+                return None;
+            }
+            let ready = self.one(track, from_plan);
+            if ready.is_err() {
+                failed.fetch_min(*n, Ordering::Relaxed);
+            }
+            if count > 1 {
+                // Told under the lock, so the count shown never goes back.
+                let mut done = done.lock().unwrap_or_else(|e| e.into_inner());
+                *done += 1;
+                crate::now_counting(STEP, *done, count);
+            }
+            Some(ready)
+        });
+        crate::counted_all();
+        out
+    }
+
+    /// How many tracks are placed at once: each takes about a core, and reads and writes hundreds of megabytes, which
+    /// a hard disk is slower at for several.
+    fn at_once(&self, tracks: &[(ToPlace, FromPlan)]) -> usize {
+        #[cfg(test)]
+        if let Some(n) = AT_ONCE.get() {
+            return n;
+        }
+        let maps = self.data.join("cache/maps");
+        let dirs = tracks.iter().map(|(track, _)| track.dir);
+        crate::parallel::readers(dirs.chain([maps.as_path()]))
+            .min(swofty_formats::erp::parallelism())
+            .min(TRACKS_AT_ONCE)
+    }
+}
+
+/// What a track says of its height tiles: the block its manifest asks for and the tiles its trackinfobin holds.
+struct HeightTiles {
+    asked: Option<u32>,
+    file: Result<Option<u32>>,
+}
+
+impl HeightTiles {
+    fn read(dir: &Path, pkg: &TrackPackage) -> Result<Self> {
+        use crate::activation::trackinfo::{MANIFEST_KEY, archive_tiles, asked};
+        Ok(Self {
+            asked: asked(&pkg.track_code, pkg.extra.get(MANIFEST_KEY))?,
+            file: archive_tiles(&dir.join(&pkg.erp)),
+        })
+    }
+}
+
 /// The TrackInformationSystem height-tile block a track needs ([`crate::activation::trackinfo`]), with a build line
 /// saying why. Without the in-game core nothing can make room, so a track past the game's block gets a warning instead.
-fn track_height_tiles(dir: &Path, pkg: &TrackPackage, core: bool, built: &mut Built) -> Result<Option<u32>> {
+fn track_height_tiles(pkg: &TrackPackage, tiles: HeightTiles, core: bool, built: &mut Built) -> Option<u32> {
     use crate::activation::trackinfo::{self, MANIFEST_KEY, MAX_TILES, STOCK_TILES};
     let code = &pkg.track_code;
-    let asked = trackinfo::asked(code, pkg.extra.get(MANIFEST_KEY))?;
-    let file = match trackinfo::archive_tiles(&dir.join(&pkg.erp)) {
+    let file = match tiles.file {
         Ok(n) => n,
         Err(e) => {
             built.warnings.push(format!(
@@ -953,11 +1131,9 @@ fn track_height_tiles(dir: &Path, pkg: &TrackPackage, core: bool, built: &mut Bu
                  the game ends a session there with 'Ne heap error 0x16 in heap TRACK_INFO'"
             ));
         }
-        return Ok(None);
+        return None;
     }
-    let Some(block) = trackinfo::needed(file, asked) else {
-        return Ok(None);
-    };
+    let block = trackinfo::needed(file, tiles.asked)?;
     built.lines.push(match over {
         Some(n) => format!(
             "{code}: its trackinfobin holds {n} height tiles, more than the game's {STOCK_TILES}; the core makes the \
@@ -971,7 +1147,7 @@ fn track_height_tiles(dir: &Path, pkg: &TrackPackage, core: bool, built: &mut Bu
              {MAX_TILES} are left out and their cells read wrong heights"
         ));
     }
-    Ok(Some(block))
+    Some(block)
 }
 
 /// The menu UI lists the build makes a track record's pictures for: its rows come from the core

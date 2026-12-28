@@ -52,10 +52,13 @@
 [career] R&D graph: a team of this career has no team record (is the add-on that brought it in off?); its line is drawn grey
 [career] R&D comparison: team stat id %u of this career has no team record (is the add-on that brought it in off?); left out
 [career] R&D comparison: team stat id %u is the one compared against; the panel uses another team, or shows none
+[career] session: a team of this career has no team record; its colours and crew are left as they are
+[career] session: team %u of this career has no team record (was the career restored without its team?); its colours and crew are left as they are
 [career] absent team guard: %s is not resolved on this build, so its screen can still fault
 [career] absent team guard: %s: the hook failed: %s
 [career] absent team guard off (SWOFTY_ABSENT_TEAM_GUARD=%s)
 [career] absent team guard armed: R&D screens no longer fault on a career team whose add-on is off
+[career] absent team guard armed: a session no longer faults on a career team with no team record
 
 [log career/activity_resume_guard.cpp]
 [career] activity resume: the championship has no race length fields (its track is not in the game mode's track list); the report keeps the default
@@ -82,6 +85,9 @@
 
 [log career/driver_head_miss_guard.cpp]
 [drivers] %s
+[drivers] menu driver: head group %u is not in the table (a driver with no look record?); it wears the first group
+[drivers] menu driver guard: the hook failed: %s
+[drivers] menu driver guard armed: a driver with no head group is given the first one instead of faulting
 [drivers] head guard off (SWOFTY_DRIVER_HEAD_GUARD=%s)
 [drivers] head guard off: the lookup site is not readable
 [drivers] head guard off: the lookup functions are not where they were proven to be

@@ -128,6 +128,10 @@ Creators with the [Addon Creator role](/using/addon-browser#publish-your-own) pu
 - **Review:** the version shows **Pending review**, and Swofty sends a Discord message when it's reviewed.
 - **Yank:** **Stop offering this version to players** yanks a version, and **Unyank** undoes it. It's the only action on a version. Players who have a yanked version installed see it as [withdrawn](/using/addons#withdrawn) on the Addons page.
 
+### Co-publishing {#co-publishing}
+
+An addon has 1 to 4 publishers with the same rights, so any of them can publish its next version. Invite people under **Publishers** on the addon's page on the [Publish page](/publish/); they join when they accept, which needs the Addon Creator role. The addon's id stays in its namespace whoever publishes it. See [Publish with others](/using/addon-browser#co-publishing).
+
 ### Markdown {#markdown}
 
 Descriptions and changelogs show headings, paragraphs, bullet and numbered lists, quotes, code blocks, rules, tables, columns, bold, italics, inline code and links. HTML and pictures inside the text are left out. Links open when they start with `https://`, `mailto:` or `/`; other links show as plain text.

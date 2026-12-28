@@ -123,6 +123,20 @@ inline bool redirects(bool armed, size_t entries, std::string_view route, bool &
     return !new_career && redirects(armed, entries, route, my_team);
 }
 
+// The modes a career was started in during this session. The list is settings.json's, written at Play, so it cannot hold
+// such a career: that mode's continue route stays with the game's own screen, which reads the save slots as they are now.
+struct Started {
+    bool driver = false, my_team = false;
+
+    void loaded(bool in_my_team, bool from_slot)
+    {
+        if (!from_slot)
+            (in_my_team ? my_team : driver) = true;
+    }
+
+    bool unlisted(bool in_my_team) const { return in_my_team ? my_team : driver; }
+};
+
 enum class Action { Load, Ask, Refuse };
 
 inline Action press(const Entry &e)

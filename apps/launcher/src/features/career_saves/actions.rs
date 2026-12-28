@@ -4,15 +4,30 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::*;
 use swofty_core::profile::VANILLA;
 use swofty_core::saves::launcher as launcher_saves;
+use swofty_core::saves::team_check::{self, Verdict};
 use swofty_core::saves::vault::restore::Running;
 use swofty_core::saves::vault::{self, Location, Vault};
 use swofty_i18n::{tr, trf};
 
+use super::ask_restore::{next_question, still_asked};
 use super::labels::{missing_warning, notice_body, notice_title};
 use super::steam::steam_save_in;
 use crate::shell::{Prompt, Shell};
 use crate::ui::format::ago_since as ago;
 use crate::ui::scale::px;
+
+fn copy_warning(verdict: &Verdict) -> Option<String> {
+    match verdict {
+        Verdict::Kept => None,
+        Verdict::Lost(careers) => Some(trf!(
+            "It does not hold the team of {careers}. Restoring only that career later would bring it back without its team. To get it back, restore the whole version the launcher keeps now, under Versions.",
+            careers = careers.join(", ")
+        )),
+        Verdict::Unchecked => {
+            Some(tr("The launcher could not check whether your My Team careers keep their team.").to_owned())
+        }
+    }
+}
 
 impl Shell {
     pub(crate) fn show_saves_notice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -39,8 +54,39 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let question = next_question();
+        let root = self.store.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let (from_read, to_read) = (from.clone(), to.clone());
+            let verdict = cx
+                .background_executor()
+                .spawn(async move {
+                    launcher_saves::store_for(&root, &to_read, &from_read)
+                        .map(|store| team_check::copy_check(&from_read, &store))
+                })
+                .await;
+            if !still_asked(question) {
+                return;
+            }
+            this.update_in(cx, |s, window, cx| {
+                s.ask_checked_copy(from, from_name, to, verdict, window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn ask_checked_copy(
+        &mut self,
+        from: Location,
+        from_name: String,
+        to: String,
+        verdict: Option<Verdict>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let shell = cx.entity().downgrade();
-        let text = trf!(
+        let mut text = trf!(
             "{from} replaces the save of {to}. Its current save is kept as a version.",
             from = match from_name == VANILLA {
                 true => tr("Your Steam save").to_owned(),
@@ -48,6 +94,10 @@ impl Shell {
             },
             to = to
         );
+        if let Some(warning) = verdict.as_ref().and_then(copy_warning) {
+            crate::app::app_log::note(&format!("saves: copy into {to} asked with a team warning"));
+            text = format!("{text} {warning}");
+        }
         let steam = from_name == VANILLA;
         let title = match steam {
             true => trf!("Import from Steam into {profile}?", profile = to),
@@ -184,7 +234,9 @@ impl Shell {
                         "Restored your save from {when}. The save it replaced is kept as a version.",
                         when = ago(at as f64)
                     ),
-                    (Some(at), None) => trf!("Restored your save from {when}.", when = ago(at as f64)),
+                    (Some(at), None) => {
+                        trf!("Restored your save from {when}.", when = ago(at as f64))
+                    }
                     (None, _) => tr("Restored your save.").to_owned(),
                 };
                 match flagged.is_empty() {

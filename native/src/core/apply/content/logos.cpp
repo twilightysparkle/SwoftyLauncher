@@ -4,6 +4,7 @@
 #include "core/runtime/runtime.hpp"
 #include "core/render/badges/badge_images.hpp"
 #include "core/apply/content/logo_build.hpp"
+#include "core/apply/content/cached_archives.hpp"
 #include "core/apply/content/logo_cache.hpp"
 #include "core/apply/content/logo_deliver.hpp"
 #include "core/apply/content/par.hpp"
@@ -366,6 +367,10 @@ bool write_copy(const std::wstring &path, const std::function<bool(const erpfile
                                                      return true;
                                                  },
                                                  why);
+    if (ok && !FlushFileBuffers(out)) {
+        last = GetLastError();
+        ok = false;
+    }
     if (out != INVALID_HANDLE_VALUE)
         CloseHandle(out);
     if (ok && !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
@@ -611,6 +616,27 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
                 return GetFileAttributesW(runtime::under_swofty(dir + file).c_str()) != INVALID_FILE_ATTRIBUTES;
             },
             cached_built, routes, &sources);
+    std::wstring records_path = runtime::under_swofty(dir + cached_archives::RECORDS);
+    std::string records_before = runtime::read_file(records_path, size_t(1) << 20);
+    cached_archives::Records records = cached_archives::records_parse(records_before);
+    auto save_records = [&] {
+        std::string now = cached_archives::records_text(records);
+        if (now != records_before && runtime::write_file(records_path, now))
+            records_before = now;
+    };
+    bool damaged = false;
+    for (auto &r : routes) {
+        std::string line;
+        if (cached_archives::reusable(runtime::under_swofty(dir), r.second, records, line))
+            continue;
+        damaged = true;
+        if (!line.empty())
+            report.lines.push_back("team.logo: " + line);
+    }
+    if (damaged) {
+        routes.clear();
+        sources.clear();
+    }
     if (routes.empty() && unwritable) {
         report.lines.push_back(logo_deliver::unwritable_line("swofty/" + dir, unwritable));
         report.refused += int(wants.size());
@@ -675,7 +701,8 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
         struct Rewrite {
             const std::string *rel = nullptr;
             const erpfile::Changes *changes = nullptr;
-            std::string file, why;
+            std::string file, why, damaged;
+            cached_archives::Written written;
             uint32_t error = 0;
             uint64_t whole = 0;
             bool hashed = false, reuse = false, ok = false, late = false;
@@ -698,25 +725,38 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
         par::each(jobs.size(), [&](size_t i) {
             Rewrite &j = jobs[i];
             j.hashed = *j.rel == logo_build::DATABASES && hash_file(*j.rel, j.whole);
-            uint64_t have = 0;
-            if (j.reuse && runtime::file_size(runtime::under_swofty(dir + j.file), &have) && have > 0) {
-                j.ok = true;
-                return;
-            }
-            j.reuse = false;
-            if (steps.total_ms() > BUDGET_MS) {
-                j.late = true;
-                return;
-            }
-            auto src = env.open(*j.rel);
-            j.ok = write_copy(
-                runtime::under_swofty(dir + j.file),
-                [&](const erpfile::Sink &sink, std::string &w) {
-                    erpfile::Archive arc;
-                    return src && erpfile::open(*src, arc, w) && erpfile::rewrite(*src, arc, *j.changes, sink, w);
-                },
-                j.why, &j.error);
+            cached_archives::Obtained got =
+                cached_archives::obtain(runtime::under_swofty(dir), j.file, records, j.reuse,
+                                        [&](const std::filesystem::path &to, uint64_t &resources, std::string &why) {
+                                            if (steps.total_ms() > BUDGET_MS) {
+                                                j.late = true;
+                                                return false;
+                                            }
+                                            auto src = env.open(*j.rel);
+                                            return write_copy(
+                                                to.wstring(),
+                                                [&](const erpfile::Sink &sink, std::string &w) {
+                                                    erpfile::Archive arc;
+                                                    if (!src || !erpfile::open(*src, arc, w))
+                                                        return false;
+                                                    resources = arc.entries.size();
+                                                    return erpfile::rewrite(*src, arc, *j.changes, sink, w);
+                                                },
+                                                why, &j.error);
+                                        });
+            j.reuse = got.use == cached_archives::Use::reused;
+            j.ok = got.use != cached_archives::Use::stock;
+            j.written = got.written;
+            j.damaged = got.damaged;
+            j.why = got.why;
         });
+        for (auto &j : jobs) {
+            if (!j.damaged.empty())
+                report.lines.push_back("team.logo: " + j.damaged);
+            if (j.ok && !j.reuse)
+                records[j.file] = j.written;
+        }
+        save_records();
         size_t late = std::count_if(jobs.begin(), jobs.end(), [](const Rewrite &j) { return j.late; });
         for (auto &j : jobs)
             if (j.ok)
@@ -805,6 +845,16 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
                                        (why.empty() ? "" : ": " + why) + "; the logos are built again");
                 return false;
             }
+            cached_archives::Written written;
+            std::string bad = cached_archives::fault(path, nullptr, &written);
+            if (!bad.empty()) {
+                DeleteFileW(path.c_str());
+                report.lines.push_back("team.logo: the cached copy of " + rel + " made again is damaged: " + bad +
+                                       "; the logos are built again");
+                return false;
+            }
+            records[file] = written;
+            save_records();
             sources[rel] = whole;
             runtime::write_file(runtime::under_swofty(dir + manifest_name),
                                 logo_cache::manifest_text(cached_built, routes, sources));
@@ -886,6 +936,9 @@ void deliver_logos(const std::vector<LogoImage> &logos, LogoReport &report)
         keep.insert(r.second);
     keep.insert(manifest_name);
     keep.insert(partial.begin(), partial.end());
+    for (auto it = records.begin(); it != records.end();)
+        it = keep.count(it->first) ? std::next(it) : records.erase(it);
+    save_records();
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW((runtime::under_swofty(dir) + L"logos_*").c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) {

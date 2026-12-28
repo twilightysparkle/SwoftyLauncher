@@ -17,6 +17,7 @@ pub mod pages;
 pub mod patch;
 pub mod pit_info;
 pub mod rows;
+pub mod share_setup;
 pub mod stock_rows;
 pub mod tile_image;
 pub mod track_select;

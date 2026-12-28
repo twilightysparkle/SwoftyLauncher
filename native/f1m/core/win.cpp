@@ -27,6 +27,8 @@
 #include "exit_record.hpp"
 #include "guard.hpp"
 #include "guard_veh.hpp"
+#include "guarded_call.hpp"
+#include "hook_slot.hpp"
 #include "live.hpp"
 #include "looks_guard.hpp"
 #include "log.hpp"
@@ -34,30 +36,21 @@
 
 namespace {
 
-template <class F> bool guarded(F body)
-{
-    uint32_t thread = GetCurrentThreadId();
-    f1m::crash::guard_enter(thread);
-    bool ok = true;
-    __try {
-        body();
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        ok = false;
-    }
-    f1m::crash::guard_exit(thread);
-    return ok;
-}
-
 bool guarded_copy(void *to, const void *from, size_t n)
 {
-    return guarded([&] { std::memcpy(to, from, n); });
+    return f1m::seh::run([&] { std::memcpy(to, from, n); });
+}
+
+template <class F> bool into_game(uintptr_t fn, F body)
+{
+    return f1m::seh::call(fn, body, [](const char *line) { f1m::log().line("%s", line); });
 }
 
 using GameFn = uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
 
 bool guarded_call(GameFn fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t *ret)
 {
-    return guarded([&] { *ret = fn(a, b, c, d); });
+    return into_game(reinterpret_cast<uintptr_t>(fn), [&] { *ret = fn(a, b, c, d); });
 }
 
 using GameFloatFn = uintptr_t (*)(uintptr_t, float);
@@ -66,23 +59,23 @@ using Game6Fn = uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintpt
 
 bool guarded_call_float3(GameFloat3Fn fn, uintptr_t a, uintptr_t b, float x, uintptr_t d, uintptr_t *ret)
 {
-    return guarded([&] { *ret = fn(a, b, x, d); });
+    return into_game(reinterpret_cast<uintptr_t>(fn), [&] { *ret = fn(a, b, x, d); });
 }
 
 bool guarded_call6(Game6Fn fn, const uintptr_t *a, uintptr_t *ret)
 {
-    return guarded([&] { *ret = fn(a[0], a[1], a[2], a[3], a[4], a[5]); });
+    return into_game(reinterpret_cast<uintptr_t>(fn), [&] { *ret = fn(a[0], a[1], a[2], a[3], a[4], a[5]); });
 }
 
 bool guarded_call_float(GameFloatFn fn, uintptr_t a, float x, uintptr_t *ret)
 {
-    return guarded([&] { *ret = fn(a, x); });
+    return into_game(reinterpret_cast<uintptr_t>(fn), [&] { *ret = fn(a, x); });
 }
 
 bool guarded_try_lock(LPCRITICAL_SECTION cs)
 {
     bool got = false;
-    return guarded([&] { got = TryEnterCriticalSection(cs) != 0; }) && got;
+    return f1m::seh::run([&] { got = TryEnterCriticalSection(cs) != 0; }) && got;
 }
 
 void reentry_report(const char *hook, int limit)
@@ -474,7 +467,7 @@ std::string hook_error(const safetyhook::InlineHook::Error &e)
 
 std::string inline_hook(safetyhook::InlineHook &slot, uintptr_t at, void *detour)
 {
-    auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), detour);
+    auto h = f1m::create_hook(reinterpret_cast<void *>(at), detour);
     if (!h)
         return hook_error(h.error());
     slot = std::move(*h);
@@ -489,7 +482,9 @@ std::string redirect(uintptr_t site, size_t disp, size_t len, void *detour)
     if (!relay)
         return "no memory near the call for the relay";
     uint8_t jmp[14] = {0xFF, 0x25};
-    auto to = reinterpret_cast<uintptr_t>(detour);
+    auto to = reinterpret_cast<uintptr_t>(f1m::relay_to(detour));
+    if (!to)
+        return "no memory for the relay";
     std::memcpy(jmp + 6, &to, 8);
     std::memcpy(relay->data(), jmp, sizeof jmp);
     auto rel = static_cast<int32_t>(static_cast<intptr_t>(relay->address() - (site + len)));

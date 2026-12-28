@@ -1,5 +1,6 @@
 #pragma once
 #include "core/render/postfx/gpu.hpp"
+#include "core/render/postfx/pipeline_lock.hpp"
 #include "core/render/postfx/resource_watch.hpp"
 
 #include <windows.h>
@@ -7,7 +8,6 @@
 #include <d3d12.h>
 
 #include <atomic>
-#include <mutex>
 
 namespace render::postfx {
 
@@ -26,7 +26,7 @@ public:
     // game's barrier then runs as it would have. Whole-resource, unsplit barriers in direct lists only; one
     // copy per batch.
     void record(ID3D12GraphicsCommandList *list, UINT n, const D3D12_RESOURCE_BARRIER *barriers, const GpuContext &gpu,
-                const ResourceWatch &watched, std::recursive_mutex &lock, RetireQueue &retired, const unsigned &frame_count);
+                const ResourceWatch &watched, PipelineLock &lock, RetireQueue &retired, const unsigned &frame_count);
     // A place without readable depth asks for the copy: copies go on being made, and the copy is returned when
     // the game wrote its depth buffer this frame or the one before.
     ID3D12Resource *fresh(unsigned frame_count);

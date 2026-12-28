@@ -26,6 +26,8 @@ bool peek_target(bool my_team, Target &t);
 bool take_target(bool my_team, Target &t);
 void route_ran(const std::string &route);
 bool new_career_requested();
+void career_loaded(bool my_team, bool from_slot);
+bool started_unlisted(bool my_team);
 void press_noted(const std::string &state);
 bool press_recent(std::string &state);
 

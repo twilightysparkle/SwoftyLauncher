@@ -112,6 +112,23 @@ void arm()
     });
 }
 
+struct Reads {
+    std::mutex lock;
+    std::map<std::string, Default> defaults;
+};
+
+Reads &reads()
+{
+    static Reads r;
+    return r;
+}
+
+void note_read(const std::string &slot_key, const Default &def)
+{
+    std::lock_guard<std::mutex> lock(reads().lock);
+    reads().defaults.insert_or_assign(slot_key, def);
+}
+
 void note_fallback(const std::string &slot_key, const Pick &p)
 {
     static std::mutex mu;
@@ -125,6 +142,12 @@ void note_fallback(const std::string &slot_key, const Pick &p)
     swofty::log("[hud] %s: no placement in layout %s, using layout %s's", slot_key.c_str(), p.current, p.layout);
 }
 
+}
+
+std::map<std::string, Default> read_defaults()
+{
+    std::lock_guard<std::mutex> lock(reads().lock);
+    return reads().defaults;
 }
 
 uintptr_t flow_data()
@@ -152,6 +175,8 @@ extern "C" __declspec(dllexport) int SwoftyCoreHudSlotRead(const char *slot, con
     std::string addon = settings_addon(caller, dll);
     std::string k = slot && *slot && !addon.empty() ? s::key(addon, slot) : std::string();
     std::snprintf(out->key, sizeof out->key, "%s", k.c_str());
+    if (!k.empty())
+        s::note_read(k, def);
     s::arm();
     uintptr_t d = s::data();
     if (!d)

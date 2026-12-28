@@ -185,6 +185,17 @@ static void new_career()
     expect(!rl::redirects(true, rl::parse("").size(), "solo_career_continue_driver", mt, false),
            "zero rows redirect nothing and the list's own route is never redirected");
     expect(!rl::redirects(true, 2, rl::LIST_ROUTE, mt, false), "the list route is not a continue route, so it never loops");
+
+    rl::Started started;
+    started.loaded(false, true);
+    expect(!started.unlisted(false) && !started.unlisted(true), "a career loaded from a save slot is in the list");
+    started.loaded(false, false);
+    expect(started.unlisted(false), "a new Driver Career is not in the list written at Play");
+    expect(!started.unlisted(true), "My Team keeps the list");
+    started.loaded(false, true);
+    expect(started.unlisted(false), "loading another career does not list the new one");
+    started.loaded(true, false);
+    expect(started.unlisted(true), "a new My Team career is not in the list either");
     expect(rl::new_career_live(5000, 5000 + rl::NEW_CAREER_LIFE_MS) && !rl::new_career_live(5000, 5001 + rl::NEW_CAREER_LIFE_MS),
            "a New Career choice lasts its life");
     expect(!rl::new_career_live(0, 100), "no choice is never live");

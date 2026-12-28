@@ -5,7 +5,7 @@ description: Browse, install, and run standalone Tools in Swofty Launcher.
 
 # Tools
 
-Open **Discover**, then **Tools** in the section bar beside **Browser** and **Mod Packs**, to browse, install, and manage standalone apps.
+Open **Library**, then **Tools** in the section bar, and choose **Find more tools** to browse, install, and manage standalone apps.
 
 The Tools catalog shows apps for your platform. Choose **Install** in the catalog, or **Install package…** to install a `.swoftytool` you received directly. The Launcher downloads or extracts the package and checks it before making it available. Open it from the installed list. A Tool runs with your user account's permissions, so install packages from publishers you trust.
 

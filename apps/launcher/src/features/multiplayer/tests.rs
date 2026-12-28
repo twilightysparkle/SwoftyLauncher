@@ -4404,6 +4404,51 @@ mod room_copies {
     }
 
     #[test]
+    fn the_addon_the_launcher_keeps_is_never_another_copy() {
+        let mut state = stepped(Phase::InLobby, false, vec![step("addons", "done")]);
+        let before = state.clone();
+        state.members = vec![other("Ana", true, &["Simplified for Swofty 0.14.6"])];
+        note_other_copies(&mut state);
+        assert_eq!(state.steps, before.steps);
+        state.members = vec![other(
+            "Ana",
+            true,
+            &[
+                "Simplified for Swofty 0.14.6",
+                "Simplified for Swofty Extras 1.0.0",
+                "Snowfall 1.0.0",
+            ],
+        )];
+        note_other_copies(&mut state);
+        let problem = state.steps[0].problem.as_ref().unwrap();
+        assert_eq!(
+            super::super::model::fix_lines(&problem.fix_plan),
+            ["Simplified for Swofty Extras 1.0.0", "Snowfall 1.0.0"]
+        );
+    }
+
+    #[test]
+    fn another_version_of_the_addon_the_launcher_keeps_says_who_is_behind() {
+        let version = |v: &str| semver::Version::parse(v).unwrap();
+        let line = |mine: Option<&str>| {
+            super::super::model::blocker_line(&swofty_core::online::multiplayer::matching::Blocker::Managed {
+                name: "Simplified for Swofty".into(),
+                version: version("0.14.6"),
+                mine: mine.map(version),
+            })
+        };
+        assert_eq!(
+            line(Some("0.14.5")),
+            "Your Simplified for Swofty is 0.14.5 and the host has 0.14.6; press Update in Swofty Launcher, restarting it first if Play doesn't say Update"
+        );
+        assert_eq!(
+            line(Some("0.15.0")),
+            "The host's Simplified for Swofty is 0.14.6, older than your 0.15.0; ask them to press Update in Swofty Launcher, restarting it first if Play doesn't say Update"
+        );
+        assert!(line(None).contains("installs it by itself"));
+    }
+
+    #[test]
     fn the_host_sees_which_guest_has_another_copy() {
         let mut state = stepped(Phase::InLobby, true, vec![step("addons", "done")]);
         state.members = vec![

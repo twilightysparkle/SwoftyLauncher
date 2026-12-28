@@ -3105,12 +3105,16 @@ typedef struct SwoftyLapHost {
     const char *(*core_version)(void);
     /* Version 4: the input devices and the virtual pad, SwoftyLapInput. */
     int (*input)(SwoftyLapInput *out);
+    /* Version 5: 1 when the driver shares the car setup of the laps they set (Share Car Setup on the Time Trial team
+       select), else 0. */
+    int (*share_setup)(void);
 } SwoftyLapHost;
 
-#define SWOFTY_LAP_HOST_VERSION 4
+#define SWOFTY_LAP_HOST_VERSION 5
 #define SWOFTY_LAP_HOST_V1_SIZE offsetof(SwoftyLapHost, mark)
 #define SWOFTY_LAP_HOST_V2_SIZE offsetof(SwoftyLapHost, core_version)
 #define SWOFTY_LAP_HOST_V3_SIZE offsetof(SwoftyLapHost, input)
+#define SWOFTY_LAP_HOST_V4_SIZE offsetof(SwoftyLapHost, share_setup)
 #define SWOFTY_LAP_CAR_SPEED 1u
 #define SWOFTY_LAP_CAR_PEDALS 2u
 #define SWOFTY_LAP_CAR_STEER 4u

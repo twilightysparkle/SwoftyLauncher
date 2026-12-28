@@ -7,6 +7,7 @@ use swofty_core::updates::release::current_version;
 use swofty_i18n::{tr, trf, trn};
 
 use super::Browser;
+use super::Ring;
 use super::sidebar::shelf_tint;
 use super::{day, since};
 use crate::shell::Shell;
@@ -93,7 +94,14 @@ impl Shell {
                     .gap(px(4.))
                     .min_w_0()
                     .pt(px(6.))
-                    .child(self.byline(a, "browser-detail-by".into(), 15., p, cx))
+                    .child(self.byline(
+                        a,
+                        "browser-detail-by".into(),
+                        15.,
+                        Ring::flat(p.background),
+                        p,
+                        cx,
+                    ))
                     .child(
                         div()
                             .flex_shrink_0()

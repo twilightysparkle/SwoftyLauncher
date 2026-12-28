@@ -9,6 +9,7 @@
 
 #include "crash.hpp"
 #include "guard_veh.hpp"
+#include "guarded_call.hpp"
 
 extern "C" {
 uint32_t guarded_load(void);
@@ -38,30 +39,42 @@ void heap_owner_site(void);
 
 __asm__(".text\n"
         ".globl guarded_load\n"
+        ".seh_proc guarded_load\n"
         "guarded_load:\n"
         "  push %r13\n"
+        "  .seh_pushreg %r13\n"
+        "  .seh_endprologue\n"
         "  xor %r13d, %r13d\n"
         ".globl guarded_site\n"
         "guarded_site:\n"
         "  movzbl 0x110(%r13), %eax\n"
         "  pop %r13\n"
         "  ret\n"
+        ".seh_endproc\n"
         ".globl unguarded_load\n"
+        ".seh_proc unguarded_load\n"
         "unguarded_load:\n"
         "  push %r13\n"
+        "  .seh_pushreg %r13\n"
+        "  .seh_endprologue\n"
         "  xor %r13d, %r13d\n"
         "  movzbl 0x110(%r13), %eax\n"
         "  pop %r13\n"
         "  ret\n"
+        ".seh_endproc\n"
         ".globl bad_base_load\n"
+        ".seh_proc bad_base_load\n"
         "bad_base_load:\n"
         "  push %r13\n"
+        "  .seh_pushreg %r13\n"
+        "  .seh_endprologue\n"
         "  mov $8, %r13d\n"
         ".globl bad_base_site\n"
         "bad_base_site:\n"
         "  movzbl 0x110(%r13), %eax\n"
         "  pop %r13\n"
         "  ret\n"
+        ".seh_endproc\n"
         ".globl heap_pop_rax\n"
         "heap_pop_rax:\n"
         "  mov %rcx, %rdx\n"
@@ -146,12 +159,16 @@ __asm__(".text\n"
         "  pop %rbx\n"
         "  ret\n"
         ".globl learn_load\n"
+        ".seh_proc learn_load\n"
         "learn_load:\n"
         "  push %rdi\n"
+        "  .seh_pushreg %rdi\n"
+        "  .seh_endprologue\n"
         "  mov %rcx, %rdi\n"
         "  movzbl -1(%rdi), %eax\n"
         "  pop %rdi\n"
         "  ret\n"
+        ".seh_endproc\n"
         ".globl learn_grow\n"
         "learn_grow:\n"
         "  movslq 0x30(%rcx), %rax\n"
@@ -221,6 +238,20 @@ __asm__(".text\n"
         "  ret\n");
 
 extern "C" void bad_base_site(void);
+
+static std::string swallowed_lines;
+static int swallowed_count = 0;
+static volatile uintptr_t unmapped_address = 0x10000000000ull;
+
+__attribute__((noinline)) static uint64_t read_unmapped() { return *reinterpret_cast<volatile uint64_t *>(unmapped_address); }
+
+__attribute__((noinline)) static uint64_t answer_seven() { return 7; }
+
+static void keep_line(const char *line)
+{
+    swallowed_lines += line;
+    swallowed_count++;
+}
 
 static int fails = 0;
 static int caught_count = 0;
@@ -461,6 +492,31 @@ int main()
         check(faults_at(0x3000ull, &got) == EXCEPTION_ACCESS_VIOLATION && file_text(log).size() > before + first.size(),
               "and the next fault is recorded too");
         VirtualFree(pages, 0, MEM_RELEASE);
+    }
+    {
+        f1m::crash::reset();
+        uint64_t ret = 1;
+        auto call = [&](uint64_t (*fn)()) {
+            return f1m::seh::call(reinterpret_cast<uintptr_t>(fn), [&] { ret = fn(); }, keep_line);
+        };
+        check(call(answer_seven) && ret == 7 && swallowed_count == 0, "a call that returns gives its value and no line");
+        check(!call(read_unmapped) && ret == 7 && swallowed_count == 1, "a call that faults answers false, with one line");
+        check(swallowed_lines.find("EXCEPTION_ACCESS_VIOLATION (0xc0000005) at guard_wine_test.exe+0x") != std::string::npos &&
+                  swallowed_lines.find(" in the core, calling guard_wine_test.exe+0x") != std::string::npos,
+              "the line names the module and offset, the step and the function called");
+        check(!call(read_unmapped) && swallowed_count == 1, "the same fault again gives no line");
+        f1m::crash::reset();
+        swallowed_count = 0;
+        {
+            f1m::crash::Step unreadable(reinterpret_cast<const char *>(unmapped_address));
+            auto &faulted = f1m::crash::context().guarded_faults;
+            const uint64_t before = faulted.load();
+            check(!call(read_unmapped) && ret == 7 && swallowed_count == 0 && faulted.load() == before + 2,
+                  "a fault in the report's lookup or format gives no line, the result the same");
+            check(!call(read_unmapped) && swallowed_count == 0 && faulted.load() == before + 3,
+                  "and the report is not tried again");
+        }
+        check(!f1m::crash::guarded(GetCurrentThreadId()), "the thread is not left guarded");
     }
     std::printf("f1m track guard (wine): %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

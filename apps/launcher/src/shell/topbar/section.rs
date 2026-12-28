@@ -22,6 +22,7 @@ fn view_icon(page: Page) -> IconName {
         Page::LibraryTools | Page::Tools => IconName::Wrench,
         Page::Browser => IconName::Compass,
         Page::Modpacks => IconName::Package,
+        Page::Setups => IconName::SlidersHorizontal,
         Page::Multiplayer => IconName::Flag,
         Page::Moderation => IconName::ShieldCheck,
         _ => IconName::Circle,
@@ -54,7 +55,7 @@ impl Shell {
                 let (right, pins) = self.library_bar_right(p, views_width, cx).unzip();
                 (self.library_bar_left(p, cx), right, pins)
             }
-            Tab::Discover | Tab::Tools => (
+            Tab::Discover => (
                 self.discover_bar_left(p, cx),
                 self.discover_bar_right(p, cx),
                 None,

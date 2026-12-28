@@ -23,7 +23,7 @@ use swofty_core::games::f1_manager_24::multiplayer::{self as mp, Client, Here, L
 use swofty_core::games::f1_manager_24::seasons::start;
 use swofty_i18n::{tr, trf};
 
-use super::manager::{Dialog, Work, sentence};
+use super::manager::{Ask, Dialog, Work, sentence};
 use super::room_dialog::dialog_card;
 use crate::app::app_log::note;
 use crate::shell::Shell;
@@ -105,6 +105,8 @@ pub(crate) struct Create {
     pub(crate) race_ai: u8,
     pub(crate) car_dev: u8,
     pub(crate) public: bool,
+    /// Create room was pressed and waits for the module. Closing the dialog drops it, and so the room.
+    pub(crate) awaits_module: bool,
 }
 
 impl Default for Create {
@@ -117,6 +119,7 @@ impl Default for Create {
             race_ai: 2,
             car_dev: 2,
             public: false,
+            awaits_module: false,
         }
     }
 }
@@ -307,9 +310,16 @@ impl Shell {
                 return;
             }
         };
-        if let Err(e) = self.manager_ask() {
-            self.manager.error = Some(e);
-            cx.notify();
+        let ask = match self.manager_ask() {
+            Ok(ask) => ask,
+            Err(e) => {
+                self.manager.error = Some(e);
+                cx.notify();
+                return;
+            }
+        };
+        if mp::loaded().is_none() {
+            self.manager_load_then_create(ask, window, cx);
             return;
         }
         self.manager.pending = Some(Pending {
@@ -323,6 +333,46 @@ impl Shell {
         self.manager.dialog = None;
         self.manager.error = None;
         self.play_side(window, cx);
+        cx.notify();
+    }
+
+    /// Loads the module the new room is made with and then makes it. Without the module the game is not started:
+    /// it would make the career and no room.
+    fn manager_load_then_create(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        if self.manager.working.is_some() {
+            return;
+        }
+        self.manager.working = Some(Work::Create);
+        self.manager.error = None;
+        if let Some(Dialog::Create(c)) = &mut self.manager.dialog {
+            c.awaits_module = true;
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move { ask.ready().map(drop) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.manager.working = None;
+                if !take_awaited(&mut this.manager.dialog) {
+                    note("play: F1 Manager 2024: multiplayer: the room's dialog was closed; no room is made");
+                    cx.notify();
+                    return;
+                }
+                match loaded {
+                    Ok(()) => this.manager_create(window, cx),
+                    Err(e) => {
+                        note(&format!(
+                            "play: F1 Manager 2024: multiplayer: no room was made: {e}"
+                        ));
+                        this.manager.error = Some(e);
+                        cx.notify();
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
         cx.notify();
     }
 
@@ -846,6 +896,14 @@ impl Shell {
     }
 }
 
+/// Whether `dialog` is still the one whose Create room waits for the module; it waits no longer.
+fn take_awaited(dialog: &mut Option<Dialog>) -> bool {
+    match dialog {
+        Some(Dialog::Create(c)) => std::mem::take(&mut c.awaits_module),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -857,6 +915,21 @@ mod tests {
             team: Some(3),
             ..Create::default()
         }
+    }
+
+    #[test]
+    fn a_dialog_closed_while_the_module_loads_makes_no_room() {
+        let asked = Create {
+            awaits_module: true,
+            ..ready()
+        };
+        let mut dialog = Some(Dialog::Create(asked));
+        assert!(take_awaited(&mut dialog));
+        assert!(!take_awaited(&mut dialog));
+        let mut closed = None;
+        assert!(!take_awaited(&mut closed));
+        let mut reopened = Some(Dialog::Create(Create::default()));
+        assert!(!take_awaited(&mut reopened));
     }
 
     #[test]

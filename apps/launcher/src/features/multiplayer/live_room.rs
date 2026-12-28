@@ -19,7 +19,7 @@ use super::manager::{SEATS, Work, ago, can_free_team};
 use super::manager_other::Other;
 use super::manager_page::hint;
 use super::manager_shown::team_colour;
-use super::manager_start::{Way, fault_text, log_notices, own_fault_text};
+use super::manager_start::{Way, fault_text, log_notices, name_ue4ss, own_fault_text};
 use crate::app::app_log::note;
 use crate::shell::Shell;
 use crate::ui::format::game_day;
@@ -279,7 +279,7 @@ impl Shell {
                     .and_then(PageMember::fault)
                     .unwrap_or(mp::Fault::Core);
                 let text = match paused.member == g.me {
-                    true => own_fault_text(&fault),
+                    true => name_ue4ss(own_fault_text(&fault), self.manager_copy().as_deref()),
                     false => fault_text(&paused.name, &fault),
                 };
                 let member = paused.member.clone();

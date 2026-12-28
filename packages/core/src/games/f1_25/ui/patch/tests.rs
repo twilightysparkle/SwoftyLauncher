@@ -1908,6 +1908,10 @@ fn stock_tooltips() -> Vec<u8> {
             "change_driver",
             tooltip("change_driver", "#a.driver", "Change Driver"),
         ),
+        (
+            "toggle_equal_car_performance",
+            tooltip("toggle_equal_car_performance", "#a.ecp", "Equal"),
+        ),
     ]);
     Pkg {
         name: *b"UIDB",
@@ -1940,6 +1944,7 @@ fn the_launcher_tooltips_go_in_once_and_a_second_build_on_its_own_output_writes_
     assert_eq!(tooltip_text(&once, MOD_MENU), PROMPT_LABEL);
     assert_eq!(tooltip_text(&once, MOD_MENU_OFFLINE), OFFLINE_PROMPT);
     assert_eq!(tooltip_text(&once, "swofty_adjust"), "Adjust");
+    assert_eq!(tooltip_text(&once, "swofty_share_setup"), "Share Car Setup");
     assert_eq!(tooltip_text(&once, "delete"), "Delete");
     assert_eq!(tooltips(&once, "swofty_adjust").unwrap(), once);
 }

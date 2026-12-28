@@ -4,7 +4,6 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { Note } from "./note-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp/parts.js"), "utf8");
@@ -12,12 +11,14 @@ const GEARBOX = 2, FRONT_WING = 4;
 const NAMES = { "[Part_Type_Gearbox]": "Gearbox", "[Part_Type_FrontWing]": "Front wing", "[MOSS]": "Moss" };
 
 // A guest with both cars on the set-up page of the race. Every part of car 1 is item 10 and up, of car 2 item 30 and up.
-async function world({ host = false, queue = true, words = true, missing = null } = {}) {
+async function world({ host = false, words = true, missing = null, view = "RaceWeekend", room = true, first = "PreSession" } = {}) {
     let module = null;
     let clock = 0;
     let jobs = [];
     let screen = null;
-    const shown = [];
+    let up = null;
+    let held = 0;
+    const logged = [];
     const values = { "Weekend/currentStage": 9, "Parts/missingPartsCar1": missing !== null, "Parts/missingPartsCar2": false,
         "RaceSim/PlayerCar1/driverIndex": 5, "RaceSim/PlayerCar2/driverIndex": 6, "DriverData/5/driverLastName": "[MOSS]", "DriverData/6/driverLastName": "Clark" };
     const put = (car, type, item) => { values[`Parts/Types/${type}/installedOnCar${car}Item`] = item; };
@@ -25,23 +26,32 @@ async function world({ host = false, queue = true, words = true, missing = null 
         put(1, type, type === missing ? null : 10 + type);
         put(2, type, 30 + type);
     }
-    const Tell = { on: queue, say(args, still) { if (this.on) shown.push({ text: args[0] + " | " + args[4].description, still }); return this.on; } };
-    const Native = { create: () => ({ watchScreen: (fn) => { screen = fn; fn({ name: "PreSession" }); }, remove() { screen = null; } }) };
+    const h = (type, props, ...children) => ({ type, props: { ...props, children: children.flat() } });
+    const Kit = { h, Text: "Text", use: () => { held++; return () => { held--; }; } };
+    const Native = { create: () => ({ watchScreen: (fn) => { screen = fn; fn({ name: first }); }, remove() { screen = null; } }) };
     vm.runInNewContext(source, {
-        define: (_d, f) => { module = f(Native, Note, Tell); },
+        define: (_d, f) => { module = f(Native, Kit); },
         setTimeout: (f, ms) => { const job = { f, at: clock + ms }; jobs.push(job); return job; },
         clearTimeout: (job) => { jobs = jobs.filter((j) => j !== job); }
     });
-    const live = { me: "a", race: {}, members: [{ id: "a", host }, { id: "b", host: !host }] };
+    const live = { race: {}, me: "u2", members: [{ id: "u2", host }] };
     const race = { session: { inSession: false } };
-    const std = { screen: { view: "RaceWeekend" }, race, log: { info() { } }, game: {
-        data: { get: (p, name, other) => values[p.concat(name).join("/")] ?? other },
-        require: () => (words ? Promise.resolve({ translate: (k) => NAMES[k] || k }) : Promise.reject(new Error("not there")))
-    } };
-    const undo = module.mount(std, { get: () => ({ live }) });
+    const read = (tree) => (typeof tree === "string" ? [tree] : (tree.props.children || []).flatMap(read));
+    const std = { screen: { view }, race, log: { info: (m) => logged.push(m) },
+        css: () => { held++; return { remove: () => { held--; } }; },
+        ui: { mount(_where, type, props) {
+            const show = (p) => read(type(p).props.children.length ? type(p) : "");
+            up = show(props);
+            return { update: (p) => { up = show(p); }, remove: () => { up = null; } };
+        } },
+        game: {
+            data: { get: (p, name, other) => values[p.concat(name).join("/")] ?? other },
+            require: () => (words ? Promise.resolve({ translate: (k) => NAMES[k] || k }) : Promise.reject(new Error("not there")))
+        } };
+    const undo = module.mount(std, { get: () => ({ live: room ? live : null }) });
     await new Promise(setImmediate);
-    const w = { shown, values, put, live, race, Tell, undo, module, goes: (name) => screen({ name }), waits: () => jobs.length,
-        said: () => shown.map((s) => s.text),
+    const w = { values, put, live, race, undo, module, logged, goes: (name) => screen({ name }), waits: () => jobs.length, held: () => held,
+        up: () => up,
         run(seconds) {
             for (let i = 0; i < seconds; i++) {
                 clock += 1000;
@@ -54,146 +64,135 @@ async function world({ host = false, queue = true, words = true, missing = null 
     return w;
 }
 
-const STAYS = "Only in your game, not in the race.";
+const STAYS = "Parts you change now stay in your game only, not in the race.";
 
-test("a part a guest puts on a car is named once, by the game's own word for it", async () => {
+test("the warning stays for as long as a part a guest put on is on the car", async () => {
     const w = await world();
-    assert.deepEqual(w.said(), []);
-    w.put(1, FRONT_WING, 77);
-    w.run(20);
-    assert.deepEqual(w.said(), ["Moss: Front wing | " + STAYS]);
-    w.put(2, GEARBOX, 78);
-    w.put(2, FRONT_WING, 79);
-    w.run(20);
-    assert.deepEqual(w.said().slice(1), ["Clark: Gearbox, Front wing | " + STAYS]);
-});
-
-test("the part from before says nothing, takes back what still waits, and a change after it is named again", async () => {
-    const w = await world();
+    assert.equal(w.up(), null);
     w.put(1, FRONT_WING, 77);
     w.run(2);
-    assert.equal(w.shown[0].still(), true);
+    assert.deepEqual(w.up(), ["Moss: Front wing", STAYS]);
+    w.run(600);
+    assert.deepEqual(w.up(), ["Moss: Front wing", STAYS]);
+    w.put(2, GEARBOX, 78);
+    w.run(2);
+    assert.deepEqual(w.up(), ["Moss: Front wing", "Clark: Gearbox", STAYS]);
     w.put(1, FRONT_WING, 10 + FRONT_WING);
-    w.run(5);
-    assert.equal(w.shown[0].still(), false);
-    assert.equal(w.shown.length, 1);
-    w.put(1, FRONT_WING, 77);
-    w.run(5);
-    assert.equal(w.shown.length, 2);
+    w.put(2, GEARBOX, 30 + GEARBOX);
+    w.run(2);
+    assert.equal(w.up(), null);
+    assert.equal(w.logged.length, 2);
 });
 
-test("a change stays unsaid only until the toasts can take it", async () => {
-    const w = await world({ queue: false });
-    w.put(1, GEARBOX, 77);
-    w.run(5);
-    assert.deepEqual(w.said(), []);
-    w.Tell.on = true;
-    w.run(5);
-    assert.deepEqual(w.said(), ["Moss: Gearbox | " + STAYS]);
-});
-
-test("a part put where one was missing is named, and one the game had not filled in yet is not", async () => {
-    const w = await world({ missing: GEARBOX });
-    w.put(1, GEARBOX, 77);
-    w.values["Parts/missingPartsCar1"] = false;
-    w.run(5);
-    assert.deepEqual(w.said(), ["Moss: Gearbox | " + STAYS]);
-    const late = await world();
-    late.values["Weekend/currentStage"] = 7;
-    late.put(1, GEARBOX, null);
-    late.run(5);
-    late.put(1, GEARBOX, 77);
-    late.run(5);
-    assert.deepEqual(late.said(), []);
-});
-
-// The game's page writes -1 for a slot without a part.
-test("a part taken off says nothing", async () => {
+test("it shows on the set-up page and in the warehouse, and on no other page", async () => {
     const w = await world();
-    w.put(1, GEARBOX, -1);
-    w.values["Parts/missingPartsCar1"] = true;
-    w.run(10);
-    assert.deepEqual(w.said(), []);
-});
-
-test("a part taken off and another one fitted is one change", async () => {
-    const w = await world();
-    w.put(1, GEARBOX, -1);
-    w.values["Parts/missingPartsCar1"] = true;
-    w.run(5);
     w.put(1, GEARBOX, 77);
-    w.values["Parts/missingPartsCar1"] = false;
-    w.run(10);
-    assert.deepEqual(w.said(), ["Moss: Gearbox | " + STAYS]);
+    w.run(2);
+    for (const name of ["Warehouse", "WarehousePowerTrainPart", "PreSession"]) {
+        w.goes(name);
+        assert.deepEqual(w.up(), ["Moss: Gearbox", STAYS], name);
+    }
+    for (const name of ["SessionOverview", "CarSetup", "PreSessionDriverSetup", "PostSession", "Race"]) {
+        w.goes(name);
+        assert.equal(w.up(), null, name);
+    }
 });
 
-test("a slot at -1 that the game fills in later says nothing, and a change after that is named", async () => {
-    const w = await world();
-    w.values["Weekend/currentStage"] = 7;
-    w.put(1, GEARBOX, -1);
-    w.run(5);
+test("a part changed in the warehouse before the set-up page was ever open is warned about", async () => {
+    const w = await world({ first: "Warehouse" });
     w.put(1, GEARBOX, 77);
-    w.run(10);
-    assert.deepEqual(w.said(), []);
-    w.put(1, GEARBOX, 78);
-    w.run(10);
-    assert.deepEqual(w.said(), ["Moss: Gearbox | " + STAYS]);
+    w.run(2);
+    assert.deepEqual(w.up(), ["Moss: Gearbox", STAYS]);
+    w.goes("PreSession");
+    w.run(2);
+    assert.deepEqual(w.up(), ["Moss: Gearbox", STAYS]);
 });
 
-test("a part fitted where -1 and the game's flag say that one is missing is named", async () => {
+test("it stays into the next session of the weekend, as after a sprint", async () => {
     const w = await world();
-    w.values["Weekend/currentStage"] = 7;
-    w.put(1, GEARBOX, -1);
-    w.values["Parts/missingPartsCar1"] = true;
-    w.run(5);
     w.put(1, GEARBOX, 77);
-    w.values["Parts/missingPartsCar1"] = false;
-    w.run(10);
-    assert.deepEqual(w.said(), ["Moss: Gearbox | " + STAYS]);
+    w.run(2);
+    w.race.session.inSession = true;
+    w.run(2);
+    assert.equal(w.up(), null);
+    w.race.session.inSession = false;
+    w.values["Weekend/currentStage"] = 5;
+    w.run(5);
+    assert.deepEqual(w.up(), ["Moss: Gearbox", STAYS]);
+    w.put(1, GEARBOX, 10 + GEARBOX);
+    w.run(5);
+    assert.equal(w.up(), null, "and the old part back is no change");
 });
 
-test("the host, a session that runs, a career on its way and the next session's own parts are never told", async () => {
-    const quiet = async (how, change) => {
+test("a career of the room takes the warning with it", async () => {
+    const w = await world();
+    w.put(1, GEARBOX, 77);
+    w.run(2);
+    w.live.members[0].career = "loading";
+    w.run(2);
+    assert.equal(w.up(), null);
+    w.live.members[0].career = null;
+    w.run(10);
+    assert.equal(w.up(), null);
+});
+
+test("the host, a player outside a room or a weekend, and what a session or the next one brings are never warned", async () => {
+    const quiet = async (how, change = () => { }) => {
         const w = await world(how);
         change(w);
         w.put(1, GEARBOX, 77);
         w.run(10);
-        assert.deepEqual(w.said(), []);
+        assert.equal(w.up(), null);
         return w;
     };
-    await quiet({ host: true }, () => { });
+    await quiet({ host: true });
+    await quiet({ room: false });
+    await quiet({ view: "TeamManagement" });
+    await quiet({}, (w) => { w.live.race = null; });
     await quiet({}, (w) => { w.live.not_live = "x"; });
     await quiet({}, (w) => { w.values["Weekend/currentStage"] = 10; });
     const run = await quiet({}, (w) => { w.race.session.inSession = true; });
     run.race.session.inSession = false;
     run.run(10);
-    assert.deepEqual(run.said(), [], "what the session left is where the next one starts from");
-    const loads = await quiet({}, (w) => { w.live.members[0].career = "loading"; });
-    loads.live.members[0].career = null;
-    loads.run(10);
-    assert.deepEqual(loads.said(), []);
-    loads.put(1, GEARBOX, 78);
-    loads.run(5);
-    assert.equal(loads.shown.length, 1);
+    assert.equal(run.up(), null, "what the session left is where the next one starts from");
 });
 
-test("without the game's words it still says which part, and nothing runs after its end", async () => {
+test("a part put where one was missing counts, one the game had not filled in yet and one taken off do not", async () => {
+    const w = await world({ missing: GEARBOX });
+    w.put(1, GEARBOX, 77);
+    w.values["Parts/missingPartsCar1"] = false;
+    w.run(5);
+    assert.deepEqual(w.up(), ["Moss: Gearbox", STAYS]);
+    const late = await world();
+    late.values["Weekend/currentStage"] = 7;
+    late.put(1, GEARBOX, -1);
+    late.run(5);
+    late.put(1, GEARBOX, 77);
+    late.run(5);
+    assert.equal(late.up(), null);
+    late.put(1, GEARBOX, -1);
+    late.run(5);
+    assert.equal(late.up(), null);
+    late.put(1, GEARBOX, 78);
+    late.run(5);
+    assert.deepEqual(late.up(), ["Moss: Gearbox", STAYS]);
+});
+
+test("without the game's words it still says which part, and nothing is left after its end", async () => {
     const w = await world({ words: false });
     w.put(2, FRONT_WING, 77);
     w.run(5);
-    assert.deepEqual(w.said(), ["Clark: Front Wing | " + STAYS]);
+    assert.deepEqual(w.up(), ["Clark: Front Wing", STAYS]);
     w.undo();
+    assert.equal(w.up(), null);
     assert.equal(w.waits(), 0);
-    assert.equal(w.shown[0].still(), false);
+    assert.equal(w.held(), 0);
 });
 
-test("the line is there in every language of the game and fits beside a long title", async () => {
+test("the warning is there in every language of the game", async () => {
     const { records } = JSON.parse(fs.readFileSync(path.join(here, "../registry/multiplayer.json"), "utf8"));
     const schema = JSON.parse(fs.readFileSync(path.join(here, "../../../std/schemas/string.json"), "utf8"));
     const { data } = records.find((r) => r.registry === "string" && r.key === "F1M_PART_STAYS");
     assert.deepEqual(Object.keys(data).sort(), Object.keys(schema.properties).filter((l) => l !== "when" && l !== "es-MX").sort());
     assert.equal(data.en, (await world()).module.model.STAYS);
-    const title = Note.title("Hulkenberg: Front wing, Suspension, Gearbox");
-    for (const [language, text] of Object.entries(data))
-        assert.equal(Note.clip(title, text), text, language);
 });

@@ -9,6 +9,7 @@
 #include "core/apply/scheduler.hpp"
 #include "core/apply/content/boot.hpp"
 #include "core/apply/content/boot_ahead.hpp"
+#include "core/apply/content/cached_archives.hpp"
 #include "core/apply/content/career_rules.hpp"
 #include "core/apply/content/garage_build.hpp"
 #include "core/apply/content/grid_rules.hpp"
@@ -928,27 +929,28 @@ void apply_garages(Expansion &x, Report &report, std::string_view reg = "team.ga
             mix(in.bytes);
         }
         std::string file = prefix + runtime::hex16(key).substr(2) + ".erp";
-        std::wstring path = runtime::under_swofty(dir + file);
-        uint64_t have = 0;
-        bool reused = runtime::file_size(path, &have) && have > 0;
         DWORD t0 = GetTickCount();
-        if (!reused) {
-            garage::Built built = garage::build(inputs, g.root, g.srgb, descriptor);
-            for (auto &l : built.lines)
-                report.lines.push_back(tag + " " + g.id + ": " + l);
-            report.refused += built.refused;
-            if (built.erp.empty()) {
-                report.refused++;
-                report.lines.push_back(tag + " " + g.id + ": no texture could be packed; nothing applied");
-                continue;
-            }
-            if (!runtime::write_file(path, built.erp)) {
-                report.refused++;
-                report.lines.push_back(tag + " " + g.id + ": " + file + " could not be written");
-                continue;
-            }
-            have = built.erp.size();
+        cached_archives::Obtained got = cached_archives::obtain(
+            runtime::under_swofty(dir), file, {}, true, [&](const std::filesystem::path &to, uint64_t &, std::string &why) {
+                garage::Built built = garage::build(inputs, g.root, g.srgb, descriptor);
+                for (auto &l : built.lines)
+                    report.lines.push_back(tag + " " + g.id + ": " + l);
+                report.refused += built.refused;
+                if (built.erp.empty())
+                    return why = "no texture could be packed", false;
+                if (!runtime::write_file(to.wstring(), built.erp))
+                    return why = file + " could not be written", false;
+                return true;
+            });
+        if (!got.damaged.empty())
+            report.lines.push_back(tag + " " + g.id + ": " + got.damaged);
+        if (got.use == cached_archives::Use::stock) {
+            report.refused++;
+            report.lines.push_back(tag + " " + g.id + ": " + got.why + "; nothing applied");
+            continue;
         }
+        bool reused = got.use == cached_archives::Use::reused;
+        uint64_t have = got.written.size;
         keep.insert(file);
         files::Outcome o = files::redirect(g.game_path, CACHE_ADDON, file, tag, g.id, "boot");
         if (o.refused()) {

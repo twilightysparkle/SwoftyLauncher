@@ -236,6 +236,7 @@ UNITS = [
     Unit('rtas_guard', 'Ray tracing build guard unit test'),
     Unit('removal_trace', 'GPU call trace arming, attribution and line wording unit test'),
     Unit('d3d12_probe', 'D3D12 probe device sharing unit test'),
+    Unit('callout_lock', 'Post-processing lock and addon observer calls unit test'),
     Unit('window_wait', 'Window thread wait during a stuck Present unit test'),
     Unit('refused_resize', 'Refused swapchain resize log lines unit test'),
     Unit('arm_gate', 'D3D12 arm gate unit test'),
@@ -279,6 +280,7 @@ UNITS = [
     Unit('camera_target_key', 'Camera target key guard unit test'),
     Unit('slow_load', 'Slow load guard unit test'),
     Unit('track_select', 'Track select guard confirm decision unit test'),
+    Unit('share_setup', 'Share Car Setup choice unit test'),
     Unit('track_tabs', 'Track select Base / Addon tabs unit test'),
     Unit('build_proof', 'Per-build proof gates unit test'),
     Unit('mixin_gate', 'Core mixin set gate and commit lines unit test'),
@@ -394,6 +396,7 @@ CONTENT = [
     Program('bc7_test', [Objects(['test/content/bc7_test.cpp'], CONTENT_FLAGS + ['-ffp-contract=off'])]),
     Program('gvdb_file_test', [Objects(['test/content/gvdb_file_test.cpp'], CONTENT_FLAGS)]),
     Program('logo_cache_test', [Objects(['test/content/logo_cache_test.cpp'], CONTENT_FLAGS)]),
+    Program('cached_archives_test', [Objects(['test/content/cached_archives_test.cpp'], CONTENT_FLAGS + ['-Ithird_party/zstd']), ZSTD]),
     Program('logo_build_test', [Objects(['test/content/logo_build_test.cpp'], CONTENT_FLAGS + ['-ffp-contract=off', '-Ithird_party/zstd']), ZSTD]),
     Program('garage_test', [Objects(['test/content/garage_test.cpp'], CONTENT_FLAGS + ['-ffp-contract=off', '-Ithird_party/zstd']), ZSTD]),
     Program('box_ui_test', [Objects(['test/content/box_ui_test.cpp'], CONTENT_FLAGS + ['-ffp-contract=off', '-Ithird_party/zstd', SDK]), ZSTD]),
@@ -419,7 +422,7 @@ SDK_OPS_FLAGS = ['-std=c++23', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-nulla
                  '-Wno-missing-designated-field-initializers', SDK]
 CAREER_OPS = [Program(t, [Objects([f'test/career_ops/{t}.cpp'], CAREER_OPS_FLAGS)])
               for t in ('lineup_plan_test', 'teams_plan_test', 'ops_logic_test', 'finalise_chunks_test', 'my_team_plan_test',
-               'power_units_test')] + [
+               'power_units_test', 'rival_test')] + [
     Program(f'{t}{ext}', [Objects([f'test/career_ops/{t}.cpp'], SDK_OPS_FLAGS, target)])
     for t in ('sdk_ops_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test', 'sdk_ops_v7_test', 'sdk_ops_v8_test')
     for ext, target in (('', LINUX), ('.exe', WINDOWS))]
@@ -558,7 +561,7 @@ SCRIPTS = [
                    Objects(['third_party/safetyhook/safetyhook.cpp'], ['-std=c++23', '-O2', '-Ithird_party/safetyhook'], WINDOWS),
                    Objects(['third_party/safetyhook/Zydis.c'], ['-O2', '-Ithird_party/safetyhook'], WINDOWS)])]),
     Script('career_ops', 'Career operations planner and SDK calls host test', each(
-        'lineup_plan_test', 'teams_plan_test', 'finalise_chunks_test', 'my_team_plan_test', 'power_units_test', 'sdk_ops_test', 'ops_logic_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test',
+        'lineup_plan_test', 'teams_plan_test', 'finalise_chunks_test', 'my_team_plan_test', 'power_units_test', 'rival_test', 'sdk_ops_test', 'ops_logic_test', 'sdk_ops_v4_test', 'sdk_ops_v6_test',
         'sdk_ops_v7_test', 'sdk_ops_v8_test'), cwd='test', programs=CAREER_OPS),
     Script('json', 'swofty::json unit test', ['bash', 'native/test/run_json_test.sh', '{out}'], programs=JSON),
     Script('f1m', 'F1 Manager 2024 native (loader gate, core, capability table, bridge, sites.h)',
@@ -594,6 +597,10 @@ SCRIPTS = [
     Script('hud_dial_template', 'HUD dial template host test', ['bash', 'templates/hud-dial/native/test/run_test.sh']),
     Script('f1m_guard_wine', 'F1 Manager 2024 track.guard Wine test (the exception handler on a guarded load)',
            ['bash', 'native/test/run_f1m_guard_wine_test.sh'], wine=True),
+    Script('f1m_hook_slot', 'F1 Manager 2024 hook slot host test (what UE4SS reads where a hook jump leads)',
+           ['bash', 'native/test/run_f1m_hook_slot_test.sh']),
+    Script('f1m_hook_slot_wine', 'F1 Manager 2024 inline hooks Wine test (a follower of a hook jump, as UE4SS reads it)',
+           ['bash', 'native/test/run_f1m_hook_slot_wine_test.sh'], wine=True),
     Script('f1m_exit_wine', 'F1 Manager 2024 exit record Wine test (one line per way the process ends, exit codes unchanged)',
            ['bash', 'native/test/run_f1m_exit_wine_test.sh'], wine=True),
     Script('f1m_carrier_wine', 'F1 Manager 2024 loader stand-in for KeplerAPI.dll Wine test (forwarding, one loader when both proxies are there)',

@@ -1,7 +1,10 @@
 #define ZSTD_STATIC_LINKING_ONLY
+#include "core/apply/content/cached_archives.hpp"
 #include "core/apply/content/garage_build.hpp"
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 
 namespace content = swofty_core::apply::content;
@@ -96,6 +99,13 @@ int main()
     g::Built built = g::build(files, root, true);
     check(built.refused == 1 && built.names.size() == 2 && !built.erp.empty(),
           "two textures pack and the broken file is refused");
+    {
+        const std::filesystem::path cached = std::filesystem::temp_directory_path() / "swofty_garage_test.erp";
+        std::ofstream(cached, std::ios::binary | std::ios::trunc) << built.erp;
+        std::string bad = swofty_core::apply::content::cached_archives::fault(cached, nullptr);
+        check(bad.empty(), "a built garage archive passes the check it is reused by: " + bad);
+        std::filesystem::remove(cached);
+    }
     Parsed p(built.erp);
     check(p.ok && p.arc.entries.size() == 4, "the archive parses with a surface and a view per texture: " + p.why);
     const std::string surface = root + "garage_liveries/garage_livery_renault_a_01_da.tif.image",

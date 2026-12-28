@@ -40,6 +40,8 @@ constexpr int64_t PAUSE_AGAIN_MS = 250;
 constexpr unsigned PAUSE_TRIES = 4;
 // A healthy start has its session 4 to 9 s after the press.
 constexpr int64_t START_LOOK_MS = 10000;
+// How often the log looks at the fuel before a race, and how long after its start once more.
+constexpr int64_t FUEL_LOOK_MS = 250, FUEL_AGAIN_MS = 30000, RACE_STAGE = 9, SPRINT_STAGE = 12;
 // The clock of a replay is further behind the session's than this.
 constexpr float REPLAY_BEHIND = 0.05f;
 // How long a save or a load may take before its call answers failed.
@@ -491,8 +493,10 @@ void Live::on_engine_tick(float delta)
         report_standing(shown);
     report_feed();
     report_battery();
-    if (p_ && log_)
+    if (p_ && log_) {
         follow_press();
+        follow_fuel();
+    }
     poll_settled();
     poll_in_place();
     poll_slot();
@@ -1266,6 +1270,7 @@ uint8_t Live::on_start_tyre(uint8_t car, uint8_t game_value)
         return game_value;
     }
     give_start_fuel(car);
+    note_start_fuel(car);
     const auto ordered = start_tyres_.find(car);
     if (ordered == start_tyres_.end() || puppeted())
         return game_value;
@@ -1335,6 +1340,143 @@ void Live::give_start_fuel(uint8_t car)
          (!on       ? std::string("off, nothing written")
           : written ? "written " + kg(found->second.kg)
                     : std::string(differs ? "the write failed" : "nothing written")));
+}
+
+namespace {
+
+std::string kg_text(float v)
+{
+    char text[32];
+    std::snprintf(text, sizeof text, "%.2f kg", static_cast<double>(v));
+    return text;
+}
+
+// The kg and what the set-up screen makes of it now: "98.18 kg = 50.10 of 52 laps at 1.9597 kg".
+std::string fuel_text(Platform &p, uintptr_t sim, unsigned car, float kg)
+{
+    const auto need = laps::need(p, sim, car);
+    if (!need)
+        return kg_text(kg) + " (its laps do not read)";
+    char text[96];
+    std::snprintf(text, sizeof text, " = %.2f of %u laps at %.4f kg", static_cast<double>(kg) / need->lap, need->laps, need->lap);
+    return kg_text(kg) + text +
+           (need->screen != need->laps ? ", its screen counts " + std::to_string(need->screen) : std::string());
+}
+
+std::string fuel_place(Platform &p, const GameState &g)
+{
+    uint8_t built = 0;
+    const bool read = g.weekend && p.get(g.weekend + state::WEEKEND_SESSION, &built);
+    return " (weekend stage " + std::to_string(g.weekend_stage.value_or(-1)) + ", session " +
+           (read ? std::to_string(built) : std::string("unread")) + ", state " + std::to_string(g.session_state.value_or(-1)) +
+           ")";
+}
+
+} // namespace
+
+// Whether the game is at a race or a sprint. What was seen of another session or of another sim is dropped.
+bool Live::fuel_session(const GameState &g)
+{
+    const int64_t stage = g.screen == Screen::race_weekend && g.sim ? g.weekend_stage.value_or(0) : 0;
+    if (g.sim != fuel_sim_ || stage != fuel_stage_) {
+        fuel_asked_.clear();
+        fuel_held_.clear();
+        fuel_sim_ = g.sim;
+        fuel_stage_ = stage;
+        fuel_state_ = fuel_again_ms_ = 0;
+    }
+    return stage == RACE_STAGE || stage == SPRINT_STAGE;
+}
+
+void Live::fuel_asked(int32_t car, double kg, std::optional<double> laps)
+{
+    if (!p_)
+        return;
+    game_queue().post([this, car, kg, laps] {
+        const GameState g = read_state(*p_, state_rows_, false);
+        if (!log_ || !fuel_session(g) || car < 0 || static_cast<unsigned>(car) >= car_count(*p_, g.sim))
+            return;
+        char counted[48] = "";
+        if (laps)
+            std::snprintf(counted, sizeof counted, ", the page's %.2f laps", std::clamp(*laps, -1e6, 1e6));
+        const std::string asked = fuel_text(*p_, g.sim, static_cast<unsigned>(car), static_cast<float>(kg)) + counted;
+        fuel_asked_[static_cast<uint8_t>(car)] = asked;
+        log_("race.fuel: car " + std::to_string(car) + ", the page asks for " + asked + fuel_place(*p_, g));
+    });
+}
+
+// Before a race every change of a stored fuel or of the laps the game makes of it, and what each car has in it as the session
+// waits for its lights, as it runs, and FUEL_AGAIN_MS later.
+void Live::follow_fuel()
+{
+    if (now_ms() - fuel_look_ms_ < FUEL_LOOK_MS)
+        return;
+    fuel_look_ms_ = now_ms();
+    const GameState g = read_state(*p_, state_rows_, false);
+    if (!fuel_session(g))
+        return;
+    const int64_t now = g.session_state.value_or(0);
+    const bool moved = std::exchange(fuel_state_, now) != now, again = fuel_again_ms_ && fuel_look_ms_ >= fuel_again_ms_;
+    if (moved)
+        fuel_again_ms_ = g.in_session() ? fuel_look_ms_ + FUEL_AGAIN_MS : 0;
+    else if (again)
+        fuel_again_ms_ = 0;
+    if (g.in_session() && !moved && !again)
+        return;
+    const uintptr_t handlers = command_handlers();
+    for (unsigned i = 0; i < car_count(*p_, g.sim); i++) {
+        const auto car = static_cast<uint8_t>(i);
+        if (!orders::own_car(*p_, g.sim, car) && !remote_car(g.sim, car))
+            continue;
+        const std::string name = "race.fuel: car " + std::to_string(i);
+        if (g.in_session()) {
+            const uintptr_t at = g.sim + sim::CARS + i * sim::CAR_STRIDE;
+            float has = 0, spare = 0;
+            uint8_t on = 0;
+            const bool read = p_->get(at + car_setup::CAR_FUEL_KG, &has);
+            const bool told = p_->get(at + laps::CAR_SPARE_ON, &on) && on && p_->get(at + laps::CAR_SPARE, &spare);
+            log_(name + " has " + (read ? fuel_text(*p_, g.sim, i, has) : std::string("unread")) + " in it, to spare " +
+                 (told ? kg_text(spare) : std::string("none told")) + fuel_place(*p_, g));
+            continue;
+        }
+        const auto stored = car_setup::stored(*p_, handlers, i);
+        if (!stored)
+            continue;
+        const std::string holds = fuel_text(*p_, g.sim, i, stored->fuel);
+        std::string &was = fuel_held_[car];
+        if (was == holds)
+            continue;
+        log_(name + "'s set-up holds " + holds + (was.empty() ? std::string() : ", before " + was) + fuel_place(*p_, g));
+        was = holds;
+    }
+}
+
+// The game has taken the stored set-ups for the start, a stored 0 as 110 kg (rva 0x22891cc).
+void Live::note_start_fuel(uint8_t car)
+{
+    if (!p_ || !log_)
+        return;
+    const GameState g = read_state(*p_, state_rows_, false);
+    uintptr_t entries = 0;
+    float has = 0;
+    if (!fuel_session(g) || (!orders::own_car(*p_, g.sim, car) && !remote_car(g.sim, car)))
+        return;
+    const bool read = p_->get(g.sim + grid::ENTRIES, &entries) && entries &&
+                      p_->get(entries + car * grid::ENTRY_STRIDE + grid::ENTRY_FUEL, &has);
+    const auto stored = car_setup::stored(*p_, command_handlers(), car);
+    const auto asked = fuel_asked_.find(car);
+    log_("race.fuel: car " + std::to_string(car) + " starts with " +
+         (read ? fuel_text(*p_, g.sim, car, has) : std::string("unread")) + ", its set-up holds " +
+         (stored ? kg_text(stored->fuel) : std::string("unread")) +
+         (stored && stored->fuel == 0 ? ", which the game makes 110 kg" : "") + ", the page asked for " +
+         (asked != fuel_asked_.end() ? asked->second : std::string("none")) + fuel_place(*p_, g));
+}
+
+void Live::note_weekend_load(const GameState &g)
+{
+    if (log_ && g.screen == Screen::race_weekend)
+        log_("race.fuel: that load is made in a race weekend, and the game sets every car up again after it" +
+             fuel_place(*p_, g));
 }
 
 bool Live::remote_car(uintptr_t sim, uint8_t car)
@@ -3559,8 +3701,10 @@ Status Live::start_slot(bool load, std::string_view name, Done done, uint64_t co
         }
         if (log_)
             log_(std::string(load ? "career.live: loading slot " : "career.live: saving slot ") + slot);
-        if (load)
+        if (load) {
+            note_weekend_load(g);
             log_memory("a load begins");
+        }
         const int64_t now = now_ms(), until = std::min(now + (load ? LOAD_TIMEOUT_MS : SAVE_TIMEOUT_MS), asked + job_ms_);
         std::lock_guard<std::mutex> lock(m_);
         slot_job_ = SlotJob{load, std::move(name), std::move(slot), std::move(done), now, until, g.world, g.save_handler};
@@ -4153,6 +4297,8 @@ void Live::load_import(Import in)
     if (log_)
         log_("career.live: loading a received career of " + std::to_string(bytes.size()) + " bytes from slot " + slot +
              (as.owned() ? ", the player's own" : "") + (st.ok() ? std::string() : ": " + text(st)));
+    if (st.ok())
+        note_weekend_load(g);
     if (!st.ok()) {
         if (copied)
             put_autosave_back(true);

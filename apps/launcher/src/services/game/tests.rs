@@ -5,7 +5,9 @@ use swofty_core::platform::app_control::Block;
 use swofty_core::store::Store;
 
 use super::import_retry::{IMPORT_RETRY_SECS, RetryGate, should_retry_import};
-use super::run::{cause_first, crash, failure_line, launch_failure, not_started, run_args};
+use super::run::{
+    cause_first, crash, explain, failure_line, launch_failure, not_started, run_args, short_drives,
+};
 use swofty_core::session::LaunchMode;
 
 fn idle_steam() -> RetryGate {
@@ -335,4 +337,166 @@ fn a_row_an_earlier_addon_removed_leads_with_that_addon() {
     );
     let failure = failure_line(&log).unwrap();
     assert_eq!(cause_first(&failure), format!("{what} ({doing})"));
+}
+
+fn exited(code: i32) -> std::process::ExitStatus {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(code << 8)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(code as u32)
+    }
+}
+
+const EMPTY_PANIC: &str =
+    "swofty: the wrapper exited (exit code: 101) before the game started without saying why; see x.log\n";
+
+#[test]
+fn an_empty_panic_names_the_drive_with_little_room_as_the_cause() {
+    let short = [("C:".to_owned(), 0)];
+    let said = explain(EMPTY_PANIC, Some(exited(1)), &short, &|_| None);
+    assert!(
+        said.contains("there is little room left. Drive C has 0.0 GB free"),
+        "{said}"
+    );
+    assert!(said.contains("Settings > Storage"), "{said}");
+}
+
+#[test]
+fn an_empty_panic_with_enough_room_asks_for_the_logs() {
+    let said = explain(EMPTY_PANIC, Some(exited(1)), &[], &|_| None);
+    assert!(said.contains("Press Send logs"), "{said}");
+}
+
+#[test]
+fn a_crash_keeps_its_message_and_low_room_is_only_added() {
+    #[cfg(unix)]
+    let crashed = {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(11)
+    };
+    #[cfg(windows)]
+    let crashed = exited(0xC000_0005_u32 as i32);
+    let short = [("C:".to_owned(), 0)];
+    let said = explain("", Some(crashed), &short, &|_| None);
+    assert!(said.starts_with("the swofty command crashed"), "{said}");
+    assert!(said.ends_with(". Drive C has 0.0 GB free"), "{said}");
+    assert!(!said.contains("little room"), "{said}");
+}
+
+#[test]
+fn an_error_without_the_swofty_prefix_stays() {
+    let log = "[loader] version.dll could not load swofty_core.dll\n";
+    let said = explain(log, Some(exited(1)), &[], &|_| None);
+    assert_eq!(said, "[loader] version.dll could not load swofty_core.dll");
+}
+
+#[test]
+fn a_full_drive_keeps_the_written_error_and_gets_the_advice() {
+    let log = "swofty: the wrapper exited (exit code: 228) before the game started: a drive ran out of space: D:\\a.erp: no space\n";
+    let said = explain(log, Some(exited(228)), &[], &|_| None);
+    assert!(said.contains("D:\\a.erp). Free up space on drive D"), "{said}");
+    let said = explain("swofty: \n", Some(exited(228)), &[], &|_| None);
+    assert!(said.starts_with("a drive ran out of space"), "{said}");
+}
+
+#[test]
+fn a_drive_is_named_as_explorer_names_it() {
+    let paths = [std::path::PathBuf::from(r"\\?\C:\Games\F1 25")];
+    let short = short_drives(paths.into_iter(), |path| {
+        let name = path.to_str()?.split('\\').next()?.to_owned();
+        Some((
+            swofty_core::platform::disk::Volume {
+                id: name.clone(),
+                name,
+            },
+            0,
+        ))
+    });
+    assert_eq!(short, [("C:".to_owned(), 0)]);
+}
+
+/// The finished text as the play bar leads with it, with C: low and D: at `d_free`.
+fn bar_with_d(log: &str, status: std::process::ExitStatus, d_free: Option<u64>) -> String {
+    let short = [("C:".to_owned(), 1_288_490_189)];
+    cause_first(&explain(log, Some(status), &short, &|drive| {
+        assert_eq!(drive, 'D');
+        d_free
+    }))
+}
+
+fn bar(log: &str, status: std::process::ExitStatus) -> String {
+    bar_with_d(log, status, Some(0))
+}
+
+#[test]
+fn the_play_bar_keeps_the_error_ahead_of_a_low_drive() {
+    let log =
+        "swofty: the wrapper exited (exit code: 1) before the game started: building the database: no room\n";
+    assert_eq!(
+        bar(log, exited(1)),
+        "no room (building the database). Drive C has 1.2 GB free"
+    );
+    let log = "swofty: the wrapper exited (exit code: 0xc0000005) before the game started without saying why; see x.log\n";
+    assert_eq!(
+        bar(log, exited(1)),
+        "the wrapper exited (exit code: 0xc0000005) before the game started without saying why; see x.log. Drive C has 1.2 GB free"
+    );
+    #[cfg(windows)]
+    assert_eq!(
+        bar("", exited(0xC000_0005_u32 as i32)),
+        "the swofty command crashed (exit code: 0xc0000005) before the game started. Reinstall Swofty Launcher with \
+         the installer from launcher.swofty.net; your addons and settings are kept. Drive C has 1.2 GB free"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        let said = bar("", std::process::ExitStatus::from_raw(11));
+        assert!(said.starts_with("the swofty command crashed ("), "{said}");
+        assert!(
+            said.ends_with("settings are kept. Drive C has 1.2 GB free"),
+            "{said}"
+        );
+    }
+}
+
+fn full_at(path: &str) -> String {
+    format!(
+        "swofty: the wrapper exited (exit code: 228) before the game started: a drive ran out of space: {path}: no space\n"
+    )
+}
+
+#[test]
+fn an_error_that_names_a_path_points_at_its_drive_alone() {
+    let advice = "then press Play again. Settings > Storage shows what takes it";
+    let log = full_at(r"D:\a.erp");
+    assert_eq!(
+        bar(&log, exited(228)),
+        format!(
+            r"no space (a drive ran out of space: D:\a.erp). Drive D has 0.0 GB free. Free up space on drive D, {advice}"
+        )
+    );
+    assert_eq!(
+        bar_with_d(&log, exited(228), None),
+        format!(r"no space (a drive ran out of space: D:\a.erp). Free up space on drive D, {advice}")
+    );
+    for path in ["/home/p/a.erp", r"\\nas\games\a.erp"] {
+        assert_eq!(
+            bar(&full_at(path), exited(228)),
+            format!("no space (a drive ran out of space: {path}). Free up space, {advice}")
+        );
+    }
+}
+
+#[test]
+fn the_play_bar_says_an_empty_panic_whole() {
+    assert_eq!(
+        bar(EMPTY_PANIC, exited(1)),
+        "Swofty stopped before the game started, and there is little room left. Drive C has 1.2 GB free. Free up \
+         space there, then press Play again. Settings > Storage shows what takes it"
+    );
 }

@@ -348,3 +348,33 @@ fn a_speaking_ban_and_an_account_ban_come_back_with_their_end() {
     let seen = t.join().unwrap();
     assert!(seen[3].starts_with("GET /v1/social/me HTTP/1.1"));
 }
+
+#[test]
+fn answering_a_copublish_invitation_keeps_the_servers_sentence_and_knows_a_gone_one() {
+    let (client, t) = serve(vec![
+        ("200 OK", r#"{"publishers":[],"later":true}"#),
+        (
+            "403 Forbidden",
+            r#"{"error":"You need the Swofty Addon Creator role.","code":"role_needed"}"#,
+        ),
+        (
+            "410 Gone",
+            r#"{"error":"That invitation was taken back.","code":"gone"}"#,
+        ),
+        ("404 Not Found", "404: Not Found"),
+        ("401 Unauthorized", r#"{"error":"sign in first"}"#),
+    ]);
+    assert_eq!(client.answer_publisher_invite("i 1", true), Ok(()));
+    let refused = client.answer_publisher_invite("i2", true).unwrap_err();
+    assert_eq!(
+        (refused.message.as_deref(), refused.gone),
+        (Some("You need the Swofty Addon Creator role."), false)
+    );
+    assert!(client.answer_publisher_invite("i3", false).unwrap_err().gone);
+    let old = client.answer_publisher_invite("i4", false).unwrap_err();
+    assert_eq!(old, InviteRefusal::default(), "a server without the route");
+    assert!(client.answer_publisher_invite("i5", true).unwrap_err().signed_out);
+    let seen = t.join().unwrap();
+    assert!(seen[0].starts_with("POST /v1/publisher-invites/i%201/accept HTTP/1.1"));
+    assert!(seen[2].starts_with("POST /v1/publisher-invites/i3/decline HTTP/1.1"));
+}

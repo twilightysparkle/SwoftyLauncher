@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::buildhash::{digest_max, hook_written, small_file_digest};
-use super::digests::Digests;
+use super::digests::{Digests, times};
 use super::inputs::source_digests_path;
 use super::{Built, SAVED_FILE, SAVED_VERSION};
 use crate::addons::builtin::{loader_dir, loader_files};
@@ -13,6 +13,7 @@ use crate::asset::Op;
 use crate::diagnostics::phases;
 use crate::game_folder::baseline::Baseline;
 use crate::install::Game;
+use crate::parallel::{LOOKING, over_files};
 use crate::planner::Conflict;
 use crate::profile::conflicts::Report;
 use crate::store::Store;
@@ -68,15 +69,24 @@ impl Saved {
         let mut digests = BTreeMap::new();
         // The build hash just read most sources an addon or hook wrote, so their digests are kept there.
         let mut kept = Digests::load(source_digests_path(store, &built.plan.profile));
-        for src in [&built.plan.data, &built.plan.added]
-            .into_iter()
-            .flat_map(|m| m.values())
-        {
+        let sources: Vec<&PathBuf> = built
+            .plan
+            .data
+            .values()
+            .chain(built.plan.added.values())
+            .collect();
+        let looked = over_files(&sources, LOOKING, |src| {
             let meta = std::fs::metadata(src).map_err(io_err(src))?;
+            let small = meta.is_file() && meta.len() <= digest_max(hook_written(&store.root, src));
+            let times = small.then(|| times(src, &meta));
+            Ok::<_, crate::Error>((meta, times))
+        });
+        for (src, looked) in sources.into_iter().zip(looked) {
+            let (meta, small) = looked?;
             sizes.insert(src.clone(), meta.len());
             stamps.insert(src.clone(), output_stamp(&meta));
-            if meta.is_file() && meta.len() <= digest_max(hook_written(&store.root, src)) {
-                digests.insert(src.clone(), kept.sha256(src, &meta)?);
+            if let Some(times) = small {
+                digests.insert(src.clone(), kept.sha256_at(src, &meta, times)?);
             }
         }
         Ok(Self {
@@ -136,15 +146,18 @@ impl Saved {
     // replaces is still a game file. A file it adds in `swofty/` may be there:
     // an addon's helper writes it, and the install compares its bytes.
     fn unusable(&self, store: &Store, game: &Game, retained: bool) -> Option<String> {
-        for (p, len) in &self.sizes {
-            match std::fs::metadata(p) {
-                Ok(m) if m.is_file() && m.len() == *len => {}
-                Ok(_) => return Some(format!("{} changed size", p.display())),
-                Err(_) => return Some(format!("{} is gone", p.display())),
-            }
+        let sizes: Vec<_> = self.sizes.iter().collect();
+        let metas = over_files(&sizes, LOOKING, |(p, _)| std::fs::metadata(p).ok());
+        let mut looked = BTreeMap::new();
+        for ((p, len), meta) in sizes.into_iter().zip(metas) {
+            match meta {
+                Some(m) if m.is_file() && m.len() == *len => looked.insert(p, m),
+                Some(_) => return Some(format!("{} changed size", p.display())),
+                None => return Some(format!("{} is gone", p.display())),
+            };
         }
         for (p, stamp) in &self.stamps {
-            let Ok(meta) = std::fs::metadata(p) else {
+            let Some(meta) = looked.remove(p).or_else(|| std::fs::metadata(p).ok()) else {
                 return Some(format!("{} is gone", p.display()));
             };
             if output_stamp(&meta) == *stamp {
@@ -164,11 +177,15 @@ impl Saved {
         if let Some(p) = self.loader.values().find(|p| !p.is_file()) {
             return Some(format!("{} is gone", p.display()));
         }
-        if let Some(rel) = self.added.keys().find(|rel| {
-            !retained
-                && !crate::install::in_loader_dir(rel)
-                && std::fs::symlink_metadata(game.dir.join(rel)).is_ok()
-        }) {
+        let absent: Vec<&String> = self
+            .added
+            .keys()
+            .filter(|rel| !retained && !crate::install::in_loader_dir(rel))
+            .collect();
+        let there = over_files(&absent, LOOKING, |rel| {
+            std::fs::symlink_metadata(game.dir.join(rel)).is_ok()
+        });
+        if let Some((rel, _)) = absent.into_iter().zip(there).find(|(_, there)| *there) {
             return Some(format!("{rel} is already in the game folder"));
         }
         let Ok(baseline) = Baseline::load_or_new(&store.root, &game.identity) else {

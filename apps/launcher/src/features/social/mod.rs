@@ -4,6 +4,7 @@
 pub(crate) mod add_friend;
 pub(crate) mod avatar;
 mod chat;
+mod copublish;
 pub(crate) mod dock;
 pub(crate) mod format;
 mod friends;
@@ -45,11 +46,11 @@ pub(crate) struct Blocked {
     pub(crate) message: String,
 }
 
-/// The comment a notification points at, and the notification.
+/// The addon a notification points at, the comment there if it is about one, and the notification.
 struct Pointed {
     notification: String,
     addon: String,
-    comment: String,
+    comment: Option<String>,
 }
 
 /// The input boxes, scroll positions and open dialogs of the Friends page.
@@ -275,26 +276,25 @@ impl Social {
         self.data
             .notifications
             .iter()
-            .filter(|notice| state::after_cleared(&notice.id, self.cleared_up_to.as_deref()))
+            .filter(|notice| state::listed(notice, self.cleared_up_to.as_deref()))
             .cloned()
             .collect()
     }
 
     /// Hides the current list for good and marks it read; `store` remembers it for this account.
     pub(crate) fn clear_notifications(&mut self, store: &swofty_core::store::Store, cx: &mut Context<Shell>) {
-        let Some(newest) = self.data.notifications.iter().map(|n| n.id.clone()).max() else {
-            return;
-        };
-        if !state::after_cleared(&newest, self.cleared_up_to.as_deref()) {
+        if !self.data.clear_listed(&mut self.cleared_up_to) {
             return;
         }
-        self.cleared_up_to = Some(newest.clone());
-        self.mark_all_read(cx);
+        self.read_all_on_server(cx);
+        cx.notify();
         let Some(me) = self.data.me.as_ref().filter(|_| !self.mock) else {
             return;
         };
         let mut config = store.config();
-        config.notices_cleared.insert(me.user.id.clone(), newest);
+        config
+            .notices_cleared
+            .extend(self.cleared_up_to.clone().map(|c| (me.user.id.clone(), c)));
         if let Err(e) = store.save_config(&config) {
             crate::app::app_log::action("save settings").failed(&e);
         }
@@ -348,9 +348,10 @@ impl Social {
         });
     }
 
-    /// Opens the addon comment a notification is about, in the addon's own game: a comment on an F1 Manager 2024
-    /// addon opened while F1 25 is on screen shows F1 Manager 2024 first. When neither the notification nor a
-    /// catalog the launcher holds says the game, the registry is asked.
+    /// Opens the addon comment a notification is about, or for a publishing notification the addon's page, in the
+    /// addon's own game: a comment on an F1 Manager 2024 addon opened while F1 25 is on screen shows F1 Manager
+    /// 2024 first. When neither the notification nor a catalog the launcher holds says the game, the registry is
+    /// asked.
     pub(crate) fn open_comment(
         shell: &mut Shell,
         notification: &Notification,
@@ -364,7 +365,8 @@ impl Social {
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_owned)
         };
-        let (Some(addon), Some(comment)) = (field("addon"), field("comment_id")) else {
+        let comment = field("comment_id");
+        let (Some(addon), true) = (field("addon"), comment.is_some() || notification.kind.copublish()) else {
             shell.social.read_notification(&notification.id, cx);
             shell.open_page(crate::shell::Page::Browser, cx);
             return;
@@ -392,7 +394,10 @@ impl Social {
     ) {
         shell.show_game_then(game, window, cx, move |shell, _, cx| {
             shell.social.read_notification(&to.notification, cx);
-            crate::features::comments::open_comment(shell, &to.addon, &to.comment, cx);
+            match &to.comment {
+                Some(comment) => crate::features::comments::open_comment(shell, &to.addon, comment, cx),
+                None => shell.discover_addon(&to.addon, cx),
+            }
         });
     }
 

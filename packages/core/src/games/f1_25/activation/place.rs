@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use md5::{Digest as _, Md5};
 use swofty_formats::bxml::Document;
@@ -18,6 +19,7 @@ use super::limits;
 use super::season_ai::{self, LATER_AI, SeasonAi, Shape};
 use super::tile_mend;
 use crate::content::track_package::TrackPackage;
+use crate::parallel::in_parallel;
 use crate::tools::archive::safe_component;
 use crate::{Error, Result, io_err};
 
@@ -942,6 +944,7 @@ impl<'a> Donors<'a> {
             .collect();
         let folders = Vec::from_iter(folders);
         let coarse = in_parallel(&folders, stand_in_threads(), |(package, from)| {
+            let _turn = Turn::take();
             self.shape(package, from).is_some_and(|s| s.is_coarse())
         });
         coarse.contains(&true)
@@ -1009,36 +1012,30 @@ fn stand_in_threads() -> usize {
     swofty_formats::erp::parallelism()
 }
 
-/// `f` of each of `items` on up to `threads` threads, the results in the order of `items`. Each thread starts
-/// with an item of its own.
-pub(crate) fn in_parallel<T: Sync, R: Send>(
-    items: &[T],
-    threads: usize,
-    f: impl Fn(&T) -> R + Sync,
-) -> Vec<R> {
-    let threads = threads.min(items.len()).max(1);
-    let next = AtomicUsize::new(threads);
-    let done: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
-    std::thread::scope(|s| {
-        for first in 0..threads {
-            let (next, done, f) = (&next, &done, &f);
-            s.spawn(move || {
-                let mut at = first;
-                while let Some(item) = items.get(at) {
-                    let out = f(item);
-                    *done[at].lock().unwrap_or_else(|e| e.into_inner()) = Some(out);
-                    at = next.fetch_add(1, Ordering::Relaxed);
-                }
-            });
+static STANDING_IN: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
+/// A turn at making a team's stand-in. Tracks placed side by side share the turns one track has, so their number
+/// doesn't add to the cores a build takes for them.
+struct Turn;
+
+impl Turn {
+    fn take() -> Self {
+        let (taken, freed) = &STANDING_IN;
+        let mut taken = taken.lock().unwrap_or_else(|e| e.into_inner());
+        while *taken >= swofty_formats::erp::parallelism() {
+            taken = freed.wait(taken).unwrap_or_else(|e| e.into_inner());
         }
-    });
-    done.into_iter()
-        .map(|slot| {
-            slot.into_inner()
-                .unwrap_or_else(|e| e.into_inner())
-                .expect("every item is run")
-        })
-        .collect()
+        *taken += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let (taken, freed) = &STANDING_IN;
+        *taken.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        freed.notify_one();
+    }
 }
 
 pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placement> {
@@ -1157,6 +1154,7 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
         false => main_lap_metres(&file, code),
     };
     let stand_ins = in_parallel(input.ai_teams, stand_in_threads(), |team| {
+        let _turn = Turn::take();
         (input.cancel)()?;
         team_ai(&donors, team, input.season_ai, season_lap, packer)
     });

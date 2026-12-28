@@ -2,12 +2,14 @@
 //! originals it puts back, replaced files against their recorded originals, and files in the way.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use super::files::describe_file;
 use super::{Conflict, Installer, Plan};
 use crate::addons::storage::addon_of;
 use crate::game_folder::baseline::{Baseline, FileRecord, Hashes, Objects, sha256_file};
 use crate::game_folder::placed::Placed;
+use crate::parallel::{LOOKING, over_files};
 use crate::{Error, Result, io_err};
 
 /// Refuses a plan that would replace an upscaler drop-in the player put in
@@ -29,11 +31,14 @@ pub(super) fn refuse_drop_ins(plan: &Plan) -> Result<()> {
 
 /// The hash of each file `plan` places, by game path.
 pub(super) fn hashed<'p>(plan: &'p Plan, hashes: &mut Hashes) -> Result<BTreeMap<&'p str, String>> {
-    let mut after = BTreeMap::new();
-    for (rel, src) in plan.data.iter().chain(&plan.added).chain(&plan.loader) {
-        after.insert(rel.as_str(), hashes.sha256(src)?);
-    }
-    Ok(after)
+    let files: Vec<_> = plan.data.iter().chain(&plan.added).chain(&plan.loader).collect();
+    let sources: Vec<&Path> = files.iter().map(|(_, src)| src.as_path()).collect();
+    let digests = hashes.sha256_all(&sources)?;
+    Ok(files
+        .into_iter()
+        .map(|(rel, _)| rel.as_str())
+        .zip(digests)
+        .collect())
 }
 
 impl<'a> Installer<'a> {
@@ -212,11 +217,13 @@ impl<'a> Installer<'a> {
         after: &BTreeMap<&str, String>,
     ) -> Result<(Vec<Conflict>, Vec<String>)> {
         let (mut conflicts, mut aside) = (Vec::new(), Vec::new());
-        for rel in plan.added.keys().chain(plan.loader.keys()) {
+        let (game, new) = (&self.game.dir, plan.added.keys().chain(plan.loader.keys()));
+        let new: Vec<&String> = new.collect();
+        let there = over_files(&new, LOOKING, |rel| {
+            std::fs::symlink_metadata(game.join(rel)).is_ok()
+        });
+        for (rel, _) in new.into_iter().zip(there).filter(|(_, there)| *there) {
             let path = self.path(rel);
-            if std::fs::symlink_metadata(&path).is_err() {
-                continue;
-            }
             let now = hashes.sha256_opt(&path)?;
             let ours = now
                 .as_deref()

@@ -19,6 +19,7 @@ use swofty_core::games::f1_manager_24::multiplayer::{self as mp, LivePage, Room}
 use swofty_i18n::tr;
 
 use super::manager_tools::ManagerTool;
+use super::model::module_why;
 use crate::shell::Shell;
 use crate::shell::notices::{Notification, post};
 use crate::ui::scale::{Hit, font_px, line_px, px};
@@ -284,7 +285,7 @@ fn poll(shell: &Shell, cx: &mut Context<Shell>) {
         let got = cx
             .background_executor()
             .spawn(async move {
-                let client = mp::load(&ask.root, &ask.token).map_err(|e| e.why)?;
+                let client = mp::load(&ask.root, &ask.token).map_err(|e| module_why(&e))?;
                 client.deals(&ask.user)
             })
             .await;
@@ -309,7 +310,7 @@ fn send(shell: &mut Shell, topic: &'static str, body: Value, cx: &mut Context<Sh
         let sent = cx
             .background_executor()
             .spawn(async move {
-                let client = mp::load(&ask.root, &ask.token).map_err(|e| e.why)?;
+                let client = mp::load(&ask.root, &ask.token).map_err(|e| module_why(&e))?;
                 client.deal_send(topic, body)
             })
             .await;

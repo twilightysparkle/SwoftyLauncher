@@ -328,7 +328,7 @@ pub fn follow_with(root: &Path, game_dir: &Path, since: SystemTime, running: &[R
 }
 
 /// The newest session folder for the copy in `game_dir` written at `secs` or after.
-fn session_since(store: &Store, game_dir: &Path, secs: i64) -> Option<PathBuf> {
+pub(super) fn session_since(store: &Store, game_dir: &Path, secs: i64) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(store.sessions_dir())
         .ok()?
         .flatten()
@@ -808,7 +808,7 @@ pub fn start_with(
     if let Some(line) = &conflict {
         note(ClientNote::Log(format!("warning: {line}")));
     }
-    if let Some(line) = super::conflicts::wheels_line(root, game_dir) {
+    if let Some(line) = super::conflicts::ue4ss_line(root, game_dir) {
         note(ClientNote::Log(format!("warning: {line}")));
     }
     if armed(root, game_dir)

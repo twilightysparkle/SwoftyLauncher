@@ -4270,6 +4270,89 @@ static void car_setups()
             expect(start(2, 98) == 101.5f, "leaves the race's start fuel as it was ordered");
         }
 
+        // Where the fuel of each player's car came from is in the log, the host's own cars too, in kg and in laps.
+        {
+            std::vector<uint8_t> asset(0x800, 0), burn(0x80, 0);
+            p.allow(asset.data(), asset.size());
+            p.allow(burn.data(), burn.size());
+            into(asset, laps::ASSET_FUEL, addr(burn));
+            into(burn, laps::FUEL_HEAVY, 1.1f);
+            into(burn, laps::FUEL_WEIGHT, 1.4f);
+            session[laps::RACE_LAPS] = session[laps::SCREEN_LAPS] = 50;
+            for (unsigned i = 0; i < 4; i++) {
+                put(sim::CARS + i * sim::CAR_STRIDE + laps::CAR_DATA_ASSET, addr(asset));
+                put(sim::CARS + i * sim::CAR_STRIDE + laps::CAR_FUEL, 2.0f);
+            }
+            const auto need = laps::need(p, s, 2);
+            expect(need && need->laps == 50 && std::abs(need->kg - 104.7624) < 0.001 &&
+                       std::abs(need->lap * 50 - need->kg) < 1e-9,
+                   "the fuel for a race counts what the fuel itself weighs, as the game's own does");
+            into(burn, laps::FUEL_HEAVY, 1.0f);
+            auto look = [&](int64_t ms = 600) {
+                check::pass_time(ms);
+                l.on_engine_tick();
+            };
+            auto holds = [&](float kg) { std::memcpy(stored + setup::FUEL, &kg, 4); };
+            holds(98);
+            look();
+            logged.clear();
+            look();
+            expect(!said_of("race.fuel"), "nothing is said while the fuel stays");
+            holds(96.5f);
+            look();
+            expect(said_of("race.fuel: car 2's set-up holds 96.50 kg = 48.25 of 50 laps at 2.0000 kg, before 98.00 kg = 49.00 of "
+                           "50 laps at 2.0000 kg (weekend stage 9, session "),
+                   "a stored fuel that changes is logged with what it was and where the weekend is");
+            session[laps::RACE_LAPS] = 40;
+            look();
+            expect(said_of("car 2's set-up holds 96.50 kg = 48.25 of 40 laps at 2.0000 kg, its screen counts 50, before "),
+                   "and so are the same kg that come to be other laps");
+            session[laps::RACE_LAPS] = 50;
+            look();
+            l.fuel_asked(0, 88.5, 44.25);
+            l.fuel_asked(40, 1, std::nullopt);
+            look();
+            expect(
+                said_of("race.fuel: car 0, the page asks for 88.50 kg = 44.25 of 50 laps at 2.0000 kg, the page's 44.25 laps") &&
+                    !said_of("car 40"),
+                "what the page's player sets is logged");
+            expect(start(0, 96) == 96 &&
+                       said_of("race.fuel: car 0 starts with 96.00 kg = 48.00 of 50 laps at 2.0000 kg, its "
+                               "set-up holds ") &&
+                       said_of(", the page asked for 88.50 kg = "),
+                   "the start says what the host's own car gets next to what was asked for");
+            holds(0);
+            start(2, 110);
+            expect(said_of("its set-up holds 0.00 kg, which the game makes 110 kg, the page asked for none"),
+                   "a stored 0 is named");
+            holds(98);
+            put(sim::CARS + car_setup::CAR_FUEL_KG, 95.5f);
+            put(sim::CARS + laps::CAR_SPARE, -4.5f);
+            put(sim::SESSION_TYPE, uint8_t(2));
+            look();
+            expect(said_of("race.fuel: car 0 has 95.50 kg = 47.75 of 50 laps at 2.0000 kg in it, to spare none told"),
+                   "the session's start says what each car drives with");
+            logged.clear();
+            look();
+            expect(!said_of("race.fuel"), "once");
+            put(sim::CARS + laps::CAR_SPARE_ON, uint8_t(1));
+            look(31000);
+            expect(said_of("in it, to spare -4.50 kg"), "and again a while later, with what the pages show to spare");
+            logged.clear();
+            look(31000);
+            expect(!said_of("race.fuel"), "then no more");
+            put(sim::SESSION_TYPE, uint8_t(0));
+            look();
+            logged.clear();
+            weekend_stage(5);
+            holds(12);
+            look();
+            expect(!said_of("race.fuel"), "a qualifying is left out");
+            weekend_stage(9);
+            for (unsigned i = 0; i < 4; i++)
+                put(sim::CARS + i * sim::CAR_STRIDE + laps::CAR_DATA_ASSET, uintptr_t(0));
+        }
+
         order(150);
         expect(start(2, 98) == 98, "more than a car can start with is not written, nor the order before it");
 
@@ -5324,6 +5407,8 @@ static void game_state()
         auto told = [&](std::string_view part) {
             return std::count_if(lines.begin(), lines.end(), [&](const std::string &x) { return has(x, part); });
         };
+        expect(told("race.fuel: that load is made in a race weekend") == (mode == sim_mode ? 1 : 0),
+               "a load in a race weekend says that the cars are set up again");
         expect(told("a hold on autosave starts, a received career") == 1 &&
                    told("the hold on autosave ended; the game's autosave is on") == 1 &&
                    told("the career after the hold stands still; the game's autosave is on") == 1,

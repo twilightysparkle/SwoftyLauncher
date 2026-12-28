@@ -9,6 +9,7 @@ use crate::cache::link::Pending;
 use crate::diagnostics::phases;
 use crate::game_folder::baseline::{Baseline, Hashes};
 use crate::game_folder::placed::Placed;
+use crate::parallel::{LOOKING, over_files};
 use crate::platform::disk::Volume;
 use crate::{Error, Result, io_err, with_retry};
 
@@ -16,6 +17,11 @@ use crate::{Error, Result, io_err, with_retry};
 /// journal, `placed.json` and the hash cache, each rewritten through a
 /// temporary copy.
 pub(super) const STATE_PER_FILE: u64 = 2048;
+
+/// The size of the file at `path`, 0 for none.
+fn size(path: &Path) -> u64 {
+    std::fs::metadata(path).map_or(0, |m| m.len())
+}
 
 /// Refuses when `left`, the bytes free on `drive`, are fewer than `keep`.
 pub(super) fn leaves_room(drive: Volume, left: i128, keep: u64) -> Result<()> {
@@ -131,10 +137,11 @@ impl<'a> Installer<'a> {
         plan: &Plan,
         baseline: &Baseline,
     ) -> Vec<(PathBuf, crate::platform::disk::Volume, u64)> {
-        let game = sources(plan)
+        let files: Vec<_> = sources(plan)
             .into_iter()
-            .map(|(rel, src)| self.copied(plan, rel, src))
-            .sum();
+            .map(|(rel, src)| (rel, src.as_path()))
+            .collect();
+        let game = self.copied(plan, &files);
         self.on_volumes(game, self.backed_up(plan, baseline))
     }
 
@@ -153,7 +160,7 @@ impl<'a> Installer<'a> {
         let here = |at: &Path| (self.volume)(at).is_some_and(|v| v.id == drive.id);
         let mut left = i128::from(free);
         if here(&self.game.dir) {
-            let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+            let sizes = |files: &[&Path]| -> u64 { over_files(files, LOOKING, |src| size(src)).iter().sum() };
             let frees = linking.map_or(0, |(p, _)| p.frees);
             let written = match (linking, self.cached(plan)) {
                 (Some((p, _)), Some((_, false)))
@@ -161,8 +168,13 @@ impl<'a> Installer<'a> {
                 {
                     p.copies
                 }
-                (_, Some((cached, _))) => cached.iter().map(|(_, src)| size(src)).sum(),
-                (_, None) => sources(plan).into_values().map(|src| size(src)).sum(),
+                (_, Some((cached, _))) => sizes(&cached.iter().map(|(_, src)| *src).collect::<Vec<_>>()),
+                (_, None) => sizes(
+                    &sources(plan)
+                        .into_values()
+                        .map(PathBuf::as_path)
+                        .collect::<Vec<_>>(),
+                ),
             };
             left += i128::from(frees) - i128::from(written);
             if !stash {
@@ -217,7 +229,7 @@ impl<'a> Installer<'a> {
             let frees = crate::cache::link::size(&self.game.dir);
             return Some((Pending { copies: 0, frees }, 0));
         }
-        let copying = cached.iter().map(|(rel, src)| self.copied(plan, rel, src)).sum();
+        let copying = self.copied(plan, &cached);
         if unlinkable {
             let frees = crate::data::space::dir_size(&crate::cache::link::root(&self.game.dir));
             return Some((
@@ -228,8 +240,13 @@ impl<'a> Installer<'a> {
                 copying,
             ));
         }
-        let pending =
-            crate::cache::link::pending(&self.game.dir, &cached, &mut |src| hashes.sha256(src).ok());
+        let pending = crate::cache::link::pending(&self.game.dir, &cached, &mut |srcs| {
+            match hashes.sha256_all(srcs) {
+                Ok(all) => all.into_iter().map(Some).collect(),
+                // One can't be read, which the others don't have to go without theirs for.
+                Err(_) => srcs.iter().map(|src| hashes.sha256(src).ok()).collect(),
+            }
+        });
         phases::note(format!(
             "space link cache copies {} MB of {} file(s), frees {} MB; copying {} MB",
             pending.copies >> 20,
@@ -240,16 +257,20 @@ impl<'a> Installer<'a> {
         Some((pending, copying))
     }
 
-    /// The bytes copying `src` to the game path `rel` adds on the game's drive: its size, less the game file
-    /// it replaces.
-    fn copied(&self, plan: &Plan, rel: &str, src: &Path) -> u64 {
-        let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
-        let replaced = if plan.data.contains_key(rel) {
-            size(&self.path(rel))
-        } else {
-            0
-        };
-        size(src).saturating_sub(replaced)
+    /// The bytes copying `files`, each a game path and its source, adds on the game's drive: each one's size,
+    /// less the game file it replaces.
+    fn copied(&self, plan: &Plan, files: &[(&str, &Path)]) -> u64 {
+        let game = &self.game.dir;
+        over_files(files, LOOKING, |(rel, src)| {
+            let replaced = if plan.data.contains_key(*rel) {
+                size(&game.join(rel))
+            } else {
+                0
+            };
+            size(src).saturating_sub(replaced)
+        })
+        .iter()
+        .sum()
     }
 
     /// The bytes an install of `plan` writes on the data folder's volume: the originals it backs up for the

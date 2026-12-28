@@ -195,8 +195,11 @@ void refresh_locked(const hk::Facts &f)
     index_.set_text(id, "team", team);
     int season = described.season ? described.season : (f.career ? f.career->year : 0);
     int round = described.round ? described.round : (f.career ? f.career->round : 0);
-    if (season)
+    if (season) {
         index_.set_int(id, "season", season);
+        index_.set_int(id, "season_index",
+                       !described.season && f.career && f.career->year_index >= 0 ? f.career->year_index + 1 : 0);
+    }
     if (round)
         index_.set_int(id, "round", round);
     if (uint32_t look = 0; career::game::player_look(look))

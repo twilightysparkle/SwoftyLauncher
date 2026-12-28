@@ -56,9 +56,9 @@ pub use career::stuck_weekend;
 use career::{
     calendar_event_missing, career_content_off, career_driver_missing, career_over_grid, career_track_crash,
     entrant_list_crash, imported_calendar_crash, imported_calendar_empty_season, missing_entrant_list,
-    missing_track_stat, morph_driver_crash, null_vehicle_crash, over_grid_crash, race_driver_missing,
-    retirement_driver_crash, sent_to_team_hq, sent_to_team_hq_crash, sequencer_record_crash, third_car_line,
-    third_car_line_crash, weekends_track_crash, weekends_track_record_bad_index,
+    missing_track_stat, morph_driver_crash, null_vehicle_crash, race_driver_missing, retirement_driver_crash,
+    sent_to_team_hq, sent_to_team_hq_crash, sequencer_record_crash, third_car_line, third_car_line_crash,
+    weekends_track_crash, weekends_track_record_bad_index,
 };
 pub use coop_list::{NO_COOP_LIST, no_coop_list};
 pub(crate) use crash_record::stamp as log_time;
@@ -319,7 +319,7 @@ const RULES: &[Rule] = &[
     |c| imported_calendar_crash(c.evidence, &c.fatal).then(|| imported_calendar_empty_season(c.evidence)),
     |c| third_car_line_crash(c.evidence, &c.fatal).then(|| third_car_line(c.evidence)),
     |c| season_data::season_data(c.evidence, &c.fatal),
-    |c| null_vehicle_crash(&c.fatal).then(|| career_over_grid(c.evidence, &c.fatal)),
+    |c| null_vehicle_crash(&c.fatal).then(career_over_grid),
     graphics::texture_upload_crash,
     render_slots::render_slots,
     session_exit::session_exit,
@@ -328,7 +328,6 @@ const RULES: &[Rule] = &[
     graphics::graphics_mod_crash,
     graphics::driver_crash,
     graphics::frame_generation_crash,
-    |c| over_grid_crash(c.evidence, &c.fatal).then(|| career_over_grid(c.evidence, &c.fatal)),
     memory::froze_nearly_full,
 ];
 

@@ -3270,6 +3270,32 @@
    "used_by": [
     "native/src/core/capacity/plans_pit_crew.cpp"
    ]
+  },
+  {
+   "id": "game.solo_team_select_vm_handle_command",
+   "section": ".xtls",
+   "pattern": "41 56 56 57 53 48 83 EC 48 80 B9 20 0C 00 00 00",
+   "match": "0x141c001f0",
+   "anchor": "0x0",
+   "resolve": {
+    "kind": "addr"
+   },
+   "target": "0x141c001f0",
+   "kind": "func_start",
+   "names": [
+    "Game_SoloTeamSelectVm_HandleCommand"
+   ],
+   "verified": [
+    {
+     "build": "d873a1c8d2044cef",
+     "date": "2026-12-28",
+     "by": "tt-share-setup",
+     "how": "static"
+    }
+   ],
+   "used_by": [
+    "native/src/core/frontend/share_setup.cpp"
+   ]
   }
  ]
 }

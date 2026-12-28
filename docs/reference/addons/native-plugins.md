@@ -310,6 +310,8 @@ An early plugin can include `<swofty/d3d12.hpp>` and register one process-lifeti
 - `texture_copy` runs after the original copy is recorded. For `CopyResource`, the locations describe subresource zero, the offsets are zero and the box is null.
 - `submit` sees the queue and original ordered list array. `submitted` requires `submit` and runs after a nonempty submission on the same CPU thread. Signal a fence to track GPU completion.
 
+The core calls no observer and no SRV callback while it holds its post-processing lock, so the commands it records and the views it creates there do not reach them. An observer that takes longer than a second is logged once with the addon's id, and a load-stall report names the thread that is inside one.
+
 Borrowed callback arguments are usable during the call. Callbacks can overlap on game threads. Keep the observer and its context alive for the process, retain resources used by recorded work through fence retirement, and return normally from callbacks.
 
 Inside a barrier or copy callback, `record_compute` accepts the callback's active DIRECT list only when the core has a tracked binding snapshot. It restores the tracked descriptor heaps, root bindings and pipeline state when the function returns. Keep graphics bindings intact and restore resource states in your function. The function records commands only. The observer ignores notifications caused by its own recording. Other core subscribers still see commands that pass through their hooks.

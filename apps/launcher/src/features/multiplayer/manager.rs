@@ -22,8 +22,10 @@ use swofty_core::online::server::usage;
 use swofty_core::platform::process::own_cpu;
 use swofty_i18n::{tr, trf};
 
-use super::manager_start::{LAUNCHER_WAIT, NotStarted, fault_text, refused_start, wait_for_launchers};
-use super::model::{OwnFix, newer_line, older_line};
+use super::manager_start::{
+    LAUNCHER_WAIT, NotStarted, fault_text, name_ue4ss, refused_start, wait_for_launchers,
+};
+use super::model::{OwnFix, module_log, module_why, newer_line, older_line};
 use crate::app::app_log::note;
 use crate::features::social::presence::RoomNow;
 use crate::shell::notices::{Notification, post};
@@ -428,8 +430,8 @@ pub(super) struct Ask {
 
 impl Ask {
     /// The module, loaded for this sign-in.
-    fn ready(&self) -> Result<Arc<Client>, String> {
-        mp::load(&self.root, &self.token).map_err(|e| sentence(&e.why))
+    pub(super) fn ready(&self) -> Result<Arc<Client>, String> {
+        mp::load(&self.root, &self.token).map_err(|e| sentence(&module_why(&e)))
     }
 
     /// Runs `f` with where the launcher works now: the saves folder, what this computer brings to a room, and
@@ -925,8 +927,11 @@ impl Shell {
             let armed = cx
                 .background_executor()
                 .spawn(async move {
-                    let saves = saves_folder()?;
-                    let client = mp::load(&root, &signed).map_err(|e| sentence(&e.why))?;
+                    // Each failure as the page says it and as the log keeps it.
+                    let both = |said: String| (said.clone(), said);
+                    let saves = saves_folder().map_err(both)?;
+                    let client =
+                        mp::load(&root, &signed).map_err(|e| (sentence(&module_why(&e)), module_log(&e)))?;
                     // The server keeps one connection per account: this one would put the other launcher out.
                     let plays = manager_other::plays(&root, copy.as_deref(), client.room().as_ref());
                     let held = manager_other::keeps_out(plays, stayed_out, manager_other::another_launcher);
@@ -936,7 +941,7 @@ impl Shell {
                     client
                         .live_start(&signed, &Here::read(&root, &saves, copy.as_deref()))
                         .map(|()| None)
-                        .map_err(|e| sentence(&e))
+                        .map_err(|e| both(sentence(&e)))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -959,10 +964,10 @@ impl Shell {
                         m.attach_tried = None;
                         m.attach_failed = None;
                     }
-                    Err(e) => {
-                        note(&format!("multiplayer: F1 Manager 2024: {e}"));
+                    Err((said, logged)) => {
+                        note(&format!("multiplayer: F1 Manager 2024: {logged}"));
                         m.arm_failed = Some(Instant::now());
-                        m.error = Some(e);
+                        m.error = Some(said);
                     }
                 }
                 cx.notify();
@@ -1097,7 +1102,7 @@ impl Shell {
                 .spawn(async move {
                     match mp::load_unasked(&root, &token) {
                         Ok(client) => (client.rooms(&token), None),
-                        Err(e) => (Err(Refusal::of(&e)), Some(sentence(&e.why))),
+                        Err(e) => (Err(Refusal::of(&e)), Some(sentence(&module_why(&e)))),
                     }
                 })
                 .await;
@@ -1849,7 +1854,9 @@ pub(crate) fn before_start(
             note(&format!(
                 "play: F1 Manager 2024: multiplayer: the room's start was refused: {e}"
             ));
-            refused_start(&e, &me)
+            let mut refused = refused_start(&e, &me);
+            refused.why = name_ue4ss(refused.why, Some(copy));
+            refused
         })?;
         for line in lines {
             note(&format!("play: F1 Manager 2024: multiplayer: {line}"));

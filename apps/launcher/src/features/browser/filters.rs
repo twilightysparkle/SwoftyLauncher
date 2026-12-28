@@ -203,6 +203,11 @@ pub(super) fn shelves(game: GameId, addons: &[Addon]) -> Vec<Tab> {
         .collect()
 }
 
+/// Whether the author filter for `id` keeps `a`: any of its publishers counts.
+pub(super) fn by_author(a: &Addon, id: &str) -> bool {
+    a.published_by(id)
+}
+
 impl Shell {
     pub(super) fn catalog_facet(&self, a: &Addon, f: &Facet) -> bool {
         match f {
@@ -213,7 +218,7 @@ impl Shell {
             Facet::State(Want::Starred) => self.browser.stars.has(&a.id),
             Facet::State(Want::Works) => a.offered(&current_version()).is_some(),
             Facet::Platform(w) => Where::tags(a.platforms()).contains(w),
-            Facet::Author { id, .. } => a.owner().is_some_and(|o| o.id == *id),
+            Facet::Author { id, .. } => by_author(a, id),
             Facet::Coop => self.browser.coop_fit(a),
         }
     }

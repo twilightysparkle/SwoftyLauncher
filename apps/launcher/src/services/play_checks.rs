@@ -659,7 +659,7 @@ fn unanswered(
     missing: &[MissingRound],
     accepted: &std::collections::BTreeMap<String, BTreeSet<String>>,
 ) -> Vec<MissingRound> {
-    let known = |r: &MissingRound| accepted.get(&r.key).is_some_and(|a| a.contains(&r.answer()));
+    let known = |r: &MissingRound| accepted.get(&r.key).is_some_and(|a| r.answered(a));
     let open: BTreeSet<&str> = missing
         .iter()
         .filter(|r| !known(r))
@@ -1786,6 +1786,25 @@ mod tests {
         found.missing[0].key = "a".into();
         found.missing.push(missing_round("a", 12, 90, None, Why::Unknown));
         assert_eq!(super::unanswered(&found.missing, &accepted), found.missing);
+    }
+
+    #[test]
+    fn play_asks_again_when_the_reason_a_track_is_missing_changes() {
+        let mut round = missing_round("a", 3, 48, Some("Mugello"), Why::NotInstalled);
+        let old =
+            std::collections::BTreeMap::from([("a".to_owned(), BTreeSet::from(["48:Mugello".to_owned()]))]);
+        assert!(super::unanswered(std::slice::from_ref(&round), &old).is_empty());
+        round.why = Why::OtherCopy("Tuscany".into());
+        assert_eq!(super::unanswered(std::slice::from_ref(&round), &old).len(), 1);
+
+        let mut new = old.clone();
+        new.get_mut("a").unwrap().insert(round.answer());
+        assert!(super::unanswered(std::slice::from_ref(&round), &new).is_empty());
+        round.why = Why::Off;
+        let other = std::collections::BTreeMap::from([("a".to_owned(), BTreeSet::from([round.answer()]))]);
+        assert!(super::unanswered(std::slice::from_ref(&round), &other).is_empty());
+        round.why = Why::NotInstalled;
+        assert_eq!(super::unanswered(std::slice::from_ref(&round), &other).len(), 1);
     }
 
     #[test]

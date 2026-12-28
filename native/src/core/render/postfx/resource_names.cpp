@@ -52,22 +52,20 @@ void ListPlacement::drop_depths(ID3D12Resource *keep, ID3D12Resource *renamed)
     drop(depth_res);
 }
 
-void ListPlacement::log_named(ID3D12Object *o, LPCWSTR name)
+void ListPlacement::log_named(LPCWSTR name, const D3D12_RESOURCE_DESC &d)
 {
     if (named_seen.size() >= NAMED_LINES || std::find(named_seen.begin(), named_seen.end(), name) != named_seen.end())
         return;
-    ID3D12Resource *res = nullptr;
-    if (FAILED(o->QueryInterface(__uuidof(ID3D12Resource), reinterpret_cast<void **>(&res))) || !res)
-        return;
-    D3D12_RESOURCE_DESC d = res->GetDesc();
-    res->Release();
     if (d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D)
         return;
     named_seen.emplace_back(name);
+    named_full.store(named_seen.size() >= NAMED_LINES, std::memory_order_relaxed);
     swofty::log("[postfx] diag: named texture %s %llux%u fmt %d flags 0x%x", runtime::narrow(name).c_str(),
                 (unsigned long long)d.Width, d.Height, int(d.Format), unsigned(d.Flags));
 }
 
+// Drivers call SetName too, some under their caller's locks, so this never waits for the post-processing lock. The
+// resource is only sure to be alive here, so what the log line needs from it is read now.
 void ListPlacement::on_setname(ID3D12Object *o, LPCWSTR name)
 {
     static const uint32_t probe = perf::probe("core", "postfx SetName");
@@ -75,7 +73,24 @@ void ListPlacement::on_setname(ID3D12Object *o, LPCWSTR name)
         return;
     perf::Scope p(probe);
     auto *res = reinterpret_cast<ID3D12Resource *>(o);
-    std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+    D3D12_RESOURCE_DESC desc{};
+    bool described = false;
+    ID3D12Resource *texture = nullptr;
+    if (!named_full.load(std::memory_order_relaxed) && interesting(name) &&
+        SUCCEEDED(o->QueryInterface(__uuidof(ID3D12Resource), reinterpret_cast<void **>(&texture))) && texture) {
+        desc = texture->GetDesc();
+        described = true;
+        texture->Release();
+    }
+    if (pipeline.lock.try_lock()) {
+        apply_name(res, name, described ? &desc : nullptr);
+        pipeline.lock.unlock();
+    } else
+        pipeline.lock.post({res, name, desc, described});
+}
+
+void ListPlacement::apply_name(ID3D12Resource *res, LPCWSTR name, const D3D12_RESOURCE_DESC *desc)
+{
     if (pipeline.watched.bits(res)) {
         names.erase(res);
         pipeline.watched.watch(res, 0);
@@ -96,8 +111,8 @@ void ListPlacement::on_setname(ID3D12Object *o, LPCWSTR name)
         tonemap_named = true;
         swofty::log("[postfx] the game named its tonemap output %p", static_cast<void *>(res));
     }
-    if (interesting(name))
-        log_named(o, name);
+    if (desc)
+        log_named(name, *desc);
     if (bits)
         pipeline.watched.watch(res, bits);
 }

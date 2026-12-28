@@ -9,6 +9,7 @@
 #include "core/career/ops/driver_rows.hpp"
 #include "core/career/ops/my_team_plan.hpp"
 #include "core/career/ops/power_units.hpp"
+#include "core/career/ops/rival.hpp"
 #include "core/career/ops/tables.hpp"
 
 namespace career::ops::live {
@@ -602,6 +603,7 @@ int execute(const Lineup &request, Report &rep, std::string &summary)
         if (!fin)
             rep.result = "failed";
         follow_power_units("seat move");
+        request_teammate_check("seat move");
     }
     finish(std::to_string(written.size()) + " row(s) written, " + std::to_string(rep.contracts) + " contract(s) signed, " +
            std::to_string(rep.numbers) + " number(s) drawn, finalise " + rep.finalise + " (" + std::to_string(rep.changes) +

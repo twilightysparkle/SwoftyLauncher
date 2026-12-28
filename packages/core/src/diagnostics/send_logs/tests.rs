@@ -4493,3 +4493,84 @@ fn files_not_reached_in_time_are_left_out_and_named() {
     assert!(summary.contains("collecting took longer than 0 s"), "{summary}");
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn a_report_without_the_hud_layout_file_says_so() {
+    let root = tmp("no-hud-layout");
+    let (store, game) = fake_data(&root);
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains("HUD layout file  not found in the game's Documents folder\n"),
+        "{summary}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_report_carries_the_hud_layout_file_from_the_games_prefix() {
+    let root = tmp("hud-layout");
+    let (store, game) = fake_data(&root);
+    let prefix = root.join("prefix");
+    put(&prefix.join("user.reg"), "");
+    let xml = r#"<HudConfigSets version="1"><HudConfigSet><HudElements>
+        <HudElement key="647083312" enabled="true" opacity="1.000000" />
+        <HudElement key="647083313" enabled="false" opacity="1.000000" />
+    </HudElements></HudConfigSet></HudConfigSets>"#;
+    put(
+        &prefix
+            .join("drive_c/users/steamuser/Documents/My Games/F1 25/hud_customisation/hud_customisation.xml"),
+        xml,
+    );
+    put(
+        &store.root.join("config.json"),
+        serde_json::json!({ "launch": { "ea_prefix": prefix } }).to_string(),
+    );
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+    let sent = bundle
+        .entries
+        .iter()
+        .find(|e| e.path == "hud_customisation/hud_customisation.xml")
+        .unwrap();
+    assert_eq!(sent.data, xml.as_bytes());
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains(
+            "HUD layout file  linked speed dials differ: race: dial_f1 on at 1.00, but dial_f2 off at 1.00\n"
+        ),
+        "{summary}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_hud_layout_file_too_big_or_linked_is_not_called_missing() {
+    let root = tmp("hud-layout-left-out");
+    let (store, game) = fake_data(&root);
+    let prefix = root.join("prefix");
+    put(&prefix.join("user.reg"), "");
+    put(
+        &store.root.join("config.json"),
+        serde_json::json!({ "launch": { "ea_prefix": prefix } }).to_string(),
+    );
+    let file = prefix
+        .join("drive_c/users/steamuser/Documents/My Games/F1 25/hud_customisation/hud_customisation.xml");
+    let left_out = |why: &str| {
+        let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "x");
+        assert!(bundle.entries.iter().all(|e| e.path != super::hud::ENTRY));
+        let summary = summary_of(&bundle);
+        assert!(
+            summary.contains(&format!("HUD layout file  there, but not sent: {why}")),
+            "{summary}"
+        );
+    };
+    put(&file, " ".repeat((super::hud::CAP + 1) as usize));
+    left_out("too big to send");
+    std::fs::remove_file(&file).unwrap();
+    put(&root.join("elsewhere.xml"), "<HudConfigSets />");
+    std::os::unix::fs::symlink(root.join("elsewhere.xml"), &file).unwrap();
+    left_out("a link or not a file");
+    std::fs::remove_dir_all(&root).ok();
+}

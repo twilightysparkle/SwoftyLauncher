@@ -178,17 +178,18 @@ pub(crate) fn addon_game(a: &Addon) -> Option<GameId> {
         .find_map(|v| GameId::parse(&v.game))
 }
 
-/// The game of the addon a comment notification is about, as far as the launcher knows without asking the
+/// The game of the addon a comment or publishing notification is about, as far as the launcher knows without asking the
 /// registry: the game the notification names, else the game whose catalog in `catalogs` lists the addon. None for
 /// any other notification.
 pub(crate) fn known_game<'a>(
     n: &Notification,
     catalogs: impl IntoIterator<Item = (GameId, &'a [Addon])>,
 ) -> Option<GameId> {
-    if !matches!(
+    let comment = matches!(
         n.kind,
         NotificationKind::CommentOnAddon | NotificationKind::CommentReply | NotificationKind::CommentPinned
-    ) {
+    );
+    if !comment && !n.kind.copublish() {
         return None;
     }
     let field = |key: &str| n.data.get(key).and_then(serde_json::Value::as_str);

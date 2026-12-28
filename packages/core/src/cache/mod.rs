@@ -116,10 +116,25 @@ pub fn mark_used(entry: &Path) {
     }
 }
 
-/// Prunes the archive cache in `dir` to the entries used within `max_age`, most recently used first up to
-/// `max_bytes`. An entry is the files under one key, its archive and the records and use mark beside it, last
-/// used when the newest of them was written or marked; the entries removed.
-pub fn prune_archives(dir: &Path, max_age: std::time::Duration, max_bytes: u64) -> usize {
+/// Marks the archive cache entry at `entry` as a refit of an archive's frames, which [`prune_archives`]
+/// keeps for an age of its own: a launcher update reuses it, so it is worth more than a few days.
+pub fn mark_frames(entry: &Path) {
+    std::fs::File::create(entry.with_extension(FRAMES_MARK)).ok();
+}
+
+const FRAMES_MARK: &str = "frames";
+
+/// Prunes the archive cache in `dir` to the entries used within `max_age`, or within `frames_age` when
+/// [`mark_frames`] marked them, most recently used first up to `max_bytes`. An entry is the files under one
+/// key, its archive and the records and marks beside it, last used when the newest of them was written or
+/// marked; the entries removed. One with an archive an overlay still links, or with none, stays past
+/// `max_bytes`: removing it frees nothing, and the next build would make it again.
+pub fn prune_archives(
+    dir: &Path,
+    max_age: std::time::Duration,
+    frames_age: std::time::Duration,
+    max_bytes: u64,
+) -> usize {
     let mut entries: BTreeMap<PathBuf, (std::time::SystemTime, u64, Vec<PathBuf>)> = BTreeMap::new();
     for e in children(dir)
         .iter()
@@ -146,8 +161,12 @@ pub fn prune_archives(dir: &Path, max_age: std::time::Duration, max_bytes: u64) 
     entries.sort_by_key(|e| std::cmp::Reverse(e.0));
     let (mut kept, mut removed) = (0u64, 0);
     for (at, len, files) in entries {
-        let stale = at.elapsed().is_ok_and(|age| age > max_age);
-        if stale || kept + len > max_bytes {
+        let frames = files
+            .iter()
+            .any(|f| f.extension().is_some_and(|x| x == FRAMES_MARK));
+        let kept_for = if frames { frames_age } else { max_age };
+        let stale = at.elapsed().is_ok_and(|age| age > kept_for);
+        if stale || (kept + len > max_bytes && loose(&files)) {
             let gone = files.iter().filter(|f| std::fs::remove_file(f).is_ok()).count();
             removed += usize::from(gone > 0);
         } else {
@@ -155,6 +174,14 @@ pub fn prune_archives(dir: &Path, max_age: std::time::Duration, max_bytes: u64) 
         }
     }
     removed
+}
+
+/// Whether an entry's `files` hold an archive with no other link, such as an overlay's: removing it frees its bytes.
+fn loose(files: &[PathBuf]) -> bool {
+    files
+        .iter()
+        .filter(|f| f.extension().is_some_and(|x| x == "erp"))
+        .any(|f| crate::platform::disk::links(f).is_none_or(|n| n < 2))
 }
 
 /// Drop the oldest files directly in `dir` until the rest fit in `max_bytes`.
@@ -248,7 +275,8 @@ mod tests {
         let unused = file("ab02.erp", &[2; 10], hours(1));
         let record = file("ab02.json", b"[0,[]]", hours(1));
         let stale = file("ab03.json", b"[0,[]]", hours(100));
-        let removed = prune_archives(&dir, std::time::Duration::from_secs(72 * 3600), 16);
+        let age = std::time::Duration::from_secs(72 * 3600);
+        let removed = prune_archives(&dir, age, age, 16);
         let left = |p: &Path| p.is_file();
         assert_eq!(
             (left(&used), left(&used.with_extension("used"))),
@@ -262,6 +290,80 @@ mod tests {
         );
         assert!(!left(&stale));
         assert_eq!(removed, 2);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_frames_entry_stays_for_its_own_age_and_still_gives_way_to_the_cap() {
+        let dir = std::env::temp_dir().join(format!("swofty-prune-frames-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("ab")).unwrap();
+        let day = std::time::Duration::from_secs(24 * 3600);
+        let entry = |key: &str, frames: bool, days: u32| {
+            let path = dir.join("ab").join(format!("{key}.erp"));
+            std::fs::write(&path, [0; 10]).unwrap();
+            if frames {
+                mark_frames(&path);
+            }
+            for file in [path.clone(), path.with_extension(FRAMES_MARK)] {
+                if let Ok(f) = std::fs::File::options().write(true).open(file) {
+                    f.set_modified(std::time::SystemTime::now() - day * days).unwrap();
+                }
+            }
+            path
+        };
+        let fresh = entry("ab01", true, 13);
+        let old = entry("ab02", true, 15);
+        let other = entry("ab03", false, 4);
+        assert_eq!(prune_archives(&dir, day * 3, day * 14, 1000), 2);
+        assert_eq!(
+            (fresh.is_file(), old.is_file(), other.is_file()),
+            (true, false, false)
+        );
+        assert!(!old.with_extension(FRAMES_MARK).exists(), "an entry goes whole");
+
+        let newer = entry("ab04", false, 1);
+        assert_eq!(prune_archives(&dir, day * 3, day * 14, 15), 1);
+        assert_eq!((newer.is_file(), fresh.is_file()), (true, false));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn an_archive_an_overlay_links_stays_past_the_cap_until_the_overlay_goes() {
+        let dir = std::env::temp_dir().join(format!("swofty-prune-linked-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let archives = dir.join("archives");
+        std::fs::create_dir_all(archives.join("ab")).unwrap();
+        let hour = std::time::Duration::from_secs(3600);
+        let entry = |key: &str, hours: u32| {
+            let path = archives.join("ab").join(format!("{key}.erp"));
+            std::fs::write(&path, [0; 10]).unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(std::time::SystemTime::now() - hour * hours)
+                .unwrap();
+            path
+        };
+        let (placed, loose) = (entry("ab01", 2), entry("ab02", 1));
+        let overlay = dir.join("overlay.erp");
+        std::fs::hard_link(&placed, &overlay).unwrap();
+        let nothing_to_pack = archives.join("ab/ab00.json");
+        std::fs::write(&nothing_to_pack, b"[0,[]]").unwrap();
+        assert_eq!(prune_archives(&archives, hour * 9, hour * 9, 5), 1);
+        assert_eq!((placed.is_file(), loose.is_file()), (true, false));
+        assert!(nothing_to_pack.is_file(), "a record alone takes no room");
+
+        std::fs::remove_file(&overlay).unwrap();
+        assert_eq!(prune_archives(&archives, hour * 9, hour * 9, 5), 1);
+        assert!(!placed.exists());
+
+        let old = entry("ab03", 10);
+        std::fs::hard_link(&old, &overlay).unwrap();
+        assert_eq!(
+            prune_archives(&archives, hour * 9, hour * 9, 100),
+            1,
+            "its age ends it"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

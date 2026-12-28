@@ -4,9 +4,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Instant;
 
+use swofty_core::data::{relocate, space};
 use swofty_core::diagnostics::launch;
 use swofty_core::game_folder::recovery::SessionLock;
 use swofty_core::platform::app_control::{self, Block};
+use swofty_core::platform::disk;
 use swofty_core::platform::process::flag;
 use swofty_core::platform::steam;
 use swofty_core::session::LaunchMode;
@@ -33,6 +35,8 @@ fn room_environment(command: &mut Command, netplay: Option<&str>, row_ids: Optio
 
 pub struct Launch {
     child: Child,
+    root: PathBuf,
+    game: PathBuf,
     status: Option<ExitStatus>,
     direct_start: Option<PathBuf>,
     pub since: Instant,
@@ -103,6 +107,8 @@ impl Launch {
             .map_err(|e| not_started(store, &log, &cli, &e))?;
         Ok(Self {
             child,
+            root: store.root.clone(),
+            game: install.dir.clone(),
             status: None,
             direct_start,
             since: Instant::now(),
@@ -124,9 +130,16 @@ impl Launch {
     }
 
     pub fn failure(&self) -> String {
-        launch_failure(
+        let drives = [
+            Some(self.root.clone()),
+            Some(self.game.clone()),
+            space::game_drive(),
+        ];
+        explain(
             &std::fs::read_to_string(&self.log).unwrap_or_default(),
             self.status,
+            &short_drives(drives.into_iter().flatten(), measure),
+            &|drive| disk::free_space(Path::new(&format!(r"{drive}:\"))),
         )
     }
 }
@@ -181,6 +194,120 @@ pub(super) fn not_started(store: &Store, log: &Path, cli: &Path, e: &std::io::Er
     }
     std::fs::write(log, lines).ok();
     block.map_or_else(|| e.to_string(), |b| b.text())
+}
+
+/// The drives of `paths` with little room left, as `measure` finds them: name and free bytes, each once. A path is
+/// measured as File Explorer writes it, so a drive is named `C:` and not `\\?\C:`.
+pub(super) fn short_drives(
+    paths: impl Iterator<Item = PathBuf>,
+    measure: impl Fn(&Path) -> Option<(disk::Volume, u64)>,
+) -> Vec<(String, u64)> {
+    let mut seen = Vec::new();
+    let mut short = Vec::new();
+    for path in paths {
+        let Some((volume, free)) = measure(&relocate::real_path(&path)) else {
+            continue;
+        };
+        if free < space::WARN_BELOW && !seen.contains(&volume.id) {
+            seen.push(volume.id);
+            short.push((volume.name, free));
+        }
+    }
+    short
+}
+
+fn measure(path: &Path) -> Option<(disk::Volume, u64)> {
+    Some((disk::volume(path)?, disk::free_space(path)?))
+}
+
+/// The drive of the path `text` names: `Some(None)` for a path with no drive letter (Linux, a network share),
+/// `None` when it names no path.
+fn named_drive(text: &str) -> Option<Option<char>> {
+    let letter = text.as_bytes().windows(3).enumerate().find(|(at, w)| {
+        w[0].is_ascii_alphabetic()
+            && w[1] == b':'
+            && matches!(w[2], b'\\' | b'/')
+            && (*at == 0 || !text.as_bytes()[at - 1].is_ascii_alphanumeric())
+    });
+    if let Some((_, w)) = letter {
+        return Some(Some(char::from(w[0].to_ascii_uppercase())));
+    }
+    (text.starts_with('/') || text.contains(" /") || text.contains(r" \\")).then_some(None)
+}
+
+fn drive_free(drive: &str, free: u64) -> String {
+    trf!(
+        "Drive {drive} has {free} GB free",
+        drive = drive.trim_end_matches(':'),
+        free = disk::gb(free)
+    )
+}
+
+/// What the player is told when a launch ends before the game starts. The CLI's error stays, followed by the drives
+/// of `short` as a fact; low room is given as the cause only when the CLI says a drive ran out, or when it exited
+/// 101, a panic, with nothing written. An out-of-room error that names a path points at that path's drive alone,
+/// as `free_on` reads it. An error something is added to is put cause first here, and what is added has no `: ` for
+/// [`cause_first`] to split at.
+pub(super) fn explain(
+    log: &str,
+    status: Option<ExitStatus>,
+    short: &[(String, u64)],
+    free_on: &dyn Fn(char) -> Option<u64>,
+) -> String {
+    let why = launch_failure(log, status);
+    if why.contains(swofty_core::game_folder::busy::CANCELLED) {
+        return why;
+    }
+    let code = status.and_then(|s| s.code());
+    let full = code == Some(i32::from(launch::DRIVE_FULL_EXIT)) || log.contains(launch::DRIVE_FULL);
+    let panicked = code == Some(101) || why.contains(": 101)");
+    let bare = why.is_empty()
+        || why == "swofty"
+        || why.ends_with(": swofty")
+        || (panicked && (why.contains(launch::NO_REASON) || why.contains("without output; see")));
+    let named = if full && !bare { named_drive(&why) } else { None };
+    let drives = match named {
+        Some(drive) => drive
+            .and_then(|d| Some(drive_free(&d.to_string(), free_on(d)?)))
+            .unwrap_or_default(),
+        None => short
+            .iter()
+            .map(|(drive, free)| drive_free(drive, *free))
+            .collect::<Vec<_>>()
+            .join(". "),
+    };
+    if !bare && !full && drives.is_empty() {
+        return why;
+    }
+    let mut said = if !bare {
+        cause_first(&why).trim_end_matches('.').to_owned()
+    } else if full {
+        tr("a drive ran out of space before the game started").to_owned()
+    } else if panicked && !drives.is_empty() {
+        return trf!(
+            "Swofty stopped before the game started, and there is little room left. {drives}. Free up space there, then press Play again. Settings > Storage shows what takes it",
+            drives = drives
+        );
+    } else {
+        tr("Swofty stopped unexpectedly before the game started. Press Send logs so it can be looked at")
+            .to_owned()
+    };
+    if !drives.is_empty() {
+        said = format!("{said}. {drives}");
+    }
+    if full {
+        let advice = match named {
+            Some(Some(drive)) => trf!(
+                "Free up space on drive {drive}, then press Play again. Settings > Storage shows what takes it",
+                drive = drive
+            ),
+            _ => {
+                tr("Free up space, then press Play again. Settings > Storage shows what takes it").to_owned()
+            }
+        };
+        said = format!("{said}. {advice}");
+    }
+    said
 }
 
 /// Why the CLI exited before the game started, from its log, or else its exit

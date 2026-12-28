@@ -21,7 +21,7 @@ fn main() -> ExitCode {
     let library = match Library::open_path("probe", Path::new(file), abi, &config, hooks) {
         Ok(library) => library,
         Err(e) => {
-            eprintln!("open failed: {e}");
+            eprintln!("open failed: {}", e.why);
             return ExitCode::FAILURE;
         }
     };

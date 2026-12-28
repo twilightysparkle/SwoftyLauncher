@@ -1,0 +1,3 @@
+/* Under the game's panels and between its corner buttons, below the line that says who is waited for. */
+.f1m-parts { position: absolute; left: 0; right: 0; bottom: 3vh; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.f1m-parts-line { max-width: 36vw; text-align: center; text-shadow: 0 0 0.4rem #000000, 0 0 0.4rem #000000; }

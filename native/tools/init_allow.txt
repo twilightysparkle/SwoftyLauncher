@@ -114,6 +114,7 @@ src/core/guards/engine/param_studio_slots_guard.cpp: guards::SiteGuard guard{gua
 src/core/guards/engine/particle_life_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::particle_life,
 src/core/guards/engine/phys_nonfinite_guard.cpp: PhysNonfiniteLog guard;
 src/core/guards/engine/save_pool_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::save_pool,
+src/core/frontend/share_setup.cpp: guards::SiteGuard guard{guards::CoreSetId::share_setup,
 src/core/guards/engine/slow_load_guard.cpp: SlowLoadGuard guard{
 src/core/guards/engine/watchdog_grace.cpp: guards::SiteGuard guard{
 src/core/guards/frontend/fe_tile_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::fe_tile_guard,

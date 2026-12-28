@@ -3,6 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import SiteFooter from "../site/SiteFooter.vue";
 import SiteHeader from "../site/SiteHeader.vue";
 import Waves from "../site/Waves.vue";
+import Byline from "../site/Byline.vue";
+import Invitations from "./Invitations.vue";
+import Publishers from "./Publishers.vue";
 import { askSignIn, session } from "../site/account";
 import { ACCOUNT_API } from "../site/api";
 import { useLinks } from "../links";
@@ -11,7 +14,7 @@ import { ApiError, BIO_MAX, HOST_NAMES, Icon, LABEL_MAX, LINKS_MAX, MEDIA_LIMITS
 import { readAddon } from "./zipread.js";
 
 const discord = "https://discord.swofty.net";
-const { asset } = useLinks();
+const { asset, to: link } = useLinks();
 const art = { f1_25: "/games/f1-25.png", overcooked_2: "/games/overcooked-2.png", f1_manager_24: "/games/f1-manager-2024.png" };
 
 function savedGame() {
@@ -40,7 +43,7 @@ watch(
 );
 
 const VIEWS = ["overview", "addons", "publish", "profile"];
-const TABS = ["overview", "versions", "description", "gallery"];
+const TABS = ["overview", "versions", "description", "gallery", "publishers"];
 const VIEW_TITLES = { overview: "Overview", addons: "Addons", publish: "Publish", profile: "Creator profile" };
 
 function readRoute() {
@@ -52,6 +55,7 @@ function readRoute() {
   }
   if (raw === "your-addons") return { view: "addons", id: "", tab: "overview" };
   if (raw === "profile-editor") return { view: "profile", id: "", tab: "overview" };
+  if (raw === "invitations") return { view: "overview", id: "", tab: "invitations" };
   return { view: VIEWS.includes(raw) ? raw : "overview", id: "", tab: "overview" };
 }
 
@@ -510,6 +514,50 @@ async function loadAddons() {
   addonsLoading.value = false;
 }
 
+const left = ref("");
+const addonsTitle = ref(null);
+
+async function joined() {
+  try {
+    me.value = await call("/v1/me");
+  } catch {
+    return;
+  }
+  if (me.value.publisher) await Promise.all([loadAddons(), loadProfileTotals()]);
+}
+
+function reread(id) {
+  refresh(id).catch(() => {});
+}
+
+const copublish = computed(() => me.value?.publisher_invites !== undefined);
+
+async function dropAddon(gone, said) {
+  addons.value = addons.value.filter((a) => a.id !== gone.id);
+  if (me.value) me.value.addons = me.value.addons.filter((id) => id !== gone.id);
+  loadProfileTotals();
+  const here = route.view === "addon" && route.id === gone.id;
+  if (here || route.view === "addons") left.value = said;
+  if (!here) return;
+  window.location.hash = "addons";
+  Object.assign(route, readRoute());
+  await nextTick();
+  addonsTitle.value?.focus();
+}
+
+function leftAddon(gone) {
+  dropAddon(gone, `You left ${gone.name}.`);
+}
+
+async function lostAddon(gone) {
+  await joined();
+  if (me.value && !me.value.addons.includes(gone.id)) await dropAddon(gone, `You're no longer a publisher of ${gone.name}.`);
+}
+
+function creatorHref(id) {
+  return `${link("/addons/")}?creator=${encodeURIComponent(id)}`;
+}
+
 async function refresh(id) {
   upsert(await call(`/v1/addons/${encodeURIComponent(id)}`));
 }
@@ -936,6 +984,9 @@ const addonTabs = computed(() =>
         { id: "versions", label: "Versions", icon: "layers", count: addon.value.versions.length },
         { id: "description", label: "Description", icon: "pencil" },
         { id: "gallery", label: "Gallery", icon: "image", count: liveMedia(addon.value).length || null },
+        ...(copublish.value
+          ? [{ id: "publishers", label: "Publishers", icon: "user", count: addon.value.publishers?.length || null }]
+          : []),
       ]
     : [],
 );
@@ -965,6 +1016,9 @@ function followHash() {
   const next = readRoute();
   const moved = next.view !== route.view || next.id !== route.id;
   Object.assign(route, next);
+  if (moved && next.view !== "addons") left.value = "";
+  const found = next.view === "addon" ? addons.value.find((a) => a.id === next.id) : null;
+  if (found) game.value = addonGame(found);
   if (moved) window.scrollTo({ top: 0 });
 }
 
@@ -993,6 +1047,13 @@ watch(game, (g) => {
 watch(game, () => {
   loadProfileTotals();
 });
+
+watch(
+  () => [state.value, copublish.value, route.tab],
+  () => {
+    if (state.value === "ready" && !copublish.value && route.tab === "publishers") route.tab = "overview";
+  },
+);
 
 function holdPage(event) {
   if (!profileDirty.value && phase.value !== "publishing") return;
@@ -1091,6 +1152,8 @@ const versionsShown = VERSIONS_SHOWN;
 
       <template v-else-if="me">
 
+        <Invitations v-if="!me.publisher && copublish" :call="call" :target="route.tab === 'invitations'" :accepted="joined" />
+
         <div v-if="!me.publisher" class="custom-block warning pub-block pub-norole">
           <p v-if="emailAccount">
             <strong>Publishing needs the Swofty Addon Creator role.</strong> Swofty turns it on for email accounts. Ask for it
@@ -1141,6 +1204,8 @@ const versionsShown = VERSIONS_SHOWN;
 
           <div class="dash-main">
             <template v-if="route.view === 'overview'">
+              <Invitations v-if="copublish" :call="call" :target="route.tab === 'invitations'" :accepted="joined" />
+
               <header class="dash-head">
                 <div>
                   <p class="dash-kicker">{{ gameInfo.name }} · Overview</p>
@@ -1262,7 +1327,7 @@ const versionsShown = VERSIONS_SHOWN;
                     <div class="dash-card-head">
                       <div>
                         <h2 class="dash-card-title">Recent versions</h2>
-                        <p class="dash-card-sub">The latest you published</p>
+                        <p class="dash-card-sub">The latest on your addons</p>
                       </div>
                     </div>
                     <ol class="dash-list">
@@ -1293,13 +1358,14 @@ const versionsShown = VERSIONS_SHOWN;
               <header class="dash-head">
                 <div>
                   <p class="dash-kicker">{{ gameInfo.name }}</p>
-                  <h1 class="dash-title">
+                  <h1 ref="addonsTitle" class="dash-title" tabindex="-1">
                     Addons<span v-if="gameAddons.length" class="pub-heading-count">{{ number(gameAddons.length) }}</span>
                   </h1>
                 </div>
                 <a class="pub-btn pub-btn--primary" href="#publish"><Icon name="plus" /><span>New addon or version</span></a>
               </header>
 
+              <p v-if="left" class="pub-ok" role="status"><Icon name="check" />{{ left }}</p>
               <p v-if="addonsLoading && !addons.length" class="pub-card pub-quiet">Loading your addons...</p>
               <p v-else-if="!gameAddons.length" class="pub-empty">
                 <Icon name="box" /><span>{{ gameInfo.name }} addons you publish show up here.</span>
@@ -1347,6 +1413,7 @@ const versionsShown = VERSIONS_SHOWN;
                               <code>{{ a.id }}</code>
                             </span>
                           </a>
+                          <Byline v-if="a.publishers?.length > 1" class="dash-byline" :people="a.publishers" :href="creatorHref" :more="addonHref(a, 'publishers')" />
                         </td>
                         <td class="dash-col-status">
                           <span class="dash-tags">
@@ -1408,6 +1475,9 @@ const versionsShown = VERSIONS_SHOWN;
                       <span v-if="waiting(addon)" class="pub-tag pub-tag--warn">{{ waiting(addon) }} waiting for review</span>
                       <span v-if="addon.level_content" class="pub-tag pub-tag--level">Level content</span>
                       <span v-if="addon.latest?.native" class="pub-tag pub-tag--native">{{ gameInfo.codeTag }}</span>
+                    </p>
+                    <p v-if="addon.publishers?.length > 1" class="dash-addon-summary">
+                      <Byline :people="addon.publishers" :size="24" :href="creatorHref" :more="addonHref(addon, 'publishers')" />
                     </p>
                     <p v-if="addon.summary" class="dash-addon-summary">{{ addon.summary }}</p>
                   </div>
@@ -1538,6 +1608,17 @@ const versionsShown = VERSIONS_SHOWN;
                     </ul>
                   </section>
                 </template>
+
+                <Publishers
+                  v-else-if="route.tab === 'publishers'"
+                  :key="addon.id"
+                  :addon="addon"
+                  :me="me"
+                  :call="call"
+                  :changed="(a) => reread(a.id)"
+                  :left="leftAddon"
+                  :lost="lostAddon"
+                />
 
                 <section v-else-if="route.tab === 'versions'" class="pub-card dash-table-card">
                   <div class="table-wrap pub-versions">

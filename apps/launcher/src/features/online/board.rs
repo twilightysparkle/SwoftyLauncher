@@ -1,4 +1,5 @@
 use super::model::*;
+use super::stage::Shown;
 use super::widgets::*;
 use super::{Load, Online, Target};
 use crate::shell::Shell;
@@ -12,6 +13,12 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_i18n::tr;
 
+/// The width of a row's Web and Add to game buttons, and what See setup adds to it.
+const LAP_BUTTONS: f32 = 160.;
+pub(super) const SETUP_BUTTON: f32 = 124.;
+/// The height of the car a row's setup is shown on.
+pub(super) const STAGE: f32 = 560.;
+
 impl Shell {
     pub(crate) fn online_board(&mut self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let page = match &self.online.board {
@@ -23,7 +30,14 @@ impl Shell {
             Some((_, Load::Ready(page))) => page.clone(),
         };
         let mut items: Vec<Target> = Vec::new();
-        let sectors = self.layout.content_width >= 900.;
+        let shared = page.rows.iter().any(|r| r.setup.is_some());
+        let buttons = if shared {
+            LAP_BUTTONS + SETUP_BUTTON
+        } else {
+            LAP_BUTTONS
+        };
+        let room = self.layout.content_width - (buttons - LAP_BUTTONS);
+        let sectors = room >= 900.;
         let best = best_sectors(&page.rows, 3);
         let leader = page.rows.first().map_or(0, |r| r.time_ms);
         let own = self.own_lap(&page).cloned();
@@ -31,16 +45,23 @@ impl Shell {
         for r in &page.rows {
             let idx = self.target_item(&mut items, Target::Profile(r.driver.clone()));
             let mine = own.as_ref().is_some_and(|m| m.lap_id == r.lap_id);
-            body.push(self.board_row(r, idx, leader, &best, sectors, mine, p, cx));
-            if SHOW_SETUPS
-                && self.online.setup_open.as_deref() == Some(r.lap_id.as_str())
+            body.push(self.board_row(r, idx, leader, &best, sectors, buttons, mine, p, cx));
+            if self.online.setup_open.as_deref() == Some(r.lap_id.as_str())
                 && let Some(setup) = &r.setup
             {
                 let mine = own
                     .as_ref()
                     .filter(|m| m.lap_id != r.lap_id)
                     .and_then(|m| m.setup.as_ref());
-                body.push(self.setup_panel(setup, mine, p, cx));
+                let shown = Shown {
+                    lap: &r.lap_id,
+                    setup,
+                    mine,
+                    car: r.car.as_deref().unwrap_or_default(),
+                    heading: None,
+                };
+                let car = self.setup_stage(shown, STAGE, p, cx);
+                body.push(car.unwrap_or_else(|| self.setup_panel(setup, mine, p, cx)));
             }
         }
         if page.rows.is_empty() {
@@ -84,7 +105,7 @@ impl Shell {
             p,
         );
         let pinned = pinned_row(&page.rows, own.as_ref())
-            .map(|m| self.board_row(m, usize::MAX, leader, &best, sectors, true, p, cx));
+            .map(|m| self.board_row(m, usize::MAX, leader, &best, sectors, buttons, true, p, cx));
         let history = self.history_strip(&page, p);
         let watch = self.online.watch_notice().map(|(ok, text)| {
             div()
@@ -107,11 +128,9 @@ impl Shell {
                     .child(head_cell(66., "S2", p))
                     .child(head_cell(66., "S3", p))
             })
-            .when(self.layout.content_width >= 1100., |d| {
-                d.child(head_cell(130., "CAR", p))
-            })
+            .when(room >= 1100., |d| d.child(head_cell(130., "CAR", p)))
             .child(head_cell(84., "DATE", p))
-            .child(head_cell(if SHOW_SETUPS { 190. } else { 160. }, "", p));
+            .child(head_cell(buttons, "", p));
         v_flex()
             .flex_1()
             .min_h_0()
@@ -238,6 +257,7 @@ impl Shell {
         leader: u64,
         best: &[Option<u64>],
         sectors: bool,
+        buttons: f32,
         mine: bool,
         p: Palette,
         cx: &mut Context<Self>,
@@ -329,17 +349,20 @@ impl Shell {
                         .child(t.map(sector_time).unwrap_or_else(|| "-".into()))
                 }))
             })
-            .when(self.layout.content_width >= 1100., |d| {
-                d.child(
-                    div()
-                        .w(px(130.))
-                        .flex_shrink_0()
-                        .truncate()
-                        .text_size(font_px(12.))
-                        .text_color(p.text_muted)
-                        .child(r.car.clone().unwrap_or_default()),
-                )
-            })
+            .when(
+                self.layout.content_width - (buttons - LAP_BUTTONS) >= 1100.,
+                |d| {
+                    d.child(
+                        div()
+                            .w(px(130.))
+                            .flex_shrink_0()
+                            .truncate()
+                            .text_size(font_px(12.))
+                            .text_color(p.text_muted)
+                            .child(r.car.clone().unwrap_or_default()),
+                    )
+                },
+            )
             .child(
                 div()
                     .w(px(84.))
@@ -350,13 +373,15 @@ impl Shell {
             )
             .child(
                 h_flex()
-                    .w(px(if SHOW_SETUPS { 190. } else { 160. }))
+                    .w(px(buttons))
                     .flex_shrink_0()
                     .justify_end()
                     .gap(px(4.))
                     .child(self.lap_buttons(&format!("{idx}-{}", r.lap_id), &r.lap_id, r.game_replay, cx))
-                    .children(SHOW_SETUPS.then(|| {
-                        self.setup_button(&format!("{idx}-{}", r.lap_id), &r.lap_id, r.setup.is_some(), cx)
+                    .children(r.setup.is_some().then(|| {
+                        self.setup_button(&format!("{idx}-{}", r.lap_id), &r.lap_id, cx)
+                            .outline()
+                            .tap_xs()
                     })),
             )
             .into_any_element()
@@ -477,24 +502,16 @@ impl Shell {
         )
     }
 
-    pub(super) fn setup_button(&self, id: &str, lap: &str, has: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn setup_button(&self, id: &str, lap: &str, cx: &mut Context<Self>) -> Button {
+        let open = self.online.setup_open.as_deref() == Some(lap);
         let lap = lap.to_owned();
         Button::new(SharedString::from(format!("setup-{id}")))
-            .ghost()
-            .tap_xs()
-            .icon(IconName::Wrench)
-            .disabled(!has)
-            .tooltip(if has {
-                tr("Show the car setup")
-            } else {
-                tr("No setup was recorded for this lap")
-            })
+            .label(if open { tr("Hide setup") } else { tr("See setup") })
             .on_click(cx.listener(move |this, _, _, cx| {
                 let same = this.online.setup_open.as_deref() == Some(lap.as_str());
                 this.online.setup_open = (!same).then(|| lap.clone());
                 cx.notify();
             }))
-            .into_any_element()
     }
 
     pub(super) fn setup_panel(
@@ -554,11 +571,7 @@ impl Shell {
                     v_flex()
                         .w(px(260.))
                         .gap(px(6.))
-                        .p(px(12.))
-                        .rounded(px(10.))
-                        .bg(p.surface)
-                        .border_1()
-                        .border_color(p.border_variant)
+                        .pb(px(8.))
                         .child(section_title(tr(title), p))
                         .children(compound.map(|c| {
                             h_flex()
@@ -626,7 +639,7 @@ impl Shell {
                             }),
                     ),
             )
-            .child(h_flex().flex_wrap().items_start().gap(px(10.)).children(groups))
+            .child(h_flex().flex_wrap().items_start().gap(px(28.)).children(groups))
             .into_any_element()
     }
 }

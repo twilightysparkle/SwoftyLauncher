@@ -450,9 +450,30 @@ pub enum NotificationKind {
     CommentReply,
     CommentPinned,
     System,
+    /// Someone asks you to publish an addon with them; `data.invite_id` answers it, and `data.answer` says it has
+    /// been answered or taken back.
+    CopublishInvite,
+    CopublishAccepted,
+    CopublishDeclined,
+    CopublishRemoved,
+    CopublishLeft,
     #[default]
     #[serde(other)]
     Other,
+}
+
+impl NotificationKind {
+    /// Whether it is about who publishes an addon.
+    pub fn copublish(self) -> bool {
+        matches!(
+            self,
+            Self::CopublishInvite
+                | Self::CopublishAccepted
+                | Self::CopublishDeclined
+                | Self::CopublishRemoved
+                | Self::CopublishLeft
+        )
+    }
 }
 
 /// `GET /v1/social/notifications`, newest first.
@@ -664,6 +685,20 @@ mod tests {
             panic!("presence")
         };
         assert_eq!(user.presence.as_ref().unwrap().status, Status::Offline);
+    }
+
+    #[test]
+    fn reads_the_copublish_notifications_and_lets_newer_kinds_through() {
+        let page: Notifications = serde_json::from_str(
+            r#"{"items":[{"id":"1","kind":"copublish_invite","data":{"invite_id":"i"},"later":1},
+            {"id":"2","kind":"copublish_accepted"},{"id":"3","kind":"copublish_declined"},
+            {"id":"4","kind":"copublish_removed"},{"id":"5","kind":"copublish_left"},
+            {"id":"6","kind":"copublish_later"}],"unread":6}"#,
+        )
+        .unwrap();
+        let kinds: Vec<NotificationKind> = page.items.iter().map(|n| n.kind).collect();
+        assert!(kinds[..5].iter().all(|k| k.copublish()));
+        assert_eq!(kinds[5], NotificationKind::Other);
     }
 
     #[test]

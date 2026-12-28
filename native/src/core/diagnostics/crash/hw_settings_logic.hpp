@@ -1,10 +1,14 @@
 #pragma once
+#include "core/render/rtas_guard_logic.hpp"
+
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <string>
 
 // Pure logic of the hardware settings probe (crash.cpp): whether the player's hardware_settings_config.xml is a
-// OneDrive cloud-only file, and the one loader.log line that records it. The game reads that file in its
+// OneDrive cloud-only file, and the loader.log lines that record it and the settings in it that decide speed and
+// texture quality. The game reads that file in its
 // InitSequence and aborts when it cannot read it all. No Windows calls, so the unit test runs on the host.
 
 namespace hw_settings {
@@ -76,6 +80,57 @@ inline std::string line(const Probe &p)
         out += " read test: ok (" + std::to_string(p.read_bytes) + " bytes)";
     else
         out += " read test: FAILED (Windows error " + std::to_string(p.read_error) + ")";
+    return out;
+}
+
+// The attribute `name` of the first <tag>, or "missing".
+inline std::string value(const std::string &xml, const std::string &tag, const std::string &name)
+{
+    const std::string open = "<" + tag;
+    for (size_t at = xml.find(open); at != std::string::npos; at = xml.find(open, at + 1)) {
+        size_t after = at + open.size(), close = xml.find('>', at);
+        if (close == std::string::npos)
+            break;
+        if (std::string(" \t\r\n/>").find(xml[after]) == std::string::npos)
+            continue;
+        const std::string element = xml.substr(at, close - at), key = name + "=\"";
+        for (size_t k = element.find(key); k != std::string::npos; k = element.find(key, k + 1)) {
+            if (std::string(" \t\r\n").find(element[k - 1]) == std::string::npos)
+                continue;
+            size_t from = k + key.size(), to = element.find('"', from);
+            if (to == std::string::npos)
+                break;
+            return element.substr(from, std::min<size_t>(to - from, 40));
+        }
+        break;
+    }
+    return "missing";
+}
+
+constexpr uint64_t XML_LIMIT = 1 << 20;
+
+inline std::string quality_line(const Probe &p, const std::string &xml)
+{
+    const std::string head = "[hwsettings] quality: ";
+    if (!p.exists)
+        return head + "unknown, there is no settings file";
+    if (cloud_only(p.attrs))
+        return head + "unknown, the file is cloud-only and was not read";
+    if (p.size == 0)
+        return head + "unknown, the file is empty";
+    if (p.size > XML_LIMIT)
+        return head + "unknown, the file is over 1 MiB and was not read";
+    if (xml.empty())
+        return head + "unknown, the file could not be read";
+    std::string out = head + "upscaler";
+    for (const char *name : {"taa", "dlss", "fsr3", "xess", "cas"})
+        out += std::string(" ") + name + "=" + value(xml, "antialiasing", name);
+    out += ", mode aa_quality=" + value(xml, "aa_quality", "value");
+    out += "; textures streaming sizeInMiB=" + value(xml, "texture_streaming", "sizeInMiB") +
+           " texelDensityBias=" + value(xml, "texture_streaming", "texelDensityBias") +
+           " anisotropic=" + value(xml, "anisotropic_filter", "level");
+    const std::string rt = render::rtas_guard::rt_options(xml);
+    out += "; ray tracing " + (rt.empty() ? std::string("options missing") : rt);
     return out;
 }
 

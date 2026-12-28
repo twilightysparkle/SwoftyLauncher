@@ -1,9 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::Diagnosis;
-use super::crash_record::{
-    Fatal, NEAR_FRAMES, crash_lines, crash_time, crashed_session, game_function, stamp,
-};
+use super::crash_record::{Fatal, NEAR_FRAMES, crash_lines, crash_time, game_function, stamp};
 use super::evidence::Evidence;
 use super::weekend::Weekend;
 use super::wording::{list, name};
@@ -53,15 +51,6 @@ pub(super) const LINE_CACHE: &str = "Ai_LineCache_UpdateIfChanged+";
 /// component (`[entry+0x28]`) read as 0, on the Steam 1.0.145 build and the older one.
 pub(super) const NULL_VEHICLE_AT: [&str; 2] = [" fn base+0x2d01210+0x116a", " fn base+0x2cfec80+0x116a"];
 pub(super) const NULL_VEHICLE_READ: &str = "reading 0x590";
-
-/// The core's session trace at the vehicle set-up, whose `participants: game manager N` counts the cars of the grid.
-pub(super) const VEHICLE_SETUP: &str = "session trace Sess_Setup_VehicleComponents ";
-pub(super) const GAME_MANAGER: &str = "participants: game manager ";
-
-/// The grid size the game builds its per-car tables for, and the game manager count from which a grid is over it
-/// (a stock career logs 23 for its 22 cars).
-pub(super) const GRID_CARS: usize = 22;
-pub(super) const OVER_GRID_MANAGER: usize = 24;
 
 /// What the core logs for a car that is the third of its team.
 pub(super) const THIRD_CAR: &str = "is the third car of its garage";
@@ -575,16 +564,6 @@ pub fn stuck_weekend(e: &Evidence) -> Option<Diagnosis> {
     })
 }
 
-/// The cars of the grid the crashed session's set-up counted: `N` in `participants: game manager N`.
-pub(super) fn grid_cars(e: &Evidence, f: &Fatal) -> Option<usize> {
-    let line = crashed_session(e, f)
-        .lines()
-        .rev()
-        .find(|l| l.contains(VEHICLE_SETUP))?;
-    let count = line.split_once(GAME_MANAGER)?.1;
-    count.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
-}
-
 /// Whether F1 25 faulted building the UDP telemetry's per-car tables for a car with no vehicle: the nearest frame is in
 /// [`NULL_VEHICLE_AT`] and the fault read [`NULL_VEHICLE_READ`].
 pub(super) fn null_vehicle_crash(f: &Fatal) -> bool {
@@ -595,21 +574,14 @@ pub(super) fn null_vehicle_crash(f: &Fatal) -> bool {
         && f.record.iter().any(|l| l.trim_end().ends_with(NULL_VEHICLE_READ))
 }
 
-/// Whether an F1 25 crash came with a grid of [`OVER_GRID_MANAGER`] or more cars at the session set-up.
-pub(super) fn over_grid_crash(e: &Evidence, f: &Fatal) -> bool {
-    f.module.as_deref() == Some("f1_25.exe") && grid_cars(e, f).is_some_and(|n| n >= OVER_GRID_MANAGER)
-}
-
-pub(super) fn career_over_grid(e: &Evidence, f: &Fatal) -> Diagnosis {
-    let cars = grid_cars(e, f).map_or("more than 22 cars".to_owned(), |n| format!("{n} cars"));
+pub(super) fn career_over_grid() -> Diagnosis {
     Diagnosis {
         id: "career_over_grid",
-        title: "Your career's grid has more cars than F1 25 expects".to_owned(),
-        what: format!(
-            "F1 25 crashed as your career's session started. The grid of this career has {cars} where the game \
-             expects {GRID_CARS}. This happens after line-up edits that move a driver into another team's seat and \
-             leave that driver's old seat in the grid, so two cars have no vehicle for the game to read."
-        ),
+        title: "Your career's grid holds a driver with no car".to_owned(),
+        what: "F1 25 crashed while setting up the cars of your career's session: one entry of the grid has no car \
+               of its own. This happens after line-up edits that move a driver into another team's seat and leave \
+               that driver's old seat in the grid."
+            .to_owned(),
         steps: vec![
             "Start a new career with the stock line-ups, with no drivers moved.".to_owned(),
             "If you move drivers, keep exactly 2 drivers in every team and move them one at a time, testing the \

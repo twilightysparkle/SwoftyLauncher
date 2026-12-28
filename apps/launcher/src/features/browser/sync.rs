@@ -204,6 +204,13 @@ impl Browser {
         });
     }
 
+    /// Fetches the catalog after something changed on the server, once any fetch under way is done.
+    pub(crate) fn refetch_catalog<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
+        if host.split().0.feed.want_fetch() {
+            Self::fetch_catalog(host, cx);
+        }
+    }
+
     pub(crate) fn fetch_catalog<H: Host<Self>>(host: &mut H, cx: &mut Context<H>) {
         let (b, needs) = host.split();
         if !b.feed.begin_fetch() {
@@ -234,6 +241,9 @@ impl Browser {
                     host.changed(state::BrowserChange::CatalogFetched, cx);
                     Self::load_catalog_pictures(host, cx);
                     Self::sync_stars(host, cx);
+                    if host.split().0.feed.take_again() {
+                        Self::fetch_catalog(host, cx);
+                    }
                     cx.notify();
                     listed
                 })

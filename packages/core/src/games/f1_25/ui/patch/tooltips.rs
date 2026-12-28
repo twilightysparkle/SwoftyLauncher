@@ -6,6 +6,7 @@ use swofty_formats::pkg::Obj;
 use super::{ACTION, MOD_MENU, MOD_MENU_OFFLINE, OFFLINE_PROMPT};
 use crate::Result;
 use crate::ui::node::*;
+use crate::ui::share_setup;
 
 pub const PROMPT_LABEL: &str = "Addon Settings";
 
@@ -60,5 +61,13 @@ pub fn tooltips(data: &[u8], adjust: &str) -> Result<Vec<u8>> {
         Some("5"),
     )?;
     let d = add_tooltip(&d, MOD_MENU_OFFLINE, "delete", OFFLINE_PROMPT, Some(ACTION), None)?;
-    add_tooltip(&d, adjust, "change_driver", "Adjust", None, None)
+    let d = add_tooltip(&d, adjust, "change_driver", "Adjust", None, None)?;
+    add_tooltip(
+        &d,
+        share_setup::TOOLTIP,
+        "toggle_equal_car_performance",
+        share_setup::TOOLTIP_LABEL,
+        Some(share_setup::ACTION),
+        None,
+    )
 }

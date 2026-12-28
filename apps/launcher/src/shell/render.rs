@@ -94,6 +94,7 @@ impl Render for Shell {
             Page::LibraryTools => self.library_tools_page(p, window, cx),
             Page::Browser => self.browser_page(p, cx),
             Page::Modpacks => self.modpacks_page(p, cx),
+            Page::Setups => self.setups_page(p, window, cx),
             Page::Levels => self.levels_page(p, cx),
             Page::SaveEditor => self.save_editor_page(p, cx),
             Page::Downloads => self.downloads_page(p, cx),

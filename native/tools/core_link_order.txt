@@ -300,6 +300,7 @@ src/core/guards/career/coop_list_guard.cpp
 src/core/guards/career/scene_head_guard.cpp
 src/core/guards/frontend/lobby_tab_guard.cpp
 src/core/guards/engine/save_pool_guard.cpp
+src/core/frontend/share_setup.cpp
 src/core/audio/radio.cpp
 src/core/frontend/showroom_tiles.cpp
 src/core/guards/ai/ai_vehicle_slots_guard.cpp

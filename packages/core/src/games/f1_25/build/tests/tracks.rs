@@ -3085,3 +3085,274 @@ fn a_career_round_past_the_limit_in_force_is_missing_at_64_tracks_and_at_254() {
     assert_eq!(missing().len(), 3);
     std::fs::remove_dir_all(&root).ok();
 }
+
+/// A game and a store of its own for a build whose added tracks load in asset groups of their own.
+fn tracks_in_groups(name: &str) -> (PathBuf, crate::addons::builtin::LoaderPin, Game, Store) {
+    let root = std::env::temp_dir().join(format!("swofty-build-{name}-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let pin = crate::addons::builtin::LoaderPin::none();
+    crate::games::f1_25::build::setup::PINNED_FEATURES.set(Some(crate::asset::Features {
+        stable: BTreeSet::from([crate::asset::Kind::Group]),
+        ..Default::default()
+    }));
+    let game = record_track_game(&root);
+    let store = Store::new(root.join("data"));
+    (root, pin, game, store)
+}
+
+fn stock_ai(code: &str, team: &str) -> (String, String) {
+    let at = format!("environment_package/tracks/{code}/ai/f1_2025_vehicle_package/{team}/{team}");
+    (
+        format!("2025_asset_groups/{at}.erp"),
+        format!("eaid://{at}.vp_times"),
+    )
+}
+
+/// Adds a track with AI data for `teams`, and `more` other files so that it takes longer to place.
+fn add_track(store: &Store, root: &Path, code: &str, teams: &[&str], more: usize) {
+    // An addon's id is lower case, and two codes can differ in their case alone.
+    let id = match code.to_ascii_lowercase() {
+        lower if lower == code => format!("mod.{code}"),
+        lower => format!("mod.{lower}.capital"),
+    };
+    record_addon_with_video(store, root, &id, code, None);
+    let at = format!("eaid://environment_package/tracks/{code}");
+    let mut names = vec![format!("{at}/wep/{code}_common.wep")];
+    names.extend(teams.iter().map(|team| stock_ai(code, team).1));
+    names.extend((0..more).map(|n| format!("{at}/wep/more_{n}.wep")));
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let erp = store.addons_dir().join(format!("{id}/track/{code}.erp"));
+    std::fs::write(erp, archive_of("WEP", &names, 0)).unwrap();
+}
+
+/// What a build without anything kept from an earlier one gives when it places `at_once` tracks at once.
+fn placed_at_once(store: &Store, game: &Game, at_once: usize) -> crate::Result<Built> {
+    std::fs::remove_dir_all(store.root.join("cache")).ok();
+    crate::games::f1_25::build::tracks::AT_ONCE.set(Some(at_once));
+    let built = build(store, "default", game);
+    crate::games::f1_25::build::tracks::AT_ONCE.set(None);
+    built
+}
+
+/// The files in the plan of `built`, each with where it comes from and its bytes.
+fn files_of(built: &Built) -> BTreeMap<String, (PathBuf, Vec<u8>)> {
+    let plan = &built.plan;
+    plan.added
+        .iter()
+        .chain(&plan.data)
+        .chain(&plan.loader)
+        .map(|(rel, src)| (rel.clone(), (src.clone(), std::fs::read(src).unwrap())))
+        .collect()
+}
+
+#[test]
+fn tracks_placed_at_once_build_the_same_as_one_by_one() {
+    use super::archives::install_ops;
+
+    let (root, _pin, game, store) = tracks_in_groups("at-once");
+    // The first takes the longest, so the others are placed before it.
+    add_track(&store, &root, "okayama", &["mclaren", "lotus"], 600);
+    add_track(&store, &root, "okayama_short", &["mclaren"], 0);
+    add_track(&store, &root, "aring", &["mclaren", "lotus"], 0);
+    add_track(&store, &root, "bring", &["lotus"], 30);
+    add_track(&store, &root, "cring", &[], 0);
+    let (team, data) = stock_ai("okayama_short", "mclaren");
+    let main = crate::activation::place::track_file("aring");
+    let replace = |erp: &str, resource: &str| {
+        format!(
+            r#"{{"op":"erp.replace-resource","erp":"{erp}","resource":"{resource}","source":"tune.bin"}}"#
+        )
+    };
+    let ops = [
+        replace(&team, &data),
+        replace(&main, &stock_ai("aring", "lotus").1),
+    ]
+    .join(",");
+    install_ops(
+        &store,
+        &root,
+        "mod.tune",
+        "Tune",
+        &ops,
+        &[("tune.bin", vec![7; 5])],
+    );
+
+    let one = placed_at_once(&store, &game, 1).unwrap();
+    let placed: Vec<&str> = one
+        .lines
+        .iter()
+        .filter_map(|l| Some(l.split_once(": track archive goes in ")?.0))
+        .collect();
+    assert_eq!(placed, ["okayama", "okayama_short", "aring", "bring", "cring"]);
+    let files = files_of(&one);
+    let ops = |built: &Built| format!("{:?} {:?}", built.conflicts, built.waiting);
+    for at_once in [2, 4] {
+        let several = placed_at_once(&store, &game, at_once).unwrap();
+        assert_eq!(several.lines, one.lines, "{at_once} at once");
+        assert_eq!(several.warnings, one.warnings, "{at_once} at once");
+        assert_eq!(ops(&several), ops(&one), "{at_once} at once");
+        assert!(files_of(&several) == files, "{at_once} at once");
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn of_several_tracks_that_cant_be_placed_the_first_gives_the_error() {
+    let (root, _pin, game, store) = tracks_in_groups("at-once-error");
+    for code in ["aring", "bring", "cring", "dring"] {
+        add_track(&store, &root, code, &["mclaren"], 0);
+    }
+    // The first broken one takes the longest to fail.
+    for (code, more) in [("bring", 600), ("dring", 0)] {
+        let names: Vec<String> = (0..=more).map(|n| format!("eaid://elsewhere_{n}.wep")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let erp = store.addons_dir().join(format!("mod.{code}/track/{code}.erp"));
+        std::fs::write(erp, archive_of("WEP", &names, 0)).unwrap();
+    }
+    let error = |at_once| placed_at_once(&store, &game, at_once).unwrap_err().to_string();
+    let one = error(1);
+    assert!(one.contains("bring.erp has no "), "{one}");
+    assert_eq!(error(4), one);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// Builds with four tracks placed at once and `starts` called as each starts, keeping what is cached.
+fn placed_with(
+    store: &Store,
+    game: &Game,
+    starts: impl Fn(&str) + Send + Sync + 'static,
+) -> std::thread::Result<crate::Result<Built>> {
+    use crate::games::f1_25::build::tracks::{AT_ONCE, STARTS};
+    AT_ONCE.set(Some(4));
+    STARTS.set(Some(Arc::new(starts)));
+    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(store, "default", game)));
+    AT_ONCE.set(None);
+    STARTS.set(None);
+    built
+}
+
+const EIGHT: [&str; 8] = [
+    "aring", "bring", "cring", "dring", "ering", "fring", "gring", "hring",
+];
+
+#[test]
+fn a_cancel_while_tracks_are_placed_starts_no_more_and_the_next_build_is_whole() {
+    let (root, _pin, game, store) = tracks_in_groups("at-once-cancel");
+    for code in EIGHT {
+        add_track(&store, &root, code, &["mclaren"], 0);
+    }
+    let whole = placed_at_once(&store, &game, 1).unwrap();
+    let files = files_of(&whole);
+    std::fs::remove_dir_all(store.root.join("cache")).unwrap();
+
+    let started = Arc::new(std::sync::Mutex::new(BTreeSet::new()));
+    let (seen, data) = (Arc::clone(&started), store.root.clone());
+    // The player cancels once the first four are all on their way, and none goes on before that. A cancel any earlier
+    // could stop one of them before it starts, and the others would wait for it forever.
+    let together = std::sync::Barrier::new(4);
+    let cancelled = placed_with(&store, &game, move |code| {
+        seen.lock().unwrap().insert(code.to_owned());
+        if EIGHT[..4].contains(&code) {
+            together.wait();
+            if code == "bring" {
+                crate::game_folder::busy::request_cancel(&data).unwrap();
+            }
+            together.wait();
+        }
+    })
+    .unwrap();
+    assert!(
+        matches!(cancelled, Err(Error::Cancelled)),
+        "{:?}",
+        cancelled.err()
+    );
+    let first: BTreeSet<String> = EIGHT[..4].iter().map(|code| code.to_string()).collect();
+    assert_eq!(*started.lock().unwrap(), first);
+
+    crate::game_folder::busy::clear_cancel(&store.root);
+    let next = placed_with(&store, &game, |_| {}).unwrap().unwrap();
+    assert_eq!(next.lines, whole.lines);
+    assert_eq!(next.warnings, whole.warnings);
+    assert!(files_of(&next) == files);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_panic_while_tracks_are_placed_ends_the_build_and_the_next_one_is_whole() {
+    let (root, _pin, game, store) = tracks_in_groups("at-once-panic");
+    for code in EIGHT {
+        add_track(&store, &root, code, &["mclaren"], 0);
+    }
+    let whole = placed_at_once(&store, &game, 1).unwrap();
+    let files = files_of(&whole);
+    std::fs::remove_dir_all(store.root.join("cache")).unwrap();
+
+    let why = placed_with(&store, &game, |code| assert_ne!(code, "bring", "a broken track"))
+        .map(|_| ())
+        .unwrap_err();
+    let why = why.downcast_ref::<String>().unwrap();
+    assert!(why.contains("a broken track"), "{why}");
+
+    let next = placed_with(&store, &game, |_| {}).unwrap().unwrap();
+    assert_eq!(next.lines, whole.lines);
+    assert!(files_of(&next) == files);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_track_is_placed_by_what_the_tracks_before_it_leave_in_the_plan() {
+    use super::archives::install_ops;
+
+    let (root, _pin, game, store) = tracks_in_groups("at-once-before");
+    // `aring` replaces a stock track, so the tune's change to its AI data is left out, and with it the only
+    // thing that reads the archive of `bring`.
+    let (team, data) = stock_ai("aring", "mclaren");
+    let common = "eaid://environment_package/tracks/aring/wep/aring_common.wep";
+    for (rel, name) in [
+        (team.clone(), data.as_str()),
+        (crate::activation::place::stock_track_file("aring"), common),
+    ] {
+        let path = game.dir.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, archive_of("WEP", &[name], 1)).unwrap();
+    }
+    add_track(&store, &root, "aring", &["mclaren"], 0);
+    add_track(&store, &root, "bring", &["lotus"], 0);
+    // The AI groups of `Cring` stand for those of `cring` too: Windows takes both as one folder.
+    add_track(&store, &root, "Cring", &["mclaren"], 0);
+    add_track(&store, &root, "cring", &["mclaren"], 0);
+    let main = crate::activation::place::track_file("bring");
+    let copy = format!(
+        r#"{{"op":"erp.copy-resource","from_erp":"{main}","erp":"{team}","resource":"{}","as":"{data}"}}"#,
+        stock_ai("bring", "lotus").1
+    );
+    install_ops(&store, &root, "mod.tune", "Tune", &copy, &[]);
+
+    let maps = store.root.join("cache/maps");
+    let mut built = Vec::new();
+    for at_once in [1, 4] {
+        let one = placed_at_once(&store, &game, at_once).unwrap();
+        assert!(
+            one.warnings
+                .iter()
+                .any(|w| w.starts_with("Tune: its change to the AI data of mclaren is left out")),
+            "{:?}",
+            one.warnings
+        );
+        for rel in [&main, &stock_ai("bring", "lotus").0] {
+            let src = one.plan.added.get(rel);
+            assert!(
+                src.is_some_and(|src| src.starts_with(&maps)),
+                "nothing edits it, so it is split where it is placed: {rel} from {src:?}"
+            );
+        }
+        let own_ai = |code: &str| {
+            let line = format!("{code}: 1 team AI folder(s) go in archives of their own");
+            one.lines.contains(&line)
+        };
+        assert!(own_ai("Cring") && !own_ai("cring"), "{:?}", one.lines);
+        built.push((one.lines, one.warnings, one.plan.added));
+    }
+    assert_eq!(built[0], built[1]);
+    std::fs::remove_dir_all(&root).ok();
+}

@@ -257,8 +257,8 @@ inline bool placed(const Entry &e, const Default &d)
         return false;
     if (!d.known)
         return true;
-    auto far = [](float a, float b) { return a - b > kPlacedEpsilon || b - a > kPlacedEpsilon; };
-    return far(e.x, d.x) || far(e.y, d.y) || far(e.scale, 1.0f) || !e.enabled;
+    auto apart = [](float a, float b) { return a - b > kPlacedEpsilon || b - a > kPlacedEpsilon; };
+    return apart(e.x, d.x) || apart(e.y, d.y) || apart(e.scale, 1.0f) || !e.enabled;
 }
 
 // A slot the HUD editor hides from its canvas reads switched off while the editor is open, so the addon draws no

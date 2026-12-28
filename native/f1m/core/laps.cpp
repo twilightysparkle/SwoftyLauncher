@@ -55,25 +55,35 @@ std::optional<unsigned> lap_shown(Platform &p, uintptr_t sim, unsigned car)
     return static_cast<unsigned>(lap);
 }
 
-// How much of the usual fuel for a lap the car takes, in thousandths.
-std::optional<int64_t> burn_of(Platform &p, uintptr_t sim, unsigned car)
+// How much of the usual fuel for a lap the car takes, and what a full tank adds to it.
+struct Burn {
+    double own = 0, heavy = 0;
+};
+std::optional<Burn> fuel_burn(Platform &p, uintptr_t sim, unsigned car)
 {
     const uintptr_t tables = sim + FUEL_TABLES, block = car_block(sim, car);
     uintptr_t asset = 0, fuel = 0;
     int32_t base = 0;
     int8_t parts = 0, more = 0;
-    float weight = 0, own = 0;
+    float weight = 0, own = 0, heavy = NAN;
     if (!p.get(tables + FUEL_BASE + (car * FUEL_BASE_STRIDE + FUEL_FIELD) * sizeof base, &base) ||
         !p.get(tables + FUEL_PARTS + car * FUEL_PARTS_STRIDE + FUEL_FIELD, &parts) ||
         !p.get(tables + FUEL_MORE + car * FUEL_PARTS_STRIDE + FUEL_FIELD, &more) || !p.get(block + CAR_DATA_ASSET, &asset) ||
         !asset || !p.get(asset + ASSET_FUEL, &fuel) || !fuel || !p.get(fuel + FUEL_WEIGHT, &weight) ||
         !p.get(block + CAR_FUEL, &own))
         return std::nullopt;
-    const double setting = std::clamp((double(base) + parts + more) / 100, 0.0, 1.0),
-                 burn = ((double(weight) - 1) * setting + 1) * own * 1000;
-    if (!(burn >= 0 && burn <= double(MAX_BURN)))
+    p.get(fuel + FUEL_HEAVY, &heavy);
+    const double setting = std::clamp((double(base) + parts + more) / 100, 0.0, 1.0);
+    return Burn{((double(weight) - 1) * setting + 1) * own, heavy};
+}
+
+// The same in thousandths.
+std::optional<int64_t> burn_of(Platform &p, uintptr_t sim, unsigned car)
+{
+    const auto b = fuel_burn(p, sim, car);
+    if (!b || !(b->own * 1000 >= 0 && b->own * 1000 <= double(MAX_BURN)))
         return std::nullopt;
-    return std::llround(burn);
+    return std::llround(b->own * 1000);
 }
 
 // How many stops the car's plan has been taken through; none when the plan does not read as expected.
@@ -119,6 +129,24 @@ swofty::json::Value list_of(std::initializer_list<int64_t> values)
 }
 
 } // namespace
+
+std::optional<Need> need(Platform &p, uintptr_t sim, unsigned car)
+{
+    uintptr_t session = 0;
+    uint8_t laps = 0, screen = 0, stage = 0;
+    if (!sim || !p.get(sim + sim::SESSION, &session) || !session || !p.get(session + RACE_LAPS, &laps) || !laps ||
+        laps > MAX_LAPS)
+        return std::nullopt;
+    const auto b = fuel_burn(p, sim, car);
+    if (!b || !std::isfinite(b->own) || !std::isfinite(b->heavy))
+        return std::nullopt;
+    constexpr double TANK = 1.0 / 110;
+    const double light = b->own * laps, more = light * (b->heavy - 1);
+    const double kg = light * (1 + more / 2 * (TANK + more * TANK * TANK * (b->heavy + 1) / 4));
+    if (!p.get(session + car_setup::STAGE, &stage) || stage != car_setup::RACE || !p.get(session + SCREEN_LAPS, &screen))
+        screen = laps;
+    return kg > 0 ? std::optional(Need{laps, screen, kg, kg / laps}) : std::nullopt;
+}
 
 std::optional<std::vector<Lap>> finished(Platform &p, uintptr_t sim, unsigned car, bool *bad)
 {

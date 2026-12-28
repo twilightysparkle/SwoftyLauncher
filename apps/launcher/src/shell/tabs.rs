@@ -8,7 +8,6 @@ pub enum Tab {
     Home,
     Library,
     Discover,
-    Tools,
     /// The custom levels of a game that has them; not one of F1 25's tabs.
     Levels,
     /// F1 Manager 2024's DB Editor for its career saves, right of Library.
@@ -32,25 +31,11 @@ impl Tab {
         Tab::Friends,
     ];
 
-    #[cfg(test)]
-    pub const WITH_TOOLS: [Tab; 9] = [
-        Tab::Home,
-        Tab::Library,
-        Tab::Discover,
-        Tab::Tools,
-        Tab::Store,
-        Tab::TimeTrial,
-        Tab::Multiplayer,
-        Tab::Coop,
-        Tab::Friends,
-    ];
-
     pub fn label(self) -> &'static str {
         match self {
             Self::Home => tr("Home"),
             Self::Library => tr("Library"),
             Self::Discover => tr("Discover"),
-            Self::Tools => tr("Tools"),
             Self::Levels => tr("Levels"),
             Self::SaveEditor => tr("DB Editor"),
             Self::Store => tr("Donate"),
@@ -66,7 +51,6 @@ impl Tab {
             Self::Home => IconName::House,
             Self::Library => IconName::Puzzle,
             Self::Discover => IconName::Compass,
-            Self::Tools => IconName::Wrench,
             Self::Levels => IconName::ChefHat,
             Self::SaveEditor => IconName::Database,
             Self::Store => IconName::Store,
@@ -81,7 +65,7 @@ impl Tab {
         match self {
             Self::Home => p.tab_home,
             Self::Library => p.tab_library,
-            Self::Discover | Self::Tools => p.tab_discover,
+            Self::Discover => p.tab_discover,
             Self::Levels => p.tab_levels,
             Self::SaveEditor => p.tab_editor,
             Self::Store => p.tab_store,
@@ -108,7 +92,6 @@ impl Tab {
             Self::Home => Page::News,
             Self::Library => Page::Addons,
             Self::Discover => Page::Browser,
-            Self::Tools => Page::Tools,
             Self::Levels => Page::Levels,
             Self::SaveEditor => Page::SaveEditor,
             Self::Store => Page::Store,
@@ -152,7 +135,7 @@ impl Page {
     pub fn tab(self) -> Option<Tab> {
         match self {
             Self::News => Some(Tab::Home),
-            Self::Browser | Self::Modpacks => Some(Tab::Discover),
+            Self::Browser | Self::Modpacks | Self::Setups => Some(Tab::Discover),
             Self::Levels => Some(Tab::Levels),
             Self::SaveEditor => Some(Tab::SaveEditor),
             Self::Online => Some(Tab::TimeTrial),
@@ -161,12 +144,12 @@ impl Page {
             Self::Friends => Some(Tab::Friends),
             Self::Store => Some(Tab::Store),
             Self::Settings | Self::Profile => None,
-            Self::Tools => Some(Tab::Tools),
             Self::Addons
             | Self::Shaders
             | Self::Downloads
             | Self::Importer
             | Self::LibraryTools
+            | Self::Tools
             | Self::Careers
             | Self::Database
             | Self::Section(_) => Some(Tab::Library),
@@ -176,13 +159,6 @@ impl Page {
     /// Whether the page needs a session: every page of the Multiplayer, Co-op and Friends tabs.
     pub fn needs_session(self) -> bool {
         self.tab().is_some_and(Tab::needs_session)
-    }
-
-    pub fn tab_with_tools(self, installed: bool) -> Option<Tab> {
-        match self {
-            Self::Tools if !installed => Some(Tab::Discover),
-            page => page.tab(),
-        }
     }
 
     pub fn sub_label(self) -> &'static str {
@@ -343,7 +319,12 @@ mod tests {
             None,
             "a profile keeps the tab it was opened from"
         );
-        assert_eq!(Page::Tools.tab(), Some(Tab::Tools));
+        assert_eq!(
+            Page::Tools.tab(),
+            Some(Tab::Library),
+            "more tools open from the Library's Tools"
+        );
+        assert_eq!(Page::Setups.tab(), Some(Tab::Discover));
         for tab in Tab::ALL {
             assert_eq!(tab.home().tab(), Some(tab));
         }
@@ -353,25 +334,11 @@ mod tests {
     }
 
     #[test]
-    fn tools_keeps_its_page_when_the_first_or_last_install_changes_its_tab() {
-        assert_eq!(Page::Tools.tab_with_tools(false), Some(Tab::Discover));
-        assert_eq!(Page::Tools.tab_with_tools(true), Some(Tab::Tools));
-        assert_eq!(Page::Modpacks.tab_with_tools(true), Some(Tab::Discover));
-        assert!(Tab::Tools.home() == Page::Tools);
-        assert!(!Tab::ALL.contains(&Tab::Tools));
-        assert_eq!(
-            &Tab::WITH_TOOLS[2..6],
-            &[Tab::Discover, Tab::Tools, Tab::Store, Tab::TimeTrial]
-        );
-    }
-
-    #[test]
     fn the_bar_has_two_groups_with_the_online_tabs_on_the_right() {
         let labels: Vec<&str> = Tab::ALL.iter().map(|t| t.label()).collect();
         assert_eq!(&labels[..4], ["Home", "Library", "Discover", "Donate"]);
         assert_eq!(&labels[4..], ["Time Trial", "Multiplayer", "Co-op", "Friends"]);
         assert_eq!(group_split(&Tab::ALL), Some(4));
-        assert_eq!(group_split(&Tab::WITH_TOOLS), Some(5));
         assert_eq!(
             group_split(&[Tab::Home, Tab::Library, Tab::Discover, Tab::Levels, Tab::Store]),
             None,

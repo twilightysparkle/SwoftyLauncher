@@ -48,6 +48,14 @@ impl Blocker {
     }
 }
 
+/// Whether Windows 11's Smart App Control is on; false where that can't be read.
+pub(crate) fn smart_app_control_on() -> bool {
+    let policy = r"HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy";
+    crate::platform::registry::read(policy, Default::default())
+        .and_then(|key| key.dword("VerifiedAndReputablePolicyState"))
+        == Some(1)
+}
+
 pub(crate) const SMART_APP_CONTROL_OFF: &str = "Swofty's programs aren't code-signed, and Smart App Control \
      can't make an exception for one app. To use Swofty, turn Smart App Control off in Windows Security > App & \
      browser control > Smart App Control settings. On some versions of Windows, it can only be turned back on by \
@@ -84,7 +92,7 @@ impl Block {
         path.rsplit(['/', '\\']).next().unwrap_or(&path).to_owned()
     }
 
-    fn folder(&self) -> String {
+    pub fn folder(&self) -> String {
         let path = self.program.to_string_lossy();
         path.rsplit_once(['/', '\\'])
             .map_or_else(|| path.to_string(), |(dir, _)| dir.to_owned())
@@ -186,6 +194,16 @@ mod tests {
             assert_eq!(Blocker::from_code(code), None, "{code}");
             assert_eq!(Block::from_code(Path::new(CLI), code), None, "{code}");
         }
+    }
+
+    #[test]
+    fn a_block_from_an_unknown_antivirus_says_nothing_of_mcafee() {
+        for code in [225, 226, 5] {
+            let text = Block::from_code(Path::new(CLI), code).unwrap().text();
+            assert!(!text.contains("McAfee"), "{text}");
+        }
+        let text = missing(Path::new(CLI));
+        assert!(!text.contains("McAfee"), "{text}");
     }
 
     #[test]

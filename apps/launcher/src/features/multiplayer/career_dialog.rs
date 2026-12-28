@@ -20,7 +20,7 @@ use super::career_set::{
     Checked, NewCareer, Rnd, Seasons, SetChange, career_kind_line, dropped_names, entry_line, kind_about,
     kind_blocked, kind_name, read_offer, update_from_career, update_with_tracks,
 };
-use super::model::Start;
+use super::model::{Start, module_why};
 use super::room_dialog::{dialog_card, dialog_close};
 use super::state::RoomDialog;
 use crate::shell::Shell;
@@ -120,7 +120,7 @@ impl Shell {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    diag::load(&data, Some(&token)).map_err(|e| e.to_string())?;
+                    diag::load(&data, Some(&token)).map_err(|e| module_why(&e))?;
                     diag::check_set(&token, &candidates).map(|verdict| Checked {
                         kind,
                         candidates,
@@ -183,7 +183,7 @@ impl Shell {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    diag::load(&store.root, Some(&token)).map_err(|e| e.to_string())?;
+                    diag::load(&store.root, Some(&token)).map_err(|e| module_why(&e))?;
                     update_from_career(&store, &profile, &token, &asked, kind, setup.as_ref())
                 })
                 .await;
@@ -219,7 +219,7 @@ impl Shell {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    diag::load(&data, Some(&token)).map_err(|e| e.to_string())?;
+                    diag::load(&data, Some(&token)).map_err(|e| module_why(&e))?;
                     update_with_tracks(&token, &asked, &offer, &added)
                 })
                 .await;

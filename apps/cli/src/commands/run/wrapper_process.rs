@@ -4,6 +4,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
+use swofty_core::diagnostics::launch;
 use swofty_core::game_folder::busy::Busy;
 use swofty_core::install::Source;
 use swofty_core::platform::process::flag;
@@ -19,6 +20,18 @@ pub(crate) const DIRECT_START_TIMEOUT: Duration = Duration::from_secs(600);
 pub(crate) const STEAM_START_TIMEOUT: Duration = Duration::from_secs(120);
 pub(crate) const WRAPPER_LOG: &str = "state/wrapper-run.log";
 const TAIL_LINES: usize = 12;
+
+/// A wrapper that stopped because a drive ran out of room.
+#[derive(Debug)]
+pub(crate) struct DriveFull(String);
+
+impl std::fmt::Display for DriveFull {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for DriveFull {}
 
 pub(crate) struct WrapperProcess {
     pub(crate) child: Option<Child>,
@@ -39,11 +52,24 @@ impl WrapperProcess {
         let mut lines = tail(&self.log, TAIL_LINES);
         let from = lines
             .iter()
-            .rposition(|l| l.starts_with("swofty: "))
+            .rposition(|l| l == "swofty:" || l.starts_with("swofty: "))
             .unwrap_or(lines.len().saturating_sub(1));
         let reason = lines.split_off(from).join("\n");
         for l in &lines {
             say("wrapper", l);
+        }
+        let said = reason.strip_prefix("swofty:").unwrap_or(&reason).trim_start();
+        if status.code() == Some(i32::from(launch::DRIVE_FULL_EXIT)) {
+            let detail = if said.is_empty() {
+                String::new()
+            } else {
+                format!(": {said}")
+            };
+            let text = format!(
+                "the wrapper exited ({status}) {when}: {}{detail}",
+                launch::DRIVE_FULL
+            );
+            return DriveFull(text).into();
         }
         if reason.is_empty() {
             return anyhow::anyhow!(
@@ -51,8 +77,14 @@ impl WrapperProcess {
                 self.log.display()
             );
         }
-        let reason = reason.strip_prefix("swofty: ").unwrap_or(&reason);
-        anyhow::anyhow!("the wrapper exited ({status}) {when}: {reason}")
+        if said.is_empty() {
+            return anyhow::anyhow!(
+                "the wrapper exited ({status}) {when} {}; see {}",
+                launch::NO_REASON,
+                self.log.display()
+            );
+        }
+        anyhow::anyhow!("the wrapper exited ({status}) {when}: {said}")
     }
 }
 
@@ -384,6 +416,50 @@ mod tests {
             "{msg}"
         );
         std::fs::remove_dir_all(log.ancestors().nth(2).unwrap()).ok();
+    }
+
+    fn failure_of(script: &str, name: &str) -> anyhow::Error {
+        let log = temp_log(name);
+        let child = spawn_logged(Command::new("sh").args(["-c", script]), &log).unwrap();
+        let mut w = WrapperProcess {
+            child: Some(child),
+            log: log.clone(),
+            timeout: DIRECT_START_TIMEOUT,
+        };
+        let status = loop {
+            if let Some(s) = w.exited() {
+                break s;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let failure = w.failure(status, "before the game started");
+        std::fs::remove_dir_all(log.ancestors().nth(2).unwrap()).ok();
+        failure
+    }
+
+    #[test]
+    fn a_prefix_with_nothing_after_it_is_not_a_reason() {
+        let msg = failure_of(
+            "echo '[play] track korea: placed'; printf 'swofty: ' >&2; exit 101",
+            "bare",
+        )
+        .to_string();
+        assert!(
+            msg.contains("before the game started without saying why; see "),
+            "{msg}"
+        );
+    }
+
+    #[test]
+    fn a_wrapper_out_of_drive_space_says_so() {
+        let failure = failure_of("printf 'swofty: ' >&2; exit 228", "full");
+        assert!(failure.is::<DriveFull>());
+        assert!(
+            failure
+                .to_string()
+                .ends_with("before the game started: a drive ran out of space"),
+            "{failure}"
+        );
     }
 
     fn strings(args: &[OsString]) -> Vec<String> {

@@ -36,8 +36,22 @@ inline constexpr uintptr_t FUEL_TABLES = 0xa0d448, FUEL_BASE = 0x5c, FUEL_BASE_S
                            FUEL_MORE = 0x4854, FUEL_PARTS_STRIDE = 0x14, FUEL_FIELD = 0x4, CAR_DATA_ASSET = 0x1038,
                            ASSET_FUEL = 0x778, FUEL_WEIGHT = 0x40, CAR_FUEL = 0x74c;
 
+// What the fuel for some laps is worked out from (rva 0x2259570), with the weight of the fuel itself; the laps of the race, from
+// [sim + sim::SESSION]; and the kg to spare for the rest of them that the pages show, with whether there is one (rva 0x2307d9f).
+inline constexpr uintptr_t FUEL_HEAVY = 0x30, RACE_LAPS = 0x5d5dc, SCREEN_LAPS = 0x5d5dd, CAR_SPARE = 0x7c8, CAR_SPARE_ON = 0x7cc;
+
 inline constexpr unsigned MAX_LAPS = 120, OLDER = 7, DRAWN_AT_ONCE = 4, UNREAD_SECONDS = 10;
 inline constexpr int64_t MAX_FUEL = 20000, MAX_BURN = 10000;
+
+struct Need {
+    // The session's, and those a race's set-up screen counts with: the game works them out on their own, the second as the
+    // weekend begins (rva 0x2280d54, 0x22f3cb3).
+    unsigned laps = 0, screen = 0;
+    // For all of them, and for one as the set-up screen divides it (rva 0x22f5049).
+    double kg = 0, lap = 0;
+};
+// The fuel the game works out for the whole race; none when it does not read, or outside a race.
+std::optional<Need> need(Platform &p, uintptr_t sim, unsigned car);
 
 struct Lap {
     // Whole percent.

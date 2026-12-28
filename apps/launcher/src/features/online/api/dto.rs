@@ -389,6 +389,103 @@ pub(in crate::features::online) fn setup_of(v: &serde_json::Value) -> Option<Set
     (!setup.is_empty()).then_some(setup)
 }
 
+#[derive(Deserialize)]
+pub(super) struct SharedSetupDto {
+    pub(super) lap_id: String,
+    pub(super) user: UserDto,
+    pub(super) content: String,
+    #[serde(default)]
+    pub(super) name: String,
+    pub(super) track: String,
+    #[serde(default)]
+    pub(super) track_name: Option<String>,
+    #[serde(default)]
+    pub(super) weather: String,
+    #[serde(default)]
+    pub(super) car_label: Option<String>,
+    pub(super) time_ms: u64,
+    pub(super) setup: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SetupSeasonDto {
+    pub(super) content: String,
+    #[serde(default)]
+    pub(super) name: String,
+    #[serde(default)]
+    pub(super) setups: u32,
+    #[serde(default)]
+    pub(super) tracks: Vec<SetupTrackDto>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SetupTrackDto {
+    pub(super) track: String,
+    #[serde(default)]
+    pub(super) name: Option<String>,
+    #[serde(default)]
+    pub(super) country: Option<String>,
+    #[serde(default)]
+    pub(super) layout: Option<String>,
+    #[serde(default)]
+    pub(super) setups: u32,
+}
+
+#[derive(Deserialize)]
+pub(super) struct SetupListDto {
+    #[serde(default)]
+    pub(super) total: u32,
+    #[serde(default)]
+    pub(super) contents: Vec<SetupSeasonDto>,
+    #[serde(default)]
+    pub(super) rows: Vec<SharedSetupDto>,
+}
+
+pub(super) fn setup_list(server: &str, list: SetupListDto) -> SetupList {
+    SetupList {
+        read: list.rows.len() as u32,
+        total: list.total,
+        seasons: list
+            .contents
+            .into_iter()
+            .filter(|c| content_listed(&c.content))
+            .map(|c| SetupSeason {
+                id: c.content,
+                name: c.name,
+                setups: c.setups,
+                tracks: c
+                    .tracks
+                    .into_iter()
+                    .map(|t| SetupTrack {
+                        name: t.name.unwrap_or_else(|| track_title(&t.track)),
+                        id: t.track,
+                        flag: t.country,
+                        layout: absolute(server, t.layout),
+                        setups: t.setups,
+                    })
+                    .collect(),
+            })
+            .collect(),
+        rows: list
+            .rows
+            .into_iter()
+            .filter(|r| content_listed(&r.content))
+            .filter_map(|r| {
+                Some(SharedSetup {
+                    setup: setup_of(&r.setup)?,
+                    lap_id: r.lap_id,
+                    driver: r.user.into(),
+                    season: r.name,
+                    track: r.track_name.unwrap_or_else(|| track_title(&r.track)),
+                    wet: r.weather == "wet",
+                    car: r.car_label.unwrap_or_default(),
+                    time_ms: r.time_ms,
+                })
+            })
+            .collect(),
+    }
+}
+
 pub(super) fn best(b: BestDto) -> BestLap {
     BestLap {
         season: b.name,

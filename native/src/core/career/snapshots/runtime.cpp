@@ -16,6 +16,7 @@
 #include "core/hooks/hooks.hpp"
 #include "core/registry/table.hpp"
 #include "core/runtime/settings.hpp"
+#include "core/career/resume_list.hpp"
 #include "core/career/save_splice_logic.hpp"
 #include "core/career/snapshots/clock.hpp"
 #include "core/career/snapshots/snapshots.hpp"
@@ -556,6 +557,7 @@ std::string snapshots_career_loaded(const char *key, unsigned mode, bool room, c
                                  ++provisional_count)
             : k;
     seen = false;
+    career::resume_list::career_loaded(mode == SWOFTY_CAREER_MY_TEAM, have);
     if (have)
         swofty::log("[registry] career id %s (save slot %llu, guid %016llx; the career tracker's key '%s')", committed_id.c_str(),
                     (unsigned long long)id, (unsigned long long)guid, k.c_str());

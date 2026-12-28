@@ -160,6 +160,12 @@ void redirect_resume(Action *out)
                     route);
         return;
     }
+    if (rl::started_unlisted(my_team)) {
+        swofty::log("[career] resume screen: route %s opens the stock continue screen: a career started in this session is not "
+                    "in the list until the next Play",
+                    route);
+        return;
+    }
     if (!rl::redirects(true, n, route, my_team)) {
         swofty::log("[career] resume screen: settings.json lists no row for the list screen; the stock Resume Career screen "
                     "opens for route %s",

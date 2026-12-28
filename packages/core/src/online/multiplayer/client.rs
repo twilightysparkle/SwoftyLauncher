@@ -20,7 +20,7 @@ use super::types::{
 use crate::catalog::{self, Addon};
 use crate::game_folder::reading::ReadWatch;
 use crate::install::Game;
-use crate::online::modules::library::{Hooks, Library};
+use crate::online::modules::library::{Fault, Hooks, Library};
 use crate::online::modules::newer::Watch;
 use crate::online::modules::{self, Unavailable};
 use crate::online::server::api::Api;
@@ -61,9 +61,17 @@ struct Failure {
     at: Instant,
     token: u64,
     broke_off: bool,
+    fault: Option<Fault>,
 }
 
 impl Failure {
+    fn unavailable(&self) -> Unavailable {
+        Unavailable {
+            fault: self.fault.clone(),
+            ..Unavailable::from(self.why.clone())
+        }
+    }
+
     /// Whether this failure still answers a load for `token` at `now`, without asking the server.
     fn stands(&self, token: u64, wait: Duration, now: Instant) -> bool {
         let wait = if self.broke_off { RETRY_LATER } else { wait };
@@ -107,10 +115,10 @@ pub fn saved_copy() -> bool {
     is_loaded() && SAVED_COPY.load(Ordering::Relaxed)
 }
 
-/// Why the last [`load`] failed, as the sentence to show; `None` when it succeeded or never ran.
-pub fn unavailable() -> Option<String> {
+/// Why the last [`load`] failed; `None` when it succeeded or never ran.
+pub fn unavailable() -> Option<Unavailable> {
     match &*lock(&STATE) {
-        State::Failed(f) => Some(f.why.clone()),
+        State::Failed(f) => Some(f.unavailable()),
         _ => None,
     }
 }
@@ -147,7 +155,7 @@ pub fn load(data: &Path, token: Option<&str>) -> Result<(), Unavailable> {
                 State::Loaded(_) => return Ok(()),
                 State::Loading => state = CHANGED.wait(state).unwrap_or_else(|e| e.into_inner()),
                 State::Failed(f) if f.stands(key, RETRY_SOON, Instant::now()) => {
-                    return Err(Unavailable::from(f.why.clone()));
+                    return Err(f.unavailable());
                 }
                 State::Idle | State::Failed(_) => break,
             }
@@ -178,6 +186,7 @@ pub fn load(data: &Path, token: Option<&str>) -> Result<(), Unavailable> {
                 at: Instant::now(),
                 token: key,
                 broke_off: e.broke_off,
+                fault: e.fault.clone(),
             });
             Err(e)
         }
@@ -911,6 +920,7 @@ mod tests {
             at,
             token: token_key(Some("one")),
             broke_off: false,
+            fault: None,
         };
         let one = token_key(Some("one"));
         assert!(failed.stands(one, RETRY_LATER, at + Duration::from_secs(10)));

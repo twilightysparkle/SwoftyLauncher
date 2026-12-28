@@ -5210,6 +5210,7 @@ pub type Game_RendererModule_Initialise_t = unsafe extern "C" fn(module: *mut c_
 pub type Game_RepairTimes_AddRepair_Thunk_t = unsafe extern "C" fn(entry: *mut c_void, id: u32);
 pub type Game_RepairTimes_QueueDamageRepairs_Thunk_t = unsafe extern "C" fn(entry: *mut c_void);
 pub type Game_ReplaySystem_ReadDbSettings_t = unsafe extern "C" fn(sys: *mut c_void);
+pub type Game_Rivalry_RebuildTeamPastRivalries_t = unsafe extern "C" fn(rival_manager_component: *mut c_void);
 pub type Game_Rnd_CalcUpgradeTypeProgress_t =
     unsafe extern "C" fn(instances: *mut *mut c_void, r#type: u8, state: u8, meta: *const c_void) -> f32;
 pub type Game_Rnd_FillVehicleUpgrades_t =
@@ -14382,6 +14383,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_Rivalry_RebuildTeamPastRivalries: Binding = Binding {
+        id: "Game_Rivalry_RebuildTeamPastRivalries",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_RndPropScene_Spawn: Binding = Binding {
         id: "Game_RndPropScene_Spawn",
         kind: "func",
@@ -14709,6 +14715,11 @@ pub mod bindings {
     };
     pub const Game_Social_OnFriendSearchDone: Binding = Binding {
         id: "Game_Social_OnFriendSearchDone",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_SoloTeamSelectVm_HandleCommand: Binding = Binding {
+        id: "Game_SoloTeamSelectVm_HandleCommand",
         kind: "func",
         status: Status::Experimental,
     };

@@ -474,6 +474,13 @@ int main()
         check(!lc::manifest_parse("ui/a.erp\tlogos_x_a.erp\nui/b.erp\tlogos_x_b.erp\n", exists, built, back) && back.empty(),
               "a manifest written before the built count was kept is not reused");
         check(!lc::manifest_parse(lc::manifest_text(0, {}), exists, built, back), "a manifest with no archives is not reused");
+        auto any = [](const std::string &) { return true; };
+        for (const char *name : {"..", ".", "../logos_x.erp", "..\\logos_x.erp", "a/logos_x.erp", "C:logos_x.erp",
+                                 "C:\\logos_x.erp", "\\\\server\\share", "logos_x.erp.", "logos_x.erp "})
+            check(!lc::plain_name(name) && !lc::manifest_parse(lc::manifest_text(84, {{"ui/a.erp", name}}), any, built, back) &&
+                      back.empty(),
+                  std::string("a manifest naming a file outside its folder is not reused: ") + name);
+        check(lc::plain_name("logos_0_flow_boot.erp"), "an archive's own name is plain");
         lc::Sources sources = {{"ui/a.erp", 0x0123456789abcdefull}}, sources_back;
         check(lc::manifest_parse(lc::manifest_text(84, routes, sources), exists, built, back, &sources_back) && built == 84 &&
                   back == routes && sources_back == sources,

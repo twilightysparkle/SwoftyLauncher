@@ -485,6 +485,140 @@ fn an_install_of_thousands_of_files_writes_the_journal_once() {
     assert_eq!(f.snapshot(), original);
 }
 
+/// A plan with `count` added files in 150 new folders, built where they can be linked.
+fn many(f: &Fixture, count: usize, len: usize) -> Plan {
+    let mut plan = f.plan("a");
+    let built = f.data.join("cache/overlay/a/0123456789abcdef");
+    for i in 0..count {
+        let rel = format!("2025_asset_groups/many/{}/{i}.erp", i % 150);
+        write(&built.join(&rel), &format!("{i:0len$}"));
+        plan.added.insert(rel.clone(), built.join(&rel));
+    }
+    plan
+}
+
+#[test]
+fn a_rollback_of_many_files_leaves_only_what_the_player_changed() {
+    let f = Fixture::new("many-drift");
+    let original = f.snapshot();
+    let game = f.game("1");
+    let plan = many(&f, 400, 8);
+    let inst = Installer::new(&f.data, &game);
+    inst.apply(&plan).unwrap();
+    let at = |i: usize| format!("2025_asset_groups/many/{}/{i}.erp", i % 150);
+    let edited = [at(7), at(200), at(393)];
+    for rel in &edited {
+        // A new file, as writing through the link would change the build output too.
+        std::fs::remove_file(f.game.join(rel)).unwrap();
+        write(&f.game.join(rel), "the player's");
+    }
+    for i in [3, 340] {
+        std::fs::remove_file(f.game.join(at(i))).unwrap();
+    }
+    for i in [11, 302] {
+        let path = f.game.join(at(i));
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&path, perms).unwrap();
+    }
+
+    let mut left = inst.recover().unwrap();
+    left.sort_by_key(|d| format!("{d:?}"));
+    let mut want = edited.clone().map(Drift::LeftInPlace).to_vec();
+    want.sort_by_key(|d| format!("{d:?}"));
+    assert_eq!(left, want);
+    assert!(Journal::open(&f.data).unwrap().is_empty());
+    for rel in &edited {
+        assert_eq!(f.read(rel), "the player's");
+        std::fs::remove_file(f.game.join(rel)).unwrap();
+        std::fs::remove_dir(f.game.join(rel).parent().unwrap()).unwrap();
+    }
+    std::fs::remove_dir(f.game.join("2025_asset_groups/many")).unwrap();
+    assert_eq!(f.snapshot(), original);
+    assert!(plan.added.values().all(|src| src.is_file()));
+}
+
+#[test]
+fn a_rollback_cut_short_among_many_files_is_finished_by_the_next() {
+    for gone in [1, 199, 400] {
+        let f = Fixture::new(&format!("many-cut{gone}"));
+        let original = f.snapshot();
+        let game = f.game("1");
+        let plan = many(&f, 400, 8);
+        Installer::new(&f.data, &game).apply(&plan).unwrap();
+        // The threads had deleted these, in no order, when the launcher was killed.
+        for rel in plan.added.keys().rev().step_by(400 / gone).take(gone) {
+            std::fs::remove_file(f.game.join(rel)).unwrap();
+        }
+        let restarted = Installer::new(&f.data, &game);
+        assert_eq!(restarted.recover().unwrap(), [], "gone={gone}");
+        assert_eq!(f.snapshot(), original, "gone={gone}");
+        assert_eq!(restarted.verify().unwrap(), [], "gone={gone}");
+    }
+}
+
+/// Windows refuses to delete a file another program has open without sharing its deletion.
+#[cfg(windows)]
+#[test]
+fn a_rollback_that_meets_a_locked_file_is_finished_by_the_next() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ: u32 = 1;
+    let f = Fixture::new("many-locked");
+    let original = f.snapshot();
+    let game = f.game("1");
+    let plan = many(&f, 400, 8);
+    let inst = Installer::new(&f.data, &game);
+    inst.apply(&plan).unwrap();
+    let locked = plan.added.keys().nth(200).unwrap();
+    let held = std::fs::File::options()
+        .read(true)
+        .share_mode(SHARE_READ)
+        .open(f.game.join(locked))
+        .unwrap();
+
+    let err = inst.recover().unwrap_err().to_string();
+    assert!(err.contains("still locked"), "{err}");
+    assert!(f.game.join(locked).is_file());
+    let left = plan.added.keys().filter(|rel| f.game.join(rel).is_file());
+    assert_eq!(left.count(), 1, "only the locked file is left");
+    assert!(!Journal::open(&f.data).unwrap().is_empty());
+
+    drop(held);
+    let restarted = Installer::new(&f.data, &game);
+    assert_eq!(restarted.recover().unwrap(), []);
+    assert_eq!(f.snapshot(), original);
+    assert_eq!(restarted.verify().unwrap(), []);
+    assert!(Journal::open(&f.data).unwrap().is_empty());
+}
+
+#[test]
+#[ignore = "manual benchmark of a large profile's install and rollback"]
+fn benchmark_large_profile_install_and_rollback() {
+    let f = Fixture::new("bench-many");
+    let game = f.game("1");
+    let plan = many(&f, 14_000, 64);
+    // Reading each new file once takes far longer than all that is measured here.
+    let mut hashes = swofty_core::game_folder::baseline::Hashes::load(&f.data);
+    for src in plan.added.values() {
+        hashes.wrote(src, &sha256_bytes(&std::fs::read(src).unwrap()));
+    }
+    hashes.save();
+    let inst = Installer::new(&f.data, &game);
+    for round in 0..3 {
+        swofty_core::diagnostics::phases::take();
+        let start = std::time::Instant::now();
+        inst.apply(&plan).unwrap();
+        let applied = start.elapsed();
+        let start = std::time::Instant::now();
+        assert_eq!(inst.recover().unwrap(), []);
+        println!(
+            "round {round}: install {applied:?}, rollback {:?}",
+            start.elapsed()
+        );
+        println!("  {}", swofty_core::diagnostics::phases::take().join(", "));
+    }
+}
+
 #[test]
 fn a_game_update_in_between_never_restores_old_originals() {
     let f = Fixture::new("update");

@@ -95,6 +95,16 @@ Creators with the **Swofty Launcher Addon Creator** role on the [Swofty Discord]
 
 A new addon's id starts with a namespace of yours, such as `yourname.my-addon`: your Discord username, or up to 3 team or brand names you claim by publishing the first addon in them. An email account has no username namespace, so it claims one. Only you can publish new addons in your namespaces. The site lists your namespaces above the upload box, and a refused id comes with the namespaces you can use and a suggested id. Addons published before namespaces keep their ids ([`id`](/reference/addons/manifest#identity)).
 
+### Publish with others {#co-publishing}
+
+Up to 4 people can publish one addon. It shows on each of their creator pages with all their pictures, and its downloads and stars count in full for each.
+
+- Open the addon on the [Publish page](/publish/) and choose **Publishers**. Invite someone by their exact Discord username, Swofty handle or user id, or pick a friend.
+- Nobody is added without saying yes. The invited person answers under **Invitations** on the [Publish page](/publish/). Accepting needs the Addon Creator role. An invitation runs out after 14 days, takes one of the 4 places while it's open, and any publisher can take it back.
+- Every publisher has the same rights: publish versions, edit the page and gallery, unlist, yank, moderate comments, invite and remove.
+- Any publisher can remove another or leave. The original publisher, who published the first version, can't be removed by the others, and the last publisher can't leave.
+- Someone who is removed or leaves loses all rights at once. The versions they published stay.
+
 ### Gallery {#gallery}
 
 Each addon under **Your addons** on the [Publish page](/publish/) has a **Gallery** section. What you add there shows on the addon's page as [Media](#media), for every version.

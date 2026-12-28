@@ -1,3 +1,4 @@
+#include "core/render/postfx/callout_lock.hpp"
 #include "core/render/d3d12/hooking.hpp"
 #include "core/render/d3d12_hooks.hpp"
 #include "core/render/srv_clamp_logic.hpp"
@@ -216,7 +217,8 @@ void run_callbacks(ID3D12Device *dev, ID3D12Resource *r, const D3D12_SHADER_RESO
 void STDMETHODCALLTYPE create_srv_hook(ID3D12Device *dev, ID3D12Resource *r, const D3D12_SHADER_RESOURCE_VIEW_DESC *d, SIZE_T h)
 {
     bool clamp = d && clamp_on.load(std::memory_order_relaxed);
-    bool notify = callbacks.any() && !in_callbacks;
+    // A view the core makes under its post-processing lock is its own, and no addon is called there (callout_lock.hpp).
+    bool notify = callbacks.any() && !in_callbacks && !render::postfx::lock_holds;
     if (!r || (!clamp && !notify)) {
         create_original(dev, r, d, h);
         return;

@@ -53,8 +53,27 @@ struct Fake {
     }
 };
 
+struct Regs {
+    uint64_t rcx = 0, r14 = 0;
+};
+
+static void menu_group()
+{
+    Fake g;
+    g.q[0x1000 + dh::GROUPS_BEGIN] = 0x8000;
+    g.q[0x1000 + dh::GROUPS_END] = 0x8000 + 2 * dh::GROUP_SIZE;
+    Regs found{0x8040, 0x1000};
+    expect(!dh::stock_group(g, found) && found.rcx == 0x8040, "a driver with a head group keeps it");
+    Regs none{0, 0x1000};
+    expect(dh::stock_group(g, none) && none.rcx == 0x8000, "without one the menu driver wears the first");
+    g.q[0x1000 + dh::GROUPS_END] = 0x8000;
+    Regs empty{0, 0x1000};
+    expect(!dh::stock_group(g, empty) && empty.rcx == 0, "an empty table is left to the game");
+}
+
 int main()
 {
+    menu_group();
     expect(dh::missed(0x64696c61766e49ull), "the Invalid path is a miss");
     expect(!dh::missed(0x7274 | (0x6e65ull << 16)), "a row path is not");
     expect(!dh::missed(0), "an empty path is not");

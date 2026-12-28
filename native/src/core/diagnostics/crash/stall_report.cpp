@@ -31,6 +31,7 @@
 #include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/session_loader.hpp"
 #include "core/runtime/loader/introspection.hpp"
+#include "core/runtime/runtime.hpp"
 
 namespace crash {
 
@@ -640,6 +641,8 @@ bool stall_report(int index, int max, const char *why, const char *state)
         t.n += runtime::boot_route_report(t.b + t.n, t.cap - t.n, stall_frame);
     if (t.n + 1 < t.cap)
         t.n += runtime::asset_loader_report(t.b + t.n, t.cap - t.n);
+    if (t.n + 1 < t.cap)
+        t.n += runtime::core_locks_report(t.b + t.n, t.cap - t.n);
     if (n < 0)
         t.put("\n== Threads\n  the thread list is not available (error %lu)\n", GetLastError());
     else {

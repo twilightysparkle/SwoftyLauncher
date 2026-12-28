@@ -73,6 +73,12 @@ either). A log that only says `exit record: on` can't tell.
 
 `SWOFTY_F1M_EXIT_RECORD=0` (or `off`) leaves the hooks out.
 
+## Hooks and UE4SS
+
+UE4SS follows the jump at a hooked `UGameEngine::Tick` and reads the bytes of the address it lands on as an
+instruction. Every hook into the game goes through a relay on a 64 KiB boundary (`core/hook_slot.hpp`), so those bytes
+are never a jump or a call whatever address the core loads at or wherever its code is linked.
+
 ## Stack reserve
 
 Windows grows a stack through the few guard pages it keeps below the part in use. Another thread that reads one uses it

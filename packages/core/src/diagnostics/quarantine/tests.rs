@@ -667,3 +667,17 @@ fn a_report_survives_a_round_trip_and_clears() {
     Report::clear(&data).unwrap();
     std::fs::remove_dir_all(&data).ok();
 }
+
+#[test]
+fn only_mcafee_is_told_that_its_exclusions_drop() {
+    let steps = |name: &str| {
+        let cause = Cause::Antivirus {
+            path: r"C:\Windows\System32\version.dll".into(),
+            names: vec![name.to_owned()],
+        };
+        cause.fix(Path::new(r"C:\Games\F1 25")).unwrap()
+    };
+    assert!(steps("McAfee VirusScan").contains("McAfee drops an exclusion"));
+    assert!(!steps("Bitdefender Antivirus").contains("McAfee"));
+    assert!(!steps("an antivirus Windows does not name").contains("McAfee"));
+}

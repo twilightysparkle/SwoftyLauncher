@@ -2983,6 +2983,67 @@ fn the_grand_prix_track_select_takes_tabs_within_the_loader_rules() {
         let ui = read_frag(&dst, track_select_gp::UI, track_select_gp::FRAGMENT).unwrap();
         assert!(track_select_gp::has_tabs(&ui).unwrap(), "{rel}");
         let mut doc = Pkg::parse(&ui).unwrap();
+        assert!(
+            share_setup::has_row(&ui).unwrap(),
+            "{rel}: the Share Car Setup row"
+        );
+        let teams = era::template_mut(doc.root.o_mut().unwrap(), share_setup::SCREEN).unwrap();
+        let kids: Vec<&str> = teams
+            .slot(node::CHILDREN)
+            .unwrap()
+            .iter()
+            .filter(|k| k.is_node())
+            .map(|k| k.name())
+            .collect();
+        let at = kids.iter().position(|k| *k == "banner").unwrap();
+        assert_eq!(
+            kids[at + 1..at + 3],
+            [share_setup::ROW, share_setup::KEY],
+            "{rel}: right after Equal Performance"
+        );
+        let row = node::canonical(teams.child(share_setup::ROW).unwrap());
+        for want in [
+            share_setup::SHOWN,
+            share_setup::TITLE,
+            share_setup::TEXT,
+            share_setup::TITLE_NO,
+            share_setup::TOOLTIP,
+            share_setup::SLOT,
+        ] {
+            assert!(row.contains(want), "{rel}: the row has {want}");
+        }
+        let key = node::canonical(teams.child(share_setup::KEY).unwrap());
+        for want in [share_setup::TOGGLE, share_setup::ACTION, share_setup::SHOWN] {
+            assert!(key.contains(want), "{rel}: the button has {want}");
+        }
+        assert!(
+            !key.contains("equal_performance_toggle"),
+            "{rel}: the button leaves Equal Performance alone"
+        );
+        let teams = node::canonical(teams);
+        for want in [
+            share_setup::REFRESH,
+            "equal_performance_toggle",
+            share_setup::SCENE.trim_end_matches(".idf"),
+        ] {
+            assert!(teams.contains(want), "{rel}: the team select has {want}");
+        }
+        let teams = Pkg::parse(&read_frag(&dst, share_setup::SCENE, 0).unwrap()).unwrap();
+        let stack = idf::expect(era::first_root(&teams).unwrap(), "panel_stacker").unwrap();
+        let panels: Vec<String> = idf::elements(stack).into_iter().map(|(p, _)| p).collect();
+        let slot = |name: &str| {
+            panels
+                .iter()
+                .position(|p| p == name || p.ends_with(&format!(".{name}")))
+        };
+        assert!(
+            slot("ecp_info").unwrap() < slot(share_setup::SLOT).unwrap(),
+            "{panels:?}"
+        );
+        assert!(
+            slot(share_setup::SLOT).unwrap() < slot("senna_info").unwrap(),
+            "{panels:?}"
+        );
         let tpl = era::template_mut(doc.root.o_mut().unwrap(), track_select_gp::TEMPLATE).unwrap();
         let text = node::canonical(tpl);
         for want in [

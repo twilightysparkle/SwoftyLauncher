@@ -83,8 +83,17 @@ impl Digests {
     /// The SHA-256 of the file at `path`, whose metadata is `meta`: the kept one when its size, modified
     /// time and change time are unchanged, else read from the file. A path that is not UTF-8 is always read.
     pub fn sha256(&mut self, path: &Path, meta: &std::fs::Metadata) -> Result<String> {
+        self.sha256_at(path, meta, times(path, meta))
+    }
+
+    /// [`Digests::sha256`] with the file's `times`, which a caller with many files looks up on several threads.
+    pub fn sha256_at(
+        &mut self,
+        path: &Path,
+        meta: &std::fs::Metadata,
+        times: Option<Times>,
+    ) -> Result<String> {
         let key = path.to_str().map(|p| key(p, cfg!(windows)));
-        let times = key.as_ref().and_then(|_| times(path, meta));
         if let (Some(key), Some(t)) = (&key, times)
             && let Some(e) = (self.used.get(key))
                 .or(self.kept.get(key))

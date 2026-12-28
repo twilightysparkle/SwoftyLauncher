@@ -20,6 +20,7 @@ mod play;
 mod record;
 mod resume;
 mod rows;
+mod season_teams;
 
 pub use calendar::{CareerRounds, MissingRound, Round, Why};
 pub use index_file::{

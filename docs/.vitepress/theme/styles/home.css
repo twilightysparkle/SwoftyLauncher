@@ -845,7 +845,7 @@ a.hp-other:hover {
   background: var(--sw-surface);
 }
 
-.hp-addon img {
+.hp-addon > img {
   flex-shrink: 0;
   width: 3.25rem;
   height: 3.25rem;
@@ -875,6 +875,35 @@ a.hp-other:hover {
   font-size: 0.85rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.hp-addon {
+  position: relative;
+}
+
+.hp-addon .hp-stretch {
+  color: inherit;
+}
+
+.hp-stretch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+
+.hp-addon-text small .sw-byline {
+  display: flex;
+}
+
+.hp-addon:has(.sw-byline) {
+  width: auto;
+  min-width: 21rem;
+  max-width: 34rem;
+}
+
+.hp-addon-text small:has(.sw-byline) {
+  overflow: visible;
 }
 
 .hp-addon-stats {
@@ -1822,6 +1851,11 @@ a.hp-feat:hover .hp-feat-text strong {
 
   .hp-addon {
     width: 17rem;
+  }
+
+  .hp-addon:has(.sw-byline) {
+    min-width: 17rem;
+    max-width: 22rem;
   }
 
   .room {

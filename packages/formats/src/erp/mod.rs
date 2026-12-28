@@ -16,7 +16,7 @@ pub use file::{Entry, ErpFile, replace};
 pub use fragment::Fragment;
 pub use frame_cache::{FrameStats, frame_stats};
 pub use packer::{Packer, compress, compress_at, compress_many, parallelism, work};
-pub use refit::{REFIT_LEVEL, Refit};
+pub use refit::{REFIT_BATCH, REFIT_LEVEL, REFIT_VERSION, Refit, refit_stamp};
 pub use resource::{Resource, check_name, kind};
 
 pub const MAGIC: &[u8; 4] = b"ERPK";

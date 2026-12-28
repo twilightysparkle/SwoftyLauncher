@@ -477,6 +477,74 @@ impl BoardsApi for MockBoards {
         })
     }
 
+    fn setups(&self, place: &SetupPlace, query: &str, _offset: u32) -> Result<SetupList, OnlineError> {
+        gate(self.mode)?;
+        let query = query.to_lowercase();
+        // The two newest seasons have no shared setup yet, and older ones only some tracks.
+        let shared = 0..YEARS.len() - 2;
+        let on = |s: usize| (0..TRACKS.len()).filter(move |t| (s + t) % 4 != 3);
+        let of = |s: usize, t: usize| {
+            order(s, t)
+                .into_iter()
+                .take(3 + (s + t) % 4)
+                .enumerate()
+                .map(move |(position, d)| SharedSetup {
+                    lap_id: format!("lap{s}{t}{d:02}"),
+                    driver: driver(d),
+                    season: label(YEARS[s]),
+                    track: TRACKS[t].1.to_owned(),
+                    wet: (s + t) % 5 == 4,
+                    car: ["Ferrari", "Mercedes", "Red Bull"][d % 3].to_owned(),
+                    time_ms: time_of(s, t, position),
+                    setup: mock_setup(d, s),
+                })
+        };
+        let seasons: Vec<SetupSeason> = match self.mode {
+            Mode::Empty => Vec::new(),
+            _ => shared
+                .clone()
+                .rev()
+                .map(|s| {
+                    let tracks: Vec<SetupTrack> = on(s)
+                        .map(|t| SetupTrack {
+                            id: TRACKS[t].0.to_owned(),
+                            name: TRACKS[t].1.to_owned(),
+                            flag: Some(TRACKS[t].2.to_owned()),
+                            layout: track_card(s, t).layout,
+                            setups: of(s, t).count() as u32,
+                        })
+                        .collect();
+                    SetupSeason {
+                        id: season_id(YEARS[s]),
+                        name: label(YEARS[s]),
+                        setups: tracks.iter().map(|t| t.setups).sum(),
+                        tracks,
+                    }
+                })
+                .collect(),
+        };
+        let within = |picked: &Option<String>, id: &str| picked.as_deref().is_none_or(|p| p == id);
+        let rows: Vec<SharedSetup> = shared
+            .rev()
+            .filter(|_| !seasons.is_empty())
+            .filter(|s| within(&place.season, &season_id(YEARS[*s])))
+            .flat_map(|s| on(s).map(move |t| (s, t)))
+            .filter(|(_, t)| within(&place.track, TRACKS[*t].0))
+            .flat_map(|(s, t)| of(s, t))
+            .filter(|r| {
+                [&r.driver.name, &r.car, &r.track]
+                    .iter()
+                    .any(|t| t.to_lowercase().contains(&query))
+            })
+            .collect();
+        Ok(SetupList {
+            seasons,
+            total: rows.len() as u32,
+            read: rows.len() as u32,
+            rows,
+        })
+    }
+
     fn profile(&self, id: &str, _: &Category) -> Result<Profile, OnlineError> {
         gate(self.mode)?;
         let d = index_of(id);

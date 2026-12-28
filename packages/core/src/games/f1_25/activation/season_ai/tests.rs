@@ -537,7 +537,7 @@ fn stand_ins_scaled_on_several_threads_are_the_same_bytes() {
         let teams = [
             "ferrari", "williams", "ferrari", "williams", "ferrari", "williams",
         ];
-        crate::activation::place::in_parallel(&teams, threads, |from| {
+        crate::parallel::in_parallel(&teams, threads, |from| {
             let mut resources = added.clone();
             let used = apply(&mut resources, &ai, from, None, &packer).unwrap();
             assert_eq!(used.as_deref(), Some("melbourne"));

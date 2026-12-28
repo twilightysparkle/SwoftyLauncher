@@ -4,6 +4,7 @@ import Icon from "../components/Icon.vue";
 import Note from "../tt/Note.vue";
 import Segments from "../tt/Segments.vue";
 import { useLoad, usePlace } from "../site/place";
+import Byline from "../site/Byline.vue";
 import AddonRow from "./AddonRow.vue";
 import { CATEGORIES, categoryOf, listAddons, short, SORTS, sorted } from "./data";
 
@@ -24,7 +25,8 @@ const found = computed(() =>
   sorted(
     all.value.filter((a) => {
       if (category.value && categoryOf(a) !== category.value.id) return false;
-      const text = `${a.name} ${a.id} ${a.publisher?.name ?? a.author} ${a.summary}`.toLowerCase();
+      const by = a.publishers?.length ? a.publishers.map((p: any) => p.name).join(" ") : (a.publisher?.name ?? a.author);
+      const text = `${a.name} ${a.id} ${by} ${a.summary}`.toLowerCase();
       return words.value.every((w) => text.includes(w));
     }),
     sort.value,
@@ -66,7 +68,12 @@ const front = computed(() => !words.value.length && !category.value);
     <h2 class="tt-sub">Trending this month</h2>
     <ol class="ab-trend">
       <li v-for="(a, i) in trending" :key="a.id">
-        <a :href="place.link({ addon: a.id })">
+        <div v-if="a.publishers?.length > 1" class="ab-tile">
+          <img :src="cover(a)" alt="" loading="lazy" />
+          <b>{{ i + 1 }}</b>
+          <span><strong><a class="ab-stretch" :href="place.link({ addon: a.id })">{{ a.name }}</a></strong><small>{{ short(a.downloads_30d) }} downloads <Byline fit :people="a.publishers" :size="16" :href="(id) => place.link({ creator: id })" :more="place.link({ addon: a.id })" /></small></span>
+        </div>
+        <a v-else class="ab-tile" :href="place.link({ addon: a.id })">
           <img :src="cover(a)" alt="" loading="lazy" />
           <b>{{ i + 1 }}</b>
           <span><strong>{{ a.name }}</strong><small>{{ short(a.downloads_30d) }} downloads by {{ a.publisher?.name ?? a.author }}</small></span>

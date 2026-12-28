@@ -120,8 +120,25 @@ pub struct MissingRound {
 }
 
 impl MissingRound {
-    /// What the player's answer is kept by: the track, not the round, so a race later the answer still counts.
     pub fn answer(&self) -> String {
+        let why = match self.why {
+            Why::Off => "off",
+            Why::NotInstalled => "not-installed",
+            Why::OtherCopy(_) => "other-copy",
+            Why::NoRoom => "no-room",
+            Why::NotAdded => "not-added",
+            Why::Moved => "moved",
+            Why::Unknown => "unknown",
+        };
+        format!("{}#{why}", self.track_answer())
+    }
+
+    pub fn answered(&self, kept: &std::collections::BTreeSet<String>) -> bool {
+        kept.contains(&self.answer())
+            || (!matches!(self.why, Why::OtherCopy(_)) && kept.contains(&self.track_answer()))
+    }
+
+    fn track_answer(&self) -> String {
         match &self.track {
             Some(track) => format!("{}:{track}", self.id),
             None => self.id.to_string(),

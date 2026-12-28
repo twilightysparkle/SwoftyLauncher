@@ -89,7 +89,7 @@ void ListPlacement::on_render_targets(ID3D12GraphicsCommandList *list, UINT n, c
         s->bound.store(res, std::memory_order_relaxed);
     } else {
         // A command list still needs its backbuffer binding when the side table runs out of keys.
-        std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+        std::lock_guard<PipelineLock> g(pipeline.lock);
         marks[list].bound_back = res;
     }
 }
@@ -153,6 +153,7 @@ bool ListPlacement::on_barrier(ID3D12GraphicsCommandList *list, UINT n, const D3
     static const uint32_t probe = perf::probe("core", "postfx ResourceBarrier");
     if (!barriers || !n || pipeline.broken)
         return false;
+    pipeline.lock.collect();
     perf::Scope p(probe);
     uint8_t seen = 0;
     for (UINT i = 0; i < n; i++)
@@ -167,7 +168,7 @@ bool ListPlacement::on_barrier(ID3D12GraphicsCommandList *list, UINT n, const D3
                                    pipeline.frame_count);
     if (!(seen & (W_TONEMAP | W_BACK | W_HUDLESS)) && mark_aside(list, n, barriers, seen & W_DEPTH))
         return false;
-    std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+    std::lock_guard<PipelineLock> g(pipeline.lock);
     auto it = marks.find(list);
     Mark *m = absorb(list, it == marks.end() ? nullptr : &it->second);
     ID3D12Resource *hudless = nullptr, *leaving = nullptr;
@@ -330,7 +331,7 @@ bool ListPlacement::on_barrier(ID3D12GraphicsCommandList *list, UINT n, const D3
 // slot is free again and the frame's back buffer still waits for them.
 void ListPlacement::on_reset(ID3D12GraphicsCommandList *list)
 {
-    std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+    std::lock_guard<PipelineLock> g(pipeline.lock);
     auto it = marks.find(list);
     if (it != marks.end() && it->second.slot >= 0) {
         pipeline.recorder.slots[it->second.slot].pending = false;
@@ -393,7 +394,7 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
     SubmittedPicture picture;
     const bool generating = pipeline.fg_on.load();
     {
-        std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+        std::lock_guard<PipelineLock> g(pipeline.lock);
         for (UINT i = 0; i < n; i++) {
             auto *gl = reinterpret_cast<ID3D12GraphicsCommandList *>(lists[i]);
             auto it = marks.find(gl);
@@ -509,7 +510,7 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
     }
     if (split == n && !signals) {
         if (later_depth) {
-            std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+            std::lock_guard<PipelineLock> g(pipeline.lock);
             postfx::hold(depth_res, later_depth);
             depth_state = later_depth_state;
         }
@@ -518,13 +519,13 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
     auto take_later_depth = [this, later_depth, later_depth_state](ID3D12CommandQueue *) {
         if (!later_depth)
             return;
-        std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+        std::lock_guard<PipelineLock> g(pipeline.lock);
         postfx::hold(depth_res, later_depth);
         depth_state = later_depth_state;
     };
     if (split < n) {
         auto between = [this, res, state, hudless, hudless_state, after_close, before](ID3D12CommandQueue *queue) {
-            std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+            std::lock_guard<PipelineLock> g(pipeline.lock);
             if (pipeline.recorder.run_between(queue, res, state, hudless, hudless_state,
                                               before        ? "between (before the list that takes the back buffer to the HUD)"
                                               : after_close ? "between (after the list that closed the step)"
@@ -548,7 +549,7 @@ void ListPlacement::on_exec(ID3D12CommandQueue *q, UINT n, ID3D12CommandList *co
         std::array<int, FRAMES> done{};
         std::copy(signal, signal + signals, done.begin());
         plan.at_end([this, done, signals](ID3D12CommandQueue *queue) {
-            std::lock_guard<std::recursive_mutex> g(pipeline.lock);
+            std::lock_guard<PipelineLock> g(pipeline.lock);
             pipeline.recorder.read_frequency(queue);
             for (UINT i = 0; i < signals; i++) {
                 Slot &s = pipeline.recorder.slots[done[i]];

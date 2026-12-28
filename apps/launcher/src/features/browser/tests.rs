@@ -490,6 +490,38 @@ fn a_catalog_fetch_runs_once_at_a_time() {
 }
 
 #[test]
+fn a_fetch_wanted_during_another_follows_it_once() {
+    let mut feed = Feed::default();
+    assert!(feed.want_fetch(), "nothing under way");
+    assert!(feed.begin_fetch());
+    assert!(!feed.want_fetch());
+    assert!(!feed.want_fetch());
+    feed.fetched(None, true);
+    assert!(feed.take_again());
+    assert!(!feed.take_again());
+    feed.begin_fetch();
+    feed.want_fetch();
+    feed.leave_game();
+    assert!(!feed.take_again());
+}
+
+#[test]
+fn the_author_filter_keeps_an_addon_for_its_second_publisher() {
+    let a = listed_addon(serde_json::json!([]));
+    let mut shared = a.clone();
+    let publisher = |id: &str| swofty_core::catalog::Publisher {
+        id: id.into(),
+        name: id.into(),
+        avatar: None,
+    };
+    shared.publisher = Some(publisher("1"));
+    shared.publishers = vec![publisher("1"), publisher("2")];
+    assert!(super::filters::by_author(&shared, "1"));
+    assert!(super::filters::by_author(&shared, "2"));
+    assert!(!super::filters::by_author(&shared, "3"));
+}
+
+#[test]
 fn a_fetched_catalog_is_live_and_saved() {
     let mut feed = Feed::default();
     feed.begin_fetch();

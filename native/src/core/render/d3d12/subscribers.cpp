@@ -1,6 +1,11 @@
 #include "core/render/d3d12/subscribers.hpp"
+#include "core/render/postfx/addon_data_logic.hpp"
+#include "core/render/postfx/callout_lock.hpp"
 
 #include <swofty/d3d12.hpp>
+#include <swofty/mixin.hpp>
+
+#include <cstdio>
 
 namespace render::d3d12 {
 
@@ -47,37 +52,61 @@ struct CallbackList {
     ~CallbackList() { active_list = previous; }
 };
 
+// Calls the addon's observer, unless the core is the one recording (callout_lock.hpp).
+template <class Call> void call_addon(const char *kind, Call run)
+{
+    if (recording)
+        return;
+    uint64_t slow = 0;
+    render::postfx::observer_calls.call(kind, run, slow);
+    if (slow)
+        swofty::log("[d3d12] the %s observer of %s took %llu ms (said once)", kind, render::postfx::observer_calls.addon,
+                    static_cast<unsigned long long>(slow));
+}
+
+void name_addon(const void *code)
+{
+    HMODULE m = nullptr;
+    wchar_t module[1024], exe[1024];
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            static_cast<LPCWSTR>(code), &m) ||
+        !GetModuleFileNameW(m, module, 1024) || !GetModuleFileNameW(nullptr, exe, 1024))
+        return;
+    std::string id = render::postfx::addon_of_module(module, exe);
+    if (!id.empty())
+        std::snprintf(render::postfx::observer_calls.addon, sizeof render::postfx::observer_calls.addon, "%s", id.c_str());
+}
+
 void observer_reset(ID3D12GraphicsCommandList *list)
 {
-    if (!recording)
-        observer.reset(observer_user, list);
+    call_addon("reset", [&] { observer.reset(observer_user, list); });
 }
 
 void observer_barriers(ID3D12GraphicsCommandList *list, UINT count, const D3D12_RESOURCE_BARRIER *entries)
 {
-    if (recording)
-        return;
-    CallbackList scope(list);
-    observer.barriers(observer_user, list, count, entries);
+    call_addon("barrier", [&] {
+        CallbackList scope(list);
+        observer.barriers(observer_user, list, count, entries);
+    });
 }
 
 void observer_copy(ID3D12GraphicsCommandList *list, const D3D12_TEXTURE_COPY_LOCATION *dst, UINT x, UINT y, UINT z,
                    const D3D12_TEXTURE_COPY_LOCATION *src, const D3D12_BOX *box)
 {
-    if (recording)
-        return;
-    CallbackList scope(list);
-    observer.texture_copy(observer_user, list, dst, x, y, z, src, box);
+    call_addon("copy", [&] {
+        CallbackList scope(list);
+        observer.texture_copy(observer_user, list, dst, x, y, z, src, box);
+    });
 }
 
 void observer_submit(ID3D12CommandQueue *queue, UINT count, ID3D12CommandList *const *lists, ExecPlan &plan)
 {
-    if (recording)
-        return;
-    const swofty::d3d12::ListSubmission submission{sizeof submission, count, queue, lists};
-    observer.submit(observer_user, &submission);
-    if (count && observer.submitted)
-        plan.at_end([](ID3D12CommandQueue *q) { observer.submitted(observer_user, q); });
+    call_addon("submit", [&] {
+        const swofty::d3d12::ListSubmission submission{sizeof submission, count, queue, lists};
+        observer.submit(observer_user, &submission);
+        if (count && observer.submitted)
+            plan.at_end([](ID3D12CommandQueue *q) { call_addon("submitted", [&] { observer.submitted(observer_user, q); }); });
+    });
 }
 
 }
@@ -113,6 +142,10 @@ extern "C" __declspec(dllexport) int SwoftyCoreD3d12ObserveListsV1(const swofty:
     if (!result) {
         observer = *callbacks;
         observer_user = user;
+        name_addon(callbacks->reset          ? reinterpret_cast<const void *>(callbacks->reset)
+                   : callbacks->barriers     ? reinterpret_cast<const void *>(callbacks->barriers)
+                   : callbacks->texture_copy ? reinterpret_cast<const void *>(callbacks->texture_copy)
+                                             : reinterpret_cast<const void *>(callbacks->submit));
     }
     ReleaseSRWLockExclusive(&observer_lock);
     return result;

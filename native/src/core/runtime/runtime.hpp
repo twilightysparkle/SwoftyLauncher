@@ -432,6 +432,7 @@ void srv_clamp_setup();
 void rtas_guard_setup();
 void removal_trace_setup();
 void postfx_setup();
+size_t core_locks_report(char *out, size_t cap);
 void telemetry_setup();
 void telemetry_tick();
 void telemetry_session_enter();
