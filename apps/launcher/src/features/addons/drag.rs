@@ -59,7 +59,7 @@ impl Render for Dragged {
                     div()
                         .px(px(6.))
                         .rounded(px(4.))
-                        .bg(p.accent)
+                        .bg(p.accent_fill)
                         .text_size(font_px(11.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.on_accent)

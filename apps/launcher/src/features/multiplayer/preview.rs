@@ -645,7 +645,7 @@ fn terms(name: &str) -> Option<Value> {
         "terms-needs" => (
             json!({"id": "addons", "state": "failed"}),
             json!({"code": "addons_missing", "text": "This career needs Pit Wall 1.0.0", "retry": true,
-                   "detail": "Neither the Addon Browser nor the Co-op addons have them. Add them to your Library, then check again.",
+                   "detail": "Neither Discover nor the Co-op addons have them. Add them to your Library, then check again.",
                    "fix_plan": [{"action": "manual", "line": "Pit Wall 1.0.0"}]}),
         ),
         "terms-content-missing" => {
@@ -804,7 +804,7 @@ pub(super) fn fixture(name: &str) -> Option<Value> {
             d["state"]["room"]["name"] = json!("Private room");
             d["steps"][at("addons")]["problem"] = json!({
                 "code": "addons_missing", "text": "Add these 2 addons to your Library to join", "retry": true,
-                "detail": "They aren't on the Addon Browser, so get them from the host. The rest of the host's addons are already on in this room's profile.",
+                "detail": "They aren't on Discover, so get them from the host. The rest of the host's addons are already on in this room's profile.",
                 "fix_plan": [{"action": "manual", "line": "League Stewarding 1.1.0"},
                              {"action": "manual", "line": "Private Liveries 0.4.2"}],
             });

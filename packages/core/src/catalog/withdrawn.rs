@@ -167,7 +167,7 @@ pub fn update<'a>(
         };
         if withdrawn && !kept.is_some_and(|c| c.withdrawn) {
             lines.push(format!(
-                "{} {} is installed and was withdrawn from the Addon Browser",
+                "{} {} is installed and was withdrawn from Discover",
                 m.id, m.version
             ));
         }

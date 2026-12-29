@@ -120,7 +120,7 @@ impl Shell {
                 })
                 .text_color(fg)
                 .whitespace_nowrap()
-                .when(on, |d| d.bg(p.accent))
+                .when(on, |d| d.bg(p.accent_fill))
                 .when_some(item.icon, |d, i| d.child(Icon::new(icon(i)).size(px(14.))))
                 .child(item.label.clone())
                 .when_some(item.badge.clone(), |d, badge| {

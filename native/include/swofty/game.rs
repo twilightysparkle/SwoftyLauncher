@@ -26213,6 +26213,16 @@ pub mod bindings {
         kind: "site",
         status: Status::Experimental,
     };
+    pub const site_Hud_PitEditorVm_StintTyreIndex: Binding = Binding {
+        id: "site_Hud_PitEditorVm_StintTyreIndex",
+        kind: "site",
+        status: Status::Experimental,
+    };
+    pub const site_Hud_PitEditorVm_StintUnchanged: Binding = Binding {
+        id: "site_Hud_PitEditorVm_StintUnchanged",
+        kind: "site",
+        status: Status::Experimental,
+    };
     pub const site_Ne_FatalAbort_Entry: Binding = Binding {
         id: "site_Ne_FatalAbort_Entry",
         kind: "site",

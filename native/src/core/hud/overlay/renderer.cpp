@@ -221,7 +221,7 @@ bool Renderer::make_resources(ID3D12CommandQueue *q)
     rtv_inc = dev->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
     D3D12_DESCRIPTOR_HEAP_DESC sd{};
     sd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    sd.NumDescriptors = SLOTS + TEX_MAX;
+    sd.NumDescriptors = SLOTS + TEX_MAX + Sequences::descriptors();
     sd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     if (FAILED(dev->CreateDescriptorHeap(&sd, IID_PPV_ARGS(&srv_heap))))
         return false;
@@ -231,7 +231,7 @@ bool Renderer::make_resources(ID3D12CommandQueue *q)
     null_srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     null_srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     null_srv.Texture2D.MipLevels = 1;
-    for (UINT i = 0; i < TEX_MAX; i++)
+    for (UINT i = 0; i < TEX_MAX + Sequences::descriptors(); i++)
         dev->CreateShaderResourceView(nullptr, &null_srv, tex_cpu(i));
     textures.reset();
     vbuf = buffer(D3D12_HEAP_TYPE_UPLOAD, UINT64(sizeof(Vertex)) * MAX_VERTS * SLOTS, D3D12_RESOURCE_STATE_GENERIC_READ);
@@ -398,6 +398,7 @@ Renderer::Outcome Renderer::render(const Target &t, ID3D12CommandQueue *q, const
     if (ts_heap)
         l->EndQuery(ts_heap, D3D12_QUERY_TYPE_TIMESTAMP, next * 2);
     textures.sync(*this, l);
+    sequences.sync(*this, l, next);
     D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtv_heap->GetCPUDescriptorHandleForHeapStart(), lrtv = rtv;
     rtv.ptr += SIZE_T(next) * 2 * rtv_inc;
     lrtv.ptr += (SIZE_T(next) * 2 + 1) * rtv_inc;
@@ -434,8 +435,11 @@ Renderer::Outcome Renderer::render(const Target &t, ID3D12CommandQueue *q, const
                       std::min(box.right, LONG(std::ceil(b.clip.x1))), std::min(box.bottom, LONG(std::ceil(b.clip.y1)))};
         if (sr.right <= sr.left || sr.bottom <= sr.top)
             continue;
-        UINT tex = b.tex >= 0 && UINT(b.tex) < TEX_MAX ? UINT(b.tex) : 0;
-        l->SetGraphicsRootDescriptorTable(1, tex_gpu(tex));
+        UINT tex = b.tex >= 0 && UINT(b.tex) < TEX_MAX ? UINT(b.tex) : 0, descriptor = tex;
+        bool draw = true;
+        if (sequences.remap(tex, descriptor, draw) && !draw)
+            continue;
+        l->SetGraphicsRootDescriptorTable(1, tex_gpu(descriptor));
         l->RSSetScissorRects(1, &sr);
         l->DrawInstanced(std::min<UINT>(b.count, UINT(n) - b.first), 1, b.first, 0);
     }
@@ -472,6 +476,7 @@ Renderer::Outcome Renderer::render(const Target &t, ID3D12CommandQueue *q, const
 
 void Renderer::shutdown()
 {
+    sequences.release_all();
     release(rtv_heap);
     release(srv_heap);
     release(vbuf);

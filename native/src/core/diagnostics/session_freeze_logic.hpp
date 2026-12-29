@@ -32,6 +32,7 @@ constexpr uint64_t kAwaySlackMs = 2500;
 constexpr uint64_t kPollGapMs = 4000;
 constexpr int kMaxReports = 3;
 constexpr int kSamples = 12;
+constexpr int kMaxHeldBack = 20;
 
 enum Status : uint32_t { None = 0, Entering = 1, Updating = 2, Exiting = 3 };
 enum What : uint32_t { Nothing = 0, Frame = 1, Step = 2 };
@@ -55,6 +56,8 @@ struct Due {
     int index = 0;
     uint64_t silent_ms = 0;
     uint64_t session_ms = 0;
+    // A silence long enough to report that is left out because the window was not in front; once a silence.
+    bool held_back = false;
 };
 
 class Watch {
@@ -100,11 +103,18 @@ public:
         sample(l);
         if (!running() || l.loading || l.closing || l.debugger || total_ >= kMaxReports || l.frame_at < since_)
             return d;
-        if (away_ && away_since_ <= l.frame_at + kAwaySlackMs)
-            return d;
         uint64_t limit = l.paused && paused_ms > silent_ms ? paused_ms : silent_ms;
         uint64_t frame = silence(l.now, l.frame_at), step = l.steps_inside ? silence(l.now, l.step_at) : 0;
         uint32_t what = frame >= limit ? Frame : step >= limit && l.step_at >= since_ ? Step : Nothing;
+        if (away_ && away_since_ <= l.frame_at + kAwaySlackMs) {
+            if (what && held_back_ < kMaxHeldBack && (!held_back_ || held_frame_ != l.frame_at)) {
+                held_back_++;
+                held_frame_ = l.frame_at;
+                d.held_back = true;
+                d.silent_ms = l.now - (what == Frame ? l.frame_at : l.step_at);
+            }
+            return d;
+        }
         if (!what || (reported_ && frame_reported_ == l.frame_at) || (reported_ && what == Step && step_reported_ == l.step_at))
             return d;
         reported_ = true;
@@ -161,6 +171,8 @@ private:
     bool reported_ = false;
     uint64_t frame_reported_ = 0, step_reported_ = 0;
     int total_ = 0;
+    int held_back_ = 0;
+    uint64_t held_frame_ = 0;
     Sample samples_[kSamples];
     int seen_ = 0;
     uint64_t frames_before_ = 0, steps_before_ = 0;

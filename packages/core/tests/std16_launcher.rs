@@ -101,7 +101,7 @@ fn a_breaks_on_an_addon_that_is_on_stops_the_build_with_the_fix() {
     assert_eq!(
         err.to_string(),
         "Progressive Career 1.3.0 doesn't work with Career Editor 0.4.2. Its contract overwrite. Update Career \
-         Editor in the Addon Browser, or turn one of them off."
+         Editor in Discover, or turn one of them off."
     );
     f.store
         .update_profile("default", |p| p.set_enabled("swofty.career-editor", false))

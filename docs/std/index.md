@@ -11,7 +11,7 @@ The standard library is built around one idea: **the registry**. A registry is s
 
 - **Each addon registers its own keys.** A Grand Prix and Time Trial season, a car, an engine sound and a career season are each a record under the id of the addon that brings it, added with `add` in `SWOFTY_REGISTER`.
 - **Records are bases others build on.** Another addon can extend a base in place with a `layer`, such as an engine sound for the 2017 Ferrari everywhere it races. Or it can make a `variant` of it under its own key, such as an "F1 2017 (V10)" box in the year picker.
-- **Everything is live in the game.** The core applies each change when the game reads that data. The manifest only names the addon and its dependencies. When an addon is packed, `swofty dev pack` also writes `registry.lock.json`, the list of what it registers, for the launcher and the Addon Browser to show. Nothing is applied from that file.
+- **Everything is live in the game.** The core applies each change when the game reads that data. The manifest only names the addon and its dependencies. When an addon is packed, `swofty dev pack` also writes `registry.lock.json`, the list of what it registers, for the launcher and Discover to show. Nothing is applied from that file.
 - **The standard library only ever grows.** Nothing in 1.6 removes or changes what addons made for 1.5 and earlier rely on, and nothing is removed in a later version either (see [Versioning](/std/versioning)).
 
 ## The registry in one example
@@ -189,7 +189,7 @@ The registry and its subfeatures come first. Then the parts that connect addons 
 - **[The launcher side](/std/launcher)**: what the launcher does and doesn't know, editing pages that write an addon's storage, the conflicts view and Send Logs.
 - **[Manifest](/std/manifest)**: `registry.json` holds only dependencies; everything else is code.
 - **[The Simplified importer](/std/importer)**: imported mods recognised as records others stack on; the parts it doesn't recognise built exactly as the launcher builds any raw file.
-- **[Coverage](/design/std-2/coverage)**: every Addon Browser addon and the common imported mods, before and after 1.6.
+- **[Coverage](/design/std-2/coverage)**: every published addon and the common imported mods, before and after 1.6.
 - **[Compatibility](/std/compatibility)**: how every addon made for 1.5 and earlier keeps working, and how the release proves it.
 - **[The C ABI](/std/abi)**: the registration export and the tables under the C++ API.
 - **[Rollout and docs](/design/std-2/rollout)**: the releases, and how the public docs are written.

@@ -19,7 +19,7 @@ This manifest uses every field. Only `schema_version`, `id`, `name`, `version` a
   "name": "My Addon",                                // display name
   "version": "1.0.0",                                // semver
   "author": "Your Name",                             // display author
-  "description": "One line, shown on the Tools page.",
+  "description": "One line, shown on the My tools page.",
   "license": "MIT",                                  // SPDX identifier
   "homepage": "https://example.com/my-addon",
   "repository": "https://github.com/author/my-addon",
@@ -120,16 +120,16 @@ swofty: invalid manifest: yourname.my-addon: option ai_offset: a slider has at m
 ```
 
 - **`schema_version`** (integer): `1`.
-- **`id`** (string): a lowercase dotted id with at least two parts, each part `[a-z0-9_-]`, such as `author.my-addon`. The first part is the namespace. The `swofty.` prefix is reserved. The `dbedit.` prefix is kept for addons the DB Editor saves, and the launcher refuses to install any other addon with it. The `imported-mod.` prefix is kept for imports ([The addon's id](/reference/mods/tracks#the-addon-s-id)), and the launcher refuses an Addon Browser download with it.
+- **`id`** (string): a lowercase dotted id with at least two parts, each part `[a-z0-9_-]`, such as `author.my-addon`. The first part is the namespace. The `swofty.` prefix is reserved. The `dbedit.` prefix is kept for addons the DB Editor saves, and the launcher refuses to install any other addon with it. The `imported-mod.` prefix is kept for imports ([The addon's id](/reference/mods/tracks#the-addon-s-id)), and the launcher refuses a download from Discover with it.
   - On the [Publish page](./publishing#publish), a new addon's namespace must be yours: your Discord username (lowercase, without `.` and other characters outside `a-z0-9_-`), or a team or brand name you claim by publishing the first addon in it, up to 3 besides your username. Nobody else can publish new addons in a namespace you own. `swofty`, `mod`, `local`, `core`, `std` and `dbedit` take no new addons. Addons published before namespaces keep their ids, and new versions of them publish as before.
 - **`name`** (string): the display name.
 - **`version`** (string): semver, such as `1.0.0`.
 - **`author`** (string): the display author.
-- **`description`** (string, optional): a one-line summary, shown on the Tools page.
+- **`description`** (string, optional): a one-line summary, shown on the My tools page.
 - **`license`** (string, optional): an SPDX identifier, such as `MIT`.
 - **`homepage`** (string, optional): a URL.
 - **`repository`** (string, optional): the `https://` URL of your addon's source code. The **Addons** page links to it under **Source code**, and shows **Not listed** for an installed addon without one. A launcher before 1.8.19 rejects this field; set `"compat": { "launcher": ">=1.8.19" }` when you use it.
-- **`icon`** (string, optional): a path inside your addon, shown on the Tools page and your addon's pages. Use an `.svg` for a one-colour glyph in the launcher's icon style, or a square `.png`, `.jpg` or `.webp` to show the image as it is.
+- **`icon`** (string, optional): a path inside your addon, shown on the My tools page and your addon's pages. Use an `.svg` for a one-colour glyph in the launcher's icon style, or a square `.png`, `.jpg` or `.webp` to show the image as it is.
 - **`kind`** (string array): what the addon touches.
 
 | `kind` | Launcher |
@@ -234,7 +234,7 @@ A launcher before 1.3.0 rejects `category` and `origin`; set `"compat": { "launc
 }
 ```
 
-`compat.platforms` (string array, optional) lists the game copies you tested the addon on: `"steam"` for the Steam copy and `"ea"` for the EA app copy. The [Addon Browser](/using/addon-browser#find-an-addon) tags the addon with each platform listed, and tags an addon with none, or without the field, **Not tested**. Any other value is rejected:
+`compat.platforms` (string array, optional) lists the game copies you tested the addon on: `"steam"` for the Steam copy and `"ea"` for the EA app copy. [Discover](/using/addon-browser#find-an-addon) tags the addon with each platform listed, and tags an addon with none, or without the field, **Not tested**. Any other value is rejected:
 
 ```text
 swofty: invalid manifest: yourname.my-addon: compat.platforms "gog" is not one of "steam", "ea"
@@ -282,7 +282,7 @@ The Addons page marks an addon red when a `requires` entry is off, missing, outs
 
 A profile with your addon enabled builds only when every addon in `requires` is enabled at a matching version, and the build loads your addon after them, as if they were in `load_after`, whatever their places in the player's list. List as many as your addon needs; `swofty.core` and the other built-in addons are always present.
 
-The [Addon Browser](/using/addon-browser#requirements) reads `requires` when a player installs your addon. It installs each required addon the player lacks, and each one's own `requires`, from the Addon Browser. It refuses the install when a required addon isn't published there, or when no published version matches the range and works with the player's launcher. Publish the addons yours requires before you publish yours.
+[Discover](/using/addon-browser#requirements) reads `requires` when a player installs your addon. It installs each required addon the player lacks, and each one's own `requires`, from Discover. It refuses the install when a required addon isn't published there, or when no published version matches the range and works with the player's launcher. Publish the addons yours requires before you publish yours.
 
 ### saves
 
@@ -606,12 +606,12 @@ Some operation types are still in development. Check [Current status](/design/#c
 
 ## launcher
 
-`launcher` (object, optional) names a [launcher plugin](./launcher-api): a prebuilt program the launcher runs as a subprocess. It adds pages to the launcher's **Tools**, an importer, a build hook and commands.
+`launcher` (object, optional) names a [launcher plugin](./launcher-api): a prebuilt program the launcher runs as a subprocess. It adds pages to the launcher's **My tools**, an importer, a build hook and commands.
 
 ```jsonc
 "launcher": {
   "program": { "windows": "bin/example-helper.exe", "linux": "bin/example-helper" },   // keys: linux, windows, macos; at least one
-  "sections": [{ "id": "items", "title": "Example", "icon": "package" }],              // one Tools page each
+  "sections": [{ "id": "items", "title": "Example", "icon": "package" }],              // one My tools page each
   "imports": ["exmod"],            // extensions without the dot; dropped files with them go to your plugin
   "build": true,                   // your plugin answers the build call; defaults to false
   "commands": [{                   // swofty subcommands
@@ -626,7 +626,7 @@ Some operation types are still in development. Check [Current status](/design/#c
 ```
 
 - **`program`**: the plugin's path inside your addon for each OS.
-- **`sections`**: each `{ id, title, icon }` adds a page to the **Tools** page of the **Library**. Choose an `icon` from the launcher's [icon set](./launcher-api#views). To give a page an icon of your own, ship a one-colour `sections/<id>.svg`: the **Tools** page and the page's rows without art show it.
+- **`sections`**: each `{ id, title, icon }` adds a page to the **My tools** page of the **Library**. Choose an `icon` from the launcher's [icon set](./launcher-api#views). To give a page an icon of your own, ship a one-colour `sections/<id>.svg`: the **My tools** page and the page's rows without art show it.
 - **`imports`**: when someone drops a file with one of these extensions, the launcher routes it to your plugin. Each entry is non-empty and has no dot.
 - **`build`**: set to `true` when your plugin answers the `build` call.
 - **`commands`**: `{ name, about, args, subcommands }`. Each arg is `{ name, help, required, many }`.

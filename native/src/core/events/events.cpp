@@ -90,6 +90,7 @@ struct Step {
 const Step STEPS[] = {
     {"career_tick", [] { runtime::career_tick(); }},
     {"hub_calendar_tick", [] { runtime::hub_calendar_tick(); }},
+    {"time_advance_tick", [] { runtime::time_advance_tick(); }},
     {"live_tick", [] { runtime::live_tick(now_seconds()); }},
     {"speech_tick", [] { runtime::speech_tick(); }},
     {"radio_tick", [] { runtime::radio_tick(); }},

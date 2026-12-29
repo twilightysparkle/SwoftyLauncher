@@ -72,6 +72,16 @@ pub(super) struct Stamp {
     ino: u64,
     #[serde(default = "one")]
     links: u64,
+    /// The volume and the two halves of the number of the file, the same for all its hard links, where they were
+    /// looked up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<Id>,
+}
+
+type Id = [u64; 3];
+
+fn file_id(path: &Path) -> Option<Id> {
+    crate::platform::disk::file_id(path).map(|(volume, id)| [volume, (id >> 64) as u64, id as u64])
 }
 
 fn one() -> u64 {
@@ -111,6 +121,7 @@ impl Stamp {
             changed,
             ino,
             links,
+            id: None,
         })
     }
 
@@ -133,7 +144,9 @@ impl Stamp {
 /// SHA-256 digests of files the launcher reads on every launch, kept with the
 /// size, times and inode they had when hashed. A file whose metadata still
 /// matches is not read again; any write, rename or copy over it changes the
-/// metadata, so its next lookup hashes it afresh.
+/// metadata, so its next lookup hashes it afresh. [`Hashes::sha256_all`] knows
+/// a file by its other hard links too: every build links the archives it takes
+/// from the cache into a folder of its own.
 #[derive(Debug, Default)]
 pub struct Hashes {
     path: PathBuf,
@@ -166,7 +179,8 @@ impl Hashes {
         Ok(sha)
     }
 
-    /// [`Hashes::sha256`] of each of `files`, in their order, on several threads.
+    /// [`Hashes::sha256`] of each of `files`, in their order, on several threads. A file hashed under another of its
+    /// hard links, even one that is gone since, isn't read while its size and times are the ones it had then.
     pub fn sha256_all(&mut self, files: &[&Path]) -> Result<Vec<String>> {
         let known = over_files(files, LOOKING, |path| self.known(path));
         let new: BTreeSet<&Path> = files
@@ -176,17 +190,44 @@ impl Hashes {
             .map(|(path, _)| *path)
             .collect();
         let new: Vec<&Path> = new.into_iter().collect();
+        let stamps = over_files(&new, LOOKING, |path| {
+            Stamp::of(path).map(|stamp| Stamp {
+                id: file_id(path),
+                ..stamp
+            })
+        });
+        let linked: BTreeMap<Id, &(Stamp, String)> = match new.is_empty() {
+            true => BTreeMap::new(),
+            false => (self.files.values())
+                .filter_map(|kept| Some((kept.0.id?, kept)))
+                .collect(),
+        };
+        let (mut found, mut unread) = (Vec::new(), Vec::new());
+        for (path, stamp) in new.into_iter().zip(stamps) {
+            let kept = stamp.and_then(|now| {
+                let (was, sha) = linked.get(&now.id?)?;
+                // FAT32 and exFAT on Linux make their file numbers up and can give one to another file later, with a
+                // change time that follows the write time. They have no hard links, so a file without one is read.
+                // `links` isn't looked up on Windows.
+                let numbered = cfg!(windows) || now.links > 1;
+                (numbered && now.same(was)).then(|| (Some(now), sha.clone()))
+            });
+            match kept {
+                Some(kept) => found.push((path, kept)),
+                None => unread.push((path, stamp)),
+            }
+        }
         let read = try_in_parallel(
-            &new,
-            readers(new.iter().filter_map(|path| path.parent())),
-            |path| {
-                let before = Stamp::of(path);
+            &unread,
+            readers(unread.iter().filter_map(|(path, _)| path.parent())),
+            |(path, before)| {
                 let sha = sha256_file(path)?;
                 Ok::<_, Error>((before.filter(|b| b.still(path)), sha))
             },
         )?;
+        let read = unread.into_iter().map(|(path, _)| path).zip(read);
         let mut digests = BTreeMap::new();
-        for (path, (stamp, sha)) in new.into_iter().zip(read) {
+        for (path, (stamp, sha)) in found.into_iter().chain(read) {
             if let Some(stamp) = stamp {
                 self.files.insert(path.to_path_buf(), (stamp, sha.clone()));
                 self.dirty = true;
@@ -233,7 +274,11 @@ impl Hashes {
     /// Record the digest of bytes the caller just wrote to `path`.
     pub fn wrote(&mut self, path: &Path, sha: &str) {
         match Stamp::of(path) {
-            Some(stamp) => self.files.insert(path.to_path_buf(), (stamp, sha.to_owned())),
+            Some(now) => {
+                let id = (self.files.get(path)).and_then(|(was, _)| was.id.filter(|_| now.same(was)));
+                let stamp = Stamp { id, ..now };
+                self.files.insert(path.to_path_buf(), (stamp, sha.to_owned()))
+            }
             None => self.files.remove(path),
         };
         self.dirty = true;
@@ -806,6 +851,90 @@ mod tests {
         std::fs::remove_file(&files[90]).unwrap();
         let err = Hashes::default().sha256_all(&asked).unwrap_err().to_string();
         assert!(err.contains("0020.bin"), "{err}");
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    /// A build's folder with a link to the file `kept` in the cache, as each build makes one of its own.
+    fn linked_by_build(data: &Path, kept: &Path, build: usize) -> PathBuf {
+        let placed = data.join(format!("build{build}")).join("ring.erp");
+        std::fs::create_dir_all(placed.parent().unwrap()).unwrap();
+        std::fs::hard_link(kept, &placed).unwrap();
+        placed
+    }
+
+    #[test]
+    fn a_file_the_next_build_links_again_is_not_read_again() {
+        let data = std::env::temp_dir().join(format!("swofty-hashes-links-{}", std::process::id()));
+        std::fs::remove_dir_all(&data).ok();
+        std::fs::create_dir_all(&data).unwrap();
+        let kept = data.join("kept.erp");
+        std::fs::write(&kept, "one").unwrap();
+        age(&kept, 3600);
+
+        let first = linked_by_build(&data, &kept, 1);
+        let mut hashes = Hashes::load(&data);
+        assert_eq!(hashes.sha256_all(&[&first]).unwrap(), [sha256_bytes(b"one")]);
+        // The install records the file it linked into the game folder and the one it linked from.
+        hashes.wrote(&first, "known");
+        hashes.save();
+
+        // The next build takes the first one's folder away.
+        std::fs::remove_file(&first).unwrap();
+        let second = linked_by_build(&data, &kept, 2);
+        let mut hashes = Hashes::load(&data);
+        assert_eq!(hashes.sha256_all(&[&second]).unwrap(), ["known"]);
+        hashes.save();
+        let mut hashes = Hashes::load(&data);
+        assert_eq!(hashes.files.keys().collect::<Vec<_>>(), [&second]);
+
+        // A copy with the same size and times is another file, and so is one written since.
+        let copied = data.join("copied.erp");
+        std::fs::write(&copied, "two").unwrap();
+        let at = std::fs::metadata(&kept).unwrap().modified().unwrap();
+        let file = std::fs::File::options().write(true).open(&copied).unwrap();
+        file.set_modified(at).unwrap();
+        assert_eq!(hashes.sha256_all(&[&copied]).unwrap(), [sha256_bytes(b"two")]);
+        std::fs::remove_file(&second).unwrap();
+        std::fs::write(&kept, "three").unwrap();
+        let third = linked_by_build(&data, &kept, 3);
+        assert_eq!(hashes.sha256_all(&[&third]).unwrap(), [sha256_bytes(b"three")]);
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn a_file_with_one_link_is_known_by_its_number_only_on_windows() {
+        let data = std::env::temp_dir().join(format!("swofty-hashes-single-{}", std::process::id()));
+        std::fs::remove_dir_all(&data).ok();
+        std::fs::create_dir_all(&data).unwrap();
+        let (file, moved) = (data.join("f.bin"), data.join("moved.bin"));
+        std::fs::write(&file, "one").unwrap();
+        age(&file, 3600);
+        let mut hashes = Hashes::load(&data);
+        hashes.sha256_all(&[&file]).unwrap();
+        hashes.wrote(&file, "known");
+        std::fs::rename(&file, &moved).unwrap();
+        let want = match cfg!(windows) {
+            true => "known".to_owned(),
+            false => sha256_bytes(b"one"),
+        };
+        assert_eq!(hashes.sha256_all(&[&moved]).unwrap(), [want]);
+        std::fs::remove_dir_all(&data).ok();
+    }
+
+    #[test]
+    fn digests_kept_without_a_file_number_still_count() {
+        let data = std::env::temp_dir().join(format!("swofty-hashes-older-{}", std::process::id()));
+        std::fs::remove_dir_all(&data).ok();
+        std::fs::create_dir_all(&data).unwrap();
+        let file = data.join("f.bin");
+        std::fs::write(&file, "one").unwrap();
+        age(&file, 3600);
+        let mut hashes = Hashes::load(&data);
+        hashes.wrote(&file, "known");
+        hashes.save();
+        let written = std::fs::read_to_string(data.join(HASHES_FILE)).unwrap();
+        assert!(!written.contains("\"id\""), "{written}");
+        assert_eq!(Hashes::load(&data).sha256_all(&[&file]).unwrap(), ["known"]);
         std::fs::remove_dir_all(&data).ok();
     }
 

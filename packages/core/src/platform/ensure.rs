@@ -47,6 +47,9 @@ pub enum ClientNote {
     OtherAccount(String),
     /// The player's own files in the game's folders can break this launch; it goes on.
     GameFiles(String),
+    /// A season addon is on and the player has no career in it; the launch goes on. With `restart`, the season's cars
+    /// load only in a start made once such a career is saved.
+    SeasonWithoutCareer { season: String, restart: bool },
     /// The launcher's status line while the launch waits; it goes when the wait ends.
     Stage(&'static str),
     /// Windows refused to start this program for the launch (error 740): it is set to run as
@@ -547,6 +550,7 @@ mod tests {
                 ClientNote::Warn(l) | ClientNote::OtherAccount(l) | ClientNote::GameFiles(l) => {
                     format!("warning: {l}")
                 }
+                ClientNote::SeasonWithoutCareer { season, .. } => format!("no career: {season}"),
                 ClientNote::Stage(s) => format!("stage: {s}"),
                 ClientNote::RunAsAdmin(p) => format!("run as admin: {}", p.display()),
             })

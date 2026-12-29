@@ -662,10 +662,12 @@ fn a_copy_the_registry_does_not_have_is_replaced_only_on_a_click() {
         .addons_dir()
         .join("a.track/ui/swofty/addons/a.track/main.js");
     std::fs::write(&main, b"mine").unwrap();
+    // Not the listed file, so a download fails at its first try.
+    let url = serve(b"not a zip".to_vec());
     let lists = |versions: &[&str]| -> Addon {
         let versions: Vec<Value> = versions
             .iter()
-            .map(|v| json!({ "version": v, "size": 9, "sha256": "00", "url": "http://127.0.0.1:1/a.zip" }))
+            .map(|v| json!({ "version": v, "size": 9, "sha256": "00", "url": url }))
             .collect();
         serde_json::from_value(json!({ "id": "a.track", "name": "A", "versions": versions })).unwrap()
     };

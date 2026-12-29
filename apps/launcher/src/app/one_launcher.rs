@@ -64,7 +64,7 @@ pub(crate) fn pause() {
     with(|open| open.iter_mut().for_each(OneLauncher::pause));
 }
 
-/// The window is gone and the launcher only leaves its room: the next start waits until that is done.
+/// The launcher only has to end now, after it left its room if it was in one: the next start waits for that.
 pub(crate) fn closing() {
     with(|open| open.iter_mut().for_each(OneLauncher::close));
 }

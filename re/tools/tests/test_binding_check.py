@@ -758,6 +758,8 @@ class CiSummary(Base):
 
 
 class HeadersFollowTheExport(Base):
+    split_tests = True
+
     def judge(self, new, other=()):
         import binding
         path = 're/bindings/' + SAMPLE
@@ -799,6 +801,7 @@ class HeadersFollowTheExport(Base):
 
 
 class Doctor(Base):
+    split_tests = True
     BASE = 'f' * 40
 
     def doctor(self, changes, other=(), *args, lost=()):
@@ -908,7 +911,9 @@ class CheckAndStatus(Base):
         self.assertIn('binding.py status lists them', str(e.exception))
 
 
-class ExportsDoNotShrink(Base):
+class ExportedRecord(Base):
+    """One exported record, `exported`, and what a change of it is judged as."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -929,6 +934,10 @@ class ExportsDoNotShrink(Base):
         import binding
         path = 're/bindings/' + self.exported.relpath
         return binding.judge([(path, raw(self.exported.doc), new and raw(new))], [], 'contributor-b', self.knowledge)
+
+
+class ExportsDoNotShrink(ExportedRecord):
+    split_tests = True
 
     def test_a_newer_partial_row_on_an_exported_binding_fails(self):
         result = self.judge(self.change('partial'))
@@ -958,7 +967,8 @@ class ExportsDoNotShrink(Base):
         self.assertEqual(binding.lost_exports('HEAD'), [])
 
 
-class ExportDropsNeedTheOwner(ExportsDoNotShrink):
+class ExportDropsNeedTheOwner(ExportedRecord):
+    split_tests = True
     PATH = 're/db/export_drops.json'
 
     def setUp(self):
@@ -1115,6 +1125,8 @@ class ExportDropsNeedTheOwner(ExportsDoNotShrink):
 
 
 class LevelBaselineOnlyShrinks(Base):
+    split_tests = True
+
     PATH = 're/db/level_baseline.json'
 
     def bdoc(self, entries):

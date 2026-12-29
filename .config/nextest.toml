@@ -26,8 +26,8 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 [[profile.ci.overrides]]
 filter = """
 test(=games::f1_25::erp::tests::a_reused_encoder_writes_what_a_new_one_does)
-| binary(saves_warning) | binary(career_vault) | binary(restore) | binary(std16_launcher)
-| binary(addon_storage) | binary(launcher_saves)
+| binary(saves_warning) | binary(career_vault) | binary(launcher_saves)
+| (package(swofty-core) & kind(test) & test(/^(restore|std16_launcher|addon_storage)::/))
 """
 priority = 50
 

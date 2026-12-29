@@ -467,11 +467,8 @@ std::string hook_error(const safetyhook::InlineHook::Error &e)
 
 std::string inline_hook(safetyhook::InlineHook &slot, uintptr_t at, void *detour)
 {
-    auto h = f1m::create_hook(reinterpret_cast<void *>(at), detour);
-    if (!h)
-        return hook_error(h.error());
-    slot = std::move(*h);
-    return {};
+    auto in = f1m::hook_into(slot, reinterpret_cast<void *>(at), detour);
+    return in ? std::string() : hook_error(in.error());
 }
 
 // Points the rel32 of the instruction at `site` (its disp32 at `disp`, `len` bytes long) to a relay next to it that

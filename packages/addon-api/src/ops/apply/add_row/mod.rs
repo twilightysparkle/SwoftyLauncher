@@ -322,6 +322,7 @@ pub(crate) fn add_row(db: &mut Db, names: &dyn FieldNames, cx: &mut Cx, op: AddR
         ));
     }
     let before = db.generation;
+    let keys = rows.iter().map(|r| r.key).collect();
     for r in rows {
         match db.get_mut(r.key) {
             Some(mut old) => old.set(r),
@@ -331,6 +332,7 @@ pub(crate) fn add_row(db: &mut Db, names: &dyn FieldNames, cx: &mut Cx, op: AddR
     cx.report.added_rows.push(AddedRow {
         from: src_path.clone(),
         row: dst_path.clone(),
+        keys,
     });
     db.get_mut(fnv1a64(&count_path))
         .expect("instance_count read it above")

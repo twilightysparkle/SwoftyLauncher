@@ -45,6 +45,10 @@ impl<L: FnMut(&str, &str)> Notes<L> {
                 .get_or_insert_with(|| StageFile(self.stage_path.clone()))
                 .set(text),
             ClientNote::RunAsAdmin(program) => self.refused = Some(program),
+            ClientNote::SeasonWithoutCareer { season, .. } => (self.log)(
+                self.tag,
+                &format!("{season} is on, but there is no career in it yet"),
+            ),
         }
     }
 }

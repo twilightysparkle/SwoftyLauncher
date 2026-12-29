@@ -49,7 +49,15 @@ pub fn candidates_on(
     let have = looks_like_data(&current, bundled).map_or(0, |f| f.addons);
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut out: Vec<Found> = Vec::new();
+    let old_copies: Vec<PathBuf> = history::entries(&loc.default)
+        .into_iter()
+        .filter(|e| e.why == history::OLD_COPY)
+        .map(|e| e.path)
+        .collect();
     for (path, kind) in places(loc, installs, drives) {
+        if old_copies.iter().any(|old| same_path(old, &path)) {
+            continue;
+        }
         let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
         if seen.iter().any(|s| same_path(s, &key)) {
             continue;

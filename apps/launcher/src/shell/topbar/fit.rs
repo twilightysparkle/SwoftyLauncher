@@ -1,5 +1,5 @@
-//! What the top bar keeps as the window narrows: the Send logs and Settings labels go first, then the
-//! account's name, the game's name, the wordmark and the tabs' labels, and last the tabs fold into one menu.
+//! What the top bar keeps as the window narrows: the account's name goes first, then the launch status's word,
+//! the wordmark, the game's name and the tabs' labels, and last the tabs fold into one menu.
 //! Widths are in layout units.
 
 use crate::ui::scale::text_scale;
@@ -7,31 +7,46 @@ use crate::ui::scale::text_scale;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(super) enum Step {
     Full,
-    SettingsIcon,
     AccountFace,
-    GameArt,
+    StatusDot,
     LogoOnly,
+    GameArt,
     NavIcons,
     NavMenu,
+}
+
+/// Where the launch status shows beside Play.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum StatusSpot {
+    /// A dot and its word, left of the game.
+    Word,
+    /// Just the dot.
+    Dot,
+    /// A dot on the corner of the game's picture, which takes no room.
+    Art,
 }
 
 impl Step {
     const ALL: [Step; 7] = [
         Step::Full,
-        Step::SettingsIcon,
         Step::AccountFace,
-        Step::GameArt,
+        Step::StatusDot,
         Step::LogoOnly,
+        Step::GameArt,
         Step::NavIcons,
         Step::NavMenu,
     ];
 
-    pub(super) fn settings_label(self) -> bool {
-        self < Self::SettingsIcon
-    }
-
     pub(super) fn account_name(self) -> bool {
         self < Self::AccountFace
+    }
+
+    pub(super) fn status(self) -> StatusSpot {
+        match self {
+            s if s < Self::StatusDot => StatusSpot::Word,
+            Self::StatusDot | Self::LogoOnly => StatusSpot::Dot,
+            _ => StatusSpot::Art,
+        }
     }
 
     pub(super) fn game_name(self) -> bool {
@@ -66,8 +81,8 @@ const MENU: f32 = 150.;
 const GAME_ART: f32 = 6. + 40. + 8. + 14. + 12. + 6.;
 const GAME_CHAR: f32 = 10.5;
 const GAME_TEXT_MIN: f32 = 54.;
-const SETTINGS_LABEL: f32 = 14. + 16. + 8. + 60. + 14.;
-const SEND_LOGS_LABEL: f32 = 14. + 17. + 8. + 70. + 14.;
+const STATUS_DOT: f32 = 8. + 10.;
+const STATUS_CHAR: f32 = 6.6;
 const ICON: f32 = 40.;
 const FACE: f32 = 6. + 36. + 8.;
 const NAME_CHAR: f32 = 7.6;
@@ -76,7 +91,7 @@ const LOG_IN: f32 = 110.;
 
 /// How many Latin letters `text` is as wide as: a Cyrillic letter is about a tenth wider, and a Chinese or Korean
 /// character takes two.
-pub(super) fn letters(text: &str) -> f32 {
+pub(crate) fn letters(text: &str) -> f32 {
     text.chars()
         .map(|c| match c {
             '\u{400}'..='\u{52f}' => 1.1,
@@ -94,6 +109,8 @@ pub(super) struct Parts {
     /// The game's name length and the width of the Play control beside it.
     pub game: f32,
     pub play: f32,
+    /// The length of the longest launch status.
+    pub status: f32,
     /// Signed in: the lengths of the name and of the status line.
     pub who: Option<(f32, f32)>,
 }
@@ -125,15 +142,10 @@ fn width(parts: &Parts, step: Step) -> f32 {
         } else {
             0.
         };
-    let settings = if step.settings_label() {
-        SETTINGS_LABEL * text_scale()
-    } else {
-        ICON
-    };
-    let send_logs = if step.settings_label() {
-        SEND_LOGS_LABEL * text_scale()
-    } else {
-        ICON
+    let status = match step.status() {
+        StatusSpot::Word => STATUS_DOT + 6. + parts.status * STATUS_CHAR * text_scale(),
+        StatusSpot::Dot => STATUS_DOT,
+        StatusSpot::Art => 0.,
     };
     let account = match parts.who {
         None => LOG_IN,
@@ -142,18 +154,7 @@ fn width(parts: &Parts, step: Step) -> f32 {
         }
         Some(_) => FACE + CHEVRON - 10.,
     };
-    PAD_LEFT
-        + logo
-        + tabs
-        + 24.
-        + game
-        + parts.play
-        + send_logs
-        + settings
-        + ICON
-        + account
-        + 6. * GAP
-        + PAD_RIGHT
+    PAD_LEFT + logo + tabs + 24. + status + game + parts.play + 3. * ICON + account + 6. * GAP + PAD_RIGHT
 }
 
 /// The fullest bar that fits in `bar` layout units.
@@ -188,6 +189,7 @@ mod tests {
             locked: if who.is_some() { 0 } else { 2 },
             game: letters("F1 25"),
             play: 184.,
+            status: letters("Will rebuild"),
             who,
         }
     }
@@ -213,16 +215,23 @@ mod tests {
             "Мультиплеер",
             "Кооп",
         ];
-        assert_eq!(choose(first, &f1_in(russian, Some((4., 14.)))), Step::LogoOnly);
+        assert_eq!(choose(first, &f1_in(russian, Some((4., 14.)))), Step::GameArt);
         let chinese = ["主页", "库", "发现", "捐赠", "计时赛", "多人游戏", "合作模式"];
         let step = choose(first, &f1_in(chinese, Some((4., 4.))));
-        assert!(step.nav_labels() && !step.settings_label(), "{step:?}");
+        assert!(step.nav_labels(), "{step:?}");
     }
 
     #[test]
     fn a_wide_window_keeps_everything() {
         assert_eq!(choose(1976., &f1(Some((6., 14.)))), Step::Full);
         assert_eq!(choose(1976., &f1(None)), Step::Full);
+    }
+
+    #[test]
+    fn the_first_window_keeps_the_wordmark_and_marks_the_launch_status() {
+        let step = choose(1440. / 0.85, &f1(Some((6., 14.))));
+        assert!(step.wordmark(), "{step:?}");
+        assert_eq!(step.status(), StatusSpot::Dot, "{step:?}");
     }
 
     #[test]

@@ -44,6 +44,8 @@ How the core's overlay arms, how a post-process pass is recorded, the shared D3D
 
 How the core starts its subsystems, the memory checks in `pages.hpp`, the per-build proof gates, the step lines, the crash handler and the career operations are at [Native runtime](/design/native-runtime).
 
+How the launcher renders the videos add-ons ask for, in a webview no one sees while the player isn't driving, is at [Render service](/design/render).
+
 ## Profiles and saves
 
 Your profile holds your addons, tracks and options. The design also calls for separate saves under `$DATA/saves/<profile>/` for each profile, keeping them away from vanilla saves and Steam Cloud.

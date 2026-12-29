@@ -29,6 +29,7 @@
 #include "core/diagnostics/asset_loader.hpp"
 #include "core/diagnostics/boot_route.hpp"
 #include "core/diagnostics/graphics_heap.hpp"
+#include "core/diagnostics/loader_lock_watch.hpp"
 #include "core/diagnostics/session_loader.hpp"
 #include "core/runtime/loader/introspection.hpp"
 #include "core/runtime/runtime.hpp"
@@ -93,20 +94,6 @@ const char *wait_kind(const Sampled &s, char *w, size_t cap)
         }
     }
     return nullptr;
-}
-
-DWORD loader_lock_owner(LONG &recursion)
-{
-    auto teb = reinterpret_cast<uintptr_t>(NtCurrentTeb());
-    uintptr_t peb = *reinterpret_cast<uintptr_t *>(teb + 0x60);
-    recursion = 0;
-    if (!readable(peb + 0x110, 8))
-        return 0;
-    auto cs = *reinterpret_cast<const RTL_CRITICAL_SECTION *const *>(peb + 0x110);
-    if (!cs || !readable(uintptr_t(cs), sizeof *cs))
-        return 0;
-    recursion = cs->RecursionCount;
-    return DWORD(uintptr_t(cs->OwningThread));
 }
 
 void stall_regs(const CONTEXT &c, uint64_t *r)
@@ -376,7 +363,9 @@ void stall_threads_text(int n)
         const char *wait = s.walked ? wait_kind(s, kind, sizeof kind) : nullptr;
         t.put("thread %lu%s%s%s, priority %ld, cpu %llu ms%s%s%s%s\n", (unsigned long)s.tid, s.desc[0] ? " \"" : "", s.desc,
               s.desc[0] ? "\"" : "", s.priority, (unsigned long long)s.cpu_ms,
-              s.self_thread ? " (the load-stall watchdog, not suspended)" : "",
+              !s.self_thread                                 ? ""
+              : s.tid == runtime::loader_lock_watch_thread() ? " (the loader lock watch, not suspended)"
+                                                             : " (the load-stall watchdog, not suspended)",
               s.writer_thread ? " (the crash report writer, not suspended)" : "", wait ? ", waiting in " : "", wait ? wait : "");
         if (s.self_thread || s.writer_thread)
             continue;
@@ -480,8 +469,8 @@ void stall_core_text(int n)
     }
     if (!shown)
         t.put("  none\n");
-    LONG recursion = 0;
-    DWORD owner = loader_lock_owner(recursion);
+    long recursion = 0;
+    DWORD owner = runtime::loader_lock_owner(recursion);
     if (owner)
         t.put("  the loader lock is held by thread %lu (recursion %ld)\n", (unsigned long)owner, recursion);
     else
@@ -537,7 +526,7 @@ void stall_locks_text(int n)
         for (int j = 0; j < n; j++)
             if (tids[j] == cs.owner)
                 owner[i] = j;
-        where_into(w, sizeof w, v[at], true);
+        where_into(w, sizeof w, v[at], true, true);
         t.put("  thread %lu waits for %016llx (%s), held by thread %lu (recursion %ld)\n", (unsigned long)s.tid,
               (unsigned long long)v[at], w, (unsigned long)cs.owner, (long)cs.recursion);
     }
@@ -609,6 +598,7 @@ bool stall_report(int index, int max, const char *why, const char *state)
         InterlockedExchange(&stall_busy, 0);
         return false;
     }
+    cl("[stall] load-stall report %d of at most %d starting: %s", index, max, why);
     modules.snapshot();
     stall_tables();
     ULONGLONG t0 = GetTickCount64();
@@ -639,6 +629,8 @@ bool stall_report(int index, int max, const char *why, const char *state)
         t.n += runtime::session_loader_report(t.b + t.n, t.cap - t.n, stall_frame);
     if (t.n + 1 < t.cap)
         t.n += runtime::boot_route_report(t.b + t.n, t.cap - t.n, stall_frame);
+    if (t.n + 1 < t.cap)
+        t.n += runtime::team_hq_report(t.b + t.n, t.cap - t.n);
     if (t.n + 1 < t.cap)
         t.n += runtime::asset_loader_report(t.b + t.n, t.cap - t.n);
     if (t.n + 1 < t.cap)

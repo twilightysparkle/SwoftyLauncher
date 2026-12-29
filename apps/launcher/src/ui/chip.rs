@@ -62,7 +62,10 @@ impl RenderOnce for Chip {
             .text_size(text::small())
             .font_weight(FontWeight::MEDIUM)
             .map(|d| match (self.on, self.filled) {
-                (true, true) => d.bg(p.accent).border_color(p.accent).text_color(p.on_accent),
+                (true, true) => d
+                    .bg(p.accent_fill)
+                    .border_color(p.accent_fill)
+                    .text_color(p.on_accent),
                 (true, false) => d.bg(p.selected).border_color(p.border).text_color(p.text),
                 _ => d
                     .border_color(p.border)

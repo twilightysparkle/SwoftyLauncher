@@ -2,6 +2,7 @@ mod failure;
 mod follow;
 mod game_wrap;
 mod launch;
+mod render;
 mod wrapper;
 mod wrapper_log;
 pub(crate) mod wrapper_process;

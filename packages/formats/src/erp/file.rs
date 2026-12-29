@@ -1,5 +1,7 @@
+use std::collections::BTreeSet;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::erp::fragment::{Payload, ReadFrom};
@@ -154,11 +156,12 @@ impl ErpFile {
             resources,
         };
         let head = erp.layout()?;
-        let tmp = dst.with_extension("erp.tmp");
+        let temp = Temp::beside(dst);
+        let tmp = temp.path();
         let mut src = open(&self.path)?;
         let mut out = std::io::BufWriter::with_capacity(
             1 << 20,
-            retry(|| std::fs::File::create(&tmp)).map_err(crate::io_at(&tmp))?,
+            retry(|| std::fs::File::create(tmp)).map_err(crate::io_at(tmp))?,
         );
         std::io::Write::write_all(&mut out, &head)?;
         let mut buf = vec![0; 1 << 20];
@@ -186,10 +189,7 @@ impl ErpFile {
         std::io::Write::flush(&mut out)?;
         drop(out);
         drop(src);
-        if let Err(e) = replace(&tmp, dst) {
-            std::fs::remove_file(&tmp).ok();
-            return Err(crate::io_at(dst)(e));
-        }
+        replace(tmp, dst).map_err(crate::io_at(dst))?;
         worked();
         Ok(())
     }
@@ -211,6 +211,38 @@ impl ErpFile {
             left -= n as u64;
         }
         Ok(())
+    }
+}
+
+/// The file an archive is written to before it takes the place of another, removed when dropped unless it was
+/// renamed. Its name has this process's id, so another process writing the same archive has its own, and a
+/// number while another thread here is writing it.
+pub(super) struct Temp(PathBuf);
+
+static WRITING: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+impl Temp {
+    pub fn beside(dst: &Path) -> Self {
+        let pid = std::process::id();
+        let mut writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut path = dst.with_extension(format!("erp.{pid}.tmp"));
+        let mut n = 0;
+        while !writing.insert(path.clone()) {
+            n += 1;
+            path = dst.with_extension(format!("erp.{pid}-{n}.tmp"));
+        }
+        Self(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        std::fs::remove_file(&self.0).ok();
+        WRITING.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.0);
     }
 }
 

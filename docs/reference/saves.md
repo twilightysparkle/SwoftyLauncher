@@ -460,6 +460,8 @@ A generation counts when it is not newer than `CURRENT`, its manifest parses, an
 
 The launcher prunes generations at launcher start, never while F1 25 runs or a session holds the lock. It keeps the newest 60, `CURRENT`, every generation in `pins.json` (a restore request pins its generation) and the newest `save` generation of each session.
 
+After that it makes the container files of 16 KB and more that are the same in several generations hard links to one file, which it first checks against the SHA-256 in the manifest. A file that no longer has that checksum is replaced by one that does. Generations share within each 128 numbers in a row (`n / 128`), so one damaged file never reaches all of them. The launcher does this for up to 4 seconds at a start and goes on at the next. On a drive without hard links every generation keeps its own files.
+
 ### Careers the newest generation lacks
 
 A profile with **Use launcher saves** off keeps its careers in the Steam save. An F1 25 started from Steam without the launcher runs without the profile's addons and drops the career containers no loaded game mode claims (`gm_driver_career_progressive`) when it saves; Steam Cloud then uploads that save.

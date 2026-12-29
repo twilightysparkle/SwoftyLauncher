@@ -229,7 +229,7 @@ effective(mod.esp/f1_2017_v10) =
 - **A cycle is refused**, and so is a chain deeper than 8. The record that closes the loop fails validation.
 - **A missing base** leaves the variant unresolved when the addon that provides the base is off. `get` returns nothing, `status` returns `Status::no_record`, and the core names the missing addon.
 
-The base `Ref` in `variant` is a hard reference. When the base's addon is off, the core's guard stops the load with a popup that names the addon to turn on (see [Dependencies and guards](/std/dependencies)). To have the launcher stop Play with the same message before the game starts, add the record to `registry.json`:
+The base `Ref` in `variant` is a hard reference. When the base's addon is off, the variant doesn't resolve, and the core doesn't stop a load for it (see [Dependencies and guards](/std/dependencies)). To have the launcher stop Play before the game starts, add the record to `registry.json`:
 
 ```json
 { "requires": [ { "record": "content.package:swofty.classic-seasons-2017/f1_2017" } ] }

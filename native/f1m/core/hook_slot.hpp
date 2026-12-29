@@ -32,13 +32,19 @@ inline void *relay_to(void *detour)
 }
 
 // Every inline hook into the game goes through here. With no relay there is no hook: the detour's own address is what
-// must not reach the slot.
-inline std::expected<safetyhook::InlineHook, safetyhook::InlineHook::Error> create_hook(void *at, void *detour)
+// must not reach the slot. The hook is in `slot` before it goes live, since another thread can call the function at once
+// and a detour that finds its slot empty returns without running the original. One that will not go live stays in the
+// slot, switched off.
+inline std::expected<void, safetyhook::InlineHook::Error> hook_into(safetyhook::InlineHook &slot, void *at, void *detour)
 {
     void *relay = relay_to(detour);
     if (!relay)
         return std::unexpected(safetyhook::InlineHook::Error::bad_allocation(safetyhook::Allocator::Error::NO_MEMORY_IN_RANGE));
-    return safetyhook::InlineHook::create(at, relay);
+    auto made = safetyhook::InlineHook::create(at, relay, safetyhook::InlineHook::StartDisabled);
+    if (!made)
+        return std::unexpected(made.error());
+    slot = std::move(*made);
+    return slot.enable();
 }
 
 } // namespace f1m

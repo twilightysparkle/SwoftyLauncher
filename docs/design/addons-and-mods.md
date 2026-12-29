@@ -233,7 +233,7 @@ pub enum Effect {
 
 `Fact`, `Tag`, `Notice`, `Tone`, `Style`, `Art` and `Icon` are small value types: label and value, text and tone, a fixed icon set, a monogram or an image path. Every type is serde-serialisable.
 
-- Each section gives you one page and one entry on the **Tools** page of the **Library**. If your section's body is a list, its entry shows the row count.
+- Each section gives you one page and one entry on the **My tools** page of the **Library**. If your section's body is a list, its entry shows the row count.
 - `footer` is a muted line under the body. `Effect::Open` opens a file or folder with the system's handler.
 - Return a `View` and the shell renders it with the same components as core pages: page header, list, row, switch, choice button, stats, facts, notices and empty state. Put a row's expanded body in `detail`. A `reorder` list gets a drag handle and Move up and Move down entries.
 - The shell keeps your section's `View` until `Effect::Reload`, a profile switch or a store reload makes it ask again.
@@ -284,7 +284,7 @@ Declare your helper and what it provides in the manifest:
 | Field | Meaning |
 |---|---|
 | `program` | The helper's path inside the addon folder, keyed by `std::env::consts::OS` (`windows`, `linux`) |
-| `sections` | `SectionSpec`s. The **Tools** page lists them without starting the helper. |
+| `sections` | `SectionSpec`s. The **My tools** page lists them without starting the helper. |
 | `imports` | File extensions without the dot. A file with one of them gets `Claim::Yes`. |
 | `build` | `true` when the helper has a build hook |
 | `commands` | `CommandSpec`s added to the CLI |
@@ -678,7 +678,7 @@ A team rename package points team name records at its own keys, such as `lng_tea
 
 ### 4.8 Section
 
-The importer is on the **Tools** page of the **Library**, as **Importer**.
+The importer is on the **My tools** page of the **Library**, as **Importer**.
 
 - **Header.** The title is `Mods`, with subtitle `<n> in library · <k> on in <profile> · lower in the list wins`. Choose `Import…` to pick `.serps` and `.zip` files and folders, several at once.
 - **Notices.** You'll see a notice when the addon is off in this profile (button `Turn on`), the vanilla profile is active, or mods haven't been compared with the installed game build (button `Compare`).

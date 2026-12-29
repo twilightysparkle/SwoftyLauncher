@@ -33,10 +33,18 @@ const SCHEMA: &str = "CREATE TABLE Swofty_Career (Key TEXT PRIMARY KEY NOT NULL,
      CREATE TABLE Teams (TeamID INTEGER PRIMARY KEY);\
      CREATE TABLE Staff (StaffID INTEGER PRIMARY KEY, TeamID INTEGER REFERENCES Teams (TeamID));";
 
+/// The database at `path`, which never waits for the disk: each statement is a transaction of its own, and waiting after
+/// each takes seconds on Windows.
+fn opened(path: impl AsRef<Path>) -> Connection {
+    let c = Connection::open(path).unwrap();
+    c.execute_batch("PRAGMA synchronous = OFF").unwrap();
+    c
+}
+
 fn pack(dir: &Path, year: i64) -> PathBuf {
     let path = dir.join(format!("pack-{year}.db"));
     std::fs::remove_file(&path).ok();
-    let c = Connection::open(&path).unwrap();
+    let c = opened(&path);
     c.execute_batch(SCHEMA).unwrap();
     c.execute_batch(&format!(
         "INSERT INTO Swofty_Career VALUES ('career', 'swofty.f1m-seasons-{year}/{year}'), ('year', '{year}'), ('name', '{year} Season');\
@@ -420,7 +428,7 @@ impl Season {
         ))
         .unwrap();
         for (path, year) in [(&s, 2023), (&v, 2022)] {
-            let pack = Connection::open(path).unwrap();
+            let pack = opened(path);
             world(&pack);
             pack.execute_batch(&format!(
                 "INSERT INTO Swofty_Career VALUES ('year', '{year}'); {JUNIOR_LIST}"
@@ -438,7 +446,7 @@ impl Season {
     }
 
     fn pack(&self) -> Connection {
-        Connection::open(&self.s).unwrap()
+        opened(&self.s)
     }
 
     fn lists(&self, ids: [i64; 7]) {
@@ -582,7 +590,7 @@ fn a_retired_flag_is_never_added_up() {
     let d = Season::new("flags");
     driver(&d.pack(), 201);
     driver(&d.c, 201);
-    let v = Connection::open(&d.v).unwrap();
+    let v = opened(&d.v);
     driver(&v, 201);
     hide(&v, "201");
     let flag = MARKET
@@ -841,7 +849,7 @@ fn a_seasons_flagged_people_are_exempt_from_the_saves_age_trigger() {
 #[test]
 fn a_birth_date_moves_only_forward_from_what_the_last_season_held() {
     let d = Season::new("born");
-    let v = Connection::open(&d.v).unwrap();
+    let v = opened(&d.v);
     let born = |c: &Connection, id: i64, day: i64| {
         c.execute_batch(&format!(
             "UPDATE Staff_BasicData SET DOB = {day}, DOB_ISO = {day} WHERE StaffID = {id}"
@@ -934,7 +942,7 @@ fn a_create_a_team_signing_is_left_alone() {
 #[test]
 fn a_hidden_junior_comes_out_when_the_season_newly_lists_them() {
     let d = Season::new("visible");
-    let v = Connection::open(&d.v).unwrap();
+    let v = opened(&d.v);
     for id in [401, 402] {
         driver(&d.c, id);
         driver(&d.pack(), id);
@@ -1088,7 +1096,7 @@ fn a_new_person_whose_id_the_save_has_given_away_gets_another_and_keeps_it() {
     assert!(d.contracts(500).is_empty());
 
     let other = d.dir.0.join("t.db");
-    world(&Connection::open(&other).unwrap());
+    world(&opened(&other));
     let c = &d.c;
     c.execute_batch(&format!("ATTACH DATABASE '{}' AS s", other.display()))
         .unwrap();
@@ -1110,7 +1118,7 @@ fn a_new_person_whose_id_the_save_has_given_away_gets_another_and_keeps_it() {
 fn a_name_written_another_way_is_the_same_person_and_a_namesake_is_not() {
     let d = Season::new("names");
     let other = d.dir.0.join("t.db");
-    world(&Connection::open(&other).unwrap());
+    world(&opened(&other));
     let c = &d.c;
     c.execute_batch(&format!("ATTACH DATABASE '{}' AS s", other.display()))
         .unwrap();
@@ -1139,8 +1147,7 @@ fn a_name_written_another_way_is_the_same_person_and_a_namesake_is_not() {
 #[test]
 fn feeder_weekends_follow_the_season_where_it_differs() {
     let d = Season::new("weekends");
-    Connection::open(&d.v)
-        .unwrap()
+    opened(&d.v)
         .execute_batch("UPDATE Races_Tracks SET IsF2Race = 1, IsF3Race = 0")
         .unwrap();
     d.pack()
@@ -1187,7 +1194,7 @@ fn the_feeder_steps_run_only_for_a_season_with_line_ups_and_before_its_first_fee
 fn a_save_lists_its_custom_tables_unless_its_feeder_teams_are_old() {
     let dir = Dir::new("tables");
     let path = dir.0.join("save.db");
-    let c = Connection::open(&path).unwrap();
+    let c = opened(&path);
     c.execute_batch(&format!("{SCHEMA} {JUNIOR_LIST}")).unwrap();
     let tables = || {
         crate::games::f1_manager_24::saves::career_type::custom_tables(&std::fs::read(&path).unwrap())

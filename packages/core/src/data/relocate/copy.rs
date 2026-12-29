@@ -18,6 +18,8 @@ const LOCKED_TRIES: u32 = 5;
 const LOCKED_PAUSE: Duration = Duration::from_secs(1);
 const SHARING_VIOLATION: i32 = 32;
 const LOCK_VIOLATION: i32 = 33;
+/// What a file's name ends with while it is written, beside where it goes, until all of it is on disk.
+pub(super) const UNFINISHED: &str = ".swofty-copying";
 
 #[derive(Debug, PartialEq)]
 pub enum Entry {
@@ -55,7 +57,12 @@ pub fn listing(root: &Path) -> io::Result<Listing> {
                 walk(&child.path(), rel.join(child.file_name()), out)?;
             }
             Entry::Dir
-        } else if lock_file(&rel) || volatile_cache(&rel) {
+        } else if lock_file(&rel)
+            || volatile_cache(&rel)
+            || rel
+                .file_name()
+                .is_some_and(|n| n.as_encoded_bytes().ends_with(UNFINISHED.as_bytes()))
+        {
             return Ok(());
         } else {
             Entry::File {
@@ -90,8 +97,8 @@ fn same_stamp(a: Option<SystemTime>, b: Option<SystemTime>) -> bool {
 
 /// Makes `dst` match `src`: copies the files that are missing or differ in
 /// size or time, and removes what `src` no longer has. Safe to run again after
-/// it stopped half way. `seen` gets each file's path and bytes as they are
-/// written.
+/// it stopped half way, as long as nothing has been deleted from `src`. `seen`
+/// gets each file's path and bytes as they are written.
 pub fn sync(
     src: &Path,
     dst: &Path,
@@ -112,7 +119,114 @@ pub fn sync(
             remove(&dst.join(rel))?;
         }
     }
-    for (rel, entry) in &from {
+    add(src, dst, &from, &have, cancel, Mode::Mirror, seen)?;
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Mirror,
+    /// Keeps what differs; `cut` says a file of `dst` may be half of one, from a launcher that wrote in place.
+    Fill {
+        cut: bool,
+    },
+}
+
+/// [`sync`] for a `dst` that may be in use, and a `src` that a delete may have started on: nothing is removed, and a
+/// file of `dst` is replaced only when it is what a cut copy of the one in `src` leaves. True when `dst` kept a file
+/// of its own that differs.
+pub fn fill(
+    src: &Path,
+    dst: &Path,
+    cut: bool,
+    cancel: &AtomicBool,
+    seen: &mut dyn FnMut(&Path, u64),
+) -> Result<bool, Stop> {
+    let from = listing(src)?;
+    std::fs::create_dir_all(dst)?;
+    let have = listing(dst)?;
+    add(src, dst, &from, &have, cancel, Mode::Fill { cut }, seen)
+}
+
+/// What `new` shows of `old`: whether it is a copy of it, holding a file copied from there or all of its files and
+/// more, and whether it has since been used too, each of the two holding a file the other lacks. A copy that was only
+/// cut short holds nothing of its own.
+pub fn traces(old: &Path, new: &Path) -> (bool, bool) {
+    let (Ok(a), Ok(b)) = (listing(old), listing(new)) else {
+        return (false, false);
+    };
+    let lacks = |one: &Listing, other: &Listing| {
+        one.iter()
+            .any(|(rel, e)| matches!(e, Entry::File { .. }) && !live(rel) && !other.contains_key(rel))
+    };
+    let (extra, missing) = (lacks(&b, &a), lacks(&a, &b));
+    let copied = extra && !missing
+        || a.iter().any(|(rel, entry)| {
+            matches!(
+                (entry, b.get(rel)),
+                (Entry::File { len: x, modified: m }, Some(Entry::File { len: y, modified: n }))
+                    if x == y && same_stamp(*m, *n)
+            )
+        });
+    (copied, copied && extra && missing)
+}
+
+#[derive(PartialEq)]
+enum Compared {
+    Same,
+    /// The start of the other, with nothing or only zeros after it: a copy a power cut stopped. A file the player
+    /// wrote since that reads this way is taken for one and filled again; all it held is in the other. A file the
+    /// player removed since comes back the same way, as nothing tells it from one not copied yet.
+    Cut,
+    Differs,
+}
+
+fn compare(whole: &Path, part: &Path) -> io::Result<Compared> {
+    let (mut whole, mut part) = (File::open(whole)?, File::open(part)?);
+    let (mut a, mut b) = (vec![0u8; CHUNK], vec![0u8; CHUNK]);
+    let mut zeros = false;
+    loop {
+        let n = part.read(&mut b)?;
+        if n == 0 {
+            break;
+        }
+        match whole.read_exact(&mut a[..n]) {
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(Compared::Differs),
+            read => read?,
+        }
+        let from = if zeros {
+            Some(0)
+        } else {
+            a[..n].iter().zip(&b[..n]).position(|(x, y)| x != y)
+        };
+        if let Some(from) = from {
+            if b[from..n].iter().any(|&byte| byte != 0) {
+                return Ok(Compared::Differs);
+            }
+            zeros = true;
+        }
+    }
+    Ok(if !zeros && whole.read(&mut a[..1])? == 0 {
+        Compared::Same
+    } else {
+        Compared::Cut
+    })
+}
+
+fn add(
+    src: &Path,
+    dst: &Path,
+    from: &Listing,
+    have: &Listing,
+    cancel: &AtomicBool,
+    mode: Mode,
+    seen: &mut dyn FnMut(&Path, u64),
+) -> Result<bool, Stop> {
+    let mut kept = false;
+    for (rel, _) in have.iter().filter(|(_, e)| matches!(e, Entry::Dir)) {
+        clear_unfinished(&dst.join(rel))?;
+    }
+    for (rel, entry) in from {
         if cancel.load(Ordering::Relaxed) {
             return Err(Stop::Cancelled);
         }
@@ -129,13 +243,81 @@ pub fn sync(
                     have.get(rel),
                     Some(Entry::File { len: l, modified: m }) if l == len && same_stamp(*m, *modified)
                 );
-                if !current {
-                    copy_file(&from, &to, cancel, &mut |n| seen(rel, n))?;
+                if let Mode::Fill { cut } = mode
+                    && have.contains_key(rel)
+                {
+                    // A log goes on being written, and the one in use stays.
+                    if live(rel) {
+                        continue;
+                    }
+                    // The bytes decide here: an older launcher could stamp a file that never reached the disk.
+                    let found = if matches!(have.get(rel), Some(Entry::File { .. })) {
+                        compare(&from, &to)?
+                    } else {
+                        Compared::Differs
+                    };
+                    match found {
+                        Compared::Same if current => continue,
+                        Compared::Same => {}
+                        Compared::Cut if cut => {}
+                        Compared::Cut | Compared::Differs => {
+                            kept = true;
+                            continue;
+                        }
+                    }
+                } else if current {
+                    continue;
                 }
+                copy_file(&from, &to, cancel, &mut |n| seen(rel, n))?;
             }
         }
     }
+    Ok(kept)
+}
+
+/// Removes the unfinished files a cut copy left in `dst`. One whose final name is missing may be half a file or all
+/// there is of one, so it stays as it is until a copy of that name writes over it.
+fn clear_unfinished(dst: &Path) -> io::Result<()> {
+    // A sync may just have removed the folder.
+    let Ok(children) = std::fs::read_dir(dst) else {
+        return Ok(());
+    };
+    for child in children {
+        let child = child?;
+        let name = child.file_name();
+        let Some(of) = name.to_str().and_then(|n| n.strip_suffix(UNFINISHED)) else {
+            continue;
+        };
+        if of.is_empty() || dst.join(of).symlink_metadata().is_ok() {
+            std::fs::remove_file(child.path()).ok();
+        }
+    }
     Ok(())
+}
+
+fn unfinished(dst: &Path) -> PathBuf {
+    let mut name = dst
+        .file_name()
+        // A name near the longest one allowed has no room for the ending.
+        .filter(|n| n.len() <= 200)
+        .unwrap_or_default()
+        .to_os_string();
+    name.push(UNFINISHED);
+    dst.with_file_name(name)
+}
+
+/// Windows refuses for a moment while an antivirus reads either file.
+fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
+    let mut left = LOCKED_TRIES;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if left > 1 && in_use(&e) => {
+                left -= 1;
+                sleep(LOCKED_PAUSE);
+            }
+            other => return other,
+        }
+    }
 }
 
 pub fn webview_profile(rel: &Path) -> bool {
@@ -198,6 +380,22 @@ fn copy_file(src: &Path, dst: &Path, cancel: &AtomicBool, wrote: &mut dyn FnMut(
 }
 
 fn copy_once(src: &Path, dst: &Path, cancel: &AtomicBool, wrote: &mut dyn FnMut(u64)) -> io::Result<bool> {
+    let unfinished = unfinished(dst);
+    let done = write_to(src, &unfinished, cancel, wrote).and_then(|all| {
+        if all {
+            rename_over(&unfinished, dst)?;
+            // The new name too has to be on disk before the old folder is deleted.
+            File::options().write(true).open(dst)?.sync_all()?;
+        }
+        Ok(all)
+    });
+    if !matches!(done, Ok(true)) {
+        std::fs::remove_file(&unfinished).ok();
+    }
+    done
+}
+
+fn write_to(src: &Path, dst: &Path, cancel: &AtomicBool, wrote: &mut dyn FnMut(u64)) -> io::Result<bool> {
     let mut input = File::open(src)?;
     let modified = input.metadata()?.modified().ok();
     let mut output = File::create(dst)?;
@@ -213,7 +411,8 @@ fn copy_once(src: &Path, dst: &Path, cancel: &AtomicBool, wrote: &mut dyn FnMut(
         output.write_all(&buffer[..n])?;
         wrote(n as u64);
     }
-    output.flush()?;
+    // Before the time, which is what marks a file as copied: the old folder is deleted on the strength of it.
+    output.sync_all()?;
     if let Some(modified) = modified {
         output.set_modified(modified)?;
     }
@@ -261,7 +460,36 @@ pub fn verify(src: &Path, dst: &Path) -> Result<(), String> {
     if a.len() != b.len() {
         return Err(format!("{} entries were copied of {}", b.len(), a.len()));
     }
-    for (rel, entry) in &a {
+    matching(src, dst, &a, &b)
+}
+
+/// [`verify`] reading every byte, for a copy an older launcher made: it stamped a file before it was on disk.
+pub fn verify_fully(src: &Path, dst: &Path) -> Result<(), String> {
+    verify(src, dst)?;
+    let all = listing(src).map_err(|e| format!("could not read {}: {e}", src.display()))?;
+    for (rel, entry) in &all {
+        if matches!(entry, Entry::File { len, .. } if *len > HASHED_UP_TO)
+            && !live(rel)
+            && !compare(&src.join(rel), &dst.join(rel)).is_ok_and(|c| c == Compared::Same)
+        {
+            return Err(format!("{} differs after the copy", rel.display()));
+        }
+    }
+    Ok(())
+}
+
+/// [`verify`] for a `dst` that may hold more than `src` does, and logs of its own.
+pub fn covers(src: &Path, dst: &Path) -> Result<(), String> {
+    let (mut a, b) = (
+        listing(src).map_err(|e| format!("could not read {}: {e}", src.display()))?,
+        listing(dst).map_err(|e| format!("could not read {}: {e}", dst.display()))?,
+    );
+    a.retain(|rel, _| !(live(rel) && b.contains_key(rel)));
+    matching(src, dst, &a, &b)
+}
+
+fn matching(src: &Path, dst: &Path, a: &Listing, b: &Listing) -> Result<(), String> {
+    for (rel, entry) in a {
         match (entry, b.get(rel)) {
             (Entry::Dir, Some(Entry::Dir)) => {}
             (Entry::Link(x), Some(Entry::Link(y))) if x == y => {}
@@ -291,6 +519,17 @@ fn digest_up_to(path: &Path, len: u64) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(len as usize);
     File::open(path).ok()?.take(len).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 == len).then(|| Sha256::digest(&bytes).to_vec())
+}
+
+/// Whether `e` says a program has the file, or something in the folder, open. Windows denies access to rename such a
+/// folder.
+pub(super) fn in_use(e: &io::Error) -> bool {
+    const ACCESS_DENIED: i32 = 5;
+    cfg!(windows)
+        && matches!(
+            e.raw_os_error(),
+            Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION)
+        )
 }
 
 /// Deletes a file, link or folder; a link is unlinked, never followed.

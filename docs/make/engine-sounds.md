@@ -180,4 +180,4 @@ Turning off `mod.esp` removes its sound layer at the next game start, revealing 
 
 ## Publish
 
-Follow [Packaging and publishing](/reference/addons/publishing) to publish the finished `mod.esp` addon to the Addon Browser.
+Follow [Packaging and publishing](/reference/addons/publishing) to publish the finished `mod.esp` addon to Discover.

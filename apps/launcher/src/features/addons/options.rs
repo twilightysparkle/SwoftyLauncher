@@ -1,3 +1,4 @@
+use super::panel_fit::overflows;
 use crate::shell::{Shell, SliderSlot};
 use crate::ui::Toggle;
 use crate::ui::kit::{DisplayText, heading, muted};
@@ -9,6 +10,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::{Disableable, Icon, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::addons::settings::{OnAddons, option_sections};
 use swofty_core::manifest::{AddonManifest, AddonOption, Binds, OptionType};
@@ -32,19 +34,12 @@ impl Shell {
     ) -> Div {
         let on = self.lib().on();
         let visible = on.visible_options(&self.lib().profile, man);
-        let binds = usual(
-            visible
-                .iter()
-                .filter(|o| o.kind != OptionType::Action)
-                .map(|o| o.binds),
-        );
-        let applies = binds.map(|b| match b {
-            Binds::Native => tr("Changes apply live"),
-            Binds::Db => tr("Changes apply after a rebuild"),
-        });
-        let style = RowStyle { usual: binds };
         let card_cols = (((width + 12.) / (160. + 12.)).floor() as usize).clamp(1, 4);
         let row_cols = if width >= 720. { 2 } else { 1 };
+        let line_w = match row_cols {
+            1 => width,
+            _ => (width - 40.) / 2.,
+        };
         let mut panel = v_flex().gap(px(22.)).child(
             h_flex()
                 .items_baseline()
@@ -53,8 +48,7 @@ impl Shell {
                 .pb(px(12.))
                 .border_b_1()
                 .border_color(p.border)
-                .child(heading(tr("Settings"), 26.))
-                .children(applies.map(|t| muted(t, p))),
+                .child(heading(tr("Settings"), 26.)),
         );
         let closed = self.prefs.collapsed_addon_sections.get(&man.id);
         for (section, mut options) in option_sections(&visible, |o| o.section.as_deref()) {
@@ -73,11 +67,11 @@ impl Shell {
                 let cells = batch
                     .iter()
                     .map(|o| {
-                        let parts = self.setting_parts(man, o, &on, style, p, cx);
+                        let parts = self.setting_parts(man, o, &on, p, cx);
                         if cards {
                             self.slider_card(man, o, parts, p, cx)
                         } else {
-                            setting_line(parts, p)
+                            self.setting_line(format!("{}.{}", man.id, o.id), parts, line_w, p, cx)
                         }
                     })
                     .collect();
@@ -102,7 +96,6 @@ impl Shell {
         man: &AddonManifest,
         o: &AddonOption,
         on: &OnAddons,
-        style: RowStyle,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Parts {
@@ -125,9 +118,8 @@ impl Shell {
         let hint = match (needs, o.binds) {
             (Some(text), _) => Some((text, p.warning)),
             (None, Binds::Db) if pending => Some((tr("Rebuilds on next launch").to_owned(), p.warning)),
-            (None, b) if style.usual == Some(b) => None,
             (None, Binds::Native) => Some((tr("Applies live").to_owned(), p.text_placeholder)),
-            (None, Binds::Db) => Some((tr("Applies after a rebuild").to_owned(), p.text_placeholder)),
+            (None, Binds::Db) => Some((tr("After rebuild").to_owned(), p.text_placeholder)),
         };
         let value = on.value(&self.lib().profile, man, o);
         let hint = if o.kind == OptionType::Action {
@@ -398,46 +390,84 @@ fn section_header(
         }))
 }
 
-/// How a list of settings draws each one.
-#[derive(Clone, Copy)]
-pub(super) struct RowStyle {
-    /// When most of the addon's settings apply, which the list says once instead of on each row.
-    usual: Option<Binds>,
-}
+/// How many lines of a setting's description show before More.
+const SETTING_LINES: usize = 2;
 
-fn setting_line(parts: Parts, p: Palette) -> AnyElement {
-    h_flex()
-        .items_center()
-        .gap(px(24.))
-        .py(px(15.))
-        .border_b_1()
-        .border_color(p.border_variant)
-        .child(
+impl Shell {
+    fn setting_line(
+        &self,
+        key: String,
+        parts: Parts,
+        width: f32,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let desc = parts.desc.filter(|d| !d.trim().is_empty()).map(|text| {
+            let long = overflows(&text, width * 13. / 14., SETTING_LINES);
+            let open = self.addons.more_settings.contains(&key);
+            let more = long.then(|| {
+                div()
+                    .id(SharedString::from(format!("setting-more-{key}")))
+                    .cursor_pointer()
+                    .text_size(font_px(12.))
+                    .text_color(p.accent)
+                    .hover(move |s| s.text_color(p.accent_hover))
+                    .child(if open { tr("Less") } else { tr("More") })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.addons.more_settings.remove(&key) {
+                            this.addons.more_settings.insert(key.clone());
+                        }
+                        cx.notify();
+                    }))
+            });
             v_flex()
-                .flex_1()
-                .min_w_0()
+                .w_full()
+                .items_start()
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(font_px(16.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(parts.title),
-                )
-                .children(
-                    parts
-                        .hint
-                        .map(|(t, c)| div().text_size(font_px(12.)).text_color(c).child(t)),
-                )
-                .children(parts.desc.map(|d| {
-                    div()
+                        .w_full()
                         .text_size(font_px(14.))
                         .line_height(line_px(20.))
                         .text_color(p.text_muted)
-                        .child(d)
-                })),
-        )
-        .child(div().flex_shrink_0().child(parts.control))
-        .into_any_element()
+                        .when(long && !open, |d| d.line_clamp(SETTING_LINES).text_ellipsis())
+                        .child(text),
+                )
+                .children(more)
+        });
+        v_flex()
+            .gap(px(6.))
+            .py(px(12.))
+            .border_b_1()
+            .border_color(p.border_variant)
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap_x(px(8.))
+                            .child(
+                                div()
+                                    .text_size(font_px(16.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(parts.title),
+                            )
+                            .children(
+                                parts
+                                    .hint
+                                    .map(|(t, c)| div().text_size(font_px(12.)).text_color(c).child(t)),
+                            ),
+                    )
+                    .child(div().flex_shrink_0().child(parts.control)),
+            )
+            .children(desc)
+            .into_any_element()
+    }
 }
 
 fn grid(cells: Vec<AnyElement>, cols: usize, gap: f32, _row_gap: f32, tag: &str) -> Div {
@@ -476,37 +506,4 @@ fn grid(cells: Vec<AnyElement>, cols: usize, gap: f32, _row_gap: f32, tag: &str)
     v_flex()
         .gap(px(if cols > 1 && gap < 20. { gap } else { 0. }))
         .children(rows)
-}
-
-/// The value most items have, the first of those tied, or nothing when there are none.
-fn usual<T: PartialEq + Copy>(items: impl IntoIterator<Item = T>) -> Option<T> {
-    let mut counts: Vec<(T, usize)> = Vec::new();
-    for item in items {
-        match counts.iter_mut().find(|(t, _)| *t == item) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((item, 1)),
-        }
-    }
-    counts
-        .iter()
-        .fold(None, |best: Option<(T, usize)>, &(t, n)| match best {
-            Some((_, m)) if m >= n => best,
-            _ => Some((t, n)),
-        })
-        .map(|(t, _)| t)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::usual;
-    use swofty_core::manifest::Binds;
-
-    #[test]
-    fn the_note_names_when_most_settings_apply() {
-        assert_eq!(usual([Binds::Db, Binds::Db]), Some(Binds::Db));
-        assert_eq!(usual([Binds::Native]), Some(Binds::Native));
-        assert_eq!(usual([Binds::Native, Binds::Db, Binds::Db]), Some(Binds::Db));
-        assert_eq!(usual([Binds::Native, Binds::Db]), Some(Binds::Native));
-        assert_eq!(usual(Vec::<Binds>::new()), None);
-    }
 }

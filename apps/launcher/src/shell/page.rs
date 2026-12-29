@@ -38,7 +38,7 @@ impl Page {
         match self {
             Self::News => tr("News"),
             Self::Addons => tr("Addons"),
-            Self::Browser => tr("Addon Browser"),
+            Self::Browser => tr("Discover"),
             Self::Modpacks => tr("Mod Packs"),
             Self::Setups => tr("Setups"),
             Self::Levels => tr("Levels"),
@@ -47,7 +47,7 @@ impl Page {
             Self::Shaders => tr("Shaders"),
             Self::Importer => tr("Simplified Importer"),
             Self::Tools => tr("Tools"),
-            Self::LibraryTools => tr("Tools"),
+            Self::LibraryTools => tr("My tools"),
             Self::Careers => tr("Saves"),
             Self::Database => tr("DB Editor"),
             Self::Multiplayer => tr("Multiplayer"),

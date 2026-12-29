@@ -11,6 +11,8 @@
 #include <swofty/mixin.hpp>
 #include "core/runtime/json.hpp"
 #include "gamelog/channel_table.hpp"
+#include "gamelog/recent.hpp"
+#include "gamelog/redact.hpp"
 
 extern "C" _invalid_parameter_handler __cdecl _set_thread_local_invalid_parameter_handler(_invalid_parameter_handler);
 
@@ -107,6 +109,15 @@ using PerfLeave = void (*)();
 PerfEnter perf_enter;
 PerfLeave perf_leave;
 uint32_t log_probe;
+
+gamelog::recent::Ring recent_lines;
+SRWLOCK recent_lock = SRWLOCK_INIT;
+
+struct Span {
+    uintptr_t from, to;
+};
+Span literals[64];
+size_t literal_spans;
 
 struct Timed {
     bool on = perf_enter && log_probe;
@@ -258,6 +269,73 @@ int format(char *out, size_t n, const char *fmt, va_list ap)
         if (*p == '\r' || *p == '\n' || *p == '\t')
             *p = ' ';
     return r;
+}
+
+void find_literals()
+{
+    const uintptr_t base = swofty::api->module_base();
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(base + reinterpret_cast<const IMAGE_DOS_HEADER *>(base)->e_lfanew);
+    auto section = IMAGE_FIRST_SECTION(nt);
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections && literal_spans < 64; i++, section++)
+        if (!(section->Characteristics & (IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_EXECUTE)))
+            literals[literal_spans++] = {base + section->VirtualAddress,
+                                         base + section->VirtualAddress + section->Misc.VirtualSize};
+}
+
+bool is_literal(uintptr_t at)
+{
+    for (size_t i = 0; i < literal_spans; i++)
+        if (at >= literals[i].from && at < literals[i].to)
+            return true;
+    return false;
+}
+
+// A string of the game's own read-only data, or an asset path. Nothing else can be shown to hold no typed name.
+const char *shown_text(uint64_t at)
+{
+    auto text = reinterpret_cast<const char *>(uintptr_t(at));
+    return is_literal(uintptr_t(at)) || !strncmp(text, "asset_groups/", 13) ? text : nullptr;
+}
+
+__attribute__((noinline)) void redact_line(char *out, const char *fmt, va_list ap)
+{
+    if (!is_literal(reinterpret_cast<uintptr_t>(fmt))) {
+        snprintf(out, gamelog::recent::TEXT, "(a line whose format is not a literal)");
+        return;
+    }
+    auto next = [&](gamelog::redact::Arg kind) -> uint64_t {
+        switch (kind) {
+        case gamelog::redact::Arg::int32:
+            return uint32_t(va_arg(ap, int));
+        case gamelog::redact::Arg::int64:
+            return uint64_t(va_arg(ap, long long));
+        case gamelog::redact::Arg::pointer:
+            return uint64_t(reinterpret_cast<uintptr_t>(va_arg(ap, const void *)));
+        default: {
+            const double value = va_arg(ap, double);
+            uint64_t bits = 0;
+            memcpy(&bits, &value, sizeof bits);
+            return bits;
+        }
+        }
+    };
+    gamelog::redact::line(out, gamelog::recent::TEXT, fmt, next, shown_text);
+}
+
+void keep_recent(int channel, const char *fmt, va_list ap)
+{
+    AcquireSRWLockExclusive(&recent_lock);
+    char *out = nullptr;
+    __try {
+        out = recent_lines.add(channel, fmt, GetTickCount64());
+        if (out)
+            redact_line(out, fmt, ap);
+    } __except (bad_read(GetExceptionCode())) {
+        if (out)
+            snprintf(out, gamelog::recent::TEXT, "(not readable)");
+    }
+    recent_lines.settle();
+    ReleaseSRWLockExclusive(&recent_lock);
 }
 
 bool admit(Slot *fmt_slot, const char *fmt)
@@ -441,7 +519,7 @@ void open_gates(const std::wstring &dir)
             if (b == std::string::npos)
                 b = names.size();
             std::string n = names.substr(a, b - a);
-            hit = n != "-" && channel_threshold(n.c_str()) != L_OFF;
+            hit = n != "-" && (channel_threshold(n.c_str()) != L_OFF || gamelog::recent::channel(n.c_str()) >= 0);
             a = b + 1;
         }
         if (hit && h)
@@ -507,6 +585,7 @@ bool check()
     load_config(self_dir());
     find_profiler();
     active = cfg.level != L_OFF;
+    find_literals();
     swofty::log("[gamelog] game log to loader.log: %s (level %s, from %s), channels '%s', %u line(s)/s, %u repeat(s) per "
                 "format, cap %u line(s)",
                 active ? "on" : "off", level_name(cfg.level), cfg.source.c_str(), cfg.channels.c_str(), cfg.rate, cfg.repeat,
@@ -516,6 +595,34 @@ bool check()
 
 }
 
+extern "C" __declspec(dllexport) size_t SwoftyGameLogRecent(char *out, size_t cap)
+{
+    if (!active || !cap)
+        return 0;
+    if (!TryAcquireSRWLockShared(&recent_lock)) {
+        const int n = snprintf(out, cap, "%s: log ring busy\n", gamelog::recent::TITLE);
+        return n < 0 ? 0 : size_t(n) < cap ? size_t(n) : cap - 1;
+    }
+    size_t n = recent_lines.write(out, cap, GetTickCount64());
+    ReleaseSRWLockShared(&recent_lock);
+    return n;
+}
+
+// For the crash report: it waits a bounded time for the lock and takes nothing else.
+extern "C" __declspec(dllexport) size_t SwoftyGameLogSteps(char *out, size_t cap)
+{
+    if (!active || !cap)
+        return 0;
+    for (int tries = 0; !TryAcquireSRWLockShared(&recent_lock); tries++) {
+        if (tries == 20)
+            return 0;
+        Sleep(1);
+    }
+    size_t n = recent_lines.write_steps(out, cap, GetTickCount64());
+    ReleaseSRWLockShared(&recent_lock);
+    return n;
+}
+
 SWOFTY_OVERWRITE(0, Ne_Log_Thunk, void, const char *channel, const char *fmt, ...)
 {
     if (!active || !fmt)
@@ -523,6 +630,12 @@ SWOFTY_OVERWRITE(0, Ne_Log_Thunk, void, const char *channel, const char *fmt, ..
     Timed timed;
     if (!channel)
         channel = "?";
+    if (int kept = gamelog::recent::channel(channel); kept >= 0) {
+        va_list ap;
+        va_start(ap, fmt);
+        keep_recent(kept, fmt, ap);
+        va_end(ap);
+    }
     Slot *cs = channel_levels.find(reinterpret_cast<uintptr_t>(channel));
     uint8_t threshold = cs ? cs->value.load(std::memory_order_acquire) : 0;
     if (!threshold) {

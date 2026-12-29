@@ -324,6 +324,31 @@ static_assert(sizeof(SwoftyCareerRnd) == 80 && alignof(SwoftyCareerRnd) == 8 && 
 #define X(f, at) static_assert(offsetof(SwoftyCareerRnd, f) == (at), #f);
 CAREER_RND_TABLE
 #undef X
+// SwoftyRender (SwoftyCoreRender, table version 1) and the SwoftyRenderState it fills.
+#define RENDER_TABLE                                                                                                             \
+    X(size, 0)                                                                                                                   \
+    X(version, 4)                                                                                                                \
+    X(available, 8)                                                                                                              \
+    X(request, 16)                                                                                                               \
+    X(state, 24)                                                                                                                 \
+    X(cancel, 32)
+static_assert(sizeof(SwoftyRender) == 40 && alignof(SwoftyRender) == 8 && SWOFTY_RENDER_VERSION == 1);
+#define X(f, at) static_assert(offsetof(SwoftyRender, f) == (at), #f);
+RENDER_TABLE
+#undef X
+#define RENDER_STATE                                                                                                             \
+    X(size, 0)                                                                                                                   \
+    X(state, 4)                                                                                                                  \
+    X(frame, 8)                                                                                                                  \
+    X(frames, 12)                                                                                                                \
+    X(pack, 16)                                                                                                                  \
+    X(error, 1040)
+static_assert(sizeof(SwoftyRenderState) == 1296 && alignof(SwoftyRenderState) == 4);
+#define X(f, at) static_assert(offsetof(SwoftyRenderState, f) == (at), #f);
+RENDER_STATE
+#undef X
+static_assert(SWOFTY_RENDER_QUEUED == 1 && SWOFTY_RENDER_RENDERING == 2 && SWOFTY_RENDER_DONE == 3 && SWOFTY_RENDER_FAILED == 4 &&
+              SWOFTY_RENDER_UNAVAILABLE == 5);
 
 int main()
 {

@@ -472,7 +472,7 @@ A conflict is any case where an addon's change doesn't end up in the effective v
 
 The core logs each conflict once per session with both addons and the field, and writes the conflicts report at each session load. Send Logs includes it, and the launcher's [conflicts view](/std/launcher#the-conflicts-view) shows the last one.
 
-When one of an addon's layers is dropped or refused, a status line on the addon's tile in ADDON SETTINGS and in the launcher says so. Conflicts never open a popup in game. The only popups are guards that stop a load.
+When one of an addon's layers is dropped or refused, a status line on the addon's tile in ADDON SETTINGS and in the launcher says so. Conflicts never open a popup in game.
 
 ```text
 [registry] conflict: career.season swofty.progressive/2017 /teams/slot=1/seats:

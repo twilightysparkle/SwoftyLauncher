@@ -155,7 +155,7 @@ Progressive Career            hook career.calendar.add_activity unavailable (old
 F1 2016 GP/TT Addon           as of your last session: round 12 left out (no track provides Hockenheim)
 ```
 
-The only popups are guards that stop a load (see [Guards](/std/dependencies#guards)).
+**Resume Career** asks before it loads a career whose addons don't match (see [Resume Career](/std/dependencies#resume-career)).
 
 ## Editing a layer from a launcher page
 

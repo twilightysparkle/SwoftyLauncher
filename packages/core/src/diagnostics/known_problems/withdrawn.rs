@@ -46,7 +46,7 @@ pub(super) fn withdrawn_stall(e: &Evidence) -> Option<Diagnosis> {
         title: title(&labels),
         what: format!(
             "F1 25 stayed on Loading... after Press any button for {} and never reached the main menu. {} {is} \
-             on, and {was} withdrawn from the Addon Browser.",
+             on, and {was} withdrawn from Discover.",
             minutes(secs),
             list(&labels)
         ),
@@ -66,7 +66,7 @@ pub(super) fn withdrawn_crash(e: &Evidence) -> Option<Diagnosis> {
         id: "withdrawn_addon",
         title: title(&labels),
         what: format!(
-            "F1 25 crashed while {} {is} on. {was} withdrawn from the Addon Browser.",
+            "F1 25 crashed while {} {is} on. {was} withdrawn from Discover.",
             list(&labels)
         ),
         steps: vec![turn_off(e)],
@@ -85,7 +85,7 @@ pub(super) fn noted(mut d: Diagnosis, e: &Evidence) -> Diagnosis {
         ("were", "them")
     };
     d.steps.push(format!(
-        "{} {was} withdrawn from the Addon Browser: turn {it} off.",
+        "{} {was} withdrawn from Discover: turn {it} off.",
         list(&labels)
     ));
     d

@@ -26,7 +26,7 @@ Each `[table]` is an effect from the launcher's [effect library](/reference/addo
 ## The page
 
 ```text
-Shaders        Realistic · from Realistic Shader        In-game key: B   Browse shaders
+Shaders        Realistic · from Realistic Shader        Toggle shaders in game: B   Browse shaders
 +------------------------------------------+-----------------------------+
 | [ Editor | Preview ]                      |  Off                        |
 |                                           |  Your configs               |
@@ -41,13 +41,13 @@ Shaders        Realistic · from Realistic Shader        In-game key: B   Browse
 - The header names the active config and where it comes from ("Realistic · from Realistic Shader", "My look · yours"), or **Off**. A forced config reads "Realistic · forced by Realistic Shader".
 - The list is on the right: **Off**, then **Your configs**, then **From addons**.
 - The left side is the **Editor** or the **Preview**, switched at the top.
-- **Browse shaders** opens the [Addon Browser](./addon-browser) on the Shaders category.
+- **Browse shaders** opens [Discover](./addon-browser) on the Shaders category.
 
 ## Use a config
 
 Select a row to open it on the left. Select the dot at the start of the row, or **Use** in the row's `...` menu, to make it the active config; select **Off** to run no config. The choice belongs to the current profile and applies the next time the game starts, and straight away while the game runs.
 
-The **In-game key** button in the header opens a list of keys (`B`, `F9` to `F11`, `Insert`, `Home`, `End`, `Page Up`, `Page Down` or `None`). The key turns every shader pass on and off while you play, with a toast. The default is `B`. Pressing it does not change the profile.
+The **Toggle shaders in game** button in the header opens a list of keys (`B`, `F9` to `F11`, `Insert`, `Home`, `End`, `Page Up`, `Page Down` or `None`). The key turns every shader pass on and off while you play, with a toast. The default is `B`. Pressing it does not change the profile.
 
 ## The Editor
 

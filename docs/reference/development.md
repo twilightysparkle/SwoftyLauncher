@@ -11,6 +11,7 @@ Run your build commands from the repository root. For current progress and what'
 | `packages/core` | Addon management, profiles, launch setup and restore |
 | `packages/addon-api` | Addon manifests, asset operations and launcher plugin types (`swofty-addon`) |
 | `packages/formats` | Game file readers and writers |
+| `packages/line-thinning` | Which points of an AI line an F1 Manager 2024 race line keeps |
 | `packages/sdk` | Plugin SDK (MIT) |
 | `native/` | In-game loader |
 | `addons/builtins` | The built-in addons compiled into the launcher |
@@ -96,7 +97,7 @@ python3 tools/erpw.py rebuild "$F1_25_DIR/2025_asset_groups/ui_package/databases
 To check the ADDON SETTINGS build, run the test below. It compares the result byte for byte with a reference build of the same session (`packages/core/tests/fixtures/menu_session.json`). Make sure `F1_25_DIR` holds unmodified UI archives.
 
 ```sh
-F1_25_DIR="/path/to/F1 25" SWOFTY_MENU_ORACLE=/path/to/reference cargo test -p swofty-core --test real_menus
+F1_25_DIR="/path/to/F1 25" SWOFTY_MENU_ORACLE=/path/to/reference cargo test -p swofty-core --test main real_menus::
 ```
 
 To check track edits alongside ADDON SETTINGS, set `SWOFTY_MAPS_DIR` to a folder holding an imported `bahrain24` package. The same test file then checks that both are written into a single `databases.erp` and a single `persistent.erp`.
@@ -122,4 +123,6 @@ pnpm docs:build
 
 ## Commits
 
-Write your commit messages using [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). When you commit, the hook checks Rust formatting and clippy.
+Write your commit messages using [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). When you commit, the hooks check Rust formatting and the commit message; clippy runs before a push.
+
+`pnpm install` in your main checkout installs the hooks. A linked worktree shares them and never installs its own. The commit message check needs the root dependencies, so run `pnpm install --filter f1-mod-manager` in a new worktree before committing there.

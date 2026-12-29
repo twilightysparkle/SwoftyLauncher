@@ -421,11 +421,11 @@ pub fn install_all(
         };
         let listed = listing(latest, &wanted, launcher).map_err(|why| match why {
             Unlisted::OtherCopy => format!(
-                "the Addon Browser's {} {} is no longer the host's copy",
+                "Discover's {} {} is no longer the host's copy",
                 one.addon.name, one.version.version
             ),
             Unlisted::NotListed | Unlisted::NeedsLauncher => format!(
-                "the Addon Browser no longer lists {} {}",
+                "Discover no longer lists {} {}",
                 one.addon.name, one.version.version
             ),
         })?;

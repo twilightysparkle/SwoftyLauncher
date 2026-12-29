@@ -6,6 +6,7 @@
 #include <swofty/mixin.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -39,6 +40,7 @@ struct ListHooks : runtime::loader::HookSet<> {
 };
 
 ListHooks hooks;
+std::atomic<bool> reset_failed;
 thread_local ID3D12GraphicsCommandList *state_list;
 thread_local ListState *state_of;
 
@@ -105,6 +107,8 @@ HRESULT STDMETHODCALLTYPE reset_hook(ID3D12GraphicsCommandList *l, ID3D12Command
         forget(tracked(l), p);
         for (int i = 0, k = subscribers.resets.n.load(); i < k; i++)
             subscribers.resets.fns[i](l);
+    } else if (!reset_failed.exchange(true)) {
+        swofty::log("[d3d12] a command list Reset failed with 0x%08lx", static_cast<unsigned long>(hr));
     }
     return hr;
 }

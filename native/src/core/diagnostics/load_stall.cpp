@@ -4,6 +4,7 @@
 #include "core/diagnostics/crash/stall_report.hpp"
 #include "core/diagnostics/frozen_notice.hpp"
 #include "core/diagnostics/graphics_heap.hpp"
+#include "core/diagnostics/loader_lock_watch.hpp"
 #include "core/diagnostics/session_freeze.hpp"
 #include "core/diagnostics/session_freeze_logic.hpp"
 #include "core/diagnostics/start_watch_logic.hpp"
@@ -48,6 +49,9 @@
 //
 // While the game starts it logs a window that has stopped answering Windows, and writes swofty\not_responding.json for
 // the launcher while that lasts (start_watch_logic.hpp). SWOFTY_START_WATCH=0 turns that off.
+//
+// A second thread watches the loader lock and asks for the same report when one thread keeps it
+// (loader_lock_watch_logic.hpp).
 //
 // SWOFTY_LOAD_STALL=0 turns it all off; SWOFTY_LOAD_STALL_MS sets the loading-screen threshold (tests). The test-only
 // SWOFTY_TEST_LOAD_STALL=<seconds> holds the first game thread that moves a flow to Exiting on a loading screen other
@@ -136,6 +140,10 @@ bool session_frozen(char *why, size_t why_cap, char *state, size_t state_cap, in
     std::lock_guard<std::mutex> g(lock);
     l.loading = watch.in_loading_screen();
     sf::Due d = freeze.poll(l);
+    if (d.held_back)
+        swofty::log("[stall] session freeze watch: no frame or physics update for %.1f s and no report, the game's window "
+                    "was not in front when they stopped",
+                    double(d.silent_ms) / 1000);
     if (!d.what)
         return false;
     index = d.index;
@@ -274,6 +282,7 @@ DWORD WINAPI loop(void *)
             std::lock_guard<std::mutex> g(lock);
             watch.describe(state, sizeof state, GetTickCount64());
         }
+        runtime::team_hq_poll();
         runtime::stall_report(1, 1, "test: SWOFTY_TEST_LOAD_STALL_REPORT asked for this report", state);
         SetEvent(test_report_done);
     }
@@ -281,6 +290,7 @@ DWORD WINAPI loop(void *)
         wait_for_next();
         look_at_window();
         look_at_start();
+        runtime::team_hq_poll();
         runtime::graphics_heap_poll();
         runtime::spare_heap_poll();
         ls::Due d;
@@ -439,6 +449,7 @@ void load_stall_setup()
     ResumeThread(t);
     CloseHandle(t);
     armed.store(true);
+    runtime::loader_lock_watch_start(started);
     if (test_report_done && WaitForSingleObject(test_report_done, 20000) != WAIT_OBJECT_0)
         swofty::log("[stall] test: the SWOFTY_TEST_LOAD_STALL_REPORT report did not finish in 20 s");
     swofty::log(

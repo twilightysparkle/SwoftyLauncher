@@ -180,17 +180,17 @@ impl fmt::Display for Problem {
                 };
                 f.write_str(&wanted(needs, &label))?;
                 match why {
-                    Why::NotListed(None) => write!(f, ", which isn't on the Addon Browser"),
+                    Why::NotListed(None) => write!(f, ", which isn't on Discover"),
                     Why::NotListed(Some(v)) => {
-                        write!(f, ", which isn't on the Addon Browser; you have {v}")
+                        write!(f, ", which isn't on Discover; you have {v}")
                     }
                     Why::NoMatch(listed) => {
                         let listed: Vec<String> = listed.iter().map(|v| v.to_string()).collect();
-                        write!(f, "; the Addon Browser has {}", and_list(&listed))
+                        write!(f, "; Discover has {}", and_list(&listed))
                     }
                     Why::NewerLauncher => write!(f, "; the versions that match need a newer launcher"),
                     Why::BuiltIn(v) => write!(f, "; this launcher has {v} built in"),
-                    Why::Kept(v) => write!(f, "; you have {v}, which the Addon Browser doesn't replace"),
+                    Why::Kept(v) => write!(f, "; you have {v}, which Discover doesn't replace"),
                     Why::Installing(v) => write!(f, "; this installs {v}"),
                 }
             }

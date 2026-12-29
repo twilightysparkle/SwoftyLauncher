@@ -55,6 +55,18 @@ fn warns_about_stock_archives_that_still_carry_a_resized_resource() {
             "erp: {scene} is resized, but {ui}/flow_team_hq.erp also carries it and keeps the stock copy; replace it there too, or the game may show either one"
         )]
     );
+    let both = |erp: &str| Resized {
+        erp: format!("{ui}/{erp}"),
+        resources: [scene, "eaid://ui_package/x.idf"]
+            .map(|uri| (uri.into(), "fragment 0 is 2 bytes, the stock one 1".into()))
+            .into(),
+    };
+    assert_eq!(
+        stock_holders(&dir, &[both("flow_career_hub.erp"), both("screens/laptop.erp")]),
+        [format!(
+            "erp: {scene} and 1 more resized resource(s) are also in {ui}/flow_team_hq.erp, which keeps the stock copies; replace them there too, or the game may show either one"
+        )]
+    );
     assert!(
         stock_holders(
             &dir,

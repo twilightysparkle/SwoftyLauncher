@@ -245,7 +245,7 @@ impl Shell {
 
     pub(super) fn sort_now(&self, query: &Query) -> Sort {
         if query.is_empty() {
-            self.browser.sort
+            self.browser.section.map_or(self.browser.sort, |s| s.sort())
         } else {
             self.browser.search_sort.unwrap_or(Sort::Match)
         }
@@ -257,6 +257,7 @@ impl Shell {
             self.browser.search_sort = Some(sort);
         } else {
             self.browser.sort = sort;
+            self.browser.section = None;
         }
         cx.notify();
     }
@@ -272,14 +273,22 @@ impl Shell {
 
     pub(super) fn shelve(&mut self, tab: Tab, cx: &mut Context<Self>) {
         let b = &mut self.browser;
-        if b.landing || b.tab != tab {
+        if b.landing || b.section.is_some() || b.tab != tab {
             b.smooth.cancel();
             b.scroll.set_offset(Point::default());
             b.grid_scroll.scroll_to(ListOffset::default());
         }
         b.landing = tab.is_none();
+        b.section = None;
         b.tab = tab;
         cx.notify();
+    }
+
+    /// Every addon in the order of the landing row `strip`, under its title.
+    pub(super) fn open_strip(&mut self, strip: super::featured::Strip, cx: &mut Context<Self>) {
+        self.shelve(None, cx);
+        self.browser.landing = false;
+        self.browser.section = Some(strip);
     }
 
     pub(crate) fn show_shader_addons(&mut self, cx: &mut Context<Self>) {

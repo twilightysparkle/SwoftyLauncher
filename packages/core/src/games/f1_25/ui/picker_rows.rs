@@ -1,11 +1,11 @@
 //! The addon rows of the era picker and the addon boxes of the car category screen.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::archives::{Added, ArchiveWriter, read_frag, write_archive};
 use super::check::ArchiveUi;
-use super::{Patch, Writer, ui_file};
+use super::{Input, Patch, Writer, ui_file};
 use super::{car_category, check, era};
 use crate::{Error, Result};
 
@@ -20,7 +20,7 @@ type Edits = Vec<(&'static str, Vec<Edit>)>;
 /// is written once, from `input`, with the edits of both.
 pub(super) fn picker_rows(
     split: bool,
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     out: &Path,
     lines: &mut Vec<String>,
@@ -40,7 +40,7 @@ pub(super) fn picker_rows(
 /// The era picker rows alone.
 #[cfg(test)]
 pub(super) fn era_rows(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     out: &Path,
     lines: &mut Vec<String>,
@@ -53,7 +53,7 @@ pub(super) fn era_rows(
 /// The Car Category boxes alone.
 #[cfg(test)]
 pub(super) fn car_category_boxes(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     out: &Path,
     lines: &mut Vec<String>,
@@ -74,7 +74,7 @@ enum Rows {
 
 fn rows(
     which: Rows,
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     out: &Path,
     lines: &mut Vec<String>,
@@ -136,7 +136,7 @@ fn rows(
 
 /// The era picker's edits, by archive, and the resources it adds to each.
 fn era_edits(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     lines: &mut Vec<String>,
     warnings: &mut Vec<String>,
@@ -199,7 +199,7 @@ fn era_edits(
 /// so they are read from `input` even where it edits the same archive. A failure leaves the screen stock and is a
 /// warning: the boxes are an extra on a screen most players never open.
 fn car_category_edits(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     lines: &mut Vec<String>,
     warnings: &mut Vec<String>,
@@ -247,12 +247,7 @@ fn car_category_edits(
 /// Checks the era picker's archives and the Car Category screen's against the game's UI loader rules, each as if it
 /// were the only edit to them: the era picker's view of an archive both edit keeps the Car Category resources stock.
 /// The UI of each archive is read once from `input` and once from `out`.
-fn check_rows(
-    input: &dyn Fn(&str) -> PathBuf,
-    out: &Path,
-    eras: &[&'static str],
-    cars: &[&'static str],
-) -> Result<()> {
+fn check_rows(input: Input, out: &Path, eras: &[&'static str], cars: &[&'static str]) -> Result<()> {
     let mut stock = BTreeMap::new();
     let mut edited = BTreeMap::new();
     for rel in eras.iter().chain(cars) {

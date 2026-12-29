@@ -881,10 +881,10 @@ void Looks::tick(int64_t now_ms)
     if (last_check_ms_ && now_ms - last_check_ms_ < check_ms_)
         return;
     last_check_ms_ = now_ms;
-    const auto began = std::chrono::steady_clock::now();
+    const auto began = pass_clock();
     Census cen = census(pending_writes_, pending_gate_);
     size_t alive = cen.blocking + (in_session() ? 1 : 0);
-    last_pass_us_ = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count();
+    last_pass_us_ = std::chrono::duration_cast<std::chrono::microseconds>(pass_clock() - began).count();
     check_ms_ = last_pass_us_ > looks::SLOW_PASS_US ? looks::SLOW_CHECK_MS : looks::CHECK_MS;
     min_alive_ = std::min(min_alive_, alive);
     if (alive == 0) {
@@ -1519,7 +1519,7 @@ void Looks::follow_pass(int64_t now_ms, bool full)
     follow_due_ = false;
     last_follow_ms_ = now_ms;
     last_follow_steady_ms_ = steady_ms();
-    const auto began = std::chrono::steady_clock::now();
+    const auto began = pass_clock();
     if (career_) {
         if (career_()) {
             career_seen_ = true;
@@ -1761,7 +1761,7 @@ void Looks::follow_pass(int64_t now_ms, bool full)
             live_looked += counted && looked;
         }
     }
-    const auto scanned = std::chrono::steady_clock::now();
+    const auto scanned = pass_clock();
     for (auto &t : added)
         targets_.push_back(std::move(t));
     follow_added_ += added.size();
@@ -1818,7 +1818,7 @@ void Looks::follow_pass(int64_t now_ms, bool full)
              std::to_string(slice_.sweep_slices()) + " slice(s) of " + std::to_string(slice_.chunk()) + " objects, " +
              std::to_string(n) + " objects");
     }
-    const auto finished = std::chrono::steady_clock::now();
+    const auto finished = pass_clock();
     last_follow_us_ = std::chrono::duration_cast<std::chrono::microseconds>(finished - began).count();
     slice_.done(range, std::chrono::duration_cast<std::chrono::microseconds>(scanned - began).count(), last_follow_us_);
     follow_ms_ = slice_.interval_ms(range, last_follow_us_);

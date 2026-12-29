@@ -327,7 +327,7 @@ impl Shell {
                         .min_w(px(20.))
                         .h(px(18.))
                         .rounded(px(9.))
-                        .bg(p.accent)
+                        .bg(p.accent_fill)
                         .text_color(p.on_accent)
                         .text_size(font_px(11.))
                         .font_weight(FontWeight::SEMIBOLD)

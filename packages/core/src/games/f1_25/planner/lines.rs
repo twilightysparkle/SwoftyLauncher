@@ -11,6 +11,22 @@ pub fn stock_removals_line(name: &str, n: usize) -> String {
     )
 }
 
+/// The build warning for `n` lowered row counts of the imported mod `name`.
+pub fn kept_counts_line(name: &str, n: usize) -> String {
+    format!(
+        "{name}: made for an older version of the game: {n} lower row count(s) in its database left out; rows above a \
+         lower count are hidden, and the game doesn't start or crashes without them"
+    )
+}
+
+/// The build warning for `n` changes of the imported mod `name` into rows the addon `other` added.
+pub fn kept_rows_line(name: &str, other: &str, n: usize) -> String {
+    format!(
+        "{name}: {n} change(s) in its database left out: they would overwrite a row {other} added, so what {name} \
+         puts in that place is missing. Turn {name} or {other} off"
+    )
+}
+
 /// The build warning for `n` removals of records the tracks add that addon `name` asked for.
 pub fn track_removals_line(name: &str, n: usize) -> String {
     format!(
@@ -84,14 +100,28 @@ pub(super) fn hidden_rows_line(
 
 /// The build warning for the entrant `lists` addon `name` renames or removes.
 pub fn kept_lists_line(name: &str, lists: &[String]) -> String {
+    format!(
+        "{name}: renames or removes the entrant list(s) {}; F2 menus may crash with it",
+        shown_lists(lists)
+    )
+}
+
+// The first lists by name, and how many more there are.
+fn shown_lists(lists: &[String]) -> String {
     let shown: Vec<&str> = lists.iter().take(8).map(String::as_str).collect();
     let more = match lists.len() > shown.len() {
         true => format!(" and {} more", lists.len() - shown.len()),
         false => String::new(),
     };
+    format!("{}{more}", shown.join(", "))
+}
+
+/// The build warning for the changes to the entrant `lists` left out of the imported mod `name`.
+pub fn left_lists_line(name: &str, lists: &[String]) -> String {
     format!(
-        "{name}: renames or removes the entrant list(s) {}{more}; F2 menus may crash with it",
-        shown.join(", ")
+        "{name}: made for an older version of the game: its changes to the entrant list(s) {} in its database left \
+         out; the game looks each list up by name, and doesn't start or crashes without it",
+        shown_lists(lists)
     )
 }
 

@@ -41,6 +41,8 @@ pub struct Synced {
     pub copied: usize,
     pub reused: usize,
     pub removed: usize,
+    /// The bytes of the files copied.
+    pub bytes: u64,
     pub files: BTreeMap<String, PathBuf>,
 }
 
@@ -428,6 +430,7 @@ fn sync_on(
         index.insert(item.key.to_owned(), kept);
         out.files.insert(item.key.to_owned(), cache.join(item.key));
         out.copied += 1;
+        out.bytes += item.now.len;
         going = going && progress(out.copied, todo.len());
         going
     });
@@ -645,8 +648,9 @@ mod tests {
         put(&built.join("sub/b.bin"), "two");
         let first = run(&built, &game, &["a.bin", "sub/b.bin"]).unwrap();
         assert_eq!((first.copied, first.reused, first.removed), (2, 0, 0));
+        assert!(first.bytes > 0);
         let again = run(&built, &game, &["a.bin", "sub/b.bin"]).unwrap();
-        assert_eq!((again.copied, again.reused), (0, 2));
+        assert_eq!((again.copied, again.reused, again.bytes), (0, 2, 0));
         let at = &again.files["sub/b.bin"];
         assert_eq!(at, &root_of(&game).join("sub/b.bin"));
         assert_eq!(std::fs::read_to_string(at).unwrap(), "two");
@@ -1240,6 +1244,34 @@ mod tests {
         assert_eq!(copiers(Path::new(""), &todo(3, LITTLE)), 1);
     }
 
+    /// Shut until it is dropped, which a thread does to what it keeps in [`ON_EXIT`] as it ends.
+    #[derive(Clone, Default)]
+    struct Gate(std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>);
+
+    impl Gate {
+        fn wait(&self) {
+            let (open, opened) = &*self.0;
+            let shut = open.lock().unwrap();
+            let long = std::time::Duration::from_secs(60);
+            let (open, _) = opened.wait_timeout_while(shut, long, |open| !*open).unwrap();
+            assert!(*open, "the thread that panicked never ended");
+        }
+    }
+
+    struct OpensOnDrop(Gate);
+
+    impl Drop for OpensOnDrop {
+        fn drop(&mut self) {
+            let (open, opened) = &*self.0.0;
+            *open.lock().unwrap() = true;
+            opened.notify_all();
+        }
+    }
+
+    thread_local! {
+        static ON_EXIT: std::cell::RefCell<Option<OpensOnDrop>> = const { std::cell::RefCell::new(None) };
+    }
+
     #[test]
     fn a_panic_while_copying_starts_no_more_files_and_hands_over_the_finished_ones() {
         let now = Stamp { len: 1, modified: 0 };
@@ -1253,11 +1285,19 @@ mod tests {
                 now,
             })
             .collect();
-        let made = AtomicUsize::new(0);
+        let gate = Gate::default();
+        let started = std::sync::Mutex::new(Vec::new());
+        // The files after the one that panics are held until its thread has ended, by when it has told the others to
+        // stop. So each of the other three threads has at most one of them, however long any of this takes.
         let copy = |item: &Todo<'_>| {
-            assert_ne!(item.key, "0007.bin");
-            std::thread::sleep(std::time::Duration::from_millis(2));
-            made.fetch_add(1, Ordering::Relaxed);
+            started.lock().unwrap().push(item.key.to_owned());
+            if item.key == "0007.bin" {
+                ON_EXIT.set(Some(OpensOnDrop(gate.clone())));
+                resume_unwind(Box::new("0007.bin cannot be copied"));
+            }
+            if item.key > "0007.bin" {
+                gate.wait();
+            }
             Ok(Kept {
                 from: item.src.to_path_buf(),
                 source: now,
@@ -1265,16 +1305,22 @@ mod tests {
                 sha256: None,
             })
         };
-        let mut took = 0;
+        let mut handed = Vec::new();
         let ended = catch_unwind(AssertUnwindSafe(|| {
-            copy_all(&todo, 4, &copy, &mut |_, _| {
-                took += 1;
+            copy_all(&todo, 4, &copy, &mut |item, _| {
+                handed.push(item.key.to_owned());
                 true
             })
         }));
         assert!(ended.is_err());
-        assert_eq!(took, made.into_inner());
-        assert!((7..todo.len() / 2).contains(&took), "{took}");
+        let mut started = started.into_inner().unwrap();
+        started.sort();
+        assert!(started.len() <= 11, "{started:?}");
+        assert_eq!(started, keys[..started.len()]);
+        started.retain(|key| key != "0007.bin");
+        handed.sort();
+        assert_eq!(handed, started);
+        assert!(handed.len() >= 7, "{handed:?}");
     }
 
     /// Copies archives named with their digests, so each copy is read back and checked as in an install. The sources

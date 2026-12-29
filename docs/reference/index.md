@@ -106,7 +106,7 @@ swofty run --apply    # Time Trial, F1 2017, Ferrari
 - **[In-game code](/reference/addons/native-plugins)**: engine plugins (Windows DLLs) with the mixin system and the in-game libraries: events, overlay, telemetry, database reads, storage, career, popups, the race HUD, strings.
 - **[Launcher plugins](/reference/addons/launcher-api)**: pages in the launcher, importers, build steps and `swofty` commands, and how a page saves settings your in-game code applies as a layer.
 - **[Mods and importing](/std/importer)**: what the importer recognises in a mod, and how to make `.serps` packages and track zips.
-- **[Packaging and publishing](/reference/addons/publishing)**: `swofty.json`, `registry.json`, and publishing to the Addon Browser.
+- **[Packaging and publishing](/reference/addons/publishing)**: `swofty.json`, `registry.json`, and publishing to Discover.
 - **[Reference](/reference/cli)**: the command line, the C ABI, compatibility with addons made for 1.5 and earlier, build operations, the game database, ERP archives and the Engine API.
 
 ## Tools

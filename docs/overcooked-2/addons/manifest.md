@@ -35,7 +35,7 @@ The comments are for this page; `swofty.json` is plain JSON.
 ## Fields
 
 - **`id`**: the addon's id, also its folder name under `$DATA/games/overcooked_2/addons/`, its log tag and its Harmony id.
-- **`name`**, **`version`**, **`author`**, **`description`**: shown in the Library, the Addon Browser and the **Addons** dialog. `version` is semver.
+- **`name`**, **`version`**, **`author`**, **`description`**: shown in the Library, Discover and the **Addons** dialog. `version` is semver.
 - **`compat.game`**: `"overcooked_2"`. The launcher refuses an addon without it, and an F1 25 addon (`"f1_25"`) for Overcooked 2.
 - **`compat.std`**: the semver range of the standard library the addon builds against.
 - **`assemblies`**: paths relative to the addon folder. Swofty Core loads them in this order and fails the addon when one is missing or outside the folder.

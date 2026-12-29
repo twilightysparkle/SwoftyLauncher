@@ -263,10 +263,10 @@ Start a Decades career, finish or skip the 2008 season, and check the 2009 grid.
 ## When something's missing
 
 - **A pack is off before Play:** `requires` stops Play and names it.
-- **A pack goes missing mid-career:** the career's dependency record names every pack whose box it uses. The launcher warns before Play, and a guard stops the career loading with a popup naming the pack. Its saves are never changed.
+- **A pack goes missing mid-career:** the career's dependency record names every pack whose box it uses. The launcher warns before Play, and [Resume Career](/std/dependencies#resume-career) asks **Load Anyway** or **Back** before it loads the career.
 - **A pack removes a driver Decades seats:** `apply_lineup` refuses that seat, keeps the game's driver in it, and the report counts it as refused.
 - **A track a season's calendar names isn't installed:** that round is left out of the season's calendar.
 
 ## Publish
 
-See [Packaging and publishing](/reference/addons/publishing). List the packs as requirements on the Addon Browser too, so the Browser installs them with Decades.
+See [Packaging and publishing](/reference/addons/publishing). List the packs as requirements in Discover too, so it installs them with Decades.

@@ -45,7 +45,7 @@ The comments are for this page; `swofty.json` is plain JSON.
 ## Fields
 
 - **`id`**: the addon's id. It is its folder name under `$DATA/games/f1_manager_24/addons/`, its folder under `ui/swofty/addons/`, the first half of its records' ids and its tag in the log.
-- **`name`**, **`version`**, **`author`**, **`description`**: shown in the Library, the Addon Browser and the **SWOFTY** menu. `version` is semver.
+- **`name`**, **`version`**, **`author`**, **`description`**: shown in the Library, Discover and the **SWOFTY** menu. `version` is semver.
 - **`compat.game`**: `"f1_manager_24"`. The launcher refuses an addon without it, and an addon for another game: `compat.game f1_25 is not f1_manager_24`.
 - **`compat.std`**: the semver range of Swofty Std the addon needs, such as `"^1"`.
 - **`entry`**: the entry module, as a path under `UIGameface/`, which is the same as its path under `ui/`. It must be under `swofty/`. Without it, Swofty Std starts `swofty/addons/<id>/main.js` when the addon has that file. An addon with no entry has no JavaScript. See [load(std)](/f1-manager-2024/runtime/).

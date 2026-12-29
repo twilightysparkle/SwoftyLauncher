@@ -7,6 +7,8 @@
 #include <swofty/mixin.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstring>
@@ -576,6 +578,84 @@ int ov_hold_pads(int on)
     return overlay.input.hold_pads(owner_of(c), on != 0) ? SWOFTY_ASSET_OK : SWOFTY_ASSET_INVALID;
 }
 
+// A sequence's pack: a file in the addon's folder, or an absolute path ending in .swseq (where the launcher renders).
+std::wstring sequence_file(const Caller &c, const char *file, std::string &why)
+{
+    std::string f = file ? file : "";
+    bool absolute = (f.size() > 2 && f[1] == ':' && (f[2] == '\\' || f[2] == '/')) || f.rfind("\\\\", 0) == 0;
+    if (!absolute) {
+        std::string rel = addon_file(c, file, why);
+        return rel.empty() ? std::wstring() : runtime::under_swofty(rel);
+    }
+    std::string ext = f.size() > 6 ? f.substr(f.size() - 6) : std::string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
+    if (ext != ".swseq")
+        return why = "'" + f + "' is not a .swseq file", std::wstring();
+    return runtime::wide(f);
+}
+
+int sequences_unavailable(const Caller &c, const char *what)
+{
+    if (!overlay.implemented || !settings().gate)
+        return SWOFTY_ASSET_UNAVAILABLE;
+    if (Sequences::enabled())
+        return 0;
+    static std::atomic<bool> told{false};
+    if (!told.exchange(true))
+        swofty::log("[overlay] api: %s %s -> unavailable: sequences are switched off (SWOFTY_OVERLAY_KILL)", owner_of(c).c_str(),
+                    what);
+    return SWOFTY_ASSET_UNAVAILABLE;
+}
+
+int ov_open_sequence(const char *id, const char *file)
+{
+    Caller c = caller(__builtin_return_address(0));
+    if (int r = sequences_unavailable(c, "open_sequence"))
+        return r;
+    std::string who = owner_of(c), why;
+    if (!id || !*id) {
+        swofty::log("[overlay] api: %s open_sequence -> invalid: the id is empty", who.c_str());
+        return SWOFTY_ASSET_INVALID;
+    }
+    std::wstring path = sequence_file(c, file, why);
+    int r = path.empty() ? SWOFTY_ASSET_INVALID : overlay.renderer.sequences.open(who, who + "\n" + id, path, why);
+    swofty::log("[overlay] api: %s open_sequence %s (%s) -> %s%s%s", who.c_str(), id, file ? file : "",
+                r == SWOFTY_ASSET_OK ? "ok" : "invalid", why.empty() ? "" : ": ", why.c_str());
+    return r;
+}
+
+int ov_play_sequence(const char *id)
+{
+    Caller c = caller(__builtin_return_address(0));
+    if (int r = sequences_unavailable(c, "play_sequence"))
+        return r;
+    std::string who = owner_of(c);
+    int r = id && *id ? overlay.renderer.sequences.play(who + "\n" + id) : SWOFTY_ASSET_INVALID;
+    swofty::log("[overlay] api: %s play_sequence %s -> %s", who.c_str(), id ? id : "", r == SWOFTY_ASSET_OK ? "ok" : "invalid");
+    return r;
+}
+
+int ov_sequence_state(const char *id, SwoftySequenceState *out)
+{
+    Caller c = caller(__builtin_return_address(0));
+    if (int r = sequences_unavailable(c, "sequence_state"))
+        return r;
+    if (!id || !*id || !out || out->size < sizeof out->size)
+        return SWOFTY_ASSET_INVALID;
+    return overlay.renderer.sequences.state(owner_of(c) + "\n" + id, out);
+}
+
+int ov_close_sequence(const char *id)
+{
+    Caller c = caller(__builtin_return_address(0));
+    if (int r = sequences_unavailable(c, "close_sequence"))
+        return r;
+    std::string who = owner_of(c);
+    int r = id && *id ? overlay.renderer.sequences.close(who + "\n" + id) : SWOFTY_ASSET_INVALID;
+    swofty::log("[overlay] api: %s close_sequence %s -> %s", who.c_str(), id ? id : "", r == SWOFTY_ASSET_OK ? "ok" : "invalid");
+    return r;
+}
+
 const SwoftyOverlay table = {ov_available,
                              ov_on_paint,
                              ov_remove,
@@ -614,7 +694,11 @@ const SwoftyOverlay table = {ov_available,
                              ov_load_font,
                              ov_load_font_memory,
                              ov_polygon_concave,
-                             ov_hold_pads};
+                             ov_hold_pads,
+                             ov_open_sequence,
+                             ov_play_sequence,
+                             ov_sequence_state,
+                             ov_close_sequence};
 
 }
 

@@ -66,6 +66,8 @@ pub(super) struct Inputs {
     pub hud_slots: Vec<crate::hud::slots::SlotInput>,
     pub shader_files: BuildFiles,
     pub std_index: Option<crate::stdlib::index::Placed>,
+    /// The 1.6 files of the addons with a build hook, as read once the hooks had replied.
+    pub hook_files: BTreeMap<String, Std>,
     /// The record room a standard library addon asks the database for.
     pub room_asked: Option<usize>,
     /// A room launch's lent row ids, when they concern the addons on.
@@ -166,6 +168,9 @@ impl Inputs {
             hash: &mut hash,
         }
         .gather()?;
+        // Every hook has replied: what the build places and reads from here on is what they left.
+        let hook_files = registry::hook_files(run, registry);
+        std16.extend(hook_files.clone());
         registry::early_stage(run, std16, gathered.left_to_core, &mut built, &mut runtime);
         let head_puts = std::mem::take(&mut gathered.head_puts);
         let gathered_rest = gathered;
@@ -293,6 +298,9 @@ impl Inputs {
         }
         let db_src = run.original(GVDB);
         hash.update(sha256_file(&db_src)?);
+        if run.order.iter().any(|id| run.imported(id)) {
+            hash.update("imported entrant lists left out v1;");
+        }
         let order = run.manifests();
         hash.unread(store, game, &order, planner.erp_ops(), &resolve)?;
         super::archives::stamp_shaders(&mut hash, run, &planner);
@@ -385,6 +393,7 @@ impl Inputs {
             hud_slots,
             shader_files,
             std_index,
+            hook_files,
             room_asked,
             lent_ids,
             move_tracks,
@@ -416,6 +425,16 @@ pub(super) fn hook_reply_path(store: &crate::store::Store, profile: &str, addon:
         .join(profile)
         .join("hooks")
         .join(format!("{addon}.json"))
+}
+
+/// Where the archive cache keys of the refits a profile's build placed are listed for its next build.
+pub(super) fn refits_path(store: &crate::store::Store, profile: &str) -> PathBuf {
+    store
+        .root
+        .join("state")
+        .join("profiles")
+        .join(profile)
+        .join("refits.json")
 }
 
 pub(super) fn source_digests_path(store: &crate::store::Store, profile: &str) -> PathBuf {

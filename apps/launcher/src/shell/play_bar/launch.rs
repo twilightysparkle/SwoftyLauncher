@@ -5,19 +5,20 @@
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{font_px, line_px, px};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::game::{GameId, StoreId};
 use swofty_core::install::Source;
 use swofty_core::updates::updater::Gate;
-use swofty_i18n::tr;
+use swofty_i18n::{tr, trf, trn};
 
 use super::picker::art;
 use super::status_row;
 use crate::features::tour::GAME_PICKER;
-use crate::shell::games::SideState;
-use crate::shell::topbar::Popover;
+use crate::shell::games::{Side, SideState};
+use crate::shell::topbar::{Popover, StatusSpot, letters};
 use crate::shell::{PlayState, Shell};
 use crate::ui::kit::DisplayText;
 use crate::ui::theme::Palette;
@@ -46,6 +47,36 @@ fn source_label(source: Source) -> &'static str {
         Source::EaApp => tr("EA app"),
         Source::Unknown => tr("Folder"),
     }
+}
+
+/// What Play does next, in a word, with the whole of it in the tooltip.
+struct LaunchStatus {
+    word: &'static str,
+    colour: Hsla,
+    tip: SharedString,
+}
+
+fn status_beside(s: LaunchStatus, word: bool) -> impl IntoElement {
+    let LaunchStatus {
+        word: text,
+        colour,
+        tip,
+    } = s;
+    h_flex()
+        .id("launch-status")
+        .h_full()
+        .flex_shrink_0()
+        .items_center()
+        .gap(px(6.))
+        .mr(px(4.))
+        .whitespace_nowrap()
+        .text_size(font_px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(colour)
+        .child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(colour))
+        .when(word, |d| d.child(text))
+        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        .enter(SharedString::from(format!("launch-status-{text}")), Enter::Fade)
 }
 
 impl Shell {
@@ -127,12 +158,83 @@ impl Shell {
         (text.to_owned(), colour)
     }
 
-    /// The game and Play, one control: the game's half opens the switcher.
-    pub(crate) fn launch_control(&self, name: bool, p: Palette, cx: &mut Context<Self>) -> AnyElement {
+    /// The length of the longest launch status, so the bar stays put when the status changes.
+    pub(crate) fn launch_status_letters(&self) -> f32 {
+        letters(tr("Ready")).max(letters(tr("Will rebuild")))
+    }
+
+    /// Whether the next launch rebuilds the game files, for addons or settings changed since the last build.
+    pub(super) fn rebuild_due(&self) -> bool {
+        !self.library.profile.is_vanilla()
+            && (self.library.addons_changed || !self.library.rebuild.is_empty())
+    }
+
+    /// What the next rebuild is for, inside a sentence.
+    pub(super) fn rebuild_changes(&self) -> String {
+        match self.library.rebuild.len() {
+            0 => tr("changed addons").to_owned(),
+            n => trn(n, "{count} changed setting", "{count} changed settings"),
+        }
+    }
+
+    /// What Play does next, beside it: nothing while the game is busy, or while the strip under the bar has
+    /// something to say.
+    fn launch_status(&self, p: Palette) -> Option<LaunchStatus> {
+        let state = self.play_state();
+        if self.update_gate(&state) != Gate::Play || self.room_play_word().is_some() {
+            return None;
+        }
+        let ready = LaunchStatus {
+            word: tr("Ready"),
+            colour: p.success,
+            tip: trf!("{game} is ready to start", game = self.games.active.info().name).into(),
+        };
+        if let Some(side) = self.games.side() {
+            let clear = side.state() == SideState::Ready
+                && !self.side_needs_you(side)
+                && !self.manager_updates_take_play();
+            return clear.then_some(ready);
+        }
+        if !matches!(state, PlayState::Ready) || self.addon_update_takes_play(&state) {
+            return None;
+        }
+        if self.rebuild_due() {
+            let changes = self.rebuild_changes();
+            return Some(LaunchStatus {
+                word: tr("Will rebuild"),
+                colour: p.warning,
+                tip: trf!(
+                    "The next start takes longer: it rebuilds the game files for {changes}",
+                    changes = changes
+                )
+                .into(),
+            });
+        }
+        (!self.status_needs_you(&state)).then_some(ready)
+    }
+
+    /// The game and Play, one control: the game's half opens the switcher. What Play does next stands before it,
+    /// or as a dot on the game's picture where the bar is short.
+    pub(crate) fn launch_control(
+        &self,
+        name: bool,
+        spot: StatusSpot,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         self.draw_cards(cx);
         let open = self.navigation.popover == Some(Popover::Game);
         let game = self.games.active;
         let (line, tone) = self.launch_line(p);
+        let status = self.launch_status(p);
+        let (beside, on_art) = match spot {
+            StatusSpot::Art => (None, status),
+            _ => (status, None),
+        };
+        let tone_dot = match &on_art {
+            Some(s) => Some(s.colour),
+            None => (!name && tone != p.text_muted).then_some(tone),
+        };
         let current = h_flex()
             .id("launch-game")
             .relative()
@@ -171,7 +273,7 @@ impl Shell {
                         ),
                 )
             })
-            .when(!name && tone != p.text_muted, |d| {
+            .when_some(tone_dot, |d, tone| {
                 d.child(
                     div()
                         .absolute()
@@ -198,6 +300,9 @@ impl Shell {
                 this.navigation.cursor = None;
                 this.open_popover(Popover::Game, cx);
             }))
+            .when_some(on_art, |d, s| {
+                d.tooltip(move |window, cx| Tooltip::new(s.tip.clone()).build(window, cx))
+            })
             .child(self.tours.target(GAME_PICKER.target));
         h_flex()
             .id("launch")
@@ -206,6 +311,7 @@ impl Shell {
             .h(px(52.))
             .flex_shrink_0()
             .gap(px(6.))
+            .children(beside.map(|s| status_beside(s, spot == StatusSpot::Word)))
             .child(current)
             .child(self.play_button(p, cx))
             .child(self.tours.target(crate::shell::topbar::ANCHOR_GAME))
@@ -227,7 +333,7 @@ impl Shell {
                     match (self.games.side(), &self.game.install) {
                         (None, Some(i)) => i
                             .version()
-                            .map(|v| swofty_i18n::trf!("Version {version}", version = v))
+                            .map(|v| trf!("Version {version}", version = v))
                             .unwrap_or_else(|| tr("Found on this computer").to_owned()),
                         _ => self.found_line(game).1,
                     }
@@ -419,10 +525,8 @@ impl Shell {
                 let unsupported = self.game.install.as_ref().is_some_and(|i| {
                     super::unsupported_build::notice(&i.dir.join(swofty_core::GAME_EXE)).is_some()
                 });
-                let rebuild = !self.library.profile.is_vanilla() && !self.library.rebuild.is_empty();
                 unsupported
                     || self.low_memory_line().is_some()
-                    || rebuild
                     || self.saves_refused().is_some()
                     || self.saves.banner.as_ref().and_then(|b| b.lost()).is_some()
                     || self.saves_await_import()
@@ -431,16 +535,20 @@ impl Shell {
         }
     }
 
+    /// Whether a game beside F1 25 has something for the strip under the bar.
+    fn side_needs_you(&self, side: &Side) -> bool {
+        let ready = side.state() == SideState::Ready;
+        side.notice.is_some()
+            || side.state() == SideState::NoCore
+            || (ready && (side.odd_file || self.low_memory_line().is_some()))
+    }
+
     /// The strip under the bar while Play needs the player: a crash, a failed launch, a missing game, lost careers.
     pub(crate) fn status_strip(&self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         let row = if let Some(side) = self.games.side() {
             let gate = self.update_gate(&self.play_state());
-            let attention = side.notice.is_some()
-                || side.state() == SideState::NoCore
-                || (side.state() == SideState::Ready && side.odd_file)
-                || (side.state() == SideState::Ready && self.low_memory_line().is_some())
-                || !matches!(gate, Gate::Play | Gate::Installing | Gate::Restarting);
-            if !attention {
+            let waits = !matches!(gate, Gate::Play | Gate::Installing | Gate::Restarting);
+            if !waits && !self.side_needs_you(side) {
                 return None;
             }
             self.side_status_line(side, p, cx)

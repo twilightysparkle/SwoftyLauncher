@@ -730,6 +730,16 @@ void hub_calendar_tick()
         swofty::log("%s; the second look differs", hc::race_dates_line(c.dates, w, c.day, c.season, c.championship).c_str());
 }
 
+bool hub_calendar_day(unsigned &day)
+{
+    mem::Trust trust(runtime::HEAP_TRUST_MS);
+    uint16_t at = 0;
+    if (!today(at))
+        return false;
+    day = at;
+    return true;
+}
+
 std::string hub_calendar_now() { return calendar(snapshot()); }
 
 void hub_calendar_load_loop()

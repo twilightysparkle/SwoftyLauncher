@@ -693,10 +693,12 @@ impl Launching {
     ) {
         let launching = host.split().0;
         launching.entrants_ack_once = true;
+        launching.tracks_ack_once = true;
         launching.steam_saves_once = launching.steam_saves_last;
         if !Self::play_for(host, None, window, cx) {
             let launching = host.split().0;
             launching.entrants_ack_once = false;
+            launching.tracks_ack_once = false;
             launching.steam_saves_once = false;
         }
     }

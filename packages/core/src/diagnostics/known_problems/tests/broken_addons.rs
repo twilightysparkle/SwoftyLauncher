@@ -103,7 +103,7 @@ fn a_session_load_crash_on_aggressive_ai_alternate_3_0_0_names_it() {
     );
     assert!(d.what.contains("has been taken down"), "{}", d.what);
     assert!(
-        d.steps[0].contains("install it again from the Addon Browser"),
+        d.steps[0].contains("install it again from Discover"),
         "{}",
         d.steps[0]
     );

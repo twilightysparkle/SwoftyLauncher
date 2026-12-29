@@ -636,6 +636,9 @@ std::optional<std::vector<Times>> frame_times(const swofty::json::Value &frame, 
             sectors->if_array()->size() != 3 || !dq || !dq->is_bool())
             return std::nullopt;
         t.disqualified = dq->as_bool();
+        if (const auto *damage = c.find("damage");
+            damage && damage->is_int() && damage->as_int() >= 0 && damage->as_int() <= DAMAGE_DESTROYED)
+            t.damage = static_cast<uint8_t>(damage->as_int());
         for (size_t s = 0; s < 3; s++) {
             const auto &sector = (*sectors->if_array())[s];
             const auto *state = sector.find("state");
@@ -1055,6 +1058,10 @@ void Puppet::drop(const char *why)
     rate_ = 0;
     last_poses_.clear();
     times_.clear();
+    damage_shown_.clear();
+    damage_host_.clear();
+    damage_out_.clear();
+    damage_lines_ = 0;
     dropped_ = why;
     state_failed_ = false;
     if (std::exchange(next_, false))
@@ -1463,14 +1470,14 @@ void Puppet::follow_finish(Platform &p, uintptr_t weekend, int64_t now_ms)
     finish_ = Finish::failed;
 }
 
-void Puppet::car_updated(Platform &p, uintptr_t actor)
+std::string Puppet::car_updated(Platform &p, uintptr_t actor)
 {
     using namespace cardata;
     uint8_t car = 0;
     uintptr_t own = 0;
     if (!attached_ || quiet() || times_.empty() || !p.get(actor + ACTOR_SIM_ID, &car) || car >= times_.size() ||
         !p.get(attached_ + CAR_ACTORS + car * 8, &own) || own != actor)
-        return;
+        return {};
     const Times &t = times_[car];
     float clock = 0;
     p.get(attached_ + CLOCK, &clock);
@@ -1483,6 +1490,34 @@ void Puppet::car_updated(Platform &p, uintptr_t actor)
         p.put(data + SECTOR_TIMES + i * SECTOR_STRIDE + SECTOR_STATE, t.sector_state[i]);
     }
     p.put(data + DISQUALIFIED, static_cast<uint8_t>(t.disqualified ? 1 : 0));
+
+    // Once the room lets go, the game's own value stands again.
+    uint8_t before = 0;
+    if (!on_ || !t.damage || !p.get(data + DAMAGE, &before)) {
+        damage_shown_.erase(car);
+        return {};
+    }
+    if (const auto shown = damage_shown_.find(car); shown != damage_shown_.end())
+        before = shown->second;
+    uint8_t state = *t.damage;
+    const bool out = state > MAX_SHOWN_DAMAGE;
+    if (out) {
+        const auto last = damage_host_.find(car);
+        state = last != damage_host_.end() && last->second ? last->second : DAMAGE_FOR_OUT;
+    }
+    if (!p.put(data + DAMAGE, state))
+        return {};
+    damage_shown_[car] = state;
+    const std::string line = "race.puppet: car " + std::to_string(car);
+    if (!out)
+        damage_host_[car] = state;
+    else if (damage_out_.insert(car).second)
+        return line + ": host reports state " + std::to_string(*t.damage) + ", shown as " + std::to_string(state);
+    if (before == state || damage_lines_ >= MAX_DAMAGE_LINES)
+        return {};
+    damage_lines_++;
+    return line + " fault state " + std::to_string(before) + " -> " + std::to_string(state) + ", the host's" +
+           (damage_lines_ == MAX_DAMAGE_LINES ? "; no more of these in this session" : "");
 }
 
 } // namespace f1m::recording

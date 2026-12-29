@@ -59,6 +59,18 @@ fn note(n: ClientNote) {
         ClientNote::Warn(line) | ClientNote::OtherAccount(line) | ClientNote::GameFiles(line) => {
             crate::console::output::say("warn", &line)
         }
+        ClientNote::SeasonWithoutCareer { season, restart } => {
+            let then = match restart {
+                true => ", then save, close the game and play again to load its cars",
+                false => "",
+            };
+            crate::console::output::say(
+                "info",
+                &format!(
+                    "{season} is on, but there is no career in it yet: start one with New Career in the game{then}"
+                ),
+            )
+        }
         ClientNote::Stage(text) => crate::console::output::say("info", text),
         ClientNote::RunAsAdmin(program) => crate::console::output::say(
             "warn",

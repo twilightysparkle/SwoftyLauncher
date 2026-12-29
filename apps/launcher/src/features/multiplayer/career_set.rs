@@ -291,7 +291,7 @@ impl NewCareer {
             .into_iter()
             .find(|y| !offered.needed.contains_key(&season_addon(*y)))?;
         Some(trf!(
-            "Progressive {year} needs {addon}, which isn't in the Addon Browser.",
+            "Progressive {year} needs {addon}, which isn't in Discover.",
             year = year,
             addon = season_label(missing)
         ))
@@ -404,8 +404,8 @@ impl NewCareer {
 pub(crate) fn left_out_reason(entry: &SetEntry, verdict: &SetVerdict) -> String {
     match entry.why.as_deref().unwrap_or_default() {
         "not_marked" => tr("Not marked for Co-op").to_owned(),
-        "not_listed" => tr("Not on the Addon Browser").to_owned(),
-        "other_copy" => tr("Not the Addon Browser's copy").to_owned(),
+        "not_listed" => tr("Not on Discover").to_owned(),
+        "other_copy" => tr("Not Discover's copy").to_owned(),
         "not_builtin" => tr("Not the launcher's own copy").to_owned(),
         "needs" if !entry.needs_names.is_empty() => {
             trf!("Needs {names}", names = entry.needs_names.join(", "))
@@ -918,7 +918,7 @@ fn needs_text(missing: &[String]) -> String {
         .map(|id| season_of(id).map_or_else(|| id.clone(), |(year, _)| season_label(year)))
         .collect();
     trf!(
-        "This career needs {names}, which isn't in the Addon Browser.",
+        "This career needs {names}, which isn't in Discover.",
         names = names.join(", ")
     )
 }

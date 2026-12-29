@@ -1,3 +1,4 @@
+pub(crate) mod graphics_memory;
 pub(crate) mod low_memory;
 pub(crate) mod save_area;
 pub(crate) mod unsupported_build;
@@ -21,6 +22,7 @@ mod button;
 mod game_info;
 mod launch;
 pub(crate) mod picker;
+mod play_menu;
 mod side;
 mod status;
 

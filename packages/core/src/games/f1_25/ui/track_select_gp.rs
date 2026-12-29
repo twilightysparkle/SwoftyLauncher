@@ -3,7 +3,7 @@
 //! name and length.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use swofty_formats::erp::ErpFile;
 use swofty_formats::pkg::{Node, Pkg};
@@ -12,7 +12,7 @@ use super::archives::{Added, ArchiveWriter, read_frag, write_archive_copying};
 use super::era::{first_root, set_dbentry, set_layout, template_mut};
 use super::node::*;
 use super::track_select::{self as tt, TAB_BAR};
-use super::{Patch, Writer, check, hub, idf, share_setup, ui_file};
+use super::{Input, Patch, Writer, check, hub, idf, share_setup, ui_file};
 use crate::Result;
 
 pub const ARCHIVES: [&str; 2] = ["flow_frontend.erp", "screens/solo_container.erp"];
@@ -245,7 +245,7 @@ impl Edit {
 /// The Grand Prix track select edit of the archive `rel`, read from `input`; `None` when another addon's copy of the
 /// screen already has the tabs, or (with a warning) can't take them.
 pub(super) fn edit(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     rel: &str,
     lines: &mut Vec<String>,
@@ -302,7 +302,7 @@ pub(super) fn edit(
 /// part of the tab bar's components it lacks, and checks it and (when `frontend`, flow_frontend.erp got the edit too)
 /// flow_frontend.erp against the game's UI loader rules. The archives it wrote.
 pub(super) fn write_container(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     out: &Path,
     frontend: bool,

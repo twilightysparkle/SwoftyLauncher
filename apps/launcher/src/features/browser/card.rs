@@ -130,13 +130,28 @@ fn card_note(id: String, icon: IconName, color: Hsla, text: String) -> Stateful<
         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
 }
 
-fn platform_tag(w: Where, p: Palette) -> impl IntoElement {
-    let tested = w != Where::NotTested;
-    tag(w.label(), p).when(tested, |d| {
-        d.text_color(p.success)
-            .bg(p.success.opacity(0.1))
-            .border_color(p.success.opacity(0.35))
-    })
+fn platform_tag(id: &str, w: Where, p: Palette) -> AnyElement {
+    let (color, tested) = match w {
+        Where::NotTested => (p.warning, false),
+        _ => (p.success, true),
+    };
+    let mark = tag(w.label(), p)
+        .text_color(color)
+        .bg(color.opacity(0.1))
+        .border_color(color.opacity(0.35));
+    if tested {
+        return mark.into_any_element();
+    }
+    h_flex()
+        .id(SharedString::from(format!("{id}-untested")))
+        .flex_shrink_0()
+        .gap(px(4.))
+        .child(Icon::new(IconName::TriangleAlert).size(px(14.)).text_color(color))
+        .child(mark)
+        .tooltip(|window, cx| {
+            Tooltip::new(tr("Not tested with your game version. It may still work.")).build(window, cx)
+        })
+        .into_any_element()
 }
 
 /// The tag of an addon that works in career rooms; `only` is one only they list.
@@ -261,7 +276,7 @@ impl Shell {
                     )
                 })
                 .children(coop)
-                .children(platforms.into_iter().map(|w| platform_tag(w, p)))
+                .children(platforms.into_iter().map(|w| platform_tag(&id, w, p)))
                 .children(kinds.into_iter().map(|k| tag(k, p)))
                 .when(self.level_content(a), |d| {
                     d.child(crate::features::levels::level_content_tag(p))

@@ -98,7 +98,7 @@ When two addons set the same string key, load order decides, and the core's conf
 - `results` is `session.results.finalise`.
 - `session.end` and `session.unload` are `session.end` and `session.unload`.
 
-The 1.5 core accepts the last eight (`session.end`, `lap`, `flag`, `state`, `screen`, `pause`, `resume`, `results`) and never fires them; from the core that adds `session.unload`, `session.end` and `session.unload` do fire. From 1.10.0, `flag` fires with `session.flag` while the `telemetry` feature is on: `e->a` is the flag and `e->b` the yellow sectors (see [Race control](/reference/std/race-control#the-flag)). An older addon subscribed to one of them receives it on 1.6. The full list of events is on [Events](/std/events#the-lifecycle).
+The 1.5 core accepts the last eight (`session.end`, `lap`, `flag`, `state`, `screen`, `pause`, `resume`, `results`) and never fires them. From the core that adds `session.unload`, `session.end` and `session.unload` fire. From 1.10.0, `flag` fires with `session.flag` while the `telemetry` feature is on: `e->a` is the flag and `e->b` the yellow sectors (see [Race control](/reference/std/race-control#the-flag)). `pause` and `resume` fire on cores that export `SwoftyCorePauseReasons`, from the game's pause reason mask (see [Pause and resume](/reference/std/events#pause-and-resume)). `lap` fires from the core's ERS new-lap site, with the car's index in `e->a`; `SWOFTY_ERS_GUARD=0` turns it off (see [Sessions](/std/systems/sessions#a-car-s-lap)). `state`, `screen` and `results` are accepted and do not fire yet. The full list of events is on [Events](/std/events#the-lifecycle).
 
 ## What stays exactly as it is
 
@@ -108,7 +108,7 @@ The 1.5 core accepts the last eight (`session.end`, `lap`, `flag`, `state`, `scr
 - **Loading:** an older DLL has no `SwoftyAddonRegister`, and it loads at the stage its manifest says.
 - **Mixins:** chains, priorities, load order and the conflict rules don't change.
 - **Manifests:** every `swofty.json` field keeps its meaning, and `schema_version` stays 1.
-- **Addon commands:** a command an addon adds to the `swofty` CLI never becomes unreachable. Every addon command also runs as `swofty <addon id>:<command>`. When a built-in command has its name (1.6 adds `dev`, `test`, `registry` and `careers`), or another addon took it first, that form runs it, and `swofty --help` lists it there. No addon on the Addon Browser has a command with one of those names.
+- **Addon commands:** a command an addon adds to the `swofty` CLI never becomes unreachable. Every addon command also runs as `swofty <addon id>:<command>`. When a built-in command has its name (1.6 adds `dev`, `test`, `registry` and `careers`), or another addon took it first, that form runs it, and `swofty --help` lists it there. No published addon has a command with one of those names.
 - **Builds:** 1.6 records never change what the launcher builds: the core applies them in the game. A profile of older addons builds to the same game files. Only the core's own files and its version stamp differ, as with every launcher update, so the first Play after updating rebuilds once.
 - **Database room:** the core applies the database edits of build operations first and counts them on their own. 1.6 records are admitted against the room that's left. A 1.6 addon over that room is refused, and never removes an edit an older addon made.
 
@@ -126,11 +126,11 @@ Progressive keeps `ProgressiveRealTeam`, `ProgressiveFollowTeam`, `ProgressiveFo
 
 1.6.0 can't be tagged until these checks pass. Each later release runs them again.
 
-**1. Every addon on the Addon Browser, on both cores.** For every published version whose launcher range includes 1.5:
+**1. Every published addon, on both cores.** For every published version whose launcher range includes 1.5:
 
 ```text
 tools/compat/run.sh
-  for each addon version on the Addon Browser:
+  for each published addon version:
     download it
     build a profile with only it (plus its requirements) on the 1.5 core  -> files-1.5/, build.json
     build the same profile on the 1.6 core                                 -> files-1.6/, build.json

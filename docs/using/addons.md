@@ -25,7 +25,7 @@ Type in the search field above the list to search names, ids, authors and descri
 | **Type** | What it changes: Database, Archives, Text & UI, Simplified, Files, Code. Simplified is a mod merged into the game's shader packages, as the Simplified Suite loads `.serps` mods. |
 | **Source** | Built in, DB Editor, Imported, Installed. Imported addons come from the [Simplified Importer](/using/mods). |
 | **Sort** | Load order, Name, Author, On first |
-| **On**, **Off**, **Has updates**, **Problems**, **Has conflicts** | Toggles that show only addons in that state. The first four are one choice at a time. **Problems** and **Has conflicts** show only while an addon has them. |
+| **On**, **Off**, **Has updates**, **Has conflicts** | Toggles that show only addons in that state. The first three are one choice at a time. **Has conflicts** shows only while an addon has one. |
 
 Under its name, each row shows the addon's category, its types and a tag with its source. An addon that turns on an experimental feature of the game's core, such as the [overlay](/reference/std/overlay) or a [shader pack](/reference/addons/shader-packs)'s look, also has a **Uses experimental features** tag, and its panel lists the features. Tags also say what the addon does in game: **Draws over the game** (the overlay) and **Changes the picture** (a shader pack's look). Its panel lists them under **In game**. Each value shows how many addons match. **Clear** removes the search and every filter. An open panel closes when its addon no longer matches.
 
@@ -64,7 +64,7 @@ The list keeps its scroll position after an uninstall. Ticks are not available i
 
 Every modded profile lists every installed addon. An addon is on only in the profiles where you turn it on, and stays in the list, turned off, in the others. To leave an addon out of a profile, turn it off there. Its settings and its place in that profile's order stay. [Uninstall](#remove-an-addon) is the only way to take an addon off the list, and it takes it out of every profile.
 
-1.7.20 to 1.8.x listed only a profile's own addons, with **Add addons** above the list, **Add to** in the Addon Browser and **Remove from** in the addon's panel. 1.9.0 removed those buttons.
+1.7.20 to 1.8.x listed only a profile's own addons, with **Add addons** above the list, **Add to** in Discover and **Remove from** in the addon's panel. 1.9.0 removed those buttons.
 
 ## Folders
 
@@ -100,7 +100,7 @@ F1 2012 Season         F1 2012 has more teams than this track has garages (with 
 
 - When addons load below something they need, a bar at the top of the page says how many, with one large **Fix load order** button. It reorders the profile with the smallest change that puts every addon below what it needs, and keeps the rest of your order. If a folder would pull an addon back above what it needs, the addon leaves that folder and a message names it. The page checks the new order afterwards and checks conflicts again, so you see the result.
 - If addons need each other above themselves, the bar is red, names them and has a **Turn off X** button.
-- **Needs X, which is off** and **Needs X, which isn't installed** stop Play. **Turn X on** and **Install X** fix them. A version outside the required range says which version is installed and opens the Addon Browser.
+- **Needs X, which is off** and **Needs X, which isn't installed** stop Play. **Turn X on** and **Install X** fix them. A version outside the required range says which version is installed and opens Discover.
 - **Can't be on with X** is a declared conflict. **Turn X off** fixes it. Play stops on it before anything is built, and a strip across the top of the page names both addons: **Y conflicts with X. Turn one of them off on the Addons page**.
 - **Changes rows that X adds** comes from the profile's last build: the addon's database changes waited for rows X adds. **Fix load order** puts it below X.
 - Addons in Built In, such as Simplified for Swofty, don't move and never show an order problem. **Fix load order** leaves them in place, and the addons below them win where they overlap. The build still loads them after every addon they require or load after.
@@ -132,11 +132,11 @@ Change a value under **Settings** in the addon's panel. **Reset to defaults** pu
 
 Select **Uninstall** in the addon's panel and confirm. Uninstalling an addon takes it out of every profile, with its settings and its place in the order. Built-in addons can't be uninstalled.
 
-The launcher keeps your copy for 14 days, unless the Addon Browser has the same one to install again. The copy of a DB Editor addon has its changes. To keep them longer, select **Export** › **Share addon (.zip)** in the [DB Editor](/using/db-editor) first.
+The launcher keeps your copy for 14 days, unless Discover has the same one to install again. The copy of a DB Editor addon has its changes. To keep them longer, select **Export** › **Share addon (.zip)** in the [DB Editor](/using/db-editor) first.
 
 ## Get an old copy back
 
-When you uninstall an addon or install a file over it, the launcher keeps the copy you had for 14 days in `$DATA/set-aside/replaced-addons/f1_25/` and says so. Each copy's folder is named after the addon's id, its version and a number for the time. The launcher keeps none when the new files are the same, or when the Addon Browser still has that very version and you haven't changed it. For an addon installed with an earlier launcher version it always keeps one. An update from the Addon Browser keeps none.
+When you uninstall an addon or install a file over it, the launcher keeps the copy you had for 14 days in `$DATA/set-aside/replaced-addons/f1_25/` and says so. Each copy's folder is named after the addon's id, its version and a number for the time. The launcher keeps none when the new files are the same, or when Discover still has that very version and you haven't changed it. For an addon installed with an earlier launcher version it always keeps one. An update from Discover keeps none.
 
 **Settings** › **Storage** › **Cleanup** shows how much space the kept copies take. **Open folder** opens their folder, and **Delete copies** deletes all of them.
 
@@ -150,7 +150,7 @@ A profile saved by a newer launcher keeps the settings this launcher doesn't kno
 
 ## Withdrawn versions {#withdrawn}
 
-An installed version that was withdrawn from the [Addon Browser](/using/addon-browser) shows **Withdrawn** on its row. Its panel says so and has **Turn off**. The launcher leaves it installed and doesn't turn it off. **Play** names the withdrawn addons that are on. When F1 25 crashes or stays on the loading screen, the crash screen names them too.
+An installed version that was withdrawn from [Discover](/using/addon-browser) shows **Withdrawn** on its row. Its panel says so and has **Turn off**. The launcher leaves it installed and doesn't turn it off. **Play** names the withdrawn addons that are on. When F1 25 crashes or stays on the loading screen, the crash screen names them too.
 
 ## Built-in addons
 
@@ -159,7 +159,7 @@ An installed version that was withdrawn from the [Addon Browser](/using/addon-br
 | **SwoftyMod** | Loads addons in game and adds **ADDON SETTINGS**. It's always on in modded profiles |
 | **Simplified for Swofty** | Team Simplified's addon: the [Simplified Importer](/using/mods). The launcher installs it, [keeps it up to date](/using/updating#simplified-for-swofty) and keeps it on |
 
-Every other addon, including [Swofty's own](/using/swofty-addons), comes from the [Addon Browser](/using/addon-browser).
+Every other addon, including [Swofty's own](/using/swofty-addons), comes from [Discover](/using/addon-browser).
 
 ## Careers that need an addon
 

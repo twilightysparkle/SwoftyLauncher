@@ -229,8 +229,8 @@ void era_home_route();
 void era_session_load();
 // Logs why and closes the game at a session load it would crash on (exit code era::CONTINUE_STOP_EXIT).
 [[noreturn]] void era_stop_session_load(const std::string &why);
-// A session load begins in this game mode: the co-op list guard (guards/career/coop_list_guard.cpp) acts in a Co-op
-// career only.
+// A session load begins in this game mode, which the co-op list guard (guards/career/coop_list_guard.cpp) words its
+// stop by.
 void coop_list_load(const std::string &game_mode);
 // Whether the Time Trial session being loaded holds a list no box names (its name in `list`): its laps get no board.
 bool era_session_unlisted(std::string &list);
@@ -364,6 +364,12 @@ void watchdog_screen(const char *name);
 void hub_calendar_flow(uint32_t hash, uint32_t to);
 void hub_calendar_team_hq();
 void hub_calendar_tick();
+// The career day from the game's clock; false without a career or when it does not read.
+bool hub_calendar_day(unsigned &day);
+// The stopped time advance log (time_advance.cpp): the flow and screen feeds, and the frame's look.
+void time_advance_flow(uint32_t to, const char *name);
+void time_advance_screen(const char *name);
+void time_advance_tick();
 void hub_calendar_load_loop();
 std::string hub_calendar_now();
 std::string standings_place();
@@ -372,6 +378,11 @@ void session_load_without_weekend(const std::string &mode);
 void hub_calendar_added(void *calendar, const void *activity, uint32_t day);
 void load_stall_flow(uint32_t hash, uint32_t to, const char *name);
 void session_job_probe_flow(uint32_t to, const char *name);
+// The tyre effect list guard (tyre_vfx_guard.cpp), run from the entry probe's hook. tyre_vfx_entry gives the address to
+// continue at when the call is to be skipped, else 0.
+bool tyre_vfx_wanted();
+void tyre_vfx_placed(const char *failure);
+uintptr_t tyre_vfx_entry(uint32_t vehicle, uint32_t wheel, uint64_t visual, uint64_t stack);
 void load_stall_screen(const char *name);
 // A UI screen opened (ui.cpp), named in the blank UI element log (blank_element_guard.cpp).
 void blank_element_screen(const char *name);
@@ -409,6 +420,13 @@ void physics_ops_flow(uint32_t to, const char *name);
 void physics_ops_tick();
 // Finds the route record behind the load-stall report's front end boot route section (boot_route.cpp).
 void boot_route_setup();
+// The load-stall report's Team HQ scene section and the career states' long Entering lines (team_hq.cpp).
+void team_hq_setup();
+void team_hq_flow(uint32_t hash, uint32_t to, const char *name, uint64_t state);
+void team_hq_poll();
+size_t team_hq_report(char *out, size_t cap);
+// The game log's last decal and vehicle state changes, for the crash report.
+size_t decal_steps_text(char *out, size_t cap);
 // Finds the resource module behind the load-stall report's asset loader section (asset_loader.cpp).
 void asset_loader_setup();
 void tyre_models_tick();

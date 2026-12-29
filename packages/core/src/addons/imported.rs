@@ -180,7 +180,7 @@ pub(crate) fn refuse_listed(store: &Store, m: &AddonManifest) -> Result<()> {
     match AddonManifest::load(&dir) {
         Ok(have) if is_import(&have) && !store.registry_install_path(&m.id).is_file() => {
             Err(Error::Other(format!(
-                "{} is an import with the id of {}; remove it on the Addons page to install {} from the Addon Browser",
+                "{} is an import with the id of {}; remove it on the Addons page to install {} from Discover",
                 have.name, m.name, m.name
             )))
         }

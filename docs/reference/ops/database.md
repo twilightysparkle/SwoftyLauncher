@@ -179,6 +179,24 @@ virtual lists: 76 moved above the count (230 lists left for the game), 2 list fi
 
 A stock list stays where it is, and nothing moves when the table's last row is a stock list.
 
+### Row counts in imported mods
+
+A mod made for an older version of the game can carry that version's row counts (`_instancecount_`). The game reads no row above a table's count, so a lower one hides rows: the next added row takes a place that is in use and the build fails, or the game crashes looking a hidden row up. In a mod an importer made from files, a `set` or `put-record` that lowers a count is left out, and the build warns once for the mod:
+
+```text
+<name>: made for an older version of the game: <n> lower row count(s) in its database left out; rows above a lower count are hidden, and the game doesn't start or crashes without them
+```
+
+Raising a count applies as usual. A calendar's event count and an entrant list's entrant count can still go down, so a mod with a shorter season or a smaller grid keeps it. Addons that are not imported mods, DB Editor packages included, can lower any count.
+
+An imported mod's `set` or `put-record` that would change a row another addon added is left out too. A whole database that adds its own rows puts them where the addon's row is, and would overwrite it:
+
+```text
+<name>: <n> change(s) in its database left out: they would overwrite a row <other> added, so what <name> puts in that place is missing. Turn <name> or <other> off
+```
+
+For the same reason, a build error that names an imported mod only says to turn it off, not to move it.
+
 ### Removing stock records
 
 A `remove-record` of a key in the game's stock database is skipped. The build warns once per addon with the count:

@@ -8755,7 +8755,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-addon"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "semver",
  "serde",
@@ -8766,7 +8766,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-ads"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "open",
  "serde",
@@ -8778,23 +8778,25 @@ dependencies = [
 
 [[package]]
 name = "swofty-ads-helper"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "gtk",
+ "serde_json",
  "swofty-ads",
+ "swofty-render-host",
  "wry",
 ]
 
 [[package]]
 name = "swofty-builtins"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "swofty-addon",
 ]
 
 [[package]]
 name = "swofty-cli"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "anyhow",
  "clap",
@@ -8805,12 +8807,13 @@ dependencies = [
  "swofty-builtins",
  "swofty-core",
  "swofty-formats",
+ "swofty-render",
  "swofty-shaders",
 ]
 
 [[package]]
 name = "swofty-core"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "aes 0.9.4",
  "aws-lc-rs",
@@ -8833,6 +8836,7 @@ dependencies = [
  "sha2 0.11.3",
  "swofty-addon",
  "swofty-formats",
+ "swofty-line-thinning",
  "swofty-shaders",
  "tar",
  "thiserror 2.0.27",
@@ -8843,7 +8847,7 @@ dependencies = [
 
 [[package]]
 name = "swofty-formats"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "aes 0.9.4",
  "bcdec_rs",
@@ -8858,14 +8862,14 @@ dependencies = [
 
 [[package]]
 name = "swofty-i18n"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "swofty-launcher"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8885,6 +8889,8 @@ dependencies = [
  "swofty-formats",
  "swofty-i18n",
  "swofty-preview",
+ "swofty-render",
+ "swofty-render-host",
  "swofty-shaders",
  "tokio",
  "ureq",
@@ -8906,8 +8912,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "swofty-line-thinning"
+version = "1.13.76"
+
+[[package]]
 name = "swofty-preview"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "image",
  "pollster 1.0.3",
@@ -8923,12 +8933,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "swofty-render"
+version = "1.13.76"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "swofty-render-host"
+version = "1.13.76"
+dependencies = [
+ "base64 0.23.1",
+ "gtk",
+ "libc",
+ "serde",
+ "serde_json",
+ "swofty-render",
+ "webkit2gtk",
+ "webview2-com",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "wry",
+]
+
+[[package]]
 name = "swofty-sdk"
-version = "1.13.65"
+version = "1.13.76"
 
 [[package]]
 name = "swofty-shaders"
-version = "1.13.65"
+version = "1.13.76"
 dependencies = [
  "serde",
  "serde_json",

@@ -1,6 +1,6 @@
 ---
 title: Custom tracks
-description: Custom tracks in F1 Manager 2024 take an id of their own and race next to the stock tracks. The Addon Browser lists 14, from Autopolis to Saudi Arabia Reverse.
+description: Custom tracks in F1 Manager 2024 take an id of their own and race next to the stock tracks. Discover lists 14, from Autopolis to Saudi Arabia Reverse.
 ---
 
 # Custom tracks
@@ -13,9 +13,9 @@ Bahrain Reverse  ·  new track, id 43  ·  57 laps  ·  5.412 km
 
 <!-- TODO(docs): from the uicore lane's core.js applyTrackRecords (place) and lib/menu.js TracksPage (70fd78049). A shot of the Tracks tab waits for uicore's full-frame shots of the page (not proof/uicore/run7/*.png). -->
 
-## Tracks in the Addon Browser
+## Tracks in Discover {#tracks-in-the-addon-browser}
 
-Each is an addon in the **Addon Browser** under **F1 Manager 2024**, credited to its creator as on its listing. The id is the track's own.
+Each is an addon in **Discover** under **F1 Manager 2024**, credited to its creator as on its listing. The id is the track's own.
 
 ```text
 31  Autopolis              Sviter

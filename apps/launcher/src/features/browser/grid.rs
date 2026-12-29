@@ -16,8 +16,8 @@ use crate::ui::kit::Btn;
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
-use crate::ui::tile;
 use crate::ui::tokens::space::GUTTER;
+use crate::ui::{back_button, tile};
 
 /// All addons under Discover's header: `bar` over `body`, which runs to the page's right edge.
 fn discover_body(bar: Div, body: impl IntoElement) -> AnyElement {
@@ -199,8 +199,56 @@ impl Shell {
         discover_body(div(), body)
     }
 
+    /// How many of Discover's addons are installed, while Has updates is the only filter and none has one.
+    fn all_up_to_date(&self) -> Option<usize> {
+        let b = &self.browser;
+        if b.feed.trouble.is_some() {
+            return None;
+        }
+        let only = b.facets.iter().eq([&Facet::State(Want::Update)]);
+        let searched = b.grid_cache.as_ref().is_some_and(|c| !c.query.is_empty());
+        if !only || searched || b.addons.iter().any(|a| self.catalog_update(&a.id).is_some()) {
+            return None;
+        }
+        let installed = b
+            .addons
+            .iter()
+            .filter(|a| self.installed_version(&a.id).is_some())
+            .count();
+        (installed > 0).then_some(installed)
+    }
+
     fn grid_empty(&self, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let game = self.browser.game.info().name;
+        if let Some(n) = self.all_up_to_date() {
+            let checked = match self.browser.feed.fetched_at {
+                _ if self.browser.feed.fetching => tr("Checking the registry for addons…").to_owned(),
+                Some(at) => trf!("Checked {when}.", when = since_time(at)),
+                None => String::new(),
+            };
+            let actions = h_flex()
+                .gap(px(8.))
+                .child(
+                    Btn::new("browser-current-all", tr("Back to all addons"), p)
+                        .icon(IconName::LayoutGrid)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.clear_filters(cx);
+                            this.shelve(None, cx);
+                        })),
+                )
+                .child(
+                    Btn::new("browser-current-check", tr("Check again"), p)
+                        .icon(IconName::RefreshCw)
+                        .disabled(self.browser.feed.fetching)
+                        .on_click(cx.listener(|this, _, _, cx| Browser::fetch_catalog(this, cx))),
+                );
+            let title = trn(
+                n,
+                "Your {count} addon from Discover is up to date",
+                "All {count} addons from Discover are up to date",
+            );
+            return self.empty(IconName::CircleCheck, title, checked, actions, p);
+        }
         let reached = self.browser.feed.live && self.browser.feed.trouble.is_none();
         let (title, body, action) = if self.browser.addons.is_empty() && reached && !self.browser.typed() {
             (
@@ -380,7 +428,17 @@ impl Shell {
                             this.landing_row(row, width, p, cx)
                         }
                     } else {
+                        let section = this.browser.section.filter(|_| query.is_empty());
                         v_flex()
+                            .children(section.map(|s| {
+                                h_flex()
+                                    .gap(px(14.))
+                                    .child(
+                                        back_button("browser-section-back")
+                                            .on_click(cx.listener(|this, _, _, cx| this.shelve(None, cx))),
+                                    )
+                                    .child(section_head(s.title(), Some(count.clone()), p))
+                            }))
                             .children(this.creators_found(&query, p, cx))
                             .into_any_element()
                     });

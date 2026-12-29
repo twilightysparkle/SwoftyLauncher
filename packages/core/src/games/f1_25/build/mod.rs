@@ -1,4 +1,5 @@
 mod addons;
+mod ahead;
 mod archives;
 mod broadcast;
 mod buildhash;
@@ -9,7 +10,7 @@ pub(crate) mod digests;
 mod failure;
 mod files;
 mod finish;
-mod frames;
+pub(crate) mod frames;
 mod hooks;
 mod inputs;
 mod loader;
@@ -31,6 +32,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use self::ahead::Ahead;
 use self::hooks::Hooks;
 use self::inputs::Inputs;
 use self::originals::check_originals;
@@ -434,9 +436,10 @@ fn build_pass(
         ),
         Some((made, addons)) => {
             let tracks = Arc::new(BuildTracks::of(made));
-            let changed = crate::diagnostics::phases::time_part("build.hooks_again", || {
-                hooks.ask_again(run, &registry, &setup.features, &addons, &tracks)
-            })?;
+            let changed =
+                crate::diagnostics::phases::time_part("build.hooks_again", || {
+                    hooks.ask_again(run, &registry, &setup.features, &addons, &tracks)
+                })? | registry::changed_since(&inputs.hook_files, &registry::hook_files(run, &registry));
             if changed {
                 std::fs::remove_dir_all(&pipeline.built.overlay).ok();
                 crate::diagnostics::phases::note(
@@ -453,6 +456,11 @@ fn build_pass(
         }
         None => {}
     }
+    // Not sooner: a Play that reuses its last build would only be slower for it, and so would the database.
+    let ahead = match frames::off() {
+        true => Ahead::default(),
+        false => Ahead::start(&store.root.join("cache"), &inputs::refits_path(store, profile)),
+    };
     if let Some(places) = &places {
         crate::diagnostics::phases::time_part("build.database.place", || {
             pipeline.place_tracks(&inputs.tracks, places)
@@ -477,7 +485,21 @@ fn build_pass(
     crate::diagnostics::phases::time_part("build.vp_tables", || {
         pipeline.fit_velocity_tables(&inputs.tracks)
     })?;
-    crate::diagnostics::phases::time_part("build.frames", || pipeline.fit_frames(&inputs.tracks))?;
+    let intact = crate::diagnostics::phases::time_part("build.frames", || {
+        pipeline.fit_frames(&inputs.tracks, &ahead)
+    })?;
+    drop(ahead);
+    if !intact {
+        crate::diagnostics::phases::note(
+            "frames: a placed track changed since a build kept it; building again with the track placed anew",
+        );
+        return Ok(ControlFlow::Continue(Again {
+            tracks: Arc::clone(&tracks),
+            told,
+            replies: hooks.replies(),
+            left_out_db: left_out_db.clone(),
+        }));
+    }
     crate::now_doing("placing files");
     pipeline.loader_files(&inputs, &edits, &std16)?;
     pipeline

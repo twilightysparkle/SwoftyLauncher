@@ -9,6 +9,7 @@ use super::findings::{Finding, Report};
 use super::flows::str_of;
 use super::stock::{layout_groups, node_scene};
 use super::{UiInput, scene_edit, ui_edit};
+use crate::parallel::{CHECKING, try_in_parallel, workers};
 use crate::ui::catalog::{Catalog, Engine, Scene, Scenes};
 use crate::ui::node::*;
 
@@ -233,15 +234,56 @@ pub(super) fn resolves(scenes: &Scenes, ctx: Option<u64>, ids: &[u32]) -> bool {
     scenes.resolve_ids(ids, sid)
 }
 
+/// A ui file an edit changed: the fragment `index` of the resource `name` of `archive`, what it was before,
+/// and the scenes the archive holds now and held before.
+struct Changed<'a> {
+    archive: &'a str,
+    name: &'a str,
+    ui: bool,
+    index: usize,
+    data: &'a [u8],
+    old: Option<&'a [u8]>,
+    scenes: &'a Scenes,
+    before: &'a Scenes,
+}
+
+impl Changed<'_> {
+    fn check(&self, cat: &Catalog, engine: &Engine) -> crate::Result<Report> {
+        let Self { archive, name, .. } = *self;
+        let mut report = match self.ui {
+            true => {
+                let input = UiInput {
+                    resource: name,
+                    frag: &format!("ui#{}", self.index),
+                    data: self.data,
+                    stock: self.old,
+                };
+                let mut report = ui_edit(&input, self.scenes, cat, engine)?;
+                for f in scene_bindings(archive, &input, self.scenes, self.before, cat)? {
+                    report.add(f);
+                }
+                report
+            }
+            false => scene_edit(name, self.data, cat)?,
+        };
+        for f in report.hard.iter_mut().chain(report.warnings.iter_mut()) {
+            if !f.at.starts_with(archive) {
+                f.at = format!("{archive}: {name}: {}", f.at);
+            }
+        }
+        Ok(report)
+    }
+}
+
 pub fn archives(
     edited: &[ArchiveUi],
     stock: &[ArchiveUi],
     cat: &Catalog,
     engine: &Engine,
 ) -> crate::Result<Report> {
-    let mut report = Report::default();
     let empty = ArchiveUi::default();
     let mut layouts = LayoutMemo::new();
+    let mut archives = Vec::new();
     for a in edited {
         let s = stock.iter().find(|s| s.archive == a.archive).unwrap_or(&empty);
         let changed: Vec<(&String, &String, &Vec<Vec<u8>>)> = a
@@ -253,38 +295,32 @@ pub fn archives(
         if changed.is_empty() {
             continue;
         }
-        let (scenes, before) = (a.scenes(&mut layouts), s.scenes(&mut layouts));
+        archives.push((a, s, changed, a.scenes(&mut layouts), s.scenes(&mut layouts)));
+    }
+    let mut files = Vec::new();
+    for (a, s, changed, scenes, before) in &archives {
         for (name, kind, frags) in changed {
-            let base = s.resources.get(name).map(|(_, f)| f);
+            let base = s.resources.get(*name).map(|(_, f)| f);
             for (i, data) in frags.iter().enumerate() {
                 let old = base.and_then(|f| f.get(i)).map(Vec::as_slice);
-                if old == Some(data.as_slice()) || !swofty_formats::pkg::is_pkg(data) {
-                    continue;
-                }
-                let frag = format!("{}#{i}", if kind == "UIDF" { "ui" } else { "idf" });
-                let mut r = if kind == "UIDF" {
-                    let input = UiInput {
-                        resource: name,
-                        frag: &frag,
+                if old != Some(data.as_slice()) && swofty_formats::pkg::is_pkg(data) {
+                    files.push(Changed {
+                        archive: &a.archive,
+                        name,
+                        ui: *kind == "UIDF",
+                        index: i,
                         data,
-                        stock: old,
-                    };
-                    let mut r = ui_edit(&input, &scenes, cat, engine)?;
-                    for f in scene_bindings(&a.archive, &input, &scenes, &before, cat)? {
-                        r.add(f);
-                    }
-                    r
-                } else {
-                    scene_edit(name, data, cat)?
-                };
-                for f in r.hard.iter_mut().chain(r.warnings.iter_mut()) {
-                    if !f.at.starts_with(&a.archive) {
-                        f.at = format!("{}: {name}: {}", a.archive, f.at);
-                    }
+                        old,
+                        scenes,
+                        before,
+                    });
                 }
-                report.extend(r);
             }
         }
+    }
+    let mut report = Report::default();
+    for r in try_in_parallel(&files, workers(CHECKING), |f| f.check(cat, engine))? {
+        report.extend(r);
     }
     let mut copies: BTreeMap<&String, Vec<CopyOf>> = BTreeMap::new();
     for a in edited {

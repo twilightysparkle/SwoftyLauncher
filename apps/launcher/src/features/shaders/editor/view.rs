@@ -166,10 +166,11 @@ impl ShadersView {
             .border_color(p.border)
             .child(
                 EmptyState::new(IconName::Palette, tr("No config selected"))
-                    .body(tr("Pick one on the right, or start a new one."))
+                    .body(tr("Pick a config from the list on the left, or make a new one."))
                     .action(
                         Button::new("shaders-empty-new")
                             .outline()
+                            .h(px(38.))
                             .icon(IconName::Plus)
                             .label(tr("New config"))
                             .disabled(self.busy)

@@ -86,6 +86,7 @@ case Status::late:        break;   // a re-entrant read from inside this registr
 }
 ```
 
+- **The struct is a record:** its fields are listed with `SWOFTY_RECORD`, and the value types it is made of (`Ref`, `Keyed`, `Text`, `Colour`, `Path` and the rest) are in [Record values](/reference/std/record).
 - **A `Ref` is checked when the registry resolves,** not when you write it. `cars::vehicles["swofty.classic-seasons-2017/feraari"]` compiles, and reading it gives `Status::no_record`.
 - **A `Ref` in the value you get back is already resolved:** `resolved()` is true, or the element that held an `.optional()` ref is gone, or an `.or_else()` ref points at its fallback.
 - **The game's database loads after `SWOFTY_REGISTER` runs.** A `game/` record has no value to read there. Layers and selectors you register on `game/` records run after the database loads.

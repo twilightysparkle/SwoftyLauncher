@@ -1,3 +1,4 @@
+#include "core/guards/engine/phys_island_logic.hpp"
 #include "core/guards/engine/phys_list_logic.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/loader/hook_install.hpp"
@@ -29,9 +30,10 @@
 // Three hooks. In the merge, a contact whose two bodies are the same body is taken down the game's own path for a contact
 // with one body (the second body null). Where the merge walks the list of an island it folds into another (two walks),
 // the list is walked first, bounded at 4096 nodes; one that does not end is searched for its cycle and the node that
-// closes it gets a null next. The world step does the same with the world body list, bounded at 65536 nodes. The first
-// time each case fires, and again no more than every two minutes, the line names it with the pointers and the add-on
-// modules loaded, so the add-on that feeds the bad pair can be told.
+// closes it gets a null next, and the body count of the island it was folded into, which had both counts added already,
+// is lowered to what its list reaches. The world step does the same with the world body list, bounded at 65536 nodes. The
+// first time each case fires, and again no more than every two minutes, the line names it with the pointers and the
+// add-on modules loaded, so the add-on that feeds the bad pair can be told.
 //
 // SWOFTY_PHYS_LIST_GUARD=0 turns it off.
 
@@ -117,12 +119,13 @@ void merge(safetyhook::Context &c)
 auto island_step = [](uintptr_t n) { return load(n + pl::ISLAND_NEXT); };
 auto island_cut = [](uintptr_t n) { store(n + pl::ISLAND_NEXT, 0); };
 
-void fold(uintptr_t island)
+void fold(uintptr_t island, uintptr_t into)
 {
     uintptr_t head = load(island + pl::ISLAND_HEAD);
     pl::Cycle cy = pl::repair(head, island_step, island_cut, pl::ISLAND_CAP);
     if (!cy.found)
         return;
+    runtime::phys_island::trim(into, runtime::phys_island::BODIES);
     pl::Context x;
     x.island = island;
     x.head = head;
@@ -130,9 +133,9 @@ void fold(uintptr_t island)
     report(pl::Case::island_cycle, x);
 }
 
-void fold_a(safetyhook::Context &c) { fold(c.rax); }
+void fold_a(safetyhook::Context &c) { fold(c.rax, c.r15); }
 
-void fold_b(safetyhook::Context &c) { fold(c.rbx); }
+void fold_b(safetyhook::Context &c) { fold(c.rbx, c.rax); }
 
 auto world_step = [](uintptr_t body) {
     uintptr_t next = load(body + pl::WORLD_NEXT);

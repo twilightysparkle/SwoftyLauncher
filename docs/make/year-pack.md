@@ -317,7 +317,7 @@ Open Grand Prix, pick **F1 2008** in the Addons row, and race Albert Park. `swof
 ## When something's missing
 
 - **A track the calendar names isn't installed:** that round is left out of the box's calendar, and of a career's 2008 season.
-- **The player turns the pack off:** the F1 2008 box disappears. Careers that raced 2008 in it need the pack: the launcher warns before Play, and a guard stops the load. A career that hasn't reached 2008 yet stops at the season break if the pack is still off.
+- **The player turns the pack off:** the F1 2008 box disappears. Careers that raced 2008 in it need the pack: the launcher warns before Play, and [Resume Career](/std/dependencies#resume-career) asks **Load Anyway** or **Back** before it loads them.
 - **An AI mod changes every F1 car:** it skips the 2008 cars' protected pace, unless the player turns on **Also change year packs** for that mod.
 
 ## Publish

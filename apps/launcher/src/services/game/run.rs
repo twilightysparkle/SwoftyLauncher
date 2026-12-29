@@ -86,6 +86,7 @@ impl Launch {
             ask_missing_entrants,
         ));
         room_environment(&mut c, netplay, row_ids);
+        render_host_environment(&mut c);
         let request_file = install.dir.join(DIRECT_START_FILE);
         std::fs::remove_file(&request_file).ok();
         let direct_start = match direct_start {
@@ -401,6 +402,25 @@ pub fn cause_first(failure: &str) -> String {
     match reason.rsplit_once(": ") {
         Some((doing, cause)) if !cause.trim().is_empty() => format!("{cause} ({doing})"),
         _ => reason.to_owned(),
+    }
+}
+
+/// The CLI runs the render service while the game runs. Its webview process is this launcher on Windows and the
+/// `swofty-ads` beside it on Linux, wherever the CLI itself is.
+fn render_host_environment(c: &mut Command) {
+    if std::env::var_os(swofty_render::HOST_ENV).is_some() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let host = if cfg!(windows) {
+        exe
+    } else {
+        exe.with_file_name("swofty-ads")
+    };
+    if host.is_file() {
+        c.env(swofty_render::HOST_ENV, host);
     }
 }
 

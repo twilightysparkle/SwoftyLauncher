@@ -47,21 +47,8 @@ impl Shell {
             Facet::State(State::On) => self.addon_on(m),
             Facet::State(State::Off) => !self.addon_on(m),
             Facet::State(State::Update) => self.update_ready(m),
-            Facet::State(State::Problems) => self.has_problem(m),
             Facet::Conflicts => !self.live_pairs(m).is_empty(),
         }
-    }
-
-    /// Whether the list flags `m`: a load order problem, a note from the last session, a withdrawn
-    /// version, a track left out, skipped removals or an import kept separate.
-    pub(super) fn has_problem(&self, m: &AddonItem) -> bool {
-        let id = m.manifest.id.as_str();
-        !self.problems_for(id).is_empty()
-            || self.addons.status.get(id).is_some_and(|l| !l.is_empty())
-            || self.withdrawn_note(m).is_some()
-            || !m.left_out.is_empty()
-            || self.stock_removals(m) > 0
-            || self.kept_separate(m).is_some()
     }
 
     pub(super) fn passes(&self, m: &AddonItem, query: &str, except: Option<Group>) -> bool {
@@ -238,8 +225,8 @@ impl Shell {
         menu
     }
 
-    /// One toggle for a state, or for addons with conflicts. The states are one choice at a time; Problems and
-    /// Has conflicts only show while some addon has them.
+    /// One toggle for a state, or for addons with conflicts. The states are one choice at a time; Has
+    /// conflicts only shows while some addon has them.
     fn state_toggle(
         &self,
         query: &str,
@@ -254,7 +241,6 @@ impl Shell {
             Facet::State(State::On) => (IconName::Power, f.label()),
             Facet::State(State::Off) => (IconName::PowerOff, f.label()),
             Facet::State(State::Update) => (IconName::CircleArrowUp, tr("Has updates")),
-            Facet::State(State::Problems) if n > 0 || on => (IconName::TriangleAlert, f.label()),
             Facet::Conflicts if n > 0 || on => (IconName::Swords, f.label()),
             _ => return None,
         };

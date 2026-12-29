@@ -8,12 +8,19 @@ use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_i18n::{tr, trf};
 
-use super::{CRUMBS_SHOWN, Ring, View};
+use super::{Ring, Tab, View, tab_label};
 use crate::shell::Shell;
 use crate::ui::back_row;
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
+
+/// Where a part of the path above a page leads.
+#[derive(Clone, Copy)]
+enum Crumb {
+    Shelf(Tab),
+    Creators,
+}
 
 impl Shell {
     pub(in crate::features::browser) fn publisher_avatar(
@@ -105,24 +112,29 @@ impl Shell {
             .children(credit)
     }
 
-    /// The Back button and the trail, above the part of the page that scrolls.
+    /// The Back button and where the page is in Discover, above the part of the page that scrolls.
     pub(in crate::features::browser) fn back_bar(&self, p: Palette, cx: &mut Context<Self>) -> Div {
         let b = &self.browser;
-        let mut crumbs: Vec<(Option<usize>, String)> = b
-            .trail
-            .steps()
-            .iter()
-            .enumerate()
-            .map(|(i, (v, _))| (Some(i), b.view_label(v)))
-            .collect();
-        crumbs.push((None, b.view_label(b.trail.view())));
-        let cut = crumbs.len().saturating_sub(CRUMBS_SHOWN);
-        let mut parts: Vec<AnyElement> = Vec::new();
-        if cut > 0 {
-            parts.push(div().child("…").into_any_element());
+        let mut crumbs = vec![(Some(Crumb::Shelf(None)), tr("Discover").to_owned())];
+        match b.trail.view() {
+            View::Grid | View::Installed(_) => {}
+            View::Creators => crumbs.push((None, tr("Creators").to_owned())),
+            View::Author(id) => {
+                crumbs.push((Some(Crumb::Creators), tr("Creators").to_owned()));
+                crumbs.push((None, b.publisher_name(id)));
+            }
+            View::Addon(id) => {
+                let addon = b.find(id);
+                if let Some(a) = addon.filter(|_| b.typed()) {
+                    let tab = Some(a.category());
+                    crumbs.push((Some(Crumb::Shelf(tab)), tab_label(tab).to_owned()));
+                }
+                crumbs.push((None, addon.map_or_else(|| id.clone(), |a| a.name.clone())));
+            }
         }
-        for (n, (at, text)) in crumbs.into_iter().skip(cut).enumerate() {
-            if n > 0 || cut > 0 {
+        let mut parts: Vec<AnyElement> = Vec::new();
+        for (n, (to, text)) in crumbs.into_iter().enumerate() {
+            if n > 0 {
                 parts.push(
                     Icon::new(IconName::ChevronRight)
                         .size(px(12.))
@@ -130,18 +142,20 @@ impl Shell {
                         .into_any_element(),
                 );
             }
-            parts.push(match at {
-                Some(i) => div()
-                    .id(SharedString::from(format!("browser-crumb-{i}")))
-                    .max_w(px(220.))
-                    .truncate()
+            parts.push(match to {
+                Some(to) => div()
+                    .id(SharedString::from(format!("browser-crumb-{n}")))
+                    .flex_shrink_0()
                     .cursor_pointer()
                     .hover(move |s| s.text_color(p.text).underline())
                     .child(text)
-                    .on_click(cx.listener(move |this, _, _, cx| this.browse_back_to(i, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| match to {
+                        Crumb::Shelf(tab) => this.browse_shelf(tab, cx),
+                        Crumb::Creators => this.browse_creators(cx),
+                    }))
                     .into_any_element(),
                 None => div()
-                    .max_w(px(260.))
+                    .min_w_0()
                     .truncate()
                     .text_color(p.text)
                     .font_weight(FontWeight::MEDIUM)

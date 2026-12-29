@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+autotests = false # tests/main.rs has them all
 
 [dependencies]
 aes.workspace = true
@@ -24,6 +25,7 @@ rustls.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+swofty-line-thinning.workspace = true
 swofty-shaders.workspace = true
 sha1.workspace = true
 sha2.workspace = true
@@ -38,9 +40,14 @@ zstd.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
 [dev-dependencies]
 rars = { workspace = true, features = ["write"] }
 serde_json.workspace = true
+swofty-line-thinning = { workspace = true, features = ["test-hooks"] }
 swofty-shaders.workspace = true
 
 [lints]

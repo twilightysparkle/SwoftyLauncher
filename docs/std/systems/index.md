@@ -192,7 +192,7 @@ sessions::grids.layer(sessions::grids["game/f1_2026"], [](sessions::Grid &g) { g
 - **Side data.** Rows are found by label too: setup presets by package folder, track data by mode mask, AI data by `ai_package_folder/asset_filename`. The core writes the side data with the row.
 - **Save heap.** Profile saves live in a 3 MB `SAVE_DATA` heap. A career's snapshots and id map live in its `swofty_registry` entry, which the core keeps outside that heap and writes into the save stream (see [Scopes and snapshots](/std/scopes)).
 - **Read once.** The game reads driver statistics once at boot, and AI handling and setup presets once at session enter. Edits on them apply at those moments, or through an event.
-- **Both builds.** Every event and operation resolves on the Steam and the EA build, or reports `unavailable`. Database values changed after boot are written in place on the Steam build only. On the EA build and after a game update, those changes report `unavailable`. When a box can't apply its changes for that reason, Grand Prix and Time Trial offer "Play anyway", and careers stop.
+- **Both builds.** Every event and operation resolves on the Steam and the EA build, or reports `unavailable`. Database values changed after boot are written in place on the Steam build only. On the EA build and after a game update, those changes report `unavailable`.
 
 ## The order
 

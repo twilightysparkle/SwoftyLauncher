@@ -1,11 +1,11 @@
 ---
 title: Swofty's addons
-description: The addons Swofty publishes in the Addon Browser - the Career Mode Editor, the Driver Manager, R&D Tyres & Thermal Management, Any Team Transfers and the PolyphoniX Native shader, plus xanpavle's F1 25 RE-Optimization - and how to install, update and remove them.
+description: The addons Swofty publishes in Discover - the Career Mode Editor, the Driver Manager, R&D Tyres & Thermal Management, Any Team Transfers and the PolyphoniX Native shader, plus xanpavle's F1 25 RE-Optimization - and how to install, update and remove them.
 ---
 
 # Swofty's addons
 
-Swofty publishes most of these addons in the [Addon Browser](/using/addon-browser), next to everyone else's; F1 25 RE-Optimization is xanpavle's. Install them from there; they arrive switched off in every profile.
+Swofty publishes most of these addons in [Discover](/using/addon-browser), next to everyone else's; F1 25 RE-Optimization is xanpavle's. Install them from there; they arrive switched off in every profile.
 
 | Addon | Id | By |
 |---|---|---|
@@ -18,16 +18,16 @@ Swofty publishes most of these addons in the [Addon Browser](/using/addon-browse
 
 ## Install, update or remove one
 
-- **Install it:** open the **Addon Browser**, find it, and select **Install**. Follow its progress on the [Downloads page](/using/addon-browser#downloads).
+- **Install it:** open **Discover**, find it, and select **Install**. Follow its progress on the [Downloads page](/using/addon-browser#downloads).
 - **Turn it on:** on the **Addons** page, toggle its switch in the profile you want it in, then press **Play**. From a terminal: `swofty addons enable <id>`.
 - **Update it:** when Swofty publishes a new version, an **Update addons** link appears next to **Play**. See [Updating](/using/updating#addon-updates).
-- **Remove it:** expand its row on the **Addons** page and select **Remove addon**. Install it again from the Addon Browser to get it back.
+- **Remove it:** expand its row on the **Addons** page and select **Remove addon**. Install it again from Discover to get it back.
 
-Launchers before 1.4.0 carried these addons in an `addons/` folder next to `bin/`. Updating to 1.4.0 removes that folder; the installed copies stay installed and update from the Addon Browser.
+Launchers before 1.4.0 carried these addons in an `addons/` folder next to `bin/`. Updating to 1.4.0 removes that folder; the installed copies stay installed and update from Discover.
 
 ## F1 25 RE-Optimization
 
-F1 25 RE-Optimization is [xanpavle's](https://github.com/xanpavle) renderer optimisation for F1 25, released under the MIT licence; the source is at [xanpavle/F1-25-RE-Optimization](https://github.com/xanpavle/F1-25-RE-Optimization). It is xanpavle's addon, not Swofty's, and it is not bundled with the launcher: find it in the [Addon Browser](/using/addon-browser) like any other addon. Its settings and what it changes are described on its Addon Browser page.
+F1 25 RE-Optimization is [xanpavle's](https://github.com/xanpavle) renderer optimisation for F1 25, released under the MIT licence; the source is at [xanpavle/F1-25-RE-Optimization](https://github.com/xanpavle/F1-25-RE-Optimization). It is xanpavle's addon, not Swofty's, and it is not bundled with the launcher: find it in [Discover](/using/addon-browser) like any other addon. Its settings and what it changes are described on its page in Discover.
 
 ## Any Team Transfers
 

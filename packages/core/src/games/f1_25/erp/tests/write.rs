@@ -551,7 +551,12 @@ fn an_archive_write_that_finds_the_drive_full_names_its_file() {
         erp(&[("eaid://car", layer(&["car"]))]),
     )
     .unwrap();
-    std::os::unix::fs::symlink("/dev/full", out.join(shader).with_extension("erp.tmp")).unwrap();
+    std::os::unix::fs::symlink(
+        "/dev/full",
+        out.join(shader)
+            .with_extension(format!("erp.{}.tmp", std::process::id())),
+    )
+    .unwrap();
     let ops = erp_ops(&format!(
         r#"{{"schema_version":1,"ops":[{{"op":"put-resource","erp":"{shader}","resource":"eaid://car","source":"mods/car.erp"}}]}}"#
     ));
@@ -566,5 +571,158 @@ fn an_archive_write_that_finds_the_drive_full_names_its_file() {
     );
     let told = crate::build::out_of_room(&root, e).to_string();
     assert!(told.starts_with("not enough free space on "), "{told}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_same_size_practice_programme_goes_into_the_game_file_and_its_neighbours_alone_do_not() {
+    let root = std::env::temp_dir().join(format!("swofty-erpprogramme-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let (game, addon) = (root.join("game"), root.join("addon"));
+    std::fs::create_dir_all(game.join("wep")).unwrap();
+    std::fs::create_dir_all(addon.join("wep")).unwrap();
+    let programme = "eaid://game_package/practice_programs/track_acclimatisation/madeup.taprogram";
+    let other = "eaid://environment_package/tracks/madeup/wep/madeup_common.wep?event_graph";
+    std::fs::write(
+        game.join("wep/madeup_common.erp"),
+        typed_erp(
+            "PracticeTA",
+            &[(programme, b"Gates 12".to_vec()), (other, b"stays".to_vec())],
+        ),
+    )
+    .unwrap();
+    std::fs::write(addon.join("wep/programme.bin"), b"Gates 14").unwrap();
+    std::fs::write(addon.join("wep/other.bin"), b"stayz").unwrap();
+    let replace = |res: &str, src: &str| {
+        erp_ops(&format!(
+            r#"{{"schema_version":1,"ops":[{{"op":"replace-resource","erp":"wep/madeup_common.erp","resource":"{res}","source":"wep/{src}"}}]}}"#
+        ))
+    };
+    let original = |rel: &str| game.join(rel);
+
+    let mut b = ErpBuild::new(&original);
+    apply(&mut b, &replace(other, "other.bin"), &addon).unwrap();
+    assert!(b.resized().is_empty());
+    assert_eq!(b.resources().count(), 1);
+
+    let mut b = ErpBuild::new(&original);
+    apply(&mut b, &replace(programme, "programme.bin"), &addon).unwrap();
+    assert_eq!(
+        b.resized(),
+        vec![Resized {
+            erp: "wep/madeup_common.erp".into(),
+            resources: vec![(programme.into(), PROGRAMME_WHY.into())],
+        }]
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// A game with one surface in each of the archives `rels`, and the ops that paint every one of them.
+fn painted(root: &Path, rels: &[&str], paint: impl Fn(&str) -> [u8; 8]) -> Vec<ErpOp> {
+    let (game, addon) = (root.join("game"), root.join("addon/raw"));
+    std::fs::create_dir_all(&addon).unwrap();
+    let mut ops = Vec::new();
+    for (i, rel) in rels.iter().enumerate() {
+        let path = game.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let name = "eaid://ui_package/x.tif.image";
+        if !path.exists() {
+            std::fs::write(path, archive(vec![surface(name, b"HEADER-X", b"PIXELS-X")])).unwrap();
+        }
+        std::fs::write(addon.join(format!("{i}.bin")), paint(rel)).unwrap();
+        ops.push(format!(
+            r#"{{"op":"replace-resource","erp":"{rel}","resource":"{name}","fragment":1,"source":"raw/{i}.bin"}}"#
+        ));
+    }
+    erp_ops(&format!(r#"{{"schema_version":1,"ops":[{}]}}"#, ops.join(",")))
+}
+
+#[test]
+fn many_archives_are_written_and_linked_each_with_its_own_bytes() {
+    let root = std::env::temp_dir().join(format!("swofty-erpbuild-many-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let rels: Vec<String> = (0..24).map(|n| format!("ui/{n:02}.erp")).collect();
+    let rels: Vec<&str> = rels.iter().map(String::as_str).collect();
+    let original = |rel: &str| root.join("game").join(rel);
+    let cache = root.join("cache");
+    let build = |n: &str, changed: &[&str]| {
+        let ops = painted(&root, &rels, |rel| match changed.contains(&rel) {
+            true => *b"REPAINT!",
+            false => *b"PAINTED!",
+        });
+        let mut b = ErpBuild::new(&original);
+        apply(&mut b, &ops, &root.join("addon")).unwrap();
+        b.write_cached(&root.join(n), Some(&cache), &|| Ok(())).unwrap()
+    };
+    let (written, reused) = build("one", &[]);
+    assert_eq!(
+        (written, reused),
+        (rels.iter().map(|r| r.to_string()).collect(), 0)
+    );
+    let changed = [rels[3], rels[17]];
+    let (written, reused) = build("two", &changed);
+    assert_eq!(
+        (written, reused),
+        (rels.iter().map(|r| r.to_string()).collect(), 22)
+    );
+    for rel in &rels {
+        let mut pixels = Vec::new();
+        for n in ["one", "two"] {
+            let erp = Erp::parse(&std::fs::read(root.join(n).join(rel)).unwrap()).unwrap();
+            pixels.push(erp.resources[0].fragments[1].data().unwrap());
+        }
+        let second = if changed.contains(rel) {
+            b"REPAINT!"
+        } else {
+            b"PAINTED!"
+        };
+        assert_eq!(pixels, [b"PAINTED!".to_vec(), second.to_vec()], "{rel}");
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_cancelled_write_starts_no_other_archive() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let root = std::env::temp_dir().join(format!("swofty-erpbuild-cancel-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let rels: Vec<String> = (0..40).map(|n| format!("ui/{n:02}.erp")).collect();
+    let rels: Vec<&str> = rels.iter().map(String::as_str).collect();
+    let ops = painted(&root, &rels, |_| *b"PAINTED!");
+    let original = |rel: &str| root.join("game").join(rel);
+    let mut b = ErpBuild::new(&original);
+    apply(&mut b, &ops, &root.join("addon")).unwrap();
+    // Every archive is asked for once before it is linked and once before it is written.
+    let asked = AtomicUsize::new(0);
+    let cancel = || match asked.fetch_add(1, Ordering::Relaxed) < rels.len() + 5 {
+        true => Ok(()),
+        false => Err(Error::Cancelled),
+    };
+    let out = root.join("out");
+    let e = b.write_cached(&out, None, &cancel).unwrap_err();
+    assert!(matches!(e, Error::Cancelled), "{e}");
+    let written = std::fs::read_dir(out.join("ui")).unwrap().count();
+    assert_eq!(written, 5, "only what was started before the cancel is written");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn archives_whose_names_differ_in_case_alone_are_written_in_turn() {
+    let root = std::env::temp_dir().join(format!("swofty-erpbuild-case-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let rels = ["ui/A.erp", "ui/a.erp"];
+    for n in 0..20 {
+        let ops = painted(&root, &rels, |rel| match rel == rels[0] {
+            true => *b"PAINTED!",
+            false => *b"REPAINT!",
+        });
+        let original = |rel: &str| root.join("game").join(rel);
+        let mut b = ErpBuild::new(&original);
+        apply(&mut b, &ops, &root.join("addon")).unwrap();
+        let out = root.join(format!("out{n}"));
+        assert_eq!(b.write(&out).unwrap(), rels);
+        let last = Erp::parse(&std::fs::read(out.join(rels[1])).unwrap()).unwrap();
+        assert_eq!(last.resources[0].fragments[1].data().unwrap(), b"REPAINT!");
+    }
     std::fs::remove_dir_all(&root).ok();
 }

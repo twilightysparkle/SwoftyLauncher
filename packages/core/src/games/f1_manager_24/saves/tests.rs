@@ -477,7 +477,16 @@ fn a_saves_career_type_comes_from_its_marker_then_the_index_then_stock_and_is_ca
         )
     );
     assert_eq!(season.addon.as_deref(), Some("s.season"));
-    assert!(root.join(career_type::DIR).join("marker-cache.json").is_file());
+    let cache = root.join(career_type::DIR).join("marker-cache.json");
+    let kept = || -> usize {
+        let kept: BTreeMap<String, serde_json::Value> = crate::read_json(&cache).unwrap();
+        kept.len()
+    };
+    assert_eq!(kept(), 3);
+    // A look at one save says nothing about the others, which would all be read again.
+    career_type::of(&root, &dir.join("stock.sav")).unwrap();
+    career_type::newest_career(&root, &dir).unwrap();
+    assert_eq!(kept(), 3);
 
     std::fs::remove_file(dir.join("season.sav")).unwrap();
     std::fs::write(
@@ -714,6 +723,25 @@ fn saves_of_a_type_whose_addon_is_off_or_missing_warn_and_an_addon_lists_its_typ
     .unwrap();
     let on = career_type::careers_in(&root, Some(&dir));
     assert!(on.warnings.is_empty() && !on.unread);
+    std::fs::create_dir_all(addon.join("ui")).unwrap();
+    let said = || career_type::seasons_to_hint(&root, &dir);
+    assert!(said().is_empty(), "it has a career");
+    let career = std::fs::read(dir.join("a.sav")).unwrap();
+    std::fs::remove_file(dir.join("a.sav")).unwrap();
+    assert_eq!(
+        said(),
+        [career_type::NoCareer {
+            season: "SWOFTY 2021".to_owned(),
+            restart: false
+        }]
+    );
+    assert!(said().is_empty(), "said once");
+    std::fs::write(dir.join("a.sav"), &career).unwrap();
+    assert!(said().is_empty());
+    std::fs::remove_file(dir.join("a.sav")).unwrap();
+    assert_eq!(said().len(), 1, "said again once it has no career again");
+    assert!(career_type::seasons_to_hint(&root, &dir.join("gone")).is_empty());
+    std::fs::write(dir.join("a.sav"), &career).unwrap();
     for unreadable in [dir.join("gone"), dir.join("a.sav")] {
         let none = career_type::careers_in(&root, Some(&unreadable));
         assert!(none.warnings.is_empty() && none.unread);

@@ -473,7 +473,7 @@ fn need(scene: &Scene, a: &Std, n: &Need, level: Level) -> Option<Finding> {
                         for_text(n),
                         dep.version
                     ),
-                    format!("Update {} in the Addon Browser{or_off}.", dep.name),
+                    format!("Update {} in Discover{or_off}.", dep.name),
                 ));
             }
             Some(match scene.installed_addon(id) {
@@ -489,7 +489,7 @@ fn need(scene: &Scene, a: &Std, n: &Need, level: Level) -> Option<Finding> {
                 ),
                 None => finding(
                     format!("{} {verb} {id}{}, which isn't installed", a.name, for_text(n)),
-                    format!("Install it in the Addon Browser{or_off}."),
+                    format!("Install it in Discover{or_off}."),
                 ),
             })
         }
@@ -521,7 +521,7 @@ fn need(scene: &Scene, a: &Std, n: &Need, level: Level) -> Option<Finding> {
                                 for_text(n),
                                 p.name
                             ),
-                            format!("Update {} in the Addon Browser{or_off}.", p.name),
+                            format!("Update {} in Discover{or_off}.", p.name),
                         ));
                     }
                     Some(None) => unknown_version = true,
@@ -567,7 +567,7 @@ fn need(scene: &Scene, a: &Std, n: &Need, level: Level) -> Option<Finding> {
                         for_text(n),
                         p.version
                     ),
-                    format!("Update {} in the Addon Browser{or_off}.", p.name),
+                    format!("Update {} in Discover{or_off}.", p.name),
                 ));
             }
             let headline = format!(
@@ -583,7 +583,7 @@ fn need(scene: &Scene, a: &Std, n: &Need, level: Level) -> Option<Finding> {
                 ),
                 None => finding(
                     headline,
-                    format!("Install an addon that provides it in the Addon Browser{or_off}."),
+                    format!("Install an addon that provides it in Discover{or_off}."),
                 ),
             })
         }
@@ -621,7 +621,7 @@ fn clashing<'a>(scene: &'a Scene, a: &Std, c: &Clash) -> Vec<&'a Std> {
 fn breaks(a: &Std, b: &Std, c: &Clash) -> Finding {
     let mut detail: Vec<String> = c.why.iter().map(|w| sentence(w)).collect();
     detail.push(match c.version.update_escapes() {
-        true => format!("Update {} in the Addon Browser, or turn one of them off.", b.name),
+        true => format!("Update {} in Discover, or turn one of them off.", b.name),
         false => "Turn one of them off.".into(),
     });
     Finding {
@@ -681,17 +681,20 @@ pub fn read_all(
 ) -> BTreeMap<String, Std> {
     installed
         .iter()
-        .map(|(id, m)| {
-            let mut s = match store.is_builtin(id) {
-                true => Std::bare(m),
-                false => Std::read(&store.addon_dir(id), m),
-            };
-            if !s.has_records(crate::tracks::TRACK_REGISTRY) {
-                s.older_tracks = crate::tracks::older_ids(store, id, m);
-            }
-            (id.clone(), s)
-        })
+        .map(|(id, m)| (id.clone(), read_one(store, id, m)))
         .collect()
+}
+
+/// The 1.6 files of the installed addon `id` as they are now; an addon built in has none.
+pub fn read_one(store: &crate::store::Store, id: &str, m: &AddonManifest) -> Std {
+    let mut s = match store.is_builtin(id) {
+        true => Std::bare(m),
+        false => Std::read(&store.addon_dir(id), m),
+    };
+    if !s.has_records(crate::tracks::TRACK_REGISTRY) {
+        s.older_tracks = crate::tracks::older_ids(store, id, m);
+    }
+    s
 }
 
 /// The profile's check: the addons in `order` are on.
@@ -788,7 +791,7 @@ mod tests {
             .add("b.y", "Y", "1.2.0", None, None);
         assert_eq!(
             lines(&w.check(&["a.x", "b.y"]), Level::Stop),
-            ["X needs Y ^1.3.0, and 1.2.0 is installed. Update Y in the Addon Browser, or turn X off."]
+            ["X needs Y ^1.3.0, and 1.2.0 is installed. Update Y in Discover, or turn X off."]
         );
         assert_eq!(
             lines(&w.check(&["a.x"]), Level::Stop),
@@ -804,7 +807,7 @@ mod tests {
         let r = w.check(&["a.x"]);
         assert_eq!(
             r.stop_text().unwrap(),
-            "X needs c.z, which isn't installed. Install it in the Addon Browser, or turn X off."
+            "X needs c.z, which isn't installed. Install it in Discover, or turn X off."
         );
         let w = World::new()
             .add(
@@ -854,9 +857,9 @@ mod tests {
             [
                 "Progressive Career needs SWOFTY 2015 and SWOFTY 2017, which are off in profile main, and x.one \
                  and x.two, which aren't installed. Turn on the ones that are off on the Addons page and install \
-                 the rest in the Addon Browser, or turn Progressive Career off.",
-                "Progressive Career needs SWOFTY 2016 ^2.0.0, and 1.0.0 is installed. Update SWOFTY 2016 in the \
-                 Addon Browser, or turn Progressive Career off."
+                 the rest in Discover, or turn Progressive Career off.",
+                "Progressive Career needs SWOFTY 2016 ^2.0.0, and 1.0.0 is installed. Update SWOFTY 2016 in Discover, \
+                 or turn Progressive Career off."
             ]
         );
         let w = World::new().add(
@@ -868,7 +871,7 @@ mod tests {
         );
         assert_eq!(
             lines(&w.check(&["a.x"]), Level::Hint),
-            ["X recommends c.y and c.z, which aren't installed. Install them in the Addon Browser."]
+            ["X recommends c.y and c.z, which aren't installed. Install them in Discover."]
         );
     }
 
@@ -959,7 +962,7 @@ mod tests {
             lines(&w.check(&["a.x", "mod.sochi"]), Level::Stop),
             [
                 "X needs track venue/sochi from Sochi Autodrom >=1.1.0, and 1.0.0 is installed. Update Sochi Autodrom \
-              in the Addon Browser, or turn X off."
+              in Discover, or turn X off."
             ]
         );
         assert_eq!(
@@ -980,7 +983,7 @@ mod tests {
             lines(&w.check(&["a.x"]), Level::Stop),
             [
                 "X needs track venue/hockenheimring, which no addon on in profile main provides. Install an addon that provides \
-              it in the Addon Browser, or turn X off."
+              it in Discover, or turn X off."
             ]
         );
     }
@@ -1067,7 +1070,7 @@ mod tests {
         assert_eq!(
             stop.block(),
             "Progressive Career 1.3.0 doesn't work with Career Editor 0.4.2\n  Its contract overwrite switches off \
-             Progressive's contract hook.\n  Update Career Editor in the Addon Browser, or turn one of them off."
+             Progressive's contract hook.\n  Update Career Editor in Discover, or turn one of them off."
         );
         assert_eq!(stop.against.as_deref(), Some("swofty.career-editor"));
         assert!(w.check(&["swofty.progressive"]).is_empty());
@@ -1149,9 +1152,8 @@ mod tests {
             lines(&r, Level::Hint),
             [
                 "F1 2016 GP/TT Addon recommends track venue/sochi for the 2016 Russian Grand Prix, which no addon on \
-                 in profile main provides. Install an addon that provides it in the Addon Browser.",
-                "F1 2016 GP/TT Addon recommends x.extra for more liveries, which isn't installed. Install it in the \
-                 Addon Browser."
+                 in profile main provides. Install an addon that provides it in Discover.",
+                "F1 2016 GP/TT Addon recommends x.extra for more liveries, which isn't installed. Install it in Discover."
             ]
         );
     }
@@ -1285,10 +1287,10 @@ mod tests {
         assert_eq!(
             lines(&r, Level::Warn),
             [
-                "Progressive needs base.cs, which isn't installed. Install it in the Addon Browser, or turn \
+                "Progressive needs base.cs, which isn't installed. Install it in Discover, or turn \
                  Progressive off. Play stops until it's there.",
-                "Progressive 1.3.0 doesn't work with Career Editor 0.4.2. Its overwrite. Update Career Editor in the \
-                 Addon Browser, or turn one of them off. Play stops while both are on."
+                "Progressive 1.3.0 doesn't work with Career Editor 0.4.2. Its overwrite. Update Career Editor in Discover, \
+                 or turn one of them off. Play stops while both are on."
             ]
         );
     }

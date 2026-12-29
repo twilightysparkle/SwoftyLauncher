@@ -34,6 +34,7 @@ impl Pipeline<'_, '_> {
         let DbEdits {
             stock_removals,
             kept_lists,
+            left_out_lists,
             waits,
             missing_entrants,
             row_ids_unsaved,
@@ -108,6 +109,7 @@ impl Pipeline<'_, '_> {
             order: built.report.order.clone(),
             stock_removals,
             kept_lists,
+            left_out_lists,
             left_out_db: std::mem::take(&mut built.report.left_out_db),
             waits,
             missing_entrants,
@@ -145,26 +147,44 @@ impl Pipeline<'_, '_> {
                 .into_iter()
                 .flat_map(|m| m.values().cloned()),
         );
-        let removed = crate::cache::prune(&store.root.join("cache"), profile, &caches, OTHER_PROFILE_AGE);
+        let cache = store.root.join("cache");
+        // What is removed is named by no build that is kept, this one included, so the records are made meanwhile.
+        let (removed, recorded) = std::thread::scope(|s| {
+            let cleaned = s.spawn(|| {
+                let removed = crate::cache::prune(&cache, profile, &caches, OTHER_PROFILE_AGE);
+                crate::cache::prune_packed(packed, PACKED_AGE, PACKED_BYTES);
+                crate::cache::prune_archives(
+                    &cache.join(crate::cache::ARCHIVES_DIR),
+                    ARCHIVE_AGE,
+                    FRAMES_AGE,
+                    ARCHIVE_BYTES,
+                );
+                removed
+            });
+            // A check keeps no row ids, so a build that reused this one would never keep them
+            // either, and a later build could give those rows other ids than a career holds.
+            let recorded = saved
+                .filter(|_| !row_ids_unsaved && broadcasts_ready)
+                .map_or(Ok(()), |saved| {
+                    crate::write_json(&built.overlay.join(SAVED_FILE), &saved)
+                })
+                .and_then(|()| {
+                    crate::write_json(&crate::profile::conflicts::path(store, profile), &built.report)
+                });
+            if recorded.is_ok() {
+                record_build(run, &mut built, &mut inputs);
+            }
+            let removed = cleaned
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            (removed, recorded)
+        });
+        recorded?;
         if removed > 0 {
             built
                 .lines
                 .push(format!("cache: {removed} stale build folder(s) removed"));
         }
-        crate::cache::prune_packed(packed, PACKED_AGE, PACKED_BYTES);
-        crate::cache::prune_archives(
-            &store.root.join("cache").join(crate::cache::ARCHIVES_DIR),
-            ARCHIVE_AGE,
-            FRAMES_AGE,
-            ARCHIVE_BYTES,
-        );
-        // A check keeps no row ids, so a build that reused this one would never keep them
-        // either, and a later build could give those rows other ids than a career holds.
-        if let Some(saved) = saved.filter(|_| !row_ids_unsaved && broadcasts_ready) {
-            crate::write_json(&built.overlay.join(SAVED_FILE), &saved)?;
-        }
-        crate::write_json(&crate::profile::conflicts::path(store, profile), &built.report)?;
-        record_build(run, &mut built, &mut inputs);
         Ok(built)
     }
 }

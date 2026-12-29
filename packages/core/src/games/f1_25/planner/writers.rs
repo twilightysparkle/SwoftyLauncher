@@ -7,6 +7,25 @@ use crate::profile::conflicts::Changes;
 
 use super::{Conflict, Planner, Route, Target, Touched, target};
 
+/// Which origins write each target of a build, and the load order.
+#[derive(Clone, Copy)]
+pub struct WhoWrites<'a> {
+    writers: &'a BTreeMap<Target, Vec<Origin>>,
+    ranks: &'a [Origin],
+}
+
+impl<'a> WhoWrites<'a> {
+    /// The origin that writes any of `targets` last in load order.
+    pub fn last_writer(&self, targets: &[Target]) -> Option<&'a Origin> {
+        let rank = |o: &Origin| self.ranks.iter().position(|r| r == o);
+        targets
+            .iter()
+            .filter_map(|t| self.writers.get(t))
+            .flatten()
+            .max_by_key(|o| rank(o))
+    }
+}
+
 impl<'a> Planner<'a> {
     pub fn push(&mut self, op: Op) {
         self.rank(&op.origin);
@@ -450,12 +469,15 @@ impl<'a> Planner<'a> {
 
     /// The origin that writes any of `targets` last in load order.
     pub fn last_writer(&self, targets: &[Target]) -> Option<&Origin> {
-        let rank = |o: &Origin| self.ranks.iter().position(|r| r == o);
-        targets
-            .iter()
-            .filter_map(|t| self.writers.get(t))
-            .flatten()
-            .max_by_key(|o| rank(o))
+        self.who_writes().last_writer(targets)
+    }
+
+    /// The part of the planner that answers [`Self::last_writer`], which several threads can ask.
+    pub fn who_writes(&self) -> WhoWrites<'_> {
+        WhoWrites {
+            writers: &self.writers,
+            ranks: &self.ranks,
+        }
     }
 
     pub fn features(&self) -> Vec<Kind> {

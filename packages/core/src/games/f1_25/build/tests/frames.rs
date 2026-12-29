@@ -1,7 +1,10 @@
-use swofty_formats::erp::{Erp, ErpFile, Fragment, HEADER_LEN, MAGIC, Resource, STORED, ZSTD};
+use swofty_formats::erp::{Erp, ErpFile, Fragment, HEADER_LEN, MAGIC, Resource, STORED, ZSTD, refit_stamp};
 
 use super::*;
-use crate::build::frames::{Budget, Owner, Side, fit_frames, fit_frames_as, frames_key, in_track};
+use crate::build::ahead::Ahead;
+use crate::build::frames::{
+    Budget, Owner, Side, fit_frames, fit_frames_ahead, fit_frames_as, frames_key, in_track,
+};
 
 /// A zstd frame of one raw block with an 8 MiB window and no content size.
 fn wide_frame(data: &[u8]) -> Vec<u8> {
@@ -349,6 +352,54 @@ fn a_large_cache_file_written_again_with_the_same_bytes_takes_the_kept_refit() {
     }
 }
 
+/// The digests of files read before that the archive cache of `rig` holds.
+fn digests_kept(rig: &Rig) -> Vec<PathBuf> {
+    let dir = rig.cache().join(crate::cache::ARCHIVES_DIR);
+    let subs = std::fs::read_dir(dir).unwrap().flatten();
+    subs.flat_map(|sub| std::fs::read_dir(sub.path()).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter(|p| std::fs::metadata(p).unwrap().len() == 64)
+        .collect()
+}
+
+#[test]
+fn a_cache_file_that_stays_is_read_once_until_it_is_written_again() {
+    let rig = Rig::new("read-once");
+    let src = rig.cache().join("vp-tables/ring/stamp/ring.erp");
+    let len = 1 << 20;
+    replace_keeping_size_and_time(&src, &b"kerb ".repeat(900), len);
+    let build = |n: usize| {
+        let mut built = rig.built(n, &src);
+        fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
+        std::fs::read(&built.plan.added["tracks/ring.ERP"]).unwrap()
+    };
+    let first = build(1);
+    assert!(digests_kept(&rig).is_empty(), "written a moment ago");
+    std::thread::sleep(crate::build::digests::SETTLED + std::time::Duration::from_millis(200));
+    assert_eq!(build(2), first);
+    let kept = digests_kept(&rig);
+    assert_eq!((kept.len(), rig.kept().len()), (1, 1));
+
+    // Another digest in the record shows that a build goes by it: it takes the file for one it has no refit of.
+    let digest = std::fs::read(&kept[0]).unwrap();
+    std::fs::write(&kept[0], "0".repeat(64)).unwrap();
+    assert_eq!(build(3), first);
+    assert_eq!(rig.kept().len(), 2, "the file is not read");
+    for torn in [&digest[..10], &[]] {
+        std::fs::write(&kept[0], torn).unwrap();
+        assert_eq!(build(4), first);
+        assert_eq!(
+            std::fs::read(&kept[0]).unwrap(),
+            digest,
+            "a torn record is made again"
+        );
+    }
+
+    replace_keeping_size_and_time(&src, &b"apex ".repeat(900), len);
+    assert_ne!(build(5), first, "written in place, its size and write time kept");
+}
+
 #[test]
 fn a_later_build_takes_nothing_to_pack_from_the_cache() {
     let rig = Rig::new("nothing");
@@ -605,7 +656,9 @@ fn switched_off_every_archive_stays() {
 fn a_write_that_fails_leaves_the_addon_file_placed_and_nothing_kept() {
     let rig = Rig::new("full");
     let mut built = rig.built(1, &rig.track);
-    let tmp = built.overlay.join("frames/tracks/ring.erp.tmp");
+    let tmp = built
+        .overlay
+        .join(format!("frames/tracks/ring.erp.{}.tmp", std::process::id()));
     std::fs::create_dir_all(tmp.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink("/dev/full", &tmp).unwrap();
     fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
@@ -646,4 +699,229 @@ fn a_game_file_belongs_to_the_track_its_name_or_folder_carries() {
     ));
     assert!(in_track("a/ring.common.erp", "ring"));
     assert!(!in_track("a/ringer/wep/ringer.erp", "ring"));
+}
+
+/// The `refits`, every one read ahead, a file written a moment ago too.
+fn all_read(rig: &Rig, refits: &[PathBuf]) -> Ahead {
+    let mut ahead = Ahead::on(&rig.cache(), refits, 2, std::time::Duration::ZERO);
+    ahead.finish();
+    ahead
+}
+
+#[test]
+fn a_refit_read_ahead_is_linked_unless_it_changed_since() {
+    let rig = Rig::new("ahead");
+    let build = |n: usize, ahead: &Ahead| {
+        let mut built = rig.built(n, &rig.track);
+        let refits = fit_frames_ahead(&mut built, &rig.cache(), true, None, ahead, &nothing, &|| Ok(()));
+        let placed = built.plan.added["tracks/ring.ERP"].clone();
+        assert_ne!(placed, rig.track);
+        (refits.unwrap().refits, placed)
+    };
+    let (refits, first) = build(1, &Ahead::default());
+    assert_eq!(refits.len(), 1);
+    let good = std::fs::read(&first).unwrap();
+    let kept = rig.kept().remove(0);
+
+    let ahead = all_read(&rig, &refits);
+    assert!(ahead.sum(&kept).is_some());
+    let (again, second) = build(2, &ahead);
+    assert_eq!(again, refits);
+    assert_eq!(
+        crate::platform::disk::file_id(&second),
+        crate::platform::disk::file_id(&kept)
+    );
+    assert!(crate::platform::disk::file_id(&kept).is_some());
+
+    // The change shows in no size and no write time, as one through a link in the game folder may not.
+    let ahead = all_read(&rig, &refits);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    crate::cache::archive_entry::change_a_byte_in_place(&kept);
+    assert!(ahead.sum(&kept).is_none());
+    let (_, third) = build(3, &ahead);
+    assert_eq!(std::fs::read(&third).unwrap(), good, "made again");
+
+    // One already changed when it is read has another checksum than it was kept with.
+    let kept = rig.kept().remove(0);
+    crate::cache::archive_entry::change_a_byte_in_place(&kept);
+    let ahead = all_read(&rig, &refits);
+    assert!(ahead.sum(&kept).is_some());
+    let (_, fourth) = build(4, &ahead);
+    assert_eq!(std::fs::read(&fourth).unwrap(), good, "made again");
+}
+
+#[test]
+fn only_a_settled_refit_on_the_list_is_read_ahead() {
+    let rig = Rig::new("ahead-unsettled");
+    let mut built = rig.built(1, &rig.track);
+    let placed = fit_frames_ahead(
+        &mut built,
+        &rig.cache(),
+        true,
+        None,
+        &Ahead::default(),
+        &nothing,
+        &|| Ok(()),
+    )
+    .unwrap();
+    let kept = rig.kept().remove(0);
+    let an_hour = std::time::Duration::from_secs(3600);
+    let mut ahead = Ahead::on(&rig.cache(), &placed.refits, 1, an_hour);
+    ahead.finish();
+    assert!(ahead.sum(&kept).is_none(), "written within the hour");
+
+    let from_root = kept.strip_prefix(&rig.root).unwrap();
+    let odd = [
+        PathBuf::new(),
+        kept.clone(),
+        Path::new("..").join(from_root),
+        "archives/ab/none.erp".into(),
+    ];
+    assert!(all_read(&rig, &odd).sum(&kept).is_none());
+    assert!(Ahead::default().sum(&kept).is_none());
+}
+
+#[test]
+fn a_build_that_ends_early_stops_reading_ahead() {
+    let rig = Rig::new("ahead-stop");
+    let archives = rig.cache().join(crate::cache::ARCHIVES_DIR);
+    std::fs::create_dir_all(&archives).unwrap();
+    let refits: Vec<PathBuf> = (0..400).map(|n| format!("archives/{n}.erp").into()).collect();
+    for refit in &refits {
+        std::fs::write(rig.cache().join(refit), vec![7; 1 << 20]).unwrap();
+    }
+    let ahead = Ahead::on(&rig.cache(), &refits, 1, std::time::Duration::ZERO);
+    ahead.enough();
+    drop(ahead);
+    // Nothing holds the files once it is dropped.
+    std::fs::remove_dir_all(&archives).unwrap();
+}
+
+#[test]
+fn a_placed_track_keeps_its_refit_alone_until_that_changes() {
+    let rig = Rig::new("one-copy");
+    let dir = rig.cache().join("maps/ring/stamp");
+    let src = dir.join("tracks/ring.erp");
+    std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+    std::fs::write(&src, &rig.wide).unwrap();
+    let build = |n: usize, ahead: &Ahead| {
+        let mut built = rig.built(n, &src);
+        let placed = fit_frames_ahead(&mut built, &rig.cache(), true, None, ahead, &nothing, &|| Ok(()));
+        assert_eq!(built.plan.added["tracks/ring.ERP"], src);
+        assert!(!built.overlay.join("frames/tracks/ring.ERP").exists());
+        (placed.unwrap(), built.lines)
+    };
+    let (first, lines) = build(1, &Ahead::default());
+    assert_eq!(first.refits, [Path::new("maps/ring/stamp/tracks/ring.erp")]);
+    assert!(first.damaged.is_empty());
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let file = ErpFile::open(&src).unwrap();
+    assert!(!file.needs_refit().unwrap());
+    let mesh = file.load(&file.erp.resources[0]).unwrap();
+    assert_eq!(mesh.fragments[0].data().unwrap(), rig.data);
+    drop(file);
+    let same = crate::platform::disk::file_id(&src);
+    assert!(same.is_some());
+    assert_eq!(same, crate::platform::disk::file_id(&rig.kept()[0]));
+
+    // It doesn't need the archive cache any more.
+    std::fs::remove_dir_all(rig.cache().join(crate::cache::ARCHIVES_DIR)).unwrap();
+    let ahead = all_read(&rig, &first.refits);
+    assert!(ahead.sum(&src).is_some());
+    for ahead in [&ahead, &Ahead::default()] {
+        let (again, lines) = build(2, ahead);
+        assert_eq!((again, lines), (first.clone(), vec![]));
+    }
+
+    // One a launcher with another refit made, and one whose record can't be read.
+    let sum = src.with_extension("sum");
+    let record = std::fs::read_to_string(&sum).unwrap();
+    let older = record.replace(&refit_stamp(), "refit 0");
+    assert_ne!(older, record);
+    for other in [older.as_str(), "torn"] {
+        std::fs::write(&sum, other).unwrap();
+        let (left, _) = build(3, &ahead);
+        assert_eq!(
+            (left.refits, left.damaged),
+            (vec![], vec![dir.clone()]),
+            "{other}"
+        );
+    }
+    std::fs::write(&sum, &record).unwrap();
+    assert_eq!(build(3, &ahead).0, first);
+
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    crate::cache::archive_entry::change_a_byte_in_place(&src);
+    let (changed, _) = build(4, &ahead);
+    assert_eq!((changed.refits, changed.damaged), (vec![], vec![dir]));
+}
+
+#[test]
+fn a_placed_track_with_a_frame_kept_as_it_is_stays_beside_its_refit() {
+    let rig = Rig::new("one-copy-partly");
+    let src = rig.cache().join("maps/ring/stamp/ring.erp");
+    std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+    let short = archive(Fragment::new(*b"mesh", 4, 0, ZSTD, wide_frame(b"abc")));
+    std::fs::write(&src, &short).unwrap();
+    let mut built = rig.built(1, &src);
+    fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
+    assert_eq!(std::fs::read(&src).unwrap(), short);
+    assert!(!src.with_extension("sum").exists());
+}
+
+#[test]
+fn a_build_places_a_track_again_whose_one_archive_changed() {
+    use super::tracks::{add_track, tracks_in_groups};
+
+    let (root, _pin, game, store) = tracks_in_groups("one-copy");
+    add_track(&store, &root, "ring", &[], 0);
+    let shipped = store.addons_dir().join("mod.ring/track/ring.erp");
+    let mut erp = Erp::parse(&std::fs::read(&shipped).unwrap()).unwrap();
+    let data = b"track mesh ".repeat(900);
+    erp.resources.push(Resource {
+        name: "eaid://environment_package/tracks/ring/wep/mesh.wep".into(),
+        fragments: vec![Fragment::new(
+            *b"temp",
+            data.len() as u64,
+            0x10,
+            ZSTD,
+            wide_frame(&data),
+        )],
+        ..erp.resources[0].clone()
+    });
+    std::fs::write(&shipped, erp.to_bytes().unwrap()).unwrap();
+
+    let rel = crate::activation::place::track_file("ring");
+    let maps = store.root.join("cache").join(crate::cache::MAPS_DIR);
+    let build = || {
+        // The build before isn't reused.
+        std::fs::remove_dir_all(store.root.join("cache/overlay")).ok();
+        let built = build(&store, "default", &game).unwrap();
+        let src = built.plan.added[&rel].clone();
+        assert!(src.starts_with(&maps), "{}", src.display());
+        assert!(!ErpFile::open(&src).unwrap().needs_refit().unwrap());
+        let bytes = std::fs::read(&src).unwrap();
+        (src, bytes, built.lines)
+    };
+    let (src, good, _) = build();
+    let (again, bytes, _) = build();
+    assert!(again == src && bytes == good);
+
+    let placed_again = || {
+        let (healed, bytes, lines) = build();
+        assert!(healed == src && bytes == good);
+        let packed = |l: &&String| l.contains("zstd frame(s) packed again");
+        assert_eq!(lines.iter().filter(packed).count(), 1, "{lines:?}");
+    };
+    crate::cache::archive_entry::change_a_byte_in_place(&src);
+    assert!(std::fs::read(&src).unwrap() != good);
+    placed_again();
+
+    // A launcher with another refit put the one there.
+    let sum = src.with_extension("sum");
+    let record = std::fs::read_to_string(&sum).unwrap();
+    std::fs::write(&sum, record.replace(&refit_stamp(), "refit 0")).unwrap();
+    placed_again();
+    assert_eq!(std::fs::read_to_string(&sum).unwrap(), record);
+    std::fs::remove_dir_all(&root).ok();
 }

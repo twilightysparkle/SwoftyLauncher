@@ -52,6 +52,15 @@ fn a_missing_entrant_list_names_the_list_and_the_addon_the_build_saw() {
     e.report = None;
     let d = diagnose(&e).unwrap();
     assert_eq!(d.title, "F1 25 crashed looking for an entrant list");
+    let at_start = LIST_SEARCH.replace(
+        "F1_25.exe+0x1738f30 ",
+        "F1_25.exe+0xc6db56a .trace fn base+0xc6db4d0+0x9a ",
+    );
+    assert!(at_start.contains("+0xc6db4d0+0x9a"), "{at_start}");
+    assert_eq!(
+        diagnose(&ev(&at_start, &["F1_25.exe"])).map(|d| d.id),
+        Some("missing_entrant_list")
+    );
     let other = LIST_SEARCH.replace("+0x1738f30", "+0x1738f31");
     assert_ne!(
         diagnose(&ev(&other, &["F1_25.exe"])).map(|d| d.id),

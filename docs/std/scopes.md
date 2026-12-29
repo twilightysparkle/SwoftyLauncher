@@ -95,6 +95,7 @@ enum class Scope {
     global,   // every profile the addon is on in; the addon's code and its data files
     profile,  // one launcher profile; the addon's code applies what it reads from that profile's storage
     career,   // one career; written in game while that career is loaded, saved in its save entry
+    automatic,   // layer's default: global, limited to the addon's own careers when it owns a career mode
 };
 ```
 

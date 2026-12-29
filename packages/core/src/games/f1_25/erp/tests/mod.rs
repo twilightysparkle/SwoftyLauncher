@@ -4,7 +4,7 @@ use swofty_formats::erp::{self, Erp, Fragment, HEADER_LEN, MAGIC, Resource, STOR
 use swofty_formats::pkg::{Arr, Node, Obj, Pkg, Val};
 use swofty_formats::texarray::Array;
 
-use super::write::HANDLING_WHY;
+use super::write::{HANDLING_WHY, PROGRAMME_WHY};
 use super::*;
 use crate::Result;
 use crate::asset::{AssetOp, FileKind, OpFile, Source};

@@ -72,6 +72,10 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/engine/phys_island_guard.cpp
+src/core/guards/session/audio_zone_guard.cpp
+src/core/guards/session/tyre_vfx_guard.cpp
+src/core/guards/tracks/track_acclim_mode_guard.cpp
 src/core/guards/tracks/track_limit_guard.cpp
 src/core/guards/engine/spare_heap_guard.cpp
 src/core/guards/career/career_steps_guard.cpp
@@ -262,6 +266,7 @@ src/core/guards/session/session_enter.cpp
 src/core/diagnostics/session_job_probe.cpp
 src/core/diagnostics/cutscene_wait.cpp
 src/core/diagnostics/session_loader.cpp
+src/core/diagnostics/team_hq.cpp
 src/core/diagnostics/part_pool.cpp
 src/core/diagnostics/graphics_heap.cpp
 src/core/guards/ai/ai_line_set_guard.cpp
@@ -301,6 +306,7 @@ src/core/guards/career/scene_head_guard.cpp
 src/core/guards/frontend/lobby_tab_guard.cpp
 src/core/guards/engine/save_pool_guard.cpp
 src/core/frontend/share_setup.cpp
+src/core/guards/session/pit_stint_guard.cpp
 src/core/audio/radio.cpp
 src/core/frontend/showroom_tiles.cpp
 src/core/guards/ai/ai_vehicle_slots_guard.cpp

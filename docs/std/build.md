@@ -210,7 +210,7 @@ A `boot` registry is applied once, while the database loads. An `add`, `variant`
 
 The launcher installs addons, builds older addons' operations, checks the dependencies the manifest declares, and starts the game. It never needs to know what addons register.
 
-- **`registry.lock.json`.** `swofty dev pack` runs the addon's `SWOFTY_REGISTER` against a recorder and writes down what it registers: ids, labels and what it provides. The file ships inside the addon. The launcher and the Addon Browser read it to show what an addon adds. Nothing is applied from it. The game applies everything live.
+- **`registry.lock.json`.** `swofty dev pack` runs the addon's `SWOFTY_REGISTER` against a recorder and writes down what it registers: ids, labels and what it provides. The file ships inside the addon. The launcher and Discover read it to show what an addon adds. Nothing is applied from it. The game applies everything live.
 - **Its editing pages** (a "what if" editor) write the addon's own storage, and the addon's code applies that as a layer in the game (see [The launcher side](/std/launcher)).
 - **Diagnostics come from the game.** The core writes `registry/effective.json` for Send Logs and the conflicts report at each session load. The launcher can show the last one, and nothing depends on it.
 - **Every build path for older addons stays.** Hand-written `operations`, imports and launcher plugin build replies work as they always have. A profile of addons made for 1.5 and earlier builds byte-identical game files (see [Compatibility](/std/compatibility)). For imported mods, see [The Simplified importer](/std/importer).

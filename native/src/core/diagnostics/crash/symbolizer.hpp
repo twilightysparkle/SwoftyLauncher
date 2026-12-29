@@ -95,8 +95,9 @@ void section_into(uintptr_t mb, uintptr_t a, char *name);
 std::string section_name(uintptr_t a);
 PRUNTIME_FUNCTION primary(PRUNTIME_FUNCTION f, DWORD64 base);
 // An address as module+offset, section and function: where() asks the loader, where_into() reads only the module map.
+// With tables it finds the function in the tables stall_tables read instead of asking Windows.
 std::string where(uintptr_t a);
-void where_into(char *outb, size_t cap, uintptr_t a, bool owners);
+void where_into(char *outb, size_t cap, uintptr_t a, bool owners, bool tables = false);
 bool code_at(uintptr_t a);
 
 template <class F> int walk(CONTEXT ctx, uintptr_t lo, uintptr_t hi, int max, F frame)

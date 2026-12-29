@@ -3,7 +3,6 @@
 use swofty_formats::unreal::iostore::StoreEntry;
 
 use super::super::super::{Planned, lap_ratio, level, plan, reverse};
-use super::super::thin;
 use super::*;
 use crate::games::f1_manager_24::build::addons::{Kind, OnAddon};
 use crate::games::f1_manager_24::build::apply::Ctx;

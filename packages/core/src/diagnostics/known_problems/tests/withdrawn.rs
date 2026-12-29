@@ -29,7 +29,7 @@ fn a_stall_with_a_withdrawn_addon_on_names_it() {
     assert_eq!(
         d.what,
         "F1 25 stayed on Loading... after Press any button for 5 minutes and never reached the main menu. \
-         BMW 2026 Testing 1.0.7 is on, and was withdrawn from the Addon Browser."
+         BMW 2026 Testing 1.0.7 is on, and was withdrawn from Discover."
     );
     assert_eq!(
         d.steps,
@@ -64,7 +64,7 @@ fn a_known_stall_also_names_the_withdrawn_addons() {
     assert_eq!(d.id, "boot_stall");
     assert_eq!(
         d.steps.last().unwrap(),
-        "BMW 2026 Testing 1.0.7 and Old Cars 2.1.0 were withdrawn from the Addon Browser: turn them off."
+        "BMW 2026 Testing 1.0.7 and Old Cars 2.1.0 were withdrawn from Discover: turn them off."
     );
 }
 
@@ -84,7 +84,7 @@ fn a_crash_no_rule_recognises_names_the_withdrawn_addons() {
     assert_eq!(
         d.what,
         "F1 25 crashed while BMW 2026 Testing 1.0.7 and Old Cars 2.1.0 were on. Those versions were withdrawn \
-         from the Addon Browser."
+         from Discover."
     );
     assert_eq!(
         d.steps,
@@ -95,7 +95,7 @@ fn a_crash_no_rule_recognises_names_the_withdrawn_addons() {
     assert_eq!(d.title, "BMW 2026 Testing 1.0.7 was withdrawn: turn it off");
     assert_eq!(
         d.what,
-        "F1 25 crashed while BMW 2026 Testing 1.0.7 was on. That version was withdrawn from the Addon Browser."
+        "F1 25 crashed while BMW 2026 Testing 1.0.7 was on. That version was withdrawn from Discover."
     );
 }
 
@@ -116,7 +116,7 @@ fn a_crash_a_rule_recognises_ends_with_the_withdrawn_addon() {
     assert_eq!(d.steps.len(), before.steps.len() + 1);
     assert_eq!(
         d.steps.last().unwrap(),
-        "BMW 2026 Testing 1.0.7 was withdrawn from the Addon Browser: turn it off."
+        "BMW 2026 Testing 1.0.7 was withdrawn from Discover: turn it off."
     );
 }
 

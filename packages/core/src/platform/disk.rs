@@ -33,6 +33,16 @@ pub fn space(path: &Path) -> Option<Space> {
     sys::space(existing(path)?)
 }
 
+/// Whether the drive `path` is really on says reading from many places at once costs it time, as a hard disk does.
+/// None where it doesn't say.
+pub fn seeks(path: &Path) -> Option<bool> {
+    let real = crate::data::relocate::real_path(path);
+    existing(&real)
+        .and_then(sys::drive)
+        .and_then(sys::seekless)
+        .map(|seekless| !seekless)
+}
+
 /// Whether `e` says the volume, or this account's quota on it, is full.
 pub fn is_full(e: &std::io::Error) -> bool {
     const ERROR_HANDLE_DISK_FULL: i32 = 39;
@@ -59,6 +69,11 @@ pub(crate) fn all_seekless<'a>(folders: impl IntoIterator<Item = &'a Path>) -> b
     })
 }
 
+/// Whether the drive `path` is really on says it seeks, as a hard disk does. False where it doesn't say.
+pub fn hard_disk(path: &Path) -> bool {
+    seeks(path) == Some(true)
+}
+
 /// Whether `says` holds for where each of `folders` really is: a junction can lead to another drive than its path
 /// starts with.
 fn all_real<'a>(folders: impl IntoIterator<Item = &'a Path>, mut says: impl FnMut(&Path) -> bool) -> bool {
@@ -71,6 +86,11 @@ fn all_real<'a>(folders: impl IntoIterator<Item = &'a Path>, mut says: impl FnMu
 /// How many names the file at `path` has: with more than one, deleting `path` frees nothing. None when it can't be told.
 pub(crate) fn links(path: &Path) -> Option<u64> {
     sys::links(path)
+}
+
+/// The volume and number of the file at `path`, the same for each of its hard links. None when it can't be told.
+pub(crate) fn file_id(path: &Path) -> Option<(u64, u128)> {
+    sys::file_id(path).filter(|(_, id)| *id != 0 && *id != u128::MAX)
 }
 
 /// `bytes` in the binary gigabytes Windows shows, to one decimal.
@@ -130,8 +150,40 @@ mod sys {
         ) -> i32;
     }
 
-    pub fn links(path: &Path) -> Option<u64> {
+    /// What Windows tells about the file at `path` as `T`, the structure of `class`.
+    ///
+    /// # Safety
+    /// `T` must be the `repr(C)` structure `class` stands for, valid for any bytes.
+    unsafe fn info<T: Default>(path: &Path, class: i32) -> Option<T> {
         use std::os::windows::io::AsRawHandle;
+        let file = std::fs::File::open(path).ok()?;
+        let mut info = T::default();
+        // SAFETY: the handle is open for the call, and the caller says `info` is `class`'s structure, of the size passed.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                file.as_raw_handle(),
+                class,
+                (&raw mut info).cast(),
+                std::mem::size_of::<T>() as u32,
+            )
+        } != 0;
+        ok.then_some(info)
+    }
+
+    pub fn file_id(path: &Path) -> Option<(u64, u128)> {
+        const FILE_ID_INFO: i32 = 18;
+        #[repr(C)]
+        #[derive(Default)]
+        struct IdInfo {
+            volume: u64,
+            id: [u8; 16],
+        }
+        // SAFETY: `IdInfo` is FILE_ID_INFO.
+        let info: IdInfo = unsafe { info(path, FILE_ID_INFO) }?;
+        Some((info.volume, u128::from_le_bytes(info.id)))
+    }
+
+    pub fn links(path: &Path) -> Option<u64> {
         const FILE_STANDARD_INFO: i32 = 1;
         #[repr(C)]
         #[derive(Default)]
@@ -142,18 +194,9 @@ mod sys {
             deleting: u8,
             folder: u8,
         }
-        let file = std::fs::File::open(path).ok()?;
-        let mut info = StandardInfo::default();
-        // SAFETY: the handle is open for the call, and `info` is a FILE_STANDARD_INFO of the size passed.
-        let ok = unsafe {
-            GetFileInformationByHandleEx(
-                file.as_raw_handle(),
-                FILE_STANDARD_INFO,
-                (&raw mut info).cast(),
-                std::mem::size_of::<StandardInfo>() as u32,
-            )
-        } != 0;
-        ok.then_some(info.links.into())
+        // SAFETY: `StandardInfo` is FILE_STANDARD_INFO.
+        let info: StandardInfo = unsafe { info(path, FILE_STANDARD_INFO) }?;
+        Some(info.links.into())
     }
 
     pub fn short(path: &Path) -> Option<std::path::PathBuf> {
@@ -290,6 +333,10 @@ mod sys {
         std::fs::metadata(path).ok().map(|m| m.nlink())
     }
 
+    pub fn file_id(path: &Path) -> Option<(u64, u128)> {
+        std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino().into()))
+    }
+
     /// The device `path` is on.
     pub fn drive(path: &Path) -> Option<u64> {
         std::fs::metadata(path).ok().map(|m| m.dev())
@@ -332,6 +379,10 @@ mod sys {
     }
 
     pub fn links(_: &Path) -> Option<u64> {
+        None
+    }
+
+    pub fn file_id(_: &Path) -> Option<(u64, u128)> {
         None
     }
 
@@ -401,9 +452,29 @@ mod tests {
     }
 
     #[test]
+    fn hard_links_are_one_file_and_a_copy_is_another() {
+        let dir = std::env::temp_dir().join(format!("swofty-file-id-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let [a, linked, copied] = ["a", "linked", "copied"].map(|n| dir.join(n));
+        std::fs::write(&a, b"one").unwrap();
+        std::fs::hard_link(&a, &linked).unwrap();
+        std::fs::copy(&a, &copied).unwrap();
+        let id = file_id(&a);
+        assert!(id.is_some());
+        assert_eq!(file_id(&linked), id);
+        assert_ne!(file_id(&copied), id);
+        assert_eq!((links(&a), links(&copied)), (Some(2), Some(1)));
+        assert_eq!(file_id(&dir.join("missing")), None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn a_path_on_no_known_drive_counts_as_one_that_seeks() {
         let temp = std::env::temp_dir();
         assert!(all_seekless([]));
+        assert_eq!(seeks(Path::new("")), None);
+        assert!(!hard_disk(Path::new("")));
         assert!(!all_seekless([Path::new("")]));
         assert!(!all_seekless([temp.as_path(), Path::new("")]));
         assert_eq!(

@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include "core/hud/hud_drawlist.hpp"
+#include "core/hud/overlay/sequences.hpp"
 #include "core/hud/overlay/setup_times.hpp"
 #include "core/hud/overlay/shader_text.hpp"
 #include "core/hud/overlay/textures.hpp"
@@ -84,6 +85,7 @@ struct Renderer {
 
     std::vector<ID3D12CommandQueue *> queues;
     Textures textures;
+    Sequences sequences;
 
     D3D12_CPU_DESCRIPTOR_HANDLE tex_cpu(UINT i);
     D3D12_GPU_DESCRIPTOR_HANDLE tex_gpu(UINT i);

@@ -129,10 +129,13 @@ impl Shell {
             .w(px(260.))
             .flex_shrink_0()
             .gap(px(8.))
-            .child(
-                self.offer_btn(listed, "browser-detail-offer".into(), tr("Install"), 52., p, cx)
-                    .full_width(),
-            )
+            .child(match self.installed_menu(listed, cx) {
+                Some(menu) => menu,
+                None => self
+                    .offer_btn(listed, "browser-detail-offer".into(), tr("Install"), 52., p, cx)
+                    .full_width()
+                    .into_any_element(),
+            })
             .child(
                 h_flex()
                     .gap(px(8.))

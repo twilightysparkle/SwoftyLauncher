@@ -18,6 +18,8 @@ pub struct Round {
     /// The weekend's name in the save: `rw_<code>` in a calendar made for its tracks, else its place, from `0`.
     pub weekend: String,
     pub track: i64,
+    /// Whether the season is at this weekend now.
+    pub current: bool,
 }
 
 /// The career a save loads in one mode, with its rounds to come.
@@ -80,6 +82,7 @@ fn championship_rounds(championship: &Bag) -> Option<Vec<Round>> {
                 number: i + 1,
                 weekend,
                 track: i64::from(track),
+                current: i == current,
             })
         })
         .filter(|r| r.as_ref().is_none_or(|r| r.track != i64::from(NO_TRACK)))
@@ -117,6 +120,7 @@ pub struct MissingRound {
     pub track: Option<String>,
     pub id: i64,
     pub why: Why,
+    pub current: bool,
 }
 
 impl MissingRound {
@@ -133,9 +137,16 @@ impl MissingRound {
         format!("{}#{why}", self.track_answer())
     }
 
+    /// Whether an answer for this round is kept: not for the weekend a career is at when nothing on this PC knows its
+    /// track.
+    pub fn lasting(&self) -> bool {
+        !(self.current && self.why == Why::Unknown)
+    }
+
     pub fn answered(&self, kept: &std::collections::BTreeSet<String>) -> bool {
-        kept.contains(&self.answer())
-            || (!matches!(self.why, Why::OtherCopy(_)) && kept.contains(&self.track_answer()))
+        self.lasting()
+            && (kept.contains(&self.answer())
+                || (!matches!(self.why, Why::OtherCopy(_)) && kept.contains(&self.track_answer())))
     }
 
     fn track_answer(&self) -> String {

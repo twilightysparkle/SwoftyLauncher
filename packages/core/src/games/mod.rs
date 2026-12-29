@@ -311,6 +311,17 @@ pub trait Launch: Sync {
         Vec::new()
     }
 
+    /// Old copies of the launcher's own files in the game folder of `game_dir`, which the game loads over the current
+    /// ones; the launcher asks about them before it starts the game.
+    fn old_copies(&self, _root: &Path, _game_dir: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// Moves every one of [`Launch::old_copies`] out of the game folder, or none, and gives where they went.
+    fn move_old_copies(&self, _root: &Path, _game_dir: &Path) -> crate::Result<Option<PathBuf>> {
+        Ok(None)
+    }
+
     /// The newest career save of the copy in `game_dir` when it names tracks this copy can't load, which crashes the game at start; the F1 Manager page offers to move it aside.
     fn career_unloadable(&self, _root: &Path, _game_dir: &Path) -> Option<UnloadableCareer> {
         None

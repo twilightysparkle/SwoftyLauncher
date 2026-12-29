@@ -1,11 +1,18 @@
 use swofty_formats::erp::{ErpFile, Resource};
 
-use super::{ErpBuild, SCENE, Slot, fail};
-use crate::Result;
+use super::{Archive, ErpBuild, SCENE, Slot, fail};
 use crate::activation::wheel_check;
+use crate::parallel::{readers, try_in_parallel};
+use crate::{Error, Result};
 
 pub(super) fn is_handling(r: &Resource) -> bool {
     r.name.to_ascii_lowercase().ends_with(".vtf")
+}
+
+/// A practice programme record. The game reads it with the current game mode's settings, and the in-game
+/// loader's shared archives load before there is a game mode.
+pub(crate) fn is_programme(r: &Resource) -> bool {
+    r.name.to_ascii_lowercase().ends_with(".taprogram")
 }
 
 pub fn texture_findings_in(file: &ErpFile) -> Result<Vec<crate::content::texture_check::Finding>> {
@@ -25,6 +32,15 @@ pub fn texture_findings_in(file: &ErpFile) -> Result<Vec<crate::content::texture
         out.extend(check_surface(&file.load(r)?, view.as_ref()));
     }
     Ok(out)
+}
+
+/// Whether a UI finding at `at` is in `resource` of `erp`: a finding names the resource and then its part, as
+/// `erp: resource: part` or `erp: resource ui#0: part`.
+pub(super) fn found_in(at: &str, erp: &str, resource: &str) -> bool {
+    at.strip_prefix(erp)
+        .and_then(|r| r.strip_prefix(": "))
+        .and_then(|r| r.strip_prefix(resource))
+        .is_some_and(|r| r.starts_with(": ") || r.starts_with(' '))
 }
 
 impl ErpBuild<'_> {
@@ -93,13 +109,12 @@ impl ErpBuild<'_> {
                 .map(|f| f.data())
                 .collect::<swofty_formats::Result<Vec<_>>>()
         };
-        let (mut edited, mut stock) = (Vec::new(), Vec::new());
-        for (rel, a) in &self.erps {
-            if !a.written().any(ui) {
-                continue;
-            }
+        let written: Vec<(&String, &Archive)> =
+            self.erps.iter().filter(|(_, a)| a.written().any(ui)).collect();
+        let threads = readers(written.iter().filter_map(|(_, a)| a.file.path.parent()));
+        let read = try_in_parallel(&written, threads, |(rel, a)| {
             let mut was = ArchiveUi {
-                archive: rel.clone(),
+                archive: (*rel).clone(),
                 ..Default::default()
             };
             for r in a.file.erp.resources.iter().filter(|r| ui(r)) {
@@ -107,7 +122,7 @@ impl ErpBuild<'_> {
                 was.resources.insert(r.name.clone(), (r.kind(), frags(&loaded)?));
             }
             let mut now = ArchiveUi {
-                archive: rel.clone(),
+                archive: (*rel).clone(),
                 ..Default::default()
             };
             for s in &a.slots {
@@ -121,9 +136,9 @@ impl ErpBuild<'_> {
                 };
                 now.resources.insert(r.name.clone(), entry);
             }
-            edited.push(now);
-            stock.push(was);
-        }
+            Ok::<_, Error>((now, was))
+        })?;
+        let (edited, stock): (Vec<_>, Vec<_>) = read.into_iter().unzip();
         if edited.is_empty() {
             return Ok(Vec::new());
         }
@@ -139,12 +154,7 @@ impl ErpBuild<'_> {
         let by = |f: &Finding| {
             self.writers
                 .iter()
-                .find(|((erp, res), _)| {
-                    f.at.strip_prefix(erp.as_str())
-                        .and_then(|r| r.strip_prefix(": "))
-                        .and_then(|r| r.strip_prefix(res.as_str()))
-                        .is_some_and(|r| r.starts_with(": "))
-                })
+                .find(|((erp, res), _)| found_in(&f.at, erp, res))
                 .map_or_else(|| "the game's own copy".to_owned(), |(_, origin)| name(origin))
         };
         let (renamed, hard): (Vec<Finding>, Vec<Finding>) =

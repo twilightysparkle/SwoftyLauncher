@@ -9,6 +9,7 @@ use swofty_core::catalog::Addon;
 use swofty_core::catalog::search::Query;
 use swofty_i18n::tr;
 
+use super::authors::text_link;
 use super::offer::got;
 use super::sidebar::shelf_tint;
 use super::tiles::section_head;
@@ -33,7 +34,15 @@ pub(super) enum Strip {
 impl Strip {
     pub(super) const ALL: [Strip; 3] = [Self::Trending, Self::Updated, Self::New];
 
-    fn title(self) -> &'static str {
+    pub(super) fn sort(self) -> Sort {
+        match self {
+            Self::Trending => Sort::Trending,
+            Self::Updated => Sort::Updated,
+            Self::New => Sort::Newest,
+        }
+    }
+
+    pub(super) fn title(self) -> &'static str {
         match self {
             Self::Trending => tr("Trending this month"),
             Self::Updated => tr("Recently updated"),
@@ -96,7 +105,7 @@ impl Shell {
             .map_or_else(|| Arc::from(Vec::new()), |c| c.shown.clone())
     }
 
-    /// The row `strip` on Discover's landing: its title and paging arrows, then its addons scrolling sideways.
+    /// The row `strip` on Discover's landing: its title, See all and paging arrows, then its addons scrolling sideways.
     pub(super) fn landing_strip(
         &self,
         strip: Strip,
@@ -169,6 +178,10 @@ impl Shell {
             .child(
                 section_head(strip.title(), None, p)
                     .child(div().flex_1())
+                    .child(
+                        text_link(format!("{}-all", strip.id()), tr("See all"), p)
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_strip(strip, cx))),
+                    )
                     .child(h_flex().gap(px(8.)).child(arrow(false)).child(arrow(true))),
             )
             .child(row)

@@ -5,9 +5,10 @@ use super::row::experimental_labels;
 use crate::features::browser::Browser;
 use crate::services::library::{AddonItem, Changes, Source};
 use crate::shell::Shell;
+use crate::ui::kit::calm_button;
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, font_px, line_px, px};
-use crate::ui::theme::{Palette, ScrollArea};
+use crate::ui::theme::{Palette, ScrollArea, palette};
 use crate::ui::{Callout, back_row, chevron, fact, label, tag};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -242,8 +243,8 @@ impl Shell {
     fn detail_changelog(&mut self, id: &str, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         self.registry_changelog(id, p, cx)
             .unwrap_or_else(|| match self.browser.has(id) {
-                true => tab_note(tr("The Addon Browser has no changelog for it yet"), p),
-                false => tab_note(tr("Only addons from the Addon Browser show a changelog here"), p),
+                true => tab_note(tr("Discover has no changelog for it yet"), p),
+                false => tab_note(tr("Only addons from Discover show a changelog here"), p),
             })
     }
 
@@ -312,13 +313,13 @@ impl Shell {
         let actions = h_flex()
             .gap(px(8.))
             .child(
-                Button::new("detail-update")
-                    .primary()
+                calm_button(Button::new("detail-update"), palette(cx), cx)
                     .tap_sm()
                     .icon(IconName::CircleArrowUp)
                     .label(trf!("Update to {v}", v = update.to.version))
                     .loading(working)
                     .disabled(working || self.launching())
+                    .when(self.launching(), |b| b.opacity(0.45))
                     .on_click(cx.listener(move |this, _, _, cx| Browser::install(this, &target, cx))),
             )
             .children(changelog);
@@ -387,7 +388,7 @@ impl Shell {
     /// **Turn off** while it is on.
     fn withdrawn_callout(&self, m: &AddonItem, cx: &mut Context<Self>) -> Option<AnyElement> {
         let text = self.withdrawn_note(m)?;
-        let callout = Callout::warning(text).title(tr("Withdrawn from the Addon Browser"));
+        let callout = Callout::warning(text).title(tr("Withdrawn from Discover"));
         let switchable = m.enabled && !m.locked && !self.vanilla();
         let callout = match switchable {
             true => {

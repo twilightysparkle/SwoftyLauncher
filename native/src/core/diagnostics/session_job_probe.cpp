@@ -1,6 +1,7 @@
 #include "core/diagnostics/crash/blackbox.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/diagnostics/session_job_probe_logic.hpp"
+#include "core/guards/session/tyre_vfx_logic.hpp"
 #include "core/runtime/loader/core_rank.hpp"
 #include "core/runtime/loader/hook_install.hpp"
 
@@ -30,7 +31,8 @@
 // the window (gate and both sizes) gets one [session-job] line with the pointers and the entries' u32 list lengths, a
 // [session-job] [warning] line when a size is negative, huge or ragged, and a black-box note for the stall and crash
 // reports; the kPerSession-th value disarms the window.
-// SWOFTY_SESSION_JOB_PROBE=0 turns it off.
+// SWOFTY_SESSION_JOB_PROBE=0 turns it off. The same hook runs the tyre effect list guard
+// (core/guards/session/tyre_vfx_guard.cpp), so it is placed while either of the two is on.
 
 namespace {
 
@@ -137,7 +139,7 @@ sj::Entry read_entry(const safetyhook::Context &c)
     return e;
 }
 
-void on_entry(safetyhook::Context &c)
+void probe(const safetyhook::Context &c)
 {
     uint32_t g = window.armed();
     if (!g || !window.live(g, GetTickCount64()))
@@ -166,23 +168,43 @@ void on_entry(safetyhook::Context &c)
     }
 }
 
+// The guard goes last: it may send the call back to its caller.
+void on_entry(safetyhook::Context &c)
+{
+    probe(c);
+    if (uintptr_t back = runtime::tyre_vfx_entry(uint8_t(c.rdx), uint32_t(c.r8), c.r9, c.rsp))
+        c.rip = back;
+}
+
 void setup()
 {
     char v[16] = {};
     DWORD n = GetEnvironmentVariableA("SWOFTY_SESSION_JOB_PROBE", v, sizeof v);
-    if (n && n < sizeof v && (!strcmp(v, "0") || !strcmp(v, "off"))) {
+    const bool probing = !(n && n < sizeof v && runtime::tyre_vfx::off(v));
+    if (!probing)
         swofty::log("[session-job] 0x1445acb00 entry probe off (SWOFTY_SESSION_JOB_PROBE=%s)", v);
+    const bool guarding = runtime::tyre_vfx_wanted();
+    if (!probing && !guarding)
         return;
-    }
     uintptr_t at = swofty::api->resolve(FUNC);
     if (!at) {
-        swofty::log("[session-job] 0x1445acb00 entry probe off: needs %s, which this build does not resolve", FUNC);
+        if (probing)
+            swofty::log("[session-job] 0x1445acb00 entry probe off: needs %s, which this build does not resolve", FUNC);
+        if (guarding)
+            runtime::tyre_vfx_placed("this build does not resolve the wheel tyre instance update");
         return;
     }
     if (auto r = runtime::loader::install(hook, at, FUNC, on_entry); !r) {
-        swofty::log("[session-job] 0x1445acb00 entry probe: the hook failed: %s", r.error.c_str());
+        if (probing)
+            swofty::log("[session-job] 0x1445acb00 entry probe: the hook failed: %s", r.error.c_str());
+        if (guarding)
+            runtime::tyre_vfx_placed("its hook failed");
         return;
     }
+    if (guarding)
+        runtime::tyre_vfx_placed(nullptr);
+    if (!probing)
+        return;
     hooked.store(true);
     swofty::log("[session-job] 0x1445acb00 entry probe hooked at 0x%llx (%s): while a session is entered (StateSession or "
                 "StateLoadSession Entering, for %llu s, cut to %llu s after StateSession updates) it logs the wheel tyre "

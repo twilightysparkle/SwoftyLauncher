@@ -3,6 +3,7 @@ use std::process::ExitStatus;
 use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
+use swofty_core::diagnostics::gpu_memory::GpuMemory;
 use swofty_core::diagnostics::launch;
 use swofty_core::platform::process::{descends_from, game_processes, stop_process};
 use swofty_core::session::{STOP_FILE, SessionEnd, SessionRecord};
@@ -64,6 +65,9 @@ pub(super) fn end_session(
     end.write(dir)?;
     std::fs::write(dir.join("exit_code"), format!("{code}\n"))?;
     std::fs::write(dir.join("game_end"), format!("{}\n", played.ended))?;
+    if let Err(e) = GpuMemory::record(dir) {
+        info(&format!("could not record the graphics memory use: {e}"));
+    }
     note_known_problem(store, game, dir, end.end == swofty_core::session::Ending::Crash);
     for g in game_processes()
         .into_iter()

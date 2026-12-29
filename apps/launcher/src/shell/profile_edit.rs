@@ -94,7 +94,7 @@ impl Shell {
             return;
         }
         let removes_plain = tr(
-            "It is taken out of every profile. The launcher keeps your copy for 14 days, unless the Addon Browser has \
+            "It is taken out of every profile. The launcher keeps your copy for 14 days, unless Discover has \
              the same one to install again.",
         );
         let removes_db = tr(

@@ -1,0 +1,116 @@
+{
+ "schema": 1,
+ "name": "site_Hud_PitEditorVm_StintTyreIndex",
+ "table": "globals",
+ "author": "pit-stint-guard",
+ "row": {
+  "addr": "0x14155224c",
+  "type": "code",
+  "level": "L2",
+  "subsystem": "hud",
+  "evidence": "decomp:own objdump 0x141553480-0x141553faf on Steam 1.0.145;xref:0x14154f220,0x1415501f4",
+  "notes": "movslq rcx,r13d in Hud_PitEditorVm_OnStintMessage (+0x3bc), then mov rcx,[rdi+rcx*8+0x188] (11 bytes, no branch lands inside). r13d = the message row's current_tyre.compound_index, preset to -1 and left there when the row has no current_tyre; reached only when it differs from the stint record's compound. r13d -1 reads [rdi+0x180], which was 0: the next instruction faults reading 0x8 (report 11338, Steam 1.0.145, red flag)."
+ },
+ "signature": {
+  "id": "hud.pit_editor_vm_stint_tyre_index",
+  "section": ".xtls",
+  "pattern": "49 63 CD 48 8B 8C CF 88 01 00 00 4C 8B 41 08",
+  "match": "0x14155224c",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x14155224c",
+  "kind": "mid",
+  "expect": "49 63 CD 48 8B 8C CF 88 01 00 00",
+  "names": [
+   "site_Hud_PitEditorVm_StintTyreIndex"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-29",
+    "by": "pit-stint-guard",
+    "how": "static"
+   }
+  ],
+  "used_by": [
+   "native/src/core/guards/session/pit_stint_guard.cpp"
+  ],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x14155383c",
+  "made_on_target": "0x14155383c",
+  "twin": "made on steam-26566308; the target 0x14155383c is KB 0x14155224c: Game_Mfd_FuelMixUp (0x1534960) and Game_LeaderboardRowVM_Populate (0x156ed60) on either side both sit 0x15f0 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2026-12-29",
+   "verifier": "pit-stint-verify",
+   "kind": "global",
+   "item": "site_Hud_PitEditorVm_StintTyreIndex",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own objdump of KB 0x141551e90 (Steam 1.0.141) and its twin 0x141553480 (Steam 1.0.145), same instructions;xref:0x14154f220,0x1415501f4,0x141550254,0x14155043c,0x14155097e,0x141553eb6,0x141556fcb",
+   "notes": "gh:pit-stint-verify Code reading only, game not run; verifier is another agent on the same GitHub account, not a second person. Derived before opening the record: r13d is preset to -1 and set only when current_tyre resolves; -1 loads [rdi+0x180] and the next instruction reads 0x8 from it (that the pointer is null is taken from the report, not checked). 3+8 byte movsxd and mov; no rel32 or rel8 branch in an executable section of Steam 1.0.145 lands inside them. xref here are the KB-build lea references to the handler."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "pit-stint-guard",
+   "date": "2026-12-29",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14155383c",
+    "target": "0x14155383c"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "d979d0dbbba6b9b3214f306f26508dc99db6a4b3b9849ce245e34ca00e667633"
+  },
+  {
+   "by": "pit-stint-guard",
+   "date": "2026-12-29",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14155224c",
+    "target": "0x14155224c"
+   },
+   "sigcheck": "passed",
+   "digest": "a8f7716a7d02acad37ef95925ac6176e1f031110a501cf24c3401753a693b4d2"
+  },
+  {
+   "by": "pit-stint-verify",
+   "date": "2026-12-29",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14155383c",
+    "target": "0x14155383c"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "d979d0dbbba6b9b3214f306f26508dc99db6a4b3b9849ce245e34ca00e667633"
+  }
+ ]
+}

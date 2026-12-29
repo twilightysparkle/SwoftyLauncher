@@ -51,6 +51,7 @@ mod tests {
             ended: None,
             exit_code: None,
             end: None,
+            gpu_memory: None,
         };
         assert_eq!(f1_activity(Some(100.0), Some(&session), true), None);
         session.started = Some(99.0);

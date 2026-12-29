@@ -2,6 +2,7 @@
 
 #include "core/hud/arm_policy.hpp"
 #include "core/render/d3d12/device_hooks.hpp"
+#include "core/render/d3d12/native_ref_logic.hpp"
 #include "core/render/d3d12/subscribers.hpp"
 
 #include <swofty/mixin.hpp>
@@ -136,23 +137,28 @@ bool Swapchains::learn(IDXGISwapChain3 *sc, void *caller, const std::string &pfg
         else if (!get_native)
             native_note = "sl.interposer.dll has no slGetNativeInterface";
         else {
-            void *native = nullptr;
-            int sr = get_native(sc, &native);
-            if (!hud::arm_policy::streamline_result_ok(sr) || !native) {
+            const native_ref::Seen seen = native_ref::with_native(
+                static_cast<IUnknown *>(sc), get_native, hud::arm_policy::streamline_result_ok, [&](void *native) {
+                    HRESULT nhr = static_cast<IDXGISwapChain *>(native)->GetDevice(IID_PPV_ARGS(&q));
+                    if (FAILED(nhr) || !q) {
+                        q = nullptr;
+                        char buf[96];
+                        snprintf(buf, sizeof buf, "native swapchain %p GetDevice failed: 0x%08lx", native,
+                                 static_cast<unsigned long>(nhr));
+                        native_note = buf;
+                    } else
+                        via = "slGetNativeInterface + IDXGISwapChain::GetDevice at Present";
+                });
+            if (!hud::arm_policy::streamline_result_ok(seen.result) || !seen.native) {
                 char buf[64];
-                snprintf(buf, sizeof buf, "slGetNativeInterface returned %d", sr);
+                snprintf(buf, sizeof buf, "slGetNativeInterface returned %d", seen.result);
                 native_note = buf;
-            } else {
-                HRESULT nhr = static_cast<IDXGISwapChain *>(native)->GetDevice(IID_PPV_ARGS(&q));
-                if (FAILED(nhr) || !q) {
-                    q = nullptr;
-                    char buf[96];
-                    snprintf(buf, sizeof buf, "native swapchain %p GetDevice failed: 0x%08lx", native,
-                             static_cast<unsigned long>(nhr));
-                    native_note = buf;
-                } else
-                    via = "slGetNativeInterface + IDXGISwapChain::GetDevice at Present";
             }
+            if (!listed(waiting, sc))
+                swofty::log("[d3d12] slGetNativeInterface on swapchain %p returned %d and %p: %lu reference(s) on the "
+                            "swapchain before, %lu after; %lu on the returned one while held, %lu left, %u released",
+                            static_cast<void *>(sc), seen.result, seen.native, seen.before, seen.after, seen.held, seen.left,
+                            seen.released);
         }
     }
     D3D12_COMMAND_QUEUE_DESC qd{};

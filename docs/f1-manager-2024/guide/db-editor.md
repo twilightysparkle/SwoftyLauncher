@@ -376,6 +376,9 @@ swofty --game f1_manager_24 career weather save1                          # the 
 swofty --game f1_manager_24 career weather save1 --race 3 --day race --sky "heavy rain" --temp 16
 swofty --game f1_manager_24 career weather save1 --preset wet             # dry, wet, wet-qualifying, reroll or chaos, for every race to come
 swofty --game f1_manager_24 career results save1 3 race                   # a session's classification: race, sprint, feature, q1-q3, sq1-sq3
+swofty --game f1_manager_24 career rewrite save1 3 race 12,7,38:dnf      # a new classification, by driver id: points, championships and records follow
+swofty --game f1_manager_24 career standing save1 2024 12 250            # a driver's points in a season's championship; --team for a team's
+swofty --game f1_manager_24 career release --slot 1                      # a stuck first-time tutorial turned off
 swofty --game f1_manager_24 career preset save1 equal-cars                 # max-facilities, equal-cars or underdog
 swofty --game f1_manager_24 career grid-export save1 --out grid.json
 swofty --game f1_manager_24 career grid-import save2 grid.json

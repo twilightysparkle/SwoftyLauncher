@@ -1,6 +1,6 @@
 # The compatibility gate
 
-`tools/compat/` checks that a launcher under test builds every addon on the Addon Browser exactly as the reference launcher does. It is the first check of [the release gate](../../docs/std/compatibility.md#the-release-gate). Two `swofty` binaries go in: A, the reference (the 1.5 release), and B, the build under test. Each addon set is built with both, and the tool compares what each build would put in the game folder.
+`tools/compat/` checks that a launcher under test builds every addon in Discover exactly as the reference launcher does. It is the first check of [the release gate](../../docs/std/compatibility.md#the-release-gate). Two `swofty` binaries go in: A, the reference (the 1.5 release), and B, the build under test. Each addon set is built with both, and the tool compares what each build would put in the game folder.
 
 It uses only the Python standard library.
 
@@ -40,7 +40,7 @@ tools/compat/run.sh compare runs/<time>/snapshots/kizi.pitlane@0.3.1.a.json runs
 
 ## Fetching
 
-The catalog comes from `GET https://api.f1.swofty.net/v1/addons`, the listing the Addon Browser reads (`packages/core/src/catalog`). The tool never publishes, stars or changes anything.
+The catalog comes from `GET https://api.f1.swofty.net/v1/addons`, the listing Discover reads (`packages/core/src/catalog`). The tool never publishes, stars or changes anything.
 
 A version's `url` in the catalog is the registry's `/download` route, and every request to it adds one to that addon's public download count. The tool fetches from the CDN bucket instead: it lists `addons/<id>/<version>/` in the R2 bucket with the read-only token (`R2_READ_ACCESS_KEY_ID` and `R2_READ_SECRET_ACCESS_KEY`, from `--r2-env`, default `~/.config/swofty-dev/r2.env`, or the environment) and downloads the object from `https://cdn.swofty.net/<key>`. Every file is checked against the size and SHA-256 the catalog lists. A version that isn't in the bucket fails with a tool error, unless `--count-downloads` is given, which falls back to the registry's URL.
 
@@ -48,7 +48,7 @@ Downloads land in `<cache>/downloads/<id>/<version>/<sha256>.swoftyaddon` and ar
 
 ## A set
 
-A set is one addon version with the newest published versions that satisfy its `requires`, or a whole profile. Requirements that aren't on the Addon Browser (`swofty.core`) are listed in the set's notes; the launcher provides them.
+A set is one addon version with the newest published versions that satisfy its `requires`, or a whole profile. Requirements that aren't in Discover (`swofty.core`) are listed in the set's notes; the launcher provides them.
 
 A run copies each side's binary and loader into `<out>/sides/<a|b>/` and builds with the copies. An update of the installed launcher during a run doesn't reach the builds.
 

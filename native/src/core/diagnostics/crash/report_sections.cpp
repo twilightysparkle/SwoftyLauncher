@@ -21,6 +21,7 @@
 
 namespace runtime {
 void placed_record_crash_text(char *out, size_t cap);
+size_t decal_steps_text(char *out, size_t cap);
 }
 
 namespace crash {
@@ -130,6 +131,14 @@ void section_probes(const Request &r)
     text[0] = 0;
     perf::crash_text(text, sizeof text, r.probes, r.nprobes);
     report_text::each_line(text, [](const char *line, size_t len) { report_writer.out.put("  %.*s\n", int(len), line); });
+}
+
+void section_decal_steps()
+{
+    static char text[16 << 10];
+    const size_t n = std::min(runtime::decal_steps_text(text, sizeof text), sizeof text - 1);
+    text[n] = 0;
+    report_text::each_line(text, [](const char *line, size_t len) { report_writer.out.put("%.*s\n", int(len), line); });
 }
 
 void summary_line(const Request &r)
@@ -253,6 +262,7 @@ const Step STEPS[NSTEPS] = {
     {"the GPU device removal section", step_dred},
     {"the Black box sections", [](Request &r) { section_blackbox(r); }, true},
     {"the Swofty probes section", [](Request &r) { section_probes(r); }},
+    {"the decal state changes section", [](Request &) { section_decal_steps(); }},
     {"the registry reports", [](Request &) { swofty_core::apply::moments::crash_reports(); }},
     {"the Addons and Loaded modules sections", [](Request &) { section_modules(); }, true},
     {"the Threads section",

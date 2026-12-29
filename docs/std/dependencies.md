@@ -1,18 +1,17 @@
 ---
 title: Dependencies and guards
-description: Dependencies on addons, registries, services and single records such as tracks; addons that break or conflict with others; renamed addons; what happens when something is missing; guards that turn the player back with a clear message; and careers that remember what they were made with.
+description: Dependencies on addons, registries, services and single records such as tracks; addons that break or conflict with others; renamed addons; what happens when something is missing; keeping players out of a career mode; and careers that remember what they were made with.
 ---
 
 # Dependencies and guards
 
 Content depends on other content. A 2016 season races at Sochi, which a track addon provides. A career made with R&D Tyres has Tyres upgrades in its save. This page covers how your addon says what it needs, and what the player sees when something is missing.
 
-Every dependency is checked four times:
+Every dependency is checked three times:
 
-1. **At install,** the Addon Browser offers what's needed and recommended.
+1. **At install,** Discover offers what's needed and recommended.
 2. **Before Play,** the launcher names what's missing and what's skipped.
-3. **In game,** a guard cancels the start, the load or the box press, with a popup that names the fix.
-4. **After load,** a career that loaded without its addons is stopped before it can save over its progress.
+3. **In game,** **Resume Career** asks before it loads a career whose addons don't match.
 
 **Optional when the calendar is built, required once it's in it.** A calendar round on a missing track is dropped when the season's calendar is built. Once a track is in a career's built calendar, the career needs it.
 
@@ -35,7 +34,7 @@ Every dependency is checked four times:
 }
 ```
 
-In code, the same is stated where it's used. The core checks it in game, and the guards stop the player with a popup:
+In code, the same is stated where it's used:
 
 ```cpp
 #include <swofty/systems/content.hpp>
@@ -49,10 +48,10 @@ SWOFTY_REGISTER
 }
 ```
 
-`swofty dev pack` records both references in the addon's `registry.lock.json`, so the launcher and the Addon Browser see them before the game runs (see [The lock file](/std/manifest#the-lock-file)).
+`swofty dev pack` records both references in the addon's `registry.lock.json`, so the launcher and Discover see them before the game runs (see [The lock file](/std/manifest#the-lock-file)).
 
 - **`requires`:** Play stops while one is missing, with a message naming the fix, the same way it stops for a missing addon.
-- **`recommends`:** optional. It never stops Play. The Addon Browser offers it at install, and the launcher names it before Play when something is skipped because of it.
+- **`recommends`:** optional. It never stops Play. Discover offers it at install, and the launcher names it before Play when something is skipped because of it.
 - **`for`:** shown to players. Keep it short and concrete.
 - **A `record` entry** means "some enabled addon provides this record". Its `version` is a range on the providing addon's version. Ranges treat a pre-release as its base version, `*` accepts every version, and `=` pins are exact (see [`requires`](/reference/addons/manifest)).
 
@@ -78,7 +77,7 @@ SWOFTY_REGISTER
 ```text
 Progressive Career 1.3.0 doesn't work with Career Editor 0.4.2
   Its contract overwrite switches off Progressive's contract hook.
-  Update Career Editor in the Addon Browser, or turn one of them off.
+  Update Career Editor in Discover, or turn one of them off.
 ```
 
 - **`conflicts`** warns before Play and lets the player go on.
@@ -95,7 +94,7 @@ An addon can keep its old id as an alias after a rename:
 ```
 
 - **What follows the alias:** `requires`, `load_after` and every career's dependency record. A career made with `mod.bahrain24` loads with `mod.sepang` on.
-- **Who can claim one:** the Addon Browser accepts an alias only when the old id and the new one have the same Browser author.
+- **Who can claim one:** Discover accepts an alias only when the old id and the new one have the same author there.
 - **Record ids** keep their own owner prefix. A record that moves to a new id is a new record, and careers that used the old one still need it.
 
 ## Tracks have stable identities
@@ -136,12 +135,12 @@ SWOFTY_REGISTER
 - **A `venue/…` reference** resolves to the last enabled track in load order that provides it, like every other contest. An exact id (`mod.sochi/sochi`) pins one addon. When two enabled tracks provide one venue, the conflicts view lists both.
 - **A track's venue comes from its record,** never from its code. `mod.bahrain24` uses the `bahrain24` slot and is Sepang.
 - **Stat ids are kept.** The core keeps one stat-id store per install, in the launcher's data folder, at `$DATA/registry/ids.json`. The first id a track, driver, team or vehicle gets stays with it. An id is given to another record only when no career uses it.
-- **Each career carries its own id map** in its save entry: `{record id: stat id}` for every track, driver, team and vehicle it uses. At `career.load` the core checks the map against this install's store, so a save synced to another PC can't race a different track or field a different driver. When the saved id is free, the core takes it. When another record holds it, or a row in the database the game loads does, the guard stops the load and names both.
+- **Each career carries its own id map** in its save entry: `{record id: stat id}` for every track, driver, team and vehicle it uses. At `career.load` the core checks the map against this install's store, for a save synced from another PC. When the saved id is free, the core takes it. When this install gives the record another id, or another record or a row in the database the game loads holds the saved one, the core says so in `loader.log`. It does not stop the career.
 
 ```text
-[tracks] hockenheim: stat id 43 (kept since 2026-10-27)
+[registry] stat ids: track mod.hockenheim/hockenheim -> 43 (kept from ids.json, since 2026-10-27)
 [guards] career.load: f1_career_progressive/6f3e9a needs track mod.hockenheim/hockenheim at stat id 43;
-         this install has mod.okayama/okayama at 43. Blocked.
+         mod.okayama/okayama holds it on this install
 ```
 
 ## When a reference is missing
@@ -196,123 +195,75 @@ The player can change a policy from the launcher's Missing content panel ("Skip 
 
 ## Guards
 
-A guard stops a front-end action and tells the player why. `career::block`, which R&D Tyres uses to keep players out of My Team, is one kind of guard. Guards run at these points:
-
-- `career.start`: a new-career route;
-- `career.load`: a continue route;
-- `career.content.open`: a career tile press;
-- `era.box.open`: a GP/TT box press;
-- `route`: any front-end route, by name.
-
-<Split>
-
-R&D Tyres keeps players out of My Team, which it doesn't support, and an R&D challenge career checks that R&D Tyres is on before its tile opens.
-
-In code a guard is a handler on a guard point. An addon without code declares the same guards in `registry.json`, the one place a data file can hold them.
-
-<template #example>
-<Example root="swofty.rnd-tyres-thermal" code-file="native/src/guards.cpp" data-file="registry.json" files="swofty.json, native/CMakeLists.txt, native/src/rnd_departments.cpp">
-<template #code>
+A guard keeps the player out of a career mode. An addon adds one in code with `career::block`, as R&D Tyres does to keep players out of My Team, which it doesn't support:
 
 ```cpp
-#include <swofty/guards.hpp>
+#include <swofty/career.hpp>
 
 SWOFTY_ON_LOAD
 {
-    using namespace swofty::guards;
-
-    on(Point::career_start, [](const Target &t, Verdict &v) {
-        if (t.mode == Mode::my_team)
-            v.block("My Team not available",
-                    "R&D: Tyres & Thermal Management only works in Driver Career. To play My Team, turn the addon off "
-                    "in the launcher (or use a profile without it), then relaunch.");
-    });
-
-    on(Point::career_content_open, [](const Target &t, Verdict &v) {
-        if (t.data_group != "f1_career_rnd_challenge")
-            return;
-        if (!swofty::addons::on("swofty.rnd-tyres-thermal"))
-            v.missing({ .name = "R&D: Tyres & Thermal Management", .id = "swofty.rnd-tyres-thermal",
-                        .need = ">=0.11.0", .state = Missing::State::off, .for_ = "the Tyres R&D department" });
-    });
+    namespace career = swofty::career;
+    career::block(career::Mode::my_team, "My Team not available",
+                  "R&D: Tyres & Thermal Management only works in Driver Career.");
 }
 
 SWOFTY_ADDON()
 ```
 
-</template>
-<template #data>
+The core cancels starting or loading a career in that mode, the player stays on the menu, and the popup shows the addon's title and body. See [Blocking a career mode](/reference/std/career#blocking-a-career-mode) for the calls and the log lines. There is no guard without code.
 
-```json
-{
-  "guards": [
-    { "on": "career.start", "mode": "my_team",
-      "block": { "title": "My Team not available",
-                 "body": "R&D: Tyres & Thermal Management only works in Driver Career. To play My Team, turn the addon off in the launcher (or use a profile without it), then relaunch." } },
-    { "on": "career.load", "mode": "my_team", "same_as": 0 },
-    { "on": "career.content.open", "data_group": "f1_career_rnd_challenge",
-      "require": [ { "ref": "addon:swofty.rnd-tyres-thermal", "version": ">=0.11.0", "for": "the Tyres R&D department" } ] }
-  ]
-}
-```
+## Resume Career
 
-</template>
-</Example>
-</template>
-</Split>
-
-- **`block`** cancels with your own title and body.
-- **`missing`** cancels, and the core writes the popup from every missing item, in the same words everywhere.
-- **`career::block(mode, title, body)`** is a guard too, with the same log lines and popup.
-- **Guards are the only popups.** Anything else that didn't apply shows as a status line on the addon's tile in ADDON SETTINGS and in the launcher.
-
-The core also runs a **dependency guard** at every point: a career's dependencies on `career.load`, and record requirements on `career.content.open` and `era.box.open`. The popups it writes:
+Career dependencies are checked as a career is picked on **Resume Career**. **Career** opens the launcher's list of careers. A row that needs an addon this profile doesn't have on, or has on at another version, asks **Load Anyway** or **Back** in a popup titled "Add-ons do not match":
 
 ```text
-Missing addons for this career
-  This career was made with Sochi Autodrom (mod.sochi). Turn it on in the launcher, then load it again.
-  The career hasn't been loaded, so none of its progress is lost.
+Add-ons do not match
+  This career does not match this profile's add-ons (Missing: Sochi Autodrom). Loading it anyway can
+  break it.
 
-Missing addons for this career
-  This career was made with 2 addons that are off: Sochi Autodrom (mod.sochi) and R&D: Tyres & Thermal
-  Management (swofty.rnd-tyres-thermal). Turn them on in the launcher, then load it again.
+Add-ons do not match
+  This career does not match this profile's add-ons (Mismatched version of Sochi Autodrom). Loading it
+  anyway can break it.
 
-Missing addons for this career
-  This career was made with Sochi Autodrom 1.1.0 (mod.sochi), and 1.0.0 is installed. Update it in the
-  launcher's Addon Browser, then load the career again.
-
-F1 2017 (V10) can't start
-  F1 2017 (V10) builds on F1 2017 GP/TT Addon (swofty.classic-seasons-2017), which is off. Turn it on in the
-  launcher, then pick the box again.
+Add-ons do not match
+  This career does not match this profile's add-ons (Missing: R&D: Tyres & Thermal Management; Mismatched
+  version of Sochi Autodrom). Loading it anyway can break it.
 ```
+
+The text in brackets is the row's status. It names two items at most, then says how many more there are, and shows no version numbers. If the game can't raise the question, the screen goes back and nothing loads.
 
 ```text
-[guards] career.load: driver_career (continue, route 'solo_career_continue_driver', career
-         f1_career_progressive/pg-1849223-max_verstappen); blocked by deps: mod.sochi off
-[guards] route 'solo_career_continue_driver' cancelled; the player stays on the menu and the popup is queued
-[guards] era.box.open: mod.esp/f1_2017_v10 blocked by deps: content.package swofty.classic-seasons-2017/f1_2017
-         unresolved (swofty.classic-seasons-2017 off)
+[career] resume screen: row 0: asking Load Anyway / Back (This career does not match this profile's add-ons (Missing: Sochi Autodrom). Loading it anyway can break it.)
 ```
 
-### When a box can't apply
+A career of an addon's own career mode doesn't load while that addon is off or not installed: pressing it shows **Career can't load**.
 
-A box's rules apply live, through game functions the core binds for each game build. After a game update, or on the EA build, a binding can be missing. Then:
+### The game's own screen
 
-- **A Grand Prix or Time Trial box** shows a guard with **Play anyway**. The box runs with the values the core couldn't change.
-- **A career** stops, with no Play anyway.
+The game's own Resume Career screen checks the same needs, with other wording. You get it with `SWOFTY_RESUME_LIST=0`, or when the list hands over to it, as it does after you choose **New Career**, or once you have started a career since **Play**.
 
 ```text
-F1 2016 can't apply all of its rules on this game version
-  Track fuel and laps will be the 2026 values. Swofty Launcher will fix this in an update.
-  [Play anyway]  [Back]
+Add-ons do not match
+  This career was made with add-ons this profile does not have on: Sochi Autodrom. Loading it anyway can
+  break it.
+
+Add-ons do not match
+  This career was saved with other versions of add-ons this profile has on: Sochi Autodrom (needs ^1.1.0,
+  installed 1.0.0). Loading it anyway can break it.
+
+Add-ons do not match
+  This career was made with add-ons this profile does not have on: R&D: Tyres & Thermal Management. It was
+  saved with other versions of: Sochi Autodrom (needs ^1.1.0, installed 1.0.0). Loading it anyway can break
+  it.
 ```
 
-### At the season break
+A version is shown as what the career needs, or as the one it was saved with when its record names no requirement. Each of the two lists names four addons at most, then says how many more there are. Where the game can't raise the question here, the popup ends "Loading it can break it. Press the career again to load it anyway, or press Back." instead.
 
-Each season of a career uses a box, chosen when the career was created. When the pack that provides the next season's box is missing at the season break:
+```text
+[career] resume gate: slot 3 key 00000000000f4240: Missing: Sochi Autodrom; held for the prompt
+```
 
-- **A pack that brings rules or systems** stops the career. The guard shows the missing-addons popup, and the career doesn't load into that season until the pack is back.
-- **A pack that only brings cars and looks** falls back to the stock year. The season plays with the stock cars, and the pack's tile shows a status line. There's no popup.
+`SWOFTY_RESUME_GATE=0` turns the check off on both screens, and the list with it.
 
 ## Careers remember what they were made with
 
@@ -349,10 +300,10 @@ Every career gets an id and a dependency record when it's created. The record is
 ```
 
 ```cpp
-#include <swofty/deps.hpp>
+#include <swofty/systems/career.hpp>
 
-swofty::deps::used("swofty.rnd-tyres-thermal", "the Tyres R&D department");    // this career now needs the addon
-swofty::deps::used_record("track", "mod.hockenheim/hockenheim", "calendar round 12");
+// the loaded career now needs the addon; the second argument is a version range, empty for any
+swofty::career::saves::need("swofty.rnd-tyres-thermal", "", "the Tyres R&D department");
 ```
 
 - **`saves.affects` and its message** stay in `swofty.json` (see [saves](/reference/addons/manifest#saves)).
@@ -372,10 +323,10 @@ Missing content
 - **Careers don't stop Play.** A career that needs an addon that is off or not installed shows as `Missing: <addon>` in the game's [Career list](/using/career-saves#resume-career), which asks **Load Anyway** or **Back** before it loads, and the build log names it. A career of an addon's career mode doesn't load while that addon is off; the core keeps its save container until the addon is back on.
 - **A career's own rows are a need:** the career index records the addon that owns a row a career in the save uses. Two things count. The first is the team, vehicle or driver id in the career's save slot: an id above the highest `stat_id` the stock game database gives that table, which the install's `registry/row-ids.json` gives to an addon (the ids it keeps and the ids those rows had before) or its `registry/ids.json` gives to an addon's team, vehicle or driver record (the id it keeps for that career, else the id it holds now). When several addons hold the id, the ones that are installed and on count and the others don't. The launcher checks this at each build and after each session, and takes the addon off again when the career moves to a stock team. The second is a My Team car: when the core loads a save and finds a My Team car with no vehicle row, it loads the car as a stock placeholder and logs it (`[myteam]` in `loader.log`), and after the session the launcher gives that career the addon that owns the row. Without that addon the career may not load, or may load with a stock car in place of the missing one. Only the careers in the save the profile boots count: its own launcher save with Use launcher saves on, otherwise the Steam save. A career deleted in game, and a record that no save slot backs, are left out.
 - **An addon that was only on is not a need.** Older launchers added every enabled addon with vehicle, engine, team, driver or head rows, and every addon whose track a session loaded, to each career saved in that session (`why` `database rows in the save` and `a track its sessions loaded`). Those entries say what was on, so they raise nothing at Play or when the addon is turned off. Ids above the stock rows that no addon of the install owns add a line to the build's warnings that lists the database addons that are off.
-- **What warns:** a `conflicts` entry, and a reference inside a record. An unresolved record hides its era box or tile, or guards it.
+- **What warns:** a `conflicts` entry, and a reference inside a record. An unresolved record hides its era box or tile.
 - **Where the launcher gets records:** each enabled addon's `registry.lock.json`, data files and `registry.json`, plus the core's `registry/catalog.json` from the last session for what actually loaded.
-- **Install buttons** appear when the Addon Browser knows a published addon that provides the record.
-- **The vanilla profile** has no core in the game, so no guards run. Before a vanilla session the launcher lists the careers that need addons ("2 careers use addons; loading them in vanilla can lose their progress") and backs up the saves.
+- **Install buttons** appear when Discover knows a published addon that provides the record.
+- **The vanilla profile** has no core in the game, so nothing is checked there. Before a vanilla session the launcher lists the careers that need addons ("2 careers use addons; loading them in vanilla can lose their progress") and backs up the saves.
 
 ## Turning an addon off
 
@@ -392,13 +343,9 @@ Turning an addon off, removing it from a profile or uninstalling it in the launc
 
 ## After load: the backstop
 
-Resume Career is checked before the load, from the career index. A career picked from the save-slot list is identified only once it has loaded, until the slot press is reverse-engineered. If it loaded with a required addon missing:
+Resume Career is checked before the load, from the career index. Nothing in the core stops a career that has loaded without one of its addons. The safety net is the launcher's backup of the save before the session.
 
-1. The core shows the popup: quit to the menu without saving, turn the addon on, load again.
-2. A **save fence** writes back the bytes this career had at load in place of the new ones, so even a save can't drop progress. This needs the career's position inside its save container to be reverse-engineered, and is planned for 1.7.
-3. Until then, the launcher's save backup before the session is the safety net. It covers every addon a career in the index depends on, not only `saves.affects` addons.
-
-## The Addon Browser
+## Discover {#the-addon-browser}
 
 The server reads what each addon version **provides** (registry records, tracks with their venues) and **needs** from its `registry.lock.json`, its data files and its `registry.json`. It serves both:
 
@@ -408,6 +355,6 @@ GET /v1/addons/<id>/versions/<v>/tree           -> the full dependency tree with
 ```
 
 - **At install:** a needed record resolves to an addon. If one addon provides it, it installs like an addon requirement. If several do, the player picks.
-- **When nothing provides it:** "No addon on the Addon Browser provides Hockenheim yet. F1 2016 races without the German Grand Prix."
-- **At publish:** the server suggests dependencies the author forgot, and checks every alias against the Browser author.
+- **When nothing provides it:** "No addon in Discover provides Hockenheim yet. F1 2016 races without the German Grand Prix."
+- **At publish:** the server suggests dependencies the author forgot, and checks every alias against the addon's author.
 - **Launchers of 1.5 and earlier** get the same `requires` from the API as before.

@@ -33,6 +33,7 @@ pub(crate) struct Prefs {
     pub(crate) career_notices_dismissed: BTreeMap<String, BTreeMap<String, bool>>,
     pub(crate) career_play_accepted: BTreeMap<String, BTreeMap<String, bool>>,
     pub(crate) career_stranded_accepted: BTreeMap<String, BTreeSet<String>>,
+    pub(crate) graphics_memory_dismissed: Option<swofty_core::diagnostics::gpu_memory::Dismissed>,
 }
 
 impl Prefs {
@@ -55,6 +56,7 @@ impl Prefs {
             career_notices_dismissed: config.career_notices_dismissed.clone(),
             career_play_accepted: config.career_play_accepted.clone(),
             career_stranded_accepted: config.career_stranded_accepted.clone(),
+            graphics_memory_dismissed: config.graphics_memory_dismissed.clone(),
         }
     }
 

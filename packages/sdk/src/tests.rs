@@ -146,6 +146,10 @@ fn layout_matches_header() {
         "#define SWOFTY_MFD_VERSION 1",
         "} SwoftyMfd;",
         "SwoftyCoreMfd(void);",
+        "#define SWOFTY_RENDER_VERSION 1",
+        "} SwoftyRenderState;",
+        "} SwoftyRender;",
+        "SwoftyCoreRender(void);",
         "#define SWOFTY_MY_TEAM_VERSION 2",
         "} SwoftyMyTeamInfo;",
         "} SwoftyMyTeam;",
@@ -188,7 +192,9 @@ fn layout_matches_header() {
         "#define SWOFTY_EVENT_SESSION_START \"session.start\"",
         "#define SWOFTY_TELEMETRY_VERSION 2",
         "#define SWOFTY_EVENT_TELEMETRY_OVERTAKE \"telemetry.overtake\"",
-        "#define SWOFTY_OVERLAY_VERSION 7",
+        "#define SWOFTY_OVERLAY_VERSION 8",
+        "int (*close_sequence)(const char *id);",
+        "} SwoftySequenceState;",
         "uint32_t joy_pressed;",
         "void (*polygon_concave)(SwoftyPaint *paint, const float *xy, uint32_t count, uint32_t rgba);",
         "int (*hold_pads)(int on);",
@@ -359,6 +365,10 @@ fn template_headers_match() {
         include_str!("../../../templates/addon/native/include/swofty/mfd.hpp"),
         MFD_HEADER
     );
+    assert_eq!(
+        include_str!("../../../templates/addon/native/include/swofty/render.hpp"),
+        include_str!("../include/swofty/render.hpp")
+    );
 }
 
 #[test]
@@ -444,6 +454,9 @@ fn stdlib_headers_wrap_every_call() {
         "bool joy_hit(uint32_t button) const",
         "bool joy_held(uint32_t button) const",
         "bool any_pressed() const",
+        "inline bool v8()",
+        "inline Result open_sequence(",
+        "inline Result sequence_state(",
     ] {
         assert!(OVERLAY_HEADER.contains(name), "{name}");
     }

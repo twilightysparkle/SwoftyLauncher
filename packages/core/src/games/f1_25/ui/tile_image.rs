@@ -10,7 +10,6 @@
 //! common_front_end.erp, which the frontend flow loads with it.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use swofty_formats::erp::{ErpFile, Resource};
 use swofty_formats::pkg::{Node, Pkg};
@@ -18,7 +17,7 @@ use swofty_formats::pkg::{Node, Pkg};
 use super::archives::read_frag;
 use super::career_select::{ADDON_SLOT, set_layout};
 use super::node::*;
-use super::{Writer, era, hub, ui_file};
+use super::{Input, Writer, era, hub, ui_file};
 use crate::Result;
 
 pub const FLAG: &str = "tile_images.flag";
@@ -146,7 +145,7 @@ pub fn build_templates(data: &[u8], era_ui: &[u8]) -> Result<Vec<u8>> {
 
 /// The era template and the component resources a frontend archive needs for the image templates; fails when
 /// the archive has the component already.
-pub fn plan(input: &dyn Fn(&str) -> PathBuf, frontend: &ErpFile) -> Result<Plan> {
+pub fn plan(input: Input, frontend: &ErpFile) -> Result<Plan> {
     let source = input(&ui_file(SOURCE_ARCHIVE));
     let from = ErpFile::open(&source)?;
     let mut have: BTreeSet<String> = frontend.erp.resources.iter().map(|r| r.name.clone()).collect();
@@ -167,7 +166,7 @@ pub fn plan(input: &dyn Fn(&str) -> PathBuf, frontend: &ErpFile) -> Result<Plan>
 /// The plan for the frontend archive at `frontend`, with the reason the templates are left out when it can't be made
 /// or when another addon's copy of the home screen's templates is in use.
 pub fn plan_for(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     frontend: &std::path::Path,
     writer: &Writer,
 ) -> std::result::Result<Plan, String> {

@@ -201,7 +201,7 @@ The page keeps the player's edits by record id, and the DLL checks each one agai
 - **A slot Progressive removed:** `s.teams.find(slot)` returns nothing, and that seat edit is skipped.
 - **A driver that no longer exists:** the seat's reference can't resolve, the core rejects that edit and logs it, and the seat keeps Progressive's driver.
 - **A rating record that's gone:** skipped, like a missing season.
-- **Progressive turned off:** `requires` stops Play, and the launcher says Progressive is needed. Careers made with the edits also record Progressive as a dependency, and a [guard](/std/dependencies#guards) stops them loading without it.
+- **Progressive turned off:** `requires` stops Play, and the launcher says Progressive is needed. Careers made with the edits also record Progressive as a dependency, so [Resume Career](/std/dependencies#resume-career) marks them `Missing` and doesn't load a career of Progressive's mode without it.
 
 ## Publish
 

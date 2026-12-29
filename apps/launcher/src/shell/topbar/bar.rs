@@ -43,6 +43,7 @@ impl Shell {
             },
             game: fit::letters(self.games.active.info().name),
             play: self.play_width(),
+            status: self.launch_status_letters(),
             who,
         };
         let units = (layout_width - window_controls_width(window)) / crate::ui::scale::current();
@@ -102,23 +103,16 @@ impl Shell {
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .gap(px(8.))
-            .when(step.settings_label(), |d| d.px(px(14.)))
-            .when(!step.settings_label(), |d| d.w(px(40.)))
+            .w(px(40.))
             .rounded(px(8.))
             .cursor_pointer()
             .occlude()
-            .font_weight(FontWeight::MEDIUM)
-            .text_size(font_px(14.))
             .bg(if settings_open { p.selected } else { p.hover })
             .text_color(p.text)
             .hover(move |s| s.bg(p.border))
             .when(action_focus(1), |d| d.border_1().border_color(p.accent))
             .child(Icon::new(IconName::Settings).size(px(17.)))
-            .when(step.settings_label(), |d| d.child(tr("Settings")))
-            .when(!step.settings_label(), |d| {
-                d.tooltip(|window, cx| Tooltip::new(tr("Settings")).build(window, cx))
-            })
+            .tooltip(|window, cx| Tooltip::new(tr("Settings")).build(window, cx))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.navigation.cursor = None;
                 this.navigation.popover = None;
@@ -131,21 +125,14 @@ impl Shell {
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .gap(px(8.))
-            .when(step.settings_label(), |d| d.px(px(14.)))
-            .when(!step.settings_label(), |d| d.w(px(40.)))
+            .w(px(40.))
             .rounded(px(8.))
             .cursor_pointer()
             .occlude()
-            .font_weight(FontWeight::MEDIUM)
-            .text_size(font_px(14.))
             .bg(p.hover)
             .text_color(p.text)
             .hover(move |s| s.bg(p.border))
             .child(Icon::new(crate::dialogs::send_logs::icon()).size(px(17.)))
-            .when(step.settings_label(), |d| {
-                d.child(crate::dialogs::send_logs::short_label())
-            })
             .tooltip(move |window, cx| Tooltip::new(send_logs_tip).build(window, cx))
             .on_click(cx.listener(|this, _, window, cx| this.send_logs(window, cx)));
         let notices = self.bell_count(cx);
@@ -156,7 +143,7 @@ impl Shell {
             .items_center()
             .gap(px(fit::GAP))
             .child(self.bell(notices, action_focus(0), p, cx))
-            .child(self.launch_control(step.game_name(), p, cx))
+            .child(self.launch_control(step.game_name(), step.status(), p, cx))
             .child(send_logs)
             .child(settings)
             .child(self.account_block(step, status, action_focus(2), p, cx));
@@ -332,7 +319,7 @@ impl Shell {
                         .rounded_full()
                         .border_2()
                         .border_color(p.chrome)
-                        .bg(p.accent)
+                        .bg(p.accent_fill)
                         .text_color(p.on_accent)
                         .text_size(font_px(10.))
                         .font_weight(FontWeight::BOLD)
@@ -369,8 +356,8 @@ impl Shell {
                 .text_size(font_px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.on_accent)
-                .bg(p.accent)
-                .hover(move |s| s.bg(p.accent_hover))
+                .bg(p.accent_fill)
+                .hover(move |s| s.bg(p.accent_fill_hover))
                 .when(busy || game_busy, |d| d.opacity(0.6))
                 .when(game_busy, |d| {
                     d.tooltip(|window, cx| Tooltip::new(tr("Close the game to log in")).build(window, cx))

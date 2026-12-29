@@ -104,7 +104,7 @@ impl Shell {
                 h_flex()
                     .gap(px(6.))
                     .child(Pill::new(tr("Public room")).tone(Tone::Info))
-                    .child(Pill::new(tr("Addon Browser addons only"))),
+                    .child(Pill::new(tr("Discover addons only"))),
             )
             .child(
                 v_flex()
@@ -176,12 +176,10 @@ impl Shell {
             tr("Private rooms aren't listed. Ask the host for the invite code.")
         };
         let addons = if coop {
-            tr(
-                "The career's addons come from the Addon Browser. Any you don't have are installed automatically.",
-            )
+            tr("The career's addons come from Discover. Any you don't have are installed automatically.")
         } else {
             tr(
-                "A private room can use addons that aren't on the Addon Browser. The ones in your Library turn on for the room by themselves, and if any are missing you'll see which to get from the host.",
+                "A private room can use addons that aren't on Discover. The ones in your Library turn on for the room by themselves, and if any are missing you'll see which to get from the host.",
             )
         };
         dialog_card(480., p)
@@ -223,7 +221,7 @@ impl Shell {
                 true,
                 IconName::Globe,
                 tr("Public"),
-                tr("Listed for everyone. Addon Browser addons only."),
+                tr("Listed for everyone. Discover addons only."),
                 p,
                 cx,
             ))
@@ -374,12 +372,12 @@ impl Shell {
                     "These addons can't be checked: {names}. Try again later, or turn them off in your profile.",
                     names = names.join(", ")
                 ))
-                .title(tr("The Addon Browser can't be reached"))
+                .title(tr("Discover can't be reached"))
                 .into_any_element();
             }
             CreateCheck::Ready if !m.public => {
                 return Callout::info(tr(
-                    "Only people with the invite code can join. They need any addon that isn't on the Addon Browser in their Library.",
+                    "Only people with the invite code can join. They need any addon that isn't on Discover in their Library.",
                 ))
                 .icon(IconName::Lock)
                 .into_any_element();
@@ -397,7 +395,7 @@ impl Shell {
                             .text_color(p.success),
                     )
                     .child(div().flex_1().min_w_0().child(tr(
-                        "Every addon in this profile is on the Addon Browser, so anyone can join.",
+                        "Every addon in this profile is on Discover, so anyone can join.",
                     )))
                     .into_any_element();
             }
@@ -428,8 +426,8 @@ impl Shell {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(trn(
                                 names.len(),
-                                "{count} addon in this profile isn't on the Addon Browser",
-                                "{count} addons in this profile aren't on the Addon Browser",
+                                "{count} addon in this profile isn't on Discover",
+                                "{count} addons in this profile aren't on Discover",
                             )),
                     ),
             )
@@ -440,7 +438,7 @@ impl Shell {
                     .children(names.iter().map(|n| Pill::new(n.clone()))),
             )
             .child(div().text_size(font_px(12.)).line_height(line_px(17.)).text_color(p.text_muted).child(tr(
-                "A public room only uses Addon Browser addons, so anyone can download them. Make the room private, or turn these off in your profile.",
+                "A public room only uses Discover addons, so anyone can download them. Make the room private, or turn these off in your profile.",
             )))
             .child(
                 h_flex().child(
@@ -612,7 +610,7 @@ fn addon_tile(t: &Tile, p: Palette) -> Div {
     let (icon, tone, word) = match t.mark {
         Some(Mark::Have) => (Some(IconName::Check), p.success, Some(tr("In your Library"))),
         Some(Mark::Installs) => (Some(IconName::Download), p.accent, Some(tr("Downloads"))),
-        Some(Mark::Lacks) => (Some(IconName::X), p.error, Some(tr("Not on the Addon Browser"))),
+        Some(Mark::Lacks) => (Some(IconName::X), p.error, Some(tr("Not on Discover"))),
         None => (None, p.text_muted, None),
     };
     h_flex()

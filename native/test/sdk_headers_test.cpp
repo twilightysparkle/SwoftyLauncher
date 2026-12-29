@@ -29,6 +29,7 @@
 #include <swofty/timing.hpp>
 #include <swofty/hooks.hpp>
 #include <swofty/registry.hpp>
+#include <swofty/render.hpp>
 #include <swofty/services.hpp>
 #include <swofty/systems/ai.hpp>
 #include <swofty/systems/career.hpp>
@@ -1252,6 +1253,67 @@ static void addons_queries()
     CHECK(!a::available());
 }
 
+namespace render_fake {
+constexpr const char *JOB = "0123456789abcdef0123456789abcdef";
+std::string page, input, cancelled;
+int available() { return 1; }
+int request(SwoftyText p, SwoftyText in, char *job, size_t cap)
+{
+    page.assign(p.data, p.size);
+    input.assign(in.data, in.size);
+    if (page.empty() || cap < 33)
+        return SWOFTY_ASSET_INVALID;
+    std::memcpy(job, JOB, 33);
+    return SWOFTY_ASSET_OK;
+}
+int state(const char *job, SwoftyRenderState *out)
+{
+    if (std::strcmp(job, JOB) != 0 || out->size != sizeof(SwoftyRenderState))
+        return SWOFTY_ASSET_INVALID;
+    out->state = SWOFTY_RENDER_DONE;
+    out->frame = 980;
+    out->frames = 980;
+    std::snprintf(out->pack, sizeof out->pack, "C:\\data\\cache\\render\\a.b\\%s.swseq", JOB);
+    return SWOFTY_ASSET_OK;
+}
+int cancel(const char *job)
+{
+    cancelled = job;
+    return SWOFTY_ASSET_OK;
+}
+}
+
+static void render_jobs()
+{
+    namespace r = swofty::render;
+    r::Job j;
+    CHECK(!r::available());
+    CHECK(r::request("web/p.html", "{}").empty());
+    CHECK(!r::state(render_fake::JOB, j));
+    r::cancel(render_fake::JOB);
+    CHECK(render_fake::cancelled.empty());
+
+    SwoftyRender small{sizeof(uint32_t) * 2, SWOFTY_RENDER_VERSION, render_fake::available,
+                       render_fake::request, render_fake::state,    render_fake::cancel};
+    r::detail::set_table(&small);
+    CHECK(!r::available());
+    SwoftyRender t{sizeof(SwoftyRender), SWOFTY_RENDER_VERSION, render_fake::available,
+                   render_fake::request, render_fake::state,    render_fake::cancel};
+    r::detail::set_table(&t);
+    CHECK(r::available());
+    std::string padded = "xxweb/p.htmlyy";
+    std::string id = r::request(std::string_view(padded).substr(2, 10), "{\"a\": 1}");
+    CHECK(id == render_fake::JOB && render_fake::page == "web/p.html" && render_fake::input == "{\"a\": 1}");
+    CHECK(r::request("", "{}").empty());
+    CHECK(r::state(id, j) && j.state == r::State::done && j.frame == 980 && j.frames == 980 && j.pack.ends_with(".swseq") &&
+          j.error.empty());
+    CHECK(!r::state("nope", j));
+    r::cancel(id);
+    CHECK(render_fake::cancelled == id);
+    r::detail::set_table(nullptr);
+    CHECK(!r::available());
+}
+
 static void mfd_rows()
 {
     namespace m = swofty::hud::mfd;
@@ -1303,6 +1365,7 @@ static void mfd_rows()
 
 int main()
 {
+    render_jobs();
     mfd_rows();
     addons_queries();
     game_memory();

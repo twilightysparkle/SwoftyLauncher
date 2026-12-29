@@ -146,8 +146,9 @@ typedef void (*SwoftyPaintFn)(SwoftyPaint *paint, void *user);
    up to their size field, so later fields can be added. The v4 entry after focus() exists when it returns 4 or
    more, and the v5 entries after load_image_rgba() and SwoftyTextStyle.font_id when it returns 5 or more. From 6 the
    core fills SwoftyInput's joy_* fields and gives mouse buttons to every addon while nobody holds focus. The v7 entry
-   after polygon_concave() exists when it returns 7 or more. */
-#define SWOFTY_OVERLAY_VERSION 7
+   after polygon_concave() exists when it returns 7 or more, and the v8 entries after hold_pads() when it returns 8 or
+   more. */
+#define SWOFTY_OVERLAY_VERSION 8
 
 enum {
     SWOFTY_TEXT_LEFT = 0x00,
@@ -237,6 +238,24 @@ typedef struct SwoftyTextStyle {
     const char *font_id;
 } SwoftyTextStyle;
 
+/* Overlay v8: a video sequence's state. Set size to sizeof(SwoftySequenceState); the core fills fields up to it. */
+enum {
+    SWOFTY_SEQUENCE_LOADING = 1,
+    SWOFTY_SEQUENCE_READY = 2,
+    SWOFTY_SEQUENCE_PLAYING = 3,
+    SWOFTY_SEQUENCE_ENDED = 4,
+    SWOFTY_SEQUENCE_FAILED = 5,
+};
+
+typedef struct SwoftySequenceState {
+    uint32_t size;
+    uint32_t state; /* SWOFTY_SEQUENCE_* */
+    uint32_t frame, frames;
+    uint32_t fps_num, fps_den;
+    /* Frames the clock passed before they were decoded or drawn, and frames that failed their checks. */
+    uint32_t dropped, bad;
+} SwoftySequenceState;
+
 typedef struct SwoftyOverlay {
     int (*available)(void);
     int (*on_paint)(SwoftyPaintFn fn, void *user, uint32_t *token);
@@ -290,6 +309,21 @@ typedef struct SwoftyOverlay {
     /* v7: with on, the calling addon, which must hold focus, asks for the game to read controllers as untouched until
        its focus ends. Never while the car can be driven. SWOFTY_ASSET_INVALID when it does not hold focus. */
     int (*hold_pads)(int on);
+    /* v8: videos. open_sequence opens a .swseq pack (1920x1080 baseline JPEG frames at 50 fps), a file relative to
+       the addon's folder or an absolute path ending in .swseq, under an image id: image() and its kin draw it like
+       an image. It reads the pack's header and index at once, so call it where load_image() would go, not in a
+       paint callback. It draws nothing before its first frame is decoded, and nothing unless the game has shown a menu,
+       a cutscene or a replay for a quarter of a second, so never over driving, in photo mode or on a session's
+       pause menu. play_sequence starts its
+       clock at the next frame drawn; the video ends on time, and a frame the decoder did not finish in time is
+       skipped while the one before stays up. sequence_state fills a SwoftySequenceState. close_sequence frees it;
+       it also closes when its addon has no paint callback left. At most two are open at once; a closed one makes
+       room at once, so the next may open right after it. Each returns
+       SWOFTY_ASSET_UNAVAILABLE while SWOFTY_OVERLAY_KILL switches sequences off. */
+    int (*open_sequence)(const char *id, const char *file);
+    int (*play_sequence)(const char *id);
+    int (*sequence_state)(const char *id, SwoftySequenceState *out);
+    int (*close_sequence)(const char *id);
 } SwoftyOverlay;
 
 #define SWOFTY_TELEMETRY_VERSION 2
@@ -3203,6 +3237,55 @@ typedef struct SwoftySessionHost {
     uint32_t (*room_setups)(int layout_steps);
 } SwoftySessionHost;
 
+/* Videos the launcher renders from a web page an addon ships (swofty/render.hpp). Present on cores that export
+   SwoftyCoreRender; the table is read through GetProcAddress, so an addon built against this header also loads on an
+   older core and sees it absent. request and state may read or write files in the launcher's data folder: call them
+   outside paint callbacks, where load_image would go, about once a second. The calling addon is the one whose module
+   holds the caller.
+   available answers 1 when a request can be made: the overlay feature is on, sequences are on and the game has the
+   launcher's data folder.
+   request writes the job file <data>/render/jobs/<addon>/<job>.json (on its first call each launch, then every 10
+   minutes while the job waits or is done, which keeps its pack in the launcher's cache) for page (relative to the
+   addon's folder, letters, digits, '.', '_', '-' and '/' between folders) and input (JSON text, given to the page's
+   prepare), and puts the job id, 32 lowercase hex digits and a NUL, in job (cap at least 33). The same page and input
+   give the same id, so a finished video is not made again. SWOFTY_ASSET_UNAVAILABLE while SWOFTY_OVERLAY_KILL switches
+   sequences off, the game has no data folder or 8 jobs of the addon already wait; SWOFTY_ASSET_INVALID for a bad page,
+   input that is not JSON, a job file over 64 KiB, or a caller that is no addon. While a job of this game waits, the
+   core writes <data>/render/gate four times a second, and the launcher renders only while it shows the player is not
+   driving.
+   state fills a SwoftyRenderState for one of the caller's jobs (set size to sizeof(SwoftyRenderState); the core fills
+   fields up to it): SWOFTY_RENDER_QUEUED until the launcher has started it (also with no launcher at all), RENDERING
+   with frame of frames written, DONE with pack the absolute path to pass to the overlay's open_sequence, FAILED or
+   UNAVAILABLE (this PC can not render) with error. It answers from what the core last read; the core reads a waiting
+   job's state twice a second off the caller's thread. A failed or unavailable job stays so for the launch until it is
+   cancelled and requested again: request does not write its job file again. A done job whose pack the launcher evicted
+   turns FAILED within about 5 s. SWOFTY_ASSET_INVALID for a job with no job file. cancel deletes the job file and the
+   launcher's state for it, which stops the job. */
+#define SWOFTY_API_RENDER 1
+#define SWOFTY_RENDER_VERSION 1
+enum {
+    SWOFTY_RENDER_QUEUED = 1,
+    SWOFTY_RENDER_RENDERING = 2,
+    SWOFTY_RENDER_DONE = 3,
+    SWOFTY_RENDER_FAILED = 4,
+    SWOFTY_RENDER_UNAVAILABLE = 5,
+};
+typedef struct SwoftyRenderState {
+    uint32_t size;
+    uint32_t state; /* SWOFTY_RENDER_* */
+    uint32_t frame, frames;
+    char pack[1024]; /* UTF-8, NUL-terminated; set when DONE */
+    char error[256]; /* UTF-8, NUL-terminated; set when FAILED or UNAVAILABLE */
+} SwoftyRenderState;
+typedef struct SwoftyRender {
+    uint32_t size;
+    uint32_t version;
+    int (*available)(void);
+    int (*request)(SwoftyText page, SwoftyText input, char *job, size_t cap);
+    int (*state)(const char *job, SwoftyRenderState *out);
+    int (*cancel)(const char *job);
+} SwoftyRender;
+
 typedef int (*SwoftyCoreAttachFn)(SwoftyApi *api);
 typedef int (*SwoftyCoreInitFn)(const wchar_t *name, SwoftyAddonInitFn init);
 typedef int (*SwoftyCoreCommitFn)(void);
@@ -3238,6 +3321,7 @@ typedef const SwoftyMyTeam *(*SwoftyCoreMyTeamFn)(void);
 typedef const SwoftyCareerWizardChoices *(*SwoftyCoreCareerWizardChoicesFn)(void);
 typedef const SwoftyCareerRnd *(*SwoftyCoreCareerRndFn)(void);
 typedef const SwoftyMyTeamGroups *(*SwoftyCoreMyTeamGroupsFn)(void);
+typedef const SwoftyRender *(*SwoftyCoreRenderFn)(void);
 
 #define SWOFTY_STAGE_WINDOW 1
 
@@ -3279,6 +3363,7 @@ SWOFTY_EXPORT const SwoftyMyTeam *SwoftyCoreMyTeam(void);
 SWOFTY_EXPORT const SwoftyCareerWizardChoices *SwoftyCoreCareerWizardChoices(void);
 SWOFTY_EXPORT const SwoftyCareerRnd *SwoftyCoreCareerRnd(void);
 SWOFTY_EXPORT const SwoftyMyTeamGroups *SwoftyCoreMyTeamGroups(void);
+SWOFTY_EXPORT const SwoftyRender *SwoftyCoreRender(void);
 
 #ifdef __cplusplus
 }

@@ -62,6 +62,7 @@ impl Shell {
                                 let both = Accepted {
                                     careers: true,
                                     seasons: true,
+                                    old_copies: true,
                                 };
                                 s.start_side_with(opening, false, both, window, cx)
                             })
@@ -137,6 +138,7 @@ impl Shell {
     pub(super) fn ask_migration(
         &mut self,
         opening: Opening,
+        accepted: Accepted,
         found: Vec<CareerMigration>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -172,7 +174,14 @@ impl Shell {
                             let (opening, key) = (opening.clone(), key.clone());
                             shell
                                 .update(cx, |s, cx| {
-                                    s.migrate_careers(launch, opening, vec![(key, slot, to)], window, cx)
+                                    s.migrate_careers(
+                                        launch,
+                                        opening,
+                                        accepted,
+                                        vec![(key, slot, to)],
+                                        window,
+                                        cx,
+                                    )
                                 })
                                 .ok();
                         })
@@ -189,7 +198,7 @@ impl Shell {
                             .update(cx, |s, cx| {
                                 let tracks = Accepted {
                                     careers: true,
-                                    ..Accepted::default()
+                                    ..accepted
                                 };
                                 s.start_side_with(opening, false, tracks, window, cx)
                             })
@@ -261,6 +270,7 @@ impl Shell {
         &mut self,
         launch: &'static dyn Launch,
         opening: Opening,
+        accepted: Accepted,
         answers: Vec<(String, i64, i64)>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -276,7 +286,7 @@ impl Shell {
                     lines
                         .iter()
                         .for_each(|l| crate::app::app_log::note(&format!("play: {l}")));
-                    this.start_side_with(opening, false, Accepted::default(), window, cx);
+                    this.start_side_with(opening, false, accepted, window, cx);
                 }
                 Err(e) => {
                     crate::app::app_log::action("move a career to its track's own id").failed(&e);

@@ -82,7 +82,7 @@ def _sets(args, entries, launcher):
             for addon_id, req in unresolved:
                 notes.append(f"{e.label} requires {addon_id} {req}: no published version fits")
             for addon_id, req in outside:
-                notes.append(f"{e.label} requires {addon_id} {req}: not on the Addon Browser (built in?)")
+                notes.append(f"{e.label} requires {addon_id} {req}: not in Discover (built in?)")
         ordered = []
         for c in chosen + list(roots):
             if c.id not in {o.id for o in ordered}:

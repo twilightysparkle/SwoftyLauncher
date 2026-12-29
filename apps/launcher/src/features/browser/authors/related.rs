@@ -14,7 +14,7 @@ use crate::features::browser::tiles::box_head;
 use crate::features::browser::*;
 use crate::shell::Shell;
 use crate::ui::format;
-use crate::ui::kit::{DisplayText, surface};
+use crate::ui::kit::{DisplayText, calm_button, surface};
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::{label, tag};
@@ -266,8 +266,7 @@ impl Shell {
         let key = SharedString::from(format!("addon-more-offer-{}", a.id));
         let target = a.id.clone();
         match self.offer(a) {
-            Offer::Install => Button::new(key)
-                .primary()
+            Offer::Install => calm_button(Button::new(key), p, cx)
                 .tap_xs()
                 .icon(IconName::Download)
                 .label(tr("Install"))
@@ -295,8 +294,7 @@ impl Shell {
                     this.open_page(crate::shell::Page::Downloads, cx);
                 }))
                 .into_any_element(),
-            Offer::Working(progress) => Button::new(key)
-                .primary()
+            Offer::Working(progress) => calm_button(Button::new(key), p, cx)
                 .tap_xs()
                 .loading(true)
                 .label(progress.short())
@@ -439,7 +437,7 @@ impl Shell {
         let more = self.registry_more(a, &from, p, cx);
         let view = {
             let from = from.clone();
-            text_link("addon-registry-view".into(), tr("View in Addon Browser"), p)
+            text_link("addon-registry-view".into(), tr("View in Discover"), p)
                 .child(Icon::new(IconName::ArrowRight).size(px(12.)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.browse_from_addons(&from, View::Addon(from.clone()), cx)
@@ -448,7 +446,7 @@ impl Shell {
         Some(
             v_flex()
                 .gap(px(10.))
-                .child(label(tr("FROM THE ADDON BROWSER"), p))
+                .child(label(tr("FROM DISCOVER"), p))
                 .child(
                     h_flex()
                         .gap(px(10.))

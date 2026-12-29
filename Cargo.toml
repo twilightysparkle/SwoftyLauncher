@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["addons/builtins", "apps/ads-helper", "apps/cli", "apps/launcher", "installer", "packages/addon-api", "packages/ads", "packages/core", "packages/formats", "packages/i18n", "packages/preview", "packages/sdk", "packages/shaders", "templates/launcher-addon", "templates/std/whatif/launcher"]
-default-members = ["addons/builtins", "apps/cli", "packages/addon-api", "packages/ads", "packages/core", "packages/formats", "packages/i18n", "packages/sdk", "packages/shaders", "templates/launcher-addon", "templates/std/whatif/launcher"]
+members = ["addons/builtins", "apps/ads-helper", "apps/cli", "apps/launcher", "installer", "packages/addon-api", "packages/ads", "packages/core", "packages/formats", "packages/i18n", "packages/line-thinning", "packages/preview", "packages/render", "packages/render-host", "packages/sdk", "packages/shaders", "templates/launcher-addon", "templates/std/whatif/launcher"]
+default-members = ["addons/builtins", "apps/cli", "packages/addon-api", "packages/ads", "packages/core", "packages/formats", "packages/i18n", "packages/line-thinning", "packages/render", "packages/sdk", "packages/shaders", "templates/launcher-addon", "templates/std/whatif/launcher"]
 
 [workspace.package]
-version = "1.13.65"
+version = "1.13.76"
 edition = "2024"
 rust-version = "1.95"
 license = "LicenseRef-Swofty-Noncommercial-Attribution-1.0"
@@ -17,7 +17,10 @@ swofty-builtins = { path = "addons/builtins" }
 swofty-core = { path = "packages/core" }
 swofty-formats = { path = "packages/formats" }
 swofty-i18n = { path = "packages/i18n" }
+swofty-line-thinning = { path = "packages/line-thinning" }
 swofty-preview = { path = "packages/preview" }
+swofty-render = { path = "packages/render" }
+swofty-render-host = { path = "packages/render-host" }
 swofty-shaders = { path = "packages/shaders" }
 aes = "0.9"
 anyhow = "1"
@@ -114,6 +117,10 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.taffy]
+opt-level = 3
+
+# Thinning an AI line is minutes of arithmetic over the tests at -O0. The crate is small, so it still builds in seconds.
+[profile.dev.package.swofty-line-thinning]
 opt-level = 3
 
 [profile.dev.package.swofty-launcher]

@@ -67,10 +67,10 @@ impl Lacking {
         match (self.off.as_slice(), self.missing.as_slice()) {
             ([one], []) => format!("Turn {one} on on the Addons page"),
             (_, []) => "Turn them on on the Addons page".to_owned(),
-            ([], [_]) => "Install it in the Addon Browser".to_owned(),
-            ([], _) => "Install them in the Addon Browser".to_owned(),
+            ([], [_]) => "Install it in Discover".to_owned(),
+            ([], _) => "Install them in Discover".to_owned(),
             (off, missing) => format!(
-                "{} on the Addons page and install {} in the Addon Browser",
+                "{} on the Addons page and install {} in Discover",
                 match off {
                     [one] => format!("Turn {one} on"),
                     _ => "Turn on the ones that are off".to_owned(),
@@ -98,8 +98,8 @@ pub fn resolve(profile: &Profile, installed: &BTreeMap<String, AddonManifest>) -
             let there = installed.contains_key(*id);
             if !there {
                 warnings.push(format!(
-                    "{id} is on in profile {} but isn't installed, so it is left out; install it in the Addon \
-                     Browser or turn it off on the Addons page",
+                    "{id} is on in profile {} but isn't installed, so it is left out; install it in Discover or \
+                      turn it off on the Addons page",
                     profile.name
                 ));
             }
@@ -167,7 +167,7 @@ pub fn resolve(profile: &Profile, installed: &BTreeMap<String, AddonManifest>) -
                 && !crate::addons::version::satisfies(&r.version, &dep.version)
             {
                 return Err(Error::Resolve(format!(
-                    "{} needs {} {}, and {} is installed. Update {} in the Addon Browser, or turn {} off",
+                    "{} needs {} {}, and {} is installed. Update {} in Discover, or turn {} off",
                     m.name, dep.name, r.version, dep.version, dep.name, m.name
                 )));
             }
@@ -491,15 +491,15 @@ mod tests {
             err.ends_with(
                 "Progressive Career needs SWOFTY 2015 and SWOFTY 2016, which are off in profile t, and x.one \
                  and x.two, which aren't installed. Turn on the ones that are off on the Addons page and \
-                 install the rest in the Addon Browser, or turn Progressive Career off"
+                 install the rest in Discover, or turn Progressive Career off"
             ),
             "{err}"
         );
         let err = fail(&["p.career", "s.2015", "s.2016"], &installed);
         assert!(
             err.ends_with(
-                "Progressive Career needs x.one and x.two, which aren't installed. Install them in the Addon \
-                 Browser, or turn Progressive Career off"
+                "Progressive Career needs x.one and x.two, which aren't installed. Install them in Discover, \
+                 or turn Progressive Career off"
             ),
             "{err}"
         );
@@ -508,7 +508,7 @@ mod tests {
         assert!(
             err.ends_with(
                 "Progressive Career needs SWOFTY 2015, which is off in profile t, and x.one, which isn't \
-                 installed. Turn SWOFTY 2015 on on the Addons page and install x.one in the Addon Browser, or \
+                 installed. Turn SWOFTY 2015 on on the Addons page and install x.one in Discover, or \
                  turn Progressive Career off"
             ),
             "{err}"

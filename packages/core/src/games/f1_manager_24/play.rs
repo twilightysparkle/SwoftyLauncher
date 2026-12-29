@@ -865,11 +865,30 @@ pub fn start_with(
         note(ClientNote::Log(line));
     }
     drop(held);
+    if let Some(saves) = host.saves() {
+        use super::saves::look::{Basis, current};
+        // A room plays its own career, and a season start under way is about to make one.
+        if !matches!(current(root, &saves).basis, Basis::Room | Basis::Pending) {
+            for s in super::saves::career_type::seasons_to_hint(root, &saves) {
+                note(ClientNote::SeasonWithoutCareer {
+                    season: s.season,
+                    restart: s.restart,
+                });
+            }
+        }
+    }
     if !Store::new(root).vanilla_active() {
         let built = build::saved(&build::build_dir(root)).unwrap_or_default();
         for line in built.left_out {
             note(ClientNote::Warn(line));
         }
+    }
+    let copies = super::old_copies::find(&Store::new(root), game_dir);
+    if !copies.is_empty() {
+        note(ClientNote::GameFiles(format!(
+            "The game folder has an old copy of the launcher's files ({} in F1Manager24/Content/Paks), which the game loads over the current ones, so addons turned on since may not show.",
+            copies.len()
+        )));
     }
     let ours = applied::Applied::read(&Store::new(root));
     let players = applied::players_paks(game_dir, ours.as_ref());

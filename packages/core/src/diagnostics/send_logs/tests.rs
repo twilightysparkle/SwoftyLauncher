@@ -1307,7 +1307,7 @@ fn bundles_the_running_games_logs_first_with_its_performance_summary() {
     let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "20261021-091501");
     let summary = summary_of(&bundle);
     assert!(
-        summary.contains("        Helper 1.2.3 (t.helper), installed, withdrawn from the Addon Browser\n"),
+        summary.contains("        Helper 1.2.3 (t.helper), installed, withdrawn from Discover\n"),
         "{summary}"
     );
     std::fs::remove_dir_all(&root).ok();

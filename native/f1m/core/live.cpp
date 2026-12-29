@@ -1237,8 +1237,10 @@ Status Live::puppet_feed(Done done)
 
 void Live::on_car_updated(uintptr_t actor)
 {
-    if (p_)
-        puppet_.car_updated(*p_, actor);
+    if (!p_)
+        return;
+    if (const std::string line = puppet_.car_updated(*p_, actor); !line.empty() && log_)
+        log_(line);
 }
 
 std::optional<int64_t> Live::weekend_stage()

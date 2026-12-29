@@ -191,7 +191,7 @@ impl Shell {
             .map(|id| self.addon_name(id))
             .collect();
         let mut description = tr(
-            "They are taken out of every profile. The launcher keeps your copies for 14 days, unless the Addon Browser \
+            "They are taken out of every profile. The launcher keeps your copies for 14 days, unless Discover \
              has the same ones to install again.",
         )
         .to_owned();

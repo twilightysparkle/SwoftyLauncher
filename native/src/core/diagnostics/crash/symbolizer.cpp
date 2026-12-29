@@ -7,6 +7,7 @@
 #include "core/diagnostics/crash/crash_log.hpp"
 #include "core/diagnostics/crash/constants.hpp"
 #include "core/diagnostics/crash/process.hpp"
+#include "core/diagnostics/crash/stall_frames.hpp"
 #include "core/runtime/loader/introspection.hpp"
 
 namespace crash {
@@ -211,7 +212,7 @@ const Mod *ModuleMap::at(uintptr_t a) const
     return a - m->base < m->size ? m : nullptr;
 }
 
-void where_into(char *outb, size_t cap, uintptr_t a, bool owners)
+void where_into(char *outb, size_t cap, uintptr_t a, bool owners, bool tables)
 {
     const Mod *m = modules.at(a);
     if (!m) {
@@ -225,7 +226,7 @@ void where_into(char *outb, size_t cap, uintptr_t a, bool owners)
     if (k < 0 || size_t(k) >= cap)
         return;
     DWORD64 ib = 0;
-    auto f = RtlLookupFunctionEntry(a, &ib, nullptr);
+    auto f = tables ? stall_lookup(a, &ib) : RtlLookupFunctionEntry(a, &ib, nullptr);
     if (!f)
         return;
     f = primary(f, ib);

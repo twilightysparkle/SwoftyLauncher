@@ -263,6 +263,31 @@ fn an_overlay_with_a_handling_file_never_loads_as_it_is() {
     assert!(carries_handling(&vtf, &monza).unwrap());
     assert!(!carries_handling(&vtf, &track).unwrap());
     assert!(!carries_handling(&other, &ferrari).unwrap());
+
+    let programme = dir.join("programme.erp");
+    std::fs::write(
+        &programme,
+        archive(
+            "eaid://game_package/practice_programs/track_acclimatisation/madeup.taprogram",
+            "PracticeTA",
+        ),
+    )
+    .unwrap();
+    let base = |_: &str| other.clone();
+    let loads = |path: &std::path::Path| {
+        super::overlay_loads_whole(
+            &crate::erp::ErpBuild::new(&base),
+            path,
+            0,
+            &track,
+            &[],
+            &Default::default(),
+            &base,
+        )
+        .unwrap()
+    };
+    assert!(loads(&programme).unwrap_err().contains("practice programme"));
+    assert_eq!(loads(&other), Ok(1));
     std::fs::remove_dir_all(&dir).ok();
 }
 

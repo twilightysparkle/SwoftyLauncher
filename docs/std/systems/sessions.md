@@ -135,6 +135,7 @@ struct Rules {                                 // a box's session rules (content
     Ref<power::DrsRule> drs;                   // empty: the mode's
     Ref<tyres::Class> tyre_class;              // the box's class; a track entry (tracks::PackageTrack) overrides it
     Ref<RulesProfile> rules_profile;           // empty: the mode's
+    Ref<cars::Profile> car_profile;            // content.package 1.1: a car.profile record
     bool refuelling = false;                   // in-race refuelling: every pit stop refills (content.package 1.5 applies it)
     std::optional<float> race_fuel_kg;         // the race start fuel with refuelling on; nullopt: the game's
     std::optional<bool> tyre_warmers;          // content.package 1.4: tyre warmers on or off; nullopt: the mode's
@@ -148,9 +149,12 @@ struct Rules {                                 // a box's session rules (content
     std::optional<bool> formation_lap;         // content.package 1.5: the formation lap option; nullopt: the player's
     std::optional<std::string> penalties;      // content.package 1.5: off, corner_cutting_only, esports, on; nullopt: the player's
     std::optional<std::string> corner_cutting; // content.package 1.5: regular, strict; nullopt: the player's
+    std::optional<GridRules> grid;             // content.package 1.5: how the race grid forms (see Grid rules per box); nullopt: the game's
     std::vector<std::string> qualifying_tyres; // content.package 1.5: dry options ("softer", "medium", "harder") only for qualifying
+    std::optional<bool> mandatory_tyre_change; // content.package 1.6: two dry compounds required or not; nullopt: the mode's
+    std::vector<std::string> setup_locked;     // content.package 1.8: setup sliders the box locks, with SWOFTY_BOX_SETUP=1
 };
-SWOFTY_RECORD(Rules, mode, points, drs, tyre_class, rules_profile, refuelling, race_fuel_kg, tyre_warmers, refuel_stint_kg, quali_fuel_kg, race_start_fuel_from_quali, race_tyre_change, race_time_limit_s, weekend_mode, safety_car, formation_lap, penalties, corner_cutting, qualifying_tyres)
+SWOFTY_RECORD(Rules, mode, points, drs, tyre_class, rules_profile, car_profile, refuelling, race_fuel_kg, tyre_warmers, refuel_stint_kg, quali_fuel_kg, race_start_fuel_from_quali, race_tyre_change, race_time_limit_s, weekend_mode, safety_car, formation_lap, penalties, corner_cutting, grid, qualifying_tyres, mandatory_tyre_change, setup_locked)
 
 enum class PenaltyKind { warning, time, drive_through, stop_go, grid, disqualification };
 
@@ -492,6 +496,7 @@ enum class Control : int32_t { human, ai };
 struct ControlState {                          // read fresh each time; never keep it across frames
     Control mode;
     uint32_t flags;                            // the game's controller flags, bit n = flag n (PIT_LANE is bit 0)
+    static constexpr uint32_t pit_lane_flag = 1u;
     bool pit_lane() const;
 };
 

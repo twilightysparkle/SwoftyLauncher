@@ -15,7 +15,7 @@ use crate::shell::{Page, Shell};
 use crate::ui::ProgressBar;
 use crate::ui::badge;
 use crate::ui::format;
-use crate::ui::kit::{Btn, DisplayText, muted};
+use crate::ui::kit::{Btn, DisplayText, Look, muted};
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, font_px, line_px, px};
 use crate::ui::theme::{Palette, ScrollArea};
@@ -352,7 +352,7 @@ impl Shell {
         let install = |label: String| {
             let target = target.clone();
             Btn::new(SharedString::from(format!("modpack-install-{}", m.id)), label, p)
-                .go()
+                .look(Look::Calm)
                 .icon(IconName::Download)
                 .disabled(!ready)
                 .on_click(cx.listener(move |this, _, _, cx| this.install_modpack(&target, cx)))

@@ -706,18 +706,20 @@ static void coop_tests()
 {
     const uint64_t LIST = 0x3b7b786e0;
     era::CoopLoad load;
-    expect(!load.stops(0), "co-op list: nothing stops before a session loads");
+    expect(load.stops(0) == era::LIST_STOP, "co-op list: a read before any load is worded as no career's");
     load.begin("online_career");
-    expect(load.stops(0), "co-op list: a Co-op career without a list stops");
+    expect(load.stops(0) == era::COOP_STOP, "co-op list: a Co-op career without a list stops");
     expect(!load.stops(LIST), "co-op list: a Co-op career with a list goes on, also when the list came after the load began");
     for (const char *mode : {"driver_career", "my_team", "grand_prix", "online_custom", "time_trial", ""}) {
         era::CoopLoad other;
         other.begin(mode);
-        expect(!other.stops(0), std::string("co-op list: no other mode stops: ") + mode);
+        expect(other.stops(0) == era::LIST_STOP, std::string("co-op list: any other mode stops without a list: ") + mode);
+        expect(!other.stops(LIST), std::string("co-op list: a list goes on: ") + mode);
     }
     load.begin("driver_career");
-    expect(!load.stops(0), "co-op list: the load after a Co-op career's does not stop");
-    expect(std::string(era::COOP_STOP).find("Co-op career load stopped: ") == 0,
+    expect(load.stops(0) == era::LIST_STOP, "co-op list: the load after a Co-op career's is worded anew");
+    expect(std::string(era::COOP_STOP).find("Co-op career load stopped: ") == 0 &&
+               std::string(era::LIST_STOP).find("Entrant list load stopped: ") == 0,
            "co-op list: the launcher finds the stop by its first words");
 }
 

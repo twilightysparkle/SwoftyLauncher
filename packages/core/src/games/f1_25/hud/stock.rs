@@ -3,6 +3,7 @@
 
 use super::dials;
 use super::err;
+use crate::game_folder::stock::Depots;
 use crate::{Error, Result};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,6 +34,10 @@ pub struct GameStock {
     pub(super) game: PathBuf,
     pub(super) originals: BTreeMap<String, PathBuf>,
     pub(super) known: Option<BTreeSet<String>>,
+    /// The store's list of the game's files and the files add-ons placed beside them.
+    pub(super) list: Option<(Depots, BTreeSet<String>)>,
+    /// The archives left alone because they are in neither.
+    pub(super) extra: RefCell<BTreeSet<String>>,
     pub(super) files: RefCell<BTreeMap<String, Rc<ErpFile>>>,
     pub(super) carried: RefCell<BTreeMap<String, Vec<String>>>,
 }
@@ -43,6 +48,8 @@ impl GameStock {
             game: game.into(),
             originals: BTreeMap::new(),
             known: None,
+            list: None,
+            extra: RefCell::new(BTreeSet::new()),
             files: RefCell::new(BTreeMap::new()),
             carried: RefCell::new(BTreeMap::new()),
         }
@@ -89,9 +96,27 @@ impl GameStock {
             game,
             originals,
             known: Some(known),
+            list: None,
+            extra: RefCell::new(BTreeSet::new()),
             files: RefCell::new(BTreeMap::new()),
             carried: RefCell::new(BTreeMap::new()),
         })
+    }
+
+    /// Takes `depots` as the list of the game's files: the only archives read as stock are those on it and those
+    /// `added` names, the files add-ons placed. Without a list every file of the folder can be a game file.
+    pub fn with_file_list(mut self, depots: Depots, added: impl IntoIterator<Item = String>) -> Self {
+        let added = added
+            .into_iter()
+            .map(|rel| rel.replace('\\', "/").to_ascii_lowercase())
+            .collect();
+        self.list = Some((depots, added));
+        self
+    }
+
+    /// The archives met so far that are not the game's and that no add-on placed.
+    pub fn extra_archives(&self) -> Vec<String> {
+        self.extra.borrow().iter().cloned().collect()
     }
 
     /// The file the composer reads `rel` from: the launcher's original when it keeps one, else the game folder's.
@@ -117,7 +142,8 @@ impl GameStock {
     }
 
     /// Reads which archives carry each of `names` into the cache, one pass over each asset group
-    /// folder, looking at files the launcher's baseline has no record of (copies the player left there) only for a name no recorded archive carries; every archive is read from the original the launcher keeps of it when there is one.
+    /// folder. With a list of the game's files, only those and the ones add-ons placed are read. Without one,
+    /// looking at files the launcher's baseline has no record of (copies the player left there) only for a name no recorded archive carries; every archive is read from the original the launcher keeps of it when there is one.
     fn scan(&self, names: &[&str]) -> Result<()> {
         let mut by_group: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
         {
@@ -150,6 +176,16 @@ impl GameStock {
             files.sort();
             let mut unlisted = Vec::new();
             for rel in files {
+                if let Some((depots, added)) = &self.list {
+                    if added.contains(&rel.to_ascii_lowercase())
+                        || depots.lists(&rel, &self.original(&rel)).unwrap_or(true)
+                    {
+                        self.collect(&rel, wanted, &mut found, false);
+                    } else {
+                        self.extra.borrow_mut().insert(rel);
+                    }
+                    continue;
+                }
                 if self
                     .known
                     .as_ref()

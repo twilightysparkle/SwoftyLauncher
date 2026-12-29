@@ -794,3 +794,125 @@ fn no_removal_is_asked_for_while_a_session_runs() {
     assert!(!crate::game_folder::recovery::SessionLock::held_elsewhere(&d));
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// Generations 1 to `newest`, of a container that never changes, one that changes at 3 and one that always does.
+fn mostly_the_same(p: &Plain, newest: u64) {
+    for n in 1..=newest {
+        let bags = [
+            ("gm_still", "still".to_owned()),
+            ("gm_once", format!("once {}", n >= 3)),
+            ("gm_always", format!("always {n}")),
+        ];
+        std::fs::create_dir_all(p.generation_dir(n).join("containers")).unwrap();
+        let containers: Vec<serde_json::Value> = bags
+            .iter()
+            .map(|(name, bytes)| {
+                let file = p.generation_dir(n).join(format!("containers/{}.bag", fnv(name)));
+                std::fs::write(file, bytes).unwrap();
+                serde_json::json!({
+                    "name": name, "fnv64": fnv(name), "bytes": bytes.len(), "source": "kept",
+                    "sha256": crate::game_folder::baseline::sha256_bytes(bytes.as_bytes()),
+                })
+            })
+            .collect();
+        let manifest = serde_json::json!({
+            "schema": 1, "generation": n, "event": "save", "session": "s", "containers": containers
+        });
+        std::fs::write(p.generation_dir(n).join("manifest.json"), manifest.to_string()).unwrap();
+    }
+    current(p, newest);
+}
+
+/// What the container `name` says in generation `n`, and which file it is.
+fn bag_of(p: &Plain, n: u64, name: &str) -> (String, Option<(u64, u128)>) {
+    let path = p.bag_path(n, p.manifest(n).unwrap().container(name).unwrap());
+    let id = crate::platform::disk::file_id(&path);
+    (std::fs::read_to_string(path).unwrap(), id)
+}
+
+fn in_time() -> std::time::Instant {
+    std::time::Instant::now() + std::time::Duration::from_secs(600)
+}
+
+#[test]
+fn containers_that_stay_the_same_share_one_file() {
+    let d = dir("share");
+    let p = Plain::at(d.join("plain"));
+    mostly_the_same(&p, 5);
+    let all = || -> Vec<String> {
+        let names = ["gm_still", "gm_once", "gm_always"];
+        (1..=5)
+            .flat_map(|n| names.map(|name| bag_of(&p, n, name).0))
+            .collect()
+    };
+    let before = all();
+    let id = |n, name| bag_of(&p, n, name).1.unwrap();
+    assert_ne!(id(1, "gm_still"), id(2, "gm_still"));
+
+    let none = p.share_from(1, std::time::Instant::now());
+    assert_eq!((none.files, none.more), (0, true));
+    assert_eq!(
+        p.share_held(in_time()),
+        Shared::default(),
+        "too small to be worth it"
+    );
+    let shared = p.share_from(1, in_time());
+    // Four of gm_still, one of gm_once before it changed and two after.
+    assert_eq!((shared.files, shared.more), (7, false));
+    assert_eq!(
+        shared.freed,
+        4 * "still".len() as u64 + ("once false".len() + 2 * "once true".len()) as u64
+    );
+    assert_eq!(all(), before);
+    for n in 2..=5 {
+        assert_eq!(id(n, "gm_still"), id(1, "gm_still"));
+        assert_ne!(id(n, "gm_always"), id(1, "gm_always"));
+    }
+    assert_eq!(id(1, "gm_once"), id(2, "gm_once"));
+    assert_ne!(id(2, "gm_once"), id(3, "gm_once"));
+    assert_eq!(p.share_from(1, in_time()), Shared::default());
+
+    // A pruned generation takes nothing from the ones that stay.
+    std::fs::remove_dir_all(p.generation_dir(1)).unwrap();
+    assert_eq!(p.generations().len(), 4);
+    assert_eq!(bag_of(&p, 5, "gm_still").0, "still");
+    let files = std::fs::read_dir(p.generation_dir(5).join("containers")).unwrap();
+    assert_eq!(files.count(), 3, "nothing is left beside the containers");
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn only_a_file_with_its_checksum_is_shared() {
+    let d = dir("share-damaged");
+    let p = Plain::at(d.join("plain"));
+    mostly_the_same(&p, 4);
+    let path = |n: u64, name: &str| p.bag_path(n, p.manifest(n).unwrap().container(name).unwrap());
+    // The newest generation is asked first, and has the damaged one.
+    std::fs::write(path(4, "gm_still"), "stiXl").unwrap();
+    std::fs::write(path(1, "gm_once"), "onceXfalse").unwrap();
+    std::fs::write(path(2, "gm_once"), "once Xalse").unwrap();
+    p.share_from(1, in_time());
+    for n in 1..=4 {
+        assert_eq!(bag_of(&p, n, "gm_still").0, "still");
+    }
+    assert_eq!(
+        bag_of(&p, 1, "gm_once").0,
+        "onceXfalse",
+        "neither has its checksum"
+    );
+    assert_eq!(bag_of(&p, 2, "gm_once").0, "once Xalse");
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn generations_far_apart_keep_files_of_their_own() {
+    let d = dir("share-apart");
+    let p = Plain::at(d.join("plain"));
+    mostly_the_same(&p, 130);
+    p.share_from(1, in_time());
+    let id = |n| bag_of(&p, n, "gm_still").1.unwrap();
+    assert_eq!(id(1), id(127));
+    assert_eq!(id(128), id(130));
+    assert_ne!(id(127), id(128));
+    std::fs::remove_dir_all(&d).ok();
+}

@@ -82,8 +82,8 @@ impl Shell {
                 .title(tr("Your careers race tracks the game won't have"))
                 .description(tr(
                     "If you play one of these rounds without its track, the game puts another track there, and the career \
-                     keeps it for good. Go back to put the track right first, or play anyway and stop before the career \
-                     reaches that round.",
+                     keeps it for good. Go back to put the track right first, or play anyway. A later round is safe if you stop \
+                     before the career reaches it, but not the weekend the career is at now.",
                 ))
                 .child(season_list(&lines))
                 .footer(footer)
@@ -93,7 +93,7 @@ impl Shell {
     /// Keeps the tracks of `missing` as answered, so Play asks about a career again only when another one is missing.
     fn accept_career_tracks(&mut self, missing: &[MissingRound]) {
         let mut config = self.store.config();
-        for r in missing {
+        for r in missing.iter().filter(|r| r.lasting()) {
             config
                 .career_tracks_accepted
                 .entry(r.key.clone())
@@ -193,7 +193,8 @@ impl Shell {
                     ),
                     false => tr(
                         "Swofty stops after the file it is on and puts the game files back. \
-                         Your profile and addons stay as they are, and the next Play builds again.",
+                         Your profile and addons stay as they are. A build can take several minutes, mostly \
+                         a first one or one after an update, and the next Play reuses what it can of this one.",
                     ),
                 })
                 .footer(Answers::new(tr("Cancel build")).keep(tr("Keep building")))

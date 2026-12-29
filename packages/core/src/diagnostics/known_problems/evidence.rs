@@ -29,6 +29,8 @@ pub struct Evidence {
     pub report: Option<String>,
     /// The session's perf.log.
     pub perf: Option<String>,
+    /// Whether the session's Proton log says vkd3d-proton ran out of device memory.
+    pub vulkan_out_of_memory: bool,
     /// The names of the files and folders in the game folder.
     pub game_files: Vec<String>,
     /// The textures the enabled addons' files hold fewer bytes of than their headers need.
@@ -113,6 +115,7 @@ impl Evidence {
             loader,
             report,
             perf,
+            vulkan_out_of_memory: super::graphics::vkd3d_out_of_memory(&session.wine_log()),
             game_files,
             sound_bundles: game
                 .zip(crate::games::def(swofty_addon::game::GameId::F1_25).build)

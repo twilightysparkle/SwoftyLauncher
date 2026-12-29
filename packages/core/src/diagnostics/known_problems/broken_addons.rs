@@ -423,8 +423,8 @@ pub(super) fn aggressive_ai(e: &Evidence) -> Diagnosis {
         ),
         steps: vec![
             format!(
-                "Uninstall {addon} in the launcher, then install it again from the Addon Browser. That gives you \
-                 the version the Addon Browser has now, which doesn't have this crash."
+                "Uninstall {addon} in the launcher, then install it again from Discover. That gives you \
+                 the version Discover has now, which doesn't have this crash."
             ),
             format!("Or turn off {addon} in your profile."),
         ],

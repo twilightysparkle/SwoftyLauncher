@@ -22,6 +22,18 @@ use crate::{Error, Result};
 /// The display line of the composer's origin in conflict reports and the runtime layering.
 pub const ORIGIN: &str = "HUD composer";
 
+/// The name a finding in a change of `origin` blames. Every op of a composed HUD carries the first HUD
+/// add-on's origin, so with several of `huds` it is the composed HUD of all of them.
+pub fn blamed(origin: &str, huds: &[&str], name: &dyn Fn(&str) -> String) -> String {
+    let mut names: Vec<String> = huds.iter().map(|id| name(id)).collect();
+    names.sort();
+    names.dedup();
+    match origin.ends_with(&format!(" ({ORIGIN})")) && names.len() > 1 {
+        true => format!("the composed HUD of {}", names.join(", ")),
+        false => name(origin),
+    }
+}
+
 pub struct Context<'a> {
     pub store: &'a Store,
     pub stock: &'a dyn Stock,
@@ -565,6 +577,18 @@ mod tests {
             S90 => "F1 1990".into(),
             other => other.into(),
         }
+    }
+
+    #[test]
+    fn a_composed_hud_of_several_addons_is_blamed_on_all_of_them() {
+        let name = |origin: &str| origin.to_uppercase();
+        let composed = format!("a.hud ({ORIGIN})");
+        assert_eq!(blamed(&composed, &["a.hud", "a.hud"], &name), name(&composed));
+        assert_eq!(
+            blamed(&composed, &["b.hud", "a.hud"], &name),
+            "the composed HUD of A.HUD, B.HUD"
+        );
+        assert_eq!(blamed("c.mod", &["b.hud", "a.hud"], &name), "C.MOD");
     }
 
     fn replace(path: &str) -> ErpOp {

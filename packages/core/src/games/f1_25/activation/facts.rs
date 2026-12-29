@@ -316,8 +316,17 @@ fn same_eaid(a: &str, b: &str) -> bool {
         })
 }
 
-fn parse_pkg(file: &ErpFile, res: &swofty_formats::erp::Resource) -> Option<Pkg> {
-    let loaded = file.load(res).ok()?;
+/// The line for a track archive the scan could not open or read.
+fn unread(path: &Path, e: &dyn std::fmt::Display) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    format!("tracks: {name} could not be read ({e}); the next build reads it again")
+}
+
+fn parse_pkg(file: &ErpFile, res: &swofty_formats::erp::Resource, failed: &mut Vec<String>) -> Option<Pkg> {
+    let loaded = file
+        .load(res)
+        .map_err(|e| failed.push(unread(&file.path, &e)))
+        .ok()?;
     loaded
         .fragments
         .iter()
@@ -327,7 +336,7 @@ fn parse_pkg(file: &ErpFile, res: &swofty_formats::erp::Resource) -> Option<Pkg>
 /// The world's room: the instances of the layers its `.wep` (`world`, the resource the layer's
 /// `worldEri` names at this track) and the common `.wep` list, found in any of `files`. `None`
 /// when no file holds the world.
-fn room(files: &[&ErpFile], code: &str, world: &str) -> Option<grid::Room> {
+fn room(files: &[&ErpFile], code: &str, world: &str, failed: &mut Vec<String>) -> Option<grid::Room> {
     let find = |name: &str| {
         files.iter().find_map(|f| {
             f.erp
@@ -337,11 +346,11 @@ fn room(files: &[&ErpFile], code: &str, world: &str) -> Option<grid::Room> {
                 .map(|r| (*f, r))
         })
     };
-    let names = |eaid: &str| -> Vec<String> {
+    let mut names = |eaid: &str| -> Vec<String> {
         let Some((file, res)) = find(eaid) else {
             return Vec::new();
         };
-        let Some(pkg) = parse_pkg(file, res) else {
+        let Some(pkg) = parse_pkg(file, res, failed) else {
             return Vec::new();
         };
         pkg.root
@@ -368,7 +377,7 @@ fn room(files: &[&ErpFile], code: &str, world: &str) -> Option<grid::Room> {
         let Some((file, res)) = find(name) else {
             continue;
         };
-        if let Some(pkg) = parse_pkg(file, res) {
+        if let Some(pkg) = parse_pkg(file, res, failed) {
             roots.push(pkg.root);
         }
     }
@@ -426,11 +435,20 @@ fn stamp(hasher: &mut Sha256, path: &Path) {
     hasher.update(format!("{}|{len}|{mtime:?};", path.display()));
 }
 
-/// The stand-in each world missing from a package's own archive gets, as `place` picks it.
-fn stand_ins(code: &str, shipped: &Path) -> BTreeMap<String, String> {
-    let Ok(file) = ErpFile::open(shipped) else {
-        return BTreeMap::new();
+/// Like [`stamp`], but the same for every hard link of a file: each build has a folder of its own and links the
+/// archives it kept there, so by its path a file nothing changed would look new in every build. By its path where
+/// the drive tells no file number.
+fn stamp_file(hasher: &mut Sha256, path: &Path) {
+    let Some((volume, id)) = crate::platform::disk::file_id(path) else {
+        return stamp(hasher, path);
     };
+    let (len, mtime) = std::fs::metadata(path).map_or((0, None), |m| (m.len(), m.modified().ok()));
+    hasher.update(format!("file {volume:x} {id:x}|{len}|{mtime:?};"));
+}
+
+/// The stand-in each world missing from a package's own archive gets, as `place` picks it.
+fn stand_ins(code: &str, shipped: &Path) -> std::result::Result<BTreeMap<String, String>, String> {
+    let file = ErpFile::open(shipped).map_err(|e| unread(shipped, &e))?;
     let prefix = format!("{EAID}{code}/wep/{code}_");
     let present: BTreeSet<&str> = file
         .erp
@@ -438,22 +456,25 @@ fn stand_ins(code: &str, shipped: &Path) -> BTreeMap<String, String> {
         .iter()
         .filter_map(|r| r.name.strip_prefix(&prefix)?.strip_suffix(".wep"))
         .collect();
-    WORLD_FALLBACKS
+    Ok(WORLD_FALLBACKS
         .iter()
         .filter(|(v, _)| !present.contains(v))
         .filter_map(|(v, fallbacks)| {
             let from = fallbacks.iter().find(|f| present.contains(**f))?;
             Some(((*v).to_owned(), (*from).to_owned()))
         })
-        .collect()
+        .collect())
 }
 
-/// The worlds of the tracks scanned before, by a hash of each track's files' paths, sizes and
+/// The worlds of the tracks scanned before, by a hash of which files each track has, their sizes and
 /// modification times and the worlds asked for: a build scans only a track whose files changed.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldsCache {
     pub version: u32,
     pub tracks: BTreeMap<String, BTreeMap<String, World>>,
+    /// A line for each archive the last scan could not read. The tracks that read it are not kept.
+    #[serde(skip)]
+    pub failed: Vec<String>,
 }
 
 /// The cache's path in the data folder.
@@ -463,41 +484,50 @@ const CACHE_LIMIT: usize = 512;
 struct Job {
     code: String,
     files: Vec<PathBuf>,
-    stand_ins: BTreeMap<String, String>,
+    stand_ins: std::result::Result<BTreeMap<String, String>, String>,
     key: String,
 }
 
 /// Bumped when world-scanning logic changes so stale cached zero-room entries are rescanned,
-/// without changing `track-facts.json`'s schema `VERSION`.
+/// without changing `track-facts.json`'s schema `VERSION`. Any change to the scan or to
+/// `WORLD_FALLBACKS` needs a bump: a track whose files are unchanged is reused across launcher
+/// updates.
 const SCAN_REV: u32 = 2;
 
 fn job_key(code: &str, files: &[PathBuf], worlds: &BTreeMap<String, String>) -> String {
     let mut h = Sha256::new();
     h.update(format!("{VERSION}|{SCAN_REV}|{code}|{worlds:?};"));
     for f in files {
-        stamp(&mut h, f);
+        stamp_file(&mut h, f);
     }
     crate::game_folder::baseline::hex(&h.finalize())[..16].to_owned()
 }
 
-fn scan_worlds(job: &Job, worlds: &BTreeMap<String, String>) -> BTreeMap<String, World> {
-    let opened: Vec<ErpFile> = job.files.iter().filter_map(|p| ErpFile::open(p).ok()).collect();
+/// The job's worlds, and a line for each archive that could not be read for them.
+fn scan_worlds(job: &Job, worlds: &BTreeMap<String, String>) -> (BTreeMap<String, World>, Vec<String>) {
+    let mut failed: Vec<String> = job.stand_ins.as_ref().err().cloned().into_iter().collect();
+    let opened: Vec<ErpFile> = job
+        .files
+        .iter()
+        .filter_map(|p| ErpFile::open(p).map_err(|e| failed.push(unread(p, &e))).ok())
+        .collect();
     let refs: Vec<&ErpFile> = opened.iter().collect();
-    worlds
+    let found = worlds
         .iter()
         .filter_map(|(w, template)| {
-            let r = room(&refs, &job.code, &world_eri(template, &job.code))?;
+            let r = room(&refs, &job.code, &world_eri(template, &job.code), &mut failed)?;
             Some((
                 w.clone(),
                 World {
                     grid: r.grid_slots,
                     garages: r.garages,
                     pit_boxes: r.pit_boxes,
-                    stand_in: job.stand_ins.get(w).cloned(),
+                    stand_in: job.stand_ins.as_ref().ok().and_then(|s| s.get(w)).cloned(),
                 },
             ))
         })
-        .collect()
+        .collect();
+    (found, failed)
 }
 
 /// The worlds of every job, from `cache` when its key is there, else scanned, several tracks at
@@ -524,11 +554,11 @@ fn all_worlds(
                     let Some(job) = todo.get(i) else {
                         break;
                     };
-                    let w = scan_worlds(job, worlds);
+                    let (w, failed) = scan_worlds(job, worlds);
                     found
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .push((job.key.clone(), w));
+                        .push((job.key.clone(), w, failed));
                 }
             });
         }
@@ -539,12 +569,25 @@ fn all_worlds(
         cache.tracks.retain(|k, _| keep.contains(k.as_str()));
     }
     cache.version = VERSION;
-    cache.tracks.extend(found);
+    let mut unkept = BTreeMap::new();
+    for (key, worlds, failed) in found {
+        if failed.is_empty() {
+            cache.tracks.insert(key, worlds);
+        } else {
+            cache.failed.extend(failed);
+            unkept.insert(key, worlds);
+        }
+    }
     jobs.iter()
         .map(|j| {
             (
                 j.code.clone(),
-                cache.tracks.get(&j.key).cloned().unwrap_or_default(),
+                cache
+                    .tracks
+                    .get(&j.key)
+                    .or_else(|| unkept.get(&j.key))
+                    .cloned()
+                    .unwrap_or_default(),
             )
         })
         .collect()
@@ -598,7 +641,7 @@ pub fn facts(scan: &Scan, previous: Option<&Facts>, cache: &mut WorldsCache) -> 
             key: job_key(code, &files, &worlds),
             code: code.clone(),
             files,
-            stand_ins: BTreeMap::new(),
+            stand_ins: Ok(BTreeMap::new()),
         });
     }
     let mut ai: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -622,8 +665,12 @@ pub fn facts(scan: &Scan, previous: Option<&Facts>, cache: &mut WorldsCache) -> 
         let Some((row, _)) = row else {
             continue;
         };
-        let Ok(placed) = ErpFile::open(&a.placed) else {
-            continue;
+        let placed = match ErpFile::open(&a.placed) {
+            Ok(placed) => placed,
+            Err(e) => {
+                cache.failed.push(unread(&a.placed, &e));
+                continue;
+            }
         };
         let mut found = ai_of_names(&a.code, placed.erp.resources.iter().map(|r| r.name.as_str()));
         found.extend(placed_ai);
@@ -643,6 +690,14 @@ pub fn facts(scan: &Scan, previous: Option<&Facts>, cache: &mut WorldsCache) -> 
     }
     let folders = package_folders(&db);
     let scanned = all_worlds(&jobs, &worlds, cache);
+    cache.failed.sort();
+    cache.failed.dedup();
+    // Facts missing an archive match no build's inputs, so the next one reads it again.
+    let inputs = if cache.failed.is_empty() {
+        inputs
+    } else {
+        String::new()
+    };
     let tracks = scanned
         .into_iter()
         .map(|(code, worlds)| {
@@ -690,15 +745,17 @@ pub fn read(data: &Path) -> Option<Facts> {
 }
 
 /// Writes `$DATA/registry/track-facts.json` for the build `scan` describes, unless the file there
-/// already holds facts for the same inputs. Returns whether it wrote.
-pub fn write(data: &Path, scan: &Scan) -> Result<bool> {
+/// already holds facts for the same inputs. Returns whether it wrote, and adds to `warnings` a line
+/// for each archive it could not read.
+pub fn write(data: &Path, scan: &Scan, warnings: &mut Vec<String>) -> Result<bool> {
     let previous = read(data);
     let cache_path = data.join(WORLDS_CACHE);
     let mut cache: WorldsCache = crate::read_json(&cache_path).unwrap_or_default();
     let before = cache.clone();
     let made = facts(scan, previous.as_ref(), &mut cache)?;
+    warnings.append(&mut cache.failed);
     if cache != before {
-        crate::write_json(&cache_path, &cache)?;
+        crate::write_json_shared(&cache_path, &cache)?;
     }
     match made {
         Some(f) => {
@@ -1010,14 +1067,20 @@ mod tests {
         );
 
         let data = root.join("data");
-        assert!(write(&data, &scan).unwrap());
-        assert!(!write(&data, &scan).unwrap(), "the same inputs keep the file");
+        assert!(write(&data, &scan, &mut Vec::new()).unwrap());
+        assert!(
+            !write(&data, &scan, &mut Vec::new()).unwrap(),
+            "the same inputs keep the file"
+        );
         assert_eq!(read(&data).unwrap(), f);
         let other = Scan {
             profile: "default",
             ..scan
         };
-        assert!(write(&data, &other).unwrap(), "another profile writes again");
+        assert!(
+            write(&data, &other, &mut Vec::new()).unwrap(),
+            "another profile writes again"
+        );
         std::fs::write(&db_path, database().to_bytes()).unwrap();
         let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
         std::fs::File::options()
@@ -1026,7 +1089,137 @@ mod tests {
             .unwrap()
             .set_modified(later)
             .unwrap();
-        assert!(write(&data, &other).unwrap(), "a changed file writes again");
+        assert!(
+            write(&data, &other, &mut Vec::new()).unwrap(),
+            "a changed file writes again"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_build_scans_again_only_the_tracks_whose_files_changed() {
+        let root = std::env::temp_dir().join(format!("swofty-track-kept-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let kept = root.join("kept");
+        let (first, second) = (root.join("first"), root.join("second"));
+        for dir in [&kept, &first, &second] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let db = root.join("built.bin");
+        std::fs::write(&db, database().to_bytes()).unwrap();
+        let bytes = archive(worlds("added", &["f1", "f1_26", "f1_26_myteam"]));
+        let shipped = root.join("shipped.erp");
+        std::fs::write(&shipped, &bytes).unwrap();
+        std::fs::write(kept.join("added.erp"), &bytes).unwrap();
+        std::fs::hard_link(kept.join("added.erp"), first.join("added.erp")).unwrap();
+        std::fs::hard_link(kept.join("added.erp"), second.join("added.erp")).unwrap();
+        let game = root.join("game");
+        let file = |rel: &str| game.join(rel);
+        let run = |build: &Path, cache: &mut WorldsCache| {
+            let scan = Scan {
+                profile: "default",
+                db: db.clone(),
+                game: &game,
+                file: &file,
+                placed: Vec::new(),
+                added: vec![Added {
+                    code: "added".into(),
+                    shipped: shipped.clone(),
+                    placed: build.join("added.erp"),
+                    base: None,
+                    ui_lists: Vec::new(),
+                    video: None,
+                }],
+                edits: None,
+            };
+            facts(&scan, None, cache).unwrap().unwrap().tracks["added"].worlds["f1_26"].grid
+        };
+        let mut cache = WorldsCache::default();
+        assert_eq!(run(&first, &mut cache), 22);
+        assert_eq!(cache.tracks.len(), 1);
+        // A mark in the kept scan tells whether a build took it or scanned the files.
+        for worlds in cache.tracks.values_mut() {
+            worlds.get_mut("f1_26").unwrap().grid = 99;
+        }
+        assert_eq!(
+            run(&second, &mut cache),
+            99,
+            "the same file in the next build's folder"
+        );
+        assert_eq!(cache.tracks.len(), 1);
+
+        // Another file, of the same size and time, in the same place.
+        let placed = second.join("added.erp");
+        let was = std::fs::metadata(&placed).unwrap().modified().unwrap();
+        let set = |at: std::time::SystemTime| {
+            let f = std::fs::File::options().write(true).open(&placed).unwrap();
+            f.set_modified(at).unwrap();
+        };
+        std::fs::remove_file(&placed).unwrap();
+        std::fs::write(&placed, &bytes).unwrap();
+        set(was);
+        assert_eq!(run(&second, &mut cache), 22, "another file is scanned");
+        assert_eq!(cache.tracks.len(), 2);
+
+        // The same file, written later.
+        for worlds in cache.tracks.values_mut() {
+            worlds.get_mut("f1_26").unwrap().grid = 99;
+        }
+        set(was + std::time::Duration::from_secs(5));
+        assert_eq!(run(&second, &mut cache), 22, "a changed file is scanned");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn an_archive_that_could_not_be_read_is_read_again_by_the_next_build() {
+        let root = std::env::temp_dir().join(format!("swofty-track-unread-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let game = root.join("game");
+        let wep = game.join(TRACKS_DIR).join("melbourne/wep");
+        std::fs::create_dir_all(&wep).unwrap();
+        let common = wep.join("melbourne_common.erp");
+        let bytes = archive(worlds("melbourne", &["f1_26", "f1_26_myteam"]));
+        let db = root.join("built.bin");
+        std::fs::write(&db, database().to_bytes()).unwrap();
+        let written = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        // Written in place with one size and time, so the track's key is the same for both.
+        let put = |data: &[u8]| {
+            std::fs::write(&common, data).unwrap();
+            let f = std::fs::File::options().write(true).open(&common).unwrap();
+            f.set_modified(written).unwrap();
+        };
+        let file = |rel: &str| game.join(rel);
+        let scan = Scan {
+            profile: "default",
+            db,
+            game: &game,
+            file: &file,
+            placed: Vec::new(),
+            added: Vec::new(),
+            edits: None,
+        };
+        let data = root.join("data");
+        let mut warnings = Vec::new();
+
+        put(&vec![0; bytes.len()]);
+        assert!(write(&data, &scan, &mut warnings).unwrap());
+        assert!(read(&data).unwrap().tracks["melbourne"].worlds.is_empty());
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0].starts_with("tracks: melbourne_common.erp could not be read ("),
+            "{warnings:?}"
+        );
+
+        put(&bytes);
+        warnings.clear();
+        assert!(write(&data, &scan, &mut warnings).unwrap());
+        assert!(
+            read(&data).unwrap().tracks["melbourne"]
+                .worlds
+                .contains_key("f1_26")
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(!write(&data, &scan, &mut warnings).unwrap());
         std::fs::remove_dir_all(&root).ok();
     }
 
@@ -1088,9 +1281,12 @@ mod tests {
         let at = dir.join("monza_2012.erp");
         std::fs::write(&at, archive(resources)).unwrap();
         let file = ErpFile::open(&at).unwrap();
-        let found = room(&[&file], "monza", &eri).unwrap();
+        let found = room(&[&file], "monza", &eri, &mut Vec::new()).unwrap();
         assert_eq!((found.grid_slots, found.garages, found.pit_boxes), (24, 12, 12));
-        assert_eq!(room(&[&file], "monza", &wep_name("monza", "2012")), None);
+        assert_eq!(
+            room(&[&file], "monza", &wep_name("monza", "2012"), &mut Vec::new()),
+            None
+        );
         let rows = vec![
             (
                 Layer {
@@ -1123,7 +1319,7 @@ mod tests {
             data_off: 0,
             wrong_length: None,
         };
-        assert_eq!(room(&[&file], "t", &wep_name("t", "f1")), None);
+        assert_eq!(room(&[&file], "t", &wep_name("t", "f1"), &mut Vec::new()), None);
     }
 
     #[test]
@@ -1181,7 +1377,13 @@ mod tests {
         let at = dir.join("valencia.erp");
         std::fs::write(&at, archive(resources)).unwrap();
         let file = ErpFile::open(&at).unwrap();
-        let found = room(&[&file], "valencia", &wep_name("valencia", "f1_26")).unwrap();
+        let found = room(
+            &[&file],
+            "valencia",
+            &wep_name("valencia", "f1_26"),
+            &mut Vec::new(),
+        )
+        .unwrap();
         assert_eq!((found.grid_slots, found.garages, found.pit_boxes), (22, 11, 11));
         std::fs::remove_dir_all(&dir).ok();
     }

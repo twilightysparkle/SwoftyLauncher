@@ -18,18 +18,16 @@ pub(super) enum State {
     On,
     Off,
     Update,
-    Problems,
 }
 
 impl State {
-    pub(super) const ALL: [State; 4] = [Self::On, Self::Off, Self::Update, Self::Problems];
+    pub(super) const ALL: [State; 3] = [Self::On, Self::Off, Self::Update];
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::On => "On",
             Self::Off => tr("Off"),
             Self::Update => tr("Updates"),
-            Self::Problems => tr("Problems"),
         }
     }
 }
@@ -136,6 +134,11 @@ pub(super) enum AddonListItem {
 }
 
 impl AddonListItem {
+    /// Whether it belongs to the folder above it: an addon in it, or the panel open under one.
+    pub(super) fn inside(&self) -> bool {
+        matches!(self, Self::Addon { nested: Some(_), .. } | Self::Detail(_))
+    }
+
     fn key(&self) -> String {
         match self {
             Self::Heading => "heading".to_owned(),
@@ -156,6 +159,14 @@ pub(super) fn anchor(old: &[AddonListItem], new: &[AddonListItem], top: usize) -
         .iter()
         .enumerate()
         .find_map(|(n, item)| at.get(&item.key()).map(|&ix| (ix, n == 0)))
+}
+
+/// The open folder whose rows fill the top of the list while its own heading is above it, given the item at the top
+/// and whether that item is cut off.
+pub(super) fn folder_above(items: &[AddonListItem], top: usize, cut: bool) -> Option<usize> {
+    let at = items.get(..=top)?.iter().rposition(|item| !item.inside())?;
+    let open = matches!(items[at], AddonListItem::Folder { open: true, .. });
+    (open && (at < top || cut)).then_some(at)
 }
 
 /// The addon rows the list shows, top to bottom.
@@ -258,8 +269,6 @@ pub(super) enum Room {
 
 pub(crate) struct AddonsPage {
     pub(super) room: Room,
-    /// How wide the list was drawn last frame, which sets the columns its rows show.
-    pub(super) list_w: f32,
     pub(super) search: Entity<InputState>,
     pub(super) searching: bool,
     pub(super) window: AnyWindowHandle,
@@ -283,6 +292,8 @@ pub(crate) struct AddonsPage {
     pub(super) tab: Tab,
     /// The addon whose whole description the panel shows.
     pub(super) more: Option<String>,
+    /// The settings whose whole description the panel shows, as `addon.setting`.
+    pub(super) more_settings: HashSet<String>,
     /// The addon last shown in the side panel, which it goes back to.
     pub(super) picked: Option<String>,
     pub(super) panel_hidden: bool,
@@ -356,6 +367,7 @@ impl AddonsPage {
             opened_from: None,
             tab: Tab::Settings,
             more: None,
+            more_settings: HashSet::new(),
             picked: None,
             panel_hidden: false,
             animating: false,
@@ -366,7 +378,6 @@ impl AddonsPage {
             advanced: false,
             pins: None,
             room: Room::default(),
-            list_w: 800.,
             changes: HashMap::new(),
             drop: None,
             selection: Default::default(),
@@ -447,8 +458,8 @@ impl Conflicts {
 #[cfg(test)]
 mod tests {
     use super::{
-        AddonListItem, Conflicts, Facet, Group, Sort, State, anchor, back_offset, chosen, flip, pick, row_of,
-        shown_addons, sort_key,
+        AddonListItem, Conflicts, Facet, Group, Sort, State, anchor, back_offset, chosen, flip, folder_above,
+        pick, row_of, shown_addons, sort_key,
     };
     use crate::services::library::Source;
     use gpui_kit::{ListOffset, px};
@@ -464,6 +475,39 @@ mod tests {
             at: index,
             nested: None,
         }
+    }
+
+    #[test]
+    fn a_folder_heading_stays_while_its_rows_are_at_the_top() {
+        let key = swofty_core::profile::folders::Key::BuiltIn;
+        let folder = |open| AddonListItem::Folder {
+            key: key.clone(),
+            at: 0,
+            count: 2,
+            on: 1,
+            open,
+            members: Vec::new(),
+        };
+        let row = |id: &str, nested: bool| AddonListItem::Addon {
+            index: 0,
+            id: id.to_owned(),
+            position: None,
+            at: 0,
+            nested: nested.then(|| (key.clone(), 0)),
+        };
+        let items = [
+            folder(true),
+            row("a", true),
+            row("b", true),
+            row("c", false),
+            folder(false),
+        ];
+        assert_eq!(folder_above(&items, 0, false), None);
+        assert_eq!(folder_above(&items, 0, true), Some(0));
+        assert_eq!(folder_above(&items, 2, false), Some(0));
+        assert_eq!(folder_above(&items, 3, true), None);
+        assert_eq!(folder_above(&items, 4, true), None);
+        assert_eq!(folder_above(&items, 9, true), None);
     }
 
     #[test]

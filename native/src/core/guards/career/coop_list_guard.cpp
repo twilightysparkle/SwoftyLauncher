@@ -15,8 +15,9 @@
 // assignments 0 (the list's previous season standings) and 3 (its fixed garages): ACCESS_VIOLATION reading 0x48 at
 // F1_25.exe+0x24ab144.
 //
-// At those two reads the guard closes the game with a line that says why, only for a Co-op career and only while there is
-// no list. It chooses no list and changes nothing. A list the room sends after the load began is there by then, so that
+// At those two reads the guard closes the game with a line that says why, in every mode, only while there is no list: a
+// room's session can be without it too, when the other player's game numbers its cars differently. It chooses no list
+// and changes nothing. A list the room sends after the load began is there by then, so that
 // load goes on. The instruction behind each site would fault in every case the guard stops, so it ends no session that
 // could go on.
 //
@@ -39,8 +40,10 @@ constinit runtime::era::CoopLoad load;
 void list_read(SwoftyContext *c)
 {
     uintptr_t list = 0;
-    if (swofty::mem::read(static_cast<uintptr_t>(c->r15) + SELECTED_LIST, list) && load.stops(list))
-        runtime::era_stop_session_load(runtime::era::COOP_STOP);
+    if (!swofty::mem::read(static_cast<uintptr_t>(c->r15) + SELECTED_LIST, list))
+        return;
+    if (const char *why = load.stops(list))
+        runtime::era_stop_session_load(why);
 }
 
 guards::SiteGuard guard{guards::CoreSetId::coop_list,
@@ -51,7 +54,7 @@ guards::SiteGuard guard{guards::CoreSetId::coop_list,
                             .needs = {STANDINGS, ASSIGNMENTS},
                             .mixins = {{STANDINGS, SWOFTY_MIXIN_SITE, 100, (void *)&list_read, nullptr},
                                        {ASSIGNMENTS, SWOFTY_MIXIN_SITE, 100, (void *)&list_read, nullptr}},
-                            .armed = "a Co-op career whose list of cars is not on this PC stops with a message instead of "
+                            .armed = "a session whose list of cars is not on this PC stops with a message instead of "
                                      "faulting in the garage step",
                         }};
 

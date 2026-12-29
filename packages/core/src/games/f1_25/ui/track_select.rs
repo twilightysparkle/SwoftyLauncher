@@ -9,7 +9,7 @@ use swofty_formats::pkg::{Node, Pkg, Val, Value};
 use super::archives::{Added, ArchiveWriter, read_frag, write_archive_copying};
 use super::era::{first_root, set_dbentry, set_layout};
 use super::node::*;
-use super::{Patch, Writer, check, hub, idf, ui_file};
+use super::{Input, Patch, Writer, check, hub, idf, ui_file};
 use crate::{Error, Result};
 
 pub const ARCHIVES: [&str; 2] = ["flow_frontend.erp", "screens/track_select.erp"];
@@ -747,7 +747,7 @@ impl Edit {
 /// The track select edit of the archive `rel`, read from `input`; `None` when another addon's copy of the screen
 /// already has the tabs, or (with a warning) can't take them.
 pub(super) fn edit(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     rel: &str,
     lines: &mut Vec<String>,
@@ -791,7 +791,7 @@ pub(super) fn edit(
 }
 
 /// The resources `rel` and the shared archives hold.
-pub(super) fn names_with_shared(input: &dyn Fn(&str) -> PathBuf, rel: &str) -> Result<BTreeSet<String>> {
+pub(super) fn names_with_shared(input: Input, rel: &str) -> Result<BTreeSet<String>> {
     let mut have = BTreeSet::new();
     for shared in SHARED.iter().copied().chain([rel]) {
         let f = ErpFile::open(&input(&ui_file(shared)))?;
@@ -802,12 +802,7 @@ pub(super) fn names_with_shared(input: &dyn Fn(&str) -> PathBuf, rel: &str) -> R
 
 /// Checks the written archives `checked` in `out` against the game's UI loader rules; `what` names the edit that
 /// broke them.
-pub(super) fn loader_check(
-    input: &dyn Fn(&str) -> PathBuf,
-    out: &Path,
-    checked: &[&str],
-    what: &str,
-) -> Result<()> {
+pub(super) fn loader_check(input: Input, out: &Path, checked: &[&str], what: &str) -> Result<()> {
     let files: Vec<(String, PathBuf, PathBuf)> = checked
         .iter()
         .map(|rel| (ui_file(rel), input(&ui_file(rel)), out.join(ui_file(rel))))
@@ -830,7 +825,7 @@ pub(super) fn loader_check(
 /// Writes screens/track_select.erp with the track select edit and the Grand Prix row scenes it uses, copied from
 /// flow_frontend.erp, and checks both archives against the game's UI loader rules. The archives it wrote.
 pub(super) fn write_screen(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     out: &Path,
     frontend: bool,

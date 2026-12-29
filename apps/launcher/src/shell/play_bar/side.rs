@@ -301,7 +301,7 @@ impl Shell {
     pub(super) fn side_button(&self, side: &Side, p: Palette, cx: &mut Context<Self>) -> AnyElement {
         let state = side.state();
         let (icon, label, bg, fg, enabled) = match state {
-            SideState::Ready => (IconName::Play, tr("Play"), p.accent, p.on_accent, true),
+            SideState::Ready => (IconName::Play, tr("Play"), p.accent_fill, p.on_accent, true),
             SideState::Running => (IconName::Square, tr("Stop"), p.elevated, p.error, true),
             SideState::Starting => (
                 IconName::LoaderCircle,
@@ -345,7 +345,7 @@ impl Shell {
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .when(ready, |d| d.hover(move |s| s.bg(p.accent_hover)))
+            .when(ready, |d| d.hover(move |s| s.bg(p.accent_fill_hover)))
             .when(running, |d| d.hover(move |s| s.bg(p.selected)))
             .when(enabled, |d| d.cursor_pointer())
             .map(|d| match icon {

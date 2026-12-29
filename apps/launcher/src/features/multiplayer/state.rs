@@ -588,7 +588,7 @@ impl Multiplayer {
             Fit::Unknown if self.demo => {
                 let tiles = self.tiles(room);
                 match tiles.iter().find(|t| t.mark == Some(Mark::Lacks)) {
-                    Some(t) => Fit::Blocked(trf!("{name} isn't on the Addon Browser", name = t.name)),
+                    Some(t) => Fit::Blocked(trf!("{name} isn't on Discover", name = t.name)),
                     None => Fit::Joins {
                         installs: tiles.iter().filter(|t| t.mark == Some(Mark::Installs)).count(),
                         replaces: Vec::new(),

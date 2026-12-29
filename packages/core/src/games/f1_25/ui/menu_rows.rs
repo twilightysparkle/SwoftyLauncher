@@ -7,7 +7,7 @@ use swofty_formats::erp::ErpFile;
 
 use super::archives::{ArchiveWriter, read_frag, write_archive_copying};
 use super::node::err;
-use super::{Writer, ui_file};
+use super::{Input, Writer, ui_file};
 use super::{career_select, check, home_rows, hub, patch};
 use crate::addons::settings::SessionSettings;
 use crate::{Error, Result};
@@ -131,7 +131,7 @@ pub(super) fn career_row(
 
 pub(super) fn hub_tabs(
     settings: &SessionSettings,
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     out: &Path,
     lines: &mut Vec<String>,

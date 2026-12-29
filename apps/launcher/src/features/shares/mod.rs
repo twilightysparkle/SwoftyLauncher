@@ -53,7 +53,7 @@ fn rows(shared: &Shared, installed: &HashSet<String>) -> Vec<Row> {
             if e.gone() {
                 return Row {
                     name,
-                    state: tr("No longer on the Addon Browser").to_owned(),
+                    state: tr("No longer on Discover").to_owned(),
                     download: None,
                 };
             }
@@ -197,7 +197,7 @@ impl Shell {
         if self.browser.game != self.games.active || self.browser.addons.is_empty() {
             Browser::fetch_catalog(self, cx);
             window.notify(
-                Notification::info(tr("The Addon Browser is still loading. Share again in a moment.")),
+                Notification::info(tr("Discover is still loading. Share again in a moment.")),
                 cx,
             );
             return;
@@ -212,7 +212,7 @@ impl Shell {
         if !shares::worth_sharing(&probe) {
             self.share_alert(
                 tr("Nothing to share yet").to_owned(),
-                tr("Only addons from the Addon Browser can be shared. Turn one on in this profile, then share it.")
+                tr("Only addons from Discover can be shared. Turn one on in this profile, then share it.")
                     .to_owned(),
                 window,
                 cx,
@@ -236,12 +236,12 @@ impl Shell {
             ),
         };
         let summary = trf!(
-            "{addons} from the Addon Browser go in, with their settings and the settings of your built-in addons.",
+            "{addons} from Discover go in, with their settings and the settings of your built-in addons.",
             addons = trn(count, "{count} addon", "{count} addons")
         );
         let left = (!left_out.is_empty()).then(|| {
             trf!(
-                "Left out, because they aren't on the Addon Browser: {names}.",
+                "Left out, because they aren't on Discover: {names}.",
                 names = left_out.join(", ")
             )
         });
@@ -584,7 +584,7 @@ impl Shell {
                 if s.browser.game != game || s.browser.addons.is_empty() {
                     s.share_alert(
                         tr("Couldn't open the shared profile").to_owned(),
-                        tr("The Addon Browser didn't load, so the addons can't download. Check your connection, then open the link again.")
+                        tr("Discover didn't load, so the addons can't download. Check your connection, then open the link again.")
                             .to_owned(),
                         window,
                         cx,
@@ -899,7 +899,7 @@ impl Shell {
         if !unavailable.is_empty() {
             window.notify(
                 Notification::warning(trf!(
-                    "Couldn't queue {names}. Try again from the Addon Browser.",
+                    "Couldn't queue {names}. Try again from Discover.",
                     names = unavailable.join(", ")
                 ))
                 .title(tr("Some addons aren't available")),
@@ -960,7 +960,7 @@ mod tests {
             vec![
                 ("Have", "Installed", None),
                 ("Get", "3.0 MB", Some(3_145_728)),
-                ("a.gone", "No longer on the Addon Browser", None),
+                ("a.gone", "No longer on Discover", None),
             ]
         );
         assert_eq!(

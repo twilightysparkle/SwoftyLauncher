@@ -1,6 +1,7 @@
 #include "core/guards/session/entrant_vehicle_logic.hpp"
 
 #include <cstdio>
+#include <cstring>
 #include <map>
 
 static int failures;
@@ -35,6 +36,19 @@ struct Mem {
         auto it = rows.find(name);
         return it == rows.end() ? ev::Row::missing : it->second;
     }
+
+    std::map<uint64_t, uint64_t> words;
+
+    bool u64(uint64_t a, uint64_t &out)
+    {
+        auto it = words.find(a);
+        if (it == words.end())
+            return false;
+        out = it->second;
+        return true;
+    }
+
+    bool readable(uint64_t a, size_t) { return a == 0x9008; }
 };
 
 int main()
@@ -60,5 +74,21 @@ int main()
     CHECK(miss.key() == "entrants.entrant_lists.entrant_list_88.entrant_3=gone_26", "one log key per entrant and vehicle");
     CHECK(ev::missing(mem, 0x7000, 0x3000, miss) && miss.list == "(unreadable)" && miss.entrant == "(unreadable)",
           "an unreadable row cursor still skips");
+
+    // A pattern byte takes three characters.
+    CHECK(std::strncmp(ev::TRACK_CALL + 3 * ev::TRACK_CALL_AT, "E8 ??", 5) == 0, "the call sits where the lookup reads it");
+    CHECK(ev::TRACK_CALL_DISP_AT == ev::TRACK_CALL_AT + 1 && ev::TRACK_CALL_END == ev::TRACK_CALL_AT + ev::TRACK_CALL_LEN,
+          "the displacement follows the E8 of a five byte call");
+
+    CHECK(std::strncmp(ev::STAT_READ + 3 * ev::STAT_READ_AT, "48 8B 00", 8) == 0, "the hook sits on the slot read");
+    mem.words = {{0x100, 0}, {0x200, 0x9000}, {0x300, 0xffffffffffffffff}};
+    CHECK(!ev::faults(mem, 0x100), "an empty slot is left to the game");
+    CHECK(!ev::faults(mem, 0x200), "a slot with a readable row is left to the game");
+    CHECK(ev::faults(mem, 0x300), "a slot with an unreadable pointer would fault");
+    CHECK(ev::faults(mem, 0x400), "an unreadable slot would fault");
+
+    CHECK(!ev::stock_car(mem), "with no stock safety car there is none to use");
+    mem.rows["safety_car_aml"] = ev::Row::present;
+    CHECK(ev::stock_car(mem) && std::string(ev::stock_car(mem)) == "safety_car_aml", "a stock safety car that has a row");
     return failures ? 1 : 0;
 }

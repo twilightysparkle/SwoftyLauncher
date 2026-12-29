@@ -323,6 +323,10 @@ impl F1Manager24 {
             );
         }
         if let Some(dir) = self.game_dir() {
+            let copies = game::old_copies::find(&self.store, &dir);
+            if !copies.is_empty() {
+                at(&mut out, "Likely cause", &old_copies_line(copies.len()));
+            }
             let ours = applied::Applied::read(&self.store);
             at(
                 &mut out,
@@ -637,6 +641,12 @@ pub(super) fn over_std_files(rivals: &[game::build::hook::Rival]) -> String {
             .join("; "),
         mount::order(mount::Folder::Saved, &loader),
         mount::order(mount::Folder::Saved, "zzzz_swofty_P.pak"),
+    )
+}
+
+fn old_copies_line(count: usize) -> String {
+    format!(
+        "old copy of the launcher's files in the game folder ({count} in Content/Paks); the game loads them over Saved/Paks"
     )
 }
 

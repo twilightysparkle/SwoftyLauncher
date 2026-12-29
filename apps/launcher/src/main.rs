@@ -16,6 +16,14 @@ use gpui_kit::component::{TitleBar, v_flex};
 use gpui_kit::*;
 
 fn main() {
+    // The render service's webview process: no UI, no logs, nothing else of the launcher.
+    #[cfg(windows)]
+    {
+        let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+        if args.first().is_some_and(|a| a == "render-host") {
+            std::process::exit(swofty_render_host::main(&args[1..]));
+        }
+    }
     swofty_core::tls::install();
     if std::env::args().any(|a| a == "--selection-demo") {
         app::selection_demo::run();

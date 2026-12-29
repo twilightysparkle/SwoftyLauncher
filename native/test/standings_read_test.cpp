@@ -301,8 +301,22 @@ static void test_json()
     CHECK(json(none, 0) == "{\"season\":0,\"rounds\":0,\"drivers\":[]}", "no drivers is an empty list");
 }
 
+static void test_failures()
+{
+    ReadFailures f;
+    bool early = false;
+    for (uint32_t i = 1; i < FAILURES_BEFORE_LOG; i++)
+        early = f.due(true) || early;
+    CHECK(!early && !f.due(false), "a few failed reads say nothing");
+    for (uint32_t i = 1; i < FAILURES_BEFORE_LOG; i++)
+        early = f.due(true) || early;
+    CHECK(!early && f.due(true), "the failures in a row are due once");
+    CHECK(!f.due(true), "and not again");
+}
+
 int main()
 {
+    test_failures();
     test_order_and_totals();
     test_rounds();
     test_key_match();

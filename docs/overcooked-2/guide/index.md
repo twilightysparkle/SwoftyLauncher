@@ -27,7 +27,7 @@ public sealed class HelloKitchen : IAddon
 - **The native Linux build** from Steam (`Overcooked2.x86_64`). The launcher finds it, Play starts it with Swofty Core, and Stop closes it.
 - **The Windows build** (`Overcooked2.exe`), on Windows and under Proton on Linux. Play starts it with Swofty Core the same way: see [Windows](#windows).
 - **The Library**: install addons from a zip or a folder, turn them on and off, uninstall them.
-- **The Addon Browser** for Overcooked 2. It lists addons once the registry opens to the game.
+- **Discover** for Overcooked 2. It lists addons once the registry opens to the game.
 - **Swofty Core** 0.1.0: the **MODS** tab with the **Addons** dialog, `core.log` and `status.json` for every session.
 - **The standard library** 0.1.0: [buttons on the MODS tab](/overcooked-2/std/main-menu), [dialogs](/overcooked-2/std/dialogs), [scene events](/overcooked-2/std/game), [versions and the addon list](/overcooked-2/std/runtime), a [log and a data folder per addon](/overcooked-2/std/addon-context), and [Harmony](/overcooked-2/std/harmony).
 

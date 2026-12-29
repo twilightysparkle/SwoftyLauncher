@@ -159,5 +159,5 @@ In rebuild mode a game file is recorded as an original only when its bytes are a
 `packages/core/tests/restore.rs` covers profile changes, interrupted changes and game updates using a test folder. `packages/core/tests/session_recovery.rs` covers crashed and killed sessions, leftovers of lost journals and files copied in by hand. `packages/core/tests/damaged_state.rs` covers damaged state files.
 
 ```sh
-cargo test -p swofty-core --test restore --test session_recovery --test damaged_state
+cargo test -p swofty-core --test main -- restore:: session_recovery:: damaged_state::
 ```

@@ -271,7 +271,7 @@ impl Shell {
                 .collect();
             self.browser.toasts.push(
                 Notification::warning(trf!(
-                    "Couldn't queue {names}. Try again from the Addon Browser.",
+                    "Couldn't queue {names}. Try again from Discover.",
                     names = names.join(", ")
                 ))
                 .title(tr("Some addons aren't available")),

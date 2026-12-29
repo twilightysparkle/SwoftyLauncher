@@ -118,7 +118,7 @@ impl Sources<'_> {
         let row = |id: &str| match addons.get(id) {
             Some(m) => {
                 let mark = match withdrawn.is_withdrawn(&m.id, &m.version) {
-                    true => ", withdrawn from the Addon Browser",
+                    true => ", withdrawn from Discover",
                     false => "",
                 };
                 let mut row = format!(

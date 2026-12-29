@@ -105,8 +105,9 @@ impl Shell {
             let (source, mode) = (v.source.clone(), m.mode.clone());
             let blocked = self.saves.game_running;
             Button::new(SharedString::from(format!("plain-restore-{mode}")))
-                .ghost()
+                .outline()
                 .tap_sm()
+                .h(px(38.))
                 .label(tr("Restore"))
                 .disabled(blocked)
                 .when(blocked, |b| b.tooltip(close_game_first()))

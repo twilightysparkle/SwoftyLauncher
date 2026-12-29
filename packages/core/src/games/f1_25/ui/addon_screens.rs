@@ -1,8 +1,6 @@
 //! The screens a menu build adds to ADDON SETTINGS beside its pages: the addons' options pages and career
 //! setup pages, the routes that open each screen, and the checks every screen passes.
 
-use std::path::PathBuf;
-
 use swofty_formats::pkg::Node;
 
 use super::node::{NodeExt, ObjExt, boolv, err, s, uidb_var};
@@ -12,7 +10,7 @@ use super::{
     ANCHOR, FLOW, MfdRow, PageRow, ROUTES, SETUP_BACK_ERP, SETUP_FLOW_ERP, catalog, check, patch,
     screen_flow, ui_file,
 };
-use super::{career_row, stock_rows};
+use super::{Input, career_row, stock_rows};
 use crate::addons::settings::SessionSettings;
 use crate::manifest::{CAREER_SETUP_BACK, CAREER_SETUP_MY_TEAM_ENTRY, CAREER_SETUP_MY_TEAM_MESSAGE};
 use crate::{Error, Result};
@@ -74,7 +72,7 @@ pub(super) fn options_pages(
 /// Builds the home and rows screens of each addon's career setup page and adds them to `built`. Returns
 /// the routes each setup needs, found in the game's flows, and the line the build logs for each.
 pub(super) fn career_setups(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     src: &Sources,
     flow: &[Entry],
     built: &mut Screens,
@@ -142,7 +140,7 @@ pub(super) struct Resume {
 /// when the list is off: the stock Career menu then stays as it is.
 pub(super) fn resume_screen(
     settings: &SessionSettings,
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     src: &Sources,
     built: &mut Screens,
 ) -> Result<Option<Resume>> {

@@ -1,8 +1,8 @@
 //! SWOFTY_PIPELINE: a hash of the sources that decide what a profile build
 //! writes, so a build made by one launcher release is reused by the next
 //! when neither changed how builds are made. It covers this crate's sources
-//! except the modules that never shape a build, the formats and addon API
-//! crates, the data files they embed, and the versions of every dependency
+//! except the modules that never shape a build, the formats, addon API and
+//! line thinning crates, the data files they embed, and the versions of every dependency
 //! outside this workspace.
 
 use std::path::{Path, PathBuf};
@@ -89,7 +89,7 @@ fn main() {
         );
     }
     files(&root.join("src"), &skip, &mut paths);
-    for krate in ["../formats/src", "../addon-api/src"] {
+    for krate in ["../formats/src", "../addon-api/src", "../line-thinning/src"] {
         files(&root.join(krate), &[], &mut paths);
     }
     paths.extend(DATA.iter().map(|d| root.join(d)));
@@ -120,7 +120,13 @@ fn main() {
         fnv(&mut hash, block.as_bytes());
     }
     println!("cargo:rustc-env=SWOFTY_PIPELINE={hash:016x}");
-    for dir in ["src", "../formats/src", "../addon-api/src", "../../Cargo.lock"] {
+    for dir in [
+        "src",
+        "../formats/src",
+        "../addon-api/src",
+        "../line-thinning/src",
+        "../../Cargo.lock",
+    ] {
         println!("cargo:rerun-if-changed={}", root.join(dir).display());
     }
     for d in DATA.iter().chain(&[LIBRARY]) {

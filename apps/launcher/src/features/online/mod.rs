@@ -1,5 +1,6 @@
 mod api;
 mod board;
+pub(crate) use board::LAP_BUTTON_H;
 mod images;
 mod landing;
 pub(crate) mod look;

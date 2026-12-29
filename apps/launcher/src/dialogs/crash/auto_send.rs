@@ -396,6 +396,7 @@ mod tests {
                 fault: None,
                 reason: String::new(),
             }),
+            gpu_memory: None,
         }
     }
 
@@ -407,6 +408,7 @@ mod tests {
             ended: None,
             exit_code: None,
             end: None,
+            gpu_memory: None,
         }
     }
 

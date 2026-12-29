@@ -12,6 +12,7 @@ mod image;
 mod list;
 mod paths;
 mod times;
+mod users;
 
 pub use elevation::{ExitProbe, elevation, own_elevation};
 use image::origin;
@@ -23,6 +24,7 @@ use paths::exe_folder;
 pub use paths::{host_path, same_folder, same_path};
 #[cfg(any(target_os = "linux", windows))]
 pub(crate) use times::started;
+pub use users::using;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameProcess {

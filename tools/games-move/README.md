@@ -47,7 +47,7 @@ nothing until the modules are under `src/games/f1_25`. After the move, a file th
 test. Lower the counts after cutting an edge with:
 
 ```sh
-SWOFTY_BOUNDARY_UPDATE=1 cargo test -p swofty-core --test boundary
+SWOFTY_BOUNDARY_UPDATE=1 cargo test -p swofty-core --test main boundary::
 ```
 
 ## After the move

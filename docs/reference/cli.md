@@ -25,6 +25,8 @@ To stop following the logs while keeping the game running, press **Ctrl-C**. Whe
 | `--winedebug <channels>` | Choose Wine log channels |
 | `--exe <file>` | Use a copy of `F1_25.exe` to identify crash locations |
 | `--apply` | Install the profile (database, tracks, in-game loader) before the game starts and roll it back when it exits. The launcher always passes this flag |
+| `--steam-saves-once` | Play this one session on Steam's saves, though the profile uses [launcher saves](/reference/saves#launcher-saves) |
+| `--game-arg <arg>` | Pass `<arg>` to F1 25. Needs `--direct`. Repeat it for more, such as `--game-arg=-benchmark --game-arg=x.xml` |
 
 On Linux, the [Steam launch option](/guide/linux) uses `swofty run -- %command%`.
 
@@ -107,6 +109,10 @@ Close the game, then run `swofty restore` to put back the backed-up files and re
 
 See [Restoring the game](/using/profiles-and-restoring).
 
+## `swofty uninstall`
+
+Close your games, then run `swofty uninstall` before you remove the launcher. It takes the launcher's files out of every game it changed: F1 25, F1 Manager 2024 and Overcooked 2. It prints what it restored. If anything is left, it names the files and exits with status 1. See [Uninstalling](/guide/uninstall).
+
 ## `swofty addons`
 
 | Command | Purpose |
@@ -171,6 +177,7 @@ These commands come from the built-in Team Simplified addon. Use them to manage 
 | `swofty saves decode-bag <file.bag> [--json]` | Print the tree of a decoded root container from the plain save store, or the whole tree as JSON. See [Save format](/reference/save-format) |
 | `swofty saves plain [--source <s>]` | List the careers of the [plain copy](/reference/saves#the-plain-store) the game writes, where each lives, the careers the newest generation lacks and the core's answers to restore requests |
 | `swofty saves restore-career <mode> [--generation <n>] [--source <s>]` | Ask the core to put one mode, both its containers, back from the plain copy at the next Play |
+| `swofty saves remap-ids --plain <dir> --aliases <id_aliases.json> [--dry-run [--save <file>]]` | Map the row ids that moved in the careers of a plain store. `--dry-run` only reports, and with `--save` also reports what mapping that save data file would do. See [Careers saved under earlier addon ids](/using/career-saves#careers-saved-under-earlier-addon-ids) |
 | `swofty saves pin <snapshot> [--source <s>]` | Keep a snapshot: retention never removes it |
 | `swofty saves unpin <snapshot> [--source <s>]` | Remove your pin; pins from a backup, a restore or a missing career stay |
 | `swofty saves cap [<MB>]` | Show or set the vault's size cap (500 MB by default) |
@@ -180,6 +187,10 @@ These commands come from the built-in Team Simplified addon. Use them to manage 
 `swofty run --steam-saves-once` plays one session on the Steam save though the profile uses launcher saves. `swofty run` snapshots the profile save (the profile's launcher saves, or the Steam save) before the session and again after the game has closed and the session's game files are rolled back. [Career vault](/reference/saves) has the folder layout, the snapshot format and the notices.
 
 After a restore, Steam may ask which copy to keep the next time F1 25 starts; keep the local files.
+
+## `swofty careers`
+
+`swofty careers` lists every career in the career index, the profile that started it and the addons it needs, checked against a profile. See [Saves](/using/career-saves#from-a-terminal).
 
 ## `swofty shaders`
 
@@ -208,6 +219,7 @@ These commands work on DB Editor addons. A DB Editor addon is a data addon of ga
 | `swofty db off-all` | Turn off every DB Editor addon that is on in the profile |
 | `swofty db details <id> [--name <name>] [--version <version>] [--author <author>] [--description <text>] [--category <category>]` | Show a DB Editor addon's details, or change the ones you pass |
 | `swofty db search <query> [--limit <n>]` | Search names, tables, keys, values and English text |
+| `swofty db deps <row>` | List what a copy of a row does not bring along: rows of other tables labelled with the row's label or a name derived from it, and values that pick the row by its label or `stat_id` |
 | `swofty db get <path> [--addon <id>]` | Show a key's value, or what a table, row or container holds |
 | `swofty db set <path> <value> --addon <id>` | Change a key's value in the addon |
 | `swofty db add <path> <type> <value> --addon <id>` | Add a key the game database lacks; `<type>` is the record type number |
@@ -272,7 +284,17 @@ See [Offline play](/reference/safety).
 
 Tracks are mods: import a community track package with `swofty mods import <zip>`. Its mod id is the track code, or `<code>-track` if a mod in your library already has that id.
 
-## `swofty registry tracks`
+## `swofty registry`
+
+| Command | Purpose |
+|---|---|
+| `swofty registry check` | Check the profile's addon dependencies (`registry.json`, `registry.lock.json`) as **Play** does. It exits with status 3 when Play would stop. See [Dependencies and guards](/std/dependencies) |
+| `swofty registry conflicts` | Show the core's conflicts report from your last session |
+| `swofty registry status` | Show what didn't apply for each addon in your last session |
+| `swofty registry row-ids <addon>` | List the stat ids an addon's added rows keep for careers, and where each came from. See [Kept ids](/reference/ops/database#kept-ids) |
+| `swofty registry tracks` | Show each box's track list from your last session |
+
+### `swofty registry tracks`
 
 ```sh
 swofty registry tracks
@@ -292,6 +314,68 @@ box game/f1_2026 (time trial): calendar 0, more tracks 26, left out 1
 ```
 
 Before you pick a box, it prints `no box track lists yet: the core writes them in <path> when you pick a box`. When the last session ran another profile, it prints `no box track lists for profile <profile> yet: catalog.json holds the boxes of profile <other>; the core rewrites it when you pick a box in a session of <profile>`. A catalog an older core wrote names no profile; it is printed under `as of your last session (an older core wrote these lists; they can include boxes from earlier sessions and other profiles):`. See [Tracks](/std/systems/tracks#the-tracks-a-box-offers).
+
+## `swofty laps`
+
+| Command | Purpose |
+|---|---|
+| `swofty laps list` | List the Time Trial laps waiting to upload and the ones sent, with their status |
+| `swofty laps upload [<file.swlap>]` | Upload the waiting laps now, or one lap file |
+| `swofty laps open` | Print the address of the Time Trial boards |
+
+See [Laps](/std/systems/laps).
+
+## `swofty tools`
+
+Standalone Tools are programs that work with the launcher.
+
+| Command | Purpose |
+|---|---|
+| `swofty tools list` | List the installed Tools |
+| `swofty tools browse` | Read the Tool catalog |
+| `swofty tools get <id>` | Install or update a Tool from the catalog |
+| `swofty tools install <file.swoftytool>` | Install a local package. Reinstalls and updates use the same command |
+| `swofty tools remove <id>` | Remove the installed program; its workspace and exported content stay |
+| `swofty tools run <id> [--allow-game-access] [--allow-account-access] [--allow-lobby-access] [--game-dir <dir>]` | Run the Tool with a local [IPC session](./tools/ipc). Each flag grants one kind of access its manifest asks for, for this opening |
+| `swofty tools inspect <file.swoftytool>` | Print a package's manifest without installing it |
+| `swofty tools listing <file.swoftytool> <url>` | Print a catalog entry for a package already uploaded to an HTTPS release. See [Package and publish standalone Tools](./tools/publishing) |
+
+## `swofty dev`
+
+Apart from `on` and `off`, these commands need [Developer mode](/std/launcher#developer-mode). `<folder>` is the current folder when left out.
+
+| Command | Purpose |
+|---|---|
+| `swofty dev on` | Turn Developer mode on: the `swofty dev` tools and the launcher's Developer section |
+| `swofty dev off` | Turn Developer mode off |
+| `swofty dev new <id> [--dir <dir>] [--registry]` | Make a new addon from the template, in `./<id>` or `<dir>`. With `--registry`, a standard library 1.6 addon with a `SWOFTY_REGISTER` and a fake-core unit test |
+| `swofty dev link [<folder>]` | Install an addon by reference: every build copies from the folder |
+| `swofty dev run` | Build the profile, start the game and stream its log lines, as `swofty run --apply --direct` does |
+| `swofty dev logs [<folder or id>] [-f] [--session <dir>]` | Show the addon's lines from `loader.log`. `-f` (`--follow`) keeps reading as the game writes |
+| `swofty dev check [<folder>]` | Check the manifest, `registry.json`, the data files and references without starting the game |
+| `swofty dev test [<folder>] [--recording-only]` | Build and run the addon's unit tests (`test/*.cpp`) against the fake core and the core's registry engine. `--recording-only` leaves the engine out |
+| `swofty dev pack [<folder>] [--out <dir>] [--zip]` | Write `registry.lock.json` and pack the addon into `<folder>/dist` or `<dir>`. `--zip` writes a `.zip` instead of a `.swoftyaddon` |
+
+## `swofty test`
+
+| Command | Purpose |
+|---|---|
+| `swofty test plan <path>…` | Show the tests a run would start, grouped by environment, and how many game starts it takes |
+| `swofty test run <path>…` | Start F1 25 in each test's environment, run its steps, check what happened and write the report |
+| `swofty test shell` | Start F1 25 in test mode and send it the commands you type |
+| `swofty test session <time_trial\|grand_prix> [<box>] [<track>] [<key>=<value>]…` | Start F1 25 straight into a session, with no title or menu, then take commands as the shell does |
+| `swofty test fixture capture\|list\|check` | Capture, list and check fixtures: saved games in a known state |
+
+`<path>` is an addon folder, its tests folder or a `.test.json` file. `plan` and `run` take `-t <tag>` and `--id <id>` to pick tests, and `--json`. `run`, `shell` and `session` take `--wait <time>` (30 minutes by default) and `--take-over` for when the game is already running. `shell` and `session` take `--addon <id>` to turn on an installed addon, and `--fixture <fixture>` to start in the save sandbox. Without `--fixture`, a new Grand Prix in `test session` overwrites the profile save's Grand Prix. See [Testing your addon](/std/testing).
+
+## `swofty hud`
+
+| Command | Purpose |
+|---|---|
+| `swofty hud check` | Check the stock dial facts the HUD composer relies on against the game's original files. It exits with status 1 when one fails |
+| `swofty hud compose <addon folder> <file> [--id <id>] [--out <dir>]` | Compose the `hud.element` records of an addon's HUD file into overlay archives in `hud-out` or `<dir>`. It exits with status 1 when a stock archive that carries a composed resource is left out |
+
+See [HUD elements](./ops/hud).
 
 ## `swofty update`
 
@@ -351,9 +435,10 @@ swofty --game overcooked_2 play [--dir <folder>] [--dry-run] [--wait] [--direct 
 swofty --game overcooked_2 play --remove-steam-option
 swofty --game overcooked_2 levels list|mine|download <id>|upload <folder or id>|play <id or folder>|delete <id>
 swofty --game overcooked_2 run -- %command%
+swofty --game f1_manager_24 addons|build|play|restore|career
 ```
 
-`--game` goes before the command and names the game it is for: `f1_25` (the default) or `overcooked_2`. `swofty games` lists every game the launcher knows, whether it is supported and where it was found. For Overcooked 2, `addons`, `levels`, `play` and `run` work; every other command is for F1 25. `levels` is described in [Levels](/overcooked-2/levels/#the-command-line). See [Playing Overcooked 2 with the launcher](/overcooked-2/guide/playing).
+`--game` goes before the command and names the game it is for: `f1_25` (the default), `overcooked_2` or `f1_manager_24`. `swofty games` lists every game the launcher knows, whether it is supported and where it was found. For Overcooked 2, `addons`, `levels`, `play` and `run` work. For F1 Manager 2024, `addons`, `build`, `play`, `restore` and `career` work: see [Playing with the launcher](/f1-manager-2024/guide/playing) and the DB Editor's [command line](/f1-manager-2024/guide/db-editor#command-line). `games`, `tools` and `uninstall` are for every game; the other commands are for F1 25. `levels` is described in [Levels](/overcooked-2/levels/#the-command-line). See [Playing Overcooked 2 with the launcher](/overcooked-2/guide/playing).
 
 `play` writes the session file, starts Overcooked 2 with [Swofty Core](/overcooked-2/core), and prints the game's process ID and the session folder. `--dir` picks the game folder. `--dry-run` prints the session and the launch without writing or starting anything. `--wait` waits for the game to close, then prints what Swofty Core reported in `status.json`. A copy Steam installed starts through Steam, as **Play** in the launcher does ([the launch](/overcooked-2/core#the-launch)). On Linux that needs the game's Steam launch option: without it, `play` stops and says so. `--set-up-steam` sets it first, closing Steam and starting it again when it runs, and `--direct` starts the game's exe without Steam, where Steam's overlay doesn't work. `--dry-run` prints the launch without Steam. `levels play` takes `--direct` and `--set-up-steam` too. `--remove-steam-option` doesn't play: it takes the launcher's part out of the Steam launch option, as **Remove** in **Settings → Advanced** does, closing Steam and starting it again when it runs.
 

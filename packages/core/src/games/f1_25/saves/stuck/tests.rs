@@ -405,3 +405,98 @@ fn reads_real_bundles() {
     }
     println!("stuck {stuck} other {other}");
 }
+
+/// Made up: a session that stayed in a co-op career's first Team HQ.
+const COOP_FIRST_WEEKEND: &str = "\
+2027-01-01 10:00:00.000 [1] [career] career.loaded: mode driver_career, key '' (components live, component mode driver_career, Team HQ answer none), an online career
+2027-01-01 10:10:00.000 [1] [career] weekend already started, session never ran: round 1/10, weekend in progress, current session 1 of 5 (practice_1), 0 of 5 sessions complete, track unknown
+";
+
+/// The ledger an older launcher left after a session with `loader`: the save it ended on, marked at round 1.
+fn marked_by_an_older_launcher(name: &str, loader: &str, dismissed: bool) -> (Store, PathBuf) {
+    let root = tmp(name);
+    let s = store(&root);
+    let loc = crate::saves::launcher::location(&s.root, PROFILE);
+    let marked = [9u8; 2_596];
+    put(&loc, &[3u8; 2_595]);
+    session(&s, &loc, "20270101-090000", ADVANCED, Some(&marked), T0, true);
+    session(&s, &loc, "20270101-100000", loader, None, T0 + 3_000, true);
+    let ledger = Ledger {
+        saves: vec![Stuck {
+            source: loc.source.clone(),
+            sha256: sha(&marked),
+            size: marked.len() as u64,
+            weekend: Weekend {
+                round: 1,
+                rounds: 10,
+                session: Some("practice_1".into()),
+                track: None,
+                no_race_dates: Some(false),
+            },
+            sessions: vec!["20270101-100000".into()],
+            profile: Some(PROFILE.into()),
+            found_at: T0,
+            dismissed,
+            rejudged: false,
+        }],
+        read: vec!["20270101-090000".into(), "20270101-100000".into()],
+    };
+    ledger.write(&s.root).unwrap();
+    (s, loc.dir.join(DATA))
+}
+
+#[test]
+fn a_co_op_save_marked_by_an_older_launcher_is_unmarked() {
+    let (s, save) = marked_by_an_older_launcher("rejudge-coop", COOP_FIRST_WEEKEND, false);
+    let before = std::fs::read(&save).unwrap();
+    assert_eq!(offers(&s.root).len(), 1);
+    assert_eq!(sweep(&s, T0 + 5_000).len(), 1);
+    assert!(Ledger::read(&s.root).saves.is_empty());
+    assert!(offers(&s.root).is_empty());
+    assert_eq!(std::fs::read(&save).unwrap(), before);
+}
+
+#[test]
+fn a_solo_save_marked_by_an_older_launcher_stays_marked_and_is_judged_once() {
+    let solo = COOP_FIRST_WEEKEND.replace(", an online career", "");
+    let (s, _) = marked_by_an_older_launcher("rejudge-solo", &solo, false);
+    assert!(sweep(&s, T0 + 5_000).is_empty());
+    assert!(Ledger::read(&s.root).saves[0].rejudged);
+    assert_eq!(offers(&s.root).len(), 1);
+}
+
+#[test]
+fn with_the_session_gone_only_a_co_op_only_career_index_unmarks_the_save() {
+    let row = |id: &str, mode: &str| {
+        format!(r#"{{"career":"{id}","label":"{id}","slot":"{id}","mode":"{mode}","addons":[]}}"#)
+    };
+    let coop = row("a", "online_career");
+    let solo = row("b", "driver_career");
+    for (name, index, kept) in [
+        ("none", None, true),
+        ("broken", Some("not json".to_owned()), true),
+        ("solo", Some(format!(r#"{{"careers":[{solo}]}}"#)), true),
+        ("mixed", Some(format!(r#"{{"careers":[{coop},{solo}]}}"#)), true),
+        ("coop", Some(format!(r#"{{"careers":[{coop}]}}"#)), false),
+    ] {
+        let (s, _) = marked_by_an_older_launcher(&format!("rejudge-gone-{name}"), COOP_FIRST_WEEKEND, false);
+        std::fs::remove_dir_all(s.sessions_dir().join("20270101-100000")).unwrap();
+        if let Some(index) = index {
+            std::fs::create_dir_all(s.root.join("careers")).unwrap();
+            std::fs::write(s.root.join("careers/index.json"), index).unwrap();
+        }
+        sweep(&s, T0 + 5_000);
+        assert_eq!(!Ledger::read(&s.root).saves.is_empty(), kept, "{name}");
+    }
+}
+
+#[test]
+fn a_dismissed_save_is_not_offered_again_by_being_judged() {
+    let solo = COOP_FIRST_WEEKEND.replace(", an online career", "");
+    for (name, loader) in [("solo", solo.as_str()), ("coop", COOP_FIRST_WEEKEND)] {
+        let (s, _) = marked_by_an_older_launcher(&format!("rejudge-dismissed-{name}"), loader, true);
+        sweep(&s, T0 + 5_000);
+        assert!(offers(&s.root).is_empty(), "{name}");
+        assert!(Ledger::read(&s.root).saves.iter().all(|x| x.dismissed), "{name}");
+    }
+}

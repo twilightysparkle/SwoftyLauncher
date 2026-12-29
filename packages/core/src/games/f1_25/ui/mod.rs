@@ -23,12 +23,14 @@ pub mod tile_image;
 pub mod track_select;
 pub mod track_select_gp;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use swofty_formats::erp::ErpFile;
 
 use crate::addons::settings::{SessionScreen, SessionSettings};
+use crate::parallel::{readers, try_in_parallel};
 use crate::{Error, Result};
 use node::err;
 use pages::{Sources, TILES};
@@ -115,7 +117,40 @@ pub struct MenuBuild {
 
 /// The addon whose copy of a resource (second) in a game archive (first)
 /// the build reads; `None` for the game's own copy.
-pub type Writer<'a> = dyn Fn(&str, &str) -> Option<String> + 'a;
+pub type Writer<'a> = dyn Fn(&str, &str) -> Option<String> + Sync + 'a;
+
+/// Where the build reads a game file from: what an addon or an earlier step made of it, or the game's own.
+pub type Input<'a> = &'a (dyn Fn(&str) -> PathBuf + Sync);
+
+/// A part of the menu build, which writes archives of its own.
+type Part<'a> = Box<dyn Fn() -> Result<()> + Sync + 'a>;
+
+const PART_RAN: &str = "every part is done";
+
+/// What a part that edits the game's own screens wrote and has to say.
+#[derive(Default)]
+struct Wrote {
+    archives: Vec<&'static str>,
+    lines: Vec<String>,
+    warnings: Vec<String>,
+}
+
+impl Wrote {
+    fn by(
+        edit: impl FnOnce(&mut Vec<String>, &mut Vec<String>) -> Result<Vec<&'static str>>,
+    ) -> Result<Self> {
+        let mut wrote = Self::default();
+        wrote.archives = edit(&mut wrote.lines, &mut wrote.warnings)?;
+        Ok(wrote)
+    }
+
+    /// Adds the lines and warnings to `build` and gives the archives.
+    fn said(self, build: &mut MenuBuild) -> Vec<&'static str> {
+        build.lines.extend(self.lines);
+        build.warnings.extend(self.warnings);
+        self.archives
+    }
+}
 
 type Patch<'a> = Box<dyn FnOnce(&[u8]) -> Result<Vec<u8>> + 'a>;
 
@@ -136,7 +171,7 @@ pub fn mfd_templates(data: &[u8], page: &[mfd::Row], rows: &[PageRow], pit: bool
     }
 }
 
-fn screen_flow(input: &dyn Fn(&str) -> PathBuf, flows_ui: &[u8], erp: &str, screen: &str) -> Result<String> {
+fn screen_flow(input: Input, flows_ui: &[u8], erp: &str, screen: &str) -> Result<String> {
     let path = input(&ui_file(&format!("{erp}.erp")));
     let file = ErpFile::open(&path)?;
     if file
@@ -149,9 +184,24 @@ fn screen_flow(input: &dyn Fn(&str) -> PathBuf, flows_ui: &[u8], erp: &str, scre
     check::flow_loading(flows_ui, erp)?.ok_or_else(|| err(format!("no flow in flows.ui loads {erp}")))
 }
 
+/// The archives a menu build reads.
+fn inputs() -> impl Iterator<Item = &'static str> {
+    [ERPS, READS, PAUSE_ERPS, mfd::TEMPLATE_ERPS]
+        .into_iter()
+        .flatten()
+        .chain(&hub::ARCHIVES)
+        .chain(&track_select::ARCHIVES)
+        .chain(&track_select_gp::ARCHIVES)
+        .chain(&tile_image::SHARED)
+        .chain(&era::ARCHIVES)
+        .chain(&car_category::ARCHIVES)
+        .copied()
+        .chain(["flow_career_season_setup.erp"])
+}
+
 pub fn build(
     settings: &SessionSettings,
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     out: &Path,
     lang: bool,
@@ -178,7 +228,7 @@ pub fn build(
     let (setups, setup_lines) = career_setups(input, &src, &flow, &mut built)?;
     let resume = resume_screen(settings, input, &src, &mut built)?;
     let routing = Routing::of(settings, &built, &generated, &setups)?;
-    let mut problems = screen_problems(&built)?;
+    let problems = screen_problems(&built)?;
     let mut targets = Targets::of(&flow, &setups, resume.as_ref());
     targets.add_session(&session);
     let mfd_rows = mfd_rows(settings);
@@ -189,58 +239,154 @@ pub fn build(
     let show_panel = panel_shown(settings);
 
     let erp = |rel: &str| (input(&ui_file(rel)), out.join(ui_file(rel)));
-    let persistent = write_persistent(
-        &erp("persistent.erp"),
-        &flow_options,
-        &routing,
-        &targets,
-        &setups,
-        resume.as_ref(),
-        &stock_rows::metadata_panels(!mfd_rows.is_empty(), &page_rows),
-        pit,
-        archives,
-    )?;
-    check_setup_routes(&setups, &persistent.placed)?;
-    check_resume_routes(resume.as_ref(), &persistent.placed)?;
-    problems.extend(route_problems(
-        &persistent,
-        &routing,
-        &targets,
-        &setups,
-        resume.as_ref(),
-    )?);
-    if !problems.is_empty() {
-        return Err(Error::Other(format!(
-            "ADDON SETTINGS failed its checks:\n  {}",
-            problems.join("\n  ")
-        )));
+    let routes = OnceLock::new();
+    let front = OnceLock::new();
+    let tracks = OnceLock::new();
+    let rounds = OnceLock::new();
+    let race = OnceLock::new();
+    let eras = OnceLock::new();
+    let hubs = OnceLock::new();
+    // A game file an addon changed is read from where it is written again, so a part reads what the parts before
+    // it left of a file they share. The parts of one step share no file that any of them writes: the front end and
+    // the hub tabs read the resource names of persistent.erp and flow_persistent.erp, the front end also those of the
+    // player card's common_front_end.erp, the hub tabs copy from flow_options.erp with the pause menu's edit, and the
+    // front end's tile images copy from flow_f1_world.erp as it is before the season picker's rows. The parts are in
+    // the order whose first error is the one to show.
+    let steps: Vec<Vec<Part>> = vec![
+        vec![
+            Box::new(|| {
+                let persistent = write_persistent(
+                    &erp("persistent.erp"),
+                    &flow_options,
+                    &routing,
+                    &targets,
+                    &setups,
+                    resume.as_ref(),
+                    &stock_rows::metadata_panels(!mfd_rows.is_empty(), &page_rows),
+                    pit,
+                    archives,
+                )?;
+                check_setup_routes(&setups, &persistent.placed)?;
+                check_resume_routes(resume.as_ref(), &persistent.placed)?;
+                let mut problems = problems.clone();
+                problems.extend(route_problems(
+                    &persistent,
+                    &routing,
+                    &targets,
+                    &setups,
+                    resume.as_ref(),
+                )?);
+                if !problems.is_empty() {
+                    return Err(Error::Other(format!(
+                        "ADDON SETTINGS failed its checks:\n  {}",
+                        problems.join("\n  ")
+                    )));
+                }
+                routes.set(persistent).ok();
+                Ok(())
+            }),
+            Box::new(|| write_databases(&erp("databases.erp"), state.clone(), archives)),
+            Box::new(|| write_flow_persistent(&erp("flow_persistent.erp"), lang, archives)),
+            Box::new(|| write_playercard(&erp(home_rows::PLAYERCARD_ARCHIVE), archives)),
+        ],
+        vec![
+            Box::new(|| {
+                let wrote = write_frontend(
+                    &erp("flow_frontend.erp"),
+                    input,
+                    writer,
+                    show_panel,
+                    &settings.tile_images,
+                    archives,
+                )?;
+                front.set(wrote).ok();
+                Ok(())
+            }),
+            Box::new(|| write_leaderboard(&erp(LEADERBOARD_ARCHIVE), archives)),
+            // The pause menu and the race HUD templates both edit flow_options.erp, in this order.
+            Box::new(|| {
+                let mut build = MenuBuild::default();
+                if !session.is_empty() {
+                    for rel in PAUSE_ERPS {
+                        let (src, dst) = erp(rel);
+                        archives::write_erp(
+                            &src,
+                            &dst,
+                            vec![(patch::PAUSE_UI, Box::new(patch::pause_menu))],
+                            archives,
+                        )?;
+                        build.erps.insert(ui_file(rel), dst);
+                    }
+                }
+                if !mfd_rows.is_empty() || !page_rows.is_empty() || pit {
+                    write_mfd_templates(input, out, &mfd_rows, &page_rows, pit, &mut build, archives)?;
+                }
+                race.set(build).ok();
+                Ok(())
+            }),
+        ],
+        vec![
+            Box::new(|| {
+                let split = season_picker_split(settings);
+                let wrote = Wrote::by(|lines, warnings| {
+                    picker_rows(split, input, writer, out, lines, warnings, archives)
+                })?;
+                eras.set(wrote).ok();
+                Ok(())
+            }),
+            Box::new(|| {
+                let wrote = Wrote::by(|lines, warnings| {
+                    hub_tabs(settings, input, writer, out, lines, warnings, archives)
+                })?;
+                hubs.set(wrote).ok();
+                Ok(())
+            }),
+            Box::new(|| {
+                let time_trial = front.get().expect(PART_RAN).track_select;
+                let wrote = Wrote::by(|lines, warnings| {
+                    track_select::write_screen(input, writer, out, time_trial, lines, warnings, archives)
+                })?;
+                tracks.set(wrote).ok();
+                Ok(())
+            }),
+            Box::new(|| {
+                let grand_prix = front.get().expect(PART_RAN).grand_prix;
+                let wrote = Wrote::by(|lines, warnings| {
+                    track_select_gp::write_container(
+                        input, writer, out, grand_prix, lines, warnings, archives,
+                    )
+                })?;
+                rounds.set(wrote).ok();
+                Ok(())
+            }),
+        ],
+    ];
+    // An addon's archive is read from that addon's folder, which can be on another drive than the game's.
+    let folders: BTreeSet<PathBuf> = inputs()
+        .filter_map(|rel| Some(input(&ui_file(rel)).parent()?.to_path_buf()))
+        .collect();
+    let threads = readers(
+        folders
+            .iter()
+            .map(PathBuf::as_path)
+            .chain([out])
+            .chain(archives.dir()),
+    );
+    #[cfg(test)]
+    let threads = AT_ONCE.get().unwrap_or(threads);
+    for step in &steps {
+        try_in_parallel(step, threads, |part| part())?;
     }
+    drop(steps);
+    let persistent = routes.into_inner().expect(PART_RAN);
+    let frontend = front.into_inner().expect(PART_RAN);
+    let race = race.into_inner().expect(PART_RAN);
 
-    write_databases(&erp("databases.erp"), state, archives)?;
-    write_flow_persistent(&erp("flow_persistent.erp"), lang, archives)?;
-    let frontend = write_frontend(
-        &erp("flow_frontend.erp"),
-        input,
-        writer,
-        show_panel,
-        &settings.tile_images,
-        archives,
-    )?;
-    write_leaderboard(&erp(LEADERBOARD_ARCHIVE), archives)?;
-    write_playercard(&erp(home_rows::PLAYERCARD_ARCHIVE), archives)?;
-
-    let mut build = MenuBuild::default();
+    let mut build = MenuBuild {
+        erps: race.erps,
+        ..Default::default()
+    };
     if !session.is_empty() {
-        for rel in PAUSE_ERPS {
-            let (src, dst) = erp(rel);
-            archives::write_erp(
-                &src,
-                &dst,
-                vec![(patch::PAUSE_UI, Box::new(patch::pause_menu))],
-                archives,
-            )?;
-            build.erps.insert(ui_file(rel), dst);
-        }
         build
             .lines
             .push("ui: pause menu exposes opted-in live addon settings".to_owned());
@@ -261,45 +407,11 @@ pub fn build(
         frontend.rows_built,
         frontend.tile_images_built,
     )?;
-    if !mfd_rows.is_empty() || !page_rows.is_empty() || pit {
-        write_mfd_templates(input, out, &mfd_rows, &page_rows, pit, &mut build, archives)?;
-    }
-    let eras = picker_rows(
-        season_picker_split(settings),
-        input,
-        writer,
-        out,
-        &mut build.lines,
-        &mut build.warnings,
-        archives,
-    )?;
-    let mut hubs = hub_tabs(
-        settings,
-        input,
-        writer,
-        out,
-        &mut build.lines,
-        &mut build.warnings,
-        archives,
-    )?;
-    hubs.extend(track_select::write_screen(
-        input,
-        writer,
-        out,
-        frontend.track_select,
-        &mut build.lines,
-        &mut build.warnings,
-        archives,
-    )?);
-    hubs.extend(track_select_gp::write_container(
-        input,
-        writer,
-        out,
-        frontend.grand_prix,
-        &mut build.lines,
-        &mut build.warnings,
-        archives,
-    )?);
+    build.lines.extend(race.lines);
+    let eras = eras.into_inner().expect(PART_RAN).said(&mut build);
+    let mut listed = hubs.into_inner().expect(PART_RAN).said(&mut build);
+    listed.extend(tracks.into_inner().expect(PART_RAN).said(&mut build));
+    listed.extend(rounds.into_inner().expect(PART_RAN).said(&mut build));
     if lang {
         build.strings = popup.strings();
         build
@@ -311,8 +423,14 @@ pub fn build(
             .strings
             .push((patch::PAUSE_LABEL.into(), "Addon Settings".into()));
     }
-    register(out, &mut build, &eras, hubs, &built)?;
+    register(out, &mut build, &eras, listed, &built)?;
     Ok(build)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many parts of a menu build this test thread runs at once, whatever the drives say.
+    static AT_ONCE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]

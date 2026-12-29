@@ -22,5 +22,7 @@ inline constexpr address<"Hud_RaceStartClutchPrompt_Update"> Hud_RaceStartClutch
 inline constexpr address<"Hud_ReplayHudVM_OnScreenDeactivated"> Hud_ReplayHudVM_OnScreenDeactivated{}; // L2 experimental
 inline constexpr address<"Hud_SpectatorScreenVM_OnScreenDeactivated"> Hud_SpectatorScreenVM_OnScreenDeactivated{}; // L2 experimental
 inline constexpr address<"Hud_StoryRaceEvent_Begin"> Hud_StoryRaceEvent_Begin{}; // L2 experimental
+inline constexpr site<"site_Hud_PitEditorVm_StintTyreIndex"> site_Hud_PitEditorVm_StintTyreIndex{}; // L2 experimental
+inline constexpr site<"site_Hud_PitEditorVm_StintUnchanged"> site_Hud_PitEditorVm_StintUnchanged{}; // L2 experimental
 
 }

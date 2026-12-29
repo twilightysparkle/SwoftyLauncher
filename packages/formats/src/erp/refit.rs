@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex};
 
 use crate::erp::encoders::encode;
-use crate::erp::file::{ErpFile, open, replace};
+use crate::erp::file::{ErpFile, Temp, open, replace};
 use crate::erp::fragment::{Fragment, Payload};
 use crate::erp::packer::{parallelism, worked};
 use crate::erp::resource::Resource;
@@ -169,17 +169,13 @@ impl ErpFile {
         if !oversized.contains(&true) {
             return Ok(Refit::default());
         }
-        let tmp = dst.with_extension("erp.tmp");
-        let done = self.write_refit(&oversized, &tmp, go_on).and_then(|done| {
+        let temp = Temp::beside(dst);
+        self.write_refit(&oversized, temp.path(), go_on).and_then(|done| {
             if done.fitted > 0 {
-                replace(&tmp, dst).map_err(crate::io_at(dst))?;
+                replace(temp.path(), dst).map_err(crate::io_at(dst))?;
             }
             Ok(done)
-        });
-        if !matches!(&done, Ok(d) if d.fitted > 0) {
-            std::fs::remove_file(&tmp).ok();
-        }
-        done
+        })
     }
 
     /// Writes the archive to `tmp` with the `oversized` fragments packed again: the data first, a batch at a

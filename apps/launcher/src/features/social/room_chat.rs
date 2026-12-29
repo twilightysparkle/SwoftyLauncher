@@ -850,7 +850,7 @@ impl Shell {
                             .px(px(12.))
                             .py(px(8.))
                             .rounded(px(12.))
-                            .bg(if mine { p.accent } else { p.hover })
+                            .bg(if mine { p.accent_fill } else { p.hover })
                             .child(self.message_body(
                                 &format!("dock-room-text-{}", m.id),
                                 &m.body,

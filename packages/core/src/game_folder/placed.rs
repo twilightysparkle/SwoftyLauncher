@@ -78,6 +78,15 @@ impl Placed {
         self.files.get(&key(rel))
     }
 
+    /// The files written where the game folder had none, lowercased with `/` separators.
+    pub fn added(&self) -> std::collections::BTreeSet<String> {
+        self.files
+            .values()
+            .filter(|f| !f.replaced)
+            .map(|f| f.path.replace('\\', "/").to_ascii_lowercase())
+            .collect()
+    }
+
     pub fn wrote(&self, rel: &str, sha256: &str) -> bool {
         self.get(rel).is_some_and(|f| f.sha256 == sha256)
     }

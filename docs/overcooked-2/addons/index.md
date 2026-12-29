@@ -72,4 +72,4 @@ Swofty Core 0.1.0, launcher 1.10.63.
 
 ## Publishing
 
-The Addon Browser for Overcooked 2 takes addons once the registry opens to the game.
+Discover takes Overcooked 2 addons once the registry opens to the game.

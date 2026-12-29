@@ -7,7 +7,7 @@ first, where Programs of different scripts share every object they compile alike
 folder. Objects for the target `host` build with the host C++ compiler; a Program `when='sanitizers'` builds only
 when that compiler links -fsanitize=address,undefined. Wine tests start a fake F1_25.exe under Wine and run only in
 CI. The Wine test's cases (the CASES line of run_wine_test.sh) are scripts of their own that share one setup and run
-side by side; the group `wine` runs them all.
+side by side; the group `wine` runs them all. The F1 Manager 2024 sanitizer tests, group `f1m_san`, are split alike.
 """
 
 import glob
@@ -121,6 +121,9 @@ UNITS = [
     Unit('setup_row_text', 'Setup row text over the number formatter unit test'),
     Unit('setup_steps', 'Setup steps read unit test'),
     Unit('setup_wire', 'Car setup message widths unit test'),
+    Unit('seq_pack', 'Overlay sequence pack checks (header, index, frame markers, mutated packs) unit test'),
+    Unit('seq_view', 'Overlay sequence views (what a video may cover) unit test'),
+    Unit('render_jobs', 'Addon render jobs (job id, page paths, input JSON, state files, gate record) unit test'),
     Unit('garage_slots', 'Garage slot guard unit test'),
     Unit('gp_continue', 'Grand Prix continue guard unit test'),
     Unit('gp_track', 'Grand Prix remembered-track fallback unit test'),
@@ -131,15 +134,18 @@ UNITS = [
     Unit('hud_osd', 'HUD runtime headers test'),
     Unit('career_calendar', 'Data career calendar and ratings plan unit test'),
     Unit('hub_calendar', 'Career hub calendar diagnostic unit test'),
+    Unit('time_advance', 'Stopped time advance log unit test'),
     Unit('race_dates_warning', 'Race dates warning unit test'),
     Unit('input_devices', 'Lap host input devices table unit test'),
     Unit('lap_marks', 'Lap timing marks and lap host table unit test'),
     Unit('leaderboard_guard', 'Leaderboard guard unit test'),
     Unit('live_car', 'Live car signal mapping unit test'),
     Unit('load_stall', 'Load-stall watchdog trigger unit test'),
+    Unit('loader_lock', 'Loader lock watch unit test'),
     Unit('log_csv', 'CSV recorder unit test'),
     Unit('main_menu', 'Main menu logic unit test'),
     Unit('mem_scan', 'Memory scan helpers unit test'),
+    Unit('native_ref', 'Streamline native interface reference unit test'),
     Unit('net_trace_buffer', 'Socket trace line buffer unit test'),
     Unit('my_team_adopt', 'My Team adoption line-up plan unit test'),
     Unit('my_team_season_move', 'My Team season-end driver move guard unit test'),
@@ -192,6 +198,7 @@ UNITS = [
     Unit('ffb_reset', 'Force feedback reset guard unit test'),
     Unit('cutscene_car', 'Cutscene car guard unit test'),
     Unit('red_flag_recompute', 'Red flag recompute guard unit test'),
+    Unit('pit_stint', 'Pit strategy stint guard unit test'),
     Unit('empty_stints', 'Empty stint list guard unit test'),
     Unit('entrant_vehicle', 'Entrant vehicle guard unit test'),
     Unit('tyre_allocation_sets', 'Tyre allocation dry set check unit test'),
@@ -210,6 +217,7 @@ UNITS = [
     Unit('session_freeze', 'Session freeze watch unit test'),
     Unit('frozen_notice', 'Frozen game notice unit test'),
     Unit('session_job_probe', 'Session job list scan probe unit test'),
+    Unit('tyre_vfx', 'Tyre effect list guard unit test'),
     Unit('cutscene_wait', 'Cutscene asset wait log unit test'),
     Unit('part_pool', 'Model part pool log unit test'),
     Unit('graphics_heap', 'Graphics heap log unit test'),
@@ -229,6 +237,7 @@ UNITS = [
     Unit('unload_unstick', 'Unload unstick decision unit test'),
     Unit('grid_portrait', 'Grid portrait timeout decision unit test'),
     Unit('boot_route', 'Load-stall report front end boot route section unit test'),
+    Unit('team_hq', 'Load-stall report Team HQ scene section unit test'),
     Unit('asset_loader', 'Load-stall report asset loader and memory section unit test'),
     Unit('setup_vm', 'Setup screen car guard unit test'),
     Unit('srv_clamp', 'Shader resource view clamp unit test'),
@@ -277,6 +286,7 @@ UNITS = [
     Unit('track_list_guard', 'Career calendar track list guard unit test'),
     Unit('track_record', 'Round track record guard unit test'),
     Unit('season_track', 'Season document missing track event unit test'),
+    Unit('audio_zone', 'Track audio zone guard decision unit test'),
     Unit('camera_target_key', 'Camera target key guard unit test'),
     Unit('slow_load', 'Slow load guard unit test'),
     Unit('track_select', 'Track select guard confirm decision unit test'),
@@ -298,6 +308,7 @@ UNITS = [
     Unit('race_end_probe', 'Race end probe unit test'),
     Unit('phys_freed_body', 'Physics freed body guard unit test'),
     Unit('phys_list', 'Physics body list guard unit test'),
+    Unit('phys_island', 'Physics island count guard unit test'),
     Unit('option_condition', 'Restriction condition guard unit test'),
     Unit('ui_root_children', 'UI root children guard unit test'),
     Unit('penalty_car', 'Penalty car guard unit test'),
@@ -475,8 +486,10 @@ F1M = [
 F1M_SANITIZE = ['-fsanitize=address,undefined', '-fsanitize-recover=address,undefined']
 F1M_SAN_FLAGS = [f for f in F1M_FLAGS if f not in ('-O2', '-Werror', '-Wno-nullability-completeness')] + ['-O1', '-g1'] + F1M_SANITIZE
 F1M_SAN_CORE = Objects(F1M_PORTABLE, F1M_SAN_FLAGS, HOST)
-F1M_SAN = [Program(f'f1m_{t}_test_san', [Objects([f'test/f1m/{t}_test.cpp'], F1M_SAN_FLAGS, HOST), F1M_SAN_CORE],
-                   ldflags=F1M_SANITIZE + ['-pthread'], when='sanitizers') for t in ('core', 'live')]
+F1M_SAN = {t: Program(f'f1m_{t}_test_san', [Objects([f'test/f1m/{t}_test.cpp'], F1M_SAN_FLAGS, HOST), F1M_SAN_CORE],
+                      ldflags=F1M_SANITIZE + ['-pthread'], when='sanitizers') for t in ('core', 'live')}
+# The live test takes minutes with the sanitizers, so it runs in this many parts side by side.
+F1M_SAN_LIVE_PARTS = 6
 
 JSON = [
     Program('json_test.obj', [Objects(['test/json/json_test.cpp'], JSON_FLAGS, WINDOWS)], 'obj'),
@@ -534,6 +547,8 @@ SCRIPTS = [
     Script('wine_setup', 'Wine test: setup', ['bash', 'native/test/run_wine_test.sh', '--setup'], wine=True, group='wine'),
     *[Script(f'wine_{case}', f'Wine test: {case}', ['bash', 'native/test/run_wine_test.sh', '--case', case], wine=True,
              after=['wine_setup'], group='wine') for case in WINE_CASES],
+    Script('seq_player', 'Overlay sequence player (timing, slow decoder, lost file, two at once) with UBSan and TSan',
+           ['bash', 'native/test/run_seq_player_test.sh', '{out}']),
     Script('registry', 'Registry core (shared corpus, Python reference, random stacks, read benchmark)',
            ['bash', 'native/test/run_registry_test.sh', '{out}'], programs=REGISTRY),
     Script('sdk_headers', 'Standard library 1.6 headers compile test', ['{out}/sdk_headers_test'], cwd='test', programs=[
@@ -566,8 +581,11 @@ SCRIPTS = [
     Script('json', 'swofty::json unit test', ['bash', 'native/test/run_json_test.sh', '{out}'], programs=JSON),
     Script('f1m', 'F1 Manager 2024 native (loader gate, core, capability table, bridge, sites.h)',
            ['bash', 'native/test/run_f1m_test.sh', '{out}'], programs=F1M),
-    Script('f1m_san', 'F1 Manager 2024 core and live tests with address and undefined behaviour sanitizers',
-           ['bash', 'native/test/run_f1m_san_test.sh', '{out}'], programs=F1M_SAN),
+    Script('f1m_san_core', 'F1 Manager 2024 core test with address and undefined behaviour sanitizers',
+           ['bash', 'native/test/run_f1m_san_test.sh', '{out}', 'core'], programs=[F1M_SAN['core']], group='f1m_san'),
+    *[Script(f'f1m_san_live_{part}', f'F1 Manager 2024 live test with address and undefined behaviour sanitizers, part {part} of '
+             f'{F1M_SAN_LIVE_PARTS}', ['bash', 'native/test/run_f1m_san_test.sh', '{out}', 'live', f'{part}/{F1M_SAN_LIVE_PARTS}'],
+             programs=[F1M_SAN['live']], group='f1m_san') for part in range(1, F1M_SAN_LIVE_PARTS + 1)],
     Script('build_gate', 'Loader build gate unit test', ['bash', 'native/test/run_build_gate_test.sh']),
     Script('apply', 'Live apply paths (scheduler, put-back, context, budgets, sizing, stat ids, reports)',
            ['bash', 'native/test/run_apply_test.sh', '{out}'], programs=APPLY),

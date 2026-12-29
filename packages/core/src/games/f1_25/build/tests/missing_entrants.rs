@@ -272,7 +272,7 @@ fn an_imported_mod_that_is_left_out_is_not_asked_about_as_well() {
 }
 
 #[test]
-fn an_imported_mod_that_lowers_the_pool_and_the_entrants_keeps_its_database_changes() {
+fn an_imported_mod_shortens_the_pool_but_not_the_entrants_table() {
     if loader_dir().is_some() {
         return;
     }
@@ -309,6 +309,10 @@ fn an_imported_mod_that_lowers_the_pool_and_the_entrants_keeps_its_database_chan
     assert_eq!(built.order, [CORE_ID, "t.drivers", "t.season"]);
     assert!(built.report.left_out_db.is_empty());
     assert_eq!(built.report.missing_entrants, []);
-    let line = "whose entrant has no row any more; the count is 1";
-    assert!(built.lines.iter().any(|l| l.ends_with(line)), "{:?}", built.lines);
+    let line = "Season: made for an older version of the game: 1 lower row count(s)";
+    assert!(
+        built.warnings.iter().any(|w| w.starts_with(line)),
+        "{:?}",
+        built.warnings
+    );
 }

@@ -83,7 +83,7 @@ hasnt elsewhere 'this thread raised'
 run old 1 'code 1 \(0x1\) by TerminateProcess'
 hasnt old '0xe0000003'
 run begins 7 'code 7 \(0x7\) by ExitProcess'
-begins=$(grep -nE ' exit begins: the game posted its quit message \(7\), from the game\+0x[0-9a-f]+, screen race_weekend$' \
+begins=$(grep -nE ' exit begins: the game posted its quit message \(7\), from the game\+0x[0-9a-f]+, screen race_weekend, exception record off$' \
     "$OUT/begins.log" | cut -d: -f1)
 if [[ $begins == 1 && $(grep -c ' exit begins: ' "$OUT/begins.log") == 1 ]]; then
     echo "ok  : begins: one line, before the exit"
@@ -92,6 +92,13 @@ else
     cat "$OUT/begins.log"
     status=1
 fi
+run quit_raised 1 'code 1 \(0x1\) by TerminateProcess'
+has quit_raised ' exit begins: .*, screen race_weekend, exception record off$'
+has quit_raised 'this thread raised 0xe0000006'
+hasnt quit_raised '0xe0000007'
+run quit_elsewhere 1 'code 1 \(0x1\) by TerminateProcess'
+hasnt quit_elsewhere 'exit begins|exception record off'
+has quit_elsewhere 'this thread raised 0xe0000007'
 run begins_elsewhere 7 'code 7 \(0x7\) by ExitProcess'
 hasnt begins_elsewhere 'exit begins'
 run begins_early 7 'code 7 \(0x7\) by ExitProcess'

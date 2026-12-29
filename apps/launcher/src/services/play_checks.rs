@@ -327,12 +327,12 @@ pub(crate) fn room_stop(left_off: &[LeftOff]) -> String {
     if left_off.iter().any(|l| l.why == Barred::Unreachable) {
         let names: Vec<&str> = left_off.iter().map(|l| l.name.as_str()).collect();
         return trf!(
-            "The Addon Browser can't be reached, so these addons can't be checked: {names}. Try again later, or turn them off.",
+            "Discover can't be reached, so these addons can't be checked: {names}. Try again later, or turn them off.",
             names = names.join(", ")
         );
     }
     trf!(
-        "Rooms take cosmetic addons only as the Addon Browser installs them. Turn these off or fix them, then retry: {addons}",
+        "Rooms take cosmetic addons only as Discover installs them. Turn these off or fix them, then retry: {addons}",
         addons = barred_lines(left_off).join("; ")
     )
 }
@@ -689,17 +689,38 @@ pub(crate) fn career_track_line(r: &MissingRound) -> String {
     let why = match &r.why {
         Why::Off => tr("its addon is off").to_owned(),
         Why::NotInstalled => tr("its addon isn't installed").to_owned(),
+        Why::OtherCopy(addon) if r.current => trf!(
+            "the career was made with another copy of this track. The career is at this weekend, so Career Editor can't change \
+             it: if you load it like this, it is raced at Melbourne, not at the one from {addon}, and saving keeps that",
+            addon = addon
+        ),
         Why::OtherCopy(addon) => trf!(
             "the career was made with another copy of this track; with the career loaded, choose the one from {addon} with Replace track in Career Editor before that round",
             addon = addon
         ),
         Why::NoRoom => tr("the game has no room for it").to_owned(),
         Why::NotAdded => tr("its addon can't add it").to_owned(),
+        Why::Moved if r.current => tr(
+            "its number on this PC has changed. The career is at this weekend, so Career Editor can't change it: if you load it \
+             like this, it is raced at Melbourne, and saving keeps that",
+        )
+        .to_owned(),
         Why::Moved => tr(
             "its number on this PC has changed; with the career loaded, choose it again with Replace track in Career Editor before that round",
         )
         .to_owned(),
-        Why::Unknown => tr("no addon on this PC has it").to_owned(),
+        Why::Unknown if r.current => tr(
+            "no addon on this PC has it: the career was probably started on another PC, or its track addon is gone. The career is \
+             at this weekend, so Career Editor can't change it: if you load it like this, it is raced at Melbourne, and saving \
+             keeps that",
+        )
+        .to_owned(),
+        Why::Unknown => tr(
+            "no addon on this PC has it: the career was probably started on another PC, or its track addon is gone. Unless you \
+             load the career and choose a track with Replace track in Career Editor before that round, it is raced at Melbourne, \
+             and the save keeps that",
+        )
+        .to_owned(),
     };
     trf!(
         "{career}, round {round}: {track}, {why}",
@@ -993,14 +1014,14 @@ fn withdrawn_note(labels: &[String]) -> Note {
         [one] => Note::warning(
             &trf!("{addon} was withdrawn", addon = one),
             trf!(
-                "{addon} was withdrawn from the Addon Browser. Turn it off on the Addons page.",
+                "{addon} was withdrawn from Discover. Turn it off on the Addons page.",
                 addon = one
             ),
         ),
         _ => Note::warning(
             tr("Withdrawn addons are on"),
             trf!(
-                "{addons} were withdrawn from the Addon Browser. Turn them off on the Addons page.",
+                "{addons} were withdrawn from Discover. Turn them off on the Addons page.",
                 addons = list
             ),
         ),
@@ -1093,14 +1114,14 @@ fn lonely_note(base: &str, family: &[String]) -> Note {
     let more = family.len().saturating_sub(4);
     let body = if more > 0 {
         trf!(
-            "{base} is on, but none of its addons are, so it adds nothing to pick on its own. Install at least one in the Addon Browser, such as {shown} and {more} more, and turn it on.",
+            "{base} is on, but none of its addons are, so it adds nothing to pick on its own. Install at least one in Discover, such as {shown} and {more} more, and turn it on.",
             base = base,
             shown = shown,
             more = more
         )
     } else {
         trf!(
-            "{base} is on, but none of its addons are, so it adds nothing to pick on its own. Install at least one in the Addon Browser, such as {shown}, and turn it on.",
+            "{base} is on, but none of its addons are, so it adds nothing to pick on its own. Install at least one in Discover, such as {shown}, and turn it on.",
             base = base,
             shown = shown
         )
@@ -1380,7 +1401,7 @@ mod tests {
         assert_eq!(one.title, "BMW 2026 Testing 1.0.7 was withdrawn");
         assert_eq!(
             one.body,
-            "BMW 2026 Testing 1.0.7 was withdrawn from the Addon Browser. Turn it off on the Addons page."
+            "BMW 2026 Testing 1.0.7 was withdrawn from Discover. Turn it off on the Addons page."
         );
         assert_eq!(one.level, NoteLevel::Warning);
         assert!(one.sticky);
@@ -1388,7 +1409,7 @@ mod tests {
         assert_eq!(two.title, "Withdrawn addons are on");
         assert_eq!(
             two.body,
-            "A 1.0.0, B 2.0.0 were withdrawn from the Addon Browser. Turn them off on the Addons page."
+            "A 1.0.0, B 2.0.0 were withdrawn from Discover. Turn them off on the Addons page."
         );
     }
 
@@ -1756,6 +1777,7 @@ mod tests {
             track: track.map(str::to_owned),
             id,
             why,
+            current: false,
         }
     }
 
@@ -1786,6 +1808,18 @@ mod tests {
         found.missing[0].key = "a".into();
         found.missing.push(missing_round("a", 12, 90, None, Why::Unknown));
         assert_eq!(super::unanswered(&found.missing, &accepted), found.missing);
+    }
+
+    #[test]
+    fn play_keeps_no_answer_for_an_unknown_track_at_the_current_round() {
+        let mut round = missing_round("a", 3, 55, None, Why::Unknown);
+        let kept = std::collections::BTreeMap::from([("a".to_owned(), BTreeSet::from([round.answer()]))]);
+        assert!(super::unanswered(std::slice::from_ref(&round), &kept).is_empty());
+        round.current = true;
+        assert!(!round.lasting());
+        assert_eq!(super::unanswered(std::slice::from_ref(&round), &kept).len(), 1);
+        round.why = Why::Off;
+        assert!(round.lasting());
     }
 
     #[test]
@@ -1842,7 +1876,39 @@ mod tests {
         assert_eq!(
             line(None, Why::Unknown),
             "Driver Career 26 (Career Save 1), round 3: a track Swofty doesn't know (number 48), no addon on this PC \
-             has it"
+             has it: the career was probably started on another PC, or its track addon is gone. Unless you load the career \
+             and choose a track with Replace track in Career Editor before that round, it is raced at Melbourne, and the \
+             save keeps that"
+        );
+        let mut round = missing_round("a", 3, 48, None, Why::Unknown);
+        round.current = true;
+        assert_eq!(
+            super::career_track_line(&round),
+            "Driver Career 26 (Career Save 1), round 3: a track Swofty doesn't know (number 48), no addon on this PC \
+             has it: the career was probably started on another PC, or its track addon is gone. The career is at this \
+             weekend, so Career Editor can't change it: if you load it like this, it is raced at Melbourne, and saving \
+             keeps that"
+        );
+    }
+
+    #[test]
+    fn a_moved_or_copied_track_at_the_current_round_is_said_to_race_melbourne() {
+        let line = |why| {
+            let mut round = missing_round("a", 3, 48, Some("Mugello"), why);
+            round.current = true;
+            super::career_track_line(&round)
+        };
+        assert_eq!(
+            line(Why::Moved),
+            "Driver Career 26 (Career Save 1), round 3: Mugello, its number on this PC has changed. The career is at this \
+             weekend, so Career Editor can't change it: if you load it like this, it is raced at Melbourne, and saving keeps \
+             that"
+        );
+        assert_eq!(
+            line(Why::OtherCopy("Tuscany".into())),
+            "Driver Career 26 (Career Save 1), round 3: Mugello, the career was made with another copy of this track. The \
+             career is at this weekend, so Career Editor can't change it: if you load it like this, it is raced at Melbourne, \
+             not at the one from Tuscany, and saving keeps that"
         );
     }
 
@@ -2188,12 +2254,12 @@ mod tests {
         };
         assert_eq!(
             room_stop(&[left("Seats", Barred::NotListed), left("Helmet", Barred::Changed)]),
-            "Rooms take cosmetic addons only as the Addon Browser installs them. Turn these off or fix them, \
-             then retry: Seats: not in the Addon Browser; Helmet: files changed since it was installed"
+            "Rooms take cosmetic addons only as Discover installs them. Turn these off or fix them, \
+             then retry: Seats: not in Discover; Helmet: files changed since it was installed"
         );
         assert_eq!(
             room_stop(&[left("Seats", Barred::Unreachable)]),
-            "The Addon Browser can't be reached, so these addons can't be checked: Seats. Try again later, \
+            "Discover can't be reached, so these addons can't be checked: Seats. Try again later, \
              or turn them off."
         );
     }

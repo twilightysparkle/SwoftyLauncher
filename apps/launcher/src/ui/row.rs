@@ -1,9 +1,9 @@
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{Disableable, h_flex, v_flex};
+use gpui_kit::component::{Disableable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::ui::scale::{Hit, px};
+use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 
 /// One row of a list card: a top divider unless it is `first`, tinted while `open`.
@@ -82,7 +82,7 @@ impl RenderOnce for Toggle {
         let hold = SharedString::from(format!("{}-hold", self.id));
         let switch = Switch::new(self.id)
             .checked(self.on)
-            .tap_sm()
+            .large()
             .disabled(self.disabled)
             .when_some(self.on_change, |s, f| s.on_change(f));
         div()

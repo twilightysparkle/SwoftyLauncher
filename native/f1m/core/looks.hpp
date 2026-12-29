@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -136,6 +137,10 @@ inline constexpr size_t RESYNC_LOG_MAX = 24;
 class Looks {
 public:
     Looks(Platform &p, const Reflection &r, uintptr_t process_event) : p_(p), r_(r), process_event_(process_event) {}
+
+    // Times a pass, and how long the last one took sets how soon the next runs. Tests give their own, so a busy
+    // machine does not change what a tick does.
+    static inline std::chrono::steady_clock::time_point (*pass_clock)() = +[] { return std::chrono::steady_clock::now(); };
 
     // Writes a look set. Restores a set applied before first. busy while a live instance of any written class exists;
     // failed (nothing written, anything written put back) when a class, property or asset is missing or a read-back

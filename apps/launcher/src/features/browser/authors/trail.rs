@@ -36,6 +36,7 @@ impl Trail {
         &self.view
     }
 
+    #[cfg(test)]
     pub(crate) fn steps(&self) -> &[(View, Point<Pixels>)] {
         &self.steps
     }
@@ -121,10 +122,12 @@ impl Shell {
         }
     }
 
-    pub(super) fn browse_back_to(&mut self, i: usize, cx: &mut Context<Self>) {
-        if let Some(landing) = self.browser.trail.back_to(i) {
-            self.land(landing, cx);
-        }
+    /// Leaves the trail for the whole list of `tab`, or for Discover's start page.
+    pub(super) fn browse_shelf(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.browser.trail = Trail::default();
+        self.browser.activity_open = false;
+        self.clear_filters(cx);
+        self.shelve(tab, cx);
     }
 
     pub(in crate::features::browser) fn browse_creators(&mut self, cx: &mut Context<Self>) {

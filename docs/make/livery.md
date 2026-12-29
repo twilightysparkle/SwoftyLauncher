@@ -340,4 +340,4 @@ For the special livery, the allocated suffix and stat id can differ:
 
 ## Publish
 
-Package your chosen version and follow [Publishing](/reference/addons/publishing) to publish `mod.rb-repaint` to the Addon Browser.
+Package your chosen version and follow [Publishing](/reference/addons/publishing) to publish `mod.rb-repaint` to Discover.

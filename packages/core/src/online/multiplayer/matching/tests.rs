@@ -356,11 +356,11 @@ fn an_install_the_addon_browser_no_longer_lists_or_lists_another_copy_of_fails_b
     latest[1].versions = vec![version("2.0.0", &sha('x'), 30)];
     latest[1].latest = latest[1].versions.first().cloned();
     let err = install_all(&plan, &latest, &launcher, &fake, &|_| {}).unwrap_err();
-    assert_eq!(err, "the Addon Browser's B 2.0.0 is no longer the host's copy");
+    assert_eq!(err, "Discover's B 2.0.0 is no longer the host's copy");
     assert_eq!(*downloads.borrow(), 1, "A went in before B failed");
     latest.remove(1);
     let err = install_all(&plan, &latest, &launcher, &fake, &|_| {}).unwrap_err();
-    assert_eq!(err, "the Addon Browser no longer lists B 2.0.0");
+    assert_eq!(err, "Discover no longer lists B 2.0.0");
 }
 
 #[test]
@@ -869,12 +869,12 @@ fn only_the_addon_browsers_listed_download_of_the_installed_version_counts_as_li
     let older = manifest("t.hud", "1.1.0", &[], false);
     assert!(
         !is_listed(&catalog, &older, Some(&sha('a'))),
-        "a version the Addon Browser doesn't list"
+        "a version Discover doesn't list"
     );
     let other = manifest("league.steward", "1.0.0", &[], false);
     assert!(
         !is_listed(&catalog, &other, Some(&sha('a'))),
-        "an addon the Addon Browser doesn't list"
+        "an addon Discover doesn't list"
     );
 }
 
@@ -1078,7 +1078,7 @@ fn a_careers_set_is_made_from_the_career_and_its_seasons_alone() {
             (MY_TEAM_EXISTING_ADDON, Some(4)),
             (COOP_EDITOR_ADDON, Some(5)),
         ],
-        "a Real Liveries companion the Addon Browser doesn't offer is left out"
+        "a Real Liveries companion Discover doesn't offer is left out"
     );
     assert!(
         set.iter().all(|c| c.options.is_none() && !c.cosmetic),
@@ -1120,7 +1120,7 @@ fn a_kinds_addon_is_a_candidate_from_the_installed_copy_or_the_newest_listed_one
             .unwrap()
             .version,
         "1.1.0",
-        "a copy that isn't the Addon Browser's isn't the one the set names"
+        "a copy that isn't Discover's isn't the one the set names"
     );
     assert_eq!(needed_candidate("x.gone", &none, &catalog, &launcher), None);
     let merged = with_room_addons(
@@ -1344,11 +1344,7 @@ fn a_joiner_plays_the_hosts_cosmetic_addons_as_the_host_does_and_leaves_their_ow
     assert_eq!(why(&left_off), [("x.extra", Barred::NotListed)]);
 
     let (p, left_off) = join(None);
-    assert_eq!(
-        on(&p),
-        ["x.file"],
-        "the host's list is enough without the Addon Browser"
-    );
+    assert_eq!(on(&p), ["x.file"], "the host's list is enough without Discover");
     assert_eq!(p.compared, ["x.file"]);
     assert_eq!(
         why(&left_off),

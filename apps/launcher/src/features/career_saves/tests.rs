@@ -995,6 +995,7 @@ fn a_recorded_start_page_stall_raises_no_banner_and_hides_no_other() {
             profile: Some("p".into()),
             found_at: 3_000,
             dismissed: false,
+            rejudged: false,
         }],
         read: Vec::new(),
     }
@@ -1039,6 +1040,7 @@ fn a_save_stuck_in_a_started_weekend_offers_the_version_before_it() {
             profile: Some("p".into()),
             found_at: 3_000,
             dismissed: false,
+            rejudged: false,
         }],
         read: Vec::new(),
     }

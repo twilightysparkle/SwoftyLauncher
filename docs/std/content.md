@@ -47,6 +47,7 @@ struct Package {                                   // a GP/TT season build: an e
     std::vector<std::string> from_lists;           // since 1.10: the virtual lists read into this one on a press (see Composed lists)
     bool drivers_by_seat = false;                  // since 1.11: composed seats keep this list's own drivers (see Composed lists)
     bool piece = false;                            // since 1.11: a virtual list a composed box reads, never a box (see Composed lists)
+    std::optional<World> world;                    // since 1.7: the box's own world, with SWOFTY_BOX_OWN_WORLDS=1 (see Tracks)
     StatId stat_id = StatId::automatic;            // the entrant list's id
 };
 

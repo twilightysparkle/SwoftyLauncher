@@ -713,3 +713,44 @@ fn a_data_setter_needs_its_target_bound() {
     assert_eq!(out.len(), 1, "{out:?}");
     assert!(out[0].starts_with("page.bad [UIDS]"));
 }
+
+#[test]
+fn the_findings_of_many_files_come_in_the_order_of_the_files() {
+    let id = idf::scene_id("eaid://ui_package/art/x.idf");
+    let screen = |kids: Vec<Node>| pkg(obj(vec![("Templates", arr(vec![template_node(kids, id)]))]));
+    let archive = |name: &str, data: &dyn Fn(usize) -> Vec<u8>| ArchiveUi {
+        archive: name.into(),
+        resources: (0..40)
+            .map(|n| {
+                (
+                    format!("eaid://ui_package/screens/{n:02}.ui"),
+                    ("UIDF".to_owned(), vec![data(n)]),
+                )
+            })
+            .collect(),
+    };
+    let stock_screen = screen(vec![]);
+    let mut cat = cat();
+    cat.scene_ids = vec![format!("{id:016x}")];
+    // Files of very different sizes, so the threads finish them out of order.
+    let edit = |n: usize| {
+        let row = |i: usize| node(&format!("row{i}"), "UIGP", vec![], vec![], &["row"], &[]);
+        screen((0..=(39 - n) * 5).map(row).collect())
+    };
+    let names = ["a.erp", "b.erp"];
+    let stock = names.map(|a| archive(a, &|_| stock_screen.clone()));
+    let edited = names.map(|a| archive(a, &edit));
+    let report = archives(&edited, &stock, &cat, &engine()).unwrap();
+    let mut seen: Vec<String> = report
+        .warnings
+        .iter()
+        .filter(|f| f.code == "layout-node-unknown")
+        .map(|f| f.at.split(" ui#").next().unwrap().to_owned())
+        .collect();
+    seen.dedup();
+    let want: Vec<String> = names
+        .iter()
+        .flat_map(|a| (0..40).map(move |n| format!("{a}: eaid://ui_package/screens/{n:02}.ui")))
+        .collect();
+    assert_eq!(seen, want);
+}

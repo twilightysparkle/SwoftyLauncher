@@ -59,10 +59,11 @@ function watch() {
 
 const REASONS = {
     removed: ["the host removed you from the room", "the host removed you from this lobby"],
+    banned: ["your account is banned from the launcher"],
     replaced: ["this account connected to the room from somewhere else"],
     away_too_long: ["the room dropped you while your launcher was away"],
     room_closed: ["the room closed", "no such room"],
-    no_access: ["your Discord account does not have F1 Manager 2024 multiplayer access", "the server doesn't offer F1 Manager 2024 multiplayer yet"],
+    no_access: ["your Discord account does not have F1 Manager 2024 multiplayer access", "your Discord account no longer has multiplayer access", "the server doesn't offer F1 Manager 2024 multiplayer yet"],
     launcher_gone: ["The launcher isn't answering.", "The launcher isn't answering. Keep it open while you play in a room.", "The launcher answered 500.",
         "Start the game from the launcher while you are in a room: the launcher runs the room.", "the launcher's career bridge is not available"],
     not_connected: ["the room is not connected", "the room's live connection dropped", "the connection to Swofty Std native closed", "couldn't reach the server"],
@@ -338,6 +339,23 @@ test("a room that is over says why at once and offers the way on", () => {
     const mine = asHost({}, { link: { state: "closed", why: "the room closed" } });
     w.at(0, mine);
     assert.equal(w.at(400, mine).dialog.title, "Your room is closed");
+});
+
+test("the room's code says why it is closed, and its words only when there is none", () => {
+    const title = (more, why = "words this page doesn't know") => {
+        const w = watch();
+        const s = room({}, Object.assign({ link: { state: "closed", why } }, more));
+        w.at(0, s);
+        return w.at(400, s).dialog.title;
+    };
+    assert.equal(title({ link_code: "kicked" }), "The host removed you from the room");
+    assert.equal(title({ link_code: "left" }), "You were away too long");
+    assert.equal(title({ link_code: "refused", link_reason: "signed_out" }), "The launcher is signed out");
+    assert.equal(title({ link_code: "refused", link_reason: "not_allowed" }), "Your account can't join this room");
+    assert.equal(title({ link_code: "refused", link_reason: "banned" }), "Your account is banned");
+    assert.equal(title({}, "your account is banned from the launcher"), "Your account is banned");
+    assert.equal(title({}, "your Discord account no longer has multiplayer access"), "Your account can't join this room");
+    assert.equal(title({ link_code: "closed" }, "the room closed"), "The room is closed");
 });
 
 test("the launcher closed: worse than anything the old state still says", () => {

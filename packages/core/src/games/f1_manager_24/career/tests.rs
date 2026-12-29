@@ -232,6 +232,8 @@ pub(crate) fn fixture_db() -> Vec<u8> {
     ));
     let path = t.join("career.db");
     let conn = rusqlite::Connection::open(&path).unwrap();
+    // Each statement is a transaction of its own, and waiting for the disk after each takes seconds on Windows.
+    conn.execute_batch("PRAGMA synchronous = OFF").unwrap();
     conn.execute_batch(SCHEMA).unwrap();
     drop(conn);
     let bytes = std::fs::read(&path).unwrap();

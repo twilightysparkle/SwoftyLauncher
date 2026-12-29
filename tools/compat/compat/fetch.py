@@ -188,7 +188,7 @@ def ensure(entry, cache, r2=None, count_downloads=False, min_free=10 << 30):
         why = "not in the CDN bucket" if r2 is not None else "no R2 read credentials"
         raise FetchError(
             f"{entry.label}: {why}; pass --count-downloads to fetch it through the registry "
-            "(each fetch then counts as a download on the Addon Browser)"
+            "(each fetch then counts as a download in Discover)"
         )
     for url in urls:
         try:

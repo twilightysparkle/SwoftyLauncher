@@ -55,6 +55,7 @@ Settings Settings::read()
     out.rival_forced = forced("SWOFTY_OVERLAY_RIVAL", "overlay_rival");
     out.fonts_apart = forced("SWOFTY_OVERLAY_FONTS", "overlay_fonts") == 1;
     out.shaders_shipped = forced("SWOFTY_OVERLAY_SHADERS", "overlay_shaders") == 1;
+    out.sequences = !out.killed("sequences");
     char nits[32] = {};
     n = GetEnvironmentVariableA("SWOFTY_OVERLAY_NITS", nits, sizeof nits);
     float f = n && n < sizeof nits ? float(atof(nits)) : 0;

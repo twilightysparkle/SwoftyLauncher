@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const FILE: &str = "swofty-data-history.json";
 const KEEP: usize = 24;
+/// Why a place is recorded that holds what is left of a folder moved away, which is never offered as one to use.
+pub(super) const OLD_COPY: &str = "old copy of a moved folder";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Entry {
@@ -51,6 +53,16 @@ pub fn record(default: &Path, place: &Path, why: &str) {
     });
     let extra = history.locations.len().saturating_sub(KEEP);
     history.locations.drain(..extra);
+    crate::write_json(&path(default), &history).ok();
+}
+
+pub(super) fn forget(default: &Path, place: &Path) {
+    let mut history = History {
+        locations: entries(default),
+    };
+    history
+        .locations
+        .retain(|e| !crate::platform::process::same_path(&e.path, place));
     crate::write_json(&path(default), &history).ok();
 }
 

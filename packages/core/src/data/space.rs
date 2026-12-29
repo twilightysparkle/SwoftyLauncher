@@ -43,6 +43,8 @@ pub struct Usage {
     pub total: u64,
     /// Free bytes on the data folder's drive.
     pub free: Option<u64>,
+    /// The data folder's drive says it is a hard disk.
+    pub hard_disk: bool,
     /// Free bytes on the drive with the player's profile, which F1 25 checks.
     pub profile_free: Option<u64>,
     pub sessions: usize,
@@ -80,6 +82,32 @@ impl Room {
     }
 }
 
+/// What a build starts with, for its log: the kind of the data folder's drive and the game's, whether they are one,
+/// the room on each and how many addons are on. It names no folder.
+pub fn build_start_line(data: &Path, game: &Path, addons: usize) -> String {
+    use crate::platform::disk;
+    let real = |p: &Path| crate::data::relocate::real_path(p);
+    let (data, game) = (real(data), real(game));
+    let kind = |p: &Path| match disk::seeks(p) {
+        Some(true) => "hard disk",
+        Some(false) => "ssd",
+        None => "unknown drive",
+    };
+    let free = |p: &Path| disk::free_space(p).map_or("?".to_owned(), |f| (f >> 20).to_string());
+    let same = match (disk::volume(&data), disk::volume(&game)) {
+        (Some(a), Some(b)) if a.id == b.id => "one drive",
+        (Some(_), Some(_)) => "two drives",
+        _ => "drives unknown",
+    };
+    format!(
+        "build starts: data folder on {}, {} MB free; game on {}, {} MB free; {same}; {addons} addon(s) on",
+        kind(&data),
+        free(&data),
+        kind(&game),
+        free(&game)
+    )
+}
+
 /// The drive `Usage::profile_free` measures, as the Settings page names it.
 pub const GAME_DRIVE: &str = if cfg!(windows) {
     "the drive with your Windows profile"
@@ -109,6 +137,7 @@ pub fn measure(root: &Path) -> Usage {
         total,
         parts,
         free: room.data,
+        hard_disk: crate::platform::disk::hard_disk(root),
         profile_free: room.game,
         sessions: sessions(&real.join("sessions")).len(),
     }
@@ -242,6 +271,16 @@ mod tests {
     fn session(dir: &Path, name: &str, bytes: usize) {
         std::fs::create_dir_all(dir.join(name)).unwrap();
         std::fs::write(dir.join(name).join("loader.log"), vec![b'x'; bytes]).unwrap();
+    }
+
+    #[test]
+    fn a_build_starts_by_saying_what_it_has_and_names_no_folder() {
+        let root = scratch("start-line");
+        let said = build_start_line(&root, &root.join("not-there-yet"), 3);
+        assert!(said.starts_with("build starts: data folder on "), "{said}");
+        assert!(said.ends_with("; one drive; 3 addon(s) on"), "{said}");
+        assert!(!said.contains("start-line"), "{said}");
+        std::fs::remove_dir(root).unwrap();
     }
 
     #[test]

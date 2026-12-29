@@ -14,7 +14,9 @@ use gpui_kit::*;
 use swofty_i18n::tr;
 
 /// The width of a row's Web and Add to game buttons, and what See setup adds to it.
-const LAP_BUTTONS: f32 = 160.;
+const LAP_BUTTONS: f32 = 176.;
+/// The height of the buttons in a lap's row: 28 px at the PC scale.
+pub(crate) const LAP_BUTTON_H: f32 = 33.;
 pub(super) const SETUP_BUTTON: f32 = 124.;
 /// The height of the car a row's setup is shown on.
 pub(super) const STAGE: f32 = 560.;
@@ -398,6 +400,8 @@ impl Shell {
         let add = game_replay.then(|| {
             self.add_to_game_button(&format!("add-{key}"), lap_id, true, cx)
                 .tap_xs()
+                .h(px(LAP_BUTTON_H))
+                .px(px(8.))
         });
         h_flex()
             .flex_shrink_0()
@@ -406,6 +410,8 @@ impl Shell {
                 Button::new(SharedString::from(format!("web-{key}")))
                     .outline()
                     .tap_xs()
+                    .h(px(LAP_BUTTON_H))
+                    .px(px(8.))
                     .icon(IconName::ExternalLink)
                     .label(tr("Web"))
                     .on_click(move |_, _, cx| cx.open_url(&url)),

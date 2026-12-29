@@ -79,3 +79,20 @@ fn a_signal_to_a_missing_node_fails_the_build_and_names_the_addon() {
     );
     assert!(err.contains("-> missing page.gone.focus"), "{err}");
 }
+
+#[test]
+fn a_finding_in_a_part_of_a_resource_is_that_resources() {
+    use crate::erp::checks::found_in;
+    let (erp, ui) = (
+        "2025_asset_groups/ui_package/t.erp",
+        "eaid://ui_package/screens/t.ui",
+    );
+    for at in [
+        format!("{erp}: {ui}: page.logo"),
+        format!("{erp}: {ui} ui#0: page.logo"),
+    ] {
+        assert!(found_in(&at, erp, ui), "{at}");
+    }
+    assert!(!found_in(&format!("{erp}: {ui}x: page"), erp, ui));
+    assert!(!found_in(&format!("{erp}x: {ui}: page"), erp, ui));
+}

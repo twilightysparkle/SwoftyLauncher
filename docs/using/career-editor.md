@@ -9,7 +9,7 @@ The Career Mode Editor addon adds a **Career Editor** page to the launcher. It e
 
 ## Install
 
-1. Open the [Addon Browser](/using/addon-browser), search for **Career Mode Editor** and select **Install**.
+1. Open [Discover](/using/addon-browser), search for **Career Mode Editor** and select **Install**.
 2. Turn it on in your profile and start the game.
 
 ## Use it

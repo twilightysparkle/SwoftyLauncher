@@ -21,6 +21,8 @@ public:
     // Loaded fonts' letters are drawn on a worker instead of the thread that loads the font.
     bool fonts_apart = false;
     bool shaders_shipped = false;
+    // Addons may play videos (overlay v8 sequences): on unless overlay_kill names "sequences".
+    bool sequences = false;
 
     static Settings read();
     bool killed(const char *what) const;

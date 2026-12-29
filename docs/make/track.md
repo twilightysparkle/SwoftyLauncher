@@ -373,7 +373,7 @@ The build places the files at `videos/track_select/hockenheim.bk2` and `videos/t
 
 <Split>
 
-[Each box's track list](/std/systems/tracks#a-track-is-in-every-year) offers Hockenheim wherever it fits: room for its grid, AI data for its cars, and Time Trial support where the box has Time Trial. A box where it doesn't fit leaves it out. To hide it from a box where it fits but you don't want it, set `offered` to false.
+[Each box's track list](/std/systems/tracks#the-tracks-a-box-offers) offers Hockenheim wherever it fits: room for its grid, AI data for its cars, and Time Trial support where the box has Time Trial. A box where it doesn't fit leaves it out. To hide it from a box where it fits but you don't want it, set `offered` to false.
 
 <template #example>
 <Example root="mod.hockenheim" code-file="native/src/track.cpp" data-file="registry/layers.json" files="swofty.json, registry.json, registry/track.json, track/hockenheim.erp">
@@ -542,7 +542,7 @@ These lines confirm registration and track-data application. Verify world loadin
 
 ## When something's missing
 
-A missing `requires` entry stops Play and names the requirement; a missing hard reference leaves its record unresolved and can hide or guard the affected content. An optional calendar venue drops that round when the career starts, as described under [missing references](/std/dependencies#when-a-reference-is-missing).
+A missing `requires` entry stops Play and names the requirement; a missing hard reference leaves its record unresolved and can hide the affected content. An optional calendar venue drops that round when the career starts, as described under [missing references](/std/dependencies#when-a-reference-is-missing).
 
 ```text
 [registry] career.calendar swofty.classic-seasons-2016/f1_2016: round 12 dropped (venue/hockenheimring: no
@@ -572,11 +572,11 @@ Once a career has raced Hockenheim, its [dependency record](/std/dependencies#ca
 }
 ```
 
-This is an excerpt of career-owned data, not a file to ship. Removing or disabling `mod.hockenheim` makes the launcher warn that the career cannot load; the core's [dependency guard](/std/dependencies#guards) stops Continue with a “Missing addons for this career” popup directing the player to restore the addon.
+This is an excerpt of career-owned data, not a file to ship. Removing or disabling `mod.hockenheim` makes the launcher warn about the career, and in game [Resume Career](/std/dependencies#resume-career) asks **Load Anyway** or **Back** before it loads it.
 
 A career that skipped Hockenheim records it under `dropped`; enabling the track later does not make that career depend on it.
 
-For a career identified only after loading from the save-slot list, the popup tells the player to quit without saving and restore the addon. The launcher's session backup protects recovery.
+Nothing in the core stops a career that has loaded without the track. The launcher's backup of the save before the session protects recovery.
 
 ## Co-op careers
 

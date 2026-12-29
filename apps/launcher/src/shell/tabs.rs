@@ -164,7 +164,7 @@ impl Page {
     pub fn sub_label(self) -> &'static str {
         match self {
             Self::Addons => tr("Addons"),
-            Self::Browser => tr("Browser"),
+            Self::Browser => tr("Addons"),
             Self::Online => tr("Time Trial"),
             Self::Multiplayer => tr("Rooms"),
             _ => self.nav_label(),

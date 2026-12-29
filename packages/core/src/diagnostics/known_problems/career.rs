@@ -7,8 +7,12 @@ use super::weekend::Weekend;
 use super::wording::{list, name};
 
 /// The entrant list search by name (fn 0x141738eb0) that runs off the end of the
-/// game's loaded lists when the name is missing.
-pub(super) const ENTRANT_LIST_SEARCH: &str = "F1_25.exe+0x1738f30 ";
+/// game's loaded lists when the name is missing, and the read of a named list's
+/// stat id at the game's start (Steam 1.0.145), which follows the miss.
+pub(super) const ENTRANT_LIST_SEARCH: [&str; 2] = [
+    "F1_25.exe+0x1738f30 ",
+    "F1_25.exe+0xc6db56a .trace fn base+0xc6db4d0+0x9a",
+];
 
 /// Where F1 25 sets up the track for a session it loads.
 pub(super) const SETUP_TRACK: &str = "Sess_Loader_SetupTrackAssets";
@@ -77,7 +81,7 @@ pub(super) const CLOSED_SESSION_READ: &str = "reading 0x9c58";
 pub(super) const QUICK_END_SECS: f64 = 10.0;
 
 pub(super) fn entrant_list_crash(e: &Evidence, f: &Fatal) -> bool {
-    let at = |l: &str| l.contains("unhandled ") && l.contains(ENTRANT_LIST_SEARCH);
+    let at = |l: &str| l.contains("unhandled ") && ENTRANT_LIST_SEARCH.iter().any(|s| l.contains(s));
     f.module.as_deref() == Some("f1_25.exe")
         && (crash_lines(&e.loader).into_iter().any(at) || e.report.iter().flat_map(|r| r.lines()).any(at))
 }
@@ -379,8 +383,8 @@ pub(super) fn missing_entrant_list(e: &Evidence) -> Diagnosis {
         id: "missing_entrant_list",
         title: format!("F1 25 crashed looking for {which}"),
         what: format!(
-            "F1 25 looks up {which} by name when it builds a menu such as the F1 World Showroom, and the game's \
-             database has no such list. A database addon renames or removes it, often one made for an older F1 25 \
+            "F1 25 looks up {which} by name when it starts or builds a menu such as the F1 World Showroom, and \
+             the game's database has no such list. A database addon renames or removes it, often one made for an older F1 25 \
              update.{by}"
         ),
         steps,

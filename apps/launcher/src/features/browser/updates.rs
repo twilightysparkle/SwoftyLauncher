@@ -573,7 +573,7 @@ impl Shell {
             .w(px(crate::features::update::BUTTON_WIDTH))
             .flex_shrink_0()
             .rounded(px(9.))
-            .bg(if running { p.elevated } else { p.accent })
+            .bg(if running { p.elevated } else { p.accent_fill })
             .text_color(if running { p.text } else { p.on_accent })
             .flex()
             .items_center()
@@ -582,7 +582,7 @@ impl Shell {
             .when(running, |d| d.border_1().border_color(p.border))
             .when(!running, |d| {
                 d.cursor_pointer()
-                    .hover(move |s| s.bg(p.accent_hover))
+                    .hover(move |s| s.bg(p.accent_fill_hover))
                     .on_click(cx.listener(|this, _, window, cx| this.update_play_addons(window, cx)))
             })
             .map(|d| {

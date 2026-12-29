@@ -129,6 +129,6 @@ Row 29 is the copy, and its `title` holds your key. Take `"build_assets"` out ag
 
 ## Reference
 
-- [Operations](./operations#asset-op-files): `track.add` and the other prefixed kinds.
+- [Operations](./operations#an-op-file): `track.add` and the other prefixed kinds.
 - [In-game text](./text) and [Game database](./database): `lang.set` and `db.set`.
 - [How tracks are installed](/reference/installing-tracks): everything activation changes.

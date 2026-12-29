@@ -34,14 +34,14 @@ impl Shell {
         let id = m.manifest.id.as_str();
         if let Some(a) = self.browser.find(id) {
             return Some(trf!(
-                "This import has the same id as {name} in the Addon Browser; it is kept separate.",
+                "This import has the same id as {name} in Discover; it is kept separate.",
                 name = a.name
             ));
         }
         let asked = swofty_core::addons::imported::asked_id(&m.manifest)?;
         let a = self.browser.find(&asked)?;
         Some(trf!(
-            "This import asked for the id {asked}, which {name} in the Addon Browser has; it is kept separate as {id}.",
+            "This import asked for the id {asked}, which {name} in Discover has; it is kept separate as {id}.",
             asked = asked,
             name = a.name,
             id = id
@@ -236,12 +236,12 @@ impl Shell {
 pub(super) fn withdrawn_text(name: &str, version: &semver::Version, on: bool) -> String {
     match on {
         true => trf!(
-            "{name} {version} was withdrawn from the Addon Browser. Turn it off.",
+            "{name} {version} was withdrawn from Discover. Turn it off.",
             name = name,
             version = version
         ),
         false => trf!(
-            "{name} {version} was withdrawn from the Addon Browser. It is off in this profile.",
+            "{name} {version} was withdrawn from Discover. It is off in this profile.",
             name = name,
             version = version
         ),
@@ -257,11 +257,11 @@ mod tests {
         let v = semver::Version::new(1, 0, 7);
         assert_eq!(
             withdrawn_text("BMW 2026 Testing", &v, true),
-            "BMW 2026 Testing 1.0.7 was withdrawn from the Addon Browser. Turn it off."
+            "BMW 2026 Testing 1.0.7 was withdrawn from Discover. Turn it off."
         );
         assert_eq!(
             withdrawn_text("BMW 2026 Testing", &v, false),
-            "BMW 2026 Testing 1.0.7 was withdrawn from the Addon Browser. It is off in this profile."
+            "BMW 2026 Testing 1.0.7 was withdrawn from Discover. It is off in this profile."
         );
     }
 }

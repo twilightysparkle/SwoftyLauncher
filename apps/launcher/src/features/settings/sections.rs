@@ -308,23 +308,32 @@ impl Shell {
             .icon(IconName::Search)
             .label(tr("Find"))
             .on_click(cx.listener(|this, _, window, cx| this.scan_for_data(true, window, cx)));
-        Group::new(tr("Location"))
-            .row(
-                SettingRow::new(tr("Your addons and saves"))
-                    .description(
-                        swofty_core::data::relocate::link::real_folder(&self.store.root)
-                            .display()
-                            .to_string(),
-                    )
-                    .below(h_flex().gap(px(8.)).child(open).child(moving)),
-            )
-            .row(
-                SettingRow::new(tr("Find my addons"))
-                    .description(tr(
-                        "Look in other folders and drives for addons and saves you used before",
-                    ))
-                    .control(find),
-            )
+        let group = Group::new(tr("Location")).row(
+            SettingRow::new(tr("Your addons and saves"))
+                .description(
+                    swofty_core::data::relocate::link::real_folder(&self.store.root)
+                        .display()
+                        .to_string(),
+                )
+                .below(h_flex().gap(px(8.)).child(open).child(moving)),
+        );
+        let group = match self.settings.usage.as_ref().is_some_and(|u| u.hard_disk) {
+            true => {
+                let text = tr(
+                    "Your addons and saves are on a hard drive, so builds take much longer than they would on an SSD.",
+                )
+                .to_string();
+                group.item(text.clone(), Notice::warning(text))
+            }
+            false => group,
+        };
+        group.row(
+            SettingRow::new(tr("Find my addons"))
+                .description(tr(
+                    "Look in other folders and drives for addons and saves you used before",
+                ))
+                .control(find),
+        )
     }
 
     fn storage_usage(&self, p: Palette, cx: &mut Context<Self>) -> Group {

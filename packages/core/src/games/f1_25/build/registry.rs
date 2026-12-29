@@ -4,8 +4,9 @@ use std::path::Path;
 use super::Built;
 use super::run::Run;
 use crate::addons::builtin::loader_dir;
+use crate::addons::registry::Registry;
 use crate::content::runtime_assets::Runtime;
-use crate::stdlib::deps::Std;
+use crate::stdlib::deps::{Std, read_one};
 use crate::stdlib::manifest::RegistryManifest;
 
 /// Loads the core at the early stage when it has registry records to apply at boot or applies an
@@ -64,6 +65,24 @@ pub(super) fn replaced_operations<'a>(
         .filter_map(|(id, s)| Some((id.as_str(), s.registry.as_ref()?)))
         .filter(|(_, r)| !r.replaced_operations.is_empty())
         .collect()
+}
+
+/// The 1.6 files of the addons on that have a build hook, as they are now. A hook may write its data files and the
+/// pictures they name, after the build first read them.
+pub(super) fn hook_files(run: Run, registry: &Registry) -> BTreeMap<String, Std> {
+    run.order
+        .iter()
+        .filter(|id| registry.get(id).is_some_and(|e| !e.declared))
+        .filter_map(|id| Some((id.clone(), read_one(run.store, id, run.addons.get(id)?))))
+        .collect()
+}
+
+/// Whether an addon of `now` has other data files, records or named files than it had in `read`.
+pub(super) fn changed_since(read: &BTreeMap<String, Std>, now: &BTreeMap<String, Std>) -> bool {
+    now.iter().any(|(id, s)| {
+        read.get(id)
+            .is_none_or(|r| (&r.data_files, &r.records, &r.files) != (&s.data_files, &s.records, &s.files))
+    })
 }
 
 /// The warnings for the `setup.layout` records of the addons in `order` that replace the setup screen and leave a

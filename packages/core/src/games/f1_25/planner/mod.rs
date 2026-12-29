@@ -1,6 +1,7 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
@@ -23,8 +24,8 @@ mod tests;
 
 use self::lines::{hidden_rows_line, stat_row};
 pub use self::lines::{
-    kept_lists_line, lost_entrants_line, moved_stat_id_line, stock_removals_line, track_removals_line,
-    waiting_lines,
+    kept_counts_line, kept_lists_line, kept_rows_line, left_lists_line, lost_entrants_line,
+    moved_stat_id_line, stock_removals_line, track_removals_line, waiting_lines,
 };
 
 pub const FEATURES_FILE: &str = "swofty/addons/core/features.json";
@@ -126,6 +127,14 @@ pub struct Planned {
     pub record_names: BTreeMap<u64, String>,
 }
 
+// The imported addons, which may not lower a row count or write into a row another addon added, which records are such
+// counts, and who added each record of an added row.
+struct CountGuard {
+    addons: BTreeSet<String>,
+    keeps: Box<dyn Fn(u64) -> bool>,
+    rows: Rc<RefCell<HashMap<u64, String>>>,
+}
+
 pub struct Planner<'a> {
     features: &'a Features,
     opt_in: &'a BTreeSet<Kind>,
@@ -147,6 +156,13 @@ pub struct Planner<'a> {
     stock_removals: BTreeMap<String, usize>,
     track_removals: BTreeMap<String, usize>,
     lists: Option<StockLists>,
+    lists_guarded: BTreeSet<String>,
+    left_lists: BTreeMap<String, BTreeSet<String>>,
+    counts: Option<CountGuard>,
+    kept_counts: BTreeMap<String, usize>,
+    kept_rows: BTreeMap<(String, String), usize>,
+    added_keys: Rc<RefCell<HashMap<u64, String>>>,
+    imported: BTreeSet<String>,
     kept_lists: BTreeMap<String, Vec<String>>,
     copies: Vec<Copy>,
     lenient: BTreeMap<String, String>,

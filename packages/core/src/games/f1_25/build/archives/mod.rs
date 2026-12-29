@@ -213,8 +213,13 @@ impl Pipeline<'_, '_> {
         let (hud_inputs, shared) = crate::hud::shared_records(inputs.hud_inputs.clone())?;
         built.lines.extend(shared.iter().map(|l| format!("hud: {l}")));
         let hud_inputs = &hud_inputs;
-        let stock = crate::hud::GameStock::with_baseline(&game.dir, &store.root)
+        let mut stock = crate::hud::GameStock::with_baseline(&game.dir, &store.root)
             .unwrap_or_else(|_| crate::hud::GameStock::new(&game.dir));
+        if let Some(depots) = crate::game_folder::stock::Depots::of_folder(&game.dir) {
+            let mut added = crate::game_folder::placed::Placed::load(&store.root)?.added();
+            added.extend(bases.puts.keys().chain(bases.added.keys()).cloned());
+            stock = stock.with_file_list(depots, added);
+        }
         let base = |rel: &str| bases.path(rel);
         let resolve = |rel: &str| run.original(rel);
         let name = |origin: &str| run.origin_name(origin);
@@ -261,6 +266,11 @@ impl Pipeline<'_, '_> {
         built
             .lines
             .extend(composed.lines.iter().map(|l| format!("hud: {l}")));
+        built.lines.extend(crate::game_folder::stock::extra_lines(
+            &stock.extra_archives(),
+            "hud: ",
+            " is not one of the game's files and no add-on placed it; left as it is",
+        ));
         built.warnings.extend(composed.warnings);
         built.report.hud_editor = composed.editor;
         Ok(composed.ops)
@@ -466,14 +476,16 @@ impl Pipeline<'_, '_> {
         for n in erps.take_notes() {
             built.lines.push(format!("erp: {n}"));
         }
-        for w in crate::diagnostics::phases::time_part("build.check.ui", || erps.check_ui(&name))? {
+        let huds: Vec<&str> = inputs.hud_inputs.iter().map(|i| i.addon.as_str()).collect();
+        let blamed = |origin: &str| crate::hud::integrate::blamed(origin, &huds, &name);
+        for w in crate::diagnostics::phases::time_part("build.check.ui", || erps.check_ui(&blamed))? {
             built.warnings.push(format!("ui: {w}"));
         }
         for line in crate::diagnostics::phases::time_part("build.check.arrays", || erps.cohere_arrays())? {
             built.lines.push(format!("erp: {line}"));
         }
         for (severity, w) in
-            crate::diagnostics::phases::time_part("build.check.textures", || erps.check_textures(&name))
+            crate::diagnostics::phases::time_part("build.check.textures", || erps.check_textures(&blamed))
         {
             let kind = match severity {
                 crate::content::texture_check::Severity::Invalid => "texture the game's renderer may reject",
@@ -543,7 +555,7 @@ impl Pipeline<'_, '_> {
         for r in &resized {
             let (uri, why) = &r.resources[0];
             built.lines.push(format!(
-                "erp: {} built into the game files; {} resource(s) change their stock layout, which the in-game loader cannot load, such as {uri}: {why}",
+                "erp: {} built into the game files; {} resource(s) in it cannot be loaded in game, such as {uri}: {why}",
                 r.erp,
                 r.resources.len()
             ));
@@ -643,6 +655,9 @@ pub(super) fn overlay_loads_whole(
         None if let Some(uri) = contested_in(contested, path, targets)? => Err(format!(
             "another addon replaces {uri} whole too, and the two are merged node by node"
         )),
+        None if file.erp.resources.iter().any(crate::erp::is_programme) => {
+            Err("it carries a practice programme, which the game reads from the game file".to_owned())
+        }
         None => overlay_fits(path, targets, base)?,
     })
 }

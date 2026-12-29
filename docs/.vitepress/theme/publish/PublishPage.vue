@@ -1145,7 +1145,7 @@ const versionsShown = VERSIONS_SHOWN;
             <span class="pub-step-n" aria-hidden="true">3</span>
             <span class="pub-step-icon"><Icon name="check" /></span>
             <h3>Swofty reviews it</h3>
-            <p>Once it's approved, it's in the Addon Browser, and players who have the addon get the update offered.</p>
+            <p>Once it's approved, it's in Discover, and players who have the addon get the update offered.</p>
           </li>
         </ol>
       </div>
@@ -1221,7 +1221,7 @@ const versionsShown = VERSIONS_SHOWN;
                 <h2 class="dash-card-title">Publish your first {{ gameInfo.name }} addon</h2>
                 <p class="dash-card-text">
                   Zip your addon folder with <code>swofty.json</code> at its root and drop it on the Publish page. Swofty
-                  reviews it, then it's in the Addon Browser. See <a :href="gameInfo.docs">{{ gameInfo.docsName }}</a>.
+                  reviews it, then it's in Discover. See <a :href="gameInfo.docs">{{ gameInfo.docsName }}</a>.
                 </p>
                 <div class="pub-actions">
                   <a class="pub-btn pub-btn--primary" href="#publish"><Icon name="upload" /><span>Publish an addon</span></a>
@@ -1537,27 +1537,27 @@ const versionsShown = VERSIONS_SHOWN;
 
                     <div class="dash-stack">
                       <section class="pub-card">
-                        <h2 class="dash-card-title">Addon Browser</h2>
+                        <h2 class="dash-card-title">Discover</h2>
                         <div class="pub-listing" :class="{ off: addon.unlisted }">
                           <span class="pub-listing-dot" aria-hidden="true"></span>
                           <p v-if="addon.unlisted_by === 'swofty' && addon.delisted_reason === 'no_icon' && !me?.admin" class="pub-quiet">
-                            Swofty took this addon out of the Addon Browser because it has no icon. Players who have it keep it.
+                            Swofty took this addon out of Discover because it has no icon. Players who have it keep it.
                             Publish a version whose swofty.json "icon" names a PNG, JPG or WebP file in the zip, and the addon is
                             listed again when that version is approved.
                           </p>
                           <p v-else-if="addon.unlisted_by === 'swofty' && !me?.admin" class="pub-quiet">
-                            Swofty took this addon out of the Addon Browser. Players who have it keep it. Ask Swofty to list it
+                            Swofty took this addon out of Discover. Players who have it keep it. Ask Swofty to list it
                             again.
                           </p>
                           <p v-else class="pub-quiet">
                             {{
                               addon.unlisted
                                 ? addon.uncounted
-                                  ? "Hidden from the Addon Browser. Players who have it keep it, and its stars still count. Its downloads don't count."
-                                  : "Hidden from the Addon Browser. Players who have it keep it, and its downloads and stars still count."
+                                  ? "Hidden from Discover. Players who have it keep it, and its stars still count. Its downloads don't count."
+                                  : "Hidden from Discover. Players who have it keep it, and its downloads and stars still count."
                                 : addon.uncounted
-                                  ? "Shown in the Addon Browser. Its downloads don't count."
-                                  : "Shown in the Addon Browser."
+                                  ? "Shown in Discover. Its downloads don't count."
+                                  : "Shown in Discover."
                             }}
                           </p>
                         </div>
@@ -1566,7 +1566,7 @@ const versionsShown = VERSIONS_SHOWN;
                           type="button"
                           class="pub-btn pub-btn--small"
                           :disabled="listing[addon.id]"
-                          :title="addon.unlisted ? 'Show this addon in the Addon Browser again' : 'Hide this addon from the Addon Browser'"
+                          :title="addon.unlisted ? 'Show this addon in Discover again' : 'Hide this addon from Discover'"
                           @click="setUnlisted(addon, !addon.unlisted)"
                         >
                           <Icon :name="addon.unlisted ? 'eye' : 'eye-off'" />
@@ -1699,7 +1699,7 @@ const versionsShown = VERSIONS_SHOWN;
                     <div>
                       <h2 class="dash-card-title">Description</h2>
                       <p class="dash-card-sub">
-                        <a :href="markdown">Markdown</a>, with tables and columns. The Addon Browser shows it on the addon's
+                        <a :href="markdown">Markdown</a>, with tables and columns. Discover shows it on the addon's
                         page; the preview shows it the way the launcher does.
                       </p>
                     </div>
@@ -1750,7 +1750,7 @@ const versionsShown = VERSIONS_SHOWN;
                     <div>
                       <h2 class="dash-card-title">Gallery</h2>
                       <p class="dash-card-sub">
-                        Pictures, videos and video links on the addon's page in the Addon Browser, in this order. PNG, JPEG or
+                        Pictures, videos and video links on the addon's page in Discover, in this order. PNG, JPEG or
                         WebP pictures up to {{ size(limits.image_max) }}, MP4 or WebM videos up to {{ size(limits.video_max) }},
                         and YouTube, Vimeo or Streamable links.
                       </p>
@@ -1858,7 +1858,7 @@ const versionsShown = VERSIONS_SHOWN;
                       <span>
                         Submitted <span class="pub-strong">{{ published.addon.name }} {{ published.version.version }}</span> for
                         review.<template v-if="!emailAccount"> You'll get a message on Discord when it's reviewed, and it</template
-                        ><template v-else> It</template> shows in the Addon Browser once it's approved.
+                        ><template v-else> It</template> shows in Discover once it's approved.
                         <a :href="addonHref(published.addon, 'versions')">See its versions</a>.
                       </span>
                     </p>
@@ -1868,7 +1868,7 @@ const versionsShown = VERSIONS_SHOWN;
                       <Icon name="check" />
                       <span>
                         Published <span class="pub-strong">{{ published.addon.name }} {{ published.version.version }}</span>.
-                        It's in the Addon Browser now, and players who have the addon get it offered in the launcher.
+                        It's in Discover now, and players who have the addon get it offered in the launcher.
                         <a :href="addonHref(published.addon)">Open the addon</a>.
                       </span>
                     </p>
@@ -2061,7 +2061,7 @@ const versionsShown = VERSIONS_SHOWN;
                       </li>
                       <li>
                         <span class="dash-step-n">3</span>
-                        <span><strong>Swofty reviews it.</strong> Once it's approved, it's in the Addon Browser and players who have it get the update offered.</span>
+                        <span><strong>Swofty reviews it.</strong> Once it's approved, it's in Discover and players who have it get the update offered.</span>
                       </li>
                     </ol>
                   </section>
@@ -2088,7 +2088,7 @@ const versionsShown = VERSIONS_SHOWN;
                   <p class="dash-kicker">All games</p>
                   <h1 class="dash-title">Creator profile</h1>
                   <p class="dash-lede">
-                    Players see it in the launcher's Addon Browser: on your author page, and in the "More from" list on each of
+                    Players see it in Discover in the launcher: on your author page, and in the "More from" list on each of
                     your addons.
                   </p>
                 </div>
@@ -2228,7 +2228,7 @@ const versionsShown = VERSIONS_SHOWN;
                       Discard changes
                     </button>
                     <span v-if="profileSavedNote && !profileDirty" class="pub-ok" role="status">
-                      <Icon name="check" />Saved. The Addon Browser shows it the next time it refreshes.
+                      <Icon name="check" />Saved. Discover shows it the next time it refreshes.
                     </span>
                   </div>
                 </section>

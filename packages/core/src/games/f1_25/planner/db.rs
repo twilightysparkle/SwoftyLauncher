@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use swofty_formats::gvdb::{Gvdb, instance_count_path};
 use swofty_formats::hash::fnv1a64;
@@ -15,13 +15,16 @@ use crate::ops::{
 };
 use crate::{Error, Result};
 
-use super::{Planner, Target, moved_stat_id_line, stat_row};
+use super::{CountGuard, Planner, Target, moved_stat_id_line, stat_row};
 
 // Field names, the ids that the addons after this one set on the rows they add, and the install's kept row ids.
 struct Reserving<'a> {
     names: Names<'a>,
     later: &'a HashSet<(String, i64)>,
     row_ids: Option<crate::row_ids::Scoped<'a>>,
+    counts: Option<&'a dyn Fn(u64) -> bool>,
+    // Who added each record of an added row, for an addon that may not write into another's.
+    rows: Option<(&'a str, &'a RefCell<HashMap<u64, String>>)>,
 }
 
 impl FieldNames for Reserving<'_> {
@@ -41,6 +44,15 @@ impl FieldNames for Reserving<'_> {
         self.names.track(key)
     }
 
+    fn keeps_count(&self, key: u64) -> bool {
+        self.counts.is_some_and(|keeps| keeps(key))
+    }
+
+    fn keeps_row(&self, key: u64) -> bool {
+        self.rows
+            .is_some_and(|(addon, rows)| rows.borrow().get(&key).is_some_and(|by| by != addon))
+    }
+
     fn reserved(&self, table: &str, row: &str, id: i64) -> bool {
         self.later.contains(&(format!("{table}.{row}"), id))
     }
@@ -56,6 +68,7 @@ struct Shared<'a> {
     stock: &'a HashSet<u64>,
     tracks: &'a HashSet<u64>,
     row_ids: Option<&'a RefCell<crate::row_ids::Store>>,
+    counts: Option<&'a CountGuard>,
 }
 
 impl<'a> Shared<'a> {
@@ -70,6 +83,14 @@ impl<'a> Shared<'a> {
             },
             later,
             row_ids: self.row_ids.map(|store| crate::row_ids::Scoped { addon, store }),
+            counts: self
+                .counts
+                .filter(|g| g.addons.contains(addon))
+                .map(|g| &*g.keeps as &dyn Fn(u64) -> bool),
+            rows: self
+                .counts
+                .filter(|g| g.addons.contains(addon))
+                .map(|g| (addon, &*g.rows)),
         }
     }
 }
@@ -122,6 +143,7 @@ impl<'a> Planner<'a> {
         let mut added = Vec::new();
         let pending = std::mem::take(&mut self.db);
         let row_ids = self.row_ids.take();
+        let counts = self.counts.take();
         if let Some(ids) = &row_ids {
             let mut ids = ids.borrow_mut();
             ids.building(pending.iter().map(|(o, _)| o.addon.clone()));
@@ -143,6 +165,7 @@ impl<'a> Planner<'a> {
             stock,
             tracks,
             row_ids: row_ids.as_ref(),
+            counts: counts.as_ref(),
         };
         let mut waiting = Vec::new();
         let mut grew: Vec<String> = Vec::new();
@@ -399,7 +422,7 @@ impl<'a> Planner<'a> {
                     "{e}, even after every addon's changes{}",
                     self.removed_note(origin, e, db)
                 ),
-                _ => e.to_string(),
+                _ => format!("{e}{}", self.lowered_note(origin, &e.to_string())),
             })
             .collect();
         match self.lenient.get(&origin.addon) {
@@ -427,6 +450,7 @@ impl<'a> Planner<'a> {
             false => "removed or renamed",
         };
         let names: Vec<&str> = by.iter().map(|(id, _)| self.name(id)).collect();
+        let imported = by.iter().any(|(id, _)| self.imported.contains(id));
         let list = match names.split_last() {
             Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
             _ => names.join(""),
@@ -436,9 +460,50 @@ impl<'a> Planner<'a> {
             _ => "them",
         };
         let edits = self.name(&origin.addon);
+        let or_move = match imported {
+            true => String::new(),
+            false => format!(", or move {them} after {edits}"),
+        };
         format!(
-            ": {edits} edits that row, but {list} {verb} it earlier in the load. Turn {list} off, or move {them} after {edits}"
+            ": {edits} edits that row, but {list} {verb} it earlier in the load. Turn {list} off{or_move}"
         )
+    }
+
+    // Which other addon to turn off when `error` is a row `origin` adds landing on a place already taken: the last one
+    // that lowered the count of a table on that row's path to the row or below. Empty when none did.
+    fn lowered_note(&self, origin: &Origin, error: &str) -> String {
+        let Some(path) = error
+            .strip_suffix(" already exists")
+            .and_then(|e| e.split_whitespace().last())
+        else {
+            return String::new();
+        };
+        let number = |v: &Option<String>| v.as_deref().and_then(|v| v.trim().parse::<usize>().ok());
+        let parts: Vec<&str> = path.split('.').collect();
+        for (at, part) in parts.iter().enumerate() {
+            let Some((word, row)) = part.rsplit_once('_') else {
+                continue;
+            };
+            let Ok(row) = row.parse::<usize>() else {
+                continue;
+            };
+            let key = fnv1a64(instance_count_path(&parts[..at].join("."), word));
+            let by = self.rewrites.iter().rev().find(|(rank, r)| {
+                r.key == key
+                    && self.ranks[*rank].addon != origin.addon
+                    && number(&r.now)
+                        .zip(number(&r.was))
+                        .is_some_and(|(now, was)| now < was && now <= row)
+            });
+            if let Some((rank, _)) = by {
+                let other = self.name(&self.ranks[*rank].addon);
+                return format!(
+                    ": {other} lowers the number of rows in that table, so a row already there is in the way. \
+                     Turn {other} off"
+                );
+            }
+        }
+        String::new()
     }
 
     // The addons before `origin` in load order whose ops removed or renamed a row that `e`'s path selects, in load
@@ -512,7 +577,28 @@ impl<'a> Planner<'a> {
         let mut ours = DbReport::default();
         let lists = self.lists.as_ref().filter(|l| l.touched(ops));
         let was = lists.map(|l| l.before(db));
-        let (replaced, failed) = apply_db_ops_lenient(db, ops, names, &mut ours);
+        let stock = lists
+            .filter(|_| self.lists_guarded.contains(&origin.addon))
+            .map(|l| (l, l.rows(db, names)));
+        let (mut replaced, failed) = apply_db_ops_lenient(db, ops, names, &mut ours);
+        let guarded_lists = stock.is_some();
+        if let (Some((lists, rows)), Some(was)) = (stock, &was) {
+            let left = lists.leave_out(db, names, was, rows);
+            let in_row = |p: &str| {
+                left.rows
+                    .iter()
+                    .any(|r| p.strip_prefix(r).is_some_and(|x| x.starts_with('.')))
+            };
+            replaced.retain(|k| !left.keys.contains(k));
+            ours.rewrites.retain(|r| !left.keys.contains(&r.key));
+            ours.added_rows.retain(|r| !in_row(&r.row));
+            if !left.lists.is_empty() {
+                self.left_lists
+                    .entry(origin.addon.clone())
+                    .or_default()
+                    .extend(left.lists);
+            }
+        }
         report
             .lines
             .extend(ours.lines.into_iter().map(|l| format!("{}: {l}", origin.addon)));
@@ -525,10 +611,25 @@ impl<'a> Planner<'a> {
         if ours.stock_removals > 0 {
             *self.stock_removals.entry(origin.addon.clone()).or_default() += ours.stock_removals;
         }
+        if ours.kept_counts > 0 {
+            *self.kept_counts.entry(origin.addon.clone()).or_default() += ours.kept_counts;
+        }
+        for key in &ours.kept_rows {
+            if let Some(by) = self.added_keys.borrow().get(key) {
+                *self
+                    .kept_rows
+                    .entry((origin.addon.clone(), by.clone()))
+                    .or_default() += 1;
+            }
+        }
+        for key in ours.added_rows.iter().flat_map(|r| &r.keys) {
+            self.added_keys.borrow_mut().insert(*key, origin.addon.clone());
+        }
         if ours.track_removals > 0 {
             *self.track_removals.entry(origin.addon.clone()).or_default() += ours.track_removals;
         }
-        if let (Some(lists), Some(was)) = (lists, was) {
+        // What an imported addon keeps of its changes to the lists takes none of the game's away.
+        if let (Some(lists), Some(was), false) = (lists, was, guarded_lists) {
             let kept = lists.missing(db, &was);
             if !kept.is_empty() {
                 self.kept_lists

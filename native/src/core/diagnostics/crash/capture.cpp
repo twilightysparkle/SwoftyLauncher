@@ -16,6 +16,7 @@ namespace runtime {
 void hud_fatal();
 void session_host_exit();
 void net_trace_flush();
+void phys_island_exit();
 }
 
 namespace render::d3d12 {
@@ -502,6 +503,7 @@ void on_exit(const char *fn, UINT code)
     perf::stop(EXIT_WRITER_WAIT_MS);
     runtime::session_host_exit();
     runtime::net_trace_flush();
+    runtime::phys_island_exit();
     if (InterlockedExchange(&capture.exited, 1) || !enter())
         return;
     bool early = !process.window_reached, stack = code || early;

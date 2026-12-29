@@ -200,6 +200,19 @@ jobs:
       - name: Build the tests
         run: cargo nextest run --workspace --profile ci --no-run
 
+      # The swofty CLI must not link a webview: GTK and WebKitGTK are for swofty-ads alone (packages/render-host).
+      # This build has every binary's features merged, as the release build has. swofty-ads must show WebKitGTK,
+      # or the check is not seeing what it should.
+      - name: The CLI links no GTK or WebKit
+        if: runner.os == 'Linux'
+        run: |
+          readelf -d target/debug/swofty-ads | grep NEEDED | grep -qE 'libwebkit2gtk|libgtk-3' \
+            || { echo "::error::swofty-ads shows no WebKitGTK; the check is broken"; exit 1; }
+          if readelf -d target/debug/swofty | grep NEEDED | grep -E 'gtk|gdk|webkit|javascriptcore|soup'; then
+            echo "::error::the swofty CLI links GTK or WebKit"
+            exit 1
+          fi
+
       # rust-cache saves at the end of a job that succeeded, or of any job once CACHE_ON_FAILURE is true. Set
       # here, a failing or cancelled test run still saves the finished build; a build that failed or was
       # cancelled halfway saves nothing, which would otherwise sit under the exact key and never be completed.

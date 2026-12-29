@@ -135,6 +135,7 @@ src/core/guards/session/humans_first_guard.cpp: guards::SiteGuard guard{guards::
 src/core/guards/session/marshal_lights_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::marshal_lights,
 src/core/guards/session/quali_tyres_guard.cpp: QualiTyresGuard guard;
 src/core/guards/session/race_end_probe.cpp: guards::SiteGuard guard{guards::CoreSetId::race_end_probe,
+src/core/guards/session/pit_stint_guard.cpp: guards::SiteGuard guard{
 src/core/guards/session/red_flag_recompute_guard.cpp: guards::SiteGuard guard{guards::CoreSetId::red_flag_recompute,
 src/core/guards/session/saved_race_guard.cpp: SavedRaceLog guard;
 src/core/guards/session/session_enter.cpp: guards::SiteGuard guard{guards::CoreSetId::session_enter,

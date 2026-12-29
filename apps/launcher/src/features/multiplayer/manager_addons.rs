@@ -504,7 +504,7 @@ pub(super) fn reason(why: &NotGot, version: &str, private: bool) -> String {
         NotGot::Offline(_) => tr("The download broke off. Check your connection."),
         NotGot::Unlisted(_) if private => {
             return trf!(
-                "{version} isn't in the Addon Browser. Ask the host for their file: everyone needs the same one.",
+                "{version} isn't in Discover. Ask the host for their file: everyone needs the same one.",
                 version = version
             );
         }
@@ -1848,7 +1848,7 @@ mod tests {
         };
         assert_eq!(
             reason(why, "1.0.0", true),
-            "1.0.0 isn't in the Addon Browser. Ask the host for their file: everyone needs the same one."
+            "1.0.0 isn't in Discover. Ask the host for their file: everyone needs the same one."
         );
         assert_eq!(
             reason(why, "1.0.0", false),

@@ -62,6 +62,7 @@ def main():
     ap.add_argument('--host-cxx', default='c++')
     ap.add_argument('--jobs', type=int, help='slots for compiles, links and host test runs')
     ap.add_argument('--wine-jobs', type=int, help='slots for Wine test runs')
+    ap.add_argument('--skip-group', default='', help='a group that `test` and `test-wine` leave out')
     a = ap.parse_args()
     b = a.builddir
     cpu, wine_pool = ('  pool = cpu', '  pool = wine') if a.jobs and a.wine_jobs else (None, None)
@@ -211,6 +212,8 @@ def main():
         done = ranked(s.name, f'{d}/ok', 1 if s.programs else PRIORITY)
         if s.group:
             groups.setdefault(s.group, []).append(done)
+            if s.group == a.skip_group:
+                continue
         (wine if s.wine else host).append(done)
         table.append((s.name, 'wine' if s.wine else 'host', s.title))
 
@@ -236,6 +239,8 @@ def main():
         unknown = [x for x in s.after if x not in names]
         if unknown:
             sys.exit(f'test_graph.py: {s.name} runs after {unknown}, which are not tests')
+    if a.skip_group and a.skip_group not in groups:
+        sys.exit(f'test_graph.py: --skip-group {a.skip_group} is not a group')
     for group, done in groups.items():
         claim(group)
         lines.append(f'build {group}: phony {" ".join(done)}')

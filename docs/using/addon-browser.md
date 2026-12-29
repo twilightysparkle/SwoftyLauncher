@@ -1,11 +1,11 @@
 ---
-title: Addon Browser
-description: Finding, installing and starring community addons in the launcher's Addon Browser - search, categories, sorting, filters, media, creators, updates and publishing your own.
+title: Discover
+description: Finding, installing and starring community addons in the launcher's Discover section - search, categories, sorting, filters, media, creators, updates and publishing your own.
 ---
 
-# Addon Browser
+# Discover {#addon-browser}
 
-The **Addon Browser** is **Browser** in the section bar of **Discover**. It lists the addons creators publish to Swofty Launcher. Every version is reviewed before it's listed.
+**Addons**, the first tab of **Discover**, lists the addons creators publish to Swofty Launcher. Every version is reviewed before it's listed.
 
 ## Find an addon
 
@@ -42,9 +42,9 @@ Select **Install**. The launcher queues the newest version that works with your 
 
 ## Downloads {#downloads}
 
-The **Downloads** page lists Addon Browser installs and updates, including **Update addons** jobs. Each row shows its status and any error.
+The **Downloads** page lists Discover installs and updates, including **Update addons** jobs. Each row shows its status and any error.
 
-The download card hangs under the top bar, at the centre of the page, while a job is queued or active. It names the addon being installed, shows its progress and adds **+N more** when other jobs wait. It slides away a few seconds after the queue empties and stays hidden on the **Downloads** page. A failed install keeps the card visible in a warning colour until you select **X** or open **Downloads**. There is no Downloads entry in the top bar; open the page from the card or from the links in the Addon Browser.
+The download card hangs under the top bar, at the centre of the page, while a job is queued or active. It names the addon being installed, shows its progress and adds **+N more** when other jobs wait. It slides away a few seconds after the queue empties and stays hidden on the **Downloads** page. A failed install keeps the card visible in a warning colour until you select **X** or open **Downloads**. There is no Downloads entry in the top bar; open the page from the card or from the links in Discover.
 
 - **Concurrent jobs** sets how many installs can run at once, from 1 to 10. The default is 2. An install occupies a slot while it downloads its required addons, verifies files and installs them. Changing the limit does not interrupt an active job.
 - **Remove** takes a queued job out of the queue. It cannot stop an active install.
@@ -60,8 +60,8 @@ An installed addon joins every modded profile, turned off, whichever profile was
 An addon can require other addons (its manifest's [`requires`](/reference/addons/manifest#requires-conflicts-load-after)). Installing it installs them too, first:
 
 - A required addon you have at a matching version, or one built into the launcher, stays as it is.
-- A required addon you don't have, or have at a version that doesn't match, comes from the Addon Browser: the newest version that matches and works with your launcher. A required addon's own requirements install the same way.
-- When a required addon isn't on the Addon Browser, no version of it matches, or replacing yours would break another addon you have, the launcher refuses the install and names the unmet requirements. If an install fails after a required addon was installed, that addon stays installed; **Downloads** lists it in the failed result.
+- A required addon you don't have, or have at a version that doesn't match, comes from Discover: the newest version that matches and works with your launcher. A required addon's own requirements install the same way.
+- When a required addon isn't in Discover, no version of it matches, or replacing yours would break another addon you have, the launcher refuses the install and names the unmet requirements. If an install fails after a required addon was installed, that addon stays installed; **Downloads** lists it in the failed result.
 
 The addon's page lists **Also installs** with the other addons the install brings, and its card shows the same line. **Downloads** shows the current requirement and progress, and **Activity** records what else was installed. Each version in **Versions** lists what it requires.
 
@@ -79,7 +79,7 @@ The error's second line holds the network error, and `state/registry.log` in the
 
 ## Updates
 
-When an installed addon that is on in your active profile has a newer version, an **Update addons** link appears next to **Play**, with the updates listed. This includes an addon you installed from a file. An import with an Addon Browser addon's id gets no updates and shows **Your import v1.0.0 has this id** instead of **Install**; remove the import on the **Addons** page to install that addon. Updates for addons that are off are listed here and on the Addons page without changing **Play**, unless **Update turned-off addons** is on in [Settings](/using/settings#general). See [Updating](/using/updating#addon-updates).
+When an installed addon that is on in your active profile has a newer version, an **Update addons** link appears next to **Play**, with the updates listed. This includes an addon you installed from a file. An import with the id of an addon in Discover gets no updates and shows **Your import v1.0.0 has this id** instead of **Install**; remove the import on the **Addons** page to install that addon. Updates for addons that are off are listed here and on the Addons page without changing **Play**, unless **Update turned-off addons** is on in [Settings](/using/settings#general). See [Updating](/using/updating#addon-updates). An update leaves an addon on or off, and in its place in the load order, as it was.
 
 ## Stars
 
@@ -91,7 +91,7 @@ Select a creator's name, or open **Creators**, for their page: their bio and lin
 
 ## Publish your own
 
-Creators with the **Swofty Launcher Addon Creator** role on the [Swofty Discord](https://discord.swofty.net) publish on the [Publish page](/publish/). Sign in there with Discord, or with the email account you use in the launcher; for an email account, ask Swofty in the Discord to turn publishing on. Each version goes to review first, and appears in the Addon Browser once it's approved.
+Creators with the **Swofty Launcher Addon Creator** role on the [Swofty Discord](https://discord.swofty.net) publish on the [Publish page](/publish/). Sign in there with Discord, or with the email account you use in the launcher; for an email account, ask Swofty in the Discord to turn publishing on. Each version goes to review first, and appears in Discover once it's approved.
 
 A new addon's id starts with a namespace of yours, such as `yourname.my-addon`: your Discord username, or up to 3 team or brand names you claim by publishing the first addon in them. An email account has no username namespace, so it claims one. Only you can publish new addons in your namespaces. The site lists your namespaces above the upload box, and a refused id comes with the namespaces you can use and a suggested id. Addons published before namespaces keep their ids ([`id`](/reference/addons/manifest#identity)).
 

@@ -257,6 +257,8 @@ define([], function () {
                 busy: client.busy || null,
                 room: room,
                 link: (doc && doc.link) || null,
+                link_code: String((doc && doc.link_code) || ""),
+                link_reason: String((doc && doc.link_reason) || ""),
                 ui_off: String((doc && doc.ui_off) || ""),
                 live: (room && doc.live) || null,
                 transfer: (room && doc.transfer) || null,

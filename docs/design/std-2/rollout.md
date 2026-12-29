@@ -57,7 +57,7 @@ Each release goes through the usual flow: a prep commit on main, the main CI, th
 
 **Done when:**
 
-- the gate passes on every Addon Browser addon made for 1.5 and earlier;
+- the gate passes on every published addon made for 1.5 and earlier;
 - Progressive on the registry matches Progressive 1.2 in game: the same seats, swaps, ratings, logos, fuel and follow contracts in a 2016 and a 2017 career;
 - the what-if example's 2017 change shows on Choose Driver, on the grid, in follow mode and in the season's ratings. A career already in its 2017 season keeps the old grid, and a career still in 2016 races the change when it reaches 2017;
 - Classic Seasons on the registry gives the same game as 0.6.x: the database the core loads matches, row for row, the one 0.6.x's operations build, and Time Trial shows the same cars, liveries and sounds;
@@ -100,7 +100,7 @@ Each release goes through the usual flow: a prep commit on main, the main CI, th
 ### After 1.6
 
 - A new registry, hook point or operation ships as experimental first. It becomes stable once two addons use it (see [Status](/std/versioning#status)).
-- Addons on the Addon Browser may use experimental APIs. The Browser shows an "experimental API" badge on them.
+- Published addons may use experimental APIs. Discover shows an "experimental API" badge on them.
 - Any experimental shape a published addon uses is kept, with an adapter, at the next release. The release check runs those addons and tells their authors.
 
 ## The docs

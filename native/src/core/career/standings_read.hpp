@@ -25,6 +25,29 @@ namespace sd = runtime::standings_drop;
 constexpr size_t RESULTS_ROUNDS = 0xd0, RESULT_SIZE = 0x10;
 constexpr size_t RESULT_POSITION = 4, RESULT_STATUS = 0xc;
 
+constexpr uint32_t FAILURES_BEFORE_LOG = 10;
+
+// One log line per launch, once FAILURES_BEFORE_LOG reads in a row have failed: a career that is still loading fails a few.
+struct ReadFailures {
+    uint32_t in_a_row = 0;
+    bool logged = false;
+
+    bool due(bool failed)
+    {
+        in_a_row = failed ? in_a_row + 1 : 0;
+        if (logged || in_a_row < FAILURES_BEFORE_LOG)
+            return false;
+        return logged = true;
+    }
+};
+
+inline bool failed_at(const char **why, const char *part)
+{
+    if (why)
+        *why = part;
+    return false;
+}
+
 struct Finish {
     uint32_t session = 0;
     int32_t position = 0;
@@ -160,16 +183,20 @@ inline bool read_results(uint64_t standings, sd::Read read, void *user, std::vec
     return true;
 }
 
-// The season's standings at `standings`: false when any vector, session or record the read walks doesn't read whole.
-inline bool read(uint64_t standings, sd::Read read, void *user, Standings &out)
+// The season's standings at `standings`: false when any vector, session or record the read walks doesn't read whole,
+// with that part in `why`.
+inline bool read(uint64_t standings, sd::Read read, void *user, Standings &out, const char **why = nullptr)
 {
     std::vector<sd::Record> order;
     std::vector<sd::PointsRound> points;
     std::vector<ResultsRound> results;
     size_t n = 0;
-    if (!read_order(standings, read, user, order) || !rounds_of(standings + sd::POINTS_ROUNDS, read, user, n) ||
-        !sd::read_points(standings, read, user, points) || !read_results(standings, read, user, results))
-        return false;
+    if (!read_order(standings, read, user, order))
+        return failed_at(why, "the finishing order");
+    if (!rounds_of(standings + sd::POINTS_ROUNDS, read, user, n) || !sd::read_points(standings, read, user, points))
+        return failed_at(why, "the points rounds");
+    if (!read_results(standings, read, user, results))
+        return failed_at(why, "the results");
     out = {};
     out.rounds = std::max(points.size(), results.size());
     out.sessions.resize(out.rounds);
@@ -216,14 +243,16 @@ inline bool read_start_order(uint64_t side, sd::Read read, void *user, std::vect
 // The constructors' standings at `side` (Season + SEASON_CONSTRUCTORS): the table's latest session gives the order and
 // the totals, the season-start order while nothing is scored; each round's points add up its points sessions. False
 // when a vector, session or record the read walks doesn't read whole.
-inline bool read_constructors(uint64_t side, sd::Read read, void *user, Constructors &out)
+inline bool read_constructors(uint64_t side, sd::Read read, void *user, Constructors &out, const char **why = nullptr)
 {
     std::vector<sd::Record> order;
     std::vector<sd::PointsRound> points;
-    if (!read_order(side, read, user, order) || !sd::read_points(side, read, user, points))
-        return false;
+    if (!read_order(side, read, user, order))
+        return failed_at(why, "the finishing order");
+    if (!sd::read_points(side, read, user, points))
+        return failed_at(why, "the points rounds");
     if (order.empty() && !read_start_order(side, read, user, order))
-        return false;
+        return failed_at(why, "the start order");
     out = {};
     out.rounds = points.size();
     for (const sd::Record &entry : order) {

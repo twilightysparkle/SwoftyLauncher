@@ -292,6 +292,8 @@ test("an unknown reason and orders that stay in the player's own game", () => {
         "Changing the set-up during a session is switched off right now. Set the car up before the session starts."])
         assert.equal(model.plainReason(why), "Set-up is locked now");
     assert.equal(model.plainReason("the car is not in its garage"), "Must be in its garage");
+    assert.equal(model.plainReason("car 1: There isn't enough fuel left for another run. Set the car up first, with fuel for the run."), "Add fuel in set-up");
+    assert.equal(model.plainReason("car 1: There isn't enough fuel left for another run. Your car can't be refuelled during a session yet."), "Not enough fuel");
     assert.equal(model.plainReason("car 2: These tyres are already on the car. Pick another set."), "Already on this set");
     const g = game();
     for (const c of ["strategy", "pause", "playback_rate", "radio", "constructor"])

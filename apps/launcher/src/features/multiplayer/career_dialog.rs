@@ -673,13 +673,13 @@ impl Shell {
                     })
                     .when(!offer.lost.reset.is_empty(), |d| {
                         d.child(Callout::warning(trf!(
-                            "The settings of {names} go back to their defaults in this career. To keep them, update the addon in the Addon Browser first, then open this again.",
+                            "The settings of {names} go back to their defaults in this career. To keep them, update the addon in Discover first, then open this again.",
                             names = offer.lost.reset.join(", ")
                         )))
                     })
                     .when(!offer.lost.missing.is_empty(), |d| {
                         d.child(Callout::warning(trf!(
-                            "Not installed here: {names}. Any settings this career has for them go back to their defaults. To keep them, install the addons from the Addon Browser first, then open this again.",
+                            "Not installed here: {names}. Any settings this career has for them go back to their defaults. To keep them, install the addons from Discover first, then open this again.",
                             names = offer.lost.missing.join(", ")
                         )))
                     })
@@ -723,7 +723,7 @@ impl Shell {
                 )
             })
             .child(div().text_size(font_px(13.)).text_color(p.text_muted).child(tr(
-                "The career's addons move to the Addon Browser's newest versions. Your partner gets them the next time you play it together.",
+                "The career's addons move to Discover's newest versions. Your partner gets them the next time you play it together.",
             )))
             .child(body)
             .children(change.error.clone().map(|e| Callout::error(e).title(tr("The update didn't finish"))))

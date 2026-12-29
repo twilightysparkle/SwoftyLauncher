@@ -831,19 +831,20 @@ fn skips_removals_of_stock_records_so_runtime_edits_still_apply() {
     std::fs::remove_dir_all(&root).ok();
 }
 
-#[test]
-fn warns_of_the_entrant_lists_an_addon_renames_or_removes() {
+const WHITELIST: &str = "content_sets.content_set_0.available_entrant_lists_0.entrant_lists";
+
+const SETUP_LISTS: &str = "entrants.entrant_setup_modes.entrant_setup_mode_0.entrant_lists";
+
+/// The build of one addon's `ops` over three stock entrant lists, and the database it made. An importer made the
+/// addon when `imported`.
+fn build_lists(test: &str, imported: bool, ops: &[String]) -> (super::super::Built, Gvdb) {
     use swofty_formats::gvdb::Record;
-    if loader_dir().is_some() {
-        return;
-    }
-    let root = std::env::temp_dir().join(format!("swofty-build-keeplists-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("swofty-build-lists-{test}-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let dir = root.join("game");
     std::fs::create_dir_all(dir.join("game_package/gamedatabases")).unwrap();
     std::fs::write(dir.join(crate::GAME_EXE), "exe").unwrap();
     let lists = "entrants.entrant_lists";
-    let whitelist = "content_sets.content_set_0.available_entrant_lists_0.entrant_lists";
     let mut records = vec![
         Record::new(&format!("{lists}._entrant_list_instancecount_"), 0, "3"),
         Record::new("content_sets._content_set_instancecount_", 0, "1"),
@@ -852,7 +853,13 @@ fn warns_of_the_entrant_lists_an_addon_renames_or_removes() {
             0,
             "1",
         ),
-        Record::new(whitelist, 13, "f1_2026,f2_2026,f2_2025"),
+        Record::new(WHITELIST, 13, "f1_2026,f2_2026,f2_2025"),
+        Record::new(
+            "entrants.entrant_setup_modes._entrant_setup_mode_instancecount_",
+            0,
+            "1",
+        ),
+        Record::new(SETUP_LISTS, 13, "f2_2026"),
     ];
     for (i, (name, id)) in [("f1_2026", "67"), ("f2_2026", "104"), ("f2_2025", "95")]
         .into_iter()
@@ -880,28 +887,21 @@ fn warns_of_the_entrant_lists_an_addon_renames_or_removes() {
     let store = Store::new(root.join("data"));
     let src = root.join("src").join("t.old");
     std::fs::create_dir_all(&src).unwrap();
+    let origin = match imported {
+        true => r#""origin": { "tool": "teamsimplified.mods", "file": "Teams.zip" },"#,
+        false => "",
+    };
     std::fs::write(
         src.join("swofty.json"),
-        r#"{ "schema_version": 1, "id": "t.old", "name": "Old Team Pack", "version": "1.0.0", "author": "t",
-             "compat": { "game": "f1_25" }, "operations": { "assets": ["ops.json"] } }"#,
+        format!(
+            r#"{{ "schema_version": 1, "id": "t.old", "name": "Old Team Pack", "version": "1.0.0", "author": "t", {origin}
+                 "compat": {{ "game": "f1_25" }}, "operations": {{ "assets": ["ops.json"] }} }}"#
+        ),
     )
     .unwrap();
-    let put = |key: &str, value: &str| {
-        format!(
-            r#"{{"op":"db.put-record","key":"{key}","type":0,"value":"{}"}}"#,
-            hex(value.as_bytes())
-        )
-    };
-    let ops = [
-        put(&format!("{lists}._entrant_list_instancecount_"), "2"),
-        put(&format!("{lists}.entrant_list_1._metadata_"), "f2_2025"),
-        put(&format!("{lists}.entrant_list_1.stat_id"), "95"),
-        put(whitelist, "f1_2026,f2_2025"),
-    ]
-    .join(",");
     std::fs::write(
         src.join("ops.json"),
-        format!(r#"{{ "schema_version": 1, "ops": [{ops}] }}"#),
+        format!(r#"{{ "schema_version": 1, "ops": [{}] }}"#, ops.join(",")),
     )
     .unwrap();
     store.install_addon(&src).unwrap();
@@ -910,26 +910,232 @@ fn warns_of_the_entrant_lists_an_addon_renames_or_removes() {
         .unwrap();
 
     let built = build(&store, "default", &game).unwrap();
+    let out = match built.plan.data.get(GVDB) {
+        Some(path) => Gvdb::parse(&std::fs::read(path).unwrap()).unwrap(),
+        None => stock,
+    };
+    std::fs::remove_dir_all(&root).ok();
+    (built, out)
+}
+
+// An older database: its second list has the third one's name and id, so the second name is gone, and its content
+// set does without it.
+fn older_lists() -> Vec<String> {
+    let lists = "entrants.entrant_lists";
+    vec![
+        put_text(&format!("{lists}._entrant_list_instancecount_"), "2"),
+        put_text(&format!("{lists}.entrant_list_1._metadata_"), "f2_2025"),
+        put_text(&format!("{lists}.entrant_list_1.stat_id"), "95"),
+        put_text(WHITELIST, "f1_2026,f2_2025"),
+    ]
+}
+
+fn list_field(db: &Gvdb, row: usize, field: &str) -> Option<String> {
+    db.get_text(&format!("entrants.entrant_lists.entrant_list_{row}.{field}"))
+}
+
+#[test]
+fn warns_of_the_entrant_lists_an_addon_renames_or_removes() {
+    if loader_dir().is_some() {
+        return;
+    }
+    let (built, out) = build_lists("own", false, &older_lists());
     let line = "Old Team Pack: renames or removes the entrant list(s) f2_2026; F2 menus may crash with it";
     assert!(built.warnings.iter().any(|w| w == line), "{:?}", built.warnings);
     assert_eq!(
         built.report.kept_lists,
         BTreeMap::from([("t.old".to_owned(), vec!["f2_2026".to_owned()])])
     );
-    let out = Gvdb::parse(&std::fs::read(&built.plan.data[GVDB]).unwrap()).unwrap();
+    assert!(built.report.left_out_lists.is_empty());
     assert_eq!(
-        out.get_text(&format!("{lists}._entrant_list_instancecount_"))
+        out.get_text("entrants.entrant_lists._entrant_list_instancecount_")
             .as_deref(),
         Some("2")
     );
+    assert_eq!(list_field(&out, 1, "_metadata_").as_deref(), Some("f2_2025"));
+    assert_eq!(out.get_text(WHITELIST).as_deref(), Some("f1_2026,f2_2025"));
+}
+
+#[test]
+fn an_imported_mod_loses_its_changes_to_a_list_it_renames_and_keeps_the_rest() {
+    if loader_dir().is_some() {
+        return;
+    }
+    let lists = "entrants.entrant_lists";
+    let ops = [
+        put_text(&format!("{lists}.entrant_list_0.display_name"), "lng_mod"),
+        put_text(&format!("{lists}.entrant_list_1._metadata_"), "f2_old"),
+        put_text(&format!("{lists}.entrant_list_1.stat_id"), "96"),
+        put_text(&format!("{lists}.entrant_list_1.display_name"), "lng_f2_old"),
+        put_text(&format!("{lists}.entrant_list_1.available"), "False"),
+        put_text(&format!("{lists}.entrant_list_3._metadata_"), "mod_list"),
+        put_text(&format!("{lists}.entrant_list_3.stat_id"), "200"),
+        put_text(&format!("{lists}._entrant_list_instancecount_"), "4"),
+        put_text(WHITELIST, "f1_2026,f2_old,f2_2025,mod_list"),
+        put_text(SETUP_LISTS, "f2_old"),
+    ];
+    let (built, out) = build_lists("renamed", true, &ops);
+    let line = "Old Team Pack: made for an older version of the game: its changes to the entrant list(s) f2_2026 in \
+                its database left out; the game looks each list up by name, and doesn't start or crashes without it";
+    assert!(built.warnings.iter().any(|w| w == line), "{:?}", built.warnings);
     assert_eq!(
-        out.get_text(&format!("{lists}.entrant_list_1._metadata_"))
-            .as_deref(),
-        Some("f2_2025")
+        built.report.left_out_lists,
+        BTreeMap::from([("t.old".to_owned(), vec!["f2_2026".to_owned()])])
     );
-    assert_eq!(out.get_text(&format!("{lists}.entrant_list_3._metadata_")), None);
-    assert_eq!(out.get_text(whitelist).as_deref(), Some("f1_2026,f2_2025"));
-    std::fs::remove_dir_all(&root).ok();
+    assert!(built.report.kept_lists.is_empty());
+    assert_eq!(list_field(&out, 1, "_metadata_").as_deref(), Some("f2_2026"));
+    assert_eq!(list_field(&out, 1, "stat_id").as_deref(), Some("104"));
+    assert_eq!(
+        list_field(&out, 1, "display_name").as_deref(),
+        Some("lng_f2_2026")
+    );
+    assert_eq!(list_field(&out, 1, "available"), None);
+    assert_eq!(list_field(&out, 0, "display_name").as_deref(), Some("lng_mod"));
+    assert_eq!(list_field(&out, 3, "_metadata_").as_deref(), Some("mod_list"));
+    assert_eq!(
+        out.get_text(WHITELIST).as_deref(),
+        Some("f1_2026,f2_2026,f2_2025,mod_list")
+    );
+    assert_eq!(out.get_text(SETUP_LISTS).as_deref(), Some("f2_2026"));
+}
+
+/// An importer's build of `ops` leaves every change of theirs and says nothing of the lists.
+fn keeps_as_it_is(test: &str, rows: &[&str], whitelist: &str, setup: &str) {
+    let lists = "entrants.entrant_lists";
+    let mut ops: Vec<String> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, name)| put_text(&format!("{lists}.entrant_list_{i}._metadata_"), name))
+        .collect();
+    ops.push(put_text(
+        &format!("{lists}._entrant_list_instancecount_"),
+        &rows.len().to_string(),
+    ));
+    ops.push(put_text(WHITELIST, whitelist));
+    ops.push(put_text(SETUP_LISTS, setup));
+    let (built, out) = build_lists(test, true, &ops);
+    assert!(built.report.left_out_lists.is_empty() && built.report.kept_lists.is_empty());
+    assert!(
+        !built.warnings.iter().any(|w| w.contains("entrant list")),
+        "{:?}",
+        built.warnings
+    );
+    for (i, name) in rows.iter().enumerate() {
+        assert_eq!(list_field(&out, i, "_metadata_").as_deref(), Some(*name));
+    }
+    assert_eq!(out.get_text(WHITELIST).as_deref(), Some(whitelist));
+    assert_eq!(out.get_text(SETUP_LISTS).as_deref(), Some(setup));
+}
+
+#[test]
+fn an_imported_mod_that_inserts_or_reorders_lists_or_swaps_one_into_a_setup_mode_stays_as_it_is() {
+    if loader_dir().is_some() {
+        return;
+    }
+    keeps_as_it_is(
+        "inserted",
+        &["f1_2026", "mod_list", "f2_2026", "f2_2025"],
+        "f1_2026,mod_list,f2_2026,f2_2025",
+        "f2_2026",
+    );
+    keeps_as_it_is(
+        "reordered",
+        &["f1_2026", "f2_2025", "f2_2026"],
+        "f1_2026,f2_2025,f2_2026",
+        "f2_2026",
+    );
+    keeps_as_it_is(
+        "swapped",
+        &["f1_2026", "f2_2026", "f2_2025", "mod_list"],
+        "f1_2026,f2_2026,f2_2025,mod_list",
+        "mod_list",
+    );
+}
+
+#[test]
+fn an_imported_mod_that_leaves_a_setup_mode_without_a_list_gets_its_stock_lists_back() {
+    if loader_dir().is_some() {
+        return;
+    }
+    let renamed = [
+        put_text("entrants.entrant_lists.entrant_list_2._metadata_", "f1_1990"),
+        put_text(SETUP_LISTS, "f1_1990"),
+    ];
+    let blanked = [put_text(SETUP_LISTS, "")];
+    let cases: [(&str, &[String], &str, &[&str]); 2] = [
+        (
+            "mode-renamed",
+            &renamed,
+            "f2_2025, f2_2026",
+            &["f2_2025", "f2_2026"],
+        ),
+        ("mode-blanked", &blanked, "f2_2026", &["f2_2026"]),
+    ];
+    for (test, ops, named, left) in cases {
+        let (built, out) = build_lists(test, true, ops);
+        assert_eq!(out.get_text(SETUP_LISTS).as_deref(), Some("f2_2026"), "{test}");
+        assert_eq!(list_field(&out, 2, "_metadata_").as_deref(), Some("f2_2025"));
+        let line = format!(
+            "Old Team Pack: made for an older version of the game: its changes to the entrant list(s) {named} "
+        );
+        assert!(
+            built.warnings.iter().any(|w| w.starts_with(&line)),
+            "{:?}",
+            built.warnings
+        );
+        let left: Vec<String> = left.iter().map(|l| (*l).to_owned()).collect();
+        assert_eq!(built.report.left_out_lists.get("t.old"), Some(&left), "{test}");
+    }
+}
+
+#[test]
+fn an_imported_mod_does_not_remove_a_stock_list() {
+    if loader_dir().is_some() {
+        return;
+    }
+    // The row count is left out as it is lowered, or put back with the list it hides.
+    let (_, out) = build_lists("removed", true, &older_lists()[..1]);
+    assert_eq!(
+        out.get_text("entrants.entrant_lists._entrant_list_instancecount_")
+            .as_deref(),
+        Some("3")
+    );
+
+    let name = "entrants.entrant_lists.entrant_list_2._metadata_";
+    let ops = [
+        format!(r#"{{"op":"db.remove-record","key":"{name}","allow_stock_removal":true}}"#),
+        put_text(WHITELIST, "f1_2026,f2_2026"),
+    ];
+    let (built, out) = build_lists("removed-row", true, &ops);
+    assert_eq!(
+        built.report.left_out_lists,
+        BTreeMap::from([("t.old".to_owned(), vec!["f2_2025".to_owned()])])
+    );
+    assert_eq!(list_field(&out, 2, "_metadata_").as_deref(), Some("f2_2025"));
+    assert_eq!(
+        out.get_text(WHITELIST).as_deref(),
+        Some("f1_2026,f2_2026,f2_2025")
+    );
+}
+
+#[test]
+fn an_imported_mod_keeps_a_list_of_its_own() {
+    if loader_dir().is_some() {
+        return;
+    }
+    let lists = "entrants.entrant_lists";
+    let ops = [
+        put_text(&format!("{lists}.entrant_list_3._metadata_"), "mod_list"),
+        put_text(&format!("{lists}._entrant_list_instancecount_"), "4"),
+        put_text(WHITELIST, "f1_2026,f2_2026,f2_2025,mod_list"),
+    ];
+    let (built, out) = build_lists("added", true, &ops);
+    assert!(built.report.left_out_lists.is_empty() && built.report.kept_lists.is_empty());
+    assert_eq!(list_field(&out, 3, "_metadata_").as_deref(), Some("mod_list"));
+    assert_eq!(
+        out.get_text(WHITELIST).as_deref(),
+        Some("f1_2026,f2_2026,f2_2025,mod_list")
+    );
 }
 
 const LISTS: &str = "entrants.entrant_lists";

@@ -57,7 +57,7 @@ const addonLink = (a: any) => `${to("/addons/")}?${new URLSearchParams(s.value.g
                   <span class="sp-text">
                     <a v-if="a.listed" :href="addonLink(a)"><strong>{{ a.name ?? a.id }}</strong></a>
                     <strong v-else>{{ a.name ?? a.id }}</strong>
-                    <small v-if="!a.listed">No longer on the Addon Browser, so it's left out</small>
+                    <small v-if="!a.listed">No longer in Discover, so it's left out</small>
                     <small v-else-if="a.author">{{ a.author }}</small>
                   </span>
                   <span v-if="a.listed && a.size" class="sp-size">{{ fileSize(a.size) }}</span>

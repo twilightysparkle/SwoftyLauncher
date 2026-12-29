@@ -15,7 +15,11 @@ path = "src/main.rs"
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
 swofty-ads = { workspace = true, features = ["view"] }
+swofty-render-host.workspace = true
 wry = "0.57.2"
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

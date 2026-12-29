@@ -1,0 +1,15 @@
+[package]
+name = "swofty-line-thinning"
+description = "Which points of an AI line an F1 Manager 2024 race line keeps, for Swofty Launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# What each search did, and switches for the threads and the early stop, for the tests of swofty-core.
+test-hooks = []
+
+[lints]
+workspace = true

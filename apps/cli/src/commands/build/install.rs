@@ -159,6 +159,7 @@ fn install_checked(
     progress: &dyn Fn(usize, usize),
 ) -> Result<String> {
     crate::commands::setup::gate(store)?;
+    swofty_core::diagnostics::phases::keep_in(Some(store.root.join("state/build-steps.log")));
     Blocked::clear(&store.root).ok();
     stock::Report::clear(&store.root).ok();
     let inst = Installer::new(&store.root, g);
@@ -217,6 +218,14 @@ fn install_checked(
             .map(|dir| (dir, swofty_core::data::space::GAME_NEEDS)),
         ..inst
     };
+    let addons = store.profile(profile)?.enabled().count();
+    let start = swofty_core::data::space::build_start_line(&store.root, &g.dir, addons);
+    swofty_core::diagnostics::phases::note(start);
+    swofty_core::diagnostics::phases::note(format!(
+        "before the build: {} MB free on the game's drive, {} MB in its cache",
+        swofty_core::platform::disk::free_space(&g.dir).map_or("?".to_owned(), |f| (f >> 20).to_string()),
+        swofty_core::cache::link::size(&g.dir) >> 20
+    ));
     let built = timed_build(store, profile, g, integrity, &plugins)?;
     if session {
         crate::commands::laps::note_integrity(

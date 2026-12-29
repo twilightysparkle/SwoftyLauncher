@@ -5,7 +5,7 @@ description: Build an addon with one setting and a launcher plugin that adds a p
 
 # Your first addon
 
-This addon has one setting and a page under **Library** > **Tools** that reports the installed game. The page comes from a **launcher plugin**: a helper program the launcher runs. The helper here is Rust, so you need `cargo` (the Rust toolchain); the protocol is plain JSON, so a plugin can be written in any language.
+This addon has one setting and a page under **Library** > **My tools** that reports the installed game. The page comes from a **launcher plugin**: a helper program the launcher runs. The helper here is Rust, so you need `cargo` (the Rust toolchain); the protocol is plain JSON, so a plugin can be written in any language.
 
 ## The files
 
@@ -39,7 +39,7 @@ my-first-addon/
   ],
   "launcher": {
     "program": { "linux": "bin/my-first-addon", "windows": "bin/my-first-addon.exe" },   // the helper for each OS
-    "sections": [{ "id": "game", "title": "Game", "icon": "gamepad" }]                   // one Tools page
+    "sections": [{ "id": "game", "title": "Game", "icon": "gamepad" }]                   // one My tools page
   }
 }
 ```
@@ -141,7 +141,7 @@ swofty addons enable yourname.my-first-addon     # into the active profile
 
 On Windows, build `my-first-addon.exe` and copy it to `bin/`.
 
-Open **Library**, select **Tools** in the section bar, then **Game**. The launcher starts your helper and calls `view`:
+Open **Library**, select **My tools** in the section bar, then **Game**. The launcher starts your helper and calls `view`:
 
 ```text
 INSTALLED GAME

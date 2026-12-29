@@ -107,8 +107,8 @@ The mod id keeps its library suffix: when another mod in the library has the id 
 - An import installed before these rules keeps its id, such as `mod.testring`, and importing it again replaces it in place.
 - Importing a track again replaces the addon the last import made, under the same id.
 - A zip with a `swofty.json` installs as an addon under that file's `id` ([Install an addon](/using/addons#install-an-addon)), not through the importer.
-- The Addon Browser never updates an import, even when an Addon Browser addon has the same id. It doesn't install over one either: remove the import on the **Addons** page first. The import's row on the **Addons** page shows **Kept separate**, and the Addon Browser's button reads **Your import v1.0.0 has this id**.
-- An import and an Addon Browser addon that add the same track code can both be installed. A build with both on stops: `track testring is added by both imported-mod.testring and mod.testring; turn one of them off on the Addons page`.
+- Discover never updates an import, even when an addon in it has the same id. It doesn't install over one either: remove the import on the **Addons** page first. The import's row on the **Addons** page shows **Kept separate**, and the button in Discover reads **Your import v1.0.0 has this id**.
+- An import and an addon from Discover that add the same track code can both be installed. A build with both on stops: `track testring is added by both imported-mod.testring and mod.testring; turn one of them off on the Addons page`.
 
 ## The manifest
 

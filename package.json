@@ -10,7 +10,7 @@
   },
   "packageManager": "pnpm@12.14.0",
   "scripts": {
-    "prepare": "lefthook install",
+    "prepare": "node scripts/install-hooks.mjs",
     "docs:dev": "pnpm --filter @f1modmanager/docs docs:dev",
     "docs:build": "pnpm --filter @f1modmanager/docs docs:build",
     "fmt": "cargo fmt --all",

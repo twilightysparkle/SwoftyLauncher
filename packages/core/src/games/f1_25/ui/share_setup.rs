@@ -2,7 +2,7 @@
 //! it. The core (native/src/core/frontend/share_setup.cpp) shows it in Time Trial only, writes its two lines and
 //! keeps the driver's choice; the screen raises REFRESH when it opens and TOGGLE on the row's button.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use swofty_formats::pkg::{Node, Pkg, Val};
 
@@ -10,7 +10,7 @@ use super::archives::{Added, read_frag};
 use super::era::{named, set_layout, template_mut};
 use super::node::*;
 use super::track_select::raise_on;
-use super::{Writer, check, hub, idf, track_select_gp, ui_file};
+use super::{Input, Writer, check, hub, idf, track_select_gp, ui_file};
 use crate::Result;
 
 pub const SCREEN: &str = "solo_team_select";
@@ -169,7 +169,7 @@ fn build(src: &Path, ui: &[u8]) -> Result<(Vec<u8>, Added)> {
 /// Adds the row to the home_solo.ui the Grand Prix track select edit built for the archive `rel`. A team select that
 /// can't take it stays as it is, with a warning: nothing is shared without the row.
 pub(super) fn add(
-    input: &dyn Fn(&str) -> PathBuf,
+    input: Input,
     writer: &Writer,
     rel: &str,
     edit: &mut track_select_gp::Edit,

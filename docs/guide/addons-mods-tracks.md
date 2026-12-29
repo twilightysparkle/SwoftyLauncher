@@ -21,7 +21,7 @@ An addon is anything with a `swofty.json`. It can carry any mix of these:
 |---|---|
 | **Operations** | Change the game's data: database rows, in-game text, textures and models in `.erp` archives, menu layouts and loose files. |
 | **Engine plugin** | Adds code inside F1 25, such as a bigger grid or a HUD. |
-| **Launcher plugin** | Adds a page to the launcher, under **Library** > **Tools**, file imports and `swofty` commands. |
+| **Launcher plugin** | Adds a page to the launcher, under **Library** > **My tools**, file imports and `swofty` commands. |
 | **Settings** | Toggles, sliders and choices you set per profile, in the launcher and in game. |
 
 An addon with only operations is a **data addon**. An addon with an engine or launcher plugin is a **code addon**. One addon can be both. [Operations](/reference/data/operations) lists every change an addon can make without code.
@@ -29,7 +29,7 @@ An addon with only operations is a **data addon**. An addon with an engine or la
 Install your addon on the **Addons** page, then turn it on or off for each profile. Two addons come with the launcher:
 
 - **SwoftyMod** loads addons in game and adds **ADDON SETTINGS**. It's always on in modded profiles.
-- **Simplified for Swofty**, Team Simplified's addon, adds the **Importer**, in **Library** > **Tools**. The launcher installs it, keeps it up to date and keeps it on.
+- **Simplified for Swofty**, Team Simplified's addon, adds the **Importer**, in **Library** > **My tools**. The launcher installs it, keeps it up to date and keeps it on.
 
 ## Mod
 
@@ -48,7 +48,7 @@ The Time Trial track select lists the game's tracks on a **Base** tab and added 
 
 The Grand Prix track select has the same two tabs, on LT and RT (LB and RB move between the Solo tabs). On a calendar you build, each round's left and right step through the tracks of the tab, and a round keeps its own track when that is on the other tab. Each round shows the circuit and its length.
 
-An addon that only adds tracks and their names is listed on the **Addons** page under the **Tracks** category. An addon whose own **Tracks** page shows under **Library** > **Tools** lists track addons there instead of on the **Addons** page.
+An addon that only adds tracks and their names is listed on the **Addons** page under the **Tracks** category. An addon whose own **Tracks** page shows under **Library** > **My tools** lists track addons there instead of on the **Addons** page.
 
 ## Profiles and in-game settings
 

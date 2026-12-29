@@ -1,5 +1,6 @@
 //! Work shared out to threads.
 
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::Path;
 use std::sync::Mutex;
@@ -13,6 +14,9 @@ pub(crate) const DELETING: usize = 4;
 
 /// The most threads that read, hash or copy whole files. More than this gained little on an SSD.
 pub(crate) const READING: usize = 4;
+
+/// The most threads that check UI files already read.
+pub(crate) const CHECKING: usize = 6;
 
 /// The fewest files worth a thread of their own.
 const FEWEST_EACH: usize = 64;
@@ -31,6 +35,20 @@ pub(crate) fn readers<'a>(folders: impl IntoIterator<Item = &'a Path>) -> usize 
         true => cores().min(READING),
         false => 1,
     }
+}
+
+/// How many threads do work that needs no drive, `most` at the most. One on a thread of [`in_parallel`], which has
+/// others beside it.
+pub(crate) fn workers(most: usize) -> usize {
+    match SHARED_OUT.get() {
+        true => 1,
+        false => cores().min(most),
+    }
+}
+
+thread_local! {
+    /// Whether this thread is one [`in_parallel`] started.
+    static SHARED_OUT: Cell<bool> = const { Cell::new(false) };
 }
 
 fn cores() -> usize {
@@ -56,6 +74,7 @@ pub(crate) fn in_parallel<T: Sync, R: Send>(
         for first in 0..threads {
             let (next, done, panicked, f) = (&next, &done, &panicked, &f);
             s.spawn(move || {
+                SHARED_OUT.set(true);
                 let mut at = first;
                 while let Some(item) = items.get(at) {
                     match catch_unwind(AssertUnwindSafe(|| f(item))) {
@@ -121,6 +140,15 @@ mod tests {
             let doubled: Vec<usize> = files.iter().map(|n| n * 2).collect();
             assert_eq!(over_files(&files, LOOKING, |n| n * 2), doubled);
         }
+    }
+
+    #[test]
+    fn work_shared_out_does_not_share_its_own_out_again() {
+        let most = cores().min(CHECKING);
+        assert_eq!(workers(CHECKING), most);
+        assert_eq!(in_parallel(&[0, 1], 1, |_| workers(CHECKING)), [most, most]);
+        assert_eq!(in_parallel(&[0, 1], 2, |_| workers(CHECKING)), [1, 1]);
+        assert_eq!(workers(CHECKING), most);
     }
 
     #[test]

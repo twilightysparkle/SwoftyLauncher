@@ -84,6 +84,8 @@ define(["./kit", "./motion", "./native"], function (Kit, Motion, Native) {
         [/another compound/, "Another compound"],
         [/do not change during a race/, "Fixed during a race"],
         [/replace parts on your car/, "Host can't fit parts"],
+        // A car the set-up screen can still fuel says so; the rest only say what is wrong.
+        [/Set the car up first/, "Add fuel in set-up"],
         [/enough fuel left/, "Not enough fuel"],
         [/launcher 1\.13\.25 or newer/, "Both need 1.13.25"],
         [/session is switched off/, "Set-up is locked now"],

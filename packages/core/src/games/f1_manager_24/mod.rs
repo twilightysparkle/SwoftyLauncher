@@ -19,6 +19,7 @@ pub mod modules;
 pub mod movies;
 pub mod multiplayer;
 pub mod native;
+pub mod old_copies;
 pub mod pak_import;
 pub mod play;
 pub mod saves;
@@ -312,6 +313,14 @@ impl Launch for Play {
                 .map_or_else(Vec::new, |saves| tracks::careers::needing(root, &saves)),
             false => Vec::new(),
         }
+    }
+
+    fn old_copies(&self, root: &Path, game_dir: &Path) -> Vec<PathBuf> {
+        old_copies::find(&addons::Store::new(root), game_dir)
+    }
+
+    fn move_old_copies(&self, root: &Path, game_dir: &Path) -> crate::Result<Option<PathBuf>> {
+        old_copies::move_away(root, game_dir, crate::catalog::now_secs())
     }
 
     fn career_unloadable(&self, root: &Path, game_dir: &Path) -> Option<crate::games::UnloadableCareer> {

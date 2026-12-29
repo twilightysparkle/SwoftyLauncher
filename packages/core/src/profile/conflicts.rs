@@ -31,6 +31,9 @@ pub struct Report {
     /// Per addon id, the game's entrant lists it renamed or removed that the build kept.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept_lists: BTreeMap<String, Vec<String>>,
+    /// Per imported mod id, the game's entrant lists whose changes by it the build left out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub left_out_lists: BTreeMap<String, Vec<String>>,
     /// The imported mods whose database changes the build left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left_out_db: Vec<LeftOutDb>,
@@ -240,6 +243,7 @@ pub(crate) fn summarise(
         order: Vec::new(),
         stock_removals: BTreeMap::new(),
         kept_lists: BTreeMap::new(),
+        left_out_lists: BTreeMap::new(),
         left_out_db: Vec::new(),
         waits: Vec::new(),
         missing_entrants: Vec::new(),

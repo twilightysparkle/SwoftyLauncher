@@ -20,6 +20,11 @@ const ITEM: &str = "[career]   item ";
 /// The first day of the next season.
 const SEASON_START: &str = ": StartSeason (";
 const RUNNING: &str = " state 1 ";
+/// The core's line for a career that loaded, which ends in [`ONLINE`] for a co-op one.
+const LOADED: &str = "[career] career.loaded: mode ";
+const ONLINE: &str = ", an online career";
+/// The core's line for a launch into a co-op career room.
+const COOP_LAUNCH: &str = "[cover] room launch: game mode co-op career";
 
 /// The weekend of a `never ran` line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,13 +91,23 @@ struct Scan {
     stuck: Option<Weekend>,
     /// Whether the lines now read list the calendar items of the stuck weekend's Team HQ.
     items: bool,
+    /// Whether the career is a co-op one. Its first round is under way with no session run from the start, so the
+    /// line there is not a stuck weekend. The line carries no season, so the first round of a later season doesn't
+    /// count either.
+    coop: bool,
 }
 
 impl Scan {
     fn line(&mut self, line: &str) {
         if let Some(i) = line.find(NEVER_RAN) {
-            self.stuck = Weekend::parse(&line[i + NEVER_RAN.len()..]);
+            self.stuck =
+                Weekend::parse(&line[i + NEVER_RAN.len()..]).filter(|w| !(self.coop && w.round == 1));
             self.items = false;
+        } else if line.contains(LOADED) {
+            self.coop = line.trim_end().ends_with(ONLINE);
+            self.items = false;
+        } else if line.contains(COOP_LAUNCH) {
+            self.coop = true;
         } else if [TEAM_HQ, SESSION_LOAD, MIDDLE_LEFT_OUT]
             .iter()
             .any(|t| line.contains(t))
@@ -116,7 +131,7 @@ impl Scan {
 }
 
 /// The weekend a session's loader log ends stuck in: its last Team HQ weekend line is a [`NEVER_RAN`] one, and no
-/// session load comes after it.
+/// session load comes after it. A co-op career's first round never counts.
 pub fn stuck_weekend(loader: &str) -> Option<Weekend> {
     let mut scan = Scan::default();
     loader.lines().for_each(|l| scan.line(l));

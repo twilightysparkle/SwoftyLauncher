@@ -29,6 +29,7 @@ struct ThreadName {
 };
 
 HANDLE g_log = INVALID_HANDLE_VALUE;
+PVOID g_noting = nullptr;
 QueryThread g_query_thread = nullptr;
 std::atomic<bool> g_done{false};
 std::atomic<bool> g_began{false};
@@ -245,7 +246,9 @@ void __cdecl on_abort()
 }
 
 // The first quit message of the game's own thread: a splash screen or a dialog posts one on its own thread too. One line
-// from the stack through the handle opened at the start, with nothing looked up, so it adds nothing an exit can wait on.
+// from the stack through the handle opened at the start, with nothing looked up. When the game's own code posted it, the
+// exception notes come off first: on_raised has faulted for want of stack while the game closed, and without it the game
+// should end as it asked to. A quit posted by anything else in the process leaves them on.
 void began(int code, uintptr_t from)
 {
     const uint32_t thread = f1m::crash::context().game_thread.load(std::memory_order_relaxed);
@@ -255,11 +258,14 @@ void began(int code, uintptr_t from)
     SYSTEMTIME t;
     GetSystemTime(&t);
     const bool game = from - g_exe < g_exe_size;
+    const bool off = game && g_noting && RemoveVectoredExceptionHandler(g_noting);
     char line[192];
-    const int n = snprintf(
-        line, sizeof line, "%02u:%02u:%02u.%03u exit begins: the game posted its quit message (%d), from %s+0x%llx, screen %s\n",
-        t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, code, game ? "the game" : "outside the game",
-        static_cast<unsigned long long>(game ? from - g_exe : 0), f1m::crash::context().screen.load(std::memory_order_relaxed));
+    const int n =
+        snprintf(line, sizeof line,
+                 "%02u:%02u:%02u.%03u exit begins: the game posted its quit message (%d), from %s+0x%llx, screen %s%s\n", t.wHour,
+                 t.wMinute, t.wSecond, t.wMilliseconds, code, game ? "the game" : "outside the game",
+                 static_cast<unsigned long long>(game ? from - g_exe : 0),
+                 f1m::crash::context().screen.load(std::memory_order_relaxed), off ? ", exception record off" : "");
     if (n > 0 && static_cast<size_t>(n) < sizeof line) {
         DWORD wrote = 0;
         WriteFile(g_log, line, static_cast<DWORD>(n), &wrote, nullptr);
@@ -318,7 +324,7 @@ const char *install(const wchar_t *log)
     const bool abort = hook(g_abort, L"ucrtbase.dll", "abort", reinterpret_cast<void *>(on_abort));
     if (!exit || !terminate)
         return "exit record: off (a hook did not go in)";
-    AddVectoredExceptionHandler(1, on_raised);
+    g_noting = AddVectoredExceptionHandler(1, on_raised);
     const bool quit = hook(g_quit, L"user32.dll", "PostQuitMessage", reinterpret_cast<void *>(on_quit_message));
     if (quit)
         return abort ? "exit record: on, its start too" : "exit record: on, its start too (abort is not hooked)";

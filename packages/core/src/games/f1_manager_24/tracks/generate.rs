@@ -8,12 +8,11 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use swofty_line_thinning::{self as thin, THIN_GAP, THIN_PIT_GAP, simplify};
 
 use super::component::{Component, Edge, Node, PitMapping, Position};
 use super::reverse::{Line, idx, metres};
 use crate::{Error, Result};
-
-mod thin;
 
 const FLAT_OUT: f32 = 400.0;
 /// How far apart the nodes of a new link are, in metres.
@@ -56,10 +55,6 @@ const NEWER: &str = "This track needs a newer launcher. Update the launcher and 
 /// Thinning keeps any point further than this from the line through the kept ones, in metres on the ground, at
 /// first; it widens until the line is down to [`THIN_TO`].
 const THIN_TOLERANCE: f64 = 1.5;
-/// Thinning keeps lap points at most this far apart along the line, in metres.
-const THIN_GAP: f64 = 150.0;
-/// Thinning keeps pit lane points at most this far apart along the lane, in metres.
-const THIN_PIT_GAP: f64 = 60.0;
 /// A dynamic line offset from the host stays this far inside the track's narrower side, in metres.
 const OFFSET_MARGIN: f32 = 1.0;
 /// The runoff either side (inside, outside) of an AI line point without its own, in metres from the track's edge to
@@ -1480,69 +1475,6 @@ fn number_turns(
         }
     }
     Ok(first)
-}
-
-/// How far `q` is from the segment `a`-`b` on the ground, in metres.
-fn off_chord(q: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let len2 = dx * dx + dy * dy;
-    let u = if len2 < 1e-9 {
-        0.0
-    } else {
-        (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / len2).clamp(0.0, 1.0)
-    };
-    ((q[0] - a[0] - u * dx).powi(2) + (q[1] - a[1] - u * dy).powi(2)).sqrt() / 100.0
-}
-
-/// Which points of the polyline `pos` (closed when `closed`, else its ends kept) to keep: `anchors`, and enough more
-/// that no point left out is further than `tol` metres on the ground from the line through the kept ones, nor any
-/// two kept in a row further apart than `gap` metres along it.
-fn simplify(pos: &[[f64; 3]], anchors: &[usize], closed: bool, tol: f64, gap: f64) -> Vec<usize> {
-    let n = pos.len();
-    let mut keep = vec![false; n];
-    for &a in anchors {
-        keep[a % n] = true;
-    }
-    if !closed || !keep.contains(&true) {
-        keep[0] = true;
-        keep[n - 1] = !closed;
-    }
-    let at = |i: usize| pos[i % n];
-    let fixed: Vec<usize> = (0..n).filter(|&i| keep[i]).collect();
-    let mut todo: Vec<(usize, usize)> = fixed.windows(2).map(|w| (w[0], w[1])).collect();
-    if closed {
-        todo.push((fixed[fixed.len() - 1], fixed[0] + n));
-    }
-    while let Some((lo, hi)) = todo.pop() {
-        if hi <= lo + 1 {
-            continue;
-        }
-        let arcs: Vec<f64> = (lo..hi)
-            .scan(0.0, |s, i| {
-                *s += metres(at(i), at(i + 1));
-                Some(*s)
-            })
-            .collect();
-        let (far, worst) = (lo + 1..hi)
-            .map(|i| (off_chord(at(i), at(lo), at(hi)), i))
-            .fold((-1.0, lo + 1), |b, x| if x.0 > b.0 { x } else { b });
-        let total = arcs[arcs.len() - 1];
-        let mid = match (far > tol, total > gap) {
-            (true, _) => worst,
-            (false, true) => (lo + 1..hi)
-                .min_by(|&a, &b| {
-                    (arcs[a - lo - 1] - total / 2.0)
-                        .abs()
-                        .total_cmp(&(arcs[b - lo - 1] - total / 2.0).abs())
-                })
-                .unwrap_or(lo + 1),
-            (false, false) => continue,
-        };
-        keep[mid % n] = true;
-        todo.push((lo, mid));
-        todo.push((mid, hi));
-    }
-    (0..n).filter(|&i| keep[i]).collect()
 }
 
 /// The race line of another game's AI line, on the host track whose line is `host`: widths, marks left out, the pit

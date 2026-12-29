@@ -9,7 +9,7 @@ description: Pick F1 Manager 2024 in the game switcher in the top bar, install a
 
 The game switcher is in the top bar, at the left of **Play**. Select it and pick the **F1 Manager 2024** card. Each card says **Found on this computer** or **Not found**.
 
-With F1 Manager 2024 picked, the launcher has these tabs: **Home** with the news, **Library** with your F1 Manager 2024 addons, **DB Editor** for career saves (see [DB Editor](/f1-manager-2024/guide/db-editor)), **Discover** with the F1 Manager 2024 Addon Browser, and **Donate**.
+With F1 Manager 2024 picked, the launcher has these tabs: **Home** with the news, **Library** with your F1 Manager 2024 addons, **DB Editor** for career saves (see [DB Editor](/f1-manager-2024/guide/db-editor)), **Discover** with the addons published for F1 Manager 2024, and **Donate**.
 
 The game panel, which the switcher opens, shows the copy of F1 Manager 2024 **Play** starts under **Copy to launch**: **STEAM** or **EPIC**, and its folder. With more than one copy, select it and pick **Play this copy** on another.
 
@@ -24,7 +24,7 @@ With no addon installed, the list says `No addons yet` and `Find addons for F1 M
 - **Settings**: select an addon. Its panel's **Settings** has its options, with `Changes apply the next time the game starts`, or `Changes apply once Hello Weekend is on` while it is off. **Reset to defaults** shows once one is changed. The values are kept in `addon-data/<id>/options.json`. A change in the game's [**SWOFTY** menu](#the-swofty-menu) is saved there too: the game and the Library hold the same values.
 - **Conflicts**: an addon that loses a [conflict](/f1-manager-2024/std/conflicts), or shares a track slot, says so on its row, such as `Its fastest lap banner is replaced by Hello Weekend's`, and its panel's **Conflicts** has the line with **Use this one**.
 - **Open folder**: in the header, `$DATA/games/f1_manager_24/addons/`, which the line under the list names too.
-- **Uninstall**, in an addon's menu: takes the addon out of every profile. Its data folder, `addon-data/<id>/`, stays. The launcher keeps your copy for 14 days in `$DATA/set-aside/replaced-addons/f1_manager_24/`, unless the Addon Browser has the same one to install again. It does the same when you install a file with other contents over an addon. To get a copy back, close the game and drop its folder on the launcher.
+- **Uninstall**, in an addon's menu: takes the addon out of every profile. Its data folder, `addon-data/<id>/`, stays. The launcher keeps your copy for 14 days in `$DATA/set-aside/replaced-addons/f1_manager_24/`, unless Discover has the same one to install again. It does the same when you install a file with other contents over an addon. To get a copy back, close the game and drop its folder on the launcher.
 
 ![The Library with Swofty Core under Built In and Hello Weekend selected: its Settings tab with Corner, Show the flag and Main menu button](/screenshots/f1-manager-2024/library-settings.png)
 <!-- TODO(docs): screenshot shows the pre-1.13 frame; retake -->
@@ -56,9 +56,9 @@ swofty --game f1_manager_24 restore                              # takes every f
 swofty games                                                     # every game, whether it is supported, where it was found
 ```
 
-## Addon Browser
+## Discover {#addon-browser}
 
-**Discover** is the Addon Browser for F1 Manager 2024: the same browser as F1 25, listing the addons published for F1 Manager 2024. **Install** puts an addon in the Library and turns it on. Its categories are **Seasons**, **Tracks**, **Cars**, **Helmets**, **Career** and **Utility**.
+**Discover** works as it does for F1 25 and lists the addons published for F1 Manager 2024. **Install** puts an addon in the Library and turns it on. Its categories are **Seasons**, **Tracks**, **Cars**, **Helmets**, **Career** and **Utility**.
 
 Published for F1 Manager 2024:
 
@@ -158,7 +158,9 @@ Saved/Paks/                                   the launcher's files
 
 The game folder is never changed. A mod you put in the game's `F1Manager24/Content/Paks/` folder or in `Saved/Paks` yourself, such as `SepangReplaceBahrain_P.pak`, stays: the launcher leaves it alone and names it in the log.
 
-The one exception is an addon that uses a [native capability](/f1-manager-2024/std/native): while it is on, three files of Swofty Std native sit next to the game's exe.
+There are two exceptions. One is an old copy of the launcher's own `zzzz_swofty` files in `F1Manager24/Content/Paks/`. The game loads it over the current ones, so **Play** says so and offers to move it into the launcher's data folder, in a folder named `old-game-folder-files-` and the date. Nothing is deleted, and either all of the files move or none does.
+
+The other is an addon that uses a [native capability](/f1-manager-2024/std/native): while it is on, three files of Swofty Std native sit next to the game's exe.
 
 The launcher applies the addons again after you turn one on or off, install or uninstall one, or change an option, within 20 seconds while the game isn't running. The `addons` commands apply right away. A change made while the game runs waits for it to close, and the **Library** says so:
 
@@ -308,7 +310,7 @@ $DATA/games/f1_manager_24/
 ├── applied.json           the files the launcher placed for the game
 ├── sessions/<stamp>/      session.json: the copy, the addons on and the files applied; bridge.log: the option changes the game sent
 ├── career-backups/        the DB Editor's backups
-├── catalog.json           the Addon Browser's cache
+├── catalog.json           Discover's cache
 └── downloads/
 ```
 

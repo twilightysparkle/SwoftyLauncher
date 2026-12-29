@@ -147,15 +147,14 @@ impl<'a> Query<'a> {
 
     /// The archives under each root, sorted.
     fn files(&self, game_dir: &Path) -> BTreeMap<&str, Vec<String>> {
-        self.by_root
-            .keys()
-            .map(|root| {
-                let mut files = Vec::new();
-                crate::erp::erp_files(&game_dir.join(root), root, &mut files);
-                files.sort();
-                (root.as_str(), files)
-            })
-            .collect()
+        let roots: Vec<&str> = self.by_root.keys().map(String::as_str).collect();
+        let files = crate::parallel::in_parallel(&roots, crate::parallel::LOOKING, |root| {
+            let mut files = Vec::new();
+            crate::erp::erp_files(&game_dir.join(root), root, &mut files);
+            files.sort();
+            files
+        });
+        roots.into_iter().zip(files).collect()
     }
 
     /// A key that changes with the names, the archives they are kept in, and each stock archive's size and
@@ -163,7 +162,7 @@ impl<'a> Query<'a> {
     fn key(&self, game_dir: &Path, files: &BTreeMap<&str, Vec<String>>) -> String {
         use sha2::{Digest, Sha256};
         let mut h = Sha256::new();
-        h.update(b"stock-holders 1\n");
+        h.update(b"stock-holders 2\n");
         for (root, uris) in &self.by_root {
             h.update(format!("root {root}\n"));
             for uri in uris {
@@ -173,15 +172,18 @@ impl<'a> Query<'a> {
         for (erp, uri) in &self.written {
             h.update(format!("written {erp} {uri}\n"));
         }
-        for rel in files.values().flatten() {
-            let stamp = std::fs::metadata(game_dir.join(rel)).ok().map(|m| {
+        let files: Vec<&String> = files.values().flatten().collect();
+        let stamps = crate::parallel::over_files(&files, crate::parallel::LOOKING, |rel| {
+            std::fs::metadata(game_dir.join(rel)).ok().map(|m| {
                 let at = m
                     .modified()
                     .ok()
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map_or(0, |d| d.as_nanos());
                 (m.len(), at)
-            });
+            })
+        });
+        for (rel, stamp) in files.into_iter().zip(stamps) {
             h.update(format!("file {rel} {stamp:?}\n"));
         }
         crate::game_folder::baseline::hex(&h.finalize())
@@ -198,15 +200,29 @@ impl<'a> Query<'a> {
                 let Some(index) = crate::erp::index_of(&game_dir.join(rel)) else {
                     continue;
                 };
-                for (uri, name) in &names {
-                    if name.in_index(&index) && !self.written.contains(&(rel.to_ascii_lowercase(), *uri)) {
-                        out.push(format!(
-                            "erp: {uri} is resized, but {rel} also carries it and keeps the stock copy; replace it there too, or the game may show either one"
-                        ));
-                    }
-                }
+                let held: Vec<&str> = names
+                    .iter()
+                    .filter(|(uri, name)| {
+                        name.in_index(&index) && !self.written.contains(&(rel.to_ascii_lowercase(), *uri))
+                    })
+                    .map(|(uri, _)| *uri)
+                    .collect();
+                out.extend(held_line(&held, rel));
             }
         }
         out
     }
+}
+
+/// One line for each stock archive: a track's sponsors alone made sixteen thousand, a line per resource.
+fn held_line(uris: &[&str], rel: &str) -> Option<String> {
+    let first = uris.first()?;
+    Some(match uris.len() - 1 {
+        0 => format!(
+            "erp: {first} is resized, but {rel} also carries it and keeps the stock copy; replace it there too, or the game may show either one"
+        ),
+        more => format!(
+            "erp: {first} and {more} more resized resource(s) are also in {rel}, which keeps the stock copies; replace them there too, or the game may show either one"
+        ),
+    })
 }

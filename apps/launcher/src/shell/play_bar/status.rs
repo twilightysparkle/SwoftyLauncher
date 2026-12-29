@@ -6,11 +6,12 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_i18n::{tr, trf, trn};
+use swofty_i18n::{tr, trf};
 
 use crate::services::game::{self, Owner};
 use crate::ui::format::{ago, duration};
 
+use super::graphics_memory::Notice;
 use super::low_memory::MemoryLine;
 use super::{launch_failed, link, status_row};
 use crate::shell::{Page, PlayState, Shell};
@@ -44,6 +45,35 @@ fn memory_lines(line: &MemoryLine, p: Palette) -> Div {
 }
 
 impl Shell {
+    fn graphics_memory_lines(&self, notice: &Notice, p: Palette, cx: &mut Context<Self>) -> Div {
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap(px(2.))
+            .child(div().min_w_0().child(notice.headline.clone()))
+            .child(
+                div()
+                    .min_w_0()
+                    .text_size(font_px(12.))
+                    .text_color(p.text_muted)
+                    .child(notice.help.clone()),
+            )
+            .child(
+                h_flex()
+                    .gap(px(12.))
+                    .when(notice.library, |d| {
+                        d.child(
+                            link("graphics-library", tr("Open Library"), p)
+                                .on_click(cx.listener(|this, _, _, cx| this.open_page(Page::Addons, cx))),
+                        )
+                    })
+                    .child(
+                        link("graphics-dismiss", tr("Dismiss"), p)
+                            .on_click(cx.listener(|this, _, _, cx| this.dismiss_graphics_memory(cx))),
+                    ),
+            )
+    }
+
     /// This player's frozen game or one that doesn't respond while it loads, else the frozen games of the others in
     /// their room.
     pub(super) fn frozen_words(&self, state: &PlayState) -> Option<String> {
@@ -124,7 +154,6 @@ impl Shell {
             (Some(row), None) | (None, Some(row)) => return row,
             (None, None) => {}
         }
-        let rebuild = !self.library.profile.is_vanilla() && !self.library.rebuild.is_empty();
         match state {
             PlayState::Running => row,
             PlayState::Elsewhere(owner) => {
@@ -162,7 +191,7 @@ impl Shell {
                     false => format!(
                         "{} · {} · {}",
                         crate::ui::format::capitalised(&b.progress()),
-                        duration((b.minutes() * 60).max(1)),
+                        duration(b.seconds().max(1)),
                         b.profile
                     ),
                 };
@@ -269,6 +298,10 @@ impl Shell {
                                     .text_color(p.text_muted)
                                     .when(!whole, |d| d.truncate())
                                     .child(summary),
+                            )
+                            .children(
+                                self.graphics_memory_notice()
+                                    .map(|n| self.graphics_memory_lines(&n, p, cx)),
                             ),
                     )
             }
@@ -302,10 +335,9 @@ impl Shell {
                                 ),
                         );
                 }
-                let saves_need_you = !rebuild
-                    && (self.saves_refused().is_some()
-                        || self.saves.visible_banner().and_then(|b| b.lost()).is_some()
-                        || self.saves_await_import());
+                let saves_need_you = self.saves_refused().is_some()
+                    || self.saves.visible_banner().and_then(|b| b.lost()).is_some()
+                    || self.saves_await_import();
                 let memory = self.low_memory_line();
                 if let Some(memory) = memory.as_ref().filter(|m| !m.quiet && !saves_need_you) {
                     return row
@@ -313,12 +345,14 @@ impl Shell {
                         .child(div().mt(px(6.)).child(dot(p.warning)))
                         .child(memory_lines(memory, p));
                 }
-                if rebuild {
-                    let changes = trn(
-                        self.library.rebuild.len(),
-                        "{count} changed setting",
-                        "{count} changed settings",
-                    );
+                if let Some(notice) = self.graphics_memory_notice().filter(|_| !saves_need_you) {
+                    return row
+                        .items_start()
+                        .child(div().mt(px(6.)).child(dot(p.warning)))
+                        .child(self.graphics_memory_lines(&notice, p, cx));
+                }
+                if self.rebuild_due() && !saves_need_you && memory.is_none() {
+                    let changes = self.rebuild_changes();
                     let text = match self.prefs.use_profiles {
                         true => trf!(
                             "Ready · rebuilds {profile} for {changes} on launch",

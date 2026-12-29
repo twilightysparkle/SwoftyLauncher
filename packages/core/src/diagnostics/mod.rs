@@ -6,6 +6,7 @@ pub mod crash;
 pub mod crash_report;
 pub mod ea_launch;
 pub mod fast_fail;
+pub mod gpu_memory;
 pub mod heap_error;
 pub mod known_problems;
 pub mod launch;

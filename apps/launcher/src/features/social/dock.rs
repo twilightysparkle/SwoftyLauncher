@@ -1386,7 +1386,7 @@ fn bubble(mine: bool, opacity: f32, body: AnyElement, p: Palette) -> Div {
             .px(px(12.))
             .py(px(8.))
             .rounded(px(radius::SURFACE))
-            .bg(if mine { p.accent } else { p.hover })
+            .bg(if mine { p.accent_fill } else { p.hover })
             .opacity(opacity)
             .child(body),
     )

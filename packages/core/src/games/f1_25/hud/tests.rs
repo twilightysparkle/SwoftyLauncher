@@ -753,6 +753,75 @@ fn an_archive_the_baseline_does_not_list_carries_when_no_listed_one_does() {
 }
 
 #[test]
+fn an_archive_that_is_not_the_games_is_never_composed() {
+    use crate::game_folder::stock::{Depots, Entry, extra_archives};
+    let dir = std::env::temp_dir().join(format!("swofty-hud-extra-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let ui = "2025_asset_groups/ui_package";
+    let real = [format!("{ui}/flow_race.erp"), format!("{ui}/screens/hud.erp")];
+    let extra = format!("{ui}/ui_package/flow_race.erp");
+    let added = format!("{ui}/tracks/new_track.erp");
+    let bytes = fake_archive(&[screens::CAP]);
+    for rel in real.iter().chain([&extra, &added]) {
+        let path = dir.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, &bytes).unwrap();
+    }
+    let list = || {
+        Depots::from_entries(real.iter().map(|rel| {
+            let entry = Entry {
+                size: bytes.len() as u64,
+                sha1: [0; 20],
+            };
+            (rel.clone(), entry)
+        }))
+    };
+    let mut stock = GameStock::new(&dir).with_file_list(list(), [added.clone()]);
+    // Nothing is recorded yet, as on the first build.
+    stock.known = Some(Default::default());
+    let carriers = stock.carriers(&[screens::CAP]).unwrap();
+    assert_eq!(
+        carriers[screens::CAP],
+        [real[0].clone(), real[1].clone(), added.clone()]
+    );
+    assert_eq!(stock.extra_archives(), std::slice::from_ref(&extra));
+    let mut archives = vec![Built {
+        file: "hud_screen_scene.erp".into(),
+        erps: vec![real[0].clone()],
+        bytes: bytes.clone(),
+    }];
+    let mut lines = Vec::new();
+    cover_carriers(&stock, &mut archives, &mut lines).unwrap();
+    assert!(archives.iter().all(|a| !a.erps.contains(&extra)));
+    assert!(archives.iter().any(|a| a.erps.contains(&added)));
+    assert!(check::uncovered(&stock, &archives).unwrap().is_empty());
+    assert_eq!(std::fs::read(dir.join(&extra)).unwrap(), bytes);
+    let found = extra_archives(&dir, &list(), &[added.clone()].into());
+    assert_eq!(found, std::slice::from_ref(&extra));
+    let mut unlisted = GameStock::new(&dir);
+    unlisted.known = Some(Default::default());
+    let carriers = unlisted.carriers(&[screens::CAP]).unwrap();
+    assert_eq!(
+        carriers[screens::CAP].len(),
+        4,
+        "without a list every file counts"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn only_the_first_twenty_extra_archives_get_a_line() {
+    use crate::game_folder::stock::extra_lines;
+    let extra: Vec<String> = (0..23).map(|i| format!("a/{i}.erp")).collect();
+    let lines = extra_lines(&extra, "hud: ", " left");
+    assert_eq!(lines.len(), 21);
+    assert_eq!(lines[19], "hud: a/19.erp left");
+    assert_eq!(lines[20], "hud: and 3 more");
+    assert_eq!(extra_lines(&extra[..20], "", "").len(), 20);
+    assert!(extra_lines(&[], "", "").is_empty());
+}
+
+#[test]
 fn two_screen_records_get_a_host_scene_each() {
     let Some(stock) = game() else { return };
     let dir = addon_dir("two-screens");

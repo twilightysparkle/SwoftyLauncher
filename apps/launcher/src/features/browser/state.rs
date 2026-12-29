@@ -69,6 +69,8 @@ pub(crate) struct Browser {
     pub(super) sort: Sort,
     pub(super) search_sort: Option<Sort>,
     pub(super) landing: bool,
+    /// The landing row whose whole list shows, after its See all.
+    pub(super) section: Option<super::featured::Strip>,
     pub(super) tab: Tab,
     pub(super) facets: BTreeSet<Facet>,
     pub(super) hide_code: bool,
@@ -170,6 +172,7 @@ impl Browser {
             sort: Sort::Stars,
             search_sort: None,
             landing: true,
+            section: None,
             tab: None,
             facets: BTreeSet::new(),
             hide_code: false,

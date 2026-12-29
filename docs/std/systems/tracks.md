@@ -394,7 +394,7 @@ A track that doesn't fit is left out of that box, with the reason in the log. A 
 - **AI data.** Every car in the box has AI data at the track: an AI line for its `ai_package_folder/asset_filename`, and the track's `ai_track_difficulties` entry for its package.
 - **Career only.** A track whose `career_only` is true fits no box, in either mode. See [Career-only tracks](#career-only-tracks).
 - **Time Trial support.** In a Time Trial box, the track is a stock track, a track made for 1.5 or a record track with `time_trial` set, and its facts don't say `time_trial: false`.
-- **Garages.** In a box with a [world of its own](#a-boxs-own-world), that world has a garage and a pit box for every team.
+- **Garages.** In a box with a [world of its own](#a-box-s-own-world), that world has a garage and a pit box for every team.
 
 A box with no `content.package` record, such as an addon's [era box](/std/systems/ui#an-era-box-and-a-team-logo), is read from the database the game reads: the core counts the teams and cars of its entrant list (its `entrant_list_references` included), reads the list's season and takes the setup mode whose entrant setup mode lists it. An addon's own entrant setup mode comes before `swofty_f1`, which holds every era box's list. A stock box with no record keeps unknown teams and cars, and those rules pass.
 

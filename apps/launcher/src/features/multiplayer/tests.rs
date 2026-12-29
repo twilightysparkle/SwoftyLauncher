@@ -1182,7 +1182,7 @@ fn a_warning_shows_its_problem_and_fix_plan_without_stopping_the_steps_after_it(
         row.problem.as_ref().map(|p| p.text.as_str()),
         Some("Timing HUD doesn't match the host's.")
     );
-    assert_eq!(row.fixes, ["Install Timing HUD 1.2.0 from the Addon Browser"]);
+    assert_eq!(row.fixes, ["Install Timing HUD 1.2.0 from Discover"]);
     assert_eq!(row.detail.as_deref(), Some("Addons detail"));
     assert!(card.rows.iter().all(|r| !r.dimmed));
     assert_eq!(
@@ -1369,7 +1369,7 @@ fn a_fix_plan_reads_as_one_sentence_per_change() {
     assert_eq!(
         fix_lines(&plan),
         [
-            "Install 2026 Cars 2.4.1 from the Addon Browser",
+            "Install 2026 Cars 2.4.1 from Discover",
             "Turn off Telemetry HUD",
             "Set laps in t.ai to 5",
             "Set mode in t.ai to full",
@@ -1542,7 +1542,7 @@ mod room_fit {
         assert_eq!(installs, 3);
         assert_eq!(replaces, ["Installs Driver Manager 0.1.3, replacing your 0.1.4"]);
         assert_eq!(marks(&r, &me), [Some(Mark::Installs); 3]);
-        assert_eq!(download_line(&r, &me), "3 addons come from the Addon Browser.");
+        assert_eq!(download_line(&r, &me), "3 addons come from Discover.");
     }
 
     #[test]
@@ -1551,7 +1551,7 @@ mod room_fit {
         let me = mine(Some("sha256:mine"), &[], Vec::new());
         assert_eq!(
             room_fit(&r, Some(&me)),
-            Fit::Blocked("Private Pack 1.0.0 isn't on the Addon Browser".into())
+            Fit::Blocked("Private Pack 1.0.0 isn't on Discover".into())
         );
         assert_eq!(marks(&r, &me), [Some(Mark::Lacks)]);
         let mut other_game = hosting(Vec::new());
@@ -1592,7 +1592,7 @@ mod room_fit {
         assert_eq!(marks(&old, &me), [None]);
         assert_eq!(
             download_line(&old, &me),
-            "Anything you're missing comes from the Addon Browser."
+            "Anything you're missing comes from Discover."
         );
         let mut plain = hosting(Vec::new());
         plain.addons.as_mut().unwrap().count = 0;
@@ -3513,7 +3513,7 @@ mod career_sets {
         form.year = Some(2008);
         assert_eq!(
             form.season_blocked().as_deref(),
-            Some("Progressive 2008 needs SWOFTY 2009, which isn't in the Addon Browser."),
+            Some("Progressive 2008 needs SWOFTY 2009, which isn't in Discover."),
             "a whole career needs the next season too"
         );
         assert_eq!(form.candidates(), None);
@@ -3861,7 +3861,7 @@ mod career_sets {
         let v = SetVerdict::default();
         assert_eq!(
             left_out_reason(&left("not_listed", &[], &[]), &v),
-            "Not on the Addon Browser"
+            "Not on Discover"
         );
         assert_eq!(
             left_out_reason(&left("needs", &["x.crew"], &["Pit Crew"]), &v),
@@ -4607,10 +4607,7 @@ mod room_cosmetics {
             CreateCheck::Unreachable(vec!["Seats".into()])
         );
         assert_eq!(create_check(false, Some(&check)), CreateCheck::Ready);
-        assert_eq!(
-            barred_lines(&check.barred),
-            ["Seats: the Addon Browser can't be reached"]
-        );
+        assert_eq!(barred_lines(&check.barred), ["Seats: Discover can't be reached"]);
     }
 
     #[test]

@@ -161,6 +161,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
     };
     drop(launch_slot);
     say("info", &format!("wrapper started, logging to {}", dir.display()));
+    let render = super::render::start(store, profile);
     let mut relay = wrapper
         .child
         .as_ref()
@@ -206,6 +207,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
         }
         std::thread::sleep(Duration::from_millis(250));
     }
+    drop(render);
     if !quiet {
         std::thread::sleep(Duration::from_millis(1500));
         follow.poll();

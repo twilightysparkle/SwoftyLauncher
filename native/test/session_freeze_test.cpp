@@ -335,8 +335,32 @@ static void wired_foreground()
     }
 }
 
+static void held_back()
+{
+    Game g;
+    g.l.away = true;
+    int held = 0;
+    auto run = [&](int polls) {
+        for (int i = 0; i < polls; i++) {
+            g.l.now += 1000;
+            sf::Due d = g.w.poll(g.l);
+            CHECK(d.what == sf::Nothing);
+            held += d.held_back;
+        }
+    };
+    run(5);
+    CHECK(held == 0);
+    run(30);
+    CHECK(held == 1);
+    g.l.frame_at = g.l.now;
+    g.l.frames++;
+    run(30);
+    CHECK(held == 2);
+}
+
 int main()
 {
+    held_back();
     frames_stop();
     budget();
     hitch();

@@ -9,9 +9,9 @@ Once the launcher has found F1 25, you do everything from one window. This secti
 
 ## The launcher window
 
-- The **top bar** has the sections: **Home**, **Library**, **Discover**, **Donate**, and **Time Trial**, **Multiplayer** and **Co-op** when your account has them. On the right it has the bell for notifications, the game and **Play**, **Send logs**, **Settings** and your account.
-- A **section bar** under the top bar switches the views of a section. **Library** has [Addons](/using/addons), [Shaders](/using/shaders), [Saves](/using/career-saves) and **Tools**: the [Importer](/using/mods), the [DB Editor](/using/db-editor) and the pages that addons add, such as the **Career Editor**. You can pin up to three tools to the **Library** bar. **Discover** has **Browser**, **Mod Packs** and **Setups**, the car setups drivers share from Time Trial, by season. Pick the active [profile](/using/profiles) at the left of the **Library** bar.
-- Open **Library**, then **Tools**, and choose **Find more tools** to browse and install [standalone Tools](/using/tools).
+- The **top bar** has the sections: **Home**, **Library**, **Discover**, **Donate**, and **Time Trial**, **Multiplayer** and **Co-op** when your account has them. On the right it has the bell for notifications, the game and **Play**, icons for **Send logs** and **Settings**, and your account.
+- A **section bar** under the top bar switches the views of a section. **Library** has [Addons](/using/addons), [Shaders](/using/shaders), [Saves](/using/career-saves) and **My tools**: the [Importer](/using/mods), the [DB Editor](/using/db-editor) and the pages that addons add, such as the **Career Editor**. You can pin up to three tools to the **Library** bar. **Discover** has **Addons**, **Mod Packs** and **Setups**, the car setups drivers share from Time Trial, by season. Pick the active [profile](/using/profiles) at the left of the **Library** bar.
+- Open **Library**, then **My tools**, and choose **Find more tools** to browse and install [standalone Tools](/using/tools).
 - To share your own setups, set **Share Car Setup** to **Yes** under **Equal Performance** when you pick your team in Time Trial. It is **No** until you change it, and applies to the laps you set from then on. Drivers see a shared setup with **See setup** on a Time Trial board.
 - **Home** opens first. It has the Swofty Developments Discord invite and the latest posts and release notes. See [News](/using/news).
 - Every list and page that scrolls has a scrollbar at its edge. Drag it to move through a long list.
@@ -20,7 +20,7 @@ Once the launcher has found F1 25, you do everything from one window. This secti
 - **Play** sits in the top bar, at the right of the game. Its status line, under the game's name, names the store of the copy it found: **Steam**, **EA app** or **Folder**. The arrow on **Play** has **Play in VR** and **Play with console**. **Stop** and **Update** take its place when they apply.
 - When something needs you before you can play, such as an update, a crash or a missing game, a strip across the top of the page says what to do.
 - Drop a file or folder anywhere on the window to install it. Anything with a `swofty.json` goes to **Addons**; mods and tracks go to the **Importer**.
-- **Send logs**, in the top bar, sends your logs to the developers when something goes wrong.
+- **Send logs**, an icon in the top bar, sends your logs to the developers when something goes wrong.
 
 ## Everyday tasks
 
@@ -38,7 +38,7 @@ Once the launcher has found F1 25, you do everything from one window. This secti
 |---|---|
 | [News](/using/news) | The Discord invite, news posts, changelogs, and where the feed comes from |
 | [Addons](/using/addons) | Installing, turning on, checking and removing addons; the built-in addons |
-| [Addon Browser](/using/addon-browser) | Finding, installing, starring and updating community addons; creators |
+| [Discover](/using/addon-browser) | Finding, installing, starring and updating community addons; creators |
 | [Swofty's addons](/using/swofty-addons) | The Career Mode Editor, the Driver Manager and R&D Tyres, plus xanpavle's F1 25 RE-Optimization |
 | [Mods and tracks](/using/mods) | Importing mods and tracks, load order, conflicts and `swofty mods` |
 | [Tools](/using/tools) | The tools that make or edit Swofty addons |

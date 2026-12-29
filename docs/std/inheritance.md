@@ -365,9 +365,9 @@ The core logs every one of these with both addons and the field. It writes them 
 Removing an addon changes what loads. What happens depends on what it supplied and whether a career used it:
 
 - **Cosmetics fall back to the next value up the chain.** Liveries, helmets, sounds, logos and text: removing a livery reveals the one it covered. Careers carry on.
-- **Content a career used stays required.** A track it raced, a car it drove or a team in its line-up is in the career's dependency record. The launcher warns before Play, and a guard stops the load with a popup if it's missing.
+- **Content a career used stays required.** A track it raced, a car it drove or a team in its line-up is in the career's dependency record. The launcher warns before Play, and [Resume Career](/std/dependencies#resume-career) asks **Load Anyway** or **Back** before it loads a career that is missing it.
 - **Content a career skipped isn't required.** An optional track the career never raced is recorded as skipped.
-- **Removing a year pack removes its boxes.** Careers created in those boxes need the pack, with the same warning and guard.
+- **Removing a year pack removes its boxes.** Careers created in those boxes need the pack, with the same warning and question.
 - **Removing a selector change undoes it at the next load.** Take out an AI or damage tweak and careers carry on with what's left.
 
 ## What a career keeps

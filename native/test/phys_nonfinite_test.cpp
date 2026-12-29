@@ -260,6 +260,33 @@ int main()
     }
 
     {
+        Pool p(3);
+        pn::StepStart start{&sink, &owner};
+        pn::Chassis cars;
+        cars.body[0] = p.body(0);
+        cars.body[5] = p.body(1);
+        lines.clear();
+        start.finished(p.world.at(), 1, cars);
+        start.began(p.world.at(), 2, cars);
+        expect(lines.empty(), "finite cars log nothing");
+        p.set(1, pn::BODY_LINEAR, 0, nan);
+        start.began(p.world.at(), 3, cars);
+        start.finished(p.world.at(), 3, cars);
+        expect(lines.size() == 1 && count_with("step 3: linear velocity was already not finite when the step began") == 1,
+               "a car that is not finite before a step is logged once");
+        p.set(0, pn::BODY_ANGULAR, 1, nan);
+        start.finished(p.world.at() + 16, 3, cars);
+        expect(lines.size() == 1, "another world's step says nothing");
+        start.finished(p.world.at(), 3, cars);
+        start.began(p.world.at(), 4, cars);
+        expect(lines.size() == 2 && count_with("angular velocity was finite when the step began and not finite after it") == 1,
+               "a car that stops being finite in a step is logged once");
+        p.set(2, pn::BODY_LINEAR, 0, nan);
+        start.began(p.world.at(), 5, cars);
+        expect(lines.size() == 2, "a body that is no car's chassis is not looked at");
+    }
+
+    {
         pn::Window w;
         w.steps = 3600;
         w.bodies = 3600 * 210;

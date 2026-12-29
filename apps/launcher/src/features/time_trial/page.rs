@@ -10,6 +10,7 @@ use swofty_i18n::{tr, trf};
 
 use super::moderation::flag;
 use super::state::{Load, Pick, TtPage, View};
+use crate::features::online::LAP_BUTTON_H;
 use crate::shell::{PlayState, Shell};
 use crate::ui::motion::{Enter, Motion};
 use crate::ui::scale::{Hit, font_px, px};
@@ -457,6 +458,7 @@ impl Shell {
                 row.game_replay.is_some().then(|| {
                     self.add_to_game_button(&format!("tt-add-{}", row.lap_id), &row.lap_id, true, cx)
                         .tap_xs()
+                        .h(px(LAP_BUTTON_H))
                 }),
             ));
         let panel = open.then(|| {

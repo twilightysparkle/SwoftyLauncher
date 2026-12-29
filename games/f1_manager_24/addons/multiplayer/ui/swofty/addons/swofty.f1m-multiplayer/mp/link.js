@@ -66,11 +66,12 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
 
     // The first match wins, so the special ones come before the wide ones.
     var CAUSES = [
-        ["removed", /removed you|\bkicked\b|\bbanned\b/i],
+        ["removed", /removed you|\bkicked\b/i],
+        ["banned", /account is banned/i],
         ["replaced", /somewhere else|another (pc|computer|launcher) (joined|connected)/i],
         ["away_too_long", /dropped you|while your launcher was away/i],
         ["sign_in", /sign(ed)? in|\bsession expired|unauthori[sz]ed|HTTP 401/i],
-        ["no_access", /doesn't? (offer|have).*(multiplayer|access)|does not have .*access|not_allowed|isn't cleared/i],
+        ["no_access", /doesn't? (offer|have).*(multiplayer|access)|does not have .*access|no longer has .*access|not_allowed|isn't cleared/i],
         ["launcher_old", /update (the|your|swofty) ?launcher|newer launcher|needs? .*newer version of the launcher|no Swofty Std native files|std-native core isn't installed|this Swofty Std can't/i],
         ["room_closed", /room (is |has )?(closed|gone|over)|host closed|no such (room|lobby)|host_gone|host_left/i],
         ["launcher_gone", /launcher isn't answering|launcher answered \d|asking the launcher|career bridge is not available|Start the game from the launcher/i],
@@ -117,6 +118,7 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
     // One line for a choice that did not go through, for any screen that sent it.
     var SAYS = {
         removed: "The host removed you from the room.",
+        banned: "Your account is banned from Swofty Launcher.",
         replaced: "Your room is open in another launcher now.",
         away_too_long: "You were away too long and lost your place in the room.",
         sign_in: "Sign in again in Swofty Launcher.",
@@ -221,6 +223,12 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
             way: "The launcher says why",
             title: "Your account can't join this room",
             body: "Your save is safe on this PC. The room page in the launcher says what is missing."
+        },
+        "closed:banned": {
+            tone: "lost", head: "Banned", line: "Your account is banned",
+            way: "The launcher says why",
+            title: "Your account is banned",
+            body: "Your save is safe on this PC, but this account can't play in rooms. The launcher says why."
         },
         "closed:launcher_old": {
             tone: "lost", head: "Update needed", line: "Swofty Launcher is too old",
@@ -464,6 +472,14 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
         return "general";
     }
 
+    var BY_LINK_CODE = { kicked: "removed", left: "away_too_long", replaced: "replaced" };
+    var BY_REASON = { signed_out: "sign_in", not_allowed: "no_access", banned: "banned" };
+
+    // The room's own codes first; its words are for an add-on module that sends none for the reason.
+    function closedCause(f) {
+        return BY_LINK_CODE[f.code] || BY_REASON[f.reason] || cause(f.why);
+    }
+
     function textFor(problem) {
         var t = TEXTS[problem.id + ":" + problem.code] || TEXTS[problem.id];
         return typeof t === "function" ? t(problem.p || {}) : t;
@@ -504,6 +520,8 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
             host: own || !host ? "" : clean(host.name),
             link: s.link && s.link.state ? String(s.link.state) : "",
             why: s.link && s.link.why ? String(s.link.why) : "",
+            code: String(s.link_code || ""),
+            reason: String(s.link_reason || ""),
             error: s.error ? String(s.error) : "",
             live: !!live,
             hostLeft: away,
@@ -587,7 +605,7 @@ define(["./kit", "./motion", "./place"], function (Kit, Motion, Place) {
         if (!f.room)
             return found;
         if (f.link === "closed")
-            add("closed", cause(f.why), f.why);
+            add("closed", closedCause(f), f.why);
         if (f.error && cause(f.error) === "launcher_gone")
             add("launcher", null, f.error);
         if (f.link === "down" || (f.link === "connecting" && side.dropped))

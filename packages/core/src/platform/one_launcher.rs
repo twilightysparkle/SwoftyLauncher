@@ -170,7 +170,8 @@ impl OneLauncher {
         )
     }
 
-    /// Says that this launcher has closed its window and ends once it has left its room, so the next start waits.
+    /// Says that this launcher only has to end, as when its window is closed and it still leaves its room, so the next
+    /// start waits for that.
     pub fn close(&mut self) {
         self.paused = true;
         if self.held.is_some() {
@@ -206,7 +207,11 @@ impl OneLauncher {
     /// Takes the data folder back when that copy didn't start. False when another launcher has it now.
     pub fn take_back(&mut self) -> bool {
         self.paused = false;
-        self.held.is_some() || !matches!(self.hold(), Hold::Taken)
+        if self.held.is_none() {
+            return !matches!(self.hold(), Hold::Taken);
+        }
+        std::fs::remove_file(&self.closing).ok();
+        true
     }
 }
 

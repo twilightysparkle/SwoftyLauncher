@@ -22,7 +22,7 @@ const RACE = of("chooses in_session at_lights session_ready stage frames_stale s
     holds: of("go_on_after_ms let_go", { open: [of("by who why at")] }),
     gate: of("why session waiting_for not_here ready can_start_without can_stop stopped working wait_s wait_until_ms", { parts: [of("member car part why")] }),
 });
-const DOC = of("ui_off running link_code addons live_ready error", {
+const DOC = of("ui_off running link_code link_reason addons live_ready error", {
     link: of("state why"), transfer: of("got total"),
     room: of("code name host public user career career_key team names slot version sent unanswered ledger day newer_slot session merged teams away lost seated "
         + "team_names warnings edit editing edits addons days_in_place deals status at season_seen", { members: [of("user name host team base waiting")] }),
@@ -74,7 +74,7 @@ function sent(doc) {
 }
 
 // The state as the store gives it to the screens.
-const STATE = of("bridge asked error busy ui_off notices moment continued standings recap launch chat racecontrol", { room: DOC.room, link: DOC.link, live: DOC.live, topics: DOC.live.topics, transfer: DOC.live.transfer });
+const STATE = of("bridge asked error busy ui_off link_code link_reason notices moment continued standings recap launch chat racecontrol", { room: DOC.room, link: DOC.link, live: DOC.live, topics: DOC.live.topics, transfer: DOC.live.transfer });
 
 // Gives `value` with each read of a field no room sends put into `odd`.
 function watcher(odd) {

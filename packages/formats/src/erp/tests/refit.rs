@@ -51,6 +51,10 @@ fn folder(name: &str) -> std::path::PathBuf {
     dir
 }
 
+fn temp(dst: &std::path::Path) -> std::path::PathBuf {
+    dst.with_extension(format!("erp.{}.tmp", std::process::id()))
+}
+
 #[test]
 fn a_frame_reaches_back_its_window_or_its_whole_content() {
     let data = noisy(3 << 20);
@@ -218,7 +222,7 @@ fn a_frame_that_cannot_be_packed_again_stays_and_is_named() {
         .refit(&dst, &mut |_, _| true)
         .unwrap();
     assert_eq!((did.fitted, did.kept.len()), (0, 1));
-    assert!(!dst.exists() && !dst.with_extension("erp.tmp").exists());
+    assert!(!dst.exists() && !temp(&dst).exists());
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -242,7 +246,7 @@ fn a_refit_that_is_stopped_or_cannot_write_leaves_no_file() {
     assert!(stopped.is_err());
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].0, 0);
-    let tmp = dst.with_extension("erp.tmp");
+    let tmp = temp(&dst);
     assert!(!dst.exists() && !tmp.exists());
     #[cfg(target_os = "linux")]
     {

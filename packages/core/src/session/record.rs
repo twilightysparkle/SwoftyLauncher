@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use crate::STEAM_APP_ID;
+use crate::diagnostics::gpu_memory::{self, GpuMemory};
 
 use super::{LOADER_FALLBACK, LOADER_LOG, LOADER_MARK};
 
@@ -98,6 +99,7 @@ pub struct SessionRecord {
     pub ended: Option<f64>,
     pub exit_code: Option<i32>,
     pub end: Option<SessionEnd>,
+    pub gpu_memory: Option<GpuMemory>,
 }
 
 impl SessionRecord {
@@ -115,6 +117,7 @@ impl SessionRecord {
             ended: read("game_end").and_then(|s| s.parse().ok()),
             exit_code: read("exit_code").and_then(|s| s.parse().ok()),
             end: crate::read_json(&dir.join(END_FILE)).ok(),
+            gpu_memory: crate::read_json(&dir.join(gpu_memory::FILE)).ok(),
         }
     }
 

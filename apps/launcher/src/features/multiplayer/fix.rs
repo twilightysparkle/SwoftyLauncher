@@ -445,7 +445,7 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
                     "Add these {count} addons to your Library to join",
                 ),
                 detail: Some(
-                    tr("They aren't on the Addon Browser, so get them from the host. The rest of the host's addons are already on in this room's profile.")
+                    tr("They aren't on Discover, so get them from the host. The rest of the host's addons are already on in this room's profile.")
                         .to_owned(),
                 ),
                 retry: Some(true),
@@ -467,7 +467,7 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
                 code: ADDONS_MISSING.into(),
                 text,
                 detail: Some(
-                    tr("Neither the Addon Browser nor the Co-op addons have them. Add them to your Library, then check again.")
+                    tr("Neither Discover nor the Co-op addons have them. Add them to your Library, then check again.")
                         .to_owned(),
                 ),
                 retry: Some(true),
@@ -486,7 +486,7 @@ pub(crate) fn patch(state: &mut SessionState, fix: &FixView) {
                 text: other_copies_title(names.len()),
                 detail: Some(
                     if *listed {
-                        tr("Everyone in the room needs the same files. Remove your copy from your Library, then check again to get the Addon Browser's. If it still differs, the host has to do the same and open the room again.")
+                        tr("Everyone in the room needs the same files. Remove your copy from your Library, then check again to get Discover's. If it still differs, the host has to do the same and open the room again.")
                     } else {
                         tr("Everyone in the room needs the same files. Get the file from the host, remove your copy from your Library, add the host's, then check again. If it still differs, the host has to open the room again.")
                     }
@@ -564,7 +564,7 @@ pub(crate) fn note_other_copies(state: &mut SessionState) {
             } else {
                 if state.room.as_ref().is_some_and(|r| r.public) {
                     tr(
-                        "Their game doesn't start until everyone has the same files. Remove these addons from your Library, get them from the Addon Browser again, then open the room again.",
+                        "Their game doesn't start until everyone has the same files. Remove these addons from your Library, get them from Discover again, then open the room again.",
                     )
                 } else {
                     tr("Their game doesn't start until they have the same files. Send them yours.")
@@ -786,8 +786,8 @@ pub(crate) fn run(
     job: &MatchJob,
     watch: &ReadWatch,
 ) -> Result<Built, FixFailure> {
-    let latest = matching::listing_now(&store.root)
-        .ok_or_else(|| tr("the Addon Browser can't be reached").to_owned())?;
+    let latest =
+        matching::listing_now(&store.root).ok_or_else(|| tr("Discover can't be reached").to_owned())?;
     let game =
         swofty_core::install::Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
     let _writer = job.enter()?;
@@ -911,7 +911,7 @@ pub(crate) fn run_career(
 ) -> Result<Built, FixFailure> {
     let fetched = matching::listing_now(&store.root);
     if fetched.is_none() && room_addons.is_empty() {
-        return Err(tr("the Addon Browser can't be reached").to_owned().into());
+        return Err(tr("Discover can't be reached").to_owned().into());
     }
     let latest = matching::with_room_addons(fetched.clone().unwrap_or_default(), room_addons);
     let game =

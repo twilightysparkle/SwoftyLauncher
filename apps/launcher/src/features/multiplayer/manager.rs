@@ -22,11 +22,12 @@ use swofty_core::online::server::usage;
 use swofty_core::platform::process::own_cpu;
 use swofty_i18n::{tr, trf};
 
+use super::asking::{Asking, Heard};
 use super::manager_start::{
     LAUNCHER_WAIT, NotStarted, fault_text, name_ue4ss, refused_start, wait_for_launchers,
 };
 use super::model::{OwnFix, module_log, module_why, newer_line, older_line};
-use crate::app::app_log::note;
+use crate::app::app_log::{note, ui_step};
 use crate::features::social::presence::RoomNow;
 use crate::shell::notices::{Notification, post};
 use crate::shell::{Page, Shell};
@@ -336,6 +337,7 @@ pub(crate) struct ManagerRooms {
     pub(crate) tools_open: Vec<&'static str>,
     /// The live-ready check this launcher last reported to the room.
     pub(crate) reported: Option<mp::report::Report>,
+    asking: Asking<RoomSays>,
     /// Whether this computer's copy can go into a room.
     pub(crate) copy_check: super::copy_check::CopyCheck,
     /// When the launcher's CPU time was last read in this room, and what it was.
@@ -391,6 +393,7 @@ impl ManagerRooms {
             trading: Default::default(),
             tools_open: Vec::new(),
             reported: None,
+            asking: Asking::default(),
             copy_check: Default::default(),
             load: None,
         }
@@ -415,6 +418,21 @@ impl ManagerRooms {
             ));
         }
     }
+}
+
+/// How long the window waits for the module each second.
+const ROOM_SAYS_WITHIN: Duration = Duration::from_millis(250);
+
+/// What the module says about the room this launcher is in, all empty without the module.
+#[derive(Default)]
+struct RoomSays {
+    client: Option<Arc<Client>>,
+    room: Option<Room>,
+    live: mp::Live,
+    /// The room's career replaced a save of the player's own.
+    replaced: bool,
+    /// This computer's live-ready check, while the room is watched.
+    report: Option<mp::report::Report>,
 }
 
 /// What an action needs off the UI thread.
@@ -696,6 +714,45 @@ impl Shell {
         })
     }
 
+    /// What the module says about the room now; none while it takes longer than [`ROOM_SAYS_WITHIN`].
+    fn manager_ask_room(&mut self) -> Option<RoomSays> {
+        let _step = ui_step("asking the room software about the room");
+        let Some(client) = mp::loaded() else {
+            return Some(RoomSays::default());
+        };
+        let watching = self.manager.watching.is_some();
+        let (root, copy) = (self.store.root.clone(), self.manager_copy());
+        let after = |took: Duration| {
+            note(&format!(
+                "multiplayer: F1 Manager 2024: the room software answered after {:.1} s",
+                took.as_secs_f64()
+            ));
+        };
+        let heard = self.manager.asking.ask(ROOM_SAYS_WITHIN, after, move || {
+            let room = client.room();
+            RoomSays {
+                live: client.live(),
+                replaced: room.as_ref().is_some_and(|r| client.replaced_own_save(r)),
+                report: room
+                    .as_ref()
+                    .filter(|_| watching)
+                    .and_then(|_| mp::report::of(&root, copy.as_deref())),
+                room,
+                client: Some(client),
+            }
+        });
+        match heard {
+            Heard::Now(says) => Some(says),
+            Heard::Late => {
+                note(
+                    "multiplayer: F1 Manager 2024: the room software takes long to answer; going on without it",
+                );
+                None
+            }
+            Heard::Waiting => None,
+        }
+    }
+
     /// Keeps the module's room watcher running while this launcher is in a room and signed in, and the page's view
     /// of the room current. Runs each second.
     pub(crate) fn manager_tick(&mut self, cx: &mut Context<Self>) {
@@ -711,18 +768,21 @@ impl Shell {
         for line in mp::take_lines() {
             note(&format!("multiplayer: F1 Manager 2024: {line}"));
         }
-        let client = mp::loaded();
-        let room = client.as_ref().and_then(|c| c.room());
+        let Some(RoomSays {
+            client,
+            room,
+            live,
+            replaced,
+            report,
+        }) = self.manager_ask_room()
+        else {
+            return;
+        };
         let running = self.manager_running();
         let playing = self.manager.watching.is_some() && running;
         let want = room
             .as_ref()
             .and_then(|_| watch_token(self.account.session.as_ref(), playing));
-        let live = client.as_ref().map(|c| c.live()).unwrap_or_default();
-        let replaced = client
-            .as_ref()
-            .zip(room.as_ref())
-            .is_some_and(|(c, r)| c.replaced_own_save(r));
         let shown = self.games.active == GameId::F1Manager24 && self.navigation.page == Page::Multiplayer;
         let opened = !std::mem::replace(&mut self.manager.shown_before, shown) && shown;
         if opened {
@@ -782,10 +842,7 @@ impl Shell {
         };
         // The module takes the check once it has the room's connection, so it goes out right after that and again with
         // each new one.
-        match (
-            view.room.is_some(),
-            mp::report::of(&self.store.root, self.manager_copy().as_deref()),
-        ) {
+        match (view.room.is_some(), report) {
             (true, Some(report))
                 if self.manager.watching.is_some() && self.manager.reported.as_ref() != Some(&report) =>
             {
@@ -834,6 +891,7 @@ impl Shell {
             self.career_room_check(cx);
             cx.notify();
         }
+        let _step = ui_step("following the F1 Manager 2024 room");
         self.manager_missing_check(cx);
         self.manager_addons_auto(cx);
         self.manager_addons_check(cx);

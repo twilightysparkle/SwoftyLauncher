@@ -28,7 +28,7 @@ const shot = computed(() => a.value?.media?.[at.value]);
 
 <template>
   <nav class="tt-crumbs" aria-label="Breadcrumb">
-    <a :href="place.link({})">Addon Browser</a><Icon name="chevron" />
+    <a :href="place.link({})">Discover</a><Icon name="chevron" />
     <template v-if="a"><a :href="place.link({ game: a.game === 'f1_25' ? null : a.game })">{{ game?.name ?? a.game }}</a><Icon name="chevron" /></template>
     <span>{{ a?.name ?? "Addon" }}</span>
   </nav>

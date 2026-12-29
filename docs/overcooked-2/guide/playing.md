@@ -1,6 +1,6 @@
 ---
 title: Playing with the launcher
-description: Pick Overcooked 2 in the game switcher in the top bar, install and turn on addons in the Library, find addons in the Addon Browser, and press Play to start the game through Steam with Swofty Core.
+description: Pick Overcooked 2 in the game switcher in the top bar, install and turn on addons in the Library, find addons in Discover, and press Play to start the game through Steam with Swofty Core.
 ---
 
 # Playing with the launcher
@@ -9,7 +9,7 @@ description: Pick Overcooked 2 in the game switcher in the top bar, install and 
 
 The game switcher is in the top bar, at the left of **Play**: the art and name of the game you play. Select it and pick the **Overcooked 2** card. Each card says **Found on this computer** or **Not found**.
 
-With Overcooked 2 picked, the launcher has five tabs: **Home** with the news, **Library** with your Overcooked 2 addons, **Discover** with the Overcooked 2 Addon Browser, **Levels** with the custom levels players made (see [Levels](/overcooked-2/levels/)), and **Donate**. **Online** and the F1 25 pages, such as Shaders, the DB Editor and Saves, show with F1 25 picked. The launcher remembers the game you picked.
+With Overcooked 2 picked, the launcher has five tabs: **Home** with the news, **Library** with your Overcooked 2 addons, **Discover** with the addons published for Overcooked 2, **Levels** with the custom levels players made (see [Levels](/overcooked-2/levels/)), and **Donate**. **Online** and the F1 25 pages, such as Shaders, the DB Editor and Saves, show with F1 25 picked. The launcher remembers the game you picked.
 
 The game panel, which the switcher opens, shows the copy of Overcooked 2 **Play** starts under **Copy to launch**: its Steam build, **STEAM** or **EPIC**, and its folder. With more than one copy, select it and pick **Play this copy** on another.
 
@@ -20,7 +20,7 @@ The game panel, which the switcher opens, shows the copy of Overcooked 2 **Play*
 - **Install addon…**: **Choose a file…** for a zip, **Choose a folder…** for an addon folder. Dropping either on the launcher does the same. It needs a `swofty.json` whose `compat.game` is `"overcooked_2"`. An F1 25 addon is refused.
 - **On and off**: the switch on each addon. Only addons that are on load at Play.
 - **Open folder**: in the header, `$DATA/games/overcooked_2/addons/`; in an addon's menu, that addon's folder.
-- **Uninstall**, in an addon's menu: removes the addon. Its data folder, `addon-data/<id>/`, stays. The launcher keeps your copy for 14 days in `$DATA/set-aside/replaced-addons/overcooked_2/`, unless the Addon Browser has the same one to install again. It does the same when you install a file with other contents over an addon. To get a copy back, close the game and drop its folder on the launcher.
+- **Uninstall**, in an addon's menu: removes the addon. Its data folder, `addon-data/<id>/`, stays. The launcher keeps your copy for 14 days in `$DATA/set-aside/replaced-addons/overcooked_2/`, unless Discover has the same one to install again. It does the same when you install a file with other contents over an addon. To get a copy back, close the game and drop its folder on the launcher.
 
 The command line does the same:
 
@@ -37,9 +37,9 @@ swofty --game overcooked_2 play --remove-steam-option             # takes the la
 swofty games                                                     # every game, whether it is supported, where it was found
 ```
 
-## Addon Browser
+## Discover {#addon-browser}
 
-**Discover** is the Addon Browser for Overcooked 2: the same browser as F1 25, listing the addons published for Overcooked 2. **Install** puts an addon in the Library and turns it on.
+**Discover** works as it does for F1 25 and lists the addons published for Overcooked 2. **Install** puts an addon in the Library and turns it on.
 
 ## Play
 
@@ -113,7 +113,7 @@ $DATA/games/overcooked_2/
 ├── addon-data/<id>/       each addon's own folder
 ├── levels/                custom levels: mine/ and downloaded/ (see Levels)
 ├── sessions/<stamp>/      session.json, core.log, status.json, player.log (Unity's log), output.log
-├── catalog.json           the Addon Browser's cache
+├── catalog.json           Discover's cache
 └── downloads/
 ```
 

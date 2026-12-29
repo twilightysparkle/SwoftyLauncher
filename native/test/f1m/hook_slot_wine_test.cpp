@@ -1,5 +1,6 @@
 // The core's inline hooks against a follower that reads them as UE4SS does (ASMHelper's
-// resolve_function_address_from_potential_jmp), with the detour at an address whose low bytes spell a jump.
+// resolve_function_address_from_potential_jmp), with the detour at an address whose low bytes spell a jump. And the order
+// they go in: the slot holds the original by the time the target's code is opened to write the jump.
 #include <windows.h>
 
 #include <cstdint>
@@ -33,6 +34,31 @@ __attribute__((noinline)) int target(int x)
     return sum;
 }
 
+extern "C" decltype(&VirtualProtect) __imp_VirtualProtect;
+
+decltype(&VirtualProtect) protect = nullptr;
+safetyhook::InlineHook hook;
+int opened = 0, opened_empty = 0;
+
+// safetyhook's VirtualProtect, through the import table: what the slot holds each time the target is made writable.
+BOOL WINAPI watched_protect(void *at, SIZE_T size, DWORD how, DWORD *was)
+{
+    if (at == reinterpret_cast<void *>(&target) && (how == PAGE_READWRITE || how == PAGE_EXECUTE_READWRITE)) {
+        opened++;
+        opened_empty += !hook.original<void *>();
+    }
+    return protect(at, size, how, was);
+}
+
+bool import_protect(decltype(&VirtualProtect) to)
+{
+    DWORD was = 0;
+    if (!protect(&__imp_VirtualProtect, sizeof to, PAGE_READWRITE, &was))
+        return false;
+    __imp_VirtualProtect = to;
+    return protect(&__imp_VirtualProtect, sizeof to, was, &was);
+}
+
 } // namespace
 
 int main()
@@ -46,10 +72,16 @@ int main()
 
     int (*volatile call)(int) = &target;
     check(call(1) == 4, "the target answers before the hook");
-    auto hook = f1m::create_hook(reinterpret_cast<void *>(&target), detour);
-    check(hook.has_value(), "the hook goes in");
-    if (!hook)
+    protect = __imp_VirtualProtect;
+    if (!import_protect(watched_protect))
+        return 2;
+    const bool in = f1m::hook_into(hook, reinterpret_cast<void *>(&target), detour).has_value();
+    import_protect(protect);
+    check(in, "the hook goes in");
+    if (!in)
         return 1;
+    check(opened && !opened_empty, "the slot holds the original before the jump is written");
+    check(hook.call<int>(1) == 4, "the slot calls the original");
     check(call(1) == 7, "a call of the target reaches the detour");
     bool read = false;
     const uint64_t end = follow(

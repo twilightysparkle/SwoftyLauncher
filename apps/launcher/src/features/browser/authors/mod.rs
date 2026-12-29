@@ -32,7 +32,6 @@ pub(super) use trail::Trail;
 const MORE_SHOWN: usize = 4;
 const MORE_INSTALLED: usize = 3;
 const CREATORS_FOUND: usize = 4;
-const CRUMBS_SHOWN: usize = 4;
 const CREATOR_W: f32 = 300.;
 const MONTHS: [&str; 12] = [
     "January",
@@ -119,7 +118,7 @@ fn author_totals(totals: publishers::Totals, p: Palette) -> Div {
         .child(figure(tr("Stars"), format::compact(totals.stars)))
 }
 
-fn text_link(key: String, text: impl Into<SharedString>, p: Palette) -> Stateful<Div> {
+pub(super) fn text_link(key: String, text: impl Into<SharedString>, p: Palette) -> Stateful<Div> {
     h_flex()
         .id(SharedString::from(key))
         .gap(px(4.))
@@ -194,19 +193,6 @@ impl Browser {
             .or_else(|| self.creator(id).map(|c| c.name))
             .filter(|n| !n.trim().is_empty())
             .unwrap_or_else(|| tr("Creator").to_owned())
-    }
-
-    fn view_label(&self, v: &View) -> String {
-        match v {
-            View::Grid => match self.tab {
-                None => tr("All addons").to_owned(),
-                tab => tab_label(tab).to_owned(),
-            },
-            View::Creators => tr("Creators").to_owned(),
-            View::Addon(id) => self.find(id).map_or_else(|| id.clone(), |a| a.name.clone()),
-            View::Author(id) => self.publisher_name(id),
-            View::Installed(_) => tr("Addons").to_owned(),
-        }
     }
 
     fn author_addons(&self, id: &str) -> Vec<&Addon> {

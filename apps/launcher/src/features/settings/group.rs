@@ -169,7 +169,7 @@ mod tests {
         assert!(q.matches("Storage Logs Clear old logs automatically"));
         assert!(q.matches("Account Log out"));
         assert!(!q.matches("Appearance Language"));
-        assert!(!q.matches("Check the Addon Browser catalog for addon updates"));
+        assert!(!q.matches("Check Discover for addon updates"));
     }
 
     #[test]

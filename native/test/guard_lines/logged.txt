@@ -38,11 +38,16 @@
 
 [log ai/ai_speed_walk_guard.cpp]
 [ai] speed walk: a car's acceleration table reaches %.2f m/s of the %.2f m/s it drives after %u segments (%u with no gain); the walk ends there%s
+[ai] line end guard: car %llu has no next node on racing line %u; its speed walk ends there (logged once per session)
 [ai] speed walk guard: %s: the hook failed: %s
 [ai] speed walk guard off (SWOFTY_AI_SPEED_WALK_GUARD=%s)
 [ai] speed walk guard off: the walk is not found on this build
+[ai] line end guard off (SWOFTY_AI_LINE_END_GUARD=%s)
+[ai] line end guard off: the walk and its exit are not found on this build
 [ai] speed walk guard armed: an AI speed walk that stops gaining speed ends instead of hanging the frame
 [ai] speed walk guard off: a hook failed, the ones placed are removed
+[ai] line end guard off: the hook failed: %s
+[ai] line end guard armed: an AI speed walk that reaches a node with no next one for its line ends there
 
 [log ai/ai_vehicle_slots_guard.cpp]
 [ai] vehicle slot %u (register id 0x%02x) %s; left to the game
@@ -341,6 +346,14 @@
 [physics] freed body guard: body 0x%llx in the moving list of world 0x%llx names another world; left as it is (logged once per session)
 [physics] freed body guard off: needs %s, which this build does not resolve
 
+[log engine/phys_island_guard.cpp]
+[physics] island count guard: %s list %s: counted %u, reachable %u (island 0x%llx, solver %c); hits since load: %llu constraint, %llu body (logged once per session)
+[physics] island count guard off: the hook failed: %s
+[physics] island count guard off (SWOFTY_PHYS_ISLAND_GUARD=%s)
+[physics] island count guard off: %s is not found on this build
+[physics] island count guard armed: a physics island's constraint and body counts are held to what its lists reach before it is solved
+[physics] island count guard: %llu constraint and %llu body list(s) trimmed since load
+
 [log engine/phys_list_guard.cpp]
 [physics] %s
 [physics] list guard: the hook failed: %s
@@ -352,6 +365,9 @@
 %s
 %s
 [phys] non-finite log: g_Sess_VehicleTable or g_Sess_VehicleCount does not resolve on this build, so its lines do not name the car a body belongs to
+[phys] non-finite step start check armed: each car whose velocity is not finite is logged once, saying whether it already was when the step began
+[phys] non-finite step start check off (SWOFTY_PHYS_PRESTEP_LOG=%s)
+[phys] non-finite step start check off: Ne_PhysUpdateStage_RunSubsteps is not resolved on this build
 
 [log engine/placed_record.cpp]
 [gfx] placed records: heap %u reached %d of %d this frame (buffer '%s', flags 0x%llx, %llu bytes)
@@ -536,11 +552,20 @@
 [overlay] pad focus hold armed: a DirectInput gamepad's buttons and hats are held for an addon that asks
 [overlay] focus of %s (%llu ms, controllers %s): key presses kept from the game:%s, let through:%s; releases kept:%s, let through:%s; text key messages kept %u, let through %u; pad bits kept:%s, let through:%s
 
+[log session/audio_zone_guard.cpp]
+[session] track audio guard: a track line has no zone entries (line 0 holds %llu, line 1 holds %llu); the track audio step that would divide by zero is skipped
+[session] track audio guard off: this build does not resolve the track audio update
+
 [log session/camera_target_key_guard.cpp]
 [camera] a camera event handler (%c) found a target table entry with no key, as happens right after a session ends; the entry is read as having no entity instead of faulting%s
 
 [log session/entrant_vehicle_guard.cpp]
 [session] entrant vehicle: %s of %s names vehicle '%s', which has no entrants.vehicles row (the addon that adds it is off or gone, or names it wrongly); the entrant is read as one that names no vehicle%s
+[session] entrant vehicle: a track's safety car names vehicle '%s', which has no entrants.vehicles row (the addon that adds it is off or gone, or an import replaced its rows); the game's %s is used%s
+[session] entrant vehicle: %s (return address F1_25.exe+0x%llx) looks up vehicle '%s', which has no entrants.vehicles row; it gets no vehicle%s
+[session] entrant vehicle guard: the vehicle lookup is not found on this build, so only entrant rows are guarded
+[session] entrant vehicle guard: the lookup hook failed: %s
+[session] entrant vehicle guard armed: every vehicle lookup of a name with no row is answered without a fault
 
 [log session/empty_stints_guard.cpp]
 [session] race strategy: car %u has no stints, so its strategy updates are skipped and it gets no pit calls
@@ -587,6 +612,16 @@
 [log session/pit_route_guard.cpp]
 [session] pit stop route: the finish line lies inside it, so %.0f m to the pit entry and %.0f m from the pit exit became %.0f m and %.0f m%s
 [session] pit stop route guard off: needs %s, which this build does not resolve
+
+[log session/tyre_vfx_guard.cpp]
+[session] tyre effect guard off (SWOFTY_TYRE_VFX_GUARD=%s)
+[session] tyre effect guard off: %s
+[session] tyre effect guard armed: a wheel whose tyre effect list is broken is skipped instead of freezing the game
+[session] tyre effect guard: vehicle %u, wheel %u could not be read, so the game's code runs as before (further failed reads are not logged)
+[session] tyre effect guard: vehicle %u, wheel %u skipped: its list %s (begin 0x%llx, end 0x%llx, %llu items; the lists logged in play held 3, the limit is %llu). Object 0x%llx: %s
+
+[log session/pit_stint_guard.cpp]
+[session] pit strategy guard: stint row %d of %d on the strategy screen has compound %d (%s), so its stint is left unchanged (further skips are not logged)
 
 [log session/penalty_car_guard.cpp]
 [session] penalty car: a penalty for car %u, which this session has not made, is left out of the multiple warnings penalty
@@ -722,6 +757,10 @@
 [log tracks/track_acclim.cpp]
 [acclim] Track Acclimatisation programme 0x%llx has no targets at this track (targets 0x%llx); refresh skipped%s
 [acclim] Track Acclimatisation programme 0x%llx has no targets at this track (targets 0x%llx); penalty flag skipped%s
+
+[log tracks/track_acclim_mode_guard.cpp]
+[acclim] a Track Acclimatisation programme loaded before any game mode; its settings are read for no season
+[acclim] track acclimatisation mode guard off: this build does not resolve the settings read
 
 [log tracks/track_limit_guard.cpp]
 [tracks] track limit guard: a settings row lists %zu of its option's %zu values, past the 64 the game has room for

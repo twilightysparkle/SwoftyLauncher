@@ -288,7 +288,7 @@ struct FastestLap {             // "session.fastest_lap", version 1
 };
 ```
 
-The messages come from the game's UDP Event packet (see [Live state: from the game's UDP packets](./live#from-the-games-udp-packets)), so they need its UDP telemetry output on, on Steam and EA alike:
+The messages come from the game's UDP Event packet (see [Live state: from the game's UDP packets](./live#from-the-game-s-udp-packets)), so they need its UDP telemetry output on, on Steam and EA alike:
 
 | Event | UDP event codes | Fires |
 |---|---|---|

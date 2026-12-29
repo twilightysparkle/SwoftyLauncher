@@ -397,7 +397,7 @@ When the core resolves:
 - F1 1990's projection sees seven compounds. Rounds 4 and 10 get a new class shape, `{F, D, C, W}`.
 - If the allocator runs out of visual compound ids, the registration is refused with a log line that names `tyre.visual` and the limit, instead of the game crashing later.
 - A layer that makes a round name five dry compounds fails F1 1990's check and is dropped; the conflicts report names its addon.
-- With F1 1990 not installed, nothing of this addon applies, and the guard stops a 1990 career with a popup. A `requires` in `registry.json` lets the launcher say so before the game starts; it's optional.
+- With F1 1990 not installed, nothing of this addon applies, and a career of its mode doesn't load: pressing it on [Resume Career](/std/dependencies#resume-career) shows **Career can't load**. A `requires` in `registry.json` lets the launcher say so before the game starts; it's optional.
 
 ```text
 [registry] register: community.goodyear-1990-plus (plus.dll) 1 tyre.physical, 1 swofty.f1-1990.tyre_compound,

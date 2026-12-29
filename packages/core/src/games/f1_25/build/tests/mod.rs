@@ -46,6 +46,8 @@ mod database;
 mod digests;
 mod failure;
 mod frames;
+#[cfg(unix)]
+mod hook_files;
 mod missing_entrants;
 mod picture;
 mod registry;

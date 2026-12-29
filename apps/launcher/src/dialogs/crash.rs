@@ -84,6 +84,21 @@ fn no_coop_list_text() -> (String, String, Vec<String>) {
     )
 }
 
+/// The text of the [`known_problems::NO_ENTRANT_LIST`] diagnosis in the launcher's language.
+fn no_entrant_list_text() -> (String, String, Vec<String>) {
+    (
+        tr("This session can't load on this PC").to_owned(),
+        tr("F1 25 can't find this session's list of cars on this PC. It was closed before the session started, because it would have crashed.").to_owned(),
+        vec![
+            tr("In a multiplayer room, ask the host to close F1 25 and start it again from the room, then start yours again from the room.").to_owned(),
+            trf!(
+                "If that doesn't help, press {button} and say what you were loading.",
+                button = send_logs::label()
+            ),
+        ],
+    )
+}
+
 /// The modal's text for a game closed while it wasn't responding that no diagnosis fits. `covered` is that the logs are
 /// sent or on their way.
 fn not_responding_text(covered: bool) -> (String, String, Vec<String>) {
@@ -545,6 +560,7 @@ impl Shell {
         let covered = auto.is_some_and(AutoSend::covers);
         let (title, what, steps) = match &view.diagnosis {
             Some(d) if d.id == known_problems::NO_COOP_LIST => no_coop_list_text(),
+            Some(d) if d.id == known_problems::NO_ENTRANT_LIST => no_entrant_list_text(),
             Some(d) => (d.title.clone(), d.what.clone(), d.steps.clone()),
             None if view.not_responding => not_responding_text(covered),
             None if covered => (
@@ -740,6 +756,7 @@ mod tests {
             ended: Some(2.0),
             exit_code,
             end: None,
+            gpu_memory: None,
         }
     }
 

@@ -50,6 +50,10 @@ pub fn sibling_files(default: &Path) -> [PathBuf; 4] {
 const MIN_MARGIN: u64 = 1 << 30;
 const STARTUP_TRIES: u32 = 40;
 const RETRY_AFTER: Duration = Duration::from_millis(250);
+/// How long a start waits for the programs that still use the old folder. The ads' WebView2 ends after the launcher.
+const IN_USE_FOR: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 15 });
+/// How long it then looks for which ones they are.
+const LOOK_FOR_USERS: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Error {
@@ -81,6 +85,8 @@ pub enum Error {
     NotFolder(PathBuf),
     #[error("{} is not empty. Choose an empty folder or a new one.", .0.display())]
     NotEmpty(PathBuf),
+    #[error("The move did not finish: both {} and {} are there, and nothing was deleted. If your addons and saves are missing, they are in {}.", .from.display(), .to.display(), .to.display())]
+    BothThere { from: PathBuf, to: PathBuf },
     #[error("Cannot write to {}: {}", .0.display(), .1)]
     NotWritable(PathBuf, String),
     #[error("Not enough free space in {}: it needs {} GB and {} GB is free.", .path.display(), disk::gb(*.need), disk::gb(*.free))]
@@ -97,8 +103,35 @@ pub enum Error {
     DriveRoot(PathBuf),
     #[error("{} does not hold any addons of yours.", .0.display())]
     NoAddons(PathBuf),
+    #[error("Could not rename {}: {error} {}", .folder.display(), what_to_close(.programs))]
+    InUse {
+        folder: PathBuf,
+        programs: Vec<String>,
+        error: String,
+    },
     #[error("{0}")]
     Io(String),
+    /// Like [`Error::Io`], but trying again would not help.
+    #[error("{0}")]
+    Stopped(String),
+    #[error("{reason}. Nothing was deleted from {}, and some of your addons and saves may still be only there. Fix that and restart Swofty Launcher to finish copying them to {}.", .from.display(), .to.display())]
+    Unfinished {
+        from: PathBuf,
+        to: PathBuf,
+        reason: String,
+    },
+}
+
+fn what_to_close(programs: &[String]) -> String {
+    match programs {
+        [] => "Another program uses a file or folder in it. Close programs, File Explorer windows and terminals that \
+               are open there, then try again."
+            .to_owned(),
+        all => format!(
+            "These programs use files or folders in it: {}. Close them, then try again.",
+            all.join(", ")
+        ),
+    }
 }
 
 impl Error {
@@ -144,6 +177,9 @@ pub struct Ops {
     pub free: fn(&Path) -> Option<u64>,
     pub same_volume: fn(&Path, &Path) -> bool,
     pub link: fn(&Path, &Path) -> std::io::Result<()>,
+    pub remove: fn(&Path) -> std::io::Result<()>,
+    /// Called as a resumed move writes.
+    pub wrote: fn(),
 }
 
 impl Ops {
@@ -153,6 +189,8 @@ impl Ops {
             free: disk::free_space,
             same_volume: |a, b| matches!((disk::volume(a), disk::volume(b)), (Some(a), Some(b)) if a == b),
             link: link::create,
+            remove: copy::remove,
+            wrote: || {},
         }
     }
 }
@@ -190,6 +228,8 @@ pub struct Moved {
 pub struct Recovered {
     pub to: PathBuf,
     pub leftover: Option<PathBuf>,
+    /// The leftover holds files that differ from the ones in use, or that those lack.
+    pub differs: bool,
     pub adopted: bool,
 }
 
@@ -211,6 +251,16 @@ struct Journal {
     to_existed: bool,
     #[serde(default)]
     kind: Kind,
+    /// Nothing is copied: the folder is renamed to `to`, once nothing in it is open. Recorded before the rename, so what
+    /// is at the old place after it is never taken for the data folder.
+    #[serde(default)]
+    rename: bool,
+    /// Written by a launcher that has every copied file on disk before stamping it.
+    #[serde(default)]
+    synced: bool,
+    /// The default folder was left partly filled, so it is not all there is to have without `to`.
+    #[serde(default)]
+    unfinished: bool,
 }
 
 impl Journal {
@@ -226,11 +276,33 @@ impl Journal {
     fn clear(&self) {
         std::fs::remove_file(Self::path(&self.default)).ok();
     }
+
+    /// [`Journal::clear`], and on disk before this returns. False when the record is still there.
+    fn commit(&self) -> bool {
+        self.clear();
+        let path = Self::path(&self.default);
+        // Windows keeps the order of these changes in its own log.
+        #[cfg(unix)]
+        if let Some(parent) = path.parent() {
+            std::fs::File::open(parent).and_then(|d| d.sync_all()).ok();
+        }
+        !path.exists()
+    }
 }
 
 /// Whether a move that was started has not finished at `default`.
 pub fn journal_pending(default: &Path) -> bool {
     Journal::path(default).exists()
+}
+
+/// A new move would overwrite the record of one that is not finished.
+fn refuse_while_pending(default: &Path) -> Result<(), Error> {
+    if journal_pending(default) {
+        return Err(Error::Io(
+            "A move of your addons and saves is not finished. Restart Swofty Launcher to finish it.".into(),
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn resolved(path: &Path) -> PathBuf {
@@ -318,6 +390,7 @@ pub fn plan(loc: &Location, to: &Path, ops: &Ops) -> Result<Plan, Error> {
     if let Some(env) = &loc.env {
         return Err(Error::EnvSet(env.clone()));
     }
+    refuse_while_pending(&loc.default)?;
     if !to.is_absolute() {
         return Err(Error::NotAbsolute);
     }
@@ -391,15 +464,8 @@ pub fn plan(loc: &Location, to: &Path, ops: &Ops) -> Result<Plan, Error> {
     let (bytes, files) = totals(&list);
     let same_volume = (ops.same_volume)(&from, to);
     let free = (ops.free)(to);
-    if !same_volume && let Some(free) = free {
-        let need = bytes + MIN_MARGIN.max(bytes / 20);
-        if free < need {
-            return Err(Error::NotEnoughSpace {
-                path: to.to_path_buf(),
-                need,
-                free,
-            });
-        }
+    if !same_volume {
+        room_for(bytes, free, to)?;
     }
     Ok(Plan {
         from,
@@ -437,7 +503,8 @@ pub fn move_data(
     progress: &dyn Progress,
     cancel: &AtomicBool,
 ) -> Result<Moved, Error> {
-    let journal = Journal {
+    refuse_while_pending(&plan.default)?;
+    let mut journal = Journal {
         from: plan.from.clone(),
         to: plan.to.clone(),
         default: plan.default.clone(),
@@ -445,22 +512,45 @@ pub fn move_data(
         aside: aside(&plan.default),
         to_existed: plan.to_existed,
         kind: Kind::Move,
+        rename: plan.same_volume,
+        synced: true,
+        unfinished: false,
     };
     journal.save()?;
     history::record(&plan.default, &plan.from, "moved the data folder");
-    if plan.same_volume && renamed(&journal, ops) {
-        progress.report(1.0, "");
-        return match finish(&journal, ops, 1) {
-            Ok(done) => Ok(Moved {
-                method: Method::Renamed,
-                switched: true,
-                leftover: done.leftover,
-            }),
-            Err(e) => {
-                abort(&journal, ops);
-                Err(e)
+    if plan.same_volume {
+        match rename_to_target(&journal, ops) {
+            Ok(()) => {
+                progress.report(1.0, "");
+                return match finish(&journal, ops, 1) {
+                    Ok(done) => Ok(Moved {
+                        method: Method::Renamed,
+                        switched: true,
+                        leftover: done.leftover,
+                    }),
+                    Err(e) => {
+                        abort(&journal, ops);
+                        Err(e)
+                    }
+                };
             }
-        };
+            // Most often this launcher itself, so the next one renames it. A copy would need the room for all of it.
+            Err(e) if copy::in_use(&e) => {
+                progress.report(1.0, "");
+                return Ok(Moved {
+                    method: Method::Renamed,
+                    switched: false,
+                    leftover: None,
+                });
+            }
+            Err(_) => {}
+        }
+        if let Err(e) = room_for(plan.bytes, plan.free, &plan.to) {
+            journal.clear();
+            return Err(e);
+        }
+        journal.rename = false;
+        journal.save().inspect_err(|_| journal.clear())?;
     }
     progress.report(0.0, "");
     let total = plan.bytes.max(1) as f32;
@@ -497,20 +587,31 @@ pub fn move_data(
     }
 }
 
-fn renamed(j: &Journal, ops: &Ops) -> bool {
-    if j.to_existed && std::fs::remove_dir(&j.to).is_err() {
-        return false;
+fn rename_to_target(j: &Journal, ops: &Ops) -> std::io::Result<()> {
+    if j.to_existed && exists(&j.to) {
+        std::fs::remove_dir(&j.to)?;
     }
     if let Some(parent) = j.to.parent() {
         std::fs::create_dir_all(parent).ok();
     }
-    if (ops.rename)(&j.from, &j.to).is_ok() {
-        return true;
+    (ops.rename)(&j.from, &j.to).inspect_err(|_| {
+        if j.to_existed {
+            std::fs::create_dir(&j.to).ok();
+        }
+    })
+}
+
+/// Whether a copy of `bytes` fits where `free` are left, with a margin.
+fn room_for(bytes: u64, free: Option<u64>, to: &Path) -> Result<(), Error> {
+    let need = bytes + MIN_MARGIN.max(bytes / 20);
+    match free {
+        Some(free) if free < need => Err(Error::NotEnoughSpace {
+            path: to.to_path_buf(),
+            need,
+            free,
+        }),
+        _ => Ok(()),
     }
-    if j.to_existed {
-        std::fs::create_dir(&j.to).ok();
-    }
-    false
 }
 
 enum Spot {
@@ -529,6 +630,35 @@ fn spot(path: &Path) -> Spot {
 
 fn exists(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
+}
+
+/// Whether there is something in the folder `path`.
+fn holds(path: &Path) -> bool {
+    std::fs::read_dir(path).is_ok_and(|mut d| d.next().is_some())
+}
+
+/// Removes the empty folder a power cut leaves at the default place: a junction is a plain folder until its target is
+/// set. An empty data folder stays when nothing of it is anywhere else.
+fn remove_stray(j: &Journal) {
+    let elsewhere = j.linked || exists(&j.aside) || holds(&j.to);
+    if elsewhere && matches!(spot(&j.default), Spot::Folder) && std::fs::remove_dir(&j.default).is_ok() {
+        trail::note(
+            &j.default,
+            "data move: removed an empty folder where the link goes, left by a start that was cut short",
+        );
+    }
+}
+
+/// The old folder, wherever the move has got to. A folder at the default place isn't it when the default was a link, or
+/// once the old one is aside.
+fn old_folder(j: &Journal) -> Option<PathBuf> {
+    if j.linked {
+        exists(&j.from).then(|| j.from.clone())
+    } else if exists(&j.aside) {
+        Some(j.aside.clone())
+    } else {
+        matches!(spot(&j.default), Spot::Folder).then(|| j.default.clone())
+    }
 }
 
 /// The steps from "data is in the old place" to "the default path links to the
@@ -552,45 +682,51 @@ fn switch(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
     if j.kind != Kind::Move {
         return adopt::switch(j, ops);
     }
-    let state = spot(&j.default);
-    if matches!(&state, Spot::Link(t) if same_path(t, &j.to)) {
+    if matches!(spot(&j.default), Spot::Link(t) if same_path(&t, &j.to)) {
         return Ok(cleanup(j));
     }
-    let source = if j.linked {
-        exists(&j.from).then(|| j.from.clone())
-    } else if matches!(state, Spot::Folder) {
-        Some(j.default.clone())
-    } else {
-        exists(&j.aside).then(|| j.aside.clone())
-    };
-    match &source {
-        Some(source) => {
-            let never = AtomicBool::new(false);
-            trail::timed(&j.default, "bringing the copy up to date", || {
-                copy::sync(source, &j.to, &never, &mut |_, _| {}).map_err(|e| match e {
-                    copy::Stop::Cancelled => Error::Io("The move was cancelled.".into()),
-                    copy::Stop::Io(e) => Error::Io(format!(
-                        "Could not copy {} to {}: {e}",
-                        source.display(),
-                        j.to.display()
-                    )),
-                })
-            })?;
-            trail::timed(&j.default, "checking the copy", || {
-                copy::verify(source, &j.to).map_err(|reason| Error::Mismatch {
-                    from: source.clone(),
-                    reason,
-                })
-            })?;
+    remove_stray(j);
+    if j.rename && exists(&j.from) {
+        // It was empty when the move was planned, so either it isn't the launcher's, or the folder is there already and
+        // something made the old one again.
+        if holds(&j.to) {
+            return Err(Error::BothThere {
+                from: j.from.clone(),
+                to: j.to.clone(),
+            });
         }
+        trail::timed(&j.default, "renaming the folder", || {
+            once_free(&j.from, || rename_to_target(j, ops))
+        })?;
+    }
+    // A rename has nothing to copy, whatever is at the old place by now.
+    let source = if j.rename { None } else { old_folder(j) };
+    match &source {
+        Some(source) => bring_up_to_date(j, source)?,
         None if exists(&j.to) => {}
         None => return Err(Error::Io("The folder to move is missing.".into())),
     }
-    match state {
-        Spot::Folder => trail::timed(&j.default, "setting the old folder aside", || {
-            std::fs::rename(&j.default, &j.aside)
-                .map_err(|e| Error::io(format!("Could not set {} aside", j.default.display()), e))
-        })?,
+    match spot(&j.default) {
+        Spot::Folder if source.as_ref() == Some(&j.default) => {
+            let waited = trail::timed(&j.default, "setting the old folder aside", || {
+                set_aside(j, &j.aside)
+            })?;
+            // A program may have written to the folder since the check. None has it open any more, so this is the last
+            // of it.
+            let late = bring_changes(j, &j.aside)?;
+            if waited || late {
+                check_copy(j, &j.aside)?;
+            }
+        }
+        // Not the old folder, so nothing in it goes to the new one. It is kept beside the default place.
+        Spot::Folder => {
+            let kept = aside(&j.default);
+            set_aside(j, &kept)?;
+            trail::note(
+                &j.default,
+                &format!("data move: kept another folder found there as {}", kept.display()),
+            );
+        }
         Spot::Link(_) => trail::timed(&j.default, "removing the old link", || {
             link::remove(&j.default)
                 .map_err(|e| Error::io(format!("Could not replace {}", j.default.display()), e))
@@ -615,6 +751,80 @@ fn switch(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
     Ok(cleanup(j))
 }
 
+fn bring_up_to_date(j: &Journal, source: &Path) -> Result<(), Error> {
+    bring_changes(j, source)?;
+    check_copy(j, source)
+}
+
+/// Copies what `source` has that the copy hasn't, and removes what `source` no longer has. True when it copied
+/// something.
+fn bring_changes(j: &Journal, source: &Path) -> Result<bool, Error> {
+    if !holds(source) && holds(&j.to) {
+        return Err(Error::Io(format!(
+            "{} is empty, but its copy {} isn't. Nothing was deleted.",
+            source.display(),
+            j.to.display()
+        )));
+    }
+    let never = AtomicBool::new(false);
+    let mut copied = false;
+    trail::timed(&j.default, "bringing the copy up to date", || {
+        copy::sync(source, &j.to, &never, &mut |_, _| copied = true).map_err(|e| match e {
+            copy::Stop::Cancelled => Error::Io("The move was cancelled.".into()),
+            copy::Stop::Io(e) => Error::Io(format!(
+                "Could not copy {} to {}: {e}",
+                source.display(),
+                j.to.display()
+            )),
+        })
+    })?;
+    Ok(copied)
+}
+
+fn check_copy(j: &Journal, source: &Path) -> Result<(), Error> {
+    trail::timed(&j.default, "checking the copy", || {
+        let mismatch = |reason| Error::Mismatch {
+            from: source.to_path_buf(),
+            reason,
+        };
+        if j.synced {
+            copy::verify(source, &j.to).map_err(mismatch)
+        } else {
+            copy::verify_fully(source, &j.to).map_err(|reason| Error::Stopped(mismatch(reason).to_string()))
+        }
+    })
+}
+
+/// Renames the default folder to `aside` [`once_free`].
+fn set_aside(j: &Journal, aside: &Path) -> Result<bool, Error> {
+    once_free(&j.default, || std::fs::rename(&j.default, aside))
+}
+
+/// Renames `folder` with `rename`, once the programs that use it are done: Windows refuses to while one has a file in
+/// it open or works in a folder of it. True when it had to wait.
+fn once_free(folder: &Path, rename: impl Fn() -> std::io::Result<()>) -> Result<bool, Error> {
+    let began = std::time::Instant::now();
+    let mut waited = false;
+    loop {
+        let e = match rename() {
+            Ok(()) => return Ok(waited),
+            Err(e) => e,
+        };
+        if !copy::in_use(&e) {
+            return Err(Error::io(format!("Could not rename {}", folder.display()), e));
+        }
+        if began.elapsed() >= IN_USE_FOR {
+            return Err(Error::InUse {
+                folder: folder.to_path_buf(),
+                programs: crate::platform::process::using(folder, LOOK_FOR_USERS),
+                error: e.to_string(),
+            });
+        }
+        waited = true;
+        std::thread::sleep(RETRY_AFTER);
+    }
+}
+
 fn undo_switch(j: &Journal, ops: &Ops, kept_old: bool) {
     if exists(&j.default) {
         return;
@@ -630,7 +840,8 @@ fn undo_switch(j: &Journal, ops: &Ops, kept_old: bool) {
 
 fn cleanup(j: &Journal) -> Recovered {
     let old = if j.linked { &j.from } else { &j.aside };
-    let leftover = if exists(old) && !same_path(old, &j.to) {
+    // A rename leaves no old folder.
+    let leftover = if !j.rename && exists(old) && !same_path(old, &j.to) {
         let pending = Pending {
             old: old.clone(),
             to: j.to.clone(),
@@ -662,6 +873,7 @@ fn cleanup(j: &Journal) -> Recovered {
     Recovered {
         to: j.to.clone(),
         leftover,
+        differs: false,
         adopted: false,
     }
 }
@@ -702,6 +914,10 @@ pub fn delete_pending(default: &Path) -> bool {
 /// be deleted. The record stays until the folder is gone, so a launcher that
 /// closes part way finishes it at the next start. Never deletes the new folder.
 pub fn finish_delete(default: &Path) -> Option<Option<PathBuf>> {
+    // A move still recorded could copy from the old folder again, and take what is deleted here for deleted by the player.
+    if journal_pending(default) {
+        return None;
+    }
     let path = Pending::path(default);
     let text = std::fs::read_to_string(&path).ok()?;
     let Ok(pending) = serde_json::from_str::<Pending>(&text) else {
@@ -744,6 +960,10 @@ fn abort(j: &Journal, ops: &Ops) {
         j.clear();
         return;
     }
+    remove_stray(j);
+    if !j.linked && exists(&j.aside) && exists(&j.default) {
+        std::fs::rename(&j.default, aside(&j.default)).ok();
+    }
     if !j.linked && !exists(&j.default) {
         if exists(&j.aside) {
             std::fs::rename(&j.aside, &j.default).ok();
@@ -756,18 +976,16 @@ fn abort(j: &Journal, ops: &Ops) {
             std::fs::create_dir(&j.to).ok();
         }
         if exists(&j.from) && !matches!(spot(&j.default), Spot::Link(t) if same_path(&t, &j.from)) {
-            if exists(&j.default) {
-                link::remove(&j.default).ok();
+            if exists(&j.default) && link::remove(&j.default).is_err() {
+                std::fs::rename(&j.default, aside(&j.default)).ok();
             }
             (ops.link)(&j.from, &j.default).ok();
         }
     }
-    let old_intact = if j.linked {
-        exists(&j.from)
-    } else {
-        matches!(spot(&j.default), Spot::Folder)
-    };
-    if old_intact && exists(&j.to) {
+    let back = if j.linked { &j.from } else { &j.default };
+    let old_intact = old_folder(j).is_some_and(|old| old == *back && (holds(&old) || !holds(&j.to)));
+    // A rename copied nothing: what is in `to` is the folder itself, or isn't the launcher's.
+    if !j.rename && old_intact && exists(&j.to) {
         if j.to_existed {
             copy::empty(&j.to).ok();
         } else {
@@ -817,6 +1035,10 @@ fn recover_trying(default: &Path, ops: &Ops, tries: u32) -> Option<Result<Recove
             );
             Ok(done)
         }
+        Err(e @ Error::Unfinished { .. }) => {
+            trail::note(default, &format!("data move: not finished yet: {e}"));
+            Err(e)
+        }
         Err(e) => {
             trail::note(
                 default,
@@ -828,6 +1050,24 @@ fn recover_trying(default: &Path, ops: &Ops, tries: u32) -> Option<Result<Recove
     })
 }
 
+/// Drops the record of a move that can't finish. Both folders stay as they are; the old one stays one the finder
+/// can offer.
+pub fn give_up(default: &Path) -> Result<(), Error> {
+    let text = std::fs::read_to_string(Journal::path(default))
+        .map_err(|e| Error::io("Could not read the record of the move", e))?;
+    let journal: Journal =
+        serde_json::from_str(&text).map_err(|e| Error::io("Could not read the record of the move", e))?;
+    history::record(default, &journal.to, "kept when a move was given up");
+    if !journal.commit() {
+        return Err(Error::Io("Could not remove the record of the move.".into()));
+    }
+    trail::note(
+        default,
+        &format!("data move: given up, {} stays", journal.to.display()),
+    );
+    Ok(())
+}
+
 /// What the startup recovery reported, for the shell to show once.
 pub fn startup() -> &'static std::sync::OnceLock<Option<Result<Recovered, Error>>> {
     static RESULT: std::sync::OnceLock<Option<Result<Recovered, Error>>> = std::sync::OnceLock::new();
@@ -836,7 +1076,23 @@ pub fn startup() -> &'static std::sync::OnceLock<Option<Result<Recovered, Error>
 
 /// Runs [`recover`] once for the platform's default data folder and keeps the result.
 pub fn recover_at_start() {
-    startup().get_or_init(|| recover(&paths::platform_data_dir(), &Ops::system()));
+    startup().get_or_init(|| {
+        let default = paths::platform_data_dir();
+        if journal_pending(&default) {
+            step_out_of(&default);
+        }
+        recover(&default, &Ops::system())
+    });
+}
+
+/// Makes this process work beside `default` when it was started in it, since it would keep the folder from being
+/// renamed itself.
+fn step_out_of(default: &Path) {
+    if let Some(parent) = default.parent()
+        && std::env::current_dir().is_ok_and(|now| within(&now, default))
+    {
+        std::env::set_current_dir(parent).ok();
+    }
 }
 
 #[cfg(test)]

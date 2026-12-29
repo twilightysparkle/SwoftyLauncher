@@ -142,7 +142,7 @@ impl Shell {
                 .px(f(14.))
                 .py(f(8.))
                 .rounded(f(6.))
-                .bg(p.accent)
+                .bg(p.accent_fill)
                 .text_color(p.on_accent)
                 .text_size(f(14.))
                 .cursor_pointer()

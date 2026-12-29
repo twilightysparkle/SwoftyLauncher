@@ -19,7 +19,7 @@ struct Step {
     bool early = false;
 };
 
-constexpr LONG NSTEPS = 19, CLOSE_STEP = NSTEPS - 2, DUMP_STEP = CLOSE_STEP - 2, MAX_WRITER_FAULTS = 8;
+constexpr LONG NSTEPS = 20, CLOSE_STEP = NSTEPS - 2, DUMP_STEP = CLOSE_STEP - 2, MAX_WRITER_FAULTS = 8;
 
 /* The report is written one step at a time, so a fault in one step costs that step only: the writer
    notes it and goes on with the next (writer_resume). */

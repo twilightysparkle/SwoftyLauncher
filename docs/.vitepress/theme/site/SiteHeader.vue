@@ -23,7 +23,7 @@ const section = computed(() => {
 const nav = [
   { id: "home", text: "Home", icon: "home", link: "/", tint: "var(--lp-band-peach)" },
   { id: "time-trial", text: "Time Trial", icon: "timer", link: "/time-trial/", tint: "var(--lp-band-coral)" },
-  { id: "addons", text: "Addon Browser", icon: "compass", link: "/addons/", tint: "var(--lp-band-cream)" },
+  { id: "addons", text: "Discover", icon: "compass", link: "/addons/", tint: "var(--lp-band-cream)" },
   { id: "multiplayer", text: "Multiplayer", icon: "flag", link: "/#multiplayer", tint: "var(--lp-band-peach)" },
   { id: "games", text: "Games", icon: "pad", link: "/#games", tint: "var(--lp-band-coral)" },
   { id: "docs", text: "Docs", icon: "book", link: "/guide/", tint: "var(--lp-band-cream)" },

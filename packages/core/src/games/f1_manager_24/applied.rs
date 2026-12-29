@@ -10,6 +10,9 @@
 //! launcher's, and the rest is the player's. A file is only replaced or taken out while it still holds what the
 //! launcher put there, or is one of the launcher's own that a lost record left behind ([`left_by_lost_record`]),
 //! and nothing outside that folder and those native files is ever touched.
+//!
+//! A program can hold the launcher's own `version.dll` or `swofty_std.dll` so that the new file can't be renamed over
+//! it. The old one then takes an [`OLD`] name and the new one its place; the next apply or restore deletes it.
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +34,8 @@ pub const APPLIED_FILE: &str = "applied.json";
 pub const APPLYING_FILE: &str = "applying.json";
 /// The ending of a file being written, before it is renamed to its own name.
 pub const PART: &str = ".swofty-part";
+/// The ending of a native file of the launcher's that was held when a new one took its place.
+pub const OLD: &str = ".swofty-old";
 /// The digests of the files an apply read, kept with their sizes and times so the next apply reads only what changed.
 const HASHES_FILE: &str = "hashes.json";
 /// How the name of every pak file Play places in the folder starts ([`super::build`]).
@@ -163,6 +168,65 @@ fn part_of(path: &Path) -> PathBuf {
     name.push(PART);
     path.with_file_name(name)
 }
+
+fn old_of(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(OLD);
+    path.with_file_name(name)
+}
+
+/// The two native files that run inside the game, which another program may hold after it closed.
+fn run_in_game() -> [String; 2] {
+    [
+        native::win64_name(native::LOADER),
+        native::win64_name(&format!("{}/{}", native::NATIVE_DIR, native::CORE)),
+    ]
+}
+
+/// Deletes the old native files left beside the new ones ([`OLD`]); one still held stays for the next time.
+fn drop_old(game_dir: &Path) -> Vec<String> {
+    run_in_game()
+        .iter()
+        .map(|name| old_of(&target(game_dir, &mods_dir(game_dir), name)))
+        .filter(|old| crate::remove_placed(old).is_ok())
+        .map(|old| format!("took {} out", old.display()))
+        .collect()
+}
+
+/// Why a held file named `file` stopped the apply, with `running` when the game has a process left.
+pub(super) fn held_message(file: &str, running: bool) -> String {
+    match running {
+        true => {
+            "F1 Manager is still closing. Close it in Task Manager or restart your PC, then press Play again."
+                .to_owned()
+        }
+        false => format!(
+            "Another program is holding {file}, often an antivirus. Restart your PC, then press Play again."
+        ),
+    }
+}
+
+/// Renames `part` to `path`. When that is refused and `ours` says `path` holds a copy the record has, the old file is
+/// renamed aside first, and put back if the new one still can't take its place. Gives whether it was renamed aside.
+fn move_in(path: &Path, part: &Path, ours: bool, rename: Rename) -> std::io::Result<bool> {
+    let refused = match rename(part, path) {
+        Ok(()) => return Ok(false),
+        Err(e) => e,
+    };
+    if !ours || !crate::is_locked_file_error(&refused) {
+        return Err(refused);
+    }
+    let old = old_of(path);
+    std::fs::remove_file(&old).ok();
+    rename(path, &old)?;
+    if let Err(e) = rename(part, path) {
+        rename(&old, path)?;
+        return Err(e);
+    }
+    Ok(true)
+}
+
+type Rename<'a> = &'a dyn Fn(&Path, &Path) -> std::io::Result<()>;
 
 /// A name a file Play places can have: one plain file name.
 fn plain(name: &str) -> bool {
@@ -433,7 +497,22 @@ pub fn apply(
     wanted: &[Wanted],
     inputs: &str,
 ) -> Result<Vec<String>> {
+    apply_renaming(store, game_dir, mods, wanted, inputs, &|from, to| {
+        std::fs::rename(from, to)
+    })
+}
+
+/// [`apply`], with the rename that puts a file in its place.
+pub(super) fn apply_renaming(
+    store: &Store,
+    game_dir: &Path,
+    mods: &Path,
+    wanted: &[Wanted],
+    inputs: &str,
+    rename: Rename,
+) -> Result<Vec<String>> {
     let mut lines = settle(store);
+    lines.extend(drop_old(game_dir));
     if let Some(bad) = wanted.iter().find(|w| !placeable(&w.name)) {
         return Err(Error::Other(format!(
             "{:?} is not a file name Play can place",
@@ -538,7 +617,27 @@ pub fn apply(
         let part = part_of(&path);
         let replaced = path.exists();
         std::fs::copy(&w.src, &part).map_err(io_err(&part))?;
-        std::fs::rename(&part, &path).map_err(io_err(&path))?;
+        let ours = run_in_game().contains(&w.name)
+            && hashes
+                .sha256_opt(&path)?
+                .is_some_and(|d| before.holds(&w.name, &d));
+        match move_in(&path, &part, ours, rename) {
+            Ok(false) => {}
+            Ok(true) => lines.push(format!(
+                "{} is held by another program; renamed it to {}",
+                path.display(),
+                old_of(&path).display()
+            )),
+            Err(e) if run_in_game().contains(&w.name) && crate::is_locked_file_error(&e) => {
+                std::fs::remove_file(&part).ok();
+                let file = path.file_name().unwrap_or_default().to_string_lossy();
+                return Err(Error::Other(held_message(
+                    &file,
+                    !super::play::running().is_empty(),
+                )));
+            }
+            Err(e) => return Err(io_err(&path)(e)),
+        }
         hashes.wrote(&path, &f.sha256);
         lines.push(format!(
             "{} {} ({})",
@@ -607,7 +706,7 @@ fn take_out(store: &Store, applied: &Applied) -> Result<(Vec<String>, Vec<File>)
     if applied.files.iter().any(|f| native::is_native(&f.name)) {
         native::revoke_grant(&applied.game_dir)?;
     }
-    let mut lines = Vec::new();
+    let mut lines = drop_old(&applied.game_dir);
     let mut kept = Vec::new();
     let mut going = Going::default();
     for f in &applied.files {
@@ -714,6 +813,7 @@ pub fn sweep_in(game_dir: &Path, saved_paks: Option<&Path>) -> Vec<String> {
     if is_launchers(&loader_name, &loader) && std::fs::remove_file(&loader).is_ok() {
         lines.push(format!("took {} out", loader.display()));
     }
+    lines.extend(drop_old(game_dir));
     let native_dir = native::native_dir(game_dir);
     if native_dir.is_dir() && std::fs::remove_dir_all(&native_dir).is_ok() {
         lines.push(format!("took {} out", native_dir.display()));

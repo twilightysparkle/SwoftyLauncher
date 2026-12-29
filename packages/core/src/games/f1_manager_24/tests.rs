@@ -4202,3 +4202,88 @@ fn play_places_nothing_when_a_track_is_left_out_while_building() {
     assert!(applied::Applied::read(&store).is_none());
     assert_eq!(snapshot(&game), stock);
 }
+
+const CORE_NAME: &str = "@win64/swofty/native/swofty_std.dll";
+
+fn refused() -> std::io::Error {
+    std::io::Error::from(std::io::ErrorKind::PermissionDenied)
+}
+
+// A core placed once, and a new one to place over it.
+fn placed_core(t: &Tree) -> (addons::Store, PathBuf, PathBuf, Vec<applied::Wanted>) {
+    let store = addons::Store::new(&t.0.join("data"));
+    let game = game(t);
+    let mods = applied::mods_dir(&game);
+    let old = [wanted(t, CORE_NAME, b"old core")];
+    applied::apply(&store, &game, &mods, &old, "a").unwrap();
+    let core = applied::target(&game, &mods, CORE_NAME);
+    (store, game, core, vec![wanted(t, CORE_NAME, b"new core")])
+}
+
+fn aside(core: &Path) -> PathBuf {
+    core.with_file_name("swofty_std.dll.swofty-old")
+}
+
+// Refuses to rename anything onto `core` while the file there is still in place.
+fn held<'a>(core: &'a Path) -> impl Fn(&Path, &Path) -> std::io::Result<()> + 'a {
+    move |from, to| match to == core && core.exists() {
+        true => Err(refused()),
+        false => std::fs::rename(from, to),
+    }
+}
+
+#[test]
+fn a_new_core_is_renamed_over_the_old_one() {
+    let t = Tree::new("core_over");
+    let (store, game, core, new) = placed_core(&t);
+    let mods = applied::mods_dir(&game);
+    applied::apply(&store, &game, &mods, &new, "b").unwrap();
+    assert_eq!(std::fs::read(&core).unwrap(), b"new core");
+    assert!(!aside(&core).exists());
+}
+
+#[test]
+fn a_held_core_is_renamed_aside_and_deleted_by_the_next_apply() {
+    let t = Tree::new("core_aside");
+    let (store, game, core, new) = placed_core(&t);
+    let mods = applied::mods_dir(&game);
+    applied::apply_renaming(&store, &game, &mods, &new, "b", &held(&core)).unwrap();
+    assert_eq!(std::fs::read(&core).unwrap(), b"new core");
+    assert_eq!(std::fs::read(aside(&core)).unwrap(), b"old core");
+    assert!(applied::foreign(&store, &game, &mods, &new).unwrap().is_empty());
+    applied::apply(&store, &game, &mods, &new, "b").unwrap();
+    assert!(!aside(&core).exists());
+
+    std::fs::write(aside(&core), b"old core").unwrap();
+    applied::restore(&store, "b").unwrap();
+    assert!(!core.exists() && !aside(&core).exists());
+}
+
+#[test]
+fn a_core_that_cannot_be_renamed_aside_stays_and_the_message_is_plain() {
+    let t = Tree::new("core_stays");
+    let (store, game, core, new) = placed_core(&t);
+    let mods = applied::mods_dir(&game);
+    let e = applied::apply_renaming(&store, &game, &mods, &new, "b", &|_, _| Err(refused()))
+        .unwrap_err()
+        .to_string();
+    assert_eq!(e, applied::held_message("swofty_std.dll", false));
+    assert_eq!(std::fs::read(&core).unwrap(), b"old core");
+    assert!(applied::held_message("swofty_std.dll", true).starts_with("F1 Manager is still closing."));
+}
+
+#[test]
+fn the_old_core_is_put_back_when_the_new_one_cannot_take_its_place() {
+    let t = Tree::new("core_back");
+    let (store, game, core, new) = placed_core(&t);
+    let mods = applied::mods_dir(&game);
+    let rename = |from: &Path, to: &Path| match from.to_string_lossy().ends_with(applied::PART) {
+        true => Err(refused()),
+        false => std::fs::rename(from, to),
+    };
+    applied::apply_renaming(&store, &game, &mods, &new, "b", &rename).unwrap_err();
+    assert_eq!(std::fs::read(&core).unwrap(), b"old core");
+    assert!(!aside(&core).exists());
+    applied::apply(&store, &game, &mods, &new, "b").unwrap();
+    assert_eq!(std::fs::read(&core).unwrap(), b"new core");
+}

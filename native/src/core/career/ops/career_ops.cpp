@@ -48,31 +48,38 @@ Tables tables;
 // The loaded career's current season: the Season at the Championship's season_index. LATE off the flow thread, with
 // no career entity or while it is busy, and while the championship or the season entry doesn't check out;
 // UNAVAILABLE when the championship's or the season's vtable doesn't bind.
-int current_season(uintptr_t &season, uint32_t &season_index)
+int current_season(uintptr_t &season, uint32_t &season_index, const char **why)
 {
+    auto no = [why](int status, const char *reason) {
+        if (why)
+            *why = reason;
+        return status;
+    };
     if (!on_flow_thread())
-        return SWOFTY_ASSET_LATE;
+        return no(SWOFTY_ASSET_LATE, "not on the game's flow thread");
     uintptr_t e = entity();
     uintptr_t champ_vt = bind("vt_Career_Championship"), season_vt = bind("vt_Career_Season");
     if (!champ_vt || !season_vt)
-        return SWOFTY_ASSET_UNAVAILABLE;
+        return no(SWOFTY_ASSET_UNAVAILABLE, "the career vtables do not resolve");
     if (!e)
-        return SWOFTY_ASSET_LATE;
+        return no(SWOFTY_ASSET_LATE, "there is no career entity");
     g::CareerEntity ent{};
-    if (!mem::read(e, ent) || ent.entrant_update_busy)
-        return SWOFTY_ASSET_LATE;
+    if (!mem::read(e, ent))
+        return no(SWOFTY_ASSET_LATE, "the career entity does not read");
+    if (ent.entrant_update_busy)
+        return no(SWOFTY_ASSET_LATE, "the career is updating its entrants");
     uintptr_t ch = rdv<uintptr_t>(e + offsetof(g::CareerEntity, current_championship));
     g::Championship champ{};
     if (!ch || rdv<uintptr_t>(ch) != champ_vt || !mem::read(ch, champ))
-        return SWOFTY_ASSET_LATE;
+        return no(SWOFTY_ASSET_LATE, "the career has no championship");
     auto b = reinterpret_cast<uintptr_t>(champ.seasons_begin), en = reinterpret_cast<uintptr_t>(champ.seasons_end);
     size_t n = en > b && !((en - b) % sizeof(g::ChampionshipSeasonEntry)) ? (en - b) / sizeof(g::ChampionshipSeasonEntry) : 0;
     if (!n || n > 64 || champ.season_index >= n)
-        return SWOFTY_ASSET_LATE;
+        return no(SWOFTY_ASSET_LATE, "the championship's season list does not hold the current season");
     g::ChampionshipSeasonEntry entry{};
     if (!mem::read(b + champ.season_index * sizeof entry, entry) || !entry.season ||
         rdv<uintptr_t>(reinterpret_cast<uintptr_t>(entry.season)) != season_vt)
-        return SWOFTY_ASSET_LATE;
+        return no(SWOFTY_ASSET_LATE, "the current season's entry is not a season");
     season = reinterpret_cast<uintptr_t>(entry.season);
     season_index = static_cast<uint32_t>(champ.season_index);
     return SWOFTY_ASSET_OK;
@@ -681,6 +688,7 @@ struct StandingsStore {
     int status = SWOFTY_ASSET_LATE;
     uint64_t seq = 0;
     uint64_t next_ms = 0;
+    cs::ReadFailures unread, unloaded;
     int32_t logged_raced = -1, logged_season = -1;
 };
 
@@ -836,6 +844,22 @@ void log_next_standings()
     st.logged_raced = st.logged_season = -1;
 }
 
+void note_unread(const std::string &reason)
+{
+    if (standings_store().unread.due(!reason.empty()))
+        swofty::log("[standings] not read: %s", reason.c_str());
+}
+
+void note_unloaded(const SwoftyCareerState &state)
+{
+    uintptr_t season = 0;
+    uint32_t index = 0;
+    if (standings_store().unloaded.due(current_season(season, index) == SWOFTY_ASSET_OK))
+        swofty::log("[standings] not read: a career season reads, but the career state has no Driver Career or My Team loaded "
+                    "(loaded %d, mode %u)",
+                    int(state.loaded), unsigned(state.mode));
+}
+
 void refresh_standings()
 {
     StandingsStore &st = standings_store();
@@ -846,17 +870,28 @@ void refresh_standings()
     const SwoftyCareer *c = runtime::career_table();
     SwoftyCareerState state{};
     if (!runtime::enabled("career", nullptr) || !c || !c->state || c->state(&state) != SWOFTY_ASSET_OK || !state.loaded ||
-        (state.mode != SWOFTY_CAREER_DRIVER && state.mode != SWOFTY_CAREER_MY_TEAM))
+        (state.mode != SWOFTY_CAREER_DRIVER && state.mode != SWOFTY_CAREER_MY_TEAM)) {
+        note_unloaded(state);
         return clear_standings(SWOFTY_ASSET_LATE);
-    if (!runtime::holds(STANDINGS) || !runtime::holds(CONSTRUCTORS))
+    }
+    if (!runtime::holds(STANDINGS) || !runtime::holds(CONSTRUCTORS)) {
+        note_unread("the standings read is not proven on this game build");
         return clear_standings(SWOFTY_ASSET_UNAVAILABLE);
+    }
     uintptr_t season = 0;
     uint32_t index = 0;
     cs::Standings drivers;
     cs::Constructors teams;
-    if (current_season(season, index) != SWOFTY_ASSET_OK ||
-        !cs::read(season + cs::sd::SEASON_STANDINGS, read_game, nullptr, drivers) ||
-        !cs::read_constructors(season + cs::SEASON_CONSTRUCTORS, read_game, nullptr, teams))
+    const char *why = "";
+    std::string failed;
+    if (current_season(season, index, &why) != SWOFTY_ASSET_OK)
+        failed = why;
+    else if (!cs::read(season + cs::sd::SEASON_STANDINGS, read_game, nullptr, drivers, &why))
+        failed = std::string("the drivers' standings do not read (") + why + ")";
+    else if (!cs::read_constructors(season + cs::SEASON_CONSTRUCTORS, read_game, nullptr, teams, &why))
+        failed = std::string("the constructors' standings do not read (") + why + ")";
+    note_unread(failed);
+    if (!failed.empty())
         return standings_late();
     cs::Lineups l = read_lineups(entity(), season);
     publish_standings(cs::snapshot(drivers, teams, l, read_where(state, index)), l);

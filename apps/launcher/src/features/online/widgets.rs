@@ -556,11 +556,11 @@ impl Shell {
             .text_size(font_px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.on_accent)
-            .bg(p.accent)
+            .bg(p.accent_fill)
             .when(busy || game_busy, |d| d.opacity(0.6))
             .when(!busy && !game_busy, |d| {
                 d.cursor_pointer()
-                    .hover(move |s| s.bg(p.accent_hover))
+                    .hover(move |s| s.bg(p.accent_fill_hover))
                     .on_click(cx.listener(|this, _, _, cx| this.open_login_sheet(cx)))
             })
             .when(game_busy, |d| {

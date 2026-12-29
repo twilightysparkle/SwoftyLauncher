@@ -7386,6 +7386,50 @@ static void race_standing_before_start(const Layout &layout)
     }
 }
 
+// A guest and its host, for the fault state shown on car 3.
+struct DamageRig {
+    PuppetRig r;
+    Fake hp;
+    SimImage host{hp, 20}, guest{r.p, 20};
+    unsigned second = 50;
+    static constexpr uintptr_t AT = f1m::cardata::CAR_DATA + f1m::cardata::DAMAGE;
+
+    void join()
+    {
+        guest.commit(1, 0, 1);
+        r.tick(guest.at());
+        r.l.puppet(true);
+    }
+    // The game writes its own value into the car's data, and the core looks after it.
+    unsigned updated(uint8_t own)
+    {
+        guest.actors[3].data()[AT] = own;
+        r.l.on_car_updated(SimImage::address(guest.actors[3]));
+        return guest.actors[3].data()[AT];
+    }
+    std::ptrdiff_t logged(const std::string &what) const
+    {
+        return std::count_if(r.lines.begin(), r.lines.end(), [&](const std::string &s) { return has(s, what); });
+    }
+    // The host's next second, with `value` for the damage of its car 3, or without the field.
+    bool show(const std::string &value)
+    {
+        // The guest's clock has come to the second before, so the new one goes in at once.
+        guest.put(f1m::recording::CLOCK, float(second - 1));
+        host.commit(second++, 0, 1);
+        host.actors[3].data()[AT] = 4;
+        std::string frame = recorded_frame(host);
+        const std::string sent = "\"damage\":4";
+        const size_t found = frame.find(sent);
+        if (found == std::string::npos)
+            return false;
+        frame.replace(found, sent.size(), value.empty() ? "\"unsent\":4" : "\"damage\":" + value);
+        const bool taken = r.apply(frame).ok();
+        r.l.on_sim_step(guest.at());
+        return taken;
+    }
+};
+
 static void puppet_guards()
 {
     using namespace f1m;
@@ -7545,6 +7589,55 @@ static void puppet_guards()
         r.runs_on(guest, 71);
         expect(r.t.status("race.puppet.writes").code == Code::unavailable,
                "a session that replaces the one shown is checked anew");
+    }
+    {
+        DamageRig g;
+        expect(g.updated(2) == 2, "a game that shows no host keeps its own fault state");
+        g.join();
+        expect(g.show("4") && g.updated(0) == 4 && g.updated(0) == 4, "a guest's car has the host's fault state");
+        expect(g.logged("fault state 0 -> 4") == 1, "and the change is logged once");
+        expect(g.show("0") && g.updated(2) == 0 && g.logged("fault state 4 -> 0") == 1,
+               "none on the host clears one only the guest has");
+        expect(g.show("5") && g.updated(0) == 5, "as far as a failed ERS");
+        for (const char *bad : {"", "8", "260", "-1", "2.5", "\"4\"", "null"})
+            expect(g.show(bad) && g.updated(2) == 2,
+                   std::string("the car keeps the game's own value with a frame that has: ") + bad);
+        expect(g.show("1") && g.updated(0) == 1 && g.logged("fault state 0 -> 1") == 1, "the next good one is shown again");
+        g.r.l.puppet(false);
+        expect(g.updated(2) == 2, "and once the room lets go the game's own value stands");
+    }
+    {
+        DamageRig g;
+        g.join();
+        expect(g.show("4") && g.updated(0) == 4, "a major fault");
+        expect(g.show("6") && g.updated(0) == 4 && g.updated(2) == 4,
+               "a car the host then has out with its powertrain keeps showing it");
+        expect(g.show("7") && g.updated(0) == 4, "and destroyed as well");
+        expect(g.logged("host reports state") == 1 && g.logged("car 3: host reports state 6, shown as 4") == 1,
+               "which is logged once for the car");
+        expect(g.show("0") && g.updated(2) == 0, "a state that can be shown replaces it");
+        expect(g.show("6") && g.updated(0) == 4, "but none is not kept: a car out then shows a major mechanical fault");
+    }
+    {
+        DamageRig g;
+        g.join();
+        expect(g.show("2") && g.updated(0) == 2, "a minor fault");
+        g.guest.reset();
+        g.r.tick(g.guest.at());
+        g.join();
+        expect(g.show("6") && g.updated(0) == 4, "a state of the session before is not kept into the next");
+    }
+    for (const std::string first : {"6", "7"}) {
+        DamageRig g;
+        g.join();
+        expect(g.show(first) && g.updated(0) == 4 && g.updated(2) == 4,
+               "a car out before any other state of the host's shows a major mechanical fault");
+        expect(g.logged("car 3: host reports state " + first + ", shown as 4") == 1 && g.logged("fault state") == 0,
+               "and one line says so");
+        expect(g.show("2") && g.updated(0) == 2 && g.show(first) && g.updated(0) == 2,
+               "until the host's state can be shown, which then stays");
+        g.r.l.puppet(false);
+        expect(g.updated(1) == 1, "and the game's own stands once the room lets go");
     }
     {
         PuppetRig r;
@@ -11659,95 +11752,80 @@ static void row_retry()
     }
 }
 
-int main()
+// The test's sections in their order. None builds on another, so a run may leave some out.
+static std::vector<std::function<void()>> sections()
 {
-    f1m::set_clock(check::test_time);
-    row_retry();
-    database();
-    resolver();
-    hooks();
-    ers_limit();
-    release_card_call();
-    controllers();
-    stage_gate();
-    setup_args();
-    time_scale();
-    time_scale_clears();
-    race();
-    practice_drivers();
-    starting_grid();
-    line_up();
-    race_fields();
-    recording_wire();
+    std::vector<std::function<void()>> all;
+    const auto add = [&](std::function<void()> section) { all.push_back(std::move(section)); };
+    for (void (*section)() :
+         {row_retry, database, resolver, hooks, ers_limit, release_card_call, controllers, stage_gate, setup_args, time_scale,
+          time_scale_clears, race, practice_drivers, starting_grid, line_up, race_fields, recording_wire})
+        add(section);
     for (const Layout &layout : {STEAM, EPIC}) {
-        game = layout;
-        std::printf("the live race on a sim laid out as %s has it\n", layout.build);
-        puppet_apply();
-        puppet_pace();
-        puppet_stand();
-        puppet_screen_open_before();
-        puppet_pit_state();
-        puppet_near();
-        puppet_near_call();
-        race_standing();
-        race_standing_before_start(game);
-        race_replays();
-        race_messages_after_jump();
-        real_practice();
-        puppet_guards();
-        puppet_finish();
-        own_session_orders();
-        room_gone();
-        race_messages(layout);
-        race_state(layout);
-        race_start_hold(layout);
-        race_joined_late(layout);
-        race_restart(layout);
-        race_start_hold_renewed(layout);
-        race_start_hold_swap(layout);
-        race_stand_before_shown(layout);
-        race_weather(layout);
-        tyre_history(layout);
-        session_start(layout);
-        puppet_stand_ends();
+        const auto on_layout = [&](std::function<void()> section) {
+            add([layout, section = std::move(section)] {
+                game = layout;
+                section();
+                game = STEAM;
+            });
+        };
+        on_layout([layout] { std::printf("the live race on a sim laid out as %s has it\n", layout.build); });
+        on_layout(puppet_apply);
+        on_layout(puppet_pace);
+        on_layout(puppet_stand);
+        on_layout(puppet_screen_open_before);
+        on_layout(puppet_pit_state);
+        on_layout(puppet_near);
+        on_layout(puppet_near_call);
+        on_layout(race_standing);
+        on_layout([layout] { race_standing_before_start(layout); });
+        on_layout(race_replays);
+        on_layout(race_messages_after_jump);
+        on_layout(real_practice);
+        on_layout(puppet_guards);
+        on_layout(puppet_finish);
+        on_layout(own_session_orders);
+        on_layout(room_gone);
+        on_layout([layout] { race_messages(layout); });
+        on_layout([layout] { race_state(layout); });
+        on_layout([layout] { race_start_hold(layout); });
+        on_layout([layout] { race_joined_late(layout); });
+        on_layout([layout] { race_restart(layout); });
+        on_layout([layout] { race_start_hold_renewed(layout); });
+        on_layout([layout] { race_start_hold_swap(layout); });
+        on_layout([layout] { race_stand_before_shown(layout); });
+        on_layout([layout] { race_weather(layout); });
+        on_layout([layout] { tyre_history(layout); });
+        on_layout([layout] { session_start(layout); });
+        on_layout(puppet_stand_ends);
     }
-    game = STEAM;
-    race_events_off();
+    add(race_events_off);
     for (const Layout &host : {STEAM, EPIC})
-        for (const Layout &guest : {STEAM, EPIC}) {
-            whole_session(host, guest);
-            practice_knowledge(host, guest);
-            driver_feedback(host, guest);
-            race_events(host, guest);
-            race_laps(host, guest);
-            stint_history(host, guest);
-        }
-    battery_log();
-    career();
-    career_file();
-    autosave_copy();
-    autosave_hold();
-    reflection();
-    game_state();
-    radio();
-    guest_orders();
-    car_setups();
-    drivers();
-    race_incidents();
-    flow();
-    blockers();
-    ai_base();
-    track_guard();
-    heap_guard();
-    sql_guard();
-    track_entry();
-    string_guard();
-    advance_lock();
-    track_fallback();
-    humans();
-    humans_list();
-    humans_day();
-    humans_handback();
-    base64_round_trip();
+        for (const Layout &guest : {STEAM, EPIC})
+            for (void (*section)(const Layout &, const Layout &) :
+                 {whole_session, practice_knowledge, driver_feedback, race_events, race_laps, stint_history})
+                add([=] { section(host, guest); });
+    for (void (*section)() :
+         {battery_log,  career,          career_file,      autosave_copy,  autosave_hold, reflection,     game_state, radio,
+          guest_orders, car_setups,      drivers,          race_incidents, flow,          blockers,       ai_base,    track_guard,
+          heap_guard,   sql_guard,       track_entry,      string_guard,   advance_lock,  track_fallback, humans,     humans_list,
+          humans_day,   humans_handback, base64_round_trip})
+        add(section);
+    return all;
+}
+
+// With no argument every section runs. "2/4" runs the second of four parts, which together run each section once.
+int main(int argc, char **argv)
+{
+    unsigned part = 1, parts = 1;
+    char more;
+    if (argc > 2 || (argc == 2 && (std::sscanf(argv[1], "%u/%u%c", &part, &parts, &more) != 2 || part < 1 || part > parts))) {
+        std::fprintf(stderr, "usage: %s [part/parts]\n", argv[0]);
+        return 2;
+    }
+    f1m::set_clock(check::test_time);
+    const auto all = sections();
+    for (size_t i = part - 1; i < all.size(); i += parts)
+        all[i]();
     return check::done("f1m live");
 }

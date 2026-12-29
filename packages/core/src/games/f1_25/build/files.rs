@@ -248,6 +248,18 @@ pub(super) fn cached_edit(
     lines: &mut Vec<String>,
     edit: impl FnOnce(&mut Vec<String>) -> Result<usize>,
 ) -> Result<usize> {
+    cached_edit_linked(cache, key, out, lines, edit, link)
+}
+
+/// [`cached_edit`] with `link` to link `out` to the archive an entry keeps.
+pub(super) fn cached_edit_linked(
+    cache: &Path,
+    key: Option<&str>,
+    out: &Path,
+    lines: &mut Vec<String>,
+    edit: impl FnOnce(&mut Vec<String>) -> Result<usize>,
+    link: impl FnOnce(&ArchiveEntry, &Path) -> bool,
+) -> Result<usize> {
     let Some(key) = key else {
         return edit(lines);
     };

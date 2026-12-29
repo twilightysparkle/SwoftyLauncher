@@ -281,7 +281,7 @@ To go from experimental to stable, a registry or hook point needs four things:
 
 ### Experimental APIs in published addons
 
-An addon that uses an experimental API can be published on the Addon Browser. The Browser shows an "experimental API" badge on it.
+An addon that uses an experimental API can be published in Discover. Discover shows an "experimental API" badge on it.
 
 - **Its shape is kept.** Any experimental shape a published addon uses is kept, with an adapter, at the next release, even when the API changes.
 - **The release check runs it.** Every release runs the published addons that use experimental APIs, and tells their authors when a shape they use changed.

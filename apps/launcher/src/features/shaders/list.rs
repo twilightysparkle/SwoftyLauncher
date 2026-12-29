@@ -171,7 +171,7 @@ impl ShadersView {
             .outline()
             .h(px(40.))
             .icon(IconName::Power)
-            .label(trf!("In-game key: {current}", current = current))
+            .label(trf!("Toggle shaders in game: {current}", current = current))
             .dropdown_caret(true)
             .dropdown_menu_with_anchor(Anchor::TopLeft, move |mut menu, _, _| {
                 for key in super::KEYS {

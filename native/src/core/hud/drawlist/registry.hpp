@@ -88,6 +88,23 @@ public:
         return at;
     }
 
+    // A sequence's id: its batches sample the sequence's own textures, so the entry has a size and no pixels.
+    int set_sequence(const std::string &id, uint32_t width, uint32_t height)
+    {
+        int at = intern_image(id);
+        if (at < 0)
+            return at;
+        Image &im = images_[size_t(at)];
+        im.width = width;
+        im.height = height;
+        im.rgba.clear();
+        im.rgba.shrink_to_fit();
+        im.channels = 4;
+        im.keep = false;
+        im.generation++;
+        return at;
+    }
+
     void set_source(int slot, const std::string &source)
     {
         if (slot >= 0 && size_t(slot) < images_.size())

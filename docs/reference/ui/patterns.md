@@ -304,7 +304,7 @@ Each pair is a stock archive and the built archive that replaces it. `--against`
 ```sh
 F1_25_DIR=<game folder> python3 tools/ui_catalog.py nodes --baseline <baseline.json> [--stock <pristine copy>]
 python3 tools/ui_catalog.py nodes-doc
-F1_25_DIR=<pristine game folder> cargo test --release -p swofty-core --test real_ui_catalog
+F1_25_DIR=<pristine game folder> cargo test --release -p swofty-core --test main real_ui_catalog::
 ```
 
 The last command checks that every stock `.ui` and `.idf` passes with no findings.

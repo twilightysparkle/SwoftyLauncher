@@ -2,6 +2,7 @@
 //! headings and big numbers, and the section colour for tabs and active marks. Violet is the main action.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -57,6 +58,8 @@ pub(crate) enum Look {
     Plain,
     /// Violet: the main action of a view.
     Go,
+    /// Dark purple with a border: Install and its like, so Play is the only full purple button.
+    Calm,
     /// Filled with the selection colour: the current choice.
     Selected,
     /// No fill until hovered.
@@ -65,6 +68,20 @@ pub(crate) enum Look {
     Danger,
     /// A custom fill and text colour, e.g. a section's own colour.
     Tint(Hsla, Hsla),
+}
+
+/// [`Look::Calm`] on the component library's button.
+pub(crate) fn calm_button(button: Button, p: Palette, cx: &App) -> Button {
+    let style = ButtonCustomVariant::new(cx)
+        .color(p.calm_border)
+        .foreground(p.on_calm)
+        .hover(p.calm_hover)
+        .active(p.calm);
+    button
+        .custom(style)
+        .border_1()
+        .border_color(p.calm_border)
+        .bg(p.calm)
 }
 
 /// A button: 40 px tall, 8 px corners, a label with an optional icon. Use [`Btn::go`] for the main action.
@@ -195,7 +212,8 @@ impl RenderOnce for Btn {
         let p = self.palette;
         let (bg, hover, fg) = match self.look {
             Look::Plain => (p.hover, p.border, p.text),
-            Look::Go => (p.accent, p.accent_hover, p.on_accent),
+            Look::Go => (p.accent_fill, p.accent_fill_hover, p.on_accent),
+            Look::Calm => (p.calm, p.calm_hover, p.on_calm),
             Look::Selected => (p.selected, p.selected.blend(p.accent.opacity(0.18)), p.text),
             Look::Ghost => (gpui_kit::transparent_black(), p.hover, p.text_muted),
             Look::Danger => (p.hover, p.border, p.error),
@@ -219,9 +237,12 @@ impl RenderOnce for Btn {
             .when(self.full, |d| d.w_full())
             .when(fit, |d| d.max_w_full())
             .bg(bg)
+            .when(self.look == Look::Calm, |d| {
+                d.border_1().border_color(p.calm_border)
+            })
             .text_color(fg)
             .text_size(font_px(14.))
-            .font_weight(if self.look == Look::Go {
+            .font_weight(if matches!(self.look, Look::Go | Look::Calm) {
                 FontWeight::SEMIBOLD
             } else {
                 FontWeight::MEDIUM
@@ -346,7 +367,7 @@ pub(crate) fn count_badge(count: usize, p: Palette) -> Div {
         .h(px(18.))
         .px(px(5.))
         .rounded(px(9.))
-        .bg(p.accent)
+        .bg(p.accent_fill)
         .text_color(p.on_accent)
         .text_size(font_px(11.))
         .font_weight(FontWeight::SEMIBOLD)

@@ -13,7 +13,7 @@ The loader calls your DLL's `SwoftyAddonInit` export with a `const SwoftyApi *`.
 
 ```cpp
 // what SWOFTY_ADDON() expands to (swofty/mixin.hpp)
-extern "C" __declspec(dllexport) const uint32_t SwoftyAddonApi = SWOFTY_API_VERSION; // the version you built against: 8
+extern "C" __declspec(dllexport) const uint32_t SwoftyAddonApi = SWOFTY_API_VERSION; // the version you built against: 9
 extern "C" __declspec(dllexport) int SwoftyAddonInit(const SwoftyApi *a)
 {
     return ::swofty::detail::init(a, nullptr); // stores a in swofty::api, resolves bindings, registers mixins
@@ -24,7 +24,7 @@ extern "C" __declspec(dllexport) int SwoftyAddonInit(const SwoftyApi *a)
 
 ```c
 typedef struct SwoftyApi {
-    uint32_t version;                                // what the loader offers: 1 from version.dll alone, 8 from swofty_core.dll
+    uint32_t version;                                // what the loader offers: 1 from version.dll alone, 9 from swofty_core.dll
     void (*log)(const char *fmt, ...);               // v1, version.dll: write a line to swofty/loader.log
     uintptr_t (*module_base)(void);                  // v1, version.dll: the base address of F1_25.exe
     int (*scan)(const char *section, const char *pattern, uintptr_t *out); // v1, version.dll: find a byte pattern
@@ -46,6 +46,9 @@ typedef struct SwoftyApi {
     const SwoftyCharacters *characters;              // v8 layout; NULL on a core without it
     const SwoftyCareerWizard *career_wizard;         // v8 layout; NULL on a core without it
     const SwoftyEra *era;                            // v8 layout; NULL on a core without it
+    const SwoftyRegistry *registry;                  // v9 layout; NULL on a core without it
+    const SwoftyHooks *hooks;                        // v9 layout; NULL on a core without it
+    const SwoftyServices *services;                  // v9 layout; NULL on a core without it
 } SwoftyApi;
 ```
 
@@ -101,7 +104,7 @@ SWOFTY_ADDON()
 `swofty/loader.log` after a launch and the first session:
 
 ```text
-addon session_counter.dll: loaded at 00006fffea3c0000, calling SwoftyAddonInit (API v8)
+addon session_counter.dll: loaded at 00006fffea3c0000, calling SwoftyAddonInit (API v9)
 addon session_counter.dll: SwoftyAddonInit returned 1 (ok)
 [core] addon session_counter.dll: registered 1 mixin(s)                        <- SWOFTY_ON_LOAD is one mixin
 [events] subscribe session.start by author.session-counter -> ok token 3, queued until the events setup
@@ -113,7 +116,7 @@ addon session_counter.dll: SwoftyAddonInit returned 1 (ok)
 [session-counter] session 1 started (write ok)
 ```
 
-Build the DLL as in [Build and load one](/reference/addons/native-plugins#build-and-load-one).
+To build it, see [Build the DLL](/reference/addons/native-plugins#build-the-dll).
 
 ## The map
 
@@ -145,6 +148,7 @@ Each entry names the header, the `SwoftyApi` member and its API version, the fea
   - **[Career](./career)** (`swofty/career.hpp`): flow states, the running career, its components, the game bus and career-mode blocks. `career`, API 6 (`block` and `unblock` 7); feature `career` (stable); the flow thread.
 - **What the player sees**
   - **[Overlay](./overlay)** (`swofty/overlay.hpp`): 2D rectangles, lines, text and images drawn over the game. `overlay`, API 5; feature `overlay` (experimental); the render thread.
+  - **[Rendered videos](./render)** (`swofty/render.hpp`): ask the launcher to render a video from a web page your addon ships, to play with the overlay's video calls. The `SwoftyCoreRender` export (table version 1), feature-detected; feature `overlay` (experimental); any thread but paint.
   - **[Popup](./popup)** (`swofty/popup.hpp`): the game's message popup with your text. `popup`, API 7; feature `popup` (stable); any thread, shown on the flow thread.
   - **[Race HUD](./hud)** (`swofty/hud.hpp`): toasts in the race HUD's own notification, and HUD data leaves. The `SwoftyCoreHud` export, feature-detected (API 8 header); feature `popup` (stable); any thread, posted on the flow thread.
   - **[HUD slots](./hud-slots)** (`swofty/hud_slot.hpp`): an entry of your own in the game's HUD editor, made by a `hud.slot` record, and the placement the player gives it. The `SwoftyCoreHudSlotRead` export, feature-detected; no feature; any thread.
@@ -158,6 +162,8 @@ Each entry names the header, the `SwoftyApi` member and its API version, the fea
 - **Screens, tiles and assets**
   - **[UI](./ui)**: screens and home tiles come from an addon operation, not a `SwoftyApi` table.
   - **Assets** (`swofty/assets.hpp`): runtime asset loading. `assets`, API 4. See [Asset API](/reference/addons/asset-api).
+- **Data and helpers**
+  - **[JSON](./json)** (`swofty/json.hpp`): parse, build, read, write and patch JSON text, with JSON Pointers (the keyed form too) and merge patches for keyed lists. Header only; any API version; any thread.
 
 The merged engine-side contract for the version-5 tables is in [the native-libraries design](/design/native-libraries).
 
@@ -171,12 +177,14 @@ packages/sdk/include/
   swofty/mixin.hpp          the C++ layer: mixin macros, bindings, settings, swofty::log, SWOFTY_ADDON
   swofty/events.hpp         lifecycle events and the frame tick
   swofty/overlay.hpp        the 2D overlay
+  swofty/render.hpp         videos the launcher renders from a web page the addon ships
   swofty/telemetry.hpp      live car and session reads
   swofty/live.hpp           live car, session, order and turn reads from memory
   swofty/standings.hpp      the career's drivers' and constructors' championships, from any thread
   swofty/systems/race_control.hpp  flag, safety car, red flag, sector and result status events
   swofty/db.hpp             game-database reads
   swofty/storage.hpp        addon storage
+  swofty/record.hpp         record structs, their value types and JSON form (not in the template's native/include/)
   swofty/game_assets.hpp    the game's resources, textures and UI image catalogues
   swofty/career.hpp         flow states, the running career, its components, the game bus and career-mode blocks
   swofty/popup.hpp          the game's message popup with your text
@@ -186,6 +194,9 @@ packages/sdk/include/
   swofty/characters.hpp     per-career character refs, voices and strings
   swofty/career_wizard.hpp  per-career new-career wizard control
   swofty/era.hpp            boxes in the Addons row of the Grand Prix / Time Trial era picker
+  swofty/registry.hpp       data registries shared between addons (not in the template's native/include/)
+  swofty/hooks.hpp          hook points: one ordered chain per game function (not in the template's native/include/)
+  swofty/services.hpp       services addons publish for each other (not in the template's native/include/)
   swofty/hud.hpp            toasts in the race HUD's own notification
   swofty/hud_slot.hpp       the placement of the addon's own HUD editor entry
   swofty/view.hpp           the game's pause reason mask: paused(), pause_reasons()
@@ -193,6 +204,7 @@ packages/sdk/include/
   swofty/mem.hpp            guarded memory reads: read, in_image, object_like, c_string
   swofty/game_mem.hpp       data binding writes and game allocator calls (not in the template's native/include/)
   swofty/assets.hpp         runtime asset loading
+  swofty/json.hpp           JSON values, JSON Pointers with the keyed form, and merge patches (not in the template's native/include/)
 native/include/
   swofty/game.hpp, swofty/game/*.hpp   the Game API: the engine's functions, structs and sites
 ```
@@ -217,7 +229,7 @@ swofty::popup::Result r = swofty::popup::show("My addon", "Saved.");
 swofty::log("[my-addon] popup: %s", swofty::popup::name(r)); // "ok", "late", "unavailable" or "invalid"
 ```
 
-Guard every call with `available()`. When the loader offers a version below the table's (5; 6 for `career`; 7 for `career::block` and `popup`; 8 for `lang`), or the table pointer is null, the wrapper returns `unavailable` without calling the core.
+Guard every call with `available()`. When the loader offers a version below the table's (5; 6 for `career`; 7 for `career::block` and `popup`; 8 for `lang`; 9 for `registry`, `hooks` and `services`), or the table pointer is null, the wrapper returns `unavailable` without calling the core.
 
 ## Features
 
@@ -242,7 +254,7 @@ You can subscribe, add paint callbacks and call `db` and `storage` from any thre
 
 ## API versions
 
-Read `SwoftyApi::version` to see what the running loader offers. `SWOFTY_API_VERSION` in `swofty_api.h` is 8.
+Read `SwoftyApi::version` to see what the running loader offers. `SWOFTY_API_VERSION` in `swofty_api.h` is 9.
 
 - **1**, `version.dll`: `version`, `log`, `module_base`, `scan`.
 - **4**, `swofty_core.dll`: `resolve`, `register_mixins`, `fields`, `setting`, `watch_setting`, `assets`.
@@ -250,6 +262,7 @@ Read `SwoftyApi::version` to see what the running loader offers. `SWOFTY_API_VER
 - **6**, `swofty_core.dll` 0.2.11: `career`.
 - **7**, `swofty_core.dll` 0.2.12: `popup`, `career->block`, `career->unblock`.
 - **8**, `swofty_core.dll`: `lang`, and the slots for `career_content`, `characters`, `career_wizard` and `era`.
+- **9**, `swofty_core.dll`: `registry`, `hooks`, `services`.
 
 The helpers you include set the version you need:
 
@@ -260,6 +273,7 @@ swofty/events.hpp, overlay.hpp, telemetry.hpp, db.hpp, storage.hpp   5
 swofty/career.hpp                                        6 (block and unblock: 7)
 swofty/popup.hpp                                         7
 swofty/lang.hpp                                          8
+swofty/registry.hpp, hooks.hpp, services.hpp             9
 swofty/mem.hpp                                           none: it needs no SwoftyApi table
 swofty/game_mem.hpp                                      none: it needs no SwoftyApi table
 ```

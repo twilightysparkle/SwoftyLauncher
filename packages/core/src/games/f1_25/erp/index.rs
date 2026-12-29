@@ -46,7 +46,12 @@ pub fn erp_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
         let name = e.file_name().to_string_lossy().into_owned();
         let path = e.path();
         let child = format!("{rel}/{name}");
-        if path.is_dir() {
+        // The listing already says what most entries are; only a link is looked up.
+        let folder = e.file_type().map_or_else(
+            |_| path.is_dir(),
+            |t| t.is_dir() || (t.is_symlink() && path.is_dir()),
+        );
+        if folder {
             erp_files(&path, &child, out);
         } else if is_archive_name(&name) {
             out.push(child);

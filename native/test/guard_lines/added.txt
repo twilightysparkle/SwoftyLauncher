@@ -292,7 +292,7 @@ not_installed [cutscene] car guard did not install (see the [core] lines)
 [coop_list]
 off [era] co-op list guard off (SWOFTY_COOP_LIST_GUARD=%s)
 unresolved [era] co-op list guard off: needs site_Sess_GarageSlots_ListStandings and site_Sess_GarageSlots_ListAssignments, which this build does not resolve
-armed [era] co-op list guard armed: a Co-op career whose list of cars is not on this PC stops with a message instead of faulting in the garage step
+armed [era] co-op list guard armed: a session whose list of cars is not on this PC stops with a message instead of faulting in the garage step
 not_installed [era] co-op list guard did not install (see the [core] lines)
 
 [scene_head]
@@ -323,3 +323,19 @@ not_installed [saves] temp pool guard did not install (see the [core] lines)
 off [render] spare heap guard off (SWOFTY_GRAPHICS_HEAP_SPARE=%s)
 failed [render] spare heap guard: the hook failed: %s
 armed [render] spare heap guard armed: a spare block of graphics memory that Windows refuses is left out instead of freezing or ending the game
+
+[hook acclim_mode]
+off [acclim] track acclimatisation mode guard off (SWOFTY_ACCLIM_GUARD=%s)
+failed [acclim] track acclimatisation mode guard: the hook failed: %s
+armed [acclim] track acclimatisation mode guard armed: a programme loaded before any game mode is read without one instead of faulting
+
+[hook audio_zones]
+off [session] track audio guard off (SWOFTY_AUDIO_ZONE_GUARD=%s)
+failed [session] track audio guard: the hook failed: %s
+armed [session] track audio guard armed: a track line without zone entries is skipped instead of dividing by zero
+
+[pit_stint]
+off [session] pit strategy guard off (SWOFTY_PIT_STRATEGY_GUARD=%s)
+unresolved [session] pit strategy guard off: needs site_Hud_PitEditorVm_StintTyreIndex and site_Hud_PitEditorVm_StintUnchanged, which this build does not resolve
+armed [session] pit strategy guard armed: a strategy stint row without a tyre compound or tyre list is left unchanged instead of faulting
+not_installed [session] pit strategy guard did not install (see the [core] lines)

@@ -20,6 +20,8 @@ pub(super) const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from
 pub(super) struct LinkCache {
     pub(super) via: BTreeMap<String, PathBuf>,
     pub(super) synced: Option<(usize, usize)>,
+    /// The bytes the sync copied into the cache.
+    pub(super) bytes: u64,
     pub(super) failure: Option<String>,
     pub(super) unlinkable: bool,
 }
@@ -162,6 +164,7 @@ impl<'a> Installer<'a> {
             synced: cached,
             failure: cache_failure,
             unlinkable,
+            bytes: cache_bytes,
         } = if self.copy_only {
             LinkCache::default()
         } else {
@@ -174,7 +177,7 @@ impl<'a> Installer<'a> {
             from_cache: 0,
             failure: None,
         };
-        let (mut linked, mut placed) = (0, 0);
+        let (mut linked, mut placed, mut copied_bytes) = (0, 0, 0u64);
         for i in 0..j.entries.len() {
             self.step(&mut n)?;
             let e = &j.entries[i];
@@ -182,7 +185,10 @@ impl<'a> Installer<'a> {
             match put {
                 Put::Refused => continue,
                 Put::Linked => linked += 1,
-                Put::Copied | Put::Made => {}
+                Put::Copied => {
+                    copied_bytes += std::fs::metadata(self.path(&e.path)).map_or(0, |m| m.len());
+                }
+                Put::Made => {}
             }
             if matches!(put, Put::Linked | Put::Copied) {
                 let path = self.path(&e.path);
@@ -199,6 +205,11 @@ impl<'a> Installer<'a> {
                 told = std::time::Instant::now();
             }
         }
+        crate::diagnostics::phases::note(format!(
+            "install wrote {} MB into the link cache and {} MB of copies into the game folder",
+            cache_bytes >> 20,
+            copied_bytes >> 20
+        ));
         Ok(Copied {
             linked,
             from_cache: linker.from_cache,
@@ -383,6 +394,7 @@ impl<'a> Installer<'a> {
             Ok(s) => LinkCache {
                 via: s.files,
                 synced: Some((s.copied, s.reused)),
+                bytes: s.bytes,
                 failure: None,
                 unlinkable: false,
             },

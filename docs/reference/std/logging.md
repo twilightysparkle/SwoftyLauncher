@@ -283,7 +283,16 @@ These environment variables change what swofty_core and the loader log. Set them
   [capture] wrote Z:\mnt\work\.f1-pfx\AA\frames\frame-0001.png (1908x1028, format 28, 39 KB, 24 ms off the render thread)
   ```
 
-- `SWOFTY_OVERLAY_KILL=<list>`: turns overlay parts off: `all`, `paint`, `capture`, `hdr`, `input` (the window subclass for mouse and keys), `pad` (the XInput reads), `joy` (the DirectInput hook for wheel and joystick buttons) or `times` (the log line with the time of each step when the overlay renderer's setup takes 100 ms or longer), comma-separated. `"overlay_kill"` in `swofty/assets.json` does the same.
+- `SWOFTY_OVERLAY_KILL=<list>`: turns overlay parts off: `all`, `paint`, `capture`, `hdr`, `input` (the window subclass for mouse and keys), `pad` (the XInput reads), `joy` (the DirectInput hook for wheel and joystick buttons), `sequences` (addon videos; the four sequence calls then return `SWOFTY_ASSET_UNAVAILABLE`, the overlay reserves nothing for them, and [render requests](./render) are refused) or `times` (the log line with the time of each step when the overlay renderer's setup takes 100 ms or longer), comma-separated. `"overlay_kill"` in `swofty/assets.json` does the same.
+- `SWOFTY_NO_RENDER=1`: set in the launcher's environment, not the game's. The launcher renders no [addon videos](./render) and marks every job `unavailable`. The core still logs its `[render]` lines: one per request, one per change of a job's state, and when the gate record starts and stops. Never one per frame:
+
+  ```text
+  [render] api: author.my-addon request 6c1f0e2a9b8d4e7f1a2b3c4d5e6f7a8b (web/intro/index.html, 20 byte(s) of input) -> queued
+  [render] gate: writing C:\Users\me\AppData\Local\Swofty\render\gate while 1 job(s) of this game wait
+  [render] author.my-addon job 6c1f0e2a9b8d4e7f1a2b3c4d5e6f7a8b: unavailable: SWOFTY_NO_RENDER=1
+  [render] gate: stopped; no job of this game waits
+  ```
+
 - `SWOFTY_OVERLAY_FG`: draws the overlay into the game's back buffer before frame generation, so generated frames carry it. On by default when frame generation is on in the game's settings at start. `SWOFTY_OVERLAY_FG=0` or `"overlay_fg": false` in `swofty/assets.json` turns it off, and keeps the device hooks off for a swapchain that names no present queue; `=1` or `true` turns it on whatever the game's setting.
 - `SWOFTY_OVERLAY_RIVAL=1`: arms the overlay's `Present` hook while RivaTuner Statistics Server is running. Without it the hook stays off and nothing draws over the game. `"overlay_rival": true` in `swofty/assets.json` does the same.
 - `SWOFTY_OVERLAY_FONTS=1`: draws the letters of the fonts addons load for the overlay on a thread of their own, so loading them holds up the game's start less. Text in a font is left out until its letters are there; a font that is already asked for goes first. Off by default. `"overlay_fonts": true` in `swofty/assets.json` does the same. The log says `[overlay] fonts: ... held up the threads that loaded them` at the first overlay frame, with the switch on or off, and with it on also `[overlay] fonts: the letters of ... drawn on the font worker`.

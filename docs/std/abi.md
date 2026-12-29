@@ -58,7 +58,7 @@ extern "C" __declspec(dllexport) int SwoftyAddonInit(const SwoftyApi *a)        
 // what the two calls above send to the registry table
 //   a->registry->add("engine_sound", "v10_screamer", {"bundle":"sounds/v10_screamer.bdl",...}, id, cap)
 //                                                    -> id "mod.esp/v10_screamer"
-//   a->registry->layer_fn("vehicle", "swofty.classic-seasons-2017/ferrari", edit, user, SWOFTY_SCOPE_GLOBAL)
+//   a->registry->layer_ex({ registry "vehicle", id "swofty.classic-seasons-2017/ferrari", scope SWOFTY_SCOPE_AUTOMATIC, edit, user }, &layer)
 ```
 
 </template>
@@ -84,7 +84,11 @@ Like every other table, the three tables are appended to `SwoftyApi` and also ex
 #define SWOFTY_SERVICES_VERSION 1
 
 enum { SWOFTY_SCOPE_GLOBAL = 0, SWOFTY_SCOPE_PROFILE = 1, SWOFTY_SCOPE_CAREER = 2, SWOFTY_SCOPE_AUTOMATIC = 3 };
+enum { SWOFTY_APPLIES_BOOT = 0, SWOFTY_APPLIES_CONTENT = 1, SWOFTY_APPLIES_SESSION = 2, SWOFTY_APPLIES_READ = 3 };
+enum { SWOFTY_STATUS_OK = 0, SWOFTY_STATUS_NO_RECORD = 1, SWOFTY_STATUS_NO_REGISTRY = 2,
+       SWOFTY_STATUS_INVALID = 3, SWOFTY_STATUS_LATE = 4 };   /* what status returns; not a result code */
 enum { SWOFTY_PHASE_BEFORE = 0, SWOFTY_PHASE_REPLACE = 1, SWOFTY_PHASE_AFTER = 2 };
+enum { SWOFTY_POINT_NOTIFY = 0, SWOFTY_POINT_MODIFY = 1, SWOFTY_POINT_CANCEL = 2 };
 enum { SWOFTY_TOO_SMALL = 4 };   /* joins ok/late/unavailable/invalid: *len holds the size needed */
 
 typedef struct SwoftyText { const char *data; size_t size; } SwoftyText;   /* UTF-8, borrowed for the call */
@@ -99,6 +103,27 @@ typedef void (*SwoftyCheckFn)(void *user, SwoftyText value, void (*error)(void *
 typedef int (*SwoftyEditFn)(void *user, SwoftyText in, char *out, size_t cap, size_t *len);
 /* selector: non-zero when the record matches; base is the record's base value, before layers */
 typedef int (*SwoftyMatchFn)(void *user, SwoftyText base);
+
+/* one layer, as layer_ex takes it: id names one record, else a selector over every record that passes all of
+   match, prefix, tag and is not in except */
+typedef struct SwoftyLayerDesc {
+    uint32_t size;
+    uint32_t scope;
+    const char *registry;
+    const char *id;
+    SwoftyMatchFn match;                                            /* runs on the base value */
+    void *match_user;
+    const char *prefix;
+    const char *const *except;
+    size_t except_count;
+    const char *tag;
+    const char *tag_field;                                          /* JSON pointer of a Ref field whose target must be in tag;
+                                                                       NULL: the record itself */
+    SwoftyText in;                                                  /* a selector array; empty: everywhere */
+    SwoftyEditFn edit;                                              /* the change in code, or ... */
+    void *user;
+    SwoftyText patch;                                               /* ... as a JSON merge patch with keyed arrays and $delete */
+} SwoftyLayerDesc;
 
 typedef struct SwoftyRegistry {
     uint32_t version;
@@ -131,6 +156,15 @@ typedef struct SwoftyRegistry {
                         SwoftyEditFn edit, void *user, uint32_t scope);
     int (*option)(const char *id, uint32_t type, SwoftySettingValue *out);
     int (*migrate)(const char *registry, uint32_t from_major, uint32_t to_major, SwoftyConvertFn fn, void *user);
+    int (*layer_ex)(const SwoftyLayerDesc *desc, uint32_t *layer);  /* *layer: the handle layer_in takes */
+    int (*layer_in)(uint32_t layer, SwoftyText selectors_json);     /* refused on a registry applied at boot */
+    int (*protect)(const char *registry, const char *id, const char *const *fields, size_t count);
+    int (*tag_add)(const char *registry, const char *tag, const char *id);
+    int (*tag_contains)(const char *registry, const char *tag, const char *id, int *out);
+    int (*tag_members)(const char *registry, const char *tag, char *out, size_t cap, size_t *len);   /* a JSON array of ids */
+    int (*variant_patch)(const char *registry, const char *key, const char *base_id, SwoftyText patch_json,
+                         char *id, size_t cap);
+    int (*stat_id)(const char *registry, const char *id, int64_t *out);
 } SwoftyRegistry;
 
 typedef struct SwoftyHookCall {
@@ -139,6 +173,7 @@ typedef struct SwoftyHookCall {
     const char *point;
     void *payload;           /* the point's payload struct: uint32_t size, uint32_t payload_version, ... */
     int replaced;            /* set by the core after the replace phase */
+    const void *context;     /* the moment's context, for the hooks table's context and context_in */
 } SwoftyHookCall;
 typedef int (*SwoftyHookFn)(void *user, SwoftyHookCall *call);  /* replace phase: non-zero = handled */
 
@@ -150,6 +185,11 @@ typedef struct SwoftyHooks {
     int (*detach)(uint32_t token);
     int (*define)(const char *point, uint32_t payload_version);
     int (*fire)(const char *point, void *payload, int *replaced);
+    int (*attach_in)(const char *point, uint32_t phase, int32_t priority, SwoftyText selectors_json,
+                     SwoftyHookFn fn, void *user, uint32_t *token);
+    int (*define_in)(const char *point, uint32_t payload_version, uint32_t kind, SwoftyText scope_json);   /* SWOFTY_POINT_* */
+    int (*context)(const void *context, const char *part, char *out, size_t cap, size_t *len);
+    int (*context_in)(const void *context, SwoftyText selectors_json, int *out);
 } SwoftyHooks;
 
 typedef void (*SwoftyServiceFn)(void *user, const void *table, size_t size, uint32_t version);
@@ -175,13 +215,17 @@ SWOFTY_EXPORT const SwoftyServices *SwoftyCoreServices(void);
 SWOFTY_EXPORT int SwoftyAddonRegister(const SwoftyApi *api);
 ```
 
+- **Selectors:** `layer_in`, `attach_in`, `define_in`, `context_in` and `SwoftyLayerDesc::in` take a JSON array whose entries must all match. An entry is one of `{"content": id}`, `{"content_exact": id}`, `{"owner": addon}`, `{"data_group": name}`, `{"mode": "time_trial"}`, `{"session_type": ["race"]}`, `{"track": id}`, `{"year": [from, to]}`, `{"setup_mode": id}`, `{"vehicle_package": id}`, `{"entrant_list": name}`, `{"any": [selector, ...]}` and `{"not": selector}`.
+- **`context`** writes one part of a call's context as JSON: `mode`, `content`, `career`, `weekend`, `session`, `player`, `participants`, `room` or `record:<registry>`.
+- **`protect`** names the fields of one of your own records that other addons' selectors skip.
+
 ## The career operations table
 
 The core exports `SwoftyCoreCareerOps`. The table isn't a `SwoftyApi` field: `swofty/systems/career.hpp` finds it with `GetProcAddress`, and on a core without it every operation returns `unavailable`.
 
 ```c
 typedef struct SwoftyCareerOps {
-    uint32_t version;                                                          /* 6 */
+    uint32_t version;                                                          /* 8 */
     int (*available)(void);
     int (*driver_stat)(const char *driver_ref, uint32_t *out);                 /* "game/<label>", "person/<label>" */
     int (*set_slots)(const char *data_group, const uint32_t *team_stats, size_t count);
@@ -268,7 +312,7 @@ The core exports `SwoftyCoreCareerSaves` (since 1.7.0, experimental). `swofty/sy
 
 ```c
 typedef struct SwoftyCareerSaves {
-    uint32_t version;                                                              /* 1 */
+    uint32_t version;                                                              /* 2 */
     int (*available)(void);
     int (*index)(char *json, size_t cap, size_t *len);                             /* the career index */
     int (*current)(char *id, size_t cap, size_t *len);                             /* SWOFTY_ASSET_LATE: no career loaded */
@@ -278,13 +322,20 @@ typedef struct SwoftyCareerSaves {
     int (*data_set)(const char *career, const char *addon, uint32_t version, SwoftyText json);
     int (*data_remove)(const char *career, const char *addon);
     int (*missing)(char *json, size_t cap, size_t *len);
+    int (*data_list)(const char *career, char *json, size_t cap, size_t *len);     /* version 2: a JSON array of addon ids */
+    int (*data_export)(const char *career, char *json, size_t cap, size_t *len);   /* version 2 */
+    int (*data_import)(const char *career, SwoftyText json, uint32_t flags);       /* version 2 */
 } SwoftyCareerSaves;
+
+#define SWOFTY_CAREER_DATA_REPLACE 1u
 
 SWOFTY_EXPORT const SwoftyCareerSaves *SwoftyCoreCareerSaves(void);
 ```
 
 - **Buffers:** `SWOFTY_TOO_SMALL` sets `*len` to the size needed.
 - **`data_set`:** `SWOFTY_REFUSED` for a career the index does not know, `SWOFTY_ASSET_INVALID` for text that is not JSON or an addon id with a path in it.
+- **`data_export` and `data_import`:** all of a career's addon data, `{"<addon>": {"version": n, "data": <json>}}`. `data_import` writes each entry as `data_set` would. With `SWOFTY_CAREER_DATA_REPLACE` it also removes the career's other addon data. An entry that isn't `{"version", "data"}` or names no addon id gives `SWOFTY_ASSET_INVALID`, and nothing is written.
+- **Online careers:** `data_set`, `data_import` and `data_remove` are refused for a player who joined someone else's online career.
 - **Threads:** any thread.
 
 ## What the C++ wrapper calls
@@ -296,8 +347,12 @@ add(key, value)                  add            id comes back as "<addon id>/<ke
 variant(key, base, edit)         variant
 provide(fn, list)                provide_fn
 invalidate(id)                   invalidate
-layer(target, edit, scope)       layer_fn
-layer(select, edit, scope)       layer_select   where(): match; under(): prefix; .except(): except
+protect(record, fields)          protect
+layer(target, edit, scope)       layer_ex       id
+layer(select, edit, scope)       layer_ex       where(): match; under(): prefix; .except(): except; tagged(): tag, tag_field
+LayerHandle::in(selector)        layer_in       every filter added so far
+tag_add(tag, member)             tag_add
+Tag::contains, Tag::members      tag_contains, tag_members
 clear_layer(target, scope)       clear_layer
 check(fn)                        check
 get(id)                          get            "<name>@<T::version.major>", e.g. "career.season@1"
@@ -305,6 +360,7 @@ status(id)                       status
 origin(id, field)                origin
 all(prefix)                      first, next
 watch(fn)                        watch          the Token's destructor and reset() call unwatch
+stat_id(id)                      stat_id
 swofty::option<V>(id)            option
 swofty::adapter(from, to, ...)   adapter
 swofty::migrate(from, to, fn)    migrate
@@ -314,6 +370,9 @@ career::apply_lineup             career ops apply_lineup    {"season": the recor
 career::set_driver_ratings       career ops driver_stat, set_driver_ratings   ids 0, 1, 3, 4
 career::swap_drivers             career ops driver_stat, swap_drivers
 career::report_season            career ops report_season   version 2; SWOFTY_REFUSED is Result::refused
+career::saves::data_list, data_export, data_import   career saves, version 2; replace is SWOFTY_CAREER_DATA_REPLACE
+events::on<E>().in(...)          hooks attach_in            the selectors of in and when
+events::Context                  hooks context, context_in
 ```
 
 An edit crosses the ABI as JSON:
@@ -329,8 +388,8 @@ An edit crosses the ABI as JSON:
 - **Payloads:** an event or hook point's payload struct holds C types only: fixed-width integers, `float`, `bool`, enums with a fixed underlying type, plain pointers, `const char *` record ids and text (NUL-terminated, valid for the handler call), and C function pointers with a `void *user`. The C++ forms are member functions: `e.vehicle()` returns a `Ref<Vehicle>` from `vehicle_id`, `e.section()` a `std::string_view`, `p.add(part)` calls `add_fn`. A `cars::live::Car` is a trivially copyable handle, `{ uint32_t index; void *handle; }`. An addon built with any compiler reads the same layout.
 - **Results:** the shared result codes plus `SWOFTY_TOO_SMALL`. A refusal leaves its reason in `last_error` for the calling thread.
 - **Timing:**
-  - the registry calls (`declare`, `add`, `variant`, `provide`, `provide_fn`, `layer`, `layer_fn`, `layer_select`) are accepted from `SwoftyAddonRegister` on, and at any time after it while the game runs. A change made after the game read that data takes effect at the next moment it reads it, and the core logs when ("applies from the next session load", "applies from the next game start");
-  - `define`, `attach`, `publish` and `when` are accepted from `SwoftyAddonInit` on;
+  - the registry calls (`declare`, `add`, `variant`, `provide`, `provide_fn`, `layer`, `layer_fn`, `layer_select`, `layer_ex`, `variant_patch`, `protect`, `tag_add`) are accepted from `SwoftyAddonRegister` on, and at any time after it while the game runs. A change made after the game read that data takes effect at the next moment it reads it, and the core logs when ("applies from the next session load", "applies from the next game start"). A registry applied at `boot` takes records and layers only in `SwoftyAddonRegister`; later, `add`, `variant`, `provide_fn` and the layer calls return `SWOFTY_ASSET_LATE`;
+  - `define`, `define_in`, `attach`, `attach_in`, `publish` and `when` are accepted from `SwoftyAddonInit` on;
   - a call before the core's setup queues and is applied in load order, the same as event subscriptions made with `subscribe`.
 - **Threads:**
   - `SwoftyAddonRegister` runs on the loader thread;

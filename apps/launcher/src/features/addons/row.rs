@@ -1,12 +1,13 @@
 use super::drag::{Dragged, NESTED};
 use super::model::Tab;
 use super::select::Ticks;
-use crate::features::browser::Browser;
+use crate::features::browser::{Browser, shelf_glyph};
 use crate::services::library::{AddonItem, Source};
 use crate::shell::Shell;
+use crate::ui::kit::calm_button;
 use crate::ui::motion::{self, Motion};
 use crate::ui::scale::{Hit, font_px, px};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, palette};
 use crate::ui::{addon_icon, badge, logo, track_badge};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -188,7 +189,7 @@ impl Shell {
                     .justify_end()
                     .items_center()
                     .gap(px(12.))
-                    .child(category_box(m, self.addons.list_w, p))
+                    .child(category_icon(m, p))
                     .children(update)
                     .child(trailing),
             )
@@ -232,41 +233,26 @@ impl Shell {
     }
 }
 
-const BOX_W: f32 = 104.;
-const BOX_W_NARROW: f32 = 84.;
-const BOX_HIDE_BELOW: f32 = 480.;
-const BOX_NARROW_BELOW: f32 = 640.;
-
-fn category_box(m: &AddonItem, list_w: f32, p: Palette) -> Div {
-    if list_w < BOX_HIDE_BELOW {
-        return div();
-    }
-    let width = match list_w < BOX_NARROW_BELOW {
-        true => BOX_W_NARROW,
-        false => BOX_W,
+/// The icon of an addon's category, which names it when pointed at.
+fn category_icon(m: &AddonItem, p: Palette) -> AnyElement {
+    let slot = div()
+        .id(SharedString::from(format!("row-category-{}", m.manifest.id)))
+        .size(px(20.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center();
+    let (label, icon) = match m.category() {
+        Some(c) => {
+            let color = super::folders::key_color(&Key::Category(c), p);
+            (c.label(), shelf_glyph(Some(Some(c)), 18., color))
+        }
+        None if m.manifest.is_builtin() => (tr("Built In"), logo(18.).into_any_element()),
+        None => return slot.into_any_element(),
     };
-    let slot = div().w(px(width)).flex_shrink_0();
-    let (label, color) = match m.category() {
-        Some(c) => (c.label(), super::folders::key_color(&Key::Category(c), p)),
-        None if m.manifest.is_builtin() => (tr("Built In"), p.accent),
-        None => return slot,
-    };
-    slot.child(
-        div()
-            .w_full()
-            .h(px(30.))
-            .px(px(6.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(color.opacity(0.28))
-            .text_size(font_px(13.5))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(p.text)
-            .whitespace_nowrap()
-            .overflow_hidden()
-            .child(label),
-    )
+    slot.child(icon)
+        .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+        .into_any_element()
 }
 
 fn notes_inline(shell: &Shell, m: &AddonItem, p: Palette) -> Div {
@@ -351,6 +337,7 @@ impl Shell {
         }
         let working = self.browser.installing(&id);
         let waits = self.playing_in_place();
+        let waiting = waits.is_some() || self.launching();
         let tip = match (waits, self.update_skipped(&id)) {
             (Some(game), _) => trf!(
                 "v{v} is available. Close {game} to update.",
@@ -364,23 +351,27 @@ impl Shell {
             (None, false) => trf!("v{v} is available", v = update.to.version),
         };
         Some(
-            Button::new(SharedString::from(format!("row-update-{id}")))
-                .primary()
-                .h(px(32.))
-                .px(px(12.))
-                .rounded(px(8.))
-                .text_size(font_px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .icon(Icon::new(IconName::CircleArrowUp).size(px(16.)))
-                .label(tr("Update"))
-                .tooltip(tip)
-                .loading(working)
-                .disabled(working || waits.is_some() || self.launching())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    Browser::install(this, &id, cx);
-                }))
-                .into_any_element(),
+            calm_button(
+                Button::new(SharedString::from(format!("row-update-{id}"))),
+                palette(cx),
+                cx,
+            )
+            .h(px(32.))
+            .px(px(12.))
+            .rounded(px(8.))
+            .text_size(font_px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .icon(Icon::new(IconName::CircleArrowUp).size(px(16.)))
+            .label(tr("Update"))
+            .tooltip(tip)
+            .loading(working)
+            .disabled(working || waiting)
+            .when(waiting && !working, |b| b.opacity(0.45))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                Browser::install(this, &id, cx);
+            }))
+            .into_any_element(),
         )
     }
 
@@ -435,7 +426,7 @@ impl Shell {
                         .tooltip(move |window, cx| {
                             Tooltip::new(match &to {
                                 Some(v) if skipped => trf!(
-                                    "{v} is available. You skipped it in the play bar; update it from its Addon Browser page.",
+                                    "{v} is available. You skipped it in the play bar; update it from its page on Discover.",
                                     v = v
                                 ),
                                 Some(v) => {

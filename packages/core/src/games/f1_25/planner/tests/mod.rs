@@ -8,6 +8,7 @@ mod db;
 mod hidden_rows;
 mod list_rows;
 mod routes;
+mod row_counts;
 mod skips;
 mod waits;
 mod writers;

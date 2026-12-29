@@ -78,6 +78,8 @@ const fn ops(rename: fn(&Path, &Path) -> std::io::Result<()>, same_volume: bool)
         free: |_| None,
         same_volume: if same_volume { |_, _| true } else { |_, _| false },
         link: link::create,
+        remove: copy::remove,
+        wrote: || {},
     }
 }
 
@@ -345,6 +347,97 @@ fn a_blocked_rename_falls_back_to_a_copy_and_leaves_the_old_folder_alone() {
     assert!(journal_left(&default));
 }
 
+#[test]
+fn a_copy_on_the_same_drive_needs_the_room_for_it() {
+    let dir = temp("same-drive-room");
+    let (default, to) = (dir.join("Swofty"), dir.join("D/Data"));
+    seed(&default);
+    let blocked = Ops {
+        rename: |_, _| Err(std::io::Error::from(ErrorKind::Unsupported)),
+        free: |_| Some(1 << 20),
+        ..SAME_VOLUME
+    };
+    let p = plan(&loc(&default), &to, &blocked).unwrap();
+    let e = move_data(&p, &blocked, &Quiet, &no_cancel()).unwrap_err();
+    assert!(matches!(e, Error::NotEnoughSpace { .. }), "{e}");
+    whole(&default);
+    assert!(!to.exists() && !journal_left(&default));
+}
+
+#[test]
+fn a_rename_left_for_the_next_start_goes_on_after_a_crash_before_the_link() {
+    let dir = temp("same-drive-crash");
+    let (default, to) = (dir.join("Swofty"), dir.join("D/Data"));
+    seed(&default);
+    let p = plan(&loc(&default), &to, &SAME_VOLUME).unwrap();
+    let j = Journal {
+        from: p.from.clone(),
+        to: to.clone(),
+        default: default.clone(),
+        linked: false,
+        aside: aside(&default),
+        to_existed: false,
+        kind: Kind::Move,
+        rename: true,
+        synced: false,
+        unfinished: false,
+    };
+    j.save().unwrap();
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    std::fs::rename(&default, &to).unwrap();
+    recover(&default, &SAME_VOLUME).unwrap().unwrap();
+    assert_eq!(link::target(&default), Some(to.clone()));
+    whole(&to);
+    assert!(!journal_left(&default));
+}
+
+#[test]
+fn an_old_folder_made_again_after_a_rename_names_where_the_data_is() {
+    for linked in [false, true] {
+        let dir = temp("old-made-again");
+        let (default, to) = (dir.join("Swofty"), dir.join("D/Data"));
+        let from = if linked {
+            dir.join("D/First")
+        } else {
+            default.clone()
+        };
+        seed(&from);
+        if linked {
+            link::create(&from, &default).unwrap();
+        }
+        let j = Journal {
+            from: from.clone(),
+            to: to.clone(),
+            default: default.clone(),
+            linked,
+            aside: aside(&default),
+            to_existed: false,
+            kind: Kind::Move,
+            rename: true,
+            synced: false,
+            unfinished: false,
+        };
+        j.save().unwrap();
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::rename(&from, &to).unwrap();
+        write(&from.join("config.json"), "{}");
+        let e = recover(&default, &SAME_VOLUME).unwrap().unwrap_err();
+        assert_eq!(
+            e,
+            Error::BothThere {
+                from: from.clone(),
+                to: to.clone()
+            }
+        );
+        assert!(
+            e.to_string().ends_with(&format!("they are in {}.", to.display())),
+            "{e}"
+        );
+        whole(&to);
+        assert!(from.join("config.json").exists());
+    }
+}
+
 fn spot_is_folder(path: &Path) -> bool {
     link::target(path).is_none() && path.is_dir()
 }
@@ -372,6 +465,7 @@ fn a_copy_changes_nothing_until_recover_switches_it() {
         Recovered {
             to: to.clone(),
             leftover: None,
+            differs: false,
             adopted: false
         }
     );
@@ -516,6 +610,9 @@ fn recover_finishes_a_rename_that_crashed_before_the_link() {
         aside: dir.join("Swofty.old"),
         to_existed: false,
         kind: Kind::Move,
+        rename: false,
+        synced: false,
+        unfinished: false,
     };
     journal.save().unwrap();
     std::fs::create_dir_all(to.parent().unwrap()).unwrap();
@@ -539,6 +636,9 @@ fn recover_rolls_back_a_copy_that_no_longer_matches() {
         aside: dir.join("Swofty.old"),
         to_existed: false,
         kind: Kind::Move,
+        rename: false,
+        synced: false,
+        unfinished: false,
     };
     journal.save().unwrap();
     std::fs::create_dir_all(&to).unwrap();
@@ -838,18 +938,148 @@ mod windows {
         let held = std::fs::File::open(default.join("state/session.json")).unwrap();
         let p = plan(&loc(&default), &to, &SAME_VOLUME).unwrap();
         let moved = move_data(&p, &SAME_VOLUME, &Quiet, &no_cancel()).unwrap();
+        // Nothing is copied: the next start renames it.
+        assert_eq!((moved.method, moved.switched), (Method::Renamed, false));
+        whole(&default);
+        assert!(!to.exists() && journal_left(&default));
         drop(held);
-        if !moved.switched {
-            assert_eq!(moved.method, Method::Copied);
-            whole(&default);
-            recover(&default, &SAME_VOLUME).unwrap().unwrap();
-        }
+        let id = crate::platform::disk::file_id(&default.join("saves/career/one.bin"));
+        recover(&default, &SAME_VOLUME).unwrap().unwrap();
+        assert_eq!(
+            crate::platform::disk::file_id(&to.join("saves/career/one.bin")),
+            id
+        );
         assert!(same_path(&link::target(&default).unwrap(), &to));
         whole(&default);
         whole(&to);
         finish_delete(&default);
         assert!(!dir.join("Local/Swofty.old").exists());
         assert!(!journal_left(&default));
+    }
+
+    /// A program that works in the addons folder of `data` until it is stopped, as an addon's helper does.
+    fn working_in(data: &Path) -> std::process::Child {
+        let mut program = std::process::Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .current_dir(data.join("addons"))
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // It works there once it says something, which takes a while on a busy computer.
+        let said = program.stdout.as_mut().unwrap();
+        std::io::Read::read_exact(said, &mut [0]).unwrap();
+        program
+    }
+
+    /// Waits until the move of `default` begins its step `what`.
+    fn until_step(default: &Path, what: &str) {
+        let log = default.with_file_name(trail::FILE);
+        let began = std::time::Instant::now();
+        while !std::fs::read_to_string(&log).is_ok_and(|said| said.contains(what)) {
+            assert!(began.elapsed() < Duration::from_secs(60), "never began {what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn recover_waits_for_a_program_that_still_uses_the_old_folder() {
+        let (default, to, _) = copied_move("in-use-for-a-moment");
+        let mut program = working_in(&default);
+        let late = default.join("state/session.json");
+        let moving = default.clone();
+        let stop = std::thread::spawn(move || {
+            until_step(&moving, "setting the old folder aside");
+            write(&late, "written while the start waited");
+            program.kill().unwrap();
+            program.wait().unwrap();
+        });
+        // One try, so it is this wait that gets it there.
+        recover_trying(&default, &OTHER_DRIVE, 1).unwrap().unwrap();
+        stop.join().unwrap();
+        assert_eq!(link::target(&default), Some(to.clone()));
+        assert_eq!(
+            read(&to.join("state/session.json")),
+            "written while the start waited"
+        );
+        assert!(!journal_left(&default));
+    }
+
+    #[test]
+    fn a_program_that_keeps_using_the_old_folder_is_named_and_nothing_moves() {
+        let (default, to, old) = copied_move("in-use-for-good");
+        let mut program = working_in(&default);
+        let open = std::fs::File::open(default.join("state/session.json")).unwrap();
+        let e = recover(&default, &OTHER_DRIVE).unwrap().unwrap_err();
+        program.kill().unwrap();
+        program.wait().unwrap();
+        drop(open);
+        let Error::InUse { programs, .. } = &e else {
+            panic!("{e}");
+        };
+        // This process has a file open too, but isn't one to close.
+        assert_eq!(programs.len(), 1, "{programs:?}");
+        assert!(programs[0].eq_ignore_ascii_case("ping.exe"), "{programs:?}");
+        assert!(e.to_string().contains("Close them"), "{e}");
+        whole(&default);
+        assert!(!old.exists() && !to.exists() && !journal_left(&default));
+    }
+
+    #[test]
+    fn a_folder_in_use_on_the_same_drive_is_never_copied_nor_a_target_emptied() {
+        let dir = temp("same-drive-in-use");
+        let (default, to) = (dir.join("Local/Swofty"), dir.join("D/Data"));
+        seed(&default);
+        std::fs::create_dir_all(&to).unwrap();
+        let held = std::fs::File::open(default.join("state/session.json")).unwrap();
+        let p = plan(&loc(&default), &to, &SAME_VOLUME).unwrap();
+        assert!(p.to_existed);
+        assert!(
+            !move_data(&p, &SAME_VOLUME, &Quiet, &no_cancel())
+                .unwrap()
+                .switched
+        );
+        assert!(std::fs::read_dir(&to).unwrap().next().is_none());
+        // The player puts something there before the next start, and what holds the folder stays.
+        write(&to.join("mine.txt"), "mine");
+        assert!(recover_trying(&default, &SAME_VOLUME, 1).unwrap().is_err());
+        drop(held);
+        assert_eq!(read(&to.join("mine.txt")), "mine");
+        whole(&default);
+        assert!(spot_is_folder(&default) && !journal_left(&default));
+    }
+
+    #[test]
+    fn a_linked_folder_in_use_is_renamed_by_the_next_start() {
+        let dir = temp("same-drive-linked");
+        let (default, first, second) = (dir.join("Swofty"), dir.join("D/Data"), dir.join("E/Data"));
+        seed(&first);
+        link::create(&first, &default).unwrap();
+        let held = std::fs::File::open(first.join("state/session.json")).unwrap();
+        let p = plan(&loc(&default), &second, &SAME_VOLUME).unwrap();
+        assert!(
+            !move_data(&p, &SAME_VOLUME, &Quiet, &no_cancel())
+                .unwrap()
+                .switched
+        );
+        assert!(!second.exists());
+        whole(&default);
+        // While it stays in use, the link stays as it was.
+        assert!(matches!(
+            recover(&default, &SAME_VOLUME).unwrap(),
+            Err(Error::InUse { .. })
+        ));
+        assert!(same_path(&link::target(&default).unwrap(), &first));
+        whole(&default);
+        assert!(
+            !move_data(&p, &SAME_VOLUME, &Quiet, &no_cancel())
+                .unwrap()
+                .switched
+        );
+        drop(held);
+        recover(&default, &SAME_VOLUME).unwrap().unwrap();
+        assert!(same_path(&link::target(&default).unwrap(), &second));
+        whole(&second);
+        assert!(!first.exists() && !delete_pending(&default));
     }
 
     #[test]
@@ -871,6 +1101,7 @@ mod windows {
 mod adopt;
 mod find;
 mod install;
+mod stray;
 
 #[test]
 fn the_real_folder_is_where_the_default_path_links() {
@@ -963,4 +1194,23 @@ fn recovery_is_logged_next_to_the_journal() {
     ] {
         assert!(log.contains(step), "{step} missing from {log}");
     }
+}
+
+#[test]
+fn a_move_an_older_launcher_recorded_is_checked_byte_for_byte() {
+    let (default, to, _) = copied_move("older-full-check");
+    let (from, copy) = (default.join("saves/big.bin"), to.join("saves/big.bin"));
+    write(&from, &"y".repeat(2 << 20));
+    write(&copy, &"\0".repeat(2 << 20));
+    let stamped = std::fs::metadata(&from).unwrap().modified().unwrap();
+    let file = std::fs::File::options().write(true).open(&copy).unwrap();
+    file.set_modified(stamped).unwrap();
+    let path = Journal::path(&default);
+    let mut journal: serde_json::Value = serde_json::from_str(&read(&path)).unwrap();
+    journal.as_object_mut().unwrap().remove("synced");
+    write(&path, &journal.to_string());
+    let err = recover(&default, &OTHER_DRIVE).unwrap().unwrap_err();
+    assert!(matches!(err, Error::Stopped(_)), "{err}");
+    assert_eq!(read(&from).len(), 2 << 20);
+    assert!(!journal_left(&default));
 }

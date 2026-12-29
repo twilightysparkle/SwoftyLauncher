@@ -122,7 +122,7 @@ const char *export_of(uint64_t ip, uint32_t &off)
 
 void stall_frame(char *w, size_t cap, uint64_t ip)
 {
-    where_into(w, cap, ip, true);
+    where_into(w, cap, ip, true, true);
     uint32_t off = 0;
     if (const char *name = export_of(ip, off)) {
         size_t k = strlen(w);

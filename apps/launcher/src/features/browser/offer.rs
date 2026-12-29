@@ -2,8 +2,9 @@ use crate::ui::scale::{Hit, font_px, px};
 use std::collections::BTreeSet;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::Disableable;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::{Disableable, Icon};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
@@ -14,9 +15,9 @@ use swofty_i18n::{tr, trf};
 use super::*;
 use crate::services::library::{Library, Source};
 use crate::shell::{Page, Shell};
-use crate::ui::kit::{Btn, Look};
+use crate::ui::kit::{Btn, Look, calm_button};
 use crate::ui::motion::{self, Motion};
-use crate::ui::theme::Palette;
+use crate::ui::theme::{Palette, palette};
 
 impl Shell {
     pub(super) fn offer(&self, a: &Addon) -> Offer {
@@ -52,7 +53,7 @@ impl Shell {
     /// What the Addon Browser says about the import that has the id of `a`.
     pub(super) fn separate_text(&self, a: &Addon) -> String {
         trf!(
-            "This import has the same id as {name} in the Addon Browser; it is kept separate. Remove the import on the Addons page to install {name} from here.",
+            "This import has the same id as {name} in Discover; it is kept separate. Remove the import on the Addons page to install {name} from here.",
             name = a.name
         )
     }
@@ -99,7 +100,7 @@ impl Shell {
         trf!("Requires {names}", names = named.join(", "))
     }
 
-    /// What an addon offers, as a control: the main action in violet, and for an installed one a plain line.
+    /// What an addon offers, as a control: the main action in calm purple, and for an installed one a plain line.
     pub(super) fn offer_view(
         &self,
         a: &Addon,
@@ -138,7 +139,7 @@ impl Shell {
     ) -> Btn {
         let target = a.id.clone();
         let (icon, label, look, off) = match self.offer(a) {
-            Offer::Install => (IconName::Download, install.to_owned(), Look::Go, false),
+            Offer::Install => (IconName::Download, install.to_owned(), Look::Calm, false),
             Offer::Update(_, to) => (
                 IconName::CircleArrowUp,
                 trf!("v{to} in the play bar", to = to),
@@ -148,7 +149,7 @@ impl Shell {
             Offer::UpdateHere(_, to) => (
                 IconName::CircleArrowUp,
                 trf!("Update to v{to}", to = to),
-                Look::Go,
+                Look::Calm,
                 false,
             ),
             Offer::Separate(v) => (
@@ -187,7 +188,7 @@ impl Shell {
                 Look::Plain,
                 false,
             ),
-            Offer::Working(progress) => (IconName::Download, progress.short(), Look::Go, true),
+            Offer::Working(progress) => (IconName::Download, progress.short(), Look::Calm, true),
         };
         let offer = self.offer(a);
         let tip = match &offer {
@@ -225,6 +226,90 @@ impl Shell {
         }
     }
 
+    /// What can be done with an installed addon, on its own page: update it, open it in the Library, turn it on or
+    /// off and uninstall it.
+    pub(super) fn installed_menu(&self, a: &Addon, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let held =
+            self.browser.game == swofty_core::game::GameId::F1Manager24 && self.manager_room_holds(&a.id);
+        let (version, newer) = match self.offer(a) {
+            Offer::Installed(v) => (v, None),
+            Offer::Update(from, to) | Offer::UpdateHere(from, to) => (from, (!held).then_some(to)),
+            _ => return None,
+        };
+        let m = self.lib().addons.iter().find(|m| m.manifest.id == a.id)?;
+        let p = palette(cx);
+        let (id, name, on) = (a.id.clone(), m.manifest.name.clone(), m.enabled);
+        let listed = self.lib().listed().any(|m| m.manifest.id == a.id);
+        let shader_only = m.manifest.is_shader_only();
+        let switchable = !m.locked && !self.vanilla() && !shader_only;
+        let removable = !m.locked && m.source != Source::Builtin;
+        let shell = cx.entity().downgrade();
+        let button = Button::new("browser-detail-installed")
+            .outline()
+            .h(px(52.))
+            .w(px(260.))
+            .icon(match newer {
+                Some(_) => IconName::CircleArrowUp,
+                None => IconName::Check,
+            })
+            .label(trf!("Installed v{version}", version = version))
+            .dropdown_caret(true)
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
+                if let Some(to) = &newer {
+                    let (shell, id) = (shell.clone(), id.clone());
+                    menu = menu.item(
+                        PopupMenuItem::new(trf!("Update to v{to}", to = to))
+                            .icon(IconName::CircleArrowUp)
+                            .on_click(move |_, _, cx| {
+                                shell.update(cx, |s, cx| Browser::install(s, &id, cx)).ok();
+                            }),
+                    );
+                }
+                if listed {
+                    let (shell, id) = (shell.clone(), id.clone());
+                    menu = menu.item(
+                        PopupMenuItem::new(tr("Open in Library"))
+                            .icon(IconName::Library)
+                            .on_click(move |_, _, cx| {
+                                shell.update(cx, |s, cx| s.open_in_library(&id, cx)).ok();
+                            }),
+                    );
+                }
+                if !shader_only {
+                    let (shell, id) = (shell.clone(), id.clone());
+                    menu = menu.item(
+                        PopupMenuItem::new(if on { tr("Turn off") } else { tr("Turn on") })
+                            .icon(IconName::Power)
+                            .disabled(!switchable)
+                            .on_click(move |_, window, cx| {
+                                shell
+                                    .update(cx, |s, cx| s.set_addon_enabled(&id, !on, window, cx))
+                                    .ok();
+                            }),
+                    );
+                }
+                if removable {
+                    let (shell, id, name) = (shell.clone(), id.clone(), name.clone());
+                    menu = menu.separator().item(
+                        PopupMenuItem::element(move |_, _| div().text_color(p.error).child(tr("Uninstall")))
+                            .icon(Icon::new(IconName::Trash).text_color(p.error))
+                            .on_click(move |_, window, cx| {
+                                shell
+                                    .update(cx, |s, cx| s.remove_addon(&id, &name, window, cx))
+                                    .ok();
+                            }),
+                    );
+                }
+                menu
+            });
+        Some(button.into_any_element())
+    }
+
+    fn open_in_library(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.navigation.highlight = Some((id.to_owned(), std::time::Instant::now()));
+        self.open_page(Page::Addons, cx);
+    }
+
     /// The install button, reading `install` while the addon can be installed.
     pub(super) fn offer_button_as(
         &self,
@@ -236,8 +321,7 @@ impl Shell {
         let target = a.id.clone();
         let button = Button::new(SharedString::from(id)).tap_sm();
         let button = match self.offer(a) {
-            Offer::Install => button
-                .primary()
+            Offer::Install => calm_button(button, palette(cx), cx)
                 .icon(IconName::Download)
                 .label(install.to_owned()),
             Offer::Update(from, to) => {
@@ -304,8 +388,7 @@ impl Shell {
                     }));
             }
             Offer::Working(progress) => {
-                return button
-                    .primary()
+                return calm_button(button, palette(cx), cx)
                     .loading(true)
                     .label(progress.short())
                     .disabled(true);

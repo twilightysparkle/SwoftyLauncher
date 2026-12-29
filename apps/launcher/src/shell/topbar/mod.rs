@@ -15,6 +15,7 @@ use swofty_i18n::tr;
 use crate::features::browser::{updates_game, updates_line};
 use crate::shell::tabs::{ACTIONS, Action, Cursor, Key, Row, Step, Tab, online_pages};
 use crate::shell::{Page, Shell};
+pub(crate) use fit::{StatusSpot, letters};
 pub(crate) use overflow::Link;
 
 pub(crate) use popovers::panel_shadow;

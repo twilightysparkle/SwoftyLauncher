@@ -109,7 +109,7 @@ async function send() {
       <legend>The addon</legend>
       <label>
         <span>Addon</span>
-        <small>The name or id of each addon as the Addon Browser shows it, with the version if you know it.</small>
+        <small>The name or id of each addon as Discover shows it, with the version if you know it.</small>
         <input v-model="form.addons" required maxlength="500" />
       </label>
       <label>

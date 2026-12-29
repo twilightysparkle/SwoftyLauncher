@@ -60,6 +60,10 @@ struct Vehicle {                                   // one entrants.vehicles row
     int performance_tier = 0;                      // performance_tier
     float tyre_wear_scale = 1.0f;                  // tyre_wear_scale
     StatId stat_id = StatId::automatic;            // vehicle ids run to 16,382
+    std::optional<bool> drs_capable;               // since 1.1: the car has DRS; nullopt: the donor's
+    Ref<power::Supplier> engine;                   // since 1.1: the row's engine, an entrants.engines label ("game/cosworth_f1_v8")
+    std::string tyre_group;                        // since 1.1: the Chassis TyrePhysicsGroup of its handling file
+    json::Value extra;                             // fields from a newer minor
 };
 
 struct WingDamage {                                // F1WingDamage, read on every front wing impact

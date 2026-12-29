@@ -75,7 +75,7 @@ swofty run --apply
 ```text
 addons: loading the addons without "early": true at the window stage
 addon sample_plugin.dll: loading …\swofty\addons\example.sample-mod\native\sample_plugin.dll
-addon sample_plugin.dll: loaded at 00006fffea3e0000, calling SwoftyAddonInit (API v8)
+addon sample_plugin.dll: loaded at 00006fffea3e0000, calling SwoftyAddonInit (API v9)
 addon sample_plugin.dll: SwoftyAddonInit returned 1 (ok)
 …
 [sample] hello from the sample mod
@@ -104,7 +104,7 @@ To test a plugin, build the profile, play, and find your lines in `swofty/loader
 
 ## The entry point
 
-The loader calls into your plugin through `SwoftyAddonInit`. `SWOFTY_ADDON()` exports it, and exports `SwoftyAddonApi` with the value of `SWOFTY_API_VERSION` (8), the version the plugin was built against:
+The loader calls into your plugin through `SwoftyAddonInit`. `SWOFTY_ADDON()` exports it, and exports `SwoftyAddonApi` with the value of `SWOFTY_API_VERSION` (9), the version the plugin was built against:
 
 ```c
 __declspec(dllexport) const uint32_t SwoftyAddonApi = SWOFTY_API_VERSION;
@@ -131,7 +131,7 @@ SWOFTY_ADDON()
 What the loader writes for each kind of DLL:
 
 ```text
-addon my_plugin.dll: loaded at 00006fffea3e0000, calling SwoftyAddonInit (API v8)
+addon my_plugin.dll: loaded at 00006fffea3e0000, calling SwoftyAddonInit (API v9)
 addon my_plugin.dll: SwoftyAddonInit returned 0 (FAILED)
 addon old_plugin.dll: loaded at 00006fffea3e0000, API v1 plugin, SwoftyModInit runs after the mixin commit
 addon helper.dll: loaded at 00006fffea3e0000 but exports no SwoftyAddonInit or SwoftyModInit, left idle
@@ -244,6 +244,10 @@ typedef struct SwoftyApi {
     const SwoftyCharacters *characters;                                  // per-career character overrides
     const SwoftyCareerWizard *career_wizard;                             // new-career wizard control
     const SwoftyEra *era;                                                // era picker boxes
+    // swofty_core.dll (v9)
+    const SwoftyRegistry *registry;                                      // data registries shared between addons
+    const SwoftyHooks *hooks;                                            // hook points: one ordered chain per game function
+    const SwoftyServices *services;                                      // services addons publish for each other
 } SwoftyApi;
 ```
 
@@ -254,10 +258,11 @@ Each table has its page in the standard library:
 - `events`: [Events](/reference/std/events). `overlay`: [Overlay](/reference/std/overlay). `telemetry`: [Telemetry](/reference/std/telemetry). `db`: [Database read](/reference/std/db). `storage`: [Storage](/reference/std/storage).
 - `career`: [Career](/reference/std/career). `popup`: [Popup](/reference/std/popup). `lang`: [Strings](/reference/std/strings).
 - `career_content`: [Career contents](/reference/std/career-content). `characters`: [Characters](/reference/std/characters). `career_wizard`: [Career wizard](/reference/std/career-wizard). `era`: [Era picker boxes](/reference/std/era-picker).
+- `registry`: [Registry](/std/registry). `hooks`: [Hooks](/std/hooks). `services`: [Services](/std/services).
 
 For guarded reads of game memory (`read`, `in_image`, `object_like`, `c_string`), include the header-only [`swofty/mem.hpp`](/reference/std/memory); it needs no `SwoftyApi` table, and its checks go to the core's page table through the core export `SwoftyCoreMem` when the core has it.
 
-The API version depends on what's loaded: `version.dll` alone offers version 1; `swofty_core.dll` raises it to 8 (7 before string overrides, 6 before core 0.2.12, 5 before core 0.2.11). For the engine functions and structs you can call and hook, see the [Game API](/reference/game/).
+The API version depends on what's loaded: `version.dll` alone offers version 1; `swofty_core.dll` raises it to 9 (8 before the registry, hooks and services, 7 before string overrides, 6 before core 0.2.12, 5 before core 0.2.11). For the engine functions and structs you can call and hook, see the [Game API](/reference/game/).
 
 ## Settings
 

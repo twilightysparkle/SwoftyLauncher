@@ -178,7 +178,7 @@ pub(crate) fn blocker_line(b: &Blocker) -> String {
             version,
             why: Unlisted::NotListed,
         } => trf!(
-            "{name} {version} isn't on the Addon Browser",
+            "{name} {version} isn't on Discover",
             name = name,
             version = version
         ),
@@ -187,7 +187,7 @@ pub(crate) fn blocker_line(b: &Blocker) -> String {
             version,
             why: Unlisted::OtherCopy,
         } => trf!(
-            "The Addon Browser's {name} {version} isn't the host's copy",
+            "Discover's {name} {version} isn't the host's copy",
             name = name,
             version = version
         ),
@@ -225,10 +225,10 @@ pub(crate) fn barred_lines(left_off: &[LeftOff]) -> Vec<String> {
         .iter()
         .map(|l| {
             let why = match l.why {
-                Barred::NotListed => tr("not in the Addon Browser"),
+                Barred::NotListed => tr("not in Discover"),
                 Barred::Changed => tr("files changed since it was installed"),
-                Barred::NoList => tr("install it again from the Addon Browser"),
-                Barred::Unreachable => tr("the Addon Browser can't be reached"),
+                Barred::NoList => tr("install it again from Discover"),
+                Barred::Unreachable => tr("Discover can't be reached"),
             };
             trf!("{name}: {why}", name = l.name, why = why)
         })
@@ -348,11 +348,11 @@ pub(crate) fn join_steps(room: &RoomSummary, fit: &Fit, running: bool) -> Vec<Jo
         Fit::Joins { installs: 0, .. } => tr("You already have every addon the host uses.").to_owned(),
         Fit::Joins { installs, .. } => trn(
             *installs,
-            "{count} addon comes from the Addon Browser.",
-            "{count} addons come from the Addon Browser.",
+            "{count} addon comes from Discover.",
+            "{count} addons come from Discover.",
         ),
         Fit::Blocked(why) => why.clone(),
-        Fit::Unknown => tr("Anything you're missing comes from the Addon Browser.").to_owned(),
+        Fit::Unknown => tr("Anything you're missing comes from Discover.").to_owned(),
     };
     vec![
         JoinStep {
@@ -824,7 +824,7 @@ pub(crate) fn fix_lines(plan: &[FixStep]) -> Vec<String> {
     plan.iter()
         .map(|fix| match fix {
             FixStep::Install { name, version, .. } => trf!(
-                "Install {name} {version} from the Addon Browser",
+                "Install {name} {version} from Discover",
                 name = name,
                 version = version
             ),

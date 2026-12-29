@@ -2,15 +2,19 @@
 //! Catmull-Rom curve through the nodes, so the points are picked by how far that curve leaves the line through every
 //! point of the file, counted against the room a car has beside it (little where the track's edge is near, more in the
 //! middle of a wide straight) and against a limit above or below it. Files without the field keep the older rule
-//! (`simplify`), point for point, since a room's games need the same number of nodes.
+//! ([`simplify`]), point for point, since a room's games need the same number of nodes.
+//!
+//! It is a crate of its own so that dev and test builds can optimize it without the rest of `swofty-core`.
 
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use super::{THIN_GAP, THIN_PIT_GAP, metres, simplify};
-
+/// Thinning keeps lap points at most this far apart along the line, in metres.
+pub const THIN_GAP: f64 = 150.0;
+/// Thinning keeps pit lane points at most this far apart along the lane, in metres.
+pub const THIN_PIT_GAP: f64 = 60.0;
 /// Half a car, in metres.
 const HALF_CAR: f64 = 1.0;
 /// The least a curve may leave the line by, in metres, where the line itself has no room left.
@@ -31,13 +35,13 @@ const STEPS: usize = 16;
 /// How far over the edge a car may hang before it counts, in metres.
 const OVER: f64 = 0.02;
 /// Rounds of moving points at most; the searches seen so far end or stand still after 1 to 43.
-pub(super) const ROUNDS: usize = 400;
+pub const ROUNDS: usize = 400;
 /// Searches at a time at most.
 const THREADS: usize = 4;
 
 /// The line to thin: its lap with the room either side (right, left) in metres and the points it has to keep, its pit
 /// lane with the points it has to keep, and the lap points the lane leaves from and joins at.
-pub(super) struct Whole<'a> {
+pub struct Whole<'a> {
     pub lap: &'a [[f64; 3]],
     pub widths: Vec<[f64; 2]>,
     pub anchors: &'a [usize],
@@ -54,6 +58,11 @@ type Kept = [Vec<usize>; 2];
 /// lap point, which is counted from [`ON_LAP`].
 type Piece = [usize; 4];
 const ON_LAP: usize = 1 << 32;
+
+/// How far apart `a` and `b`, in centimetres, are in metres.
+pub fn metres(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() / 100.0
+}
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -228,12 +237,12 @@ struct Search {
     wide: f64,
     high: f64,
     /// The points the last search put in and the rounds it moved them for.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     steps: [usize; 2],
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     end: End,
     /// Whether a round that changes nothing doesn't end the search.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     run_on: bool,
 }
 
@@ -258,11 +267,11 @@ impl Search {
             most,
             wide: WIDE[0],
             high: HIGH[0],
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             steps: [0; 2],
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             end: End::Limit,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             run_on: false,
         }
     }
@@ -391,7 +400,7 @@ impl Search {
         for row in &mut self.rows {
             row.share.clear();
         }
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-hooks"))]
         {
             self.steps = [0; 2];
             self.end = End::Limit;
@@ -407,7 +416,7 @@ impl Search {
                 }
             }
             let Some((_, next)) = best else { break };
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             {
                 self.steps[0] += 1;
             }
@@ -416,7 +425,7 @@ impl Search {
         }
         for _ in 0..ROUNDS {
             let Some(next) = self.better(&kept, now) else {
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-hooks"))]
                 {
                     self.end = End::Ended;
                 }
@@ -427,16 +436,16 @@ impl Search {
             // leaves the points as they are and the rule keeps its number. The rounding can also hide a real gain, but
             // other sums could keep other points, and that takes a new number.
             let still = next == kept;
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             let still = still && !self.run_on;
             if still {
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-hooks"))]
                 {
                     self.end = End::Repeated;
                 }
                 break;
             }
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             {
                 self.steps[1] += 1;
             }
@@ -590,18 +599,18 @@ fn in_order<S, T: Send>(
 }
 
 /// Why a search stopped moving points: no change was a gain, a round changed nothing, or [`ROUNDS`] were up.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-hooks"))]
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum End {
+pub enum End {
     Ended,
     Repeated,
     Limit,
 }
 
 /// What one search did, for the tests.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-hooks"))]
 #[derive(Debug, Clone)]
-pub(super) struct Seen {
+pub struct Seen {
     pub high: f64,
     pub wide: f64,
     pub added: usize,
@@ -611,19 +620,19 @@ pub(super) struct Seen {
     pub ms: u128,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-hooks"))]
 thread_local! {
     /// The threads [`thin`] uses instead of the computer's share, whether its searches run on after a round that changes
     /// nothing, and what the last ones did.
-    pub(super) static ON: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-    pub(super) static RUN_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    pub(super) static SEEN: std::cell::RefCell<Vec<Seen>> = const { std::cell::RefCell::new(Vec::new()) };
+    pub static ON: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    pub static RUN_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static SEEN: std::cell::RefCell<Vec<Seen>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 struct Found {
     verdict: (f64, f64, f64),
     kept: Kept,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     seen: Seen,
 }
 
@@ -632,7 +641,7 @@ struct Found {
 /// Every anchor and stop stays, and no two in a row are further apart than the older rule has them. When no limit keeps
 /// the car on the road everywhere, the choice with the fewest metres over the edge wins, however far above or below the
 /// line its curve is.
-pub(super) fn thin(whole: &Whole, most: usize) -> (Vec<usize>, Vec<usize>) {
+pub fn thin(whole: &Whole, most: usize) -> (Vec<usize>, Vec<usize>) {
     let start = [
         simplify(whole.lap, whole.anchors, true, f64::INFINITY, THIN_GAP),
         simplify(whole.pit, whole.stops, false, f64::INFINITY, THIN_PIT_GAP),
@@ -642,9 +651,9 @@ pub(super) fn thin(whole: &Whole, most: usize) -> (Vec<usize>, Vec<usize>) {
         .flat_map(|high| WIDE.map(|wide| (high, wide)))
         .collect();
     let on = threads(std::thread::available_parallelism().map_or(1, |n| n.get()));
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     let on = ON.get().unwrap_or(on);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     let run_on = RUN_ON.get();
     let found = in_order(
         limits.len(),
@@ -652,16 +661,16 @@ pub(super) fn thin(whole: &Whole, most: usize) -> (Vec<usize>, Vec<usize>) {
         || Search::new(whole, most),
         |search, i| {
             let (high, wide) = limits[i];
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             let from = std::time::Instant::now();
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             {
                 search.run_on = run_on;
             }
             let kept = search.solve(&start, wide, high);
             Found {
                 verdict: search.verdict(&kept),
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-hooks"))]
                 seen: Seen {
                     high,
                     wide,
@@ -675,7 +684,7 @@ pub(super) fn thin(whole: &Whole, most: usize) -> (Vec<usize>, Vec<usize>) {
             }
         },
     );
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     SEEN.set(found.iter().map(|f| f.seen.clone()).collect());
     let mut best: Option<Found> = None;
     for f in found {
@@ -685,6 +694,69 @@ pub(super) fn thin(whole: &Whole, most: usize) -> (Vec<usize>, Vec<usize>) {
     }
     let [lap, pit] = best.map_or(start, |b| b.kept);
     (lap, pit)
+}
+
+/// How far `q` is from the segment `a`-`b` on the ground, in metres.
+fn off_chord(q: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len2 = dx * dx + dy * dy;
+    let u = if len2 < 1e-9 {
+        0.0
+    } else {
+        (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / len2).clamp(0.0, 1.0)
+    };
+    ((q[0] - a[0] - u * dx).powi(2) + (q[1] - a[1] - u * dy).powi(2)).sqrt() / 100.0
+}
+
+/// Which points of the polyline `pos` (closed when `closed`, else its ends kept) to keep: `anchors`, and enough more
+/// that no point left out is further than `tol` metres on the ground from the line through the kept ones, nor any
+/// two kept in a row further apart than `gap` metres along it.
+pub fn simplify(pos: &[[f64; 3]], anchors: &[usize], closed: bool, tol: f64, gap: f64) -> Vec<usize> {
+    let n = pos.len();
+    let mut keep = vec![false; n];
+    for &a in anchors {
+        keep[a % n] = true;
+    }
+    if !closed || !keep.contains(&true) {
+        keep[0] = true;
+        keep[n - 1] = !closed;
+    }
+    let at = |i: usize| pos[i % n];
+    let fixed: Vec<usize> = (0..n).filter(|&i| keep[i]).collect();
+    let mut todo: Vec<(usize, usize)> = fixed.windows(2).map(|w| (w[0], w[1])).collect();
+    if closed {
+        todo.push((fixed[fixed.len() - 1], fixed[0] + n));
+    }
+    while let Some((lo, hi)) = todo.pop() {
+        if hi <= lo + 1 {
+            continue;
+        }
+        let arcs: Vec<f64> = (lo..hi)
+            .scan(0.0, |s, i| {
+                *s += metres(at(i), at(i + 1));
+                Some(*s)
+            })
+            .collect();
+        let (far, worst) = (lo + 1..hi)
+            .map(|i| (off_chord(at(i), at(lo), at(hi)), i))
+            .fold((-1.0, lo + 1), |b, x| if x.0 > b.0 { x } else { b });
+        let total = arcs[arcs.len() - 1];
+        let mid = match (far > tol, total > gap) {
+            (true, _) => worst,
+            (false, true) => (lo + 1..hi)
+                .min_by(|&a, &b| {
+                    (arcs[a - lo - 1] - total / 2.0)
+                        .abs()
+                        .total_cmp(&(arcs[b - lo - 1] - total / 2.0).abs())
+                })
+                .unwrap_or(lo + 1),
+            (false, false) => continue,
+        };
+        keep[mid % n] = true;
+        todo.push((lo, mid));
+        todo.push((mid, hi));
+    }
+    (0..n).filter(|&i| keep[i]).collect()
 }
 
 #[cfg(test)]

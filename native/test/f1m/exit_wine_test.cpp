@@ -91,6 +91,13 @@ int wmain(int argc, wchar_t **argv)
     f1m::crash::note_state("race_weekend", 5);
     if (!wcscmp(how, L"exit"))
         ExitProcess(5);
+    if (!wcsncmp(how, L"quit", 4)) {
+        f1m::crash::context().game_thread = wcscmp(how, L"quit_elsewhere") ? GetCurrentThreadId() : GetCurrentThreadId() + 1;
+        raise_handled(0xE0000006);
+        PostQuitMessage(0);
+        raise_handled(0xE0000007);
+        TerminateProcess(GetCurrentProcess(), 1);
+    }
     if (!wcsncmp(how, L"begins", 6)) {
         const bool elsewhere = !wcscmp(how, L"begins_elsewhere");
         if (wcscmp(how, L"begins_early"))

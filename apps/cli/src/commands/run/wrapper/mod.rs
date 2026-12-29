@@ -147,7 +147,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
                 say(
                     "warning",
                     &format!(
-                        "{} ({}) {} was withdrawn from the Addon Browser; turn it off",
+                        "{} ({}) {} was withdrawn from Discover; turn it off",
                         w.name, w.id, w.version
                     ),
                 );

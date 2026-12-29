@@ -12,11 +12,11 @@ Six reviews stress-tested the design from different seats: players, career autho
 Code addons register in the game. Before the first session, the launcher can't list what an addon adds. That leaves three features with nothing to read:
 
 - the importer's **Applies to** picker;
-- the Addon Browser's "Sochi is missing; install the addon that provides it";
+- Discover's "Sochi is missing; install the addon that provides it";
 - the check before Play for a code addon's tracks and cars.
 
 - **(a)** The launcher knows only `swofty.json`. Those features read the report the core writes after each session (`registry/catalog.json`) and say "as of your last session".
-- **(b)** As (a), plus each addon ships a `registry.lock.json` made when it's packed. `swofty dev pack` runs the addon's `SWOFTY_REGISTER` against a recorder and writes down what it registers: ids, labels, what it provides. The Browser and the launcher read it. Nothing is applied from it. The game still applies everything live.
+- **(b)** As (a), plus each addon ships a `registry.lock.json` made when it's packed. `swofty dev pack` runs the addon's `SWOFTY_REGISTER` against a recorder and writes down what it registers: ids, labels, what it provides. Discover and the launcher read it. Nothing is applied from it. The game still applies everything live.
 
 **Chosen: (b).** It's part of the addon, like the manifest, not a cache of the player's game.
 
@@ -102,12 +102,9 @@ All launcher profiles share one game save and one addon storage folder, so a wha
 Chosen defaults:
 
 - An unmet `requires`, or a `breaks` on an installed addon, stops Play with a message naming the fix. `conflicts` only warns.
-- If a pack for a career's next season is missing at the season break, the load stops when the pack brings rules or systems. When it only brings cars and looks, the season falls back to the stock year.
-- If a box can't apply live (after a game update, or on the EA build), Grand Prix and Time Trial offer "Play anyway", and careers stop.
+- When the box a career's season names isn't installed, the season takes the first installed `or_else` alternative, and with none the game's rules. The career doesn't stop, and there is no popup.
 - The vanilla profile warns before Play when a career needs addons, and backs up saves.
-- Players learn that something didn't apply from a status line on the addon's tile in ADDON SETTINGS and in the launcher. The only popups are guards that stop a load.
-
-The career fallback in the second point shows on the status line only, with no popup.
+- Players learn that something didn't apply from a status line on the addon's tile in ADDON SETTINGS and in the launcher.
 
 ## 10. Database room
 
@@ -129,7 +126,7 @@ Where the developer tools live (`swofty dev new`, `link`, `run`, `logs`, `check`
 
 **Chosen: (a).** One loader for development and play.
 
-Experimental APIs in addons published to the Addon Browser: **allowed, with an "experimental API" badge.** Any experimental shape a published addon uses is kept, with an adapter, at the next release. The release check runs those addons and tells their authors.
+Experimental APIs in addons published to Discover: **allowed, with an "experimental API" badge.** Any experimental shape a published addon uses is kept, with an adapter, at the next release. The release check runs those addons and tells their authors.
 
 ## Settled in the design
 
@@ -160,7 +157,7 @@ These were decided from the reviews and are going into the pages:
 - **Tags:** the core defines shared tags (`c/f1_cars`, `c/street_circuits`), and any addon can add records to one.
 - **Failures and naming:**
   - A faulting `after` handler is isolated and logged. A faulting `before` or `replace` handler crashes the game with the addon named.
-  - An addon can keep its old id as an alias after a rename, when the Browser author is the same.
+  - An addon can keep its old id as an alias after a rename, when the author is the same.
 - **Car handling** (from the car-struct reverse engineering, PR #441): handling applies as each car is built, at every session load, so an option change reaches the next race without a restart. `cars::live` changes a car already on track, with the core handling the game's scrambled values, its derived values and its rebuilds. R&D upgrades are the handling file's `radUpgrade*` blocks.
 - **Unchanged from 1.5:**
   - Raw overwrites on catalogued hook points follow the 1.5 rule for every addon: nothing is restricted.

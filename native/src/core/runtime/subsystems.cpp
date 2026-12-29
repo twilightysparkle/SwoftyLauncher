@@ -70,6 +70,7 @@ constexpr Subsystem SUBSYSTEMS[] = {
     {"field census", Start::ready, field_census_setup},
     {"boot route", Start::ready, boot_route_setup},
     {"asset loader", Start::ready, asset_loader_setup},
+    {"team hq stall", Start::ready, team_hq_setup},
     {"load stall", Start::ready, load_stall_setup},
     {"perf sampler", Start::ready, perf::start},
 };

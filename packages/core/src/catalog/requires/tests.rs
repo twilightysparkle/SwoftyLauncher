@@ -294,15 +294,15 @@ fn refuses_requirements_the_browser_does_not_have() {
     assert_eq!(r.missing(), ["gone", "b", "deep"]);
     let text = r.to_string();
     assert!(
-        text.contains("a name needs gone >=1.0.0, which isn't on the Addon Browser"),
+        text.contains("a name needs gone >=1.0.0, which isn't on Discover"),
         "{text}"
     );
     assert!(
-        text.contains("a name needs b name (b) >=3; the Addon Browser has 2.0.0 and 1.0.0"),
+        text.contains("a name needs b name (b) >=3; Discover has 2.0.0 and 1.0.0"),
         "{text}"
     );
     assert!(
-        text.contains("c name needs deep ^2, which isn't on the Addon Browser"),
+        text.contains("c name needs deep ^2, which isn't on Discover"),
         "{text}"
     );
     assert!(text.ends_with("Nothing was installed."), "{text}");
@@ -318,7 +318,7 @@ fn refuses_an_installed_requirement_the_browser_cannot_replace() {
     ));
     assert!(
         r.to_string()
-            .contains("local name (local) ^2, which isn't on the Addon Browser; you have 1.0.0"),
+            .contains("local name (local) ^2, which isn't on Discover; you have 1.0.0"),
         "{r}"
     );
     let b = addon("b", vec![version("1.0.0", &[(CORE_ID, ">=9.0.0")])]);
@@ -331,7 +331,7 @@ fn refuses_an_installed_requirement_the_browser_cannot_replace() {
     let r = refusal(resolve(&c, &[c.clone(), simplified], &installed));
     assert!(
         r.to_string()
-            .contains("you have 2.0.0, which the Addon Browser doesn't replace"),
+            .contains("you have 2.0.0, which Discover doesn't replace"),
         "{r}"
     );
 }

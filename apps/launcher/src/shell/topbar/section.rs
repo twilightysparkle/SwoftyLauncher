@@ -16,11 +16,10 @@ use crate::shell::{Page, Shell};
 
 fn view_icon(page: Page) -> IconName {
     match page {
-        Page::Addons => IconName::Puzzle,
+        Page::Addons | Page::Browser => IconName::Puzzle,
         Page::Shaders => IconName::Palette,
         Page::Careers => IconName::Save,
         Page::LibraryTools | Page::Tools => IconName::Wrench,
-        Page::Browser => IconName::Compass,
         Page::Modpacks => IconName::Package,
         Page::Setups => IconName::SlidersHorizontal,
         Page::Multiplayer => IconName::Flag,

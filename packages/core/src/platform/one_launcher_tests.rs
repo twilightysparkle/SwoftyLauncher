@@ -222,6 +222,18 @@ fn a_place_without_locks_still_opens_the_launcher() {
 }
 
 #[test]
+fn a_launcher_that_goes_on_after_all_is_not_closing() {
+    let root = tmp("goes-on");
+    let data = root.join("data");
+    let mut one = first(&data);
+    one.close();
+    assert!(one.is_closing());
+    assert!(one.take_back());
+    assert!(!one.is_closing());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn a_start_waits_for_a_launcher_that_still_leaves_its_room() {
     let root = tmp("closing");
     let data = root.join("data");

@@ -60,7 +60,7 @@ use career::{
     sent_to_team_hq, sent_to_team_hq_crash, sequencer_record_crash, third_car_line, third_car_line_crash,
     weekends_track_crash, weekends_track_record_bad_index,
 };
-pub use coop_list::{NO_COOP_LIST, no_coop_list};
+pub use coop_list::{NO_COOP_LIST, NO_ENTRANT_LIST, no_coop_list, no_entrant_list};
 pub(crate) use crash_record::stamp as log_time;
 use crash_record::{Fatal, fatal, loaded_modules, wine};
 pub use dll_blocked::dll_blocked;
@@ -99,6 +99,7 @@ pub fn log_needles() -> &'static [&'static str] {
         tyres::TYRES_UNPLACED,
         logos::LOGOS_UNWRITABLE,
         coop_list::COOP_STOPPED,
+        coop_list::LIST_STOPPED,
         saves::KEPT_WRITE_FAILED,
         saves::HIGHLIGHTS_PUT_BACK,
         stall::PROFILE_LOAD,
@@ -222,10 +223,10 @@ pub fn dropped_news(
         .flatten()
 }
 
-/// Why the core closed F1 25 at the session load of a Co-op career in `session`: this PC has no
-/// entrant list for it.
+/// Why the core closed F1 25 at a session load in `session`: this PC has no entrant list for it.
 pub fn coop_list_missing(session: &SessionRecord, game: Option<&Path>, store: &Store) -> Option<Diagnosis> {
-    no_coop_list(&evidence(session, game, store))
+    let e = evidence(session, game, store);
+    no_coop_list(&e).or_else(|| no_entrant_list(&e))
 }
 
 /// Why `session` ran without a DLL Swofty placed, when its log says Windows blocked loading it.
@@ -239,7 +240,7 @@ pub fn blocked(session: &SessionRecord, game: Option<&Path>, store: &Store) -> O
 /// older than [`LATEST_GAME_VERSION`], is put down to the old build. Any other
 /// diagnosis ends with a step naming the withdrawn addons that are on.
 pub fn diagnose(e: &Evidence) -> Option<Diagnosis> {
-    let d = matched(e).or_else(|| withdrawn_crash(e)).or_else(|| {
+    let outdated = || {
         let mut d = outdated_exe(e.game_version.as_deref())?;
         d.what = format!(
             "Your F1 25 is {}. Mods are made for {LATEST_GAME_VERSION}, the latest update, and F1 25 crashed on \
@@ -247,7 +248,11 @@ pub fn diagnose(e: &Evidence) -> Option<Diagnosis> {
             e.game_version.as_deref().unwrap_or_default().trim()
         );
         Some(d)
-    })?;
+    };
+    let d = matched(e)
+        .or_else(|| withdrawn_crash(e))
+        .or_else(outdated)
+        .or_else(|| graphics::graphics_mods_installed(&Crash::new(e)))?;
     Some(noted(d, e))
 }
 

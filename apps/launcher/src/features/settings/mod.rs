@@ -72,8 +72,7 @@ pub(super) fn addon_recheck_description(state: &AddonRecheck, skipped_count: usi
     match state {
         AddonRecheck::Idle => {
             if skipped_count == 0 {
-                tr("Check the Addon Browser catalog for addon updates and clear any versions you skipped.")
-                    .to_owned()
+                tr("Check Discover for addon updates and clear any versions you skipped.").to_owned()
             } else {
                 trf!(
                     "{skipped} currently skipped. Rechecking clears skipped versions and checks the catalog for addon updates.",
@@ -503,7 +502,7 @@ mod tests {
     fn addon_recheck_description_reports_idle_checking_and_done_states() {
         assert_eq!(
             addon_recheck_description(&AddonRecheck::Idle, 0),
-            "Check the Addon Browser catalog for addon updates and clear any versions you skipped."
+            "Check Discover for addon updates and clear any versions you skipped."
         );
         assert_eq!(
             addon_recheck_description(&AddonRecheck::Idle, 1),

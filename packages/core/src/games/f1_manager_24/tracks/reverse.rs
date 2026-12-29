@@ -5,6 +5,8 @@
 
 use std::collections::BTreeMap;
 
+pub(super) use swofty_line_thinning::metres;
+
 use super::component::{Component, Edge, Node, PitMapping, Position};
 use super::generate::{mapping_end, pit_point, previous_edges};
 
@@ -23,10 +25,6 @@ pub(super) struct Line {
     pub(super) lap_at: Vec<f64>,
     pub(super) pit_at: Vec<f64>,
     pub(super) lap: f64,
-}
-
-pub(super) fn metres(a: [f64; 3], b: [f64; 3]) -> f64 {
-    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() / 100.0
 }
 
 fn cumulative(lens: &[f64]) -> Vec<f64> {

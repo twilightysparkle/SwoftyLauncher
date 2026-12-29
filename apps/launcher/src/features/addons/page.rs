@@ -16,7 +16,7 @@ use gpui_kit::*;
 use std::path::PathBuf;
 use swofty_core::addons::import::{self, Route};
 use swofty_core::profile::VANILLA;
-use swofty_i18n::{fill, tr, trf, trn};
+use swofty_i18n::{tr, trf, trn};
 
 impl Shell {
     pub(crate) fn pick_addons(&mut self, folder: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -174,7 +174,6 @@ impl Shell {
         let mut query = self.addons.search.read(cx).value().trim().to_lowercase();
         let highlight = self.sync_highlight(&mut query, cx);
         self.keep_panel_addon(&query);
-        let pending = self.pending_note(p);
         let side = self.games.side().is_some();
         let saves = (!side).then(|| self.saves_banner(false, p, cx)).flatten();
         let notes = self.side_library_notes(cx);
@@ -200,12 +199,7 @@ impl Shell {
                 self.lib().listed().map(|a| a.manifest.id.clone()).collect();
             self.addons.selection.retain(|id| listed.contains(id));
         }
-        let workspace = if split { self.workspace_width() } else { 0. };
         let panel_on = split && selected.is_some();
-        self.addons.list_w = match panel_on {
-            true => self.layout.content_width - 2. * GUTTER - workspace - GAP,
-            false => self.layout.content_width - 2. * GUTTER,
-        };
         let list = self.addon_list(&query, highlight.as_ref(), split, p, cx);
         let detail = selected.filter(|_| split).map(|id| {
             let panel = self.addon_detail(&id, false, p, cx);
@@ -225,7 +219,6 @@ impl Shell {
                     .enumerate()
                     .map(|(i, n)| notice(n, &format!("notes-{i}"))),
             )
-            .children(pending.map(|n| notice(n, "pending")))
             .children(flagged.map(|n| notice(n, "fix")))
             .children(updates.map(|n| notice(n, "vanilla")))
             .children(tracks.map(|n| notice(n, "tracks")))
@@ -488,29 +481,6 @@ impl Shell {
 }
 
 impl Shell {
-    fn pending_note(&self, p: Palette) -> Option<Div> {
-        (!self.vanilla() && !self.lib().rebuild.is_empty()).then(|| {
-            let note = trn(
-                self.lib().rebuild.len(),
-                "{count} database setting changed since the last build · the next launch rebuilds {name}",
-                "{count} database settings changed since the last build · the next launch rebuilds {name}",
-            );
-            h_flex()
-                .px(px(GUTTER))
-                .pt(px(12.))
-                .gap(px(8.))
-                .flex_shrink_0()
-                .text_size(font_px(13.))
-                .text_color(p.text_muted)
-                .child(
-                    Icon::new(IconName::CircleAlert)
-                        .size(px(14.))
-                        .text_color(p.warning),
-                )
-                .child(fill(&note, &[("name", self.lib().profile.name.to_string())]))
-        })
-    }
-
     fn tracks_note(&self, p: Palette, cx: &mut Context<Self>) -> Option<Div> {
         let hidden = self.lib().addons.iter().filter(|m| m.track).count()
             - self.lib().listed().filter(|m| m.track).count();

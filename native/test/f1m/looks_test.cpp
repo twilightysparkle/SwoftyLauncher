@@ -6,6 +6,7 @@
 // the stock bytes. The soft paths writes walk a pit crew item list laid out as the game's (structs, arrays, map values) and
 // put each stock material path they name back at the restore and the career unload.
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <deque>
 #include <functional>
@@ -332,6 +333,8 @@ bool World::call(uintptr_t fn, uintptr_t path, uintptr_t func, uintptr_t parms, 
 const char *CAR = "/Game/Swofty/Seasons/2021/Cars/DA_CarDataAsset.DA_CarDataAsset";
 const char *MAT = "/Game/Swofty/Seasons/2021/Cars/DA_CarTeamMaterial.DA_CarTeamMaterial";
 const char *WHEEL = "/Game/Swofty/Seasons/2021/Cars/DA_CarTeamMaterial_FrontRight.DA_CarTeamMaterial_FrontRight";
+
+std::chrono::steady_clock::time_point still_clock() { return {}; }
 
 struct Scene {
     World w;
@@ -2600,6 +2603,29 @@ void soft_paths_go_with_the_car_look_and_the_career()
            "the career unloaded: the crew's stock paths are back with the car's");
 }
 
+// Passes that take 3 ms each run 250 ms apart, and the unload is still seen.
+void slow_passes_still_see_the_career_unloaded()
+{
+    CrewScene c;
+    bool career = false;
+    std::string out;
+    Looks l = c.s.make();
+    l.on_career([&] { return career; });
+    Looks::pass_clock = +[] {
+        static std::chrono::steady_clock::time_point at;
+        return at += std::chrono::milliseconds(3);
+    };
+    expect(l.apply(crew_json(), &out).ok(), "a following soft paths set applies: " + out);
+    l.tick(1000);
+    career = true;
+    l.tick(1300);
+    career = false;
+    for (int64_t at = 1600; at <= 1600 + looks::CAREER_GONE_MS + looks::FOLLOW_SLOW_MS; at += 100)
+        l.tick(at);
+    expect(!l.following() && !l.applied() && c.stock(c.refs), "with slow passes the unload is seen and the paths are back");
+    Looks::pass_clock = still_clock;
+}
+
 void soft_paths_refusals()
 {
     CrewScene c;
@@ -2713,6 +2739,8 @@ void soft_paths_restore_leaves_other_values()
 
 int main()
 {
+    // Every pass takes no time, however busy the machine is.
+    Looks::pass_clock = still_clock;
     writes_and_restore();
     stock_object_freed();
     same_name_is_not_alive();
@@ -2775,6 +2803,7 @@ int main()
     soft_refs_walk_structs_arrays_and_map_values();
     soft_paths_are_found_replaced_and_restored();
     soft_paths_go_with_the_car_look_and_the_career();
+    slow_passes_still_see_the_career_unloaded();
     soft_paths_refusals();
     soft_paths_left_out_leave_the_rest();
     soft_paths_follow_a_reloaded_object();

@@ -5,7 +5,7 @@ description: Settings holds the launcher's own options and your account in six c
 
 # Settings
 
-**Settings**, a button in the top bar beside **Send logs**, has a category list on the left and the chosen category on the right. Press Tab to move through the list and Enter to open a category.
+**Settings**, the gear icon in the top bar beside the **Send logs** icon, has a category list on the left and the chosen category on the right. Press Tab to move through the list and Enter to open a category.
 
 | Category | What it holds |
 |---|---|
@@ -24,7 +24,7 @@ description: Settings holds the launcher's own options and your account in six c
 
 **Use profiles** is on by default. Turned off, the launcher hides the profile picker in the **Library** bar, profile names in the status lines, the **Addons** heading and the **Saves** view, and the **Copy careers to** action, and you can no longer switch profiles. It keeps working on the profile that is active when you turn it off, or on `default` (else your first modded profile) if that was `vanilla`. Turning it on again brings the full interface back, and your profiles are never deleted.
 
-**Update turned-off addons** is off by default: **Update addons** in the top bar updates only the addons that are on in your active profile, and updates for the others never take the place of **Play**. Turned on, **Update addons** also updates every installed addon that is off, in every profile including Vanilla, and their updates turn **Play** into **Update addons** too (see [Addon updates](/using/updating#addon-updates)). It covers addons the Addon Browser lists. Simplified for Swofty, the launcher's own updates and the addons that ship with the launcher update as before, and an install or update still installs or updates the requirements it needs, on or off. `config.json` keeps it as:
+**Update turned-off addons** is off by default: **Update addons** in the top bar updates only the addons that are on in your active profile, and updates for the others never take the place of **Play**. Turned on, **Update addons** also updates every installed addon that is off, in every profile including Vanilla, and their updates turn **Play** into **Update addons** too (see [Addon updates](/using/updating#addon-updates)). It covers addons Discover lists. Simplified for Swofty, the launcher's own updates and the addons that ship with the launcher update as before, and an install or update still installs or updates the requirements it needs, on or off. `config.json` keeps it as:
 
 ```json
 {
@@ -85,13 +85,13 @@ Every game session leaves its logs in `sessions` in the data folder, and nothing
 3. A full-window screen shows the progress and the file being copied. **Cancel** stops the copy and removes it; your addons and saves stay where they were. Nothing else in the launcher works while it runs, and the window doesn't close.
 4. When the copy checks out, the launcher restarts, switches to the new folder, deletes the old copy and shows a message. The old location keeps working: Swofty finds your addons and saves at the same path as before.
 
-On the same drive the folder is renamed and nothing is copied. A copy is checked by size, and by content for the small files. The launcher's own logs under `state` and `logs` grow while it copies; for those the copy has to match the start of the original, and the restart copies the rest.
+On the same drive the folder is renamed and nothing is copied; while something in it is open, such as the ads in the launcher, the launcher restarts first and renames it then. A copy is checked by size, and by content for the small files. The launcher's own logs under `state` and `logs` grow while it copies; for those the copy has to match the start of the original, and the restart copies the rest.
 
 The launcher refuses to start the move while F1 25 is open, a build is running or downloads are queued. It refuses a whole drive, a folder inside or around the launcher's own folder, inside or around the F1 25 folder, inside the folder they are in now, one that isn't empty, one it can't write to, and one on a drive without room for the data plus a margin. When `SWOFTY_DATA_DIR` sets the folder, it refuses and says so: change the variable instead.
 
 When your addons and saves are in the launcher's own folder, or the launcher is installed inside theirs, **Move…** moves nothing. It names the folder they are in, the one a junction or link resolves to, and points to the installer: install to a new, empty folder and the installer moves only the launcher's files there; see [Moving your addons and saves](/guide/installation#moving-your-addons-and-saves). A folder of their own inside the launcher's folder moves out as usual, without the launcher's files.
 
-If the launcher or the computer stops during a move, the next start finishes it or puts everything back. When the old copy can't be deleted, the message names it so you can delete it yourself.
+If the launcher or the computer stops during a move, the next start finishes it or puts everything back. On Windows a program that has a file in the old folder open, or a terminal or File Explorer window in it, keeps the launcher from switching. The launcher waits for it for 15 seconds, then leaves everything where it was and names the programs to close. When the old copy can't be deleted, the message names it so you can delete it yourself.
 
 ### Finding your addons and saves
 

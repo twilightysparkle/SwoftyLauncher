@@ -187,6 +187,7 @@ pub fn career_tracks(
                     track,
                     id: round.track,
                     why,
+                    current: round.current,
                 }),
             }
         }

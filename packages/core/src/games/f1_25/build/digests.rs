@@ -18,7 +18,7 @@ const VERSION: u32 = 1;
 
 /// A file changed this recently may be written again within the same tick of the file system's clock,
 /// leaving all three times as they were, so its digest is not kept.
-const SETTLED: Duration = Duration::from_secs(2);
+pub(super) const SETTLED: Duration = Duration::from_secs(2);
 
 /// When a file was last written and when its inode last changed, in nanoseconds since 1970.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,14 +148,14 @@ pub(super) fn key(path: &str, windows: bool) -> String {
     }
 }
 
-fn settled(t: &Times, after: Duration) -> bool {
+pub(super) fn settled(t: &Times, after: Duration) -> bool {
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as i128);
     now - t.changed.max(t.modified) >= after.as_nanos() as i128
 }
 
-fn times_of(path: &Path) -> Option<Times> {
+pub(super) fn times_of(path: &Path) -> Option<Times> {
     let meta = std::fs::metadata(path).ok()?;
     times(path, &meta)
 }

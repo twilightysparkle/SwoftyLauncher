@@ -113,8 +113,12 @@ impl Busy {
         self.addons.iter().any(|a| a == id)
     }
 
+    pub fn seconds(&self) -> u64 {
+        (now_secs() - self.since).max(0.0) as u64
+    }
+
     pub fn minutes(&self) -> u64 {
-        ((now_secs() - self.since).max(0.0) / 60.0) as u64
+        self.seconds() / 60
     }
 
     /// How far it got, as "building the mods (3,155 files so far)".
@@ -225,6 +229,14 @@ fn now_secs() -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_build_under_a_minute_old_still_counts_its_seconds() {
+        let mut build = super::Busy::new("default", Vec::new());
+        build.since -= 40.0;
+        assert!((40..50).contains(&build.seconds()), "{}", build.seconds());
+        assert_eq!(build.minutes(), 0);
+    }
+
     use super::*;
 
     fn temp(name: &str) -> PathBuf {

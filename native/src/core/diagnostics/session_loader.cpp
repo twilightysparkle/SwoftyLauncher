@@ -458,6 +458,7 @@ size_t session_loader_report(char *out, size_t cap, void (*name)(char *out, size
     HMODULE image = GetModuleHandleA(nullptr);
     uint64_t vtable_rva = sl::spawn_vtable_rva(runtime::running_build());
     s.spawn_vtable = s.unload_proven && image && vtable_rva ? uint64_t(reinterpret_cast<uintptr_t>(image)) + vtable_rva : 0;
+    s.decals_proven = s.spawn_vtable && runtime::running_build() == bp::Build::steam_1_0_145;
     s.world_proven = world_decoded.load();
     std::snprintf(s.world_proof, sizeof s.world_proof, "%s", world_proof_line);
     s.image_base = image ? uint64_t(reinterpret_cast<uintptr_t>(image)) : 0;

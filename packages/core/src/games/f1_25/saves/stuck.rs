@@ -20,9 +20,11 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::Result;
+use crate::diagnostics::known_problems::read_capped;
 use crate::game_folder::baseline::sha256_file;
 use crate::saves::stall::{Played, data_entry, data_file, played};
 use crate::saves::vault::{Location, Snapshot, Vault};
+use crate::stdlib::careers;
 use crate::store::Store;
 
 pub use crate::diagnostics::known_problems::weekend::{NEVER_RAN, Weekend, stuck_in, stuck_weekend};
@@ -54,6 +56,10 @@ pub struct Stuck {
     pub found_at: i64,
     #[serde(default, skip_serializing_if = "is_false")]
     pub dismissed: bool,
+    /// Whether the entry was learned or judged again by a launcher that knows a co-op career's first weekend is
+    /// not stuck.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rejudged: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -152,6 +158,7 @@ pub(crate) fn learn(ledger: &mut Ledger, played: &[Played], now: i64) -> Vec<Str
                     profile: after.profile.clone(),
                     found_at: now,
                     dismissed: false,
+                    rejudged: true,
                 });
             }
         }
@@ -161,12 +168,70 @@ pub(crate) fn learn(ledger: &mut Ledger, played: &[Played], now: i64) -> Vec<Str
     out
 }
 
+/// What the loader log of the session folder `dir` says by today's rule. `None` when there is nothing to judge by:
+/// no log, one that can't be read, or one without the line the save was learned from.
+fn judge(dir: &Path) -> Option<Option<Weekend>> {
+    let path = ["loader.log", "game-logs/loader.log"]
+        .iter()
+        .map(|rel| dir.join(rel))
+        .find(|p| p.is_file())?;
+    let text = read_capped(&path)?;
+    text.contains(NEVER_RAN).then(|| stuck_weekend(&text))
+}
+
+/// Whether the launcher's career index holds careers of `profile` and every one is a co-op career: its mode is
+/// `online_career`, or it has the id of a room's career. The index doesn't say which career a save was stuck in,
+/// so with a solo career among them nothing can be told. A missing or broken index tells nothing either.
+fn only_co_op(data: &Path, profile: Option<&str>) -> bool {
+    let careers = careers::read(&careers::data_path(data));
+    let mut of_profile = careers
+        .iter()
+        .filter(|c| !c.is_gone() && careers::same_profile(profile, c.profile.as_deref()))
+        .peekable();
+    of_profile.peek().is_some()
+        && of_profile.all(|c| c.field("mode") == Some("online_career") || c.career.contains("online:"))
+}
+
+/// Judge the round 1 entries of older launchers once more: they marked a co-op career's first weekend, which was
+/// never stuck, and offered to restore an earlier version over it. An entry is dropped when none of its session
+/// logs that are left says stuck any more, or, with no log left, when the save can only be a co-op career's.
+/// Otherwise it is kept, also when nothing can be told. Returns the lines to log.
+fn rejudge(ledger: &mut Ledger, store: &Store) -> Vec<String> {
+    let mut out = Vec::new();
+    ledger.saves.retain_mut(|s| {
+        if s.rejudged || s.weekend.round != 1 {
+            return true;
+        }
+        s.rejudged = true;
+        let judged: Vec<Option<Weekend>> = s
+            .sessions
+            .iter()
+            .filter_map(|n| judge(&store.sessions_dir().join(n)))
+            .collect();
+        let healthy = match judged.is_empty() {
+            true => only_co_op(&store.root, s.profile.as_deref()),
+            false => judged.iter().all(Option::is_none),
+        };
+        if healthy {
+            out.push(format!(
+                "saves: the profile save {} of {} is no longer marked as stuck: a co-op career's first weekend \
+                 is under way from the start",
+                short(&s.sha256),
+                s.source
+            ));
+        }
+        !healthy
+    });
+    out
+}
+
 /// Learn from the newest sessions. Returns the lines to log.
 pub fn sweep(store: &Store, now: i64) -> Vec<String> {
     let data = &store.root;
     let mut ledger = Ledger::read(data);
     let before = ledger.clone();
-    let mut out = learn(&mut ledger, &played(store), now);
+    let mut out = rejudge(&mut ledger, store);
+    out.extend(learn(&mut ledger, &played(store), now));
     if ledger != before
         && let Err(e) = ledger.write(data)
     {

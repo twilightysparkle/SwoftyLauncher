@@ -20,7 +20,7 @@ links:
   - { icon: github, text: Source Code, link: https://github.com/Swofty-Developments/SwoftyLauncher }
   - { icon: tag, text: Releases, link: https://github.com/Swofty-Developments/SwoftyLauncher/releases }
 
-intro: Pick <em>Overcooked 2</em> in the game switcher in the top bar and it becomes an Overcooked 2 launcher, with its own <em>Library</em> and <em>Addon Browser</em>. <em>Play</em> starts the game with <em>Swofty Core</em>, which loads your addons and adds a <em>MODS</em> tab to the main menu.
+intro: Pick <em>Overcooked 2</em> in the game switcher in the top bar and it becomes an Overcooked 2 launcher, with its own <em>Library</em> and <em>Discover</em> section. <em>Play</em> starts the game with <em>Swofty Core</em>, which loads your addons and adds a <em>MODS</em> tab to the main menu.
 
 platforms:
   - { icon: windows, text: Windows, the Steam build }
@@ -33,8 +33,8 @@ features:
     details: Install addons from a <em>zip</em> or a <em>folder</em>, turn them on and off, open their folder and uninstall them.
     link: /overcooked-2/guide/playing#library
   - icon: box
-    title: Addon Browser
-    details: The same browser as F1 25, fed by the <em>Overcooked 2</em> registry.
+    title: Discover
+    details: The same page as F1 25, fed by the <em>Overcooked 2</em> registry.
     link: /overcooked-2/guide/playing#addon-browser
   - icon: chip
     title: Swofty Core

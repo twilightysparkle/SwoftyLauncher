@@ -31,6 +31,11 @@ impl<'a> ArchiveWriter<'a> {
             ..self
         }
     }
+
+    /// The archive cache, when there is one.
+    pub(super) fn dir(&self) -> Option<&Path> {
+        self.cache
+    }
 }
 
 pub(super) fn read_frag(path: &Path, name: &str, index: usize) -> Result<Vec<u8>> {

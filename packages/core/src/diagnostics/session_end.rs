@@ -429,6 +429,7 @@ mod tests {
             ended: Some(2.0),
             exit_code,
             end,
+            gpu_memory: None,
         };
         let hung = resolve(&format!("{ATTACHED}{CLOSED_BY_WINDOWS}"));
         assert_eq!(hung.exit_code, Some(NOT_RESPONDING as i32));

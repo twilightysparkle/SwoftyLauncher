@@ -206,7 +206,7 @@ Rules:
 - Overlay entries for bindings that are not exported are ignored and listed by bindgen.
 - `re/tools/capture.py --write` updates an overlay's `hints` from a launch's `[bind]` log lines.
 - A set whose overlay maps sections carries that map as its top-level `sections`; core sends scans of a KB section name by core code and addons there.
-- `python3 -m unittest discover -s re/tools/tests` runs the generator, capture and verifier tests with the standard library; CI runs it in the native job.
+- `python3 re/tools/run_tests.py` runs the generator, capture and verifier tests with the standard library, a process per CPU; CI runs it in a job of its own. `python3 -m unittest discover -s re/tools/tests` runs the same tests one after another.
 - With `SWOFTY_STEAM_EXE` set to the KB exe, the tests also check that every exported pattern matches exactly once at its `match` and that the Steam set resolves by hint and by scan.
 - With `SWOFTY_EA_DUMP` set to a decrypted EA image dump, the tests check that the EA set resolves by hint and by scan; with both set, they also check that each EA binding lands on the same code as on Steam.
 - `re/tools/bindverify.py --build <name> --image <exe or flat dump>` resolves a set against a static image with core's rules: the byte-checked `match` hint, then a unique section scan, then the string anchor, then `resolve`, `expect` and the target section; a packed set also defers code that reads encrypted.

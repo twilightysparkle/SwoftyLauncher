@@ -19,6 +19,14 @@ pub struct Palette {
     pub text_placeholder: Hsla,
     pub accent: Hsla,
     pub accent_hover: Hsla,
+    /// What sits under [`Self::on_accent`] text: dark enough for 4.5:1.
+    pub accent_fill: Hsla,
+    pub accent_fill_hover: Hsla,
+    /// Install and its like, which must not compete with Play.
+    pub calm: Hsla,
+    pub calm_hover: Hsla,
+    pub calm_border: Hsla,
+    pub on_calm: Hsla,
     /// The lighter violet of focus rings, links on dark and the active mark on violet.
     pub accent_hi: Hsla,
     /// The section bar under the top bar.
@@ -64,6 +72,12 @@ impl Palette {
             text_placeholder: hex(0x8c93a5),
             accent: hex(0x8b7fd6),
             accent_hover: hex(0x998ee0),
+            accent_fill: hex(0x6f60cc),
+            accent_fill_hover: hex(0x7667d0),
+            calm: hex(0x383253),
+            calm_hover: hex(0x453e66),
+            calm_border: hex(0x7c6eb5),
+            on_calm: hex(0xe0d8ff),
             accent_hi: hex(0xa9a0ec),
             sub_bar: hex(0x1c202a),
             popover: hex(0x262b37),
@@ -120,6 +134,12 @@ fn apply(light: bool, cx: &mut App) {
             text_placeholder: hex(0x616b80),
             accent: hex(0x5743a6),
             accent_hover: hex(0x463389),
+            accent_fill: hex(0x5743a6),
+            accent_fill_hover: hex(0x463389),
+            calm: hex(0xe6e1fa),
+            calm_hover: hex(0xd9d2f6),
+            calm_border: hex(0x8f7fd0),
+            on_calm: hex(0x43318a),
             accent_hi: hex(0x6a56c4),
             sub_bar: hex(0xeeeff5),
             popover: hex(0xffffff),
@@ -171,9 +191,9 @@ fn apply(light: bool, cx: &mut App) {
         t.button_hover = p.border;
         t.button_active = p.selected;
         t.button_foreground = p.text;
-        t.button_primary = p.accent;
-        t.button_primary_hover = p.accent_hover;
-        t.button_primary_active = p.accent;
+        t.button_primary = p.accent_fill;
+        t.button_primary_hover = p.accent_fill_hover;
+        t.button_primary_active = p.accent_fill;
         t.button_primary_foreground = p.on_accent;
         t.link = p.text;
         t.link_hover = p.accent;

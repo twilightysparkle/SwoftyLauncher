@@ -237,6 +237,7 @@ mod tests {
             ended: None,
             exit_code,
             end: None,
+            gpu_memory: None,
         }
     }
 

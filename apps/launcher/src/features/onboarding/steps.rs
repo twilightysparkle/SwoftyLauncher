@@ -233,7 +233,7 @@ pub(super) fn done(p: Palette) -> Div {
         .child(div().h(px(96.)).flex().items_center().child(badge))
         .child(heading(
             tr("You're all set"),
-            tr("Find addons in the browser, then press Play."),
+            tr("Find addons in Discover, then press Play."),
             p,
         ))
 }

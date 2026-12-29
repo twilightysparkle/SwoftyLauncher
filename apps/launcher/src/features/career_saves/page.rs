@@ -220,6 +220,7 @@ impl Shell {
                     .icon(IconName::Folder)
                     .label(tr("Choose the folder…"))
                     .disabled(blocked)
+                    .when(blocked, |b| b.tooltip(close_game_first()))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.pick_steam_save(name.clone(), window, cx);
                     })),
@@ -233,23 +234,31 @@ impl Shell {
         let name = view.profile.clone();
         let vanilla = view.vanilla();
         let why_import = match () {
-            _ if vanilla => Some(tr("Vanilla uses the Steam save")),
-            _ if steam.is_none() => Some(tr("No Steam save found")),
+            _ if vanilla => Some(tr(
+                "Vanilla already plays on your Steam save. Switch to another profile first.",
+            )),
+            _ if steam.is_none() => Some(tr(
+                "No Steam save found. Start F1 25 without the launcher once first.",
+            )),
             _ if game => Some(close_game_first()),
             _ => None,
         };
         let why_export = match () {
-            _ if vanilla => Some(tr("Vanilla uses the Steam save")),
-            _ if steam.is_none() => Some(tr("No Steam save found")),
-            _ if !view.has_save => Some(tr("Nothing to export yet")),
+            _ if vanilla => Some(tr(
+                "Vanilla already plays on your Steam save. Switch to another profile first.",
+            )),
+            _ if steam.is_none() => Some(tr(
+                "No Steam save found. Start F1 25 without the launcher once first.",
+            )),
+            _ if !view.has_save => Some(tr("This save has no careers yet. Play a career first.")),
             _ if game => Some(close_game_first()),
             _ if view.steam_running => Some(tr("Close Steam first")),
             _ => None,
         };
         let why_copy = match () {
-            _ if view.others.is_empty() => Some(tr("No other profiles")),
+            _ if view.others.is_empty() => Some(tr("There is no other profile to copy to. Make one first.")),
             _ if view.shared_by_every_profile() => Some(tr("Every profile plays on the EA copy's one save")),
-            _ if !view.has_save => Some(tr("Nothing to copy yet")),
+            _ if !view.has_save => Some(tr("This save has no careers yet. Play a career first.")),
             _ if game => Some(close_game_first()),
             _ => None,
         };

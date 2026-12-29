@@ -1,7 +1,9 @@
 use super::drag::{Dragged, Dragging};
 use super::select::{Bulk, Ticks};
+use crate::features::browser::shelf_glyph;
 use crate::shell::notices::{Notification, Notify};
 use crate::shell::{Prompt, Shell};
+use crate::ui::logo;
 use crate::ui::motion::{self, Motion};
 use crate::ui::scale::{Hit, font_px, px};
 use crate::ui::theme::Palette;
@@ -13,6 +15,8 @@ use gpui_kit::*;
 use swofty_core::manifest::Category;
 use swofty_core::profile::folders::{Entry, Key};
 use swofty_i18n::{tr, trf, trn};
+
+pub(super) const FOLDER_H: f32 = 46.;
 
 impl Shell {
     pub(crate) fn toggle_folder(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
@@ -143,15 +147,17 @@ impl Shell {
                 }))
         });
         let ids = tickable.then(|| members.to_vec());
+        let tint = key_color(key, p);
         let row = h_flex()
             .id(SharedString::from(format!("folder-{tag}")))
-            .h(px(46.))
+            .h(px(FOLDER_H))
             .pl(px(14.))
             .pr(px(20.))
             .gap(px(super::row::COL_GAP))
             .flex_shrink_0()
             .cursor_pointer()
-            .hover(move |s| s.bg(p.hover))
+            .bg(p.background.blend(tint.opacity(0.2)))
+            .hover(move |s| s.bg(p.background.blend(tint.opacity(0.3))))
             .child(
                 div()
                     .w(px(super::row::LEAD))
@@ -250,7 +256,7 @@ impl Shell {
 }
 
 impl Shell {
-    /// A folder's colour dot, or a modpack's icon when it has one.
+    /// The icon of a folder in its colour, or a modpack's icon when it has one.
     fn folder_mark(&self, key: &Key, p: Palette) -> AnyElement {
         let icon = match key {
             Key::Pack(id) => self
@@ -276,7 +282,14 @@ impl Shell {
             .flex()
             .items_center()
             .justify_center()
-            .child(div().size(px(10.)).rounded_full().bg(color))
+            .child(match key {
+                Key::Category(c) => shelf_glyph(Some(Some(*c)), 18., color),
+                Key::BuiltIn => logo(18.).into_any_element(),
+                Key::Own(_) | Key::Pack(_) => Icon::new(IconName::Folder)
+                    .size(px(18.))
+                    .text_color(color)
+                    .into_any_element(),
+            })
             .into_any_element()
     }
 
@@ -400,7 +413,7 @@ const SWATCHES: [u32; 7] = [
     0x5fb3f9, 0x6bcf86, 0xf2c94c, 0xf27b6b, 0xe58fd0, 0x4fd1c5, 0xf2994a,
 ];
 
-/// The colour of a folder's dot, which a category's chip takes too.
+/// The colour of a folder's heading and icon, which a category's icon on a row takes too.
 pub(super) fn key_color(key: &Key, p: Palette) -> Hsla {
     swatch(key).map_or(p.accent, |i| rgb(SWATCHES[i]).into())
 }

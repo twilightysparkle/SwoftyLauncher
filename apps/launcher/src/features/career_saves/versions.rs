@@ -156,6 +156,7 @@ impl Shell {
                                 Button::new(SharedString::from(format!("restore-{id}")))
                                     .outline()
                                     .tap_sm()
+                                    .h(px(38.))
                                     .icon(IconName::Undo2)
                                     .label(tr("Restore"))
                                     .disabled(why.is_some())

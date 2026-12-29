@@ -110,6 +110,6 @@ swofty build
 
 ## Reference
 
-- [Operations](./operations#asset-op-files): every prefixed op an `assets` file takes.
+- [Operations](./operations#an-op-file): every prefixed op an `assets` file takes.
 - [Changes at runtime](/reference/addons/runtime-assets#add-or-change-strings): how swofty_core adds the strings.
 - [Deliveries](/reference/addons/asset-api#deliveries): which route each kind takes.

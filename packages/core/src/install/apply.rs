@@ -81,12 +81,15 @@ impl<'a> Installer<'a> {
             with_state.loader.insert(target.to_owned(), file);
             &with_state
         };
-        let started = std::time::Instant::now();
+        crate::now_doing("comparing the build with the game files");
         let loaded = self.baseline()?;
         let space = self.space(plan, &loaded);
         let linking = self.linking(plan, hashes);
         let need = self.need(plan, &loaded, linking).unwrap_or_else(|| space.clone());
-        phases::record("install.baseline", started.elapsed());
+        phases::note(format!(
+            "install writes up to {} MB on the data folder's drive (originals to back up and state files)",
+            self.backed_up(plan, &loaded) >> 20
+        ));
         let stash = self.room_for_originals(plan, &space);
         if let Some((dir, keep)) = &self.keep_free
             && let Some((drive, left)) = self.left_on(dir, plan, &loaded, linking, stash)

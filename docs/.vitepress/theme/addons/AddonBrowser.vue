@@ -28,7 +28,7 @@ const gameLink = (id: string) => place.link({ game: id === "f1_25" ? null : id, 
         <Creator v-else-if="query.creator" :key="query.creator" />
         <template v-else>
           <header class="ab-head">
-            <h1 class="tt-title">{{ creators ? "Creators" : "Addon Browser" }}</h1>
+            <h1 class="tt-title">{{ creators ? "Creators" : "Discover" }}</h1>
             <nav aria-label="View">
               <a :href="place.link({ game: query.game })" :aria-current="creators ? undefined : 'page'">Addons</a>
               <a :href="place.link({ game: query.game, view: 'creators' })" :aria-current="creators ? 'page' : undefined">Creators</a>
@@ -41,7 +41,7 @@ const gameLink = (id: string) => place.link({ game: id === "f1_25" ? null : id, 
           <Browse v-else :key="game" :game="game" />
         </template>
       </template>
-      <h1 v-else class="tt-title">Addon Browser</h1>
+      <h1 v-else class="tt-title">Discover</h1>
     </main>
     <SiteFooter />
   </div>

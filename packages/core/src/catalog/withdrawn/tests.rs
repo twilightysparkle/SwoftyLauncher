@@ -110,7 +110,7 @@ fn an_installed_version_the_registry_withdrew_is_found_and_logged() {
     assert!(!checks.is_withdrawn("tom.bmw", &v("1.0.8")));
     assert_eq!(
         lines,
-        ["tom.bmw 1.0.7 is installed and was withdrawn from the Addon Browser"]
+        ["tom.bmw 1.0.7 is installed and was withdrawn from Discover"]
     );
 }
 

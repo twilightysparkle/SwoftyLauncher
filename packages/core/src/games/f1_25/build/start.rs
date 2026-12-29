@@ -160,6 +160,7 @@ pub(super) fn report(run: Run) -> Report {
         order: run.settings.enabled().map(str::to_owned).collect(),
         stock_removals: BTreeMap::new(),
         kept_lists: BTreeMap::new(),
+        left_out_lists: BTreeMap::new(),
         left_out_db: left_out_db(run),
         waits: Vec::new(),
         missing_entrants: Vec::new(),
