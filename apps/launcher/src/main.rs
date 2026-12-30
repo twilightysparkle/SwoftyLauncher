@@ -45,10 +45,16 @@ fn main() {
     for line in swofty_core::data::relocate::take_log() {
         app_log::note(&line);
     }
-    std::thread::spawn(|| match swofty_core::platform::links::register_current() {
-        Ok(Some(done)) => app_log::note(&done),
-        Ok(None) => {}
-        Err(e) => app_log::note(&format!("couldn't register swofty:// links: {e}")),
+    let measured = shell::speed_try::wanted().is_some();
+    std::thread::spawn(move || {
+        match (!measured)
+            .then(swofty_core::platform::links::register_current)
+            .unwrap_or(Ok(None))
+        {
+            Ok(Some(done)) => app_log::note(&done),
+            Ok(None) => {}
+            Err(e) => app_log::note(&format!("couldn't register swofty:// links: {e}")),
+        }
     });
     app_log::step("starting the app runtime");
     let app = gpui_kit::application().with_assets(gpui_kit::assets::AllAssets);
@@ -135,6 +141,7 @@ impl Launcher {
                     s.scan_for_lost_data(window, cx);
                     s.start_ui_mode(window, cx);
                 });
+                shell::speed_try::start(shell.clone(), window, cx);
                 this.shell = Some(shell);
                 app_log::step("launcher shell built");
                 cx.notify();

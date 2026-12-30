@@ -577,3 +577,9 @@ impl Host<Browser> for Shell {
         }
     }
 }
+
+impl Browser {
+    pub(crate) fn speed_list(&self) -> ListState {
+        self.grid_scroll.clone()
+    }
+}

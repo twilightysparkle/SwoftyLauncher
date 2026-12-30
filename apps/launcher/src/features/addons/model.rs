@@ -705,3 +705,9 @@ mod tests {
         assert_eq!(order(Sort::OnFirst), ["apple", "Mango", "Zebra"]);
     }
 }
+
+impl AddonsPage {
+    pub(crate) fn speed_list(&self) -> ListState {
+        self.scroll.clone()
+    }
+}

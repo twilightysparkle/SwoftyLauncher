@@ -29,6 +29,7 @@ mod prompt;
 mod reload;
 mod render;
 mod seen;
+pub(crate) mod speed_try;
 pub(crate) mod startup;
 pub(crate) mod tabs;
 pub(crate) mod topbar;

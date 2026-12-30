@@ -1,0 +1,62 @@
+name: Launcher speed with and without thin LTO
+
+# For a measurement only, not for main: both builds of one commit three times each, then both launchers in turns on
+# the same machine, on three machines.
+on:
+  push:
+    branches: [try/launcher-speed]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.lto }} ${{ matrix.run }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lto: [thin, 'false']
+        run: [1, 2, 3]
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.lto }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+      - name: Build
+        shell: bash
+        run: |
+          s=$(date +%s)
+          cargo build --release --timings -p swofty-cli -p swofty-launcher
+          echo "RESULT lto=${{ matrix.lto }} run=${{ matrix.run }} seconds=$(( $(date +%s) - s )) launcher=$(stat -c %s target/release/swofty-launcher.exe) cli=$(stat -c %s target/release/swofty.exe) cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launcher-${{ matrix.lto }}-${{ matrix.run }}
+          path: target/release/swofty-launcher.exe
+          retention-days: 3
+
+  measure:
+    name: Measure on machine ${{ matrix.machine }}
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: launcher-*-${{ matrix.machine }}
+          path: builds
+      - run: python tools/speed-try/run.py result 4 thin=builds/launcher-thin-${{ matrix.machine }}/swofty-launcher.exe off=builds/launcher-false-${{ matrix.machine }}/swofty-launcher.exe
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: result-${{ matrix.machine }}
+          path: |
+            result/*.jsonl
+            result/*.log
+          retention-days: 7
