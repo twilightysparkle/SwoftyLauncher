@@ -135,12 +135,24 @@ int main()
 
     Fake stock = frame(0xffffffffu, 0, 0x4000);
     stock.s[LABEL] = "myteam_mercedes";
+    stock.rows["myteam_mercedes"] = mv::Row::present;
     expect(!mv::skip_base(stock, RSP, ROW, skip) && skip.left && skip.label == "myteam_mercedes",
            "cosj_06's stock vehicle 'myteam_mercedes' with a missing-looking row is left to the game");
 
     Fake stock26 = frame(0xffffffffu, 1, 0x4000);
     stock26.s[LABEL] = "myteam_honda_2026";
+    stock26.rows["myteam_honda_2026"] = mv::Row::present;
     expect(!mv::skip_base(stock26, RSP, ROW, skip) && skip.left, "cosj_06's 'myteam_honda_2026' is left to the game");
+
+    Fake other = frame(0xffffffffu, 0, 0x4000);
+    other.s[LABEL] = "f06mt_mmm";
+    expect(mv::skip_base(other, RSP, ROW, skip) && !skip.left && skip.label == "f06mt_mmm",
+           "a car with a prefix no addon is named for is handled when its row is gone");
+
+    Fake other_back = frame(0xffffffffu, 0, 0x4000);
+    other_back.s[LABEL] = "f06mt_mmm";
+    other_back.rows["f06mt_mmm"] = mv::Row::present;
+    expect(!mv::skip_base(other_back, RSP, ROW, skip) && skip.left, "and left to the game once its row is back");
 
     Fake forced = frame(0xffffffffu, 0, 0x4000);
     forced.s[LABEL] = "myteam_honda_2026";
@@ -163,6 +175,17 @@ int main()
     Fake found_stock = frame(5, 0, 0x4000);
     found_stock.s[LABEL] = "myteam_mercedes";
     expect(!mv::skip_base(found_stock, RSP, ROW, skip) && !skip.left, "a found stock row is not reported as left");
+
+    Fake unkept = frame(0xffffffffu, 0, 0x4000);
+    unkept.s[LABEL] = "f06mt_mmm";
+    const Fake before = unkept;
+    bool handled = mv::skip_base(unkept, RSP, ROW, skip);
+    mv::Outcome outcome = mv::settle(mv::addon_for(skip.label) != nullptr, [] { return false; });
+    expect(handled && outcome == mv::Outcome::left && unkept.q == before.q && unkept.d == before.d && unkept.s == before.s,
+           "with no placeholder possible, a car of an unknown prefix is handed to the game with its entry untouched");
+    expect(mv::settle(mv::addon_for("myteam_mes_bmw") != nullptr, [] { return false; }) == mv::Outcome::skipped,
+           "and a More Engine Suppliers car is skipped, as before");
+    expect(mv::settle(false, [] { return true; }) == mv::Outcome::kept, "a car the keep takes is kept");
 
     const mv::KnownAddon *mes = mv::addon_for("myteam_mes_porsche_2026");
     expect(mes && !std::strcmp(mes->name, "More Engine Suppliers") && !std::strcmp(mes->id, "mildtdesign.more-engine-suppliers"),

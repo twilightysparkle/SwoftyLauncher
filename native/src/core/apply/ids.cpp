@@ -10,6 +10,7 @@ using swofty::json::Value;
 
 namespace {
 bool career_holds(const std::string &registry) { return registry != "vehicle.package"; }
+bool never_shares(const std::string &registry) { return registry == "vehicle.package"; }
 }
 
 namespace {
@@ -95,6 +96,7 @@ bool Store::load(const std::string &text, std::string *why)
     generation_++;
     ids_.clear();
     careers_.clear();
+    refused_.clear();
     deduped_ = 0;
     dirty_ = false;
     swofty::json::Error e;
@@ -199,6 +201,7 @@ void Store::clear()
     live_.clear();
     db_.clear();
     reserved_.clear();
+    refused_.clear();
     dirty_ = false;
     lent_ = false;
 }
@@ -321,6 +324,7 @@ void Store::hold(const std::string &registry, std::map<int64_t, std::string> row
     std::lock_guard g(mu_);
     generation_++;
     db_[registry] = std::move(rows);
+    std::erase_if(refused_, [&](const auto &r) { return r.first == registry; });
 }
 
 bool Store::db_locked(const std::string &registry, int64_t id, const std::string &label, std::string *row) const
@@ -372,13 +376,36 @@ int64_t Store::next_free_locked(const std::string &registry, const std::string &
     return -1;
 }
 
+// An id held only by records of addons that are off, taken from them as allocate does.
+int64_t Store::reclaim_locked(const std::string &registry, const std::string &record)
+{
+    auto pool = pools_.find(registry);
+    if (pool == pools_.end())
+        return -1;
+    auto &recs = ids_[registry];
+    for (auto &[lo, hi] : pool->second.ranges)
+        for (int64_t id = lo; id <= hi; id++) {
+            if (db_locked(registry, id, {}, nullptr) || reserved_locked(registry, id) || career_uses_locked(registry, id))
+                continue;
+            bool live = false;
+            for (auto &[rec, en] : recs)
+                live |= en.id == id && rec != record && (en.lent || live_locked(registry, rec));
+            if (live)
+                continue;
+            dirty_ = std::erase_if(recs, [&](const auto &r) { return r.second.id == id && r.first != record; }) || dirty_;
+            return id;
+        }
+    return -1;
+}
+
 std::string Store::moved_line(const std::string &registry, const std::string &record, const char *how, int64_t id,
                               const std::string &row, int64_t to) const
 {
     return "[registry] ids: " + record + " " + how + " " + registry + " stat id " + std::to_string(id) + " is held by " + row +
            " from the database; " +
            (to >= 0 ? "uses " + std::to_string(to)
-                    : "the " + pool_text_locked(registry) + " has no free id, so it keeps " + std::to_string(id));
+                    : "the " + pool_text_locked(registry) + " has no free id, so it " +
+                          (never_shares(registry) ? "gives up " : "keeps ") + std::to_string(id));
 }
 
 bool Store::live_locked(const std::string &registry, const std::string &record) const
@@ -539,6 +566,11 @@ Result Store::pin(const std::string &registry, const std::string &record, int64_
     Result r;
     r.id = id;
     r.how = "explicit";
+    if (refused_.count({registry, record})) {
+        r.id = -1;
+        r.how = "full";
+        return r;
+    }
     auto &recs = ids_[registry];
     auto e = recs.find(record);
     if (e != recs.end() && e->second.lent) {
@@ -556,6 +588,8 @@ Result Store::pin(const std::string &registry, const std::string &record, int64_
     if (!label.empty() && db_locked(registry, id, label, &row)) {
         int64_t to =
             was_moved && !taken_locked(registry, e->second.id, record) ? e->second.id : next_free_locked(registry, record);
+        if (to < 0 && never_shares(registry))
+            to = reclaim_locked(registry, record);
         r.line = moved_line(registry, record, "pinned", id, row, to);
         if (to >= 0) {
             if (!was_moved || e->second.id != to) {
@@ -564,6 +598,13 @@ Result Store::pin(const std::string &registry, const std::string &record, int64_
             }
             r.id = to;
             r.how = "moved";
+            return r;
+        }
+        if (never_shares(registry)) {
+            dirty_ = recs.erase(record) || dirty_;
+            refused_.insert({registry, record});
+            r.id = -1;
+            r.how = "full";
             return r;
         }
     }
@@ -602,8 +643,15 @@ Result Store::recheck(const std::string &registry, const std::string &record, co
         return r;
     int64_t to = next_free_locked(registry, record);
     r.line = moved_line(registry, record, "kept", r.id, row, to);
-    if (to < 0)
+    if (to < 0) {
+        if (never_shares(registry)) {
+            it->second.erase(e);
+            dirty_ = true;
+            r.id = -1;
+            r.how = "full";
+        }
         return r;
+    }
     e->second = Entry{to, today};
     dirty_ = true;
     r.id = to;
@@ -755,6 +803,7 @@ Store::Store(const Store &other)
     live_ = other.live_;
     db_ = other.db_;
     reserved_ = other.reserved_;
+    refused_ = other.refused_;
     deduped_ = other.deduped_;
     dirty_ = other.dirty_;
     lent_ = other.lent_;
@@ -778,6 +827,7 @@ bool Store::commit(Store &&ahead, uint64_t since)
     live_ = std::move(ahead.live_);
     db_ = std::move(ahead.db_);
     reserved_ = std::move(ahead.reserved_);
+    refused_ = std::move(ahead.refused_);
     deduped_ = ahead.deduped_;
     dirty_ = ahead.dirty_;
     lent_ = ahead.lent_;

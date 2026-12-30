@@ -107,6 +107,32 @@ pub const MAPS_DIR: &str = "maps";
 /// The answers of the stock archive check kept between builds; see `stock_holders_cached`.
 pub const STOCK_HOLDERS_DIR: &str = "stock-holders";
 
+/// The reports of the UI check kept between builds; see `ErpBuild::check_ui`.
+pub const UI_CHECKS_DIR: &str = "ui-checks";
+
+/// The answer kept in `dir` under `key`, else the one `make` gives, which is kept when `keep` says so. The answers
+/// used last stay, up to `max_bytes`.
+pub(crate) fn kept_answer<T: serde::Serialize + serde::de::DeserializeOwned, E>(
+    dir: &Path,
+    key: &str,
+    max_bytes: u64,
+    keep: impl FnOnce(&T) -> bool,
+    make: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    let path = dir.join(format!("{key}.json"));
+    if let Ok(found) = crate::read_json::<T>(&path) {
+        if let Ok(f) = std::fs::File::options().write(true).open(&path) {
+            f.set_modified(std::time::SystemTime::now()).ok();
+        }
+        return Ok(found);
+    }
+    let found = make()?;
+    if keep(&found) && std::fs::create_dir_all(dir).is_ok() && crate::write_json(&path, &found).is_ok() {
+        prune_files(dir, max_bytes);
+    }
+    Ok(found)
+}
+
 /// Livery archives with the handling of the car that wears them, one folder per archive and handling.
 pub const LIVERIES_DIR: &str = "liveries";
 

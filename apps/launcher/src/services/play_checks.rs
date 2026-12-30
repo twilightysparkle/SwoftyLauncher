@@ -196,7 +196,7 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
                 if !p.is_vanilla() {
                     let (note, found) = timings.time("textures", || {
                         short_textures(&p, &installed, |build, enabled| {
-                            build.known_short_textures(&store, enabled)
+                            build.known_short_textures(&store, &p.name, enabled)
                         })
                     });
                     notes.extend(note);
@@ -1074,8 +1074,8 @@ pub(crate) fn late_textures(store: &Store, profile: &str) -> (Option<Note>, Vec<
     }
     let mut warn = false;
     let (note, lines) = short_textures(&p, &installed, |build, enabled| {
-        let known = build.known_short_textures(store, enabled);
-        let all = build.short_textures(store, enabled);
+        let known = build.known_short_textures(store, profile, enabled);
+        let all = build.short_textures(store, profile, enabled);
         warn = all
             .iter()
             .any(|s| s.fault == TextureFault::Short && !known.contains(s));
@@ -1159,7 +1159,8 @@ fn registry(
         Err(_) => return Verdict::Go,
     };
     let report = timings.time("deps check", || {
-        deps::for_order(&profile.name, &plan.order, installed, all)
+        let discover = swofty_core::profile::resolver::Discover::saved(&store.root);
+        deps::for_order(&profile.name, &plan.order, installed, all, &discover)
     });
     let findings = report.findings.iter().map(finding_note).collect();
     assemble(findings, report.stop_text(), notes)

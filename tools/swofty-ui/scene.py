@@ -21,6 +21,7 @@ TRANSFORM_FIELDS = {'position': 'vec3', 'scale': 'vec3', 'rotation': 'quat'}
 EDITABLE_PARAM_TYPES = {'fp32', 'si32', 'ui32', 'ui16', 'ui08', 'bool', 'vec3', 'vec4', 'quat'}
 TEXT_HEIGHT_PER_PT = 0.0122
 MAX_NAME_BYTES = 200
+F32_MAX = 3.4028234663852886e38
 
 
 class OpError(Exception):
@@ -145,7 +146,7 @@ def local_box(e):
 def ref_info(e, scene_for_id):
     if e.type != 'eXRef':
         return None
-    path = e.file_ref if isinstance(e.file_ref, str) else None
+    path = e.file_ref if isinstance(e.file_ref, str) and e.file_ref else None
     xid = e.xref
     path_id = I.component_id(path) if path else None
     if xid is None:
@@ -193,7 +194,7 @@ class XrefResolver:
         return self._by_id.get(cid)
 
     def get(self, eaid, prefer=None, stack=(), reveal=False):
-        ck = (eaid, reveal)
+        ck = (eaid, prefer, stack, reveal)
         if ck in self.cache:
             return self.cache[ck]
         if eaid in stack:
@@ -345,6 +346,8 @@ def resolve_key(doc, key):
     parts = str(key).split('.')
     try:
         si = int(parts[0])
+        if si < 0:
+            raise ValueError
         entry = doc.scenes[si].entry
     except (ValueError, IndexError):
         raise KeyError(f'bad element key {key!r}')
@@ -355,6 +358,8 @@ def resolve_key(doc, key):
         kids = child_objs(obj)
         try:
             i = int(idx)
+            if i < 0:
+                raise ValueError
             child = kids[i]
         except (ValueError, IndexError):
             raise KeyError(f'bad element key {key!r}')
@@ -372,11 +377,15 @@ def coerce(vtype, value, old):
             vals += [float(x) for x in pad] + [0.0] * (4 - len(vals) - len(pad))
         if not all(math.isfinite(x) for x in vals):
             raise ValueError('non-finite value')
+        if not all(abs(x) <= F32_MAX for x in vals):
+            raise ValueError('value out of float32 range')
         return vals[:4]
     if vtype == 'fp32':
         f = float(value)
         if not math.isfinite(f):
             raise ValueError('non-finite value')
+        if abs(f) > F32_MAX:
+            raise ValueError('value out of float32 range')
         return f
     if vtype == 'bool':
         if isinstance(value, str):
@@ -418,10 +427,14 @@ def regen_guids(obj, path):
 
 
 def apply_ops(doc, ops):
+    if not isinstance(ops, list):
+        raise ValueError('edits must be a JSON list')
     touched = set()
     results = []
     for i, op in enumerate(ops):
         try:
+            if not isinstance(op, dict):
+                raise ValueError('edit must be a JSON object')
             results.append(apply_op(doc, op, touched))
         except (KeyError, ValueError, TypeError) as ex:
             raise OpError(i, str(ex).strip("'\""))

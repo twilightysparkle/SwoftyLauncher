@@ -111,22 +111,24 @@ void listener_detour(void *el, void *input, int *range)
 }
 
 // While the title is wanted and signing in did nothing, or could not, the virtual pad holds a for 250 ms and lets go for
-// 1750 ms, until the title engages.
+// 1750 ms, or 350 ms in a test's start, until the title engages.
 std::atomic<uint64_t> press_after{3000};
 std::atomic<uint64_t> wanted_at{0};
 runtime::pad::Presser presser;
+std::atomic<runtime::title::Pace> pace{runtime::title::Pace::player};
 
 void press_tick()
 {
     uint64_t now = GetTickCount64(), since = wanted_at.load();
     if (!since || now - since < press_after.load() || !runtime::pad::why().empty())
         return;
-    if (login_hooked && !login.pad_due(now)) {
+    if (login_hooked && !login.pad_due(now, pace.load())) {
         presser.stop(runtime::pad::gate());
         return;
     }
     int before = presser.count();
-    presser.tick(now, runtime::pad::gate(), runtime::pad::A);
+    presser.tick(now, runtime::pad::gate(), runtime::pad::A,
+                 pace.load() == runtime::title::Pace::test ? presser.TEST_GAP : presser.GAP);
     if (!before && presser.count())
         swofty::log("[title] pressing the virtual pad's a for the player: %d sign-in(s) through the title's key listener, "
                     "which updated %llu time(s); the game is %s",
@@ -353,8 +355,9 @@ void setup() { std::call_once(once, title_setup); }
 
 const std::string &why() { return title_why; }
 
-void want(bool on)
+void want(bool on, Pace for_whom)
 {
+    pace = for_whom;
     if (on == title_wanted.exchange(on))
         return;
     if (on) {

@@ -84,7 +84,12 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
                         strip: function (a) { return tell("strip", a); },
                         popup: function (a) { return tell("popup", a); },
                         again: function (part) { return client.takeAgain(part); },
-                        notAgain: function (a) { return client.notAgain(a); }
+                        notAgain: function (a) { return client.notAgain(a); },
+                        trace: function (line) {
+                            std.log.info(line);
+                            if (TRACE)
+                                TRACE(line);
+                        }
                     }, LAUNCH ? { openCareer: function (a) { return LAUNCH.open(a && a.slot); } } : {}),
                     log: warn,
                     load: function (id, ok, failed) { load([id], ok, failed); },
@@ -596,6 +601,9 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
         return { run: run, resume: resume, open: open, info: function () { return info; }, started: function () { return started; } };
     }
 
+    // A line for the launcher's trace, once the room launch is wired; only the page's own log until then.
+    var TRACE = null;
+
     function wire(std) {
         var bridge = String((std.options && std.options.bridge) || "").replace(/\/+$/, "");
         if (!bridge || !std.events)
@@ -613,9 +621,10 @@ define(["./racecontrol", "require", "./mp/index", "./mp/place", "./mp/words"], f
                     kept.shift();
             });
         };
+        TRACE = function (line) { tell(line, { at: Date.now(), line: line }); };
         var say = function (line) {
             std.log.info("room launch: " + line);
-            tell(line, { at: Date.now(), line: line });
+            TRACE(line);
         };
         var opens = 0;
         var watching = false;

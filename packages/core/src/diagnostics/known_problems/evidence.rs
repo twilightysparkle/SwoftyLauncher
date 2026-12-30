@@ -173,7 +173,7 @@ impl Evidence {
             self.kept_lists = report.kept_lists;
         }
         if let Some(build) = crate::games::def(swofty_addon::game::GameId::F1_25).build {
-            self.short_textures = build.known_short_textures(store, &self.enabled);
+            self.short_textures = build.known_short_textures(store, &profile, &self.enabled);
         }
         self.withdrawn = withdrawn_on(store, &profile, &self.enabled, &self.builtin, addons);
         self.plugins = self

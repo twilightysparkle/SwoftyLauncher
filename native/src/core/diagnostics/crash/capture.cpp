@@ -10,6 +10,7 @@
 #include "core/diagnostics/crash/report_writer.hpp"
 #include "core/diagnostics/crash/symbolizer.hpp"
 #include "core/diagnostics/perf.hpp"
+#include "core/hooks/guard.hpp"
 #include "loader/stack_room.h"
 
 namespace runtime {
@@ -409,6 +410,8 @@ LONG CALLBACK veh(EXCEPTION_POINTERS *e)
         return EXCEPTION_CONTINUE_EXECUTION;
     if (!fatal(code))
         return EXCEPTION_CONTINUE_SEARCH;
+    if (swofty_core::hooks::guard::expected_fault(code))
+        return EXCEPTION_CONTINUE_SEARCH;
     keep_fatal(e);
     bool abort = deliberate_abort(e->ExceptionRecord, e->ContextRecord);
     bool certain = abort || code == 0xC0000374 || code == 0xC0000409 || code == EXCEPTION_STACK_OVERFLOW;
@@ -566,4 +569,10 @@ LONG NTAPI hooked_nt_terminate(HANDLE process, LONG status)
     return capture.nt_terminate_hook.unsafe_call<LONG>(process, status);
 }
 
+}
+
+// The loader's own crash handler asks it too (loader_veh in src/loader/version.c).
+extern "C" __declspec(dllexport) int SwoftyCoreExpectedFault(unsigned long code)
+{
+    return swofty_core::hooks::guard::expected_fault(code);
 }

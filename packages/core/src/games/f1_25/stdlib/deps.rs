@@ -22,7 +22,7 @@ use super::lock::Lock;
 use super::manifest::{Clash, Need, RegistryManifest, Target};
 use super::range::version;
 use crate::manifest::AddonManifest;
-use crate::profile::resolver::Lacking;
+use crate::profile::resolver::{Discover, Lacking};
 
 /// The CLI's exit code when the dependency check stops Play.
 pub const STOP_EXIT: u8 = 3;
@@ -300,6 +300,7 @@ pub struct Scene<'a> {
     pub installed: &'a BTreeMap<String, AddonManifest>,
     /// The 1.6 files of installed addons that are off, to name one that would fix a requirement.
     pub off: &'a [Std],
+    pub discover: &'a Discover,
 }
 
 impl Scene<'_> {
@@ -437,7 +438,7 @@ fn lacks(scene: &Scene, a: &Std, lacking: &Lacking, level: Level) -> Finding {
         addon: a.id.clone(),
         against: None,
         headline: lacking.headline(&a.name, verb, scene.profile.unwrap_or("any")),
-        detail: vec![format!("{}{or_off}.", lacking.fix())],
+        detail: vec![format!("{}{or_off}.", lacking.fix(scene.discover))],
     }
 }
 
@@ -487,10 +488,14 @@ fn need(scene: &Scene, a: &Std, n: &Need, level: Level) -> Option<Finding> {
                     ),
                     format!("Turn {} on on the Addons page{or_off}.", dep.name),
                 ),
-                None => finding(
-                    format!("{} {verb} {id}{}, which isn't installed", a.name, for_text(n)),
-                    format!("Install it in Discover{or_off}."),
-                ),
+                None => {
+                    let mut lacking = Lacking::default();
+                    lacking.missing(id);
+                    finding(
+                        format!("{} {verb} {id}{}, which isn't installed", a.name, for_text(n)),
+                        format!("{}{or_off}.", lacking.fix(scene.discover)),
+                    )
+                }
             })
         }
         Target::Registry(name) => {
@@ -652,7 +657,12 @@ fn conflicts(a: &Std, b: &Std, c: &Clash) -> Finding {
 /// needs that isn't installed, what it recommends, and the installed addons it breaks, conflicts
 /// with, or that break it. Nothing here refuses the install: a `breaks` is a warning that Play
 /// stops while both are on.
-pub fn at_install(new: &Std, installed: &BTreeMap<String, AddonManifest>, all: &[Std]) -> Report {
+pub fn at_install(
+    new: &Std,
+    installed: &BTreeMap<String, AddonManifest>,
+    all: &[Std],
+    discover: &Discover,
+) -> Report {
     let mut on = vec![new.clone()];
     on.extend(all.iter().filter(|s| s.id != new.id).cloned());
     let mut report = check(&Scene {
@@ -660,6 +670,7 @@ pub fn at_install(new: &Std, installed: &BTreeMap<String, AddonManifest>, all: &
         on: &on,
         installed,
         off: &[],
+        discover,
     });
     report
         .findings
@@ -703,6 +714,7 @@ pub fn for_order(
     order: &[String],
     installed: &BTreeMap<String, AddonManifest>,
     all: &BTreeMap<String, Std>,
+    discover: &Discover,
 ) -> Report {
     let on: Vec<Std> = order.iter().filter_map(|id| all.get(id).cloned()).collect();
     let off: Vec<Std> = all.values().filter(|s| !order.contains(&s.id)).cloned().collect();
@@ -711,6 +723,7 @@ pub fn for_order(
         on: &on,
         installed,
         off: &off,
+        discover,
     })
 }
 
@@ -759,7 +772,7 @@ mod tests {
 
         fn check(&self, on: &[&str]) -> Report {
             let order: Vec<String> = on.iter().map(|s| s.to_string()).collect();
-            for_order("main", &order, &self.installed, &self.std)
+            for_order("main", &order, &self.installed, &self.std, &Discover::default())
         }
     }
 
@@ -808,6 +821,14 @@ mod tests {
         assert_eq!(
             r.stop_text().unwrap(),
             "X needs c.z, which isn't installed. Install it in Discover, or turn X off."
+        );
+        let order = ["a.x".to_owned()];
+        let unlisted = Discover::listing(&["a.x"]);
+        assert_eq!(
+            for_order("main", &order, &w.installed, &w.std, &unlisted)
+                .stop_text()
+                .unwrap(),
+            "X needs c.z, which isn't installed. Get c.z from its creator, as it isn't on Discover, or turn X off."
         );
         let w = World::new()
             .add(
@@ -1282,7 +1303,7 @@ mod tests {
                 None,
             );
         let all: Vec<Std> = w.std.values().cloned().collect();
-        let r = at_install(&w.std["new.prog"], &w.installed, &all);
+        let r = at_install(&w.std["new.prog"], &w.installed, &all, &Discover::default());
         assert!(!r.stops());
         assert_eq!(
             lines(&r, Level::Warn),

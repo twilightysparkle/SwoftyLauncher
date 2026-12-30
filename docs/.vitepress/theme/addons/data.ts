@@ -15,11 +15,22 @@ export const CATEGORIES = [
   { id: "gameplay", name: "Gameplay", icon: "pad", tint: "#ff8f5f" },
   { id: "shaders", name: "Shaders", icon: "sparkle", tint: "#ff5fa2" },
   { id: "performance", name: "Performance", icon: "timer", tint: "#a3d177" },
-  { id: "liveries", name: "Liveries", icon: "layers", tint: "#7cc8d6" },
   { id: "helmets", name: "Helmets", icon: "users", tint: "#63aef5" },
   { id: "utility", name: "Utility", icon: "gear", tint: "#8b7fd6" },
   { id: "other", name: "Other", icon: "box", tint: "#8c93a5" },
 ];
+
+export const SUBCATEGORIES = [
+  { id: "liveries", name: "Liveries", what: "Brings paint for a car, also as part of a bigger pack" },
+  { id: "team-packs", name: "Team packs", what: "A livery plus more: suits, helmets, teamwear, garage, logos, team name" },
+  { id: "driver-packs", name: "Driver packs", what: "Suits, gloves, helmets for drivers" },
+  { id: "my-team", name: "My Team", what: "Made for My Team: liveries, packs, parts, sponsors" },
+  { id: "handling-sounds", name: "Handling, physics and sounds", what: "How a car drives, breaks or sounds" },
+  { id: "models-parts", name: "Car models and parts", what: "3D models, safety cars, wings, halos, steering wheels" },
+  { id: "misc", name: "Misc", what: "Fits nowhere else. Never together with another one" },
+];
+
+export const subcategoriesOf = (addon: any) => SUBCATEGORIES.filter((s) => addon.subcategories?.includes(s.id));
 
 export const SORTS = [
   { id: "stars", text: "Stars" },
@@ -32,7 +43,8 @@ export const SORTS = [
 const known = new Set(CATEGORIES.map((c) => c.id));
 
 export function categoryOf(addon: any) {
-  const id = (addon.category ?? "other").toLowerCase();
+  const named = (addon.category ?? "other").toLowerCase();
+  const id = named === "liveries" ? "cars" : named;
   return known.has(id) ? id : "other";
 }
 

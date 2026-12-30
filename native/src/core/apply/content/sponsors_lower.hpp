@@ -25,7 +25,8 @@ inline std::string sponsors_game_path(const std::string &id)
     return std::string(SPONSORS_FOLDER) + s + ".erp";
 }
 
-inline void lower_sponsors(const std::string &id, const Value &rec, const Lookup &lookup, const Read &read, Plan &plan)
+inline void lower_sponsors(const std::string &id, const Value &rec, const Lookup &lookup, const Read &read, Plan &plan,
+                           const Dropped *dropped = nullptr)
 {
     BoxSpec s;
     s.tag = "track.sponsors";
@@ -41,7 +42,7 @@ inline void lower_sponsors(const std::string &id, const Value &rec, const Lookup
     s.root = rec["root"].is_string() ? std::string(rec["root"].as_string()) : std::string(SPONSORS_ROOT);
     s.srgb = !rec["srgb"].is_bool() || rec["srgb"].as_bool();
     s.game_path = sponsors_game_path(id);
-    lower_box(id, std::move(s), lookup, read, plan);
+    lower_box(id, std::move(s), lookup, read, plan, dropped);
 }
 
 }

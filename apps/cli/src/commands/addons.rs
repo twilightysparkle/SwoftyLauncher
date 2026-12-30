@@ -203,7 +203,8 @@ fn installed_check(
         return Vec::new();
     };
     let others: Vec<deps::Std> = all.values().cloned().collect();
-    deps::at_install(new, &installed, &others).findings
+    let discover = swofty_core::profile::resolver::Discover::saved(&store.root);
+    deps::at_install(new, &installed, &others, &discover).findings
 }
 
 fn confirm_careers(store: &Store, id: &str, yes: bool) -> Result<()> {

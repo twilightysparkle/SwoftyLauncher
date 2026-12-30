@@ -93,7 +93,7 @@ While the wrapper builds and installs the profile, it rewrites `build.json` ever
 
 A session journal still open while the lock is free belongs to a session that ended without rolling back. `swofty run`, `swofty apply` and the wrapper roll back every open journal before they start. The launcher rolls back session journals when it starts, and keeps a `swofty apply` install. A `build.json` left while the lock is free belongs to a build whose process ended; the same rollback deletes it and `cancel-build`, and logs `the last Play stopped while <step>; Play starts the build again`. The launcher runs that rollback as soon as it finds one.
 
-Each session journal records the game folder it was written for (`"game"`). When that folder no longer has `F1_25.exe` and the rollback runs for another folder, as after Steam moved the library or the game was reinstalled elsewhere, the journal rolls back there only the files that hold exactly what it wrote: a replaced file goes back to its original and an added file is removed. Every other file of the journal is left in place and reported as `<file> is not what the earlier session wrote in the old game folder nor its original; left in place`; the stock check then names it. The journal closes either way and never stops a launch.
+Each session journal records the game folder it was written for (`"game"`). While that folder has `F1_25.exe`, the journal is rolled back there, also when the rollback runs for another copy. It stays open, and the rest are still rolled back, while another data folder is playing there, F1 25 runs from it, it can't be restored, or its drive is not there. An open journal of another copy is no drift of this one. While the folder that held a copy is not there, as on an unplugged or dead drive, its journal stays but blocks nothing: Clear cache, renaming or deleting its profile, and moving damaged journals out go on, and its backups are kept. It is rolled back once the copy is back. When that folder no longer has `F1_25.exe` and the rollback runs for another folder, as after Steam moved the library or the game was reinstalled elsewhere, the journal rolls back there only the files that hold exactly what it wrote: a replaced file goes back to its original and an added file is removed. Every other file of the journal is left in place and reported as `<file> is not what the earlier session wrote in the old game folder nor its original; left in place`; the stock check then names it. The journal closes either way and never stops a launch.
 
 When a file of offline play's journal stays locked, as while F1 25 or the EA app is still open, the roll back names each locked file and the journal stays. The direct `swofty run`, the next launcher start and the next Play replay it before anything else, and until one finishes the log never says the game files are rolled back: the wrapper says `rolled the profile's game files back, but not the offline play files above`, and the direct `swofty run` ends on `not every game file is back yet`.
 
@@ -144,13 +144,17 @@ Each game build has its own `baseline.json`, so after a game update the original
 
 The records let go of the originals before the files are deleted. An original that can't be deleted goes back in its record.
 
-Nothing is deleted while `state/game_builds.json` is missing or damaged or can't be read or written, which doesn't keep Play or Restore from going on, while a `baseline.json` can't be read or is in rebuild mode, or while `state/journal` holds a damaged journal.
+Nothing is deleted while `state/game_builds.json` is missing or damaged or can't be read or written, which doesn't keep Play or Restore from going on, while a `baseline.json` can't be read or is in rebuild mode, or while `state/journal` holds a damaged journal (see below for the restore that moves it out).
 
 ## Damaged state files
 
 State files are written to a temporary file, flushed to disk and renamed over the old one. Backups in `baseline/objects` and restored originals are flushed before they take their name.
 
 A state file that is not JSON at all (empty, zero-filled or truncated) is moved to `<name>.corrupt-<unix time>` and never deleted. Valid JSON in a shape the launcher cannot read is left in place and reported as an error.
+
+A damaged journal stays in `state/journal` until a restore that leaves nothing behind, which checks every original game file. That restore moves it to `state/journal-damaged/`. A damaged journal names no game folder, so it stays while the `swofty-session.json` of another copy of F1 25 still names this data folder; restoring that copy moves it. The temporary file of a journal write that stopped (`*.json.tmp`) records no change, as an install writes its journal before it changes a game file; it is deleted at the next launcher start, Play or restore.
+
+**Clear cache** (Settings > Storage) runs the same restore as **Restore game folder** first when a journal is left, and says what that restore moved. That restore puts every changed game file back to the original, including files you changed yourself. With no journal it leaves the game folder as it is. If something can't be restored, it names it and clears nothing.
 
 | File | When damaged |
 |---|---|

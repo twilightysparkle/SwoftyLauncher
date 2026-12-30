@@ -133,6 +133,64 @@ fn the_value_is_below_videos_and_unique_by_addon_and_code() {
 }
 
 #[test]
+fn long_paths_use_one_short_name_for_all_three_circuit_intros() {
+    let root = scratch("long");
+    let addon = "sample.endurance_circuit";
+    let code = "endurance_circuit";
+    let pkg: TrackPackage = serde_json::from_value(serde_json::json!({
+        "track_code": code,
+        "erp": "track.erp",
+        "video": {"f1": "a.bk2", "f2": "b.bk2"},
+        "time_trial_video": "a.bk2"
+    }))
+    .unwrap();
+    std::fs::create_dir_all(&root).unwrap();
+    for file in ["a.bk2", "b.bk2"] {
+        std::fs::write(root.join(file), bink()).unwrap();
+    }
+    let mut warnings = Vec::new();
+    let video = package_video(&root, addon, &pkg, &mut warnings).unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(video.code, code);
+    let value = video.value.as_deref().unwrap();
+    assert_eq!(value, video_value(addon, code));
+    assert_ne!(value, video_value("another.endurance_circuit", code));
+    assert_ne!(value, video_value(addon, "endurance_circuit_b"));
+    let name = value.strip_prefix("track_map/swofty/").unwrap();
+    assert!(name.ends_with(".bk2") && !name.contains('/'));
+    let paths: Vec<_> = video
+        .placed
+        .iter()
+        .map(|p| p.game_path.strip_prefix("videos/").unwrap())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            value,
+            &format!("track_map/26/swofty/{name}"),
+            &format!("track_map/swofty/f2/{name}"),
+            "track_select/endurance_circuit.bk2",
+            "track_select/26/endurance_circuit.bk2",
+        ]
+    );
+    assert!(paths[..3].iter().all(|p| p.len() <= 63));
+}
+
+#[test]
+fn a_director_path_of_exactly_63_bytes_keeps_the_existing_layout() {
+    let code = "endurance_circuit";
+    let value = video_value("mod.endurance_circuit", code);
+    assert_eq!(
+        value,
+        "track_map/swofty/mod.endurance_circuit/endurance_circuit.bk2"
+    );
+    assert_eq!(video_path_26(&value).len(), "videos/".len() + 63);
+    let longer = video_value("mods.endurance_circuit", code);
+    assert!(video_path_26(&longer).len() <= "videos/".len() + 63);
+}
+
+#[test]
 fn a_bink_2_file_in_the_addon_is_placed_for_a_kept_track() {
     let root = scratch("ok");
     let bytes = bink();

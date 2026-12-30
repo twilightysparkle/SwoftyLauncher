@@ -113,6 +113,7 @@ fn a_picture_a_build_hook_writes_is_placed_by_the_same_build() {
         game: &game,
         profile: "default",
         checking: false,
+        started: std::time::SystemTime::now(),
         addons: &addons,
         order: &order,
         settings: &settings,

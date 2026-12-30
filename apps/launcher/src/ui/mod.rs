@@ -7,6 +7,7 @@ mod atoms;
 mod back;
 mod callout;
 mod cards;
+pub(crate) mod carousel;
 mod chip;
 pub(crate) mod colour_picker;
 pub(crate) mod discord;

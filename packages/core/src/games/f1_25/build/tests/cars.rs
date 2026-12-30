@@ -442,9 +442,28 @@ fn track_ers_settings_survive_an_addon_that_writes_the_handling_file() {
         &[("cs.erp", handling("0.6"))],
     );
 
+    // Season cars put whole that an ERP op changes too: one has its handling file replaced, one gets another.
+    let replaced = "2025_asset_groups/cs_2019_vehicle_package/teams/ferrari/wep/ferrari.erp";
+    let added = "2025_asset_groups/cs_2019_vehicle_package/teams/williams/wep/williams.erp";
+    install(
+        "t.season2",
+        &format!(
+            r#"{{"op":"file.put","source":"cs.erp","target":"{replaced}"}},{{"op":"file.put","source":"cs.erp","target":"{added}"}}"#
+        ),
+        &[("cs.erp", handling("0.6"))],
+    );
+    install(
+        "t.edit",
+        &format!(
+            r#"{{"op":"erp.put-resource","erp":"{replaced}","resource":"{uri}","source":"h.erp"}},{{"op":"erp.put-resource","erp":"{added}","resource":"{uri}","source":"h.erp","as":"eaid://p/teams/other.vtf"}}"#
+        ),
+        &[("h.erp", handling("0.7"))],
+    );
+
     let built = build(&store, "default", &game).unwrap();
     for line in [
-        "ers: 1 handling file(s) other addons change get the tracks' settings too",
+        "ers: 3 handling file(s) other addons change get the tracks' settings too",
+        "ers: 2 handling file(s) in car archives addons put and change get the tracks' settings",
         "ers: 1 handling file(s) in car archives addons put get the tracks' settings",
     ] {
         assert!(built.lines.contains(&line.to_owned()), "{:?}", built.lines);
@@ -489,7 +508,311 @@ fn track_ers_settings_survive_an_addon_that_writes_the_handling_file() {
         value(car, "testring", "OverrideActivationLapProgress").as_deref(),
         Some("0.95")
     );
+    for (rel, deploy) in [(replaced, "0.7"), (added, "0.6")] {
+        let car = built.plan.added.get(rel).unwrap_or_else(|| &built.plan.data[rel]);
+        assert_eq!(
+            value(car, "testring", "MediumDeployFactor").as_deref(),
+            Some(deploy),
+            "{rel}"
+        );
+        assert_eq!(
+            value(car, "testring", "OverrideActivationLapProgress").as_deref(),
+            Some("0.95"),
+            "{rel}"
+        );
+    }
     assert_eq!(std::fs::read(&double).unwrap(), [0, 5, 0x16, 7]);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn handling_changes_reach_a_handling_file_another_addon_replaced() {
+    use swofty_formats::bxml::{Document, Element, Kind};
+    use swofty_formats::erp::{Erp, ErpFile, Fragment, HEADER_LEN, MAGIC, Resource, STORED};
+    use swofty_formats::gvdb::Record;
+    if loader_dir().is_some() {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("swofty-build-replaced-handling-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let dir = root.join("game");
+    std::fs::create_dir_all(dir.join("game_package/gamedatabases")).unwrap();
+    std::fs::write(dir.join(crate::GAME_EXE), "exe").unwrap();
+    let slot = dir.join(slot_file(SLOTS[0]));
+    std::fs::create_dir_all(slot.parent().unwrap()).unwrap();
+    std::fs::write(&slot, archive(&["eaid://ui_package/slot.uil"], 0)).unwrap();
+    let res = "tracks.track_resource.TrackResource_0";
+    let set = "track_data.game_setup.TrackDataSet_0";
+    let records = vec![
+        Record::new("tracks._Track_instancecount_", 0, "1"),
+        Record::new("tracks.Track_0._metadata_", 2, "melbourne"),
+        Record::new("tracks.Track_0.statId", 0, "5"),
+        Record::new("tracks.Track_0.track_resource", 2, "2019"),
+        Record::new("tracks.track_resource._TrackResource_instancecount_", 0, "1"),
+        Record::new(&format!("{res}._metadata_"), 2, "2019"),
+        Record::new(&format!("{res}.iblAssetGroupsRoot"), 2, "probes/"),
+        Record::new(&format!("{res}.iblKey"), 2, "key_2019.assetgroup"),
+        Record::new("track_data.game_setup._TrackDataSet_instancecount_", 0, "1"),
+        Record::new(&format!("{set}._metadata_"), 2, "f1"),
+        Record::new(&format!("{set}._TrackData_instancecount_"), 0, "1"),
+        Record::new(&format!("{set}.TrackData_0._metadata_"), 2, "melbourne"),
+        Record::new(&format!("{set}.TrackData_0.track"), 2, "melbourne"),
+    ];
+    std::fs::write(dir.join(GVDB), Gvdb::new(records).to_bytes()).unwrap();
+    let el = |name: &str, attrs: &[(&str, &str)], children: Vec<Element>| Element {
+        kind: Kind::Element,
+        pad: 0,
+        name: name.as_bytes().to_vec(),
+        attrs: attrs
+            .iter()
+            .map(|(k, v)| (k.as_bytes().to_vec(), v.as_bytes().to_vec()))
+            .collect(),
+        children,
+        end_pad: 0,
+    };
+    let uri = |team: &str| format!("eaid://f1_2026_vehicle_package/teams/{team}/handling/{team}.vtf");
+    let handling = |team: &str, [mass, drag, grip, damage, deploy]: [&str; 5]| {
+        let leaf = |name: &str, v: &str| el(name, &[("value", v)], Vec::new());
+        let doc = Document {
+            root: el(
+                "VTF",
+                &[],
+                vec![
+                    el(
+                        "Chassis",
+                        &[],
+                        vec![
+                            leaf("Mass", mass),
+                            leaf("Drag", drag),
+                            leaf("Grip", grip),
+                            leaf("Damage", damage),
+                        ],
+                    ),
+                    el(
+                        "EnergyRecoverySystem",
+                        &[("numTrackSettingsTypes", "1")],
+                        vec![el(
+                            "TrackSettings",
+                            &[("name", "0")],
+                            vec![
+                                leaf("Track", "melbourne"),
+                                leaf("MediumDeployFactor", deploy),
+                                leaf("OverrideDetectionLapProgress", "0.8"),
+                                leaf("OverrideActivationLapProgress", "0.85"),
+                            ],
+                        )],
+                    ),
+                ],
+            ),
+            tail: Vec::new(),
+        };
+        let data = doc.to_bytes();
+        let mut header = [0u8; HEADER_LEN];
+        header[..4].copy_from_slice(MAGIC);
+        header[4..8].copy_from_slice(&3u32.to_le_bytes());
+        Erp {
+            header,
+            version: 3,
+            resources: vec![Resource {
+                name: uri(team),
+                kind: swofty_formats::erp::kind("VTF").unwrap(),
+                unk: vec![0; 4],
+                fragments: vec![Fragment::new(*b"temp", data.len() as u64, 0x10, STORED, data)],
+                hash: [0; 16],
+            }],
+        }
+        .to_bytes()
+        .unwrap()
+    };
+    let rel = |team: &str| format!("2025_asset_groups/f1_2026_vehicle_package/teams/{team}/wep/{team}.erp");
+    let stock = ["800", "1", "1", "1", "0.8"];
+    for team in ["mclaren", "ferrari", "williams"] {
+        std::fs::create_dir_all(dir.join(rel(team)).parent().unwrap()).unwrap();
+        std::fs::write(dir.join(rel(team)), handling(team, stock)).unwrap();
+    }
+    let game = Game {
+        identity: Identity::detect(&dir, Some(1)).unwrap(),
+        dir: dir.clone(),
+        user_reg: None,
+    };
+    let store = Store::new(root.join("data"));
+    let install = |id: &str, ops: &str, files: &[(&str, Vec<u8>)]| {
+        let src = root.join("src").join(id);
+        std::fs::create_dir_all(src.join("track")).unwrap();
+        std::fs::write(
+            src.join("swofty.json"),
+            format!(
+                r#"{{ "schema_version": 1, "id": "{id}", "name": "{id}", "version": "1.0.0", "author": "t",
+                     "compat": {{ "game": "f1_25" }}, "operations": {{ "assets": ["ops.json"] }} }}"#
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            src.join("ops.json"),
+            format!(r#"{{ "schema_version": 1, "ops": [{ops}] }}"#),
+        )
+        .unwrap();
+        for (rel, data) in files {
+            std::fs::write(src.join(rel), data).unwrap();
+        }
+        store.install_addon(&src).unwrap();
+        store
+            .update_profile("default", |p| p.set_enabled(id, true))
+            .unwrap();
+    };
+    let world = "eaid://environment_package/tracks/testring/wep/testring_common.wep";
+    install(
+        "mod.testring",
+        r#"{"op":"track.add","source":"track"}"#,
+        &[
+            (
+                "track/manifest.json",
+                br#"{ "track_code": "testring", "track_name": "Test Ring", "erp": "testring.erp",
+                     "activation": { "copy_from_track": "melbourne", "copy_slot": "melbourne" },
+                     "ers": { "OverrideDetectionLapProgress": 0.91, "OverrideActivationLapProgress": 0.95 } }"#
+                    .to_vec(),
+            ),
+            ("track/testring.erp", archive_of("WEP", &[world], 0)),
+        ],
+    );
+    let record = |team: &str| {
+        serde_json::json!({ "vtf": { "stock": rel(team) }, "edits": [
+            { "path": "chassis.Mass", "value": 700 },
+            { "path": "chassis.Drag", "op": "scale", "value": 2 },
+            { "path": "chassis.Grip", "value": 5 },
+        ] })
+    };
+    let records = serde_json::json!({ "vehicle.handling": {
+        "mclaren": record("mclaren"), "ferrari": record("ferrari"), "williams": record("williams")
+    } });
+    std::fs::create_dir_all(root.join("src/t.tune/registry")).unwrap();
+    install(
+        "t.tune",
+        "",
+        &[("registry/tune.json", records.to_string().into_bytes())],
+    );
+    // A season car the addon puts whole, with handling of its own for it.
+    let season = "2025_asset_groups/cs_2019_vehicle_package/teams/mclaren/wep/mclaren.erp";
+    let mut car = record("mclaren");
+    car["vtf"] = serde_json::json!({ "erp": "cs.erp", "resources": [uri("mclaren")] });
+    let records = serde_json::json!({ "vehicle.handling": { "car": car } });
+    std::fs::create_dir_all(root.join("src/t.season/registry")).unwrap();
+    install(
+        "t.season",
+        &format!(r#"{{"op":"file.put","source":"cs.erp","target":"{season}"}}"#),
+        &[
+            ("cs.erp", handling("mclaren", stock)),
+            ("registry/season.json", records.to_string().into_bytes()),
+        ],
+    );
+    let replace = |target: &str| {
+        format!(
+            r#"{{"op":"erp.put-resource","erp":"{target}","resource":"{}","source":"h.erp"}}"#,
+            uri("mclaren")
+        )
+    };
+    let raw = {
+        let file = root.join("williams.erp");
+        std::fs::write(&file, handling("williams", ["800", "1.5", "1", "9", "0.5"])).unwrap();
+        let file = ErpFile::open(&file).unwrap();
+        let data = file.load(&file.erp.resources[0]).unwrap().fragments[0]
+            .data()
+            .unwrap();
+        let mut doc = Document::parse(&data).unwrap();
+        doc.root.children[0].children.retain(|c| c.name != b"Drag");
+        doc.to_bytes()
+    };
+    let replace_raw = format!(
+        r#"{{"op":"erp.replace-resource","erp":"{}","resource":"{}","fragment":0,"source":"w.vtf"}}"#,
+        rel("williams"),
+        uri("williams")
+    );
+    install(
+        "t.damage",
+        &format!("{},{},{replace_raw}", replace(&rel("mclaren")), replace(season)),
+        &[
+            ("h.erp", handling("mclaren", ["800", "1.5", "7", "9", "0.5"])),
+            ("w.vtf", raw),
+        ],
+    );
+
+    let value = |archive: &Path, section: &str, key: &str| {
+        let file = ErpFile::open(archive).unwrap();
+        let data = file.load(&file.erp.resources[0]).unwrap().fragments[0]
+            .data()
+            .unwrap();
+        let doc = Document::parse(&data).unwrap();
+        let section = doc.root.child(section.as_bytes()).unwrap();
+        let at = match section.child(b"TrackSettings") {
+            Some(_) => section
+                .children
+                .iter()
+                .find(|c| c.child(b"Track").and_then(|t| t.attr(b"value")) == Some(&b"testring"[..]))
+                .unwrap(),
+            None => section,
+        };
+        let v = at.child(key.as_bytes()).and_then(|f| f.attr(b"value")).unwrap();
+        String::from_utf8_lossy(v).parse::<f64>().unwrap()
+    };
+    let read =
+        |built: &Built| ["mclaren", "ferrari"].map(|t| std::fs::read(&built.plan.data[&rel(t)]).unwrap());
+    let chassis = |built: &Built, team: &str| {
+        ["Mass", "Drag", "Grip", "Damage"].map(|k| value(&built.plan.data[&rel(team)], "Chassis", k))
+    };
+    let ers =
+        |built: &Built, key: &str| value(&built.plan.data[&rel("mclaren")], "EnergyRecoverySystem", key);
+
+    let built = build(&store, "default", &game).unwrap();
+    assert_eq!(
+        chassis(&built, "mclaren"),
+        [700.0, 3.0, 7.0, 9.0],
+        "{:?}",
+        built.lines
+    );
+    assert_eq!(chassis(&built, "ferrari"), [700.0, 2.0, 5.0, 1.0]);
+    let raw = ["Mass", "Grip", "Damage"].map(|k| value(&built.plan.data[&rel("williams")], "Chassis", k));
+    assert_eq!(raw, [700.0, 5.0, 9.0], "{:?}", built.lines);
+    let warning = "handling: t.damage replaces williams.vtf without some of the fields t.tune changes, so those changes are missing there; the build log names them";
+    assert!(
+        built.warnings.contains(&warning.to_owned()),
+        "{:?}",
+        built.warnings
+    );
+    let put = built
+        .plan
+        .data
+        .get(season)
+        .or_else(|| built.plan.added.get(season));
+    let put = ["Mass", "Drag", "Grip", "Damage"].map(|k| value(put.unwrap(), "Chassis", k));
+    assert_eq!(put, [700.0, 3.0, 7.0, 9.0], "{:?}", built.lines);
+    assert_eq!(ers(&built, "MediumDeployFactor"), 0.5);
+    assert_eq!(ers(&built, "OverrideDetectionLapProgress"), 0.91);
+    for line in [
+        "handling t.tune/mclaren mclaren.vtf: 1 change(s) left to t.damage, which loads later and sets the same value",
+        "handling t.tune/mclaren -> mclaren.vtf: 2 change(s) to the file t.damage replaced it with",
+    ] {
+        assert!(built.lines.contains(&line.to_owned()), "{:?}", built.lines);
+    }
+    let first = read(&built);
+
+    let enable = |on: bool| {
+        store
+            .update_profile("default", |p| p.set_enabled("t.damage", on))
+            .unwrap();
+    };
+    enable(false);
+    let built = build(&store, "default", &game).unwrap();
+    assert_eq!(chassis(&built, "mclaren"), [700.0, 2.0, 5.0, 1.0]);
+    assert!(
+        !built.lines.iter().any(|l| l.contains("replaced it with")),
+        "{:?}",
+        built.lines
+    );
+    assert_eq!(read(&built)[1], first[1]);
+
+    enable(true);
+    let built = build(&store, "default", &game).unwrap();
+    assert_eq!(read(&built), first);
     std::fs::remove_dir_all(&root).ok();
 }
 

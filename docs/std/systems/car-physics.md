@@ -764,6 +764,11 @@ The record's `vtf` names the archive. Every VTF in it is changed, or only the on
 
 Layers apply in load order as a merge patch: `"extends"` on your own records, a key with a `/` for a layer on another addon's record, and `"$select"` entries with `ids`, `where` and `when`. `when` reads the addon's options at build, so an option changes the file at the next Play. `tag` and `in` entries are skipped at build. Layers written in native code run in game, after the build, and don't reach the file.
 
+When another addon replaces one of these handling files with a file of its own, the build makes the record's changes to that file too and says so in the log. A `scale` or `add` works on the value in that file. Where the file and the record both give a field a value other than the game's, the addon later in load order wins. An addon's own records aren't applied to its own files. A curve counts as one value. A change the replacing file has no field for is left out, with a build warning when the game's own file has that field.
+
+- Removed sections and `drs.hardware` are always applied: they never give way to the replacing file.
+- A compatibility file from another addon that already holds a record's `scale` or `add` gets it a second time.
+
 A vehicle record with a `tyre_group` and a `handling` sets `chassis.tyre_physics_group` on that handling record when the record doesn't set it.
 
 ### Equal performance

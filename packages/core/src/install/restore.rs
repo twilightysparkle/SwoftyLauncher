@@ -125,7 +125,8 @@ impl<'a> Installer<'a> {
     }
 
     pub fn verify(&self) -> Result<Vec<Drift>> {
-        let mut out: Vec<Drift> = Journal::open(self.data)?
+        let mut out: Vec<Drift> = self
+            .own_journals()?
             .into_iter()
             .map(|j| Drift::OpenJournal(j.id))
             .collect();

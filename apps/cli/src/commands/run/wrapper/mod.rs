@@ -491,8 +491,11 @@ impl Drop for Session<'_> {
         crate::commands::build::print_phases();
         match rolled_back {
             Ok(done) => {
-                if !done.is_empty() {
+                if done.iter().any(|r| r.left_open.is_none()) {
                     info(self::rolled_back(offline_left));
+                }
+                for why in done.iter().filter_map(|r| r.left_open.as_ref()) {
+                    info(&format!("a journal stays open: {why}"));
                 }
                 for d in done.iter().flat_map(|r| &r.drift) {
                     info(&format!("rollback: {d}"));

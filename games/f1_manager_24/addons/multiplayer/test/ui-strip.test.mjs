@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { layer, layered } from "./layer-module.mjs";
 import { nativeModule } from "./native-module.mjs";
 
 const mp = path.join(path.dirname(fileURLToPath(import.meta.url)), "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
@@ -12,7 +13,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 const h = (nodeName, attributes, ...children) => ({ nodeName, attributes: attributes || undefined, children: children.flat(9).filter((c) => c !== null && c !== undefined && c !== false) });
 
-function load() {
+function load(layers = []) {
     let made = null;
     let at = 0;
     let seq = 0;
@@ -35,7 +36,7 @@ function load() {
         },
     };
     vm.runInNewContext(source, {
-        define: (_d, f) => { made = f(nativeModule()); }, Promise,
+        define: (_d, f) => { made = f(nativeModule(layered(layers))); }, Promise,
         Date: Object.assign(function (ms) { return new Date(ms); }, { UTC: Date.UTC, now: () => at }),
         setTimeout: (fn, ms) => { timers.set(++seq, { fn, at: at + ms }); return seq; },
         clearTimeout: (id) => timers.delete(id),
@@ -94,8 +95,8 @@ const room = (days, live = {}) => ({
     live: { me: "b", race: null, members: [{ id: "a", name: "Ari", host: true }, { id: "b", name: "Bea" }], days, back: null, ...live },
 });
 
-async function mounted(first = room(null), { screen = "Drivers", view = "TeamManagement", fades = false } = {}) {
-    const env = load();
+async function mounted(first = room(null), { screen = "Drivers", view = "TeamManagement", fades = false, layers = [] } = {}) {
+    const env = load(layers);
     const events = [];
     const said = [];
     const errors = [];
@@ -272,6 +273,13 @@ test("after a load the player is back on their page, unless they went somewhere 
     const { pageOf } = t.Strip.model;
     assert.deepEqual(["CarWarehouseManufacture", "CarBuild1", "CarEngineering", "HQStaff", "StaffMentality", "ScoutingStaffDetails", "BoardRulesAndRegulationChanges", "CircuitListCircuitInfo", "ContractNegotiationRenewal", ""].map(pageOf),
         ["Cars", "Cars", "Cars", "Headquarters", "Staff", "Scouting", "Board", "CircuitList", null, null]);
+});
+
+test("the tutorial's empty layer keeps no player from their page, one that speaks does", async () => {
+    let t = await mounted(room(null, { back: "DriverDetails" }), { screen: "Dashboard", layers: [layer(9)] });
+    assert.deepEqual(t.went, ["Drivers"]);
+    t = await mounted(room(null, { back: "DriverDetails" }), { screen: "Dashboard", layers: [layer(9, "TutorialComms_root")] });
+    assert.deepEqual(t.went, []);
 });
 
 test("days in a form we don't know show nothing and hold nothing up", async () => {

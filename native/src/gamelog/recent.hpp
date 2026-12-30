@@ -2,6 +2,7 @@
 
 #include "core/diagnostics/crash/stall_order_logic.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -28,6 +29,42 @@ inline int channel(const char *name)
             return int(i);
     return -1;
 }
+
+enum class BakeLine { none, skipped, error };
+
+// The bake lines counted per vehicle for the load-stall report; each starts "vehicle %d: ", with either case.
+inline BakeLine bake_line(int channel, const char *format)
+{
+    if (channel != 0 || (format[0] != 'v' && format[0] != 'V') || std::strncmp(format + 1, "ehicle %d: ", 11))
+        return BakeLine::none;
+    if (std::strstr(format, "Bake skipped"))
+        return BakeLine::skipped;
+    return std::strstr(format, "getLastError()") ? BakeLine::error : BakeLine::none;
+}
+
+// Counted before the ring's rate limit, so no line is missed.
+class BakeCounts {
+public:
+    static constexpr uint32_t VEHICLES = 256;
+
+    void note(BakeLine line, int vehicle)
+    {
+        if (line != BakeLine::none && uint32_t(vehicle) < VEHICLES)
+            (line == BakeLine::skipped ? skipped : errors)[vehicle]++;
+    }
+
+    bool get(uint32_t vehicle, uint32_t &skips, uint32_t &failed) const
+    {
+        if (vehicle >= VEHICLES)
+            return false;
+        skips = skipped[vehicle].load();
+        failed = errors[vehicle].load();
+        return true;
+    }
+
+private:
+    std::atomic<uint32_t> skipped[VEHICLES] = {}, errors[VEHICLES] = {};
+};
 
 class Ring {
 public:

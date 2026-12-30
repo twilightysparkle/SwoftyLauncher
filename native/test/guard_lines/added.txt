@@ -234,6 +234,11 @@ unresolved [ai] corner marker guard off: needs Ai_TrackLine_FindSideMarkerInCorn
 armed [ai] corner marker guard armed: a car whose corner start line or its marker is missing gets no side marker inside that corner
 not_installed [ai] corner marker guard did not install (see the [core] lines)
 
+[hook race_event_car]
+off [session] race control car guard off (SWOFTY_RACE_CONTROL_NO_CAR_GUARD=%s)
+failed [session] race control car guard: the hook failed: %s
+armed [session] race control car guard armed: a grid penalty event with no car is skipped instead of walking off the car list
+
 [hook penalty_car]
 off [session] penalty car guard off (SWOFTY_PENALTY_CAR_GUARD=%s)
 failed [session] penalty car guard: the hook failed: %s

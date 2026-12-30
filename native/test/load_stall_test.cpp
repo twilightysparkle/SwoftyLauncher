@@ -80,9 +80,24 @@ static void frontend_stall()
     f.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 1000);
     CHECK(!f.due(1000 + ls::kFrontendMs - 1, ls::kFrontendMs));
     CHECK(f.due(1000 + ls::kFrontendMs, ls::kFrontendMs));
+    CHECK(!f.due(1000 + ls::kFrontendMs + ls::kFrontendAgainMs - 1, ls::kFrontendMs));
+    CHECK(f.due(1000 + ls::kFrontendMs + ls::kFrontendAgainMs, ls::kFrontendMs));
+    CHECK(f.reports == 2);
     CHECK(!f.due(1000 + ls::kFrontendMs * 5, ls::kFrontendMs));
     f.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 500000);
     CHECK(!f.due(900000, ls::kFrontendMs));
+
+    ls::FrontendStall once;
+    once.max = 1;
+    once.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 0);
+    CHECK(once.due(ls::kFrontendMs, ls::kFrontendMs));
+    CHECK(!once.due(ls::kFrontendMs * 5, ls::kFrontendMs));
+
+    ls::FrontendStall titled;
+    titled.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 0);
+    CHECK(titled.due(ls::kFrontendMs, ls::kFrontendMs));
+    titled.flow(ls::kStateIntro, ls::Entering, "#a4d3a4b2", ls::kFrontendMs + 1);
+    CHECK(!titled.due(ls::kFrontendMs * 5, ls::kFrontendMs));
 
     ls::FrontendStall h;
     h.flow(ls::kStateFrontendWorld, ls::Entering, "#290b11ae", 0);

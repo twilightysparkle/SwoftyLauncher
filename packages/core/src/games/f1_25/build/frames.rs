@@ -141,6 +141,9 @@ fn contents(src: &Path, cache: &Path, archives: &Path, name: &str, read: &mut u6
             None => identity(src).ok_or_else(unreadable).map(Contents::Known),
         };
     }
+    if let Some(why) = crate::durable::damaged(src) {
+        return Err(Error::Other(format!("{} is damaged: {why}", src.display())));
+    }
     let written = meta.modified().map_err(io_err(src))?;
     let key = frames_key(&format!("nothing|{}|{written:?}", meta.len()), name);
     let nothing = record(archives, &key);
@@ -158,6 +161,7 @@ fn contents(src: &Path, cache: &Path, archives: &Path, name: &str, read: &mut u6
     if let Some(key) = &seen
         && let Ok(digest) = std::fs::read_to_string(record(archives, key))
         && digest.len() == 64
+        && digest.bytes().all(|b| b.is_ascii_hexdigit())
     {
         crate::cache::mark_used(ArchiveEntry::at(archives, key).path());
         mark(archives, key);
@@ -609,4 +613,35 @@ pub(super) fn fit_frames_ahead(
         }
     }
     Ok(placed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::durable::tests::{archive_of, zero_in_place};
+    use swofty_formats::erp::{Fragment, Resource, STORED};
+
+    #[test]
+    fn the_record_of_nothing_to_pack_does_not_pass_a_damaged_archive() {
+        let dir = std::env::temp_dir().join(format!("swofty-frames-damaged-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let cache = dir.join("cache");
+        let archives = cache.join(crate::cache::ARCHIVES_DIR);
+        std::fs::create_dir_all(&cache).unwrap();
+        let src = cache.join("a.erp");
+        let resource = Resource {
+            name: "eaid://t/a".into(),
+            kind: swofty_formats::erp::kind("UILayout").unwrap(),
+            unk: vec![0; 4],
+            fragments: vec![Fragment::new(*b"temp", 64, 0x10, STORED, vec![5; 64])],
+            hash: [0; 16],
+        };
+        std::fs::write(&src, archive_of(vec![resource])).unwrap();
+        let look = || contents(&src, &cache, &archives, "a.erp", &mut 0);
+        assert!(matches!(look(), Ok(Contents::Nothing { earlier: false })));
+        assert!(matches!(look(), Ok(Contents::Nothing { earlier: true })));
+        zero_in_place(&src, 0);
+        assert!(look().is_err());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

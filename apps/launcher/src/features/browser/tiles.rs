@@ -4,7 +4,6 @@ use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_i18n::{tr, trn};
 
-use super::featured::Strip;
 use super::*;
 use crate::shell::Shell;
 use crate::ui::kit::DisplayText;
@@ -28,13 +27,7 @@ fn tile_faces(width: f32) -> usize {
     ((room / (FACE + 4.)).floor().max(1.) as usize).min(TILE_FACES)
 }
 
-/// The rows above the All addons heading on Discover's landing: the category heading and tiles, then the sideways
-/// rows.
-pub(super) fn landing_rows(shelves: usize, width: f32) -> usize {
-    shelf_rows(shelves, width) + 1 + Strip::ALL.len()
-}
-
-fn shelf_rows(shelves: usize, width: f32) -> usize {
+pub(super) fn shelf_rows(shelves: usize, width: f32) -> usize {
     shelves.div_ceil(shelf_columns(width))
 }
 
@@ -52,7 +45,8 @@ fn shelved(addons: &[Addon], tab: Tab, stars: impl Fn(&Addon) -> u64) -> Vec<&Ad
 }
 
 impl Shell {
-    pub(super) fn landing_row(
+    /// The `row`th row of category tiles.
+    pub(super) fn tile_row(
         &mut self,
         row: usize,
         width: f32,
@@ -60,15 +54,6 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let shelves = self.browser.shelves();
-        if let Some(&strip) = row
-            .checked_sub(shelf_rows(shelves.len(), width) + 1)
-            .and_then(|i| Strip::ALL.get(i))
-        {
-            return self.landing_strip(strip, width, p, cx);
-        }
-        if row == 0 {
-            return section_head(tr("Browse by category"), None, p).into_any_element();
-        }
         let columns = shelf_columns(width);
         let tile_w = ((width - GAP * (columns - 1) as f32) / columns as f32).floor() - 1.;
         h_flex()
@@ -77,7 +62,7 @@ impl Shell {
             .children(
                 shelves
                     .into_iter()
-                    .skip((row - 1) * columns)
+                    .skip(row * columns)
                     .take(columns)
                     .map(|tab| self.shelf_tile(tab, tile_w, p, cx)),
             )
@@ -206,20 +191,21 @@ pub(in crate::features::browser) fn box_head(title: impl Into<SharedString>, end
         .children(end)
 }
 
-/// A landing section's heading: a display title, a small note beside it and the paging arrows at its end.
-pub(super) fn section_head(title: &'static str, note: Option<String>, p: Palette) -> Div {
+/// A landing section's heading: a display title in the middle, with what goes before it and after it at the sides.
+pub(super) fn section_head(
+    title: impl Into<SharedString>,
+    start: Option<AnyElement>,
+    end: Option<AnyElement>,
+) -> Div {
     h_flex()
-        .min_h(px(80.))
-        .pt(px(22.))
-        .pb(px(14.))
+        .w_full()
+        .min_h(px(64.))
+        .pt(px(14.))
+        .pb(px(10.))
         .flex_shrink_0()
         .gap(px(12.))
         .items_center()
-        .child(div().display_bold(34.).child(title))
-        .children(note.map(|n| {
-            div()
-                .text_size(font_px(14.))
-                .text_color(p.text_placeholder)
-                .child(n)
-        }))
+        .child(h_flex().flex_1().min_w_0().children(start))
+        .child(div().flex_shrink_0().display_bold(34.).child(title.into()))
+        .child(h_flex().flex_1().min_w_0().justify_end().children(end))
 }

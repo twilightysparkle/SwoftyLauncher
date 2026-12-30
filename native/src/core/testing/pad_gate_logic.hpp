@@ -53,12 +53,12 @@ private:
     bool blocked_ = false;
 };
 
-// The title's press: a held for HOLD, then let go for GAP, until the title passes.
+// The title's press: a held for HOLD, then let go for GAP, or for TEST_GAP in a test's start, until the title passes.
 class Presser {
 public:
-    static constexpr uint64_t HOLD = 250, GAP = 1750;
+    static constexpr uint64_t HOLD = 250, GAP = 1750, TEST_GAP = 350;
 
-    void tick(uint64_t now, Gate &gate, uint16_t button)
+    void tick(uint64_t now, Gate &gate, uint16_t button, uint64_t gap = GAP)
     {
         if (gate.blocked()) {
             pressing_ = false;
@@ -67,7 +67,7 @@ public:
         if (pressing_ && now - at_ >= HOLD) {
             gate.set(0, 0, 0);
             pressing_ = false;
-        } else if (!pressing_ && (!at_ || now - at_ >= HOLD + GAP) && gate.set(button, 0, 0)) {
+        } else if (!pressing_ && (!at_ || now - at_ >= HOLD + gap) && gate.set(button, 0, 0)) {
             pressing_ = true;
             at_ = now;
             count_++;

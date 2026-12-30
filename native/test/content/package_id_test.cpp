@@ -1,5 +1,6 @@
 #include "core/apply/content/boot_ahead.hpp"
 #include "core/apply/content/boot.hpp"
+#include "core/apply/content/box_assets_lower.hpp"
 #include "core/apply/ids.hpp"
 
 #include <cstdio>
@@ -63,6 +64,60 @@ static content::StatIds allocator()
             return ids::store().pin(registry, id, pin, "2026-11-06").id;
         return ids::store().allocate(registry, id, "2026-11-06").id;
     };
+}
+
+// A car built on the stock ferrari, whose package is `package`, lowered as the boot lowers it, then a livery, a garage
+// item and a box asset of another addon for it: none may name a file, since its paths would be the stock car's.
+static void writes_nothing(const Value &package_record, const std::string &why)
+{
+    const std::string pkg_id = "a.cars/gp2", car_id = "a.cars/car";
+    content::Dropped dropped;
+    content::Plan p;
+    content::lower_vehicle_package(pkg_id, package_record, p, allocator());
+    check(p.ops.size() == 0 && p.refused == 1, why + ": the package is left out");
+    dropped.insert(pkg_id);
+
+    const Value car = Value::object({{"label", Value("gp2_car")},
+                                     {"donor", Value("game/ferrari")},
+                                     {"package", Value(pkg_id)},
+                                     {"ai", Value::object({{"asset_filename", Value("gp2_asset")}})}});
+    const Value box = Value::object(
+        {{"teams",
+          Value::array({Value::object({{"key", Value("one")}, {"team", Value("game/one")}, {"vehicle", Value(car_id)}})})}});
+    content::Lookup lookup = [&](const std::string &registry, const std::string &id) -> const Value * {
+        if (registry == "vehicle" && id == car_id)
+            return &car;
+        return registry == "content.package" && id == "a.cars/box" ? &box : nullptr;
+    };
+    content::Source source = [](const std::string &) -> std::optional<content::Stock> { return std::nullopt; };
+    content::Plan v;
+    content::lower_vehicle(car_id, car, lookup, source, v, {}, &dropped);
+    check(v.donor_files == "gp2_car", why + ": the car keeps the donor's files");
+    dropped.insert(content::drop_key("files", v.donor_files));
+
+    const std::string row = std::string(content::VEHICLES) + "[_metadata_=gp2_car]";
+    const std::map<std::string, std::string> db = {{row + ".vehicle_package", "f1_2025"},
+                                                   {row + ".asset_filename", "ferrari"},
+                                                   {std::string(content::PACKAGES) + "[_metadata_=f1_2025].resource_path",
+                                                    "f1_2025_vehicle_package/teams/[FILENAME]/wep/[FILENAME]"}};
+    content::Read read = [&](const std::string &path) -> std::optional<std::string> {
+        auto it = db.find(path);
+        return it == db.end() ? std::nullopt : std::optional<std::string>(it->second);
+    };
+    check(content::car_paths("gp2_car", read).ok(), why + ": without the guard its paths would be the stock ferrari's");
+
+    content::Plan livery, garage, assets;
+    content::lower_livery("b.liveries/look", Value::object({{"archive", Value("look.erp")}, {"textures", Value("look")}}),
+                          {car_id}, lookup, read, livery, {}, nullptr, &dropped);
+    check(livery.groups.empty() && livery.folders.empty() && livery.redirects.empty() && livery.ops.size() == 0,
+          why + ": a livery writes and redirects nothing");
+    content::lower_garage("b.liveries/garage",
+                          Value::object({{"package", Value("a.cars/box")}, {"entry", Value("one")}, {"textures", Value("g")}}),
+                          lookup, read, garage, &dropped);
+    check(garage.garages.empty() && garage.refused == 1, why + ": nor does its garage art");
+    content::lower_box_assets("b.liveries/kit", Value::object({{"package", Value("a.cars/box")}, {"textures", Value("kit")}}),
+                              lookup, read, assets, &dropped);
+    check(assets.garages.empty() && assets.refused == 1, why + ": nor a box asset");
 }
 
 static Value package(int64_t pin = -1)
@@ -203,15 +258,21 @@ int main()
         check(p.refused == 0 && p.ops.size() == 2, "the planning pass, with no allocator, still counts the package's rows");
     }
     {
-        Value car = Value::object({{"label", Value("sw22_ferrari")}, {"donor", Value("game/ferrari")}, {"package", Value(id)}});
+        Value car = Value::object({{"label", Value("sw22_ferrari")},
+                                   {"donor", Value("game/ferrari")},
+                                   {"package", Value(id)},
+                                   {"ai", Value::object({{"asset_filename", Value("sw22_car")}})}});
         content::Lookup lookup = [](const std::string &, const std::string &) -> const Value * { return nullptr; };
         content::Source source = [](const std::string &) -> std::optional<content::Stock> { return std::nullopt; };
         auto package_of = [&](const content::Dropped *dropped) {
             content::Plan p;
             content::lower_vehicle("swofty.swofty-seasons-2022/ferrari_car", car, lookup, source, p, {}, dropped);
             for (std::size_t i = 0; i < p.ops.size(); i++)
-                if (p.ops[i]["op"].as_string() == std::string("add-row"))
+                if (p.ops[i]["op"].as_string() == std::string("add-row")) {
+                    check(p.ops[i]["set"]["asset_filename"].is_string() == p.ops[i]["set"]["vehicle_package"].is_string(),
+                          "the car's own AI asset goes in only with its own package");
                     return std::make_pair(p.ops[i]["set"]["vehicle_package"].is_string(), p.lines.back());
+                }
             return std::make_pair(false, std::string());
         };
         auto kept = package_of(nullptr);
@@ -220,6 +281,73 @@ int main()
         auto fell = package_of(&dropped);
         check(!fell.first && fell.second.find("left out") != std::string::npos,
               "a vehicle whose package was left out keeps its donor's package");
+    }
+    const std::map<int64_t, std::string> held = {{59, "vehicle_package_92"}};
+    auto boot = [&](const std::string &kept, int64_t hi) {
+        ids::store().clear();
+        ids::store().load(R"({"version":1,"ids":{"vehicle.package":{)" + kept + "}}}");
+        ids::store().define_pool("vehicle.package", {{{59, hi}}});
+        ids::store().hold("vehicle.package", held);
+    };
+    const std::string three = R"("a/gp2":{"id":59},"b/one":{"id":60},"c/two":{"id":61})";
+    {
+        boot(three, 61);
+        ids::Result r = ids::store().recheck("vehicle.package", "a/gp2", "gp2", "2026-12-31");
+        check(r.id < 0 && r.how == "full" && r.line.find("no free id, so it gives up 59") != std::string::npos,
+              "with every id taken, a package kept on a database row's id gives it up: " + r.line);
+        check(ids::store().get("vehicle.package", "a/gp2").id < 0 && ids::store().dirty(), "and no longer holds it");
+        content::Plan p;
+        content::lower_vehicle_package("a/gp2", package(), p, allocator());
+        check(p.ops.size() == 0 && p.refused == 1, "so the package is left out");
+        check(p.status.size() == 1 && p.status[0] == content::PACKAGE_SLOTS_FULL, "and the player is told why");
+        check(ids::store().get("vehicle.package", "b/one").id == 60 && ids::store().get("vehicle.package", "c/two").id == 61,
+              "while the packages without a clash keep their ids");
+    }
+    {
+        boot(R"("a/gp2":{"id":59},"b/one":{"id":60})", 61);
+        ids::Result r = ids::store().recheck("vehicle.package", "a/gp2", "gp2", "2026-12-31");
+        check(r.id == 61 && r.how == "moved", "with one id free the package moves to it");
+        check(ids::store().get("vehicle.package", "b/one").id == 60, "and the other keeps its id");
+    }
+    {
+        boot(R"("b/one":{"id":60},"c/two":{"id":61})", 61);
+        const std::string before = ids::store().dump();
+        ids::store().recheck("vehicle.package", "b/one", "one", "2026-12-31");
+        ids::store().recheck("vehicle.package", "c/two", "two", "2026-12-31");
+        check(ids::store().dump() == before && !ids::store().dirty(), "a full pool with no clash changes nothing");
+    }
+    {
+        boot(three, 61);
+        ids::Result r = ids::store().pin("vehicle.package", "d/pinned", 59, "2026-12-31", "pinned");
+        check(r.id < 0 && r.how == "full", "a pinned package on a row's id with no id free gets none");
+        check(ids::store().pin("vehicle.package", "d/pinned", 59, "2026-12-31").id < 0,
+              "nor when the boot asks again without the row's name");
+        ids::store().hold("vehicle.package", {});
+        check(ids::store().pin("vehicle.package", "d/pinned", 59, "2026-12-31").id == 59,
+              "and gets its id back once no row holds it");
+    }
+    {
+        load_pool(scan_of(table_with({0, 1, 2})));
+        writes_nothing(package(300), "a pin above 254");
+        ids::store().clear();
+        ids::store().define_pool("vehicle.package", {{{59, 59}}});
+        ids::store().pin("vehicle.package", "c/taken", 59, "2026-12-31");
+        writes_nothing(package(), "a full pool and a new record");
+        ids::store().clear();
+        ids::store().define_pool("vehicle.package", {{{59, 59}}});
+        ids::store().hold("vehicle.package", {{59, "vehicle_package_92"}});
+        ids::store().pin("vehicle.package", "a.cars/gp2", 59, "2026-12-31", "gp2");
+        writes_nothing(package(59), "a pinned id a row holds");
+    }
+    {
+        ids::store().clear();
+        ids::store().define_pool("vehicle.package", {{{59, 59}}});
+        ids::store().pin("vehicle.package", "off/pkg", 59, "2026-12-31");
+        ids::store().hold("vehicle.package", {{60, "vehicle_package_92"}});
+        ids::store().set_live("vehicle.package", {"d/pinned"});
+        ids::Result r = ids::store().pin("vehicle.package", "d/pinned", 60, "2026-12-31", "pinned");
+        check(r.id == 59 && r.how == "moved" && ids::store().get("vehicle.package", "off/pkg").id < 0,
+              "a pinned package takes the id of an addon that is off, as an allocation would");
     }
     return failures ? 1 : 0;
 }

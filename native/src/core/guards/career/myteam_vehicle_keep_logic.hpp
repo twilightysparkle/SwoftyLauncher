@@ -74,6 +74,19 @@ inline bool pick(const mh::Stock &table, const std::string &original, mh::Source
     return mh::pick(others, mh::ends_with(original, "_2026"), out);
 }
 
+template <class Find> bool pick_named(const std::string &original, Find find, Stock &out)
+{
+    auto first_of = [&](const auto &labels) {
+        for (const char *label : labels)
+            if (original != label && find(label, out))
+                return true;
+        return false;
+    };
+    if (mh::ends_with(original, "_2026"))
+        return first_of(mh::STOCK_2026) || first_of(mh::STOCK_2025);
+    return first_of(mh::STOCK_2025) || first_of(mh::STOCK_2026);
+}
+
 struct Pending {
     bool live = false;
     uint32_t handle = 0;

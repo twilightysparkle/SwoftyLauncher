@@ -335,28 +335,61 @@ define([], function () {
         return Class;
     }
 
-    function layerOpen(limit) {
-        if (typeof document === "undefined" || !document.getElementsByClassName)
-            return false;
-        var box = document.getElementsByClassName("LayerCollection")[0];
-        var list = box ? box.children : [];
-        for (var i = 0; i < list.length; i++) {
-            var p = list[i].getAttribute("layerPriority");
-            if (p === null || p === "" || Number(p) <= limit)
-                return true;
-        }
-        return false;
+    // The tutorial's layer is up with nothing in it while the tutorial has nothing to say.
+    function speaks(layer) {
+        return TUTORIAL_SHOWS.some(function (name) { return layer.getElementsByClassName(name).length > 0; });
     }
 
-    // A menu, dialog or help page of the game over the screen. The line it shows while it saves is none.
-    function covered() {
+    // The layer of the game's sim speed sign. It has no priority and stays on the race screen, with nothing to see, after the
+    // first pause or change of speed.
+    var SPEED_SIGN = "SimSpeedDisplay_root";
+
+    function layers() {
+        if (typeof document === "undefined" || !document.getElementsByClassName)
+            return [];
         var box = document.getElementsByClassName("LayerCollection")[0];
-        return Array.prototype.some.call((box && box.children) || [], function (layer) {
-            var p = Number(layer.getAttribute("layerPriority"));
-            if (p === TUTORIAL_LAYER)
-                return TUTORIAL_SHOWS.some(function (name) { return layer.getElementsByClassName(name).length > 0; });
-            return p <= DIALOG_LAYER && p !== SAVING_LAYER;
-        });
+        return Array.prototype.slice.call((box && box.children) || []);
+    }
+
+    // Null for a layer without one, which the game puts over every other: its drop-downs and popups among them.
+    function priority(layer) {
+        var said = layer.getAttribute("layerPriority");
+        return said === null || said === "" ? null : Number(said);
+    }
+
+    // Whether this layer is something of the game at `limit` or over it. One without a priority is, whatever it holds: only
+    // the speed sign's is known to be nothing.
+    function over(layer, limit) {
+        if (layer.classList && layer.classList.contains(SPEED_SIGN))
+            return false;
+        var p = priority(layer);
+        if (p === TUTORIAL_LAYER)
+            return p <= limit && speaks(layer);
+        return p === null || p <= limit;
+    }
+
+    function layerOpen(limit) {
+        return layers().some(function (layer) { return over(layer, limit); });
+    }
+
+    // The first menu, dialog or help page of the game that lies over the screen, or null. The line it shows while it saves
+    // is none.
+    function cover() {
+        return layers().filter(function (layer) { return over(layer, DIALOG_LAYER) && priority(layer) !== SAVING_LAYER; })[0] || null;
+    }
+
+    function covered() {
+        return !!cover();
+    }
+
+    // A layer by the game's own class names and its priority, for a log.
+    function named(layer) {
+        var own = function (element) {
+            return String((element && element.className) || "").split(/\s+/).filter(function (c) { return c && c.indexOf("Layer_") !== 0; })[0];
+        };
+        var name = own(layer) || Array.prototype.map.call(layer.children || [], own).filter(Boolean)[0] || "with no class";
+        var p = priority(layer);
+        return "layer " + name.slice(0, 60) + ", priority " + (p === null ? "none" : p);
     }
 
     function create(std) {
@@ -525,6 +558,8 @@ define([], function () {
         create: create,
         presses: presses,
         covered: covered,
+        cover: cover,
+        named: named,
         rebuild: rebuild,
         append: append,
         addClass: addClass,

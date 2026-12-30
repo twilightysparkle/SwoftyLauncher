@@ -1,4 +1,5 @@
 #include "core/career/career_entity.hpp"
+#include "core/career/career_look_logic.hpp"
 
 #include "core/runtime/runtime.hpp"
 
@@ -14,6 +15,7 @@
 #include "core/guards/career/myteam_vehicle_heal_logic.hpp"
 #include "core/guards/guard.hpp"
 #include "core/diagnostics/perf.hpp"
+#include "core/runtime/guarded_copy.hpp"
 
 // Career (g_Game_Manager, GameManager, GameModeContext, ChampionshipHolder, CareerEntity,
 // EntrantRecord, k_Career_<Class>Desc). The championship entity is
@@ -132,30 +134,27 @@ template <class E = g::CareerEntity, class R = g::EntrantRecord> void entrants(u
     }
 }
 
-template <class E = g::CareerEntity, class R = g::EntrantRecord> bool human_look(uintptr_t e, uint32_t &out)
+template <class M = g::GameManager, class C = g::GameModeContext, class H = g::ChampionshipHolder, class E = g::CareerEntity,
+          class R = g::EntrantRecord>
+bool saved_look(uint32_t &out)
 {
-    if constexpr (layout::CAREER && layout::ENTRANT) {
-        uintptr_t b = 0, en = 0;
-        if (!e || !mem::read(e + offsetof(E, entrants_begin), b) || !mem::read(e + offsetof(E, entrants_end), en) || !b ||
-            en < b || (en - b) % sizeof(R) || (en - b) / sizeof(R) > MAX_ENTRANTS || (en != b && !mem::readable(b, en - b)))
-            return false;
-        uint32_t humans = 0, look = 0;
-        for (uintptr_t p = b; p < en; p += sizeof(R)) {
-            uint32_t flags = 0;
-            if (!mem::read(p + offsetof(R, ordinal_flags), flags))
-                return false;
-            if (!(flags & HUMAN_FLAG))
-                continue;
-            if (!mem::read(p + offsetof(R, driver_customisation), look))
-                return false;
-            ++humans;
-        }
-        if (humans != 1)
-            return false;
-        out = look;
-        return true;
+    if constexpr (layout::career_chain<M, C, H, E> && layout::CAREER && layout::ENTRANT) {
+        const career::look::Layout L{offsetof(M, mode_context),
+                                     offsetof(C, championship_holder),
+                                     offsetof(H, entity),
+                                     offsetof(E, component_registry),
+                                     offsetof(E, entrants_begin),
+                                     offsetof(E, entrants_end),
+                                     offsetof(R, ordinal_flags),
+                                     offsetof(R, driver_customisation),
+                                     sizeof(R),
+                                     MAX_ENTRANTS,
+                                     HUMAN_FLAG};
+        return career::look::human_look(
+            binding("g_Game_Manager"), L, [](uintptr_t at, auto &v) { return runtime::guarded_copy(at, v); },
+            [](uintptr_t p) { return mem::in_image(p); }, out);
     } else {
-        (void)e, (void)out;
+        (void)out;
         return false;
     }
 }
@@ -224,8 +223,7 @@ bool player_look(uint32_t &out)
     }();
     if (off)
         return false;
-    mem::Trust trust(runtime::HEAP_TRUST_MS);
-    return human_look(championship_entity(), out);
+    return saved_look(out);
 }
 
 std::vector<uint32_t> human_drivers()

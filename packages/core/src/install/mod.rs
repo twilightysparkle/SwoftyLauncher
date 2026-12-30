@@ -223,6 +223,8 @@ pub struct RolledBack {
     /// The files addons wrote that went to `addon-storage/` in the data
     /// folder, as game paths.
     pub kept: Vec<String>,
+    /// Why the journal was left open, and nothing of it rolled back or only a part.
+    pub left_open: Option<String>,
 }
 
 pub struct Installer<'a> {
@@ -243,6 +245,8 @@ pub struct Installer<'a> {
     pub volume: fn(&Path) -> Option<crate::platform::disk::Volume>,
     /// Why the game's drive cannot hard link, when it can't; no link cache is kept on such a drive.
     pub unlinkable: fn(&Path) -> Option<String>,
+    /// Whether the game runs from a folder.
+    pub running: fn(&Path) -> bool,
     /// Copy every file instead of hard-linking build outputs; set by
     /// `SWOFTY_INSTALL_COPY=1`.
     pub copy_only: bool,
@@ -262,6 +266,7 @@ impl<'a> Installer<'a> {
             keep_free: None,
             volume: crate::platform::disk::volume,
             unlinkable: crate::cache::link::unlinkable,
+            running: crate::platform::process::game_running_in,
             copy_only: std::env::var_os("SWOFTY_INSTALL_COPY").is_some_and(|v| v == "1"),
         }
     }

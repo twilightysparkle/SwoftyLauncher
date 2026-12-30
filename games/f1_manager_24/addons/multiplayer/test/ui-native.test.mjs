@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { speedSign } from "./layer-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp/native.js"), "utf8");
@@ -177,6 +178,14 @@ test("the screen watcher names screens, survives its own error and lets go", asy
     assert.equal(heard.size, 0);
 });
 
+test("the tutorial's layer counts as open only while it says something", () => {
+    for (const [shows, open] of [[[], false], [["TutorialsModule_root"], false], [["TutorialComms_root"], true], [["HelpScreen_root"], true]]) {
+        const w = world();
+        w.layers.push({ getAttribute: () => "9", getElementsByClassName: (name) => (shows.includes(name) ? [{}] : []) });
+        assert.equal(w.n.dialogOpen(), open, String(shows));
+    }
+});
+
 test("a dialog layer counts as open, a toast layer does not", () => {
     const w = world();
     assert.equal(w.n.dialogOpen(), false);
@@ -184,6 +193,27 @@ test("a dialog layer counts as open, a toast layer does not", () => {
     assert.equal(w.n.dialogOpen(), false);
     w.layers.push({ getAttribute: () => "10" });
     assert.equal(w.n.dialogOpen(), true);
+});
+
+test("of the layers without a priority only the speed sign's is nothing of the game", () => {
+    const w = world();
+    w.layers.push(speedSign());
+    assert.equal(w.n.dialogOpen(), false);
+    assert.equal(w.Native.covered(), false);
+    w.layers.push({ className: "Layer_root Staff_popupMouseEvents", classList: { contains: () => false }, getAttribute: () => null });
+    assert.equal(w.n.dialogOpen(), true);
+    assert.equal(w.Native.covered(), true);
+    assert.equal(w.Native.named(w.Native.cover()), "layer Staff_popupMouseEvents, priority none");
+});
+
+test("menus, dialogs and help pages cover the screen, the saving line and toasts don't", () => {
+    const at = (priority, ...shows) => ({ getAttribute: () => String(priority), getElementsByClassName: (name) => (shows.includes(name) ? [{}] : []) });
+    for (const [layer, covers, open] of [[at(0), true, true], [at(2), false, true], [at(5), true, true], [at(7), true, true], [at(9, "HelpScreen_root"), true, true], [at(9), false, false], [at(11), true, true], [at(12), false, false]]) {
+        const w = world();
+        w.layers.push(speedSign(), layer);
+        assert.equal(w.Native.covered(), covers, layer.getAttribute());
+        assert.equal(w.n.dialogOpen(), open, layer.getAttribute());
+    }
 });
 
 test("a wrap can draw with another state without changing the instance's own", async () => {

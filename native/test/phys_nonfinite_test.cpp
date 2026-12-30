@@ -3,6 +3,7 @@
 // checker after the game's own Ne_PhysUpdateStage_FinishStepNotifyBodies on each game image it finds.
 
 #include "core/guards/engine/phys_nonfinite_logic.hpp"
+#include "core/guards/engine/phys_nonfinite_repair_logic.hpp"
 
 #include <cfloat>
 #include <cmath>
@@ -15,6 +16,7 @@
 #include <vector>
 
 namespace pn = runtime::phys_nonfinite;
+namespace pr = runtime::phys_nonfinite::repair;
 
 static int failed = 0;
 
@@ -284,6 +286,119 @@ int main()
         p.set(2, pn::BODY_LINEAR, 0, nan);
         start.began(p.world.at(), 5, cars);
         expect(lines.size() == 2, "a body that is no car's chassis is not looked at");
+    }
+
+    {
+        Pool p(1);
+        auto before = p.snapshot();
+        expect(pr::action(pn::fields(p.body(0))) == pr::Action::none, "a finite car is not touched");
+        expect(p.snapshot() == before, "and nothing is written to it");
+
+        bool one = true;
+        for (uintptr_t off : {pn::BODY_LINEAR, pn::BODY_ANGULAR})
+            for (int lane = 0; lane < 3; lane++)
+                for (float v : {nan, neg_nan, inf, -inf}) {
+                    Pool q(1);
+                    q.set(0, off, lane, v);
+                    one = one && pr::action(pn::fields(q.body(0))) == pr::Action::repair;
+                    pr::zero_velocities(q.body(0), pn::fields(q.body(0)));
+                    pn::Body b = pn::read_body(q.body(0), 0);
+                    const bool linear_bad = off == pn::BODY_LINEAR;
+                    one = one && !b.bad && b.position[1] == 1.f && b.linear[2] == (linear_bad ? 0.f : 72.f) &&
+                          b.angular[1] == (linear_bad ? 0.5f : 0.f);
+                }
+        expect(one, "one NaN or infinity zeroes its own velocity and leaves the other and the position");
+
+        p.set(0, pn::BODY_LINEAR, 0, nan);
+        p.set(0, pn::BODY_POSITION, 2, inf);
+        expect(pr::action(pn::fields(p.body(0))) == pr::Action::position_bad, "a car whose position is bad is left alone");
+
+        alignas(16) unsigned char wheel[0x3c0] = {};
+        float spin = 80.f, angle = nan, ratio = -inf;
+        std::memcpy(wheel + pr::WHEEL_SPIN, &spin, 4);
+        std::memcpy(wheel + pr::WHEEL_SLIP_ANGLE, &angle, 4);
+        std::memcpy(wheel + pr::WHEEL_SLIP_RATIO, &ratio, 4);
+        expect(pr::zero_wheel(uintptr_t(wheel)) == 2, "only the wheel values that are not finite are set");
+        std::memcpy(&spin, wheel + pr::WHEEL_SPIN, 4);
+        std::memcpy(&angle, wheel + pr::WHEEL_SLIP_ANGLE, 4);
+        std::memcpy(&ratio, wheel + pr::WHEEL_SLIP_RATIO, 4);
+        expect(spin == 80.f && angle == 0 && ratio == 0, "a finite wheel value stays");
+        expect(pr::zero_wheel(uintptr_t(wheel)) == 0, "a finite wheel is not touched again");
+    }
+    {
+        Pool p(1);
+        const uintptr_t car = 0x1000;
+        uintptr_t handle[4] = {0, car, 0, p.body(0)};
+        uintptr_t at = reinterpret_cast<uintptr_t>(handle);
+        std::memcpy(p.bodies[0] + pn::BODY_HANDLE, &at, sizeof at);
+        const auto read = [](uintptr_t from, uintptr_t &out) {
+            std::memcpy(&out, reinterpret_cast<const void *>(from), sizeof out);
+            return true;
+        };
+        expect(pr::leads_back(p.body(0), car, read), "a body whose handle names it and the car leads back");
+        expect(!pr::leads_back(p.body(0), car + 8, read) && !pr::leads_back(p.body(0), 0, read), "another car's body does not");
+        handle[3] = 0;
+        expect(!pr::leads_back(p.body(0), car, read), "nor a handle that does not name the body");
+    }
+    {
+        lines.clear();
+        pr::Tally tally{&sink};
+        int named = 0, written = 0;
+        const auto name = [&named] {
+            named++;
+            return std::string("vehicle 13");
+        };
+        const auto write = [&written] {
+            written++;
+            return 2;
+        };
+        for (int step = 1; step <= 1500; step++)
+            tally.repaired(1, 5, uint64_t(step), pn::angular, name, write);
+        expect(written == 1500 && lines.size() == 4 && named == 4,
+               "every repair is made, and only the 1st, 10th, 100th and 1000th are named and logged");
+        expect(count_with("step 1: vehicle 13: angular velocity not finite") == 1 &&
+                   count_with("1000 repair(s) this session") == 1,
+               "a line gives what was not finite and the running count");
+        tally.position_bad(1, 6, 20, name);
+        tally.position_bad(1, 6, 21, name);
+        expect(lines.size() == 5 && count_with("position not finite") == 1 && named == 5, "a bad position is logged once");
+        tally.not_the_car(1, 7, 22, name);
+        tally.not_the_car(1, 7, 23, name);
+        expect(lines.size() == 6 && count_with("does not lead back") == 1, "a body that is not the car's is logged once");
+        tally.end_session();
+        expect(lines.size() == 7 && count_with("slot 5 was repaired 1500 time(s), first at step 1") == 1,
+               "the session's end gives the count and the first step");
+        tally.end_session();
+        expect(lines.size() == 7, "an ended session says nothing more");
+        tally.repaired(2, 5, 500, pn::linear, name, write);
+        tally.repaired(3, 5, 900, pn::linear, name, write);
+        expect(lines.size() == 10 && count_with("first at step 500") == 1,
+               "a new session closes the one before and logs the car anew");
+        for (uint64_t session = 4; session < 400; session++)
+            tally.repaired(session, 1, session, pn::linear, name, write);
+        expect(lines.size() == size_t(pr::LOG_LINES) &&
+                   lines.back().find("(further repair lines are not logged)") != std::string::npos,
+               "repair lines stop at the launch's cap");
+        const int before = named;
+        tally.repaired(400, 2, 400, pn::linear, name, write);
+        tally.position_bad(400, 3, 400, name);
+        expect(named == before, "past the cap no car is named");
+    }
+    {
+        Pool p(40);
+        pn::Checker checker{&sink, &owner};
+        uint64_t ticks = 0;
+        lines.clear();
+        for (size_t i = 0; i < 40; i++)
+            p.set(i, pn::BODY_LINEAR, 0, nan);
+        for (uint64_t session = 1; session <= 12; session++) {
+            checker.session(session);
+            checker.step(p.world.at(), ticks);
+            checker.step(p.world.at(), ticks);
+            if (session == 2)
+                expect(count_with(": body ") == 2 * size_t(pn::LOG_BODIES), "each session logs its own bodies");
+        }
+        expect(count_with(": body ") == size_t(pn::LOG_BODIES_TOTAL), "body lines stop at the launch's total");
     }
 
     {

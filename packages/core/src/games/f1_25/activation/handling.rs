@@ -9,6 +9,10 @@ use swofty_formats::pkg::{self, Node, Pkg, Val};
 use crate::activation::wheel_check;
 use crate::{Result, io_err};
 
+mod replaced;
+
+pub use replaced::{Carried, carried, reapply};
+
 pub const REGISTRY: &str = "vehicle.handling";
 const VEHICLES: &str = "vehicle";
 
@@ -870,17 +874,22 @@ pub fn edit_resource(res: &Resource, plan: &Plan, packer: &Packer) -> Result<Opt
     let Some((bytes, applied)) = edit_vtf_data(&data, plan)? else {
         return Ok(None);
     };
+    Ok(Some((store_vtf(res, &bytes, packer)?, applied)))
+}
+
+/// `res` with `bytes` as its document, and the string stats that go with them.
+fn store_vtf(res: &Resource, bytes: &[u8], packer: &Packer) -> Result<Resource> {
     let mut out = res.clone();
-    crate::activation::ers::set_data(packer, &mut out, 0, &bytes)?;
+    crate::activation::ers::set_data(packer, &mut out, 0, bytes)?;
     if let Some(stats) = out.fragments.get(1) {
         let old = stats.data()?;
         let version = old
             .get(4..8)
             .map_or(1, |b| u32::from_le_bytes(b.try_into().expect("4 bytes")));
-        let doc = Document::parse(&bytes)?;
+        let doc = Document::parse(bytes)?;
         crate::activation::ers::set_data(packer, &mut out, 1, &doc.string_stats(version))?;
     }
-    Ok(Some((out, applied)))
+    Ok(out)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1111,14 +1120,23 @@ pub fn build_stock(
     let out = cache.join(stamp(&stock, &sources)?);
     build.dir = Some(out.clone());
     let log = out.join(".log");
-    if !log.is_file() {
-        let mut lines = Vec::new();
+    let damaged = |rel: &&str| crate::durable::damaged(&out.join(rel)).is_some();
+    if log.is_file() && !by_rel.keys().any(damaged) {
+        build.lines = std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+    } else {
+        std::fs::remove_file(&log).ok();
         for (rel, group) in &by_rel {
             cancel()?;
-            edit_archive(&original(rel), group, &out.join(rel), &mut lines, packer)?;
+            let dst = out.join(rel);
+            std::fs::remove_file(&dst).ok();
+            edit_archive(&original(rel), group, &dst, &mut build.lines, packer)?;
         }
         std::fs::create_dir_all(&out).map_err(io_err(&out))?;
-        std::fs::write(&log, lines.join("\n")).map_err(io_err(&log))?;
+        crate::durable::mark(&out, &log, build.lines.join("\n").as_bytes());
     }
     for rel in by_rel.keys() {
         let dst = out.join(rel);
@@ -1126,11 +1144,6 @@ pub fn build_stock(
             build.replaced.insert((*rel).to_owned(), dst);
         }
     }
-    build.lines = std::fs::read_to_string(&log)
-        .unwrap_or_default()
-        .lines()
-        .map(str::to_owned)
-        .collect();
     Ok(build)
 }
 
@@ -1596,15 +1609,19 @@ pub fn build_liveries(
         };
         let out = dir.join(&l.archive);
         let log = dir.join(".log");
-        if log.is_file() {
+        let lines: Vec<String> = if log.is_file() && crate::durable::damaged(&out).is_none() {
             cached += 1;
+            std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_owned)
+                .collect()
         } else {
             edited += 1;
+            std::fs::remove_file(&log).ok();
             let mut lines = Vec::new();
-            let written = edit_archive(&src, &group, &out, &mut lines, packer).and_then(|_| {
-                std::fs::create_dir_all(&dir).map_err(io_err(&dir))?;
-                std::fs::write(&log, lines.join("\n")).map_err(io_err(&log))
-            });
+            let written = edit_archive(&src, &group, &out, &mut lines, packer)
+                .and_then(|_| std::fs::create_dir_all(&dir).map_err(io_err(&dir)));
             if let Err(e) = written {
                 std::fs::remove_dir_all(&dir).ok();
                 build.warnings.push(format!(
@@ -1613,7 +1630,9 @@ pub fn build_liveries(
                 ));
                 continue;
             }
-        }
+            crate::durable::mark(&dir, &log, lines.join("\n").as_bytes());
+            lines
+        };
         build.dirs.push(dir);
         build.lines.push(format!(
             "handling: livery {} ({}/{}) gets the handling of {}",
@@ -1622,12 +1641,7 @@ pub fn build_liveries(
             l.archive,
             l.maps.join(", ")
         ));
-        build.lines.extend(
-            std::fs::read_to_string(&log)
-                .unwrap_or_default()
-                .lines()
-                .map(str::to_owned),
-        );
+        build.lines.extend(lines);
         if out.is_file() {
             build.replaced.insert(key, out);
         }
@@ -1972,6 +1986,49 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         assert!(matches!(built, Err(crate::Error::Cancelled)));
         assert!(!kept, "a cancelled build left a result for the next one");
+    }
+
+    #[test]
+    fn a_damaged_handling_archive_is_made_again_and_the_next_build_reuses_it() {
+        use crate::erp::pack::frame_cache;
+        let dir = std::env::temp_dir().join(format!("swofty-handling-damaged-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = Document {
+            root: car(),
+            tail: Vec::new(),
+        }
+        .to_bytes();
+        let res = frame_cache::zstd_resource("eaid://vehicle_package/teams/a/a.vtf", "VTF", &data);
+        std::fs::write(dir.join("a.erp"), crate::durable::tests::archive_of(vec![res])).unwrap();
+        let maps = [HandlingMap {
+            id: "stock".into(),
+            target: Target::Stock("a.erp".into()),
+            plan: Plan::from_record(&json!({ "chassis": { "mass": 700 } })),
+            resources: None,
+            base: None,
+        }];
+        let build = || {
+            build_stock(
+                &maps,
+                &|rel| dir.join(rel),
+                &dir.join("cache"),
+                &Packer::cached(dir.join("zstd")),
+                &|| Ok(()),
+            )
+            .unwrap()
+        };
+        let first = build();
+        let out = first.replaced["a.erp"].clone();
+        let whole = std::fs::read(&out).unwrap();
+
+        crate::durable::tests::zero_in_place(&out, 0);
+        assert_eq!(build().lines, first.lines);
+        assert_eq!(std::fs::read(&out).unwrap(), whole);
+
+        std::fs::write(first.dir.as_ref().unwrap().join(".log"), "from the cache").unwrap();
+        assert_eq!(build().lines, ["from the cache"]);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -2574,6 +2631,21 @@ mod tests {
                 .unwrap()
                 .contains("(1 edited, 0 from the cache,")
         );
+
+        let whole = std::fs::read(&out).unwrap();
+        for cut in [false, true] {
+            match cut {
+                false => crate::durable::tests::zero_in_place(&out, 0),
+                true => {
+                    let file = std::fs::File::options().write(true).open(&out).unwrap();
+                    file.set_len(whole.len() as u64 / 2).unwrap();
+                }
+            }
+            let healed = pack.build(&pack.read());
+            assert_eq!(std::fs::read(&out).unwrap(), whole, "cut: {cut}");
+            let summary = healed.lines.last().unwrap();
+            assert!(summary.contains("(1 edited, 0 from the cache,"), "{summary}");
+        }
 
         pack.season(650);
         let heavier = pack.build(&pack.read());

@@ -381,14 +381,20 @@ impl Shell {
         let name = highlighted_name(a, query, p);
         let shared = a.shared();
         let ring = Ring::card(p.surface, p.hover);
-        let author = self.byline(a, format!("browser-card-by-{}", a.id), 13.5, ring, p, cx);
+        let key = format!("browser-card-by-{}", a.id);
         let version = offered
             .map(|v| format!("v{}", v.version))
             .filter(|_| also.is_empty());
         let (author, own_row) = if shared {
-            (None, Some(author))
+            let version = version.map(|v| {
+                div()
+                    .text_size(font_px(13.5))
+                    .text_color(p.text_placeholder)
+                    .child(v)
+            });
+            (version, Some(self.byline(a, key, 13.5, ring, p, cx)))
         } else {
-            (Some(author), None)
+            (Some(self.card_byline(a, key, 13.5, version, p, cx)), None)
         };
         v_flex()
             .id(SharedString::from(format!("browser-card-{}", a.id)))
@@ -422,32 +428,21 @@ impl Shell {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .line_height(line_px(21.))
                                     .text_color(p.text)
-                                    .max_h(px(42.))
+                                    .max_h(line_px(21.) * 2.)
                                     .overflow_hidden()
                                     .line_clamp(2)
                                     .text_ellipsis()
                                     .child(name),
                             )
-                            .child(
-                                h_flex()
-                                    .gap(px(5.))
-                                    .min_w_0()
-                                    .children(author)
-                                    .children(version.map(|v| {
-                                        div()
-                                            .flex_shrink_0()
-                                            .text_size(font_px(13.5))
-                                            .text_color(p.text_placeholder)
-                                            .child(if shared { v } else { format!(", {v}") })
-                                    })),
-                            ),
+                            .children(author),
                     )
                     .child(self.star_button(a, format!("browser-star-{}", a.id), false, p, cx)),
             )
             .children(own_row)
             .child(
                 div()
-                    .h(px(if shared { 42. } else { 63. }))
+                    .min_h(line_px(21.) * if shared { 2. } else { 3. })
+                    .flex_shrink_0()
                     .text_size(font_px(14.))
                     .line_height(line_px(21.))
                     .text_color(p.text_muted)

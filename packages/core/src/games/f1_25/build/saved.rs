@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -141,11 +141,32 @@ impl Saved {
         }
     }
 
+    /// The first of the archives this build placed from the cache that is not whole. The others come from
+    /// addons, whose files are flushed as they are unpacked, and are not opened.
+    fn damaged_archive(&self, store: &Store) -> Option<(&Path, &'static str)> {
+        let cache = store.root.join("cache");
+        let archives: Vec<&PathBuf> = [&self.data, &self.added, &self.loader]
+            .into_iter()
+            .flat_map(BTreeMap::values)
+            .filter(|p| p.starts_with(&cache) && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("erp")))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let looked = over_files(&archives, LOOKING, |p| crate::durable::damaged(p));
+        archives
+            .into_iter()
+            .zip(looked)
+            .find_map(|(p, why)| Some((p.as_path(), why?)))
+    }
+
     // The game folder decides whether a file is replaced or added, so a saved
     // plan only holds while each file it adds is still absent and each file it
     // replaces is still a game file. A file it adds in `swofty/` may be there:
     // an addon's helper writes it, and the install compares its bytes.
     fn unusable(&self, store: &Store, game: &Game, retained: bool) -> Option<String> {
+        if let Some((p, why)) = self.damaged_archive(store) {
+            return Some(format!("{} is damaged: {why}", p.display()));
+        }
         let sizes: Vec<_> = self.sizes.iter().collect();
         let metas = over_files(&sizes, LOOKING, |(p, _)| std::fs::metadata(p).ok());
         let mut looked = BTreeMap::new();

@@ -1094,3 +1094,16 @@ fn a_restore_keeps_a_changed_file_of_an_addon() {
     let kept = crate::addons::storage::unrecorded_dir(&f.data).join(CONFIG);
     assert_eq!(std::fs::read_to_string(kept).unwrap(), "the player's");
 }
+
+#[test]
+fn an_install_whose_journal_cannot_be_written_changes_no_game_file() {
+    let f = Fixture::new("no-journal");
+    let game = f.game();
+    let mut plan = f.plan();
+    plan.data.insert(GVDB.into(), f.built(GVDB, "db-mod"));
+    put(&f.data.join("state/journal"), "not a folder");
+    let original = f.snapshot();
+    let quiet = |_: &str| {};
+    assert!(installer(&f, &game, &quiet).apply(&plan).is_err());
+    assert_eq!(f.snapshot(), original);
+}

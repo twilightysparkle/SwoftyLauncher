@@ -1,5 +1,6 @@
-//! Discover's landing rows: Trending this month, Recently updated and New.
+//! Discover's landing rows: Trending this month, New, Recently updated and one for each of the main categories.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
@@ -7,6 +8,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
 use swofty_core::catalog::search::Query;
+use swofty_core::manifest::Category;
 use swofty_i18n::tr;
 
 use super::authors::text_link;
@@ -15,28 +17,48 @@ use super::sidebar::shelf_tint;
 use super::tiles::section_head;
 use super::*;
 use crate::shell::Shell;
+use crate::ui::carousel::Carousel;
 use crate::ui::format;
 use crate::ui::icon_image::{backdrop, icon};
 use crate::ui::kit::{Btn, DisplayText, Look};
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
-const ROW_LEN: usize = 12;
+const ROW_LEN: usize = 20;
+/// How many of one publisher's addons the New row shows.
+const NEW_EACH: usize = 2;
+/// The categories with a row of their own, in the order they show.
+const ROWS: [Category; 5] = [
+    Category::Tracks,
+    Category::Cars,
+    Category::Seasons,
+    Category::Career,
+    Category::Utility,
+];
 
 /// A sideways row of addons on Discover's landing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Strip {
     Trending,
-    Updated,
     New,
+    Updated,
+    Category(Tab),
 }
 
 impl Strip {
-    pub(super) const ALL: [Strip; 3] = [Self::Trending, Self::Updated, Self::New];
+    pub(super) const ALL: [Strip; 3] = [Self::Trending, Self::New, Self::Updated];
+
+    /// The rows under Recently updated, of the categories among `shelves`.
+    pub(super) fn categories(shelves: &[Tab]) -> impl Iterator<Item = Strip> + '_ {
+        ROWS.into_iter()
+            .map(|c| Some(Some(c)))
+            .filter(|tab| shelves.contains(tab))
+            .map(Self::Category)
+    }
 
     pub(super) fn sort(self) -> Sort {
         match self {
-            Self::Trending => Sort::Trending,
+            Self::Trending | Self::Category(_) => Sort::Trending,
             Self::Updated => Sort::Updated,
             Self::New => Sort::Newest,
         }
@@ -47,20 +69,45 @@ impl Strip {
             Self::Trending => tr("Trending this month"),
             Self::Updated => tr("Recently updated"),
             Self::New => tr("New"),
+            Self::Category(tab) => tab_label(tab),
         }
     }
 
-    fn id(self) -> &'static str {
+    fn id(self) -> String {
         match self {
-            Self::Trending => "browser-row-trending",
-            Self::Updated => "browser-row-updated",
-            Self::New => "browser-row-new",
+            Self::Trending => "browser-row-trending".to_owned(),
+            Self::Updated => "browser-row-updated".to_owned(),
+            Self::New => "browser-row-new".to_owned(),
+            Self::Category(tab) => format!("browser-row-category-{}", tab_label(tab)),
         }
     }
+}
 
-    fn slot(self) -> usize {
-        self as usize
+/// How wide the cards of a row `width` wide are: the next one always peeks in from the side.
+pub(super) fn rail_card(width: f32) -> f32 {
+    ((width - 33.) / 5.18).clamp(310., 353.).min(width).floor()
+}
+
+/// The arrows that page `rail`, the one of an end it is at greyed out.
+pub(super) fn arrows(id: &str, rail: &Carousel, p: Palette, cx: &mut Context<Shell>) -> Div {
+    let (back, on) = rail.ends();
+    if !back && !on {
+        return h_flex().h(px(34.));
     }
+    let view = cx.entity_id();
+    let arrow = |forward: bool, icon: IconName, live: bool| {
+        let rail = rail.clone();
+        Btn::icon_only(SharedString::from(format!("{id}-{forward}")), icon, p)
+            .height(34.)
+            .look(Look::Plain)
+            .disabled(!live)
+            .on_click(move |_, window, cx| rail.page(forward, view, window, cx))
+    };
+    h_flex()
+        .flex_shrink_0()
+        .gap(px(8.))
+        .child(arrow(false, IconName::ChevronLeft, back))
+        .child(arrow(true, IconName::ChevronRight, on))
 }
 
 /// Up to `n` of `shown`, the indices into `addons` Discover lists, highest `key` first and then by name.
@@ -84,17 +131,32 @@ pub(super) fn strip(addons: &[Addon], shown: &[usize], strip: Strip) -> Vec<usiz
             picked
         }
         Strip::Updated => top_by(addons, shown, ROW_LEN, |a| a.updated_at.clone()),
-        Strip::New => top_by(addons, shown, ROW_LEN, |a| a.created_at.clone()),
+        Strip::New => {
+            let mut each: HashMap<&str, usize> = HashMap::new();
+            let mut picked = top_by(addons, shown, shown.len(), |a| a.created_at.clone());
+            picked.retain(|&i| {
+                addons[i].owner().is_none_or(|o| {
+                    let n = each.entry(o.id.as_str()).or_default();
+                    *n += 1;
+                    *n <= NEW_EACH
+                })
+            });
+            picked.truncate(ROW_LEN);
+            picked
+        }
+        Strip::Category(tab) => {
+            let of_tab: Vec<usize> = shown
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    addons
+                        .get(i)
+                        .is_some_and(|a| tab.is_none_or(|t| a.category() == t))
+                })
+                .collect();
+            top_by(addons, &of_tab, ROW_LEN, |a| a.downloads_30d)
+        }
     }
-}
-
-/// Scrolls a sideways row by most of its width, within its ends.
-fn page(handle: &ScrollHandle, forward: bool) {
-    let step = handle.bounds().size.width.as_f32() * 0.75;
-    let max = handle.max_offset().x.as_f32().max(0.);
-    let now = handle.offset().x.as_f32();
-    let to = if forward { now - step } else { now + step };
-    handle.set_offset(point(Pixels::from(to.clamp(-max, 0.)), handle.offset().y));
 }
 
 impl Shell {
@@ -107,43 +169,36 @@ impl Shell {
 
     /// The row `strip` on Discover's landing: its title, See all and paging arrows, then its addons scrolling sideways.
     pub(super) fn landing_strip(
-        &self,
+        &mut self,
         strip: Strip,
         width: f32,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let shown = self.landing_shown();
+        let mut shown = self.landing_shown().to_vec();
+        if matches!(strip, Strip::Category(_)) {
+            let featured = self.featured_addons();
+            shown.retain(|&i| {
+                self.browser
+                    .addons
+                    .get(i)
+                    .is_some_and(|a| !featured.contains(&a.id))
+            });
+        }
         let picks = self::strip(&self.browser.addons, &shown, strip);
         if picks.is_empty() {
             return div().into_any_element();
         }
-        let handle = self.browser.strips[strip.slot()].clone();
+        let rail = self.browser.rails.entry(Some(strip)).or_default().clone();
+        let id = strip.id();
         let query = Query::default();
-        let wide = strip == Strip::Trending;
-        let per = if width >= 1300. {
-            4.
-        } else if width >= 960. {
-            3.
-        } else {
-            2.
-        };
-        let card_w = if wide {
-            ((width - 1. - GAP * (per - 1.)) / per).floor()
-        } else {
-            CARD_W
-        };
-        let row = h_flex()
-            .id(strip.id())
-            .w_full()
+        let card_w = rail_card(width);
+        let cards = h_flex()
             .items_stretch()
             .gap(px(GAP))
-            .overflow_x_scroll()
-            .restrict_scroll_to_axis()
-            .track_scroll(&handle)
             .children(picks.iter().enumerate().filter_map(|(rank, &i)| {
                 let a = self.browser.addons.get(i)?;
-                Some(if wide {
+                Some(if strip == Strip::Trending {
                     self.trending_card(rank + 1, a, card_w, p, cx)
                 } else {
                     div()
@@ -154,37 +209,20 @@ impl Shell {
                         .into_any_element()
                 })
             }));
-        let arrow = |forward: bool| {
-            let handle = handle.clone();
-            Btn::icon_only(
-                (strip.id(), usize::from(forward)),
-                if forward {
-                    IconName::ChevronRight
-                } else {
-                    IconName::ChevronLeft
-                },
-                p,
+        let end = h_flex()
+            .gap(px(14.))
+            .items_center()
+            .child(
+                text_link(format!("{id}-all"), tr("See all"), p)
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_strip(strip, cx))),
             )
-            .look(Look::Plain)
-            .on_click(cx.listener(move |_, _, _, cx| {
-                page(&handle, forward);
-                cx.notify();
-            }))
-        };
+            .child(arrows(&id, &rail, p, cx));
         v_flex()
             .w(px(width - 1.))
             .flex_shrink_0()
             .pb(px(GAP))
-            .child(
-                section_head(strip.title(), None, p)
-                    .child(div().flex_1())
-                    .child(
-                        text_link(format!("{}-all", strip.id()), tr("See all"), p)
-                            .on_click(cx.listener(move |this, _, _, cx| this.open_strip(strip, cx))),
-                    )
-                    .child(h_flex().gap(px(8.)).child(arrow(false)).child(arrow(true))),
-            )
-            .child(row)
+            .child(section_head(strip.title(), None, Some(end.into_any_element())))
+            .child(rail.row(SharedString::from(id), cards, f32::from(px(card_w + GAP)), cx))
             .into_any_element()
     }
 
@@ -217,18 +255,31 @@ impl Shell {
             .children(image.clone().map(|image| {
                 div()
                     .absolute()
-                    .top(px(-30.))
-                    .left(px(-30.))
-                    .w(px(width + 60.))
-                    .h(px(296.))
+                    .top_0()
+                    .left_0()
+                    .w(px(width))
+                    .h(px(236.))
                     .opacity(0.5)
-                    .child(img(backdrop(image)).size_full().object_fit(ObjectFit::Cover))
+                    .child(
+                        img(backdrop(image))
+                            .size_full()
+                            .rounded(px(12.))
+                            .object_fit(ObjectFit::Cover),
+                    )
             }))
-            .child(div().absolute().top_0().left_0().size_full().bg(linear_gradient(
-                180.,
-                linear_color_stop(soft.opacity(0.2), 0.),
-                linear_color_stop(soft.opacity(0.95), 0.8),
-            )))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .rounded(px(12.))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(soft.opacity(0.2), 0.),
+                        linear_color_stop(soft.opacity(0.95), 0.8),
+                    )),
+            )
             .child(
                 div()
                     .absolute()

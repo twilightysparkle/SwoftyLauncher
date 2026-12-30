@@ -7,10 +7,15 @@ use swofty_i18n::tr;
 use super::authors::View;
 use crate::shell::Shell;
 use crate::ui::kit::{Btn, muted};
+use crate::ui::scale::px;
 use crate::ui::theme::Palette;
 
 impl Shell {
-    pub(crate) fn discover_bar_left(&mut self, p: Palette, _cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn discover_bar_left(&mut self, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.discover_search_room() {
+            let search = self.discover_search(true, p, cx);
+            return Some(div().w_full().max_w(px(540.)).child(search).into_any_element());
+        }
         Some(muted(self.discover_count(), p).into_any_element())
     }
 

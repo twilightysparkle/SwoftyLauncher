@@ -67,14 +67,23 @@ impl Shell {
             })
             .child(self.discover_sort_pill(p, cx))
             .child(divider(p))
-            .child(self.filter_toggle(
-                Facet::State(Want::Installed),
-                IconName::CircleCheck,
-                tr("Installed"),
-                p,
-                cx,
-            ))
-            .child(self.filter_toggle(Facet::State(Want::Starred), IconName::Star, tr("Starred"), p, cx))
+            // The sidebar has these two while it shows.
+            .when(!self.discover_side_shown(), |d| {
+                d.child(self.filter_toggle(
+                    Facet::State(Want::Installed),
+                    IconName::CircleCheck,
+                    tr("Installed"),
+                    p,
+                    cx,
+                ))
+                .child(self.filter_toggle(
+                    Facet::State(Want::Starred),
+                    IconName::Star,
+                    tr("Starred"),
+                    p,
+                    cx,
+                ))
+            })
             .child(self.filter_toggle(
                 Facet::State(Want::Update),
                 IconName::CircleArrowUp,

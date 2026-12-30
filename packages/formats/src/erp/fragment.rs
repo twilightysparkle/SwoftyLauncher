@@ -121,7 +121,7 @@ impl Fragment {
             packed: raw.len(),
             reason,
         };
-        let made = frame_len(raw).map_err(|e| wrong(e.to_string()))?;
+        let made = super::decoders::frame_len(raw).map_err(|e| wrong(e.to_string()))?;
         match made == self.size {
             true => Ok(()),
             false => Err(wrong(format!(
@@ -154,20 +154,6 @@ impl Fragment {
                     reason: e.to_string(),
                 }),
             Payload::Stored { raw, .. } => Ok(std::borrow::Cow::Borrowed(raw)),
-        }
-    }
-}
-
-/// How many bytes `raw` decodes to, read through the end of its frame, without keeping them.
-pub(super) fn frame_len(raw: &[u8]) -> std::io::Result<u64> {
-    use std::io::Read;
-    let mut decoder = zstd::stream::read::Decoder::new(raw)?;
-    let mut buf = vec![0u8; 1 << 16];
-    let mut total = 0u64;
-    loop {
-        match decoder.read(&mut buf)? {
-            0 => return Ok(total),
-            n => total += n as u64,
         }
     }
 }

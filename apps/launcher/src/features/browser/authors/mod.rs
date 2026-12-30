@@ -57,6 +57,8 @@ pub(crate) enum View {
     Addon(String),
     Author(String),
     Installed(String),
+    /// The Mod Packs page an addon was opened from.
+    ModPacks,
 }
 
 fn joined(iso: &str) -> Option<String> {

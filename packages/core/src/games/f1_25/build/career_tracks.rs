@@ -6,10 +6,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::tracks::{FittedTracks, fit_tracks, track_ops};
-use super::{AsBuilt, originals, resolve, start};
+use super::{AsBuilt, originals, start};
 use crate::addons::settings::OnAddons;
 use crate::install::Game;
 use crate::manifest::AddonManifest;
+use crate::profile::resolver::{Discover, resolve_with};
 use crate::row_ids::{TrackKey, TrackOwners};
 use crate::stdlib::careers::calendar::named_codes;
 use crate::stdlib::careers::{ListSave, MissingRound, Why};
@@ -154,8 +155,10 @@ pub fn career_tracks(
     }
     let addons = store.registry()?.manifests();
     let AsBuilt { profile: p, .. } = start::as_built(store, profile, &addons)?;
-    let order = resolve(&p, &addons)?.order;
-    if let Some(stop) = crate::stdlib::deps::for_order(profile, &order, &addons, std16).stop_text() {
+    let discover = Discover::saved(&store.root);
+    let order = resolve_with(&p, &addons, &discover)?.order;
+    if let Some(stop) = crate::stdlib::deps::for_order(profile, &order, &addons, std16, &discover).stop_text()
+    {
         return Err(Error::Dependencies(stop));
     }
     let mut on = OnAddons::new(order.iter().filter_map(|id| addons.get(id)));

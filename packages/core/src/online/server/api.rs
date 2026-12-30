@@ -260,10 +260,12 @@ impl Api {
         Ok(answer.receipt)
     }
 
-    /// One in-game request of the bridge: `{status, body}` as the server built it for the game.
+    /// One in-game request of the bridge: `{status, body}` as the server built it for the game. The game asks four
+    /// times in a row while it loads a track, so the ones known to only read share a connection.
     pub fn game_f1os(&self, request: &Value) -> Result<Value, ApiError> {
-        let body = ("application/json".to_owned(), request.to_string().into_bytes());
-        self.send("POST", "/v1/tt/game/f1os", Some(body), GAME_TIMEOUT)
+        let (path, body) = ("/v1/tt/game/f1os", request.to_string().into_bytes());
+        let body = ("application/json", &body[..]);
+        self.request("POST", path, &[], body, GAME_TIMEOUT, may_repeat(request))
     }
 
     /// What the server offers as the integrity module: its version, size, hash and signature. `timeout` is
@@ -340,9 +342,9 @@ impl Api {
             "PUT",
             &format!("/v1/tt/laps/{id}/game-replay"),
             &[("X-Swofty-Replay-Setup", setup)],
-            "application/octet-stream",
-            file,
+            ("application/octet-stream", file),
             REPLAY_TIMEOUT,
+            false,
         )
         .map(|_| ())
     }
@@ -471,7 +473,7 @@ impl Api {
         timeout: Duration,
     ) -> Result<T, ApiError> {
         let (content_type, bytes) = body.unwrap_or_else(|| ("application/json".into(), Vec::new()));
-        self.request(method, path, &[], &content_type, &bytes, timeout)
+        self.request(method, path, &[], (&content_type, &bytes), timeout, false)
     }
 
     /// A call with any method and an optional JSON body whose answer comes back as sent, whatever its status, for
@@ -483,7 +485,14 @@ impl Api {
         body: Option<&Value>,
     ) -> Result<(u16, Option<u64>, String), ApiError> {
         let bytes = body.map(|b| b.to_string().into_bytes()).unwrap_or_default();
-        self.exchange(method, path, &[], "application/json", &bytes, BOARD_TIMEOUT)
+        self.exchange(
+            method,
+            path,
+            &[],
+            ("application/json", &bytes),
+            BOARD_TIMEOUT,
+            false,
+        )
     }
 
     fn request<T: serde::de::DeserializeOwned>(
@@ -491,12 +500,11 @@ impl Api {
         method: &str,
         path: &str,
         headers: &[(&str, &str)],
-        content_type: &str,
-        bytes: &[u8],
+        body: (&str, &[u8]),
         timeout: Duration,
+        again: bool,
     ) -> Result<T, ApiError> {
-        let (status, retry_after, text) =
-            self.exchange(method, path, headers, content_type, bytes, timeout)?;
+        let (status, retry_after, text) = self.exchange(method, path, headers, body, timeout, again)?;
         if !(200..300).contains(&status) {
             let mut e = ApiError::from_body(status, &text);
             e.retry_after = e.retry_after.or(retry_after);
@@ -515,14 +523,17 @@ impl Api {
         })
     }
 
+    /// One call and its status, `Retry-After` seconds and answer. `body` is its content type and bytes. `again` says
+    /// that the server may get the call twice, so a `POST` can go over a kept connection, see
+    /// [`pool::post_that_reads`].
     fn exchange(
         &self,
         method: &str,
         path: &str,
         headers: &[(&str, &str)],
-        content_type: &str,
-        bytes: &[u8],
+        body: (&str, &[u8]),
         timeout: Duration,
+        again: bool,
     ) -> Result<(u16, Option<u64>, String), ApiError> {
         if !http::bearer_allowed(&self.server) {
             return Err(ApiError::network(format!(
@@ -530,6 +541,7 @@ impl Api {
                 self.server
             )));
         }
+        let (content_type, bytes) = body;
         let url = format!("{}{path}", self.server);
         let auth = format!("Bearer {}", self.token);
         fn dress<B>(
@@ -562,6 +574,7 @@ impl Api {
             "PUT" => dress(ureq::put(&url), &all, timeout).send(bytes),
             "PATCH" => dress(ureq::patch(&url), &all, timeout).send(bytes),
             "DELETE" => dress(ureq::delete(&url).force_send_body(), &all, timeout).send(bytes),
+            "POST" if again => pool::post_that_reads(&url, bytes, |post| dress(post, &all, timeout)),
             _ => dress(ureq::post(&url), &all, timeout).send(bytes),
         };
         let mut response =
@@ -604,6 +617,15 @@ impl Boards for Api {
     }
 }
 
+/// Whether an in-game request is one the server may get twice: a lookup that only reads, or at most extends the
+/// sign-in like any other call. One it doesn't know may not.
+fn may_repeat(request: &Value) -> bool {
+    matches!(
+        request["method"].as_str(),
+        Some("GetBinaryDataForUser" | "GetTTLeaderboard")
+    )
+}
+
 fn gzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     enc.write_all(bytes)?;
@@ -613,6 +635,14 @@ fn gzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
 #[cfg(test)]
 pub(in crate::online) mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_in_game_lookups_may_be_sent_twice() {
+        let reads = |method: &str| may_repeat(&serde_json::json!({ "method": method }));
+        assert!(reads("GetTTLeaderboard") && reads("GetBinaryDataForUser"));
+        assert!(!reads("AddLeaderboardEntry") && !reads("GetSomethingNew"));
+        assert!(!may_repeat(&serde_json::json!({})));
+    }
 
     #[test]
     fn no_way_to_the_server_is_told_from_a_slow_one() {
@@ -651,6 +681,16 @@ pub(in crate::online) mod tests {
         )
         .unwrap();
         assert_eq!((u.rank, u.best), (Some(12), Some(true)));
+    }
+
+    #[test]
+    fn a_bad_answer_to_an_in_game_lookup_names_the_method_as_it_was_sent() {
+        let (url, t) = serve("200 OK", "not json");
+        let e = Api::with_server(&url, "tok")
+            .game_f1os(&serde_json::json!({ "method": "GetTTLeaderboard" }))
+            .unwrap_err();
+        t.join().unwrap();
+        assert!(e.message.contains("answer to POST /v1/tt/game/f1os is not valid"));
     }
 
     #[test]

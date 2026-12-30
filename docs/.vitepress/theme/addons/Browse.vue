@@ -6,7 +6,7 @@ import Segments from "../tt/Segments.vue";
 import { useLoad, usePlace } from "../site/place";
 import Byline from "../site/Byline.vue";
 import AddonRow from "./AddonRow.vue";
-import { CATEGORIES, categoryOf, listAddons, short, SORTS, sorted } from "./data";
+import { CATEGORIES, categoryOf, listAddons, short, SORTS, sorted, SUBCATEGORIES, subcategoriesOf } from "./data";
 
 const props = defineProps<{ game: string }>();
 const place = usePlace();
@@ -14,17 +14,26 @@ const state = useLoad(() => listAddons(props.game), () => props.game);
 const search = ref(place.query.q ?? "");
 const shown = ref(40);
 const sort = computed(() => place.query.sort ?? "stars");
-const category = computed(() => CATEGORIES.find((c) => c.id === place.query.category));
+const category = computed(() => {
+  const id = place.query.category === "liveries" ? "cars" : place.query.category;
+  return CATEGORIES.find((c) => c.id === id);
+});
 const all = computed<any[]>(() => state.data ?? []);
+const cars = computed(() => (category.value?.id === "cars" ? all.value.filter((a) => categoryOf(a) === "cars") : []));
+const subs = computed(() =>
+  SUBCATEGORIES.map((s) => ({ ...s, count: cars.value.filter((a) => subcategoriesOf(a).some((x) => x.id === s.id)).length })).filter((s) => s.count),
+);
+const sub = computed(() => subs.value.find((s) => s.id === place.query.sub));
 
 watch(search, (q) => place.set({ q: q.trim() || null }));
-watch(() => [props.game, sort.value, category.value, search.value], () => (shown.value = 40));
+watch(() => [props.game, sort.value, category.value, sub.value?.id, search.value], () => (shown.value = 40));
 
 const words = computed(() => search.value.trim().toLowerCase().split(/\s+/).filter(Boolean));
 const found = computed(() =>
   sorted(
     all.value.filter((a) => {
       if (category.value && categoryOf(a) !== category.value.id) return false;
+      if (sub.value && !subcategoriesOf(a).some((x) => x.id === sub.value!.id)) return false;
       const by = a.publishers?.length ? a.publishers.map((p: any) => p.name).join(" ") : (a.publisher?.name ?? a.author);
       const text = `${a.name} ${a.id} ${by} ${a.summary}`.toLowerCase();
       return words.value.every((w) => text.includes(w));
@@ -88,6 +97,10 @@ const front = computed(() => !words.value.length && !category.value);
       <span class="tt-quiet">{{ found.length }}</span>
       <a v-if="category" class="tt-quiet" :href="place.link({ game: place.query.game })">Show all categories</a>
     </header>
+    <nav v-if="subs.length" class="ab-subs" aria-label="Subcategory">
+      <a :href="place.link({ ...place.query, sub: null })" :aria-current="sub ? undefined : 'true'">All <span>{{ cars.length }}</span></a>
+      <a v-for="s in subs" :key="s.id" :href="place.link({ ...place.query, sub: s.id })" :aria-current="sub?.id === s.id ? 'true' : undefined">{{ s.name }} <span>{{ s.count }}</span></a>
+    </nav>
     <ul class="ab-list"><li v-for="a in found.slice(0, shown)" :key="a.id"><AddonRow :addon="a" /></li></ul>
     <button v-if="found.length > shown" type="button" class="sw-btn tt-load" @click="shown += 40">Show more addons</button>
     <Note v-if="!found.length" title="Nothing matches" text="Try another word, or another game." />

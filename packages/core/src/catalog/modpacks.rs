@@ -30,6 +30,19 @@ pub struct Modpack {
     pub addons: Vec<String>,
     #[serde(default, deserialize_with = "text")]
     pub updated_at: String,
+    /// Who made it; `None` when the registry doesn't say.
+    #[serde(default)]
+    pub author: Option<Author>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Author {
+    #[serde(default, deserialize_with = "text")]
+    pub id: String,
+    #[serde(default, deserialize_with = "text")]
+    pub name: String,
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 /// Where an installed modpack stands against the registry's.
@@ -53,6 +66,14 @@ impl Modpack {
             addons: self.addons.clone(),
             unknown: Default::default(),
         }
+    }
+
+    /// The name to credit it to, where there is one.
+    pub fn author_name(&self) -> Option<&str> {
+        self.author
+            .as_ref()
+            .map(|a| a.name.trim())
+            .filter(|n| !n.is_empty())
     }
 
     /// Its addons the catalog lists, in its order.
@@ -166,13 +187,17 @@ mod tests {
     fn reads_the_list_and_skips_what_it_cannot_read() {
         let text = r#"{"modpacks":[
             {"id":"swofty-seasons","name":"SWOFTY Seasons","summary":null,"icon":"https://x/i.png",
-             "addons":["a.one","a.two"],"updated_at":"2026-12-04T00:00:00Z","extra":1},
+             "addons":["a.one","a.two"],"updated_at":"2026-12-04T00:00:00Z","extra":1,
+             "author":{"id":"7","name":"Ada","avatar":null}},
+            {"id":"nobody","name":"Nobody","addons":["a.one"],"author":null},
             {"id":"empty","name":"Empty","addons":[]},
             {"name":"no id","addons":["a"]},
             {"id":"odd","addons":"nope"}
         ]}"#;
         let packs = parse(text).unwrap();
-        assert_eq!(packs.len(), 1);
+        assert_eq!(packs.len(), 2);
+        assert_eq!(packs[0].author_name(), Some("Ada"));
+        assert_eq!(packs[1].author_name(), None);
         assert_eq!(packs[0].name, "SWOFTY Seasons");
         assert_eq!(packs[0].summary, "");
         assert_eq!(packs[0].pack().addons, ["a.one", "a.two"]);

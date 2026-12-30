@@ -14,6 +14,7 @@ pub mod cache;
 pub mod catalog;
 pub mod data;
 pub mod diagnostics;
+mod durable;
 pub mod game_folder;
 pub mod games;
 pub mod home;
@@ -510,6 +511,7 @@ pub fn damaged_state(data: &std::path::Path) -> Vec<std::path::PathBuf> {
         data.to_path_buf(),
         data.join("state"),
         data.join("state/journal"),
+        crate::game_folder::journal::Journal::retired_dir(data),
         data.join("profiles"),
     ];
     if let Ok(rd) = std::fs::read_dir(data.join("baseline")) {

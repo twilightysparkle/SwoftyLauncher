@@ -43,6 +43,21 @@ pub(super) fn found_in(at: &str, erp: &str, resource: &str) -> bool {
         .is_some_and(|r| r.starts_with(": ") || r.starts_with(' '))
 }
 
+/// Room for the kept reports of the UI check, most of them a few KB.
+const UI_CHECKS_BYTES: u64 = 4 << 20;
+
+/// The key a UI check's report is kept under: the UI resources it was given, by their `digests`, and the check with the
+/// rules and the catalog it goes by, which the pipeline hash covers.
+fn ui_check_key<'d>(digests: impl Iterator<Item = &'d [u8; 32]>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(format!("ui-check 1|{}|", env!("SWOFTY_PIPELINE")));
+    for d in digests {
+        h.update(d);
+    }
+    crate::game_folder::baseline::hex(&h.finalize())
+}
+
 impl ErpBuild<'_> {
     /// The warnings for the handling files addons wrote that move a stock car's wheels: its render positions,
     /// visual height offsets or tyre sizes, beyond [`wheel_check::TOLERANCE`].
@@ -100,7 +115,14 @@ impl ErpBuild<'_> {
     /// last wrote its resource, as `name` gives it. A name that no longer
     /// matches its stored hash is a warning: the game finds the node, event or
     /// signal by the stored hash, as it did before the rename.
-    pub fn check_ui(&self, name: &dyn Fn(&str) -> String) -> Result<Vec<String>> {
+    ///
+    /// The report of a check without a broken rule is kept in `kept`, so a build whose UI resources are the ones of an
+    /// earlier build only reads them.
+    pub fn check_ui(
+        &self,
+        name: &dyn Fn(&str) -> String,
+        kept: Option<&std::path::Path>,
+    ) -> Result<Vec<String>> {
         use crate::ui::check::{ArchiveUi, Finding, STALE_HASH};
         let ui = |r: &Resource| matches!(r.kind().as_str(), "UIDF" | SCENE) && !r.name.contains('?');
         let frags = |r: &Resource| {
@@ -136,19 +158,28 @@ impl ErpBuild<'_> {
                 };
                 now.resources.insert(r.name.clone(), entry);
             }
-            Ok::<_, Error>((now, was))
+            let digest = kept.map(|_| [now.digest(), was.digest()]);
+            Ok::<_, Error>(((now, was), digest))
         })?;
+        let (read, digests): (Vec<_>, Vec<_>) = read.into_iter().unzip();
         let (edited, stock): (Vec<_>, Vec<_>) = read.into_iter().unzip();
         if edited.is_empty() {
             return Ok(Vec::new());
         }
         let report = crate::diagnostics::phases::time_part("build.check.ui.report", || {
-            crate::ui::check::archives(
-                &edited,
-                &stock,
-                crate::ui::catalog::stock(),
-                crate::ui::catalog::engine(),
-            )
+            let check = || {
+                crate::ui::check::archives_in_short(
+                    &edited,
+                    &stock,
+                    crate::ui::catalog::stock(),
+                    crate::ui::catalog::engine(),
+                )
+            };
+            let Some(kept) = kept else { return check() };
+            let key = ui_check_key(digests.iter().flatten().flatten());
+            // A name that no longer matches its hash is only a warning, below.
+            let keep = |r: &crate::ui::check::Report| r.hard.iter().all(|f| f.code == STALE_HASH);
+            crate::cache::kept_answer(kept, &key, UI_CHECKS_BYTES, keep, check)
         })
         .map_err(|e| fail(format!("checking UI edits: {e}")))?;
         let by = |f: &Finding| {

@@ -184,7 +184,7 @@ void arm_next_hook_guard()
         }
 }
 
-void install_mid_hook(const MidHookSpec &spec)
+static void install_one_mid_hook(const MidHookSpec &spec)
 {
     char v[16] = {};
     if (env_off(spec.env, v, spec.off_value)) {
@@ -200,6 +200,13 @@ void install_mid_hook(const MidHookSpec &spec)
         return;
     }
     swofty::log("%s", lines::armed(spec.name, spec.armed).c_str());
+}
+
+void install_mid_hook(const MidHookSpec &spec)
+{
+    install_one_mid_hook(spec);
+    if (spec.also)
+        install_mid_hook(*spec.also);
 }
 
 }

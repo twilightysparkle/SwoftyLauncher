@@ -1,6 +1,8 @@
+#include "core/hooks/guard.hpp"
 #include "core/live/entrant_ids.hpp"
 #include "core/live/live_bus.hpp"
 #include "core/live/live_car_logic.hpp"
+#include "core/live/live_copy.hpp"
 #include "core/live/live_rows.hpp"
 #include "core/live/live_snapshot.hpp"
 #include "core/live/live_state.hpp"
@@ -75,10 +77,20 @@ const Named SITE_NAMES[] = {
     {"Ne_Subscribe_BusMessage", &lv::Sites::bus_subscribe},
 };
 
-bool kernel_copy(void *, uintptr_t addr, void *dst, size_t n)
+bool kernel_copy(uintptr_t addr, void *dst, size_t n)
 {
     SIZE_T got = 0;
     return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(addr), dst, n, &got) && got == n;
+}
+
+bool game_copy(void *, uintptr_t addr, void *dst, size_t n)
+{
+    return lv::copy_game(
+        addr, dst, n, [](uintptr_t at, size_t size) { return swofty::mem::readable(at, size); },
+        [](void *out, uintptr_t at, size_t size) {
+            return swofty_core::hooks::guard::copy_expecting_fault(out, reinterpret_cast<const void *>(at), size);
+        },
+        kernel_copy);
 }
 
 bool env_on(const char *name)
@@ -211,8 +223,8 @@ uint64_t bus_on_status(void *, const uint8_t *msg)
 uintptr_t bus_alloc(uintptr_t allocator, uintptr_t fn, uintptr_t ctx)
 {
     uintptr_t vt = 0, call = 0;
-    if (!kernel_copy(nullptr, allocator, &vt, sizeof vt) || !vt ||
-        !kernel_copy(nullptr, vt + lv::bus::allocator_alloc, &call, sizeof call) || !call ||
+    if (!game_copy(nullptr, allocator, &vt, sizeof vt) || !vt ||
+        !game_copy(nullptr, vt + lv::bus::allocator_alloc, &call, sizeof call) || !call ||
         (g_sites.image_hi && (call < g_sites.image_lo || call >= g_sites.image_hi)))
         return 0;
     void *p =
@@ -236,7 +248,7 @@ void bus_arm(double now)
         return;
     g_bus_tried = now;
     lv::bus::Ops o;
-    o.mem.fn = kernel_copy;
+    o.mem.fn = game_copy;
     o.bus_slot = g_sites.bus_slot;
     o.alloc = bus_alloc;
     o.subscribe = bus_subscribe;
@@ -339,7 +351,7 @@ void publish()
     g_snap.weather = {};
     if (g_snap.valid)
         g_snap.weather = lv::sample_weather(g_weather_surface, g_rainfall_proven, [](uintptr_t address, auto &value) {
-            return kernel_copy(nullptr, address, &value, sizeof value);
+            return game_copy(nullptr, address, &value, sizeof value);
         });
     g_snap.memory_clock = g_live->ses.have & lv::CLOCK_HAVE;
     std::memcpy(g_snap.cars, g_live->cars, sizeof g_snap.cars);
@@ -644,7 +656,7 @@ void live_setup()
         return;
     }
     lv::Mem mem;
-    mem.fn = kernel_copy;
+    mem.fn = game_copy;
     const auto running = runtime::running_build();
     if (runtime::build_proof::proven_on(live_car::TRACK_WETNESS, running))
         g_weather_surface = live_car::resolve_weather_surface();
@@ -798,7 +810,7 @@ Read read_car(uint32_t vehicle, Ids &out, std::string *why)
         return Read::off;
     }
     lv::Mem mem;
-    mem.fn = kernel_copy;
+    mem.fn = game_copy;
     uintptr_t system = system_by_key(mem, sites.game_manager, sites.key_game_mode, mode_slot);
     if (!system) {
         if (why)

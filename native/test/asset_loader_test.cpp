@@ -317,6 +317,23 @@ static void test_unfinished_files()
     CHECK(has(g.text(), "waiting requests not readable"));
 }
 
+static void test_same_file()
+{
+    Game g;
+    CHECK(!al::same(al::mark(g.loader_now()), al::mark(g.loader_now())));
+    g.m.put<uint64_t>(Game::pending, Game::info);
+    g.m.put<uint64_t>(Game::loader + al::kPendingEnd, Game::pending + 8);
+    g.file(Game::info, 10, 3, Game::list);
+    g.m.put<uint8_t>(Game::others + 5 * 0x40 + al::kStatus, 2);
+    const al::Mark before = al::mark(g.loader_now());
+    CHECK(before.files == 1);
+    CHECK(al::same(before, al::mark(g.loader_now())));
+    g.file(Game::info, 10, 6, Game::list);
+    g.m.put<uint8_t>(Game::others + 7 * 0x40 + al::kStatus, 2);
+    CHECK(!al::same(before, al::mark(g.loader_now())));
+    CHECK(!al::same(before, al::Mark{}));
+}
+
 static void test_first_not_ready()
 {
     Game g;
@@ -549,6 +566,7 @@ int main()
     test_other_states();
     test_left_behind();
     test_unfinished_files();
+    test_same_file();
     test_first_not_ready();
     test_damaged_list();
     test_archive_names();

@@ -1,3 +1,4 @@
+mod decoders;
 mod encoders;
 mod file;
 mod fragment;

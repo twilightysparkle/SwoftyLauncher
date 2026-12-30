@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::game_folder::baseline::{Baseline, DepotHashes, FileRecord, Objects};
+use crate::game_folder::journal::Journal;
 use crate::install::{Conflict, Drift, Game, Installer, RolledBack};
 use crate::{Error, Result, io_err, read_json, write_json};
 
@@ -107,6 +108,31 @@ pub(crate) fn foreign_owner(data: &Path, game: &Path) -> Option<PathBuf> {
     owner(game).filter(|o| !same_dir(o, data) && lock_path(o).is_file())
 }
 
+/// Another copy of F1 25 whose [`OWNER_FILE`] still names `data`: what was placed there was never rolled back.
+pub fn claimed_copy(data: &Path, game: &Path) -> Option<PathBuf> {
+    let config = crate::store::Store::new(data.to_path_buf()).config();
+    crate::games::f1_25::copies(&config)
+        .into_iter()
+        .map(|copy| copy.dir)
+        .find(|dir| !same_dir(dir, game) && owner(dir).is_some_and(|o| same_dir(&o, data)))
+}
+
+/// Whether an open journal of a folder that is gone added files `game` holds: the folder was moved there.
+pub fn moved_into(data: &Path, game: &Path) -> Result<bool> {
+    Ok(Journal::open(data)?
+        .iter()
+        .any(|j| j.out_of_reach() && j.added_files_in(game, &Default::default())))
+}
+
+/// The game folder of an open journal that is not `game`, one that can be reached before one that can't.
+pub fn left_open_elsewhere(data: &Path, game: &Path) -> Result<Option<PathBuf>> {
+    Ok(Journal::open(data)?
+        .into_iter()
+        .filter(|j| j.game.as_deref().is_some_and(|dir| !same_dir(dir, game)))
+        .min_by_key(Journal::out_of_reach)
+        .and_then(|j| j.game))
+}
+
 /// Refused while [`foreign_owner`] holds its session lock.
 pub fn refuse_foreign_session(data: &Path, game: &Path) -> Result<()> {
     match foreign_owner(data, game) {
@@ -148,7 +174,7 @@ impl Recovered {
     /// Whether an unfinished session left anything that was put back.
     pub fn recovered(&self) -> bool {
         self.offline
-            || self.journals.iter().any(|j| j.session)
+            || self.journals.iter().any(|j| j.session && j.left_open.is_none())
             || !self.swept.is_empty()
             || !self.cleared.is_empty()
     }
@@ -168,6 +194,10 @@ impl Recovered {
         }
         out.extend(self.offline_notes.iter().cloned());
         for j in &self.journals {
+            if let Some(why) = &j.left_open {
+                out.push(format!("journal {} stays open: {why}", j.id));
+                continue;
+            }
             let what = if j.session {
                 "a session left open"
             } else {
@@ -204,6 +234,7 @@ impl Recovered {
 /// `sessions/orphaned-logs`). Holding `lock` proves no session is live.
 pub fn recover(lock: &SessionLock, data: &Path, game: &Game, scope: Scope) -> Result<Recovered> {
     let _ = lock;
+    Journal::remove_temporaries(data).ok();
     let mut r = Recovered::default();
     match relocate_offline(data, &game.dir) {
         Ok(note) => {
@@ -445,6 +476,7 @@ pub fn restore_locked_with(
     steam: &dyn DepotHashes,
 ) -> Result<Restored> {
     refuse_foreign_session(data, &game.dir)?;
+    Journal::remove_temporaries(data).ok();
     let mut out = Restored::default();
     out.notes.extend(relocate_offline(data, &game.dir)?);
     if let Some(notes) = crate::offline::restore_pending(data, &game.dir)? {
@@ -466,6 +498,25 @@ pub fn restore_locked_with(
         Blocked::clear(data)?;
     }
     let (left, aside) = Installer::new(data, game).restore_setting_aside()?;
+    // A damaged journal names no game folder, so it stays while another copy may be the one it is of.
+    let elsewhere = left_open_elsewhere(data, &game.dir)?;
+    if let Some(dir) = &elsewhere {
+        out.notes.push(format!(
+            "mods may still be applied to F1 25 in {}: its journal stays open",
+            dir.display()
+        ));
+    }
+    // A copy that is gone for now doesn't keep the damaged journals: it may never come back.
+    let waited_for = Journal::open(data)?
+        .iter()
+        .any(|j| !j.out_of_reach() && j.game.as_deref().is_some_and(|dir| !same_dir(dir, &game.dir)));
+    if left.is_empty()
+        && !waited_for
+        && Journal::any_damaged(data)?
+        && claimed_copy(data, &game.dir).is_none()
+    {
+        Journal::retire_damaged(data)?;
+    }
     out.left = left;
     out.set_aside.extend(aside);
     Ok(out)

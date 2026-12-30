@@ -28,6 +28,11 @@ int isolated_call(SwoftyHookFn fn, void *user, SwoftyHookCall *call, Seen *seen)
 int blamed_call(SwoftyHookFn fn, void *user, SwoftyHookCall *call, BlameFn blame, const void *ctx);
 bool recoverable(unsigned long code);
 bool copy_memory(void *out, const void *from, size_t n);
+// A copy that may meet a page the game has just freed. It catches every fault such a read can raise (read_fault), and
+// expected_fault() tells the crash handler, on this thread and during the copy, to write no report for it.
+bool copy_expecting_fault(void *out, const void *from, size_t n);
+bool read_fault(unsigned long code);
+bool expected_fault(unsigned long code);
 bool isolated_service(SwoftyServiceFn fn, void *user, const void *table, size_t size, uint32_t version, Seen *seen);
 
 }

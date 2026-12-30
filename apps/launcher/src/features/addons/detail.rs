@@ -1,7 +1,7 @@
-use super::SPLIT_AT;
 use super::model::{Tab, back_offset, row_of};
 use super::panel_fit::overflows;
 use super::row::experimental_labels;
+use super::{DETAIL_W, SPLIT_AT};
 use crate::features::browser::Browser;
 use crate::services::library::{AddonItem, Changes, Source};
 use crate::shell::Shell;
@@ -99,7 +99,7 @@ impl Shell {
         }
         let wide = width >= 600.;
         let head = self
-            .workspace_head(m, wide, p, cx)
+            .workspace_head(m, wide, width < DETAIL_W, p, cx)
             .child(self.workspace_tabs(m, p, cx));
         let foot = self.workspace_foot(m, p, cx);
         let pad = if wide { 28. } else { 20. };

@@ -430,8 +430,17 @@ inline Car car_of(const std::string &team, const Value &t, const Lookup &lookup,
             car.folder = db_text(read, std::string(DB_PACKAGES) + "[_metadata_=" + ref_key((*p)["donor"].as_string()) +
                                            "].ai_package_folder");
     }
+    // A car whose package was left out keeps its donor's: the row says which package and asset the game loads.
+    std::string loaded = db_text(read, row(label) + ".vehicle_package");
+    std::string loaded_asset = db_text(read, row(label) + ".asset_filename");
+    bool left_out = !loaded.empty() && (!pkg.empty() ? loaded != pkg : !loaded_asset.empty() && loaded_asset != car.asset);
+    if (left_out) {
+        car.asset = loaded_asset;
+        car.folder.clear();
+        pkg = loaded;
+    }
     if (pkg.empty())
-        pkg = db_text(read, row(label) + ".vehicle_package");
+        pkg = loaded;
     if (pkg.empty() && !donor.empty())
         pkg = db_text(read, row(donor) + ".vehicle_package");
     if (car.folder.empty() && !pkg.empty())

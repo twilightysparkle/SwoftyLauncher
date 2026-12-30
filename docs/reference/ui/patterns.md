@@ -288,7 +288,7 @@ prop-dropped                                   a property the stock node sets an
 
 ### Where it runs
 
-- Every addon build: after an addon's ERP operations apply, every archive with a changed `.ui` or `.idf` goes through `check::archives` against its stock copy. Hard findings stop the build.
+- Every addon build: after an addon's ERP operations apply, every archive with a changed `.ui` or `.idf` goes through `check::archives` against its stock copy. Hard findings stop the build. The build names the first three warnings of each rule and node type in a file and counts the rest; the command below lists them all.
 - Every addon screen in `operations.screens`: hard findings stop the build; warnings go in the build's warnings.
 - The core menu build: the hard checks run on every ADDON SETTINGS screen it generates. Menu edits written with `write_erp` call `check::archive_files(&[(name, stock archive, built archive), …])` and stop on hard findings.
 - By hand:

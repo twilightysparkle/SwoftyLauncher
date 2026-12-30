@@ -108,8 +108,13 @@ fn unique() -> String {
     )
 }
 
+/// Whether `dxil` is a signed container of the length its header names, so a cached one that lost its end is
+/// compiled again.
 fn signed(dxil: &[u8]) -> bool {
-    dxil.len() >= 20 && dxil.starts_with(b"DXBC") && dxil[4..20].iter().any(|&b| b != 0)
+    dxil.len() >= 28
+        && dxil.starts_with(b"DXBC")
+        && dxil[4..20].iter().any(|&b| b != 0)
+        && u32::try_from(dxil.len()).is_ok_and(|len| dxil[24..28] == len.to_le_bytes())
 }
 
 fn valid(blob: &[u8], target: Target) -> bool {
@@ -270,7 +275,17 @@ pub fn compile_pass(
         )
         .into());
     }
-    std::fs::rename(&out, &cached).map_err(|e| format!("{}: {e}", cached.display()))?;
+    let flushed = std::fs::File::options()
+        .write(true)
+        .open(&out)
+        .and_then(|file| file.sync_all());
+    match flushed {
+        Ok(()) => std::fs::rename(&out, &cached).map_err(|e| format!("{}: {e}", cached.display()))?,
+        // It is used this once and compiled again next time.
+        Err(_) => {
+            let _ = std::fs::remove_file(&out);
+        }
+    }
     Ok(blob)
 }
 
@@ -346,6 +361,17 @@ float4 apply(float2 uv, uint2 pixel)
         std::fs::write(dir.join("common.hlsli"), "float mix_alpha() { return 1.0; }\n").unwrap();
         let cache = dir.join("cache");
         (parse_effect(JSON, Origin::Library).unwrap(), dir, cache)
+    }
+
+    #[test]
+    fn a_container_that_is_not_the_length_it_names_is_not_taken() {
+        let mut blob = vec![1; 64];
+        blob[..4].copy_from_slice(b"DXBC");
+        blob[24..28].copy_from_slice(&64u32.to_le_bytes());
+        assert!(signed(&blob));
+        assert!(!signed(&blob[..32]));
+        blob.extend([0; 8]);
+        assert!(!signed(&blob));
     }
 
     #[test]

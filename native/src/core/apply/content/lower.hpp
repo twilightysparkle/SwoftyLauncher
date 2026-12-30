@@ -102,6 +102,8 @@ struct Plan {
     std::vector<std::string> lines;
     std::vector<std::string> status;
     std::vector<std::string> virtual_lists;
+    // The row label of a car that keeps its donor's files (lower_vehicle).
+    std::string donor_files;
     std::size_t keys = 0;
     std::size_t refused = 0;
 };
@@ -363,6 +365,10 @@ inline void lower_engine_sound(const std::string &id, const Value &rec, Plan &pl
     plan.lines.push_back("engine_sound " + id + ": bundle " + name + ", settings from " + from);
 }
 
+inline constexpr const char *PACKAGE_SLOTS_FULL =
+    "car package slots are full, so some cars show as the car they are based on, without their own liveries. Turn off "
+    "a season addon to get them back";
+
 inline void lower_vehicle_package(const std::string &id, const Value &rec, Plan &plan, const StatIds &stat = {})
 {
     plan.owner = addon_of(id);
@@ -382,8 +388,9 @@ inline void lower_vehicle_package(const std::string &id, const Value &rec, Plan 
                              (sid ? "stat id " + std::to_string(*sid) : std::string("no stat id")) + " is outside 0-" +
                              std::to_string(VEHICLE_PACKAGE_MAX) +
                              ", which is all the game keeps for a vehicle package; the package is left out and its "
-                             "cars use " +
-                             donor);
+                             "cars keep the package of the car they are based on");
+        if (!sid)
+            plan.status.push_back(PACKAGE_SLOTS_FULL);
         plan.refused++;
         return;
     }
@@ -417,18 +424,21 @@ inline void lower_vehicle(const std::string &id, const Value &rec, const Lookup 
     if (rec["tyre_wear_scale"].is_number())
         set["tyre_wear_scale"] = text(rec["tyre_wear_scale"]);
     std::string left_out;
+    bool keeps_donor = false;
     if (rec["package"].is_string()) {
-        if (dropped && dropped->count(std::string(rec["package"].as_string())))
+        if (dropped && dropped->count(std::string(rec["package"].as_string()))) {
             left_out = std::string(rec["package"].as_string());
-        else
+            keeps_donor = true;
+        } else
             set["vehicle_package"] = key_of(rec["package"].as_string());
-    }
+    } else
+        keeps_donor = dropped && dropped->count(drop_key("files", donor));
     if (rec["drs_capable"].is_bool())
         set["drs_capable"] = text(rec["drs_capable"]);
     if (rec["engine"].is_string())
         set["engine"] = key_of(rec["engine"].as_string());
     const Value &ai = rec["ai"]["asset_filename"];
-    if (ai.is_string() && ai.as_string() != "auto")
+    if (!keeps_donor && ai.is_string() && ai.as_string() != "auto")
         set["asset_filename"] = ai;
     auto sid = stat_of(stat, "vehicle", id, pin_of(rec));
     if ((!sid && stat) || (sid && *sid > VEHICLE_STAT_MAX)) {
@@ -442,10 +452,14 @@ inline void lower_vehicle(const std::string &id, const Value &rec, const Lookup 
     if (sid)
         set["stat_id"] = std::to_string(*sid);
     push_row(plan, "entrants.vehicles", std::string(VEHICLES) + "[_metadata_=" + donor + "]", std::move(set));
+    if (keeps_donor)
+        plan.donor_files = label;
     std::string line =
         "vehicle " + id + ": row " + label + " from " + donor + (sid ? ", stat id " + std::to_string(*sid) : std::string());
     if (!left_out.empty())
-        line += ", package " + left_out + " has no stat id and is left out, so it keeps the package of " + donor;
+        line += ", package " + left_out + " is left out, so it keeps the package of " + donor;
+    if (keeps_donor)
+        line += "; no livery, garage or box files are written for it";
     const Value &sound_id = rec["engine_sound"];
     if (sound_id.is_string() && rec["audio_switch"].is_string() && rec["audio_from"].is_string()) {
         const Value *sound = lookup("engine_sound", std::string(sound_id.as_string()));

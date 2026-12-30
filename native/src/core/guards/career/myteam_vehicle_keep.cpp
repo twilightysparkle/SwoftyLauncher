@@ -35,7 +35,10 @@
 // is still that placeholder (same address, handle, stock file_name and stock base), so the save keeps the original entry.
 // With the addon back on, the row exists, the guard leaves the car alone and the real car loads.
 //
-// The two sites are one core mixin set: if either does not install, nothing is substituted and the guard skips as before.
+// Where no stock car is loaded, the placeholder comes from the database rows of one and its engine.
+//
+// The two sites are one core mixin set: if either does not install, nothing is substituted; the guard then skips a known
+// addon's car as before and leaves any other to the game.
 // SWOFTY_MYTEAM_VEHICLE_KEEP=0 turns it off. SWOFTY_TEST_MYTEAM_KEEP_LABEL=<file_name> makes the guard treat that car as
 // an addon car whose row is gone (tests); SWOFTY_TEST_MYTEAM_KEEP_STOCK=<label>:<handle>:<engine>:<row index> names the
 // stock car where neither the entrants system nor the game database can be read (the Wine fake).
@@ -60,6 +63,7 @@ mk::Shadows shadows;
 mh::Ids said_kept, said_saved, said_failed;
 char test_label[mh::LABEL_CHARS] = {};
 bool test_stock_set = false;
+bool said_database = false;
 mk::Stock test_stock;
 
 struct Game {
@@ -82,20 +86,60 @@ bool row_index(const std::string &label, uint64_t &out)
     return false;
 }
 
-bool stock_car(const std::string &label, mk::Stock &out)
+bool cell(const SwoftyDb *db, const SwoftyDbCursor &row, const char *field, int tag, SwoftyDbValue &out)
+{
+    out = {};
+    return db->cell(&row, field, &out) == SWOFTY_ASSET_OK && out.tag == tag;
+}
+
+bool database_car(const char *label, mk::Stock &out)
+{
+    const SwoftyDb *db = runtime::db_table();
+    SwoftyDbCursor car{}, engine{};
+    SwoftyDbValue stat{}, name{}, power{};
+    if (!db || db->row("entrants.vehicles", label, &car) != SWOFTY_ASSET_OK || !cell(db, car, "stat_id", SWOFTY_DB_INT, stat) ||
+        stat.i < 0 || stat.i >= 0x3fff || !cell(db, car, "engine", SWOFTY_DB_STRING, name) || !name.s)
+        return false;
+    std::string engine_label = name.s;
+    if (db->row("entrants.engines", engine_label.c_str(), &engine) != SWOFTY_ASSET_OK ||
+        !cell(db, engine, "stat_id", SWOFTY_DB_INT, power) || power.i < 0 || power.i > 0xff)
+        return false;
+    out.label = label;
+    out.handle = uint32_t(stat.i) << 16 | mh::KIND_STOCK;
+    out.engine = uint8_t(power.i);
+    out.row_index = car.index;
+    return true;
+}
+
+bool loaded_car(const std::string &label, mk::Stock &out)
 {
     Game game;
     uintptr_t mgr = 0, entrants = 0;
     mh::Source source;
-    if (manager_slot && mem::read(manager_slot, mgr) && mgr && mem::read(mgr + runtime::manager_entrants_system(), entrants) &&
-        entrants && mk::pick(mh::stock(game, entrants), label, source)) {
-        uint8_t engine = 0;
-        out.label = source.label;
-        if (!game.u32(source.vehicle, out.handle) || mh::kind(out.handle) != mh::KIND_STOCK ||
-            !mem::read(static_cast<uintptr_t>(source.vehicle + mk::VEHICLE_ENGINE), engine))
-            return false;
-        out.engine = engine;
-        return row_index(out.label, out.row_index);
+    if (!manager_slot || !mem::read(manager_slot, mgr) || !mgr ||
+        !mem::read(mgr + runtime::manager_entrants_system(), entrants) || !entrants ||
+        !mk::pick(mh::stock(game, entrants), label, source))
+        return false;
+    uint8_t engine = 0;
+    out.label = source.label;
+    if (!game.u32(source.vehicle, out.handle) || mh::kind(out.handle) != mh::KIND_STOCK ||
+        !mem::read(static_cast<uintptr_t>(source.vehicle + mk::VEHICLE_ENGINE), engine))
+        return false;
+    out.engine = engine;
+    return row_index(out.label, out.row_index);
+}
+
+bool stock_car(const std::string &label, mk::Stock &out)
+{
+    if (loaded_car(label, out))
+        return true;
+    if (mk::pick_named(label, database_car, out)) {
+        if (!said_database) {
+            said_database = true;
+            swofty::log("[myteam] keep: no stock My Team car is loaded; the placeholder comes from the database row of '%s'",
+                        out.label.c_str());
+        }
+        return true;
     }
     if (!test_stock_set || test_stock.label == label)
         return false;
@@ -165,7 +209,9 @@ private:
     {
         char v[16] = {};
         if (guards::env_off("SWOFTY_MYTEAM_VEHICLE_KEEP", v)) {
-            swofty::log("[myteam] vehicle keep off (SWOFTY_MYTEAM_VEHICLE_KEEP=%s): a car whose row is gone is skipped", v);
+            swofty::log("[myteam] vehicle keep off (SWOFTY_MYTEAM_VEHICLE_KEEP=%s): a More Engine Suppliers car whose row is "
+                        "gone is skipped",
+                        v);
             return;
         }
         DWORD n = GetEnvironmentVariableA("SWOFTY_TEST_MYTEAM_KEEP_LABEL", test_label, sizeof test_label);
@@ -179,7 +225,7 @@ private:
         if ((!manager_slot && !test_stock_set) || !swofty::api->resolve(LOAD) || !swofty::api->resolve(NEXT) ||
             !swofty::api->resolve(SAVE)) {
             swofty::log("[myteam] vehicle keep off: needs %s, %s, %s and g_Game_Manager, which this build does not all resolve; "
-                        "a car whose row is gone is skipped",
+                        "a More Engine Suppliers car whose row is gone is skipped",
                         LOAD, NEXT, SAVE);
             return;
         }
@@ -196,8 +242,8 @@ private:
         swofty::log("[myteam] vehicle keep %s%s%s%s",
                     guards::install_state(live, "armed: a My Team car whose row is gone loads as a stock placeholder that "
                                                 "keeps its id, and saves keep the original car"),
-                    live ? "" : "; a car whose row is gone is skipped", live && test_label[0] ? "; test car " : "",
-                    live && test_label[0] ? test_label : "");
+                    live ? "" : "; a More Engine Suppliers car whose row is gone is skipped",
+                    live && test_label[0] ? "; test car " : "", live && test_label[0] ? test_label : "");
     }
 };
 
@@ -209,25 +255,28 @@ namespace runtime {
 
 bool myteam_keep_forced(const std::string &label) { return live && mk::forced(test_label, label); }
 
-bool myteam_keep_substitute(SwoftyContext *c, uint32_t stat, const std::string &label)
+bool myteam_keep_substitute(SwoftyContext *c, uint32_t stat, const std::string &label, bool skips, const char *&why)
 {
-    if (!live || !c || !c->r12)
+    auto cannot = [&](const char *reason) {
+        why = reason;
+        if (skips)
+            failed(stat, label, reason);
         return false;
-    mk::Stock stock;
-    if (!stock_car(label, stock)) {
-        failed(stat, label, "no stock My Team car with a game database row is loaded");
+    };
+    if (!live || !c || !c->r12) {
+        why = "the vehicle keep is off";
         return false;
     }
+    mk::Stock stock;
+    if (!stock_car(label, stock))
+        return cannot("no stock My Team car is loaded or in the game database");
     uint8_t row[mk::ROW_SIZE];
     if (!mem::readable(c->r12, mk::ROW_SIZE) || !mk::build_row(row, mk::VEHICLES_TABLE, mk::VEHICLES_ROW, stock.row_index)) {
-        failed(stat, label, "the loader's row can't be rebuilt");
-        return false;
+        return cannot("the loader's row can't be rebuilt");
     }
     std::lock_guard<std::mutex> hold(keep_lock);
-    if (!shadows.room(0)) {
-        failed(stat, label, "too many placeholders this session");
-        return false;
-    }
+    if (!shadows.room(0))
+        return cannot("too many placeholders this session");
     std::memcpy(reinterpret_cast<void *>(c->r12), row, mk::ROW_SIZE);
     pending.live = true;
     pending.handle = mk::handle(stat);

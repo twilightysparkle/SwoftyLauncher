@@ -160,7 +160,7 @@ impl Store {
         // The running game keeps writing to the saves folder this would move.
         if let Some(j) = crate::game_folder::journal::Journal::open(&self.root)?
             .into_iter()
-            .find(|j| j.profile == from)
+            .find(|j| j.profile == from && !j.out_of_reach())
         {
             return Err(Error::Other(format!(
                 "{from} is installed in the game folder (journal {}); close F1 25 or run \
@@ -209,6 +209,7 @@ impl Store {
         crate::saves::launcher::rename_in_marker(&self.root, from, to)?;
         crate::stdlib::careers::rename_profile(&self.root, from, to)?;
         crate::addons::storage::profile_deleted(&self.root, from)?;
+        crate::game_folder::journal::Journal::follow_profile(&self.root, from, to)?;
         if self.config().active_profile.as_deref().unwrap_or(DEFAULT_PROFILE) == from {
             self.set_active_profile(to)?;
         }
@@ -256,7 +257,7 @@ impl Store {
         };
         if let Some(j) = crate::game_folder::journal::Journal::open(&self.root)?
             .into_iter()
-            .find(|j| j.profile == name)
+            .find(|j| j.profile == name && !j.out_of_reach())
         {
             return Err(Error::Other(format!(
                 "{name} is installed in the game folder (journal {}); close F1 25 or run \
@@ -323,6 +324,7 @@ impl Store {
             }
         }
         crate::addons::storage::profile_deleted(&self.root, name)?;
+        crate::game_folder::journal::Journal::follow_profile(&self.root, name, "")?;
         Ok(plan)
     }
 

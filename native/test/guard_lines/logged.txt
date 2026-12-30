@@ -22,7 +22,10 @@
 [ai] team curves guard: not hooked: %s%s
 
 [log ai/ai_behaviour_cell_guard.cpp]
-[ai] behaviour cell: a car's AI object has no cell record for its behaviour test block; the block takes its zero path for it
+[ai] behaviour cell: a car's AI object has no cell record for its behaviour test block; the block takes its zero path for it (first load)
+[ai] behaviour cell: a car's AI object has no cell record for its behaviour test block; the block takes its zero path for it (second load)
+[ai] behaviour cell guard, second load off: needs %s, which this build does not resolve
+[ai] behaviour cell guard, second load off: %s is not followed by the expected je
 [ai] behaviour cell guard off: needs %s, which this build does not resolve
 [ai] behaviour cell guard off: %s is not followed by the expected je
 
@@ -115,7 +118,8 @@
 [log career/myteam_vehicle_guard.cpp]
 [myteam] save: My Team vehicle base %llu (stat id %u) uses vehicle '%s' from %s (%s), which is not in the game data (no entrants.vehicles row; the addon is off or gone); the base is skipped and the rest of the career loads. Turn %s back on, or if it is on, add that engine back in its settings, to bring this car back%s
 [myteam] save: My Team vehicle base %llu (stat id %u) uses vehicle '%s', which is not in the game data (no entrants.vehicles row; the addon that adds it is off or gone); the base is skipped and the rest of the career loads. Turn that addon back on to bring this car back%s
-[myteam] save: My Team vehicle base %llu (stat id %u) uses vehicle '%s', whose row index reads as missing; it is not a known addon's vehicle or its entrants.vehicles row is in the game data, so the game's own load runs for it
+[myteam] save: My Team vehicle base %llu (stat id %u) uses vehicle '%s', whose row index reads as missing; its entrants.vehicles row is in the game data, or the database or the car's name can't be read, so the game's own load runs for it
+[myteam] save: a saved My Team car has no vehicle row and no stock placeholder can be made (%s); the game's own load runs for it, which crashes and leaves the save unchanged
 
 [log career/myteam_vehicle_heal.cpp]
 [myteam] heal: the player's My Team car (custom vehicle %u) is missing from the save and no stock My Team car is loaded to rebuild it from (%s; entrants %p: stock table %p with %zu slots, My Team table %p with %zu slots); the career fails as before
@@ -132,12 +136,13 @@
 [myteam] heal: the career's %zu entrants include %zu on My Team cars (custom vehicle %s) as it loaded: %zu missing and rebuilt, %zu given a base car, the rest present
 
 [log career/myteam_vehicle_keep.cpp]
+[myteam] keep: no stock My Team car is loaded; the placeholder comes from the database row of '%s'
 [myteam] keep: My Team vehicle base (stat id %u) on '%s' can't be kept as a stock placeholder (%s); it is skipped as before
 [myteam] keep: the stock placeholder for '%s' was not stored where expected (car %p, handle %08x); the next save may drop it
 [myteam] keep: My Team car (custom vehicle %u) on '%s' (engine %u, base car %08x) has no vehicle row (its addon is off or gone); it loads as the stock '%s' (engine %u, base car %08x) so the career loads and its id stays taken, and saves keep the original '%s' entry
 [myteam] keep: the save writes My Team car (custom vehicle %u) as its original '%s' (engine %u, base car %08x), not the stock placeholder '%s'
-[myteam] vehicle keep off (SWOFTY_MYTEAM_VEHICLE_KEEP=%s): a car whose row is gone is skipped
-[myteam] vehicle keep off: needs %s, %s, %s and g_Game_Manager, which this build does not all resolve; a car whose row is gone is skipped
+[myteam] vehicle keep off (SWOFTY_MYTEAM_VEHICLE_KEEP=%s): a More Engine Suppliers car whose row is gone is skipped
+[myteam] vehicle keep off: needs %s, %s, %s and g_Game_Manager, which this build does not all resolve; a More Engine Suppliers car whose row is gone is skipped
 [myteam] vehicle keep %s%s%s%s
 
 [log career/resume_gate_guard.cpp]
@@ -364,10 +369,14 @@
 [log engine/phys_nonfinite_guard.cpp]
 %s
 %s
+[phys] non-finite repair off in this session: %s
 [phys] non-finite log: g_Sess_VehicleTable or g_Sess_VehicleCount does not resolve on this build, so its lines do not name the car a body belongs to
+[phys] non-finite repair armed: a car whose velocity is not finite and whose position is gets its velocity set to zero before the step (not in rooms or online game modes)
+[phys] non-finite repair off: the car table is not proven on this build
 [phys] non-finite step start check armed: each car whose velocity is not finite is logged once, saying whether it already was when the step began
 [phys] non-finite step start check off (SWOFTY_PHYS_PRESTEP_LOG=%s)
-[phys] non-finite step start check off: Ne_PhysUpdateStage_RunSubsteps is not resolved on this build
+[phys] non-finite repair off (SWOFTY_PHYS_NONFINITE_REPAIR=%s)
+[phys] non-finite step start check and repair off: Ne_PhysUpdateStage_RunSubsteps is not resolved on this build
 
 [log engine/placed_record.cpp]
 [gfx] placed records: heap %u reached %d of %d this frame (buffer '%s', flags 0x%llx, %llu bytes)
@@ -615,6 +624,14 @@
 [log session/pit_route_guard.cpp]
 [session] pit stop route: the finish line lies inside it, so %.0f m to the pit entry and %.0f m from the pit exit became %.0f m and %.0f m%s
 [session] pit stop route guard off: needs %s, which this build does not resolve
+
+[log session/race_event_car_guard.cpp]
+[session] race control: skipped event type 0x%02x for vehicle 255, which is no car%s%s
+[session] race control: event type 0x%02x came with vehicle 255 (no car), value +0x24 %u; left to the game%s
+[session] race control: event type 0x%02x came for vehicle %u, which is not in the session's car list, value +0x24 %u; left to the game%s
+[session] race control car guard off: this build does not resolve the event's car lookup
+[session] race control car guard off: the handler's next event is not where it was proven to be
+[session] race control car guard: a skipped grid penalty is logged without its driver id on this build
 
 [log session/tyre_vfx_guard.cpp]
 [session] tyre effect guard off (SWOFTY_TYRE_VFX_GUARD=%s)

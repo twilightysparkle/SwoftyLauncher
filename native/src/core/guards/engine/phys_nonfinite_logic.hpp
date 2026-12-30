@@ -30,7 +30,9 @@ constexpr uintptr_t BODY_POSITION = 0x1c0, BODY_ANGULAR = 0x210, BODY_LINEAR = 0
 constexpr uintptr_t BODY_INV_MASS = 0x438, BODY_HANDLE = 0x458, HANDLE_BODY = 0x18;
 
 constexpr uint32_t MAX_BODIES = 1u << 16;
+// Body lines per session, and per launch.
 constexpr int LOG_BODIES = 16;
+constexpr int LOG_BODIES_TOTAL = 128;
 constexpr int LOG_WORLDS = 8;
 constexpr uint32_t MAX_CARS = 64;
 constexpr int LOG_CARS = 32;
@@ -331,6 +333,18 @@ public:
         return w;
     }
 
+    // A new session logs its bodies anew, within the launch's total.
+    void session(uint64_t serial)
+    {
+        if (session_.load(rlx) == serial)
+            return;
+        session_.store(serial, rlx);
+        bodies_.clear();
+        for (auto &slot : logged_bodies_)
+            slot.store(0, rlx);
+        logged_.store(0, rlx);
+    }
+
     uint64_t steps() const { return steps_.load(rlx); }
 
     // The steps since the last call, and a new window.
@@ -403,7 +417,7 @@ private:
     // of the logged set and logs. A body logged before costs a compare per logged body on each later step.
     void nonfinite(uintptr_t world, uint64_t n, const Walk &w)
     {
-        if (logged_.load(rlx) >= LOG_BODIES) {
+        if (logged_.load(rlx) >= LOG_BODIES || total_.load(rlx) >= LOG_BODIES_TOTAL) {
             unlogged_.store(unlogged_.load(rlx) + 1, rlx);
             return;
         }
@@ -426,9 +440,12 @@ private:
         float step_time = 0;
         std::memcpy(&step_time, reinterpret_cast<const void *>(world + WORLD_STEP_TIME), sizeof step_time);
         for (int j = 0; j < k; j++) {
+            if (total_.load(rlx) >= LOG_BODIES_TOTAL)
+                return;
             auto line = bodies_.note(fresh[j]);
             if (!line)
                 continue;
+            total_.store(total_.load(rlx) + 1, rlx);
             logged_bodies_[line.n - 1].store(fresh[j], rlx);
             if (line.n > logged_.load(rlx))
                 logged_.store(line.n, rlx);
@@ -441,7 +458,8 @@ private:
     OwnerOf owner_;
     swofty_core::guards::FirstKeys<uintptr_t, LOG_BODIES> bodies_{"non-finite bodies"};
     swofty_core::guards::FirstKeys<uintptr_t, LOG_WORLDS> worlds_{"worlds"};
-    std::atomic<uint64_t> steps_{0}, unlogged_{0};
+    std::atomic<uint64_t> steps_{0}, unlogged_{0}, session_{0};
+    std::atomic<int> total_{0};
     std::atomic<uintptr_t> last_world_{0};
     std::atomic<uintptr_t> worlds_seen_[LOG_WORLDS] = {};
     std::atomic<uintptr_t> logged_bodies_[LOG_BODIES] = {};

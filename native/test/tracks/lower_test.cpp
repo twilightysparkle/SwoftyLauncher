@@ -1,5 +1,6 @@
 #include "core/apply/tracks/boot.hpp"
 #include "core/apply/content/gvdb.hpp"
+#include "core/apply/facts.hpp"
 #include "core/registry/declare_all.hpp"
 #include "core/registry/table.hpp"
 #include "core/registry/validate.hpp"
@@ -744,6 +745,44 @@ static void boot_order_tests(const Fixture &f, const std::string &regs)
     }
 }
 
+// Imported tracks whose code is a row the game ships name that row as their slot, so it has to be a record.
+static void filled_slot_tests(const Fixture &f, const std::string &regs)
+{
+    tk::Db db(fixture_read(f));
+    tk::Scan s = tk::scan(db, tk::builtin_tables());
+    tk::OlderFile older = tk::parse_older(R"({"version":1,"profile":"p","tracks":[
+        {"addon":"mod.older","code":"suzuka24","name":"Fuji Speedway","base":"game/suzuka","slot":"game/suzuka24"},
+        {"addon":"mod.older","code":"miami24","name":"Igora Drive","base":"game/suzuka","slot":"game/miami24"},
+        {"addon":"mod.older","code":"monaco","name":"Monaco 1990","base":"game/monaco","slot":"game/monaco","stat_id":5},
+        {"addon":"mod.older","code":"korea","name":"Korea","base":"game/monaco","slot":null,"stat_id":46}]})",
+                                          "p");
+    // The core scans the built database, where track.add has put a row for a code the game does not ship.
+    s.rows.push_back({"korea", 46});
+    declare_tracks(regs);
+    auto &st = registry::store();
+    tk::declare_venues(st);
+    tk::declare_seeds(st, tk::seeds(s, older.tracks));
+    st.end_register();
+    check(st.get("track", "game/korea").status != registry::Status::ok, "a row an imported track added is not a stock one");
+    for (const char *code : {"suzuka24", "miami24"}) {
+        registry::Record own = st.get("track", std::string("mod.older/") + code);
+        check(own.status == registry::Status::ok, std::string("an imported track on the row ") + code + " is a valid record");
+        registry::Record row = st.get("track", std::string("game/") + code);
+        check(row.status == registry::Status::ok && !row.value["time_trial"].as_bool(),
+              std::string("game/") + code + " stays, offered nowhere");
+    }
+    check(st.get("track", "game/monaco").status != registry::Status::ok, "a stock track an imported one replaces is not seeded");
+    check(st.get("track", "mod.older/monaco").status == registry::Status::ok, "and the imported one is a valid record");
+    check(st.get("track", "mod.older/korea").status == registry::Status::ok, "as is one that was built on the replaced track");
+    std::vector<apply::facts::TrackRecord> records;
+    for (auto &id : st.list("track", "")) {
+        registry::Record r = st.get("track", id);
+        if (r.status == registry::Status::ok && r.value["stat_id"].is_int())
+            records.push_back({id, r.value["stat_id"].as_int()});
+    }
+    check(apply::facts::track_of(5, "monaco", records) == "mod.older/monaco", "a session there is the imported track's");
+}
+
 int main(int argc, char **argv)
 {
     if (argc >= 4 && std::string(argv[1]) == "--make-fixture")
@@ -763,6 +802,7 @@ int main(int argc, char **argv)
     video_tests(f, dir);
     seed_tests(f, regs);
     venue_seed_tests(regs);
+    filled_slot_tests(f, regs);
     boot_order_tests(f, regs);
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;

@@ -169,9 +169,18 @@ fn safe(s: &str) -> String {
         .collect()
 }
 
-/// The `TrackVideo` value of the video of track `code` of addon `addon`: collision-free by addon and code.
+/// The race director passes at most 63 bytes to the video player, excluding "videos/".
+/// Leave room for "26/" or "f2/" even when just the plain F1 movie is supplied:
+/// that movie also serves as the fallback for 2026.
 pub fn video_value(addon: &str, code: &str) -> String {
-    format!("{VALUE_DIR}/{}/{}.bk2", safe(addon), safe(code))
+    const MAX_PATH_BYTES: usize = 63;
+    let value = format!("{VALUE_DIR}/{}/{}.bk2", safe(addon), safe(code));
+    if value.len() + "26/".len() <= MAX_PATH_BYTES {
+        return value;
+    }
+    // A flat filename cannot overlap the ordinary <addon>/<code> layout.
+    let digest = crate::game_folder::baseline::sha256_bytes(value.as_bytes());
+    format!("{VALUE_DIR}/{}.bk2", &digest[..32])
 }
 
 /// The game-folder path of the copy in the `track_map/26/` set of the video whose `TrackVideo` value is `value`.

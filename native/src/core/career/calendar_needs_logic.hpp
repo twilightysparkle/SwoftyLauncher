@@ -23,46 +23,74 @@ inline constexpr std::string_view ACTIVITY_ROWS = "schedule.activities.activity_
 inline constexpr std::string_view TRACK_ROWS = "tracks.Track";
 inline constexpr uintptr_t DEF_ID = 0x8;
 
-// The activity ids of the race weekends on every driver and team calendar of the championship's season.
-template <class Read> std::set<uint16_t> weekend_ids(uintptr_t component, Read &&read)
+// Whether `p` can be a pointer to one of the game's objects or arrays.
+inline bool pointer(uint64_t p) { return p >= 0x10000 && p < 0x800000000000 && !(p & 7); }
+
+// The activity ids of the race weekends on every driver and team calendar of the championship's season. Nothing when
+// any of it does not read or is not what a calendar holds: part of a calendar would say an addon owns none of it.
+template <class Read> std::optional<std::set<uint16_t>> weekend_ids(uintptr_t component, Read &&read)
 {
     namespace tl = runtime::track_list_guard;
     namespace hc = runtime::hub_calendar;
     std::set<uint16_t> out;
+    if (!component)
+        return out;
+    // The array of `stride` byte records whose begin and end are at `begin_at` and `end_at`; an empty one is zero long.
+    auto array = [&](uintptr_t begin_at, uintptr_t end_at, size_t stride, size_t most, uint64_t &begin, uint64_t &end) {
+        if (!read(begin_at, begin) || !read(end_at, end))
+            return false;
+        return begin == end || (pointer(begin) && end > begin && !((end - begin) % stride) && (end - begin) / stride <= most);
+    };
     uint64_t sb = 0, se = 0;
     uint32_t index = 0;
-    if (!component || !read(component + tl::SEASONS_BEGIN, sb) || !read(component + tl::SEASONS_END, se) ||
-        !read(component + tl::SEASON_INDEX, index))
+    if (!array(component + tl::SEASONS_BEGIN, component + tl::SEASONS_END, tl::SEASON_RECORD, tl::MAX_SEASONS, sb, se))
+        return std::nullopt;
+    if (sb == se)
         return out;
-    if (!sb || se <= sb || (se - sb) % tl::SEASON_RECORD || (se - sb) / tl::SEASON_RECORD > tl::MAX_SEASONS ||
-        index >= (se - sb) / tl::SEASON_RECORD)
-        return out;
+    if (!read(component + tl::SEASON_INDEX, index) || index >= (se - sb) / tl::SEASON_RECORD)
+        return std::nullopt;
     uintptr_t season = uintptr_t(sb) + index * tl::SEASON_RECORD;
     auto walk = [&](uintptr_t begin_at, uintptr_t end_at, size_t stride) {
         uint64_t cb = 0, ce = 0;
-        if (!read(season + begin_at, cb) || !read(season + end_at, ce) || !cb || ce <= cb || (ce - cb) % stride ||
-            (ce - cb) / stride > tl::MAX_CALENDARS)
-            return;
-        for (uintptr_t calendar = uintptr_t(cb); calendar < ce; calendar += stride) {
+        if (!array(season + begin_at, season + end_at, stride, tl::MAX_CALENDARS, cb, ce))
+            return false;
+        for (uint64_t calendar = cb; calendar < ce; calendar += stride) {
             uint64_t ab = 0, ae = 0;
-            if (!read(calendar + tl::ACTIVITIES_BEGIN, ab) || !read(calendar + tl::ACTIVITIES_END, ae) || !ab || ae <= ab ||
-                (ae - ab) % tl::ACTIVITY_SLOT || (ae - ab) / tl::ACTIVITY_SLOT > tl::MAX_ACTIVITIES)
-                continue;
-            for (uintptr_t slot = uintptr_t(ab); slot < ae; slot += tl::ACTIVITY_SLOT) {
+            if (!array(calendar + tl::ACTIVITIES_BEGIN, calendar + tl::ACTIVITIES_END, tl::ACTIVITY_SLOT, tl::MAX_ACTIVITIES, ab,
+                       ae))
+                return false;
+            for (uint64_t slot = ab; slot < ae; slot += tl::ACTIVITY_SLOT) {
                 uint64_t activity = 0, def = 0;
                 uint8_t type = 0;
                 uint16_t id = 0;
-                if (read(slot + tl::SLOT_ACTIVITY, activity) && activity && read(uintptr_t(activity) + tl::ACTIVITY_DEF, def) &&
-                    def && read(uintptr_t(def) + tl::DEF_TYPE, type) && type == tl::RACE_WEEKEND &&
-                    read(uintptr_t(def) + DEF_ID, id))
-                    out.insert(id);
+                if (!read(slot + tl::SLOT_ACTIVITY, activity))
+                    return false;
+                if (!activity)
+                    continue;
+                if (!pointer(activity) || !read(activity + tl::ACTIVITY_DEF, def))
+                    return false;
+                if (!def)
+                    continue;
+                if (!pointer(def) || !read(def + tl::DEF_TYPE, type))
+                    return false;
+                if (type != tl::RACE_WEEKEND)
+                    continue;
+                if (!read(def + DEF_ID, id))
+                    return false;
+                out.insert(id);
             }
         }
+        return true;
     };
-    walk(tl::DRIVER_CALENDARS_BEGIN, tl::DRIVER_CALENDARS_END, tl::DRIVER_CALENDAR);
-    walk(hc::TEAM_CALENDARS_BEGIN, hc::TEAM_CALENDARS_END, hc::TEAM_CALENDAR_SIZE);
+    if (!walk(tl::DRIVER_CALENDARS_BEGIN, tl::DRIVER_CALENDARS_END, tl::DRIVER_CALENDAR) ||
+        !walk(hc::TEAM_CALENDARS_BEGIN, hc::TEAM_CALENDARS_END, hc::TEAM_CALENDAR_SIZE))
+        return std::nullopt;
     return out;
 }
+
+// Whether a calendar with `weekends` race weekends is whole enough to say an addon owns none of it. A partly built one
+// has fewer than the championship has rounds; with no rounds read there is nothing to hold it against.
+inline bool may_remove(size_t weekends, size_t rounds) { return rounds && weekends >= rounds; }
 
 struct Session {
     std::string profile;

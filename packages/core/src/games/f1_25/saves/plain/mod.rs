@@ -225,22 +225,22 @@ impl Plain {
     }
 
     pub fn generations(&self) -> Vec<Manifest> {
-        let Some(current) = self.current() else {
-            return Vec::new();
-        };
-        self.numbers()
+        self.newest_first().collect()
+    }
+
+    /// The generations, newest first, each read when it is asked for: one that isn't needed costs no look at its
+    /// files.
+    fn newest_first(&self) -> impl Iterator<Item = Manifest> + '_ {
+        let current = self.current();
+        let numbers = current.map(|_| self.numbers()).unwrap_or_default();
+        numbers
             .into_iter()
-            .filter(|n| *n <= current)
+            .filter(move |n| Some(*n) <= current)
             .filter_map(|n| self.manifest(n))
-            .collect()
     }
 
     pub fn newest(&self) -> Option<Manifest> {
-        let current = self.current()?;
-        self.numbers()
-            .into_iter()
-            .filter(|n| *n <= current)
-            .find_map(|n| self.manifest(n))
+        self.newest_first().next()
     }
 
     /// The newest generation a session with the core wrote at a profile save: the one the core puts containers back

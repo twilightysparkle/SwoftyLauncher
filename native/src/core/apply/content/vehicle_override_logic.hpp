@@ -16,15 +16,17 @@
 // resolves the car of every entrant from that copy at each session load. An override changes the seats of one package
 // team: an entrant is the team's when its vehicle ref names the team's own car, and a seat is its team position
 // (+0x80), which the core writes as the seat's index in the package team's drivers list. The record later in load
-// order wins a seat two overrides name, and the plan says so. A write keeps what it found; it is put back only while
-// the record still holds what the core wrote.
+// order wins a seat two overrides name, and the plan says so. A write keeps what it found, the session it was made in
+// and the entrant's driver, team and seat. Putting it back, or writing it again, first finds that entrant in that
+// session's list, and writes only while the record holds what is expected: both values, or neither.
 
 namespace swofty_core::apply::content::vehicle_override {
 
 inline constexpr uint32_t NO_KEY = 0x3fff0000u;
 inline constexpr int64_t STAT_MAX = 16382; // vehicle ids live in 14 bits where the game packs one (lower.hpp)
 inline constexpr std::size_t RECORD_SIZE = 0x88, MAX_ENTRANTS = 64;
-inline constexpr std::size_t VEHICLE_REF = 0x5c, CUSTOMISATION = 0x64, TEAM_POSITION = 0x80;
+inline constexpr std::size_t VEHICLE_REF = 0x5c, CUSTOMISATION = 0x64, TEAM_POSITION = 0x80, DRIVER = 0x52, TEAM = 0x5a;
+inline constexpr std::size_t SESSION_ID = 0x8, SESSION_BEGIN = 0x20, SESSION_END = 0x28;
 
 inline constexpr uint32_t ref_of(int64_t stat) { return uint32_t(stat & 0xffff) << 16; }
 inline constexpr int64_t stat_of_ref(uint32_t ref) { return int64_t(ref >> 16); }
@@ -141,13 +143,23 @@ struct Target {
 struct Entrant {
     uintptr_t at = 0;
     uint32_t vehicle_ref = 0, customisation = 0;
-    uint16_t team_position = 0;
+    uint16_t team_position = 0, driver = 0, team = 0;
+};
+
+// Who a record is: it has no vtable or id of its own.
+struct Identity {
+    uint16_t driver = 0, team = 0, seat = 0;
+    bool operator==(const Identity &) const = default;
 };
 
 struct Write {
     uintptr_t at = 0;
     uint32_t vehicle_before = 0, vehicle_after = 0, livery_before = 0, livery_after = 0;
     std::string id;
+    Identity who{};
+    uintptr_t session = 0;
+    uint32_t session_id = 0;
+    bool torn = false; // one of the two values is written and the other is not, by a write of the core's that failed
 };
 
 struct Plan {
@@ -183,7 +195,8 @@ inline Plan plan(const std::vector<Target> &targets, const std::vector<Entrant> 
     for (const Entrant &e : entrants) {
         bool held = false;
         for (const Write &w : kept)
-            if (w.at == e.at && w.vehicle_after == e.vehicle_ref && w.livery_after == e.customisation) {
+            if (w.at == e.at && ((w.vehicle_after == e.vehicle_ref && w.livery_after == e.customisation) ||
+                                 (w.torn && (w.vehicle_after == e.vehicle_ref || w.livery_after == e.customisation)))) {
                 held = true;
                 break;
             }
@@ -212,15 +225,146 @@ inline Plan plan(const std::vector<Target> &targets, const std::vector<Entrant> 
         }
         if (win->vehicle_ref == e.vehicle_ref && win->livery_key == e.customisation)
             continue;
-        p.writes.push_back({e.at, e.vehicle_ref, win->vehicle_ref, e.customisation, win->livery_key, win->id});
+        p.writes.push_back({e.at,
+                            e.vehicle_ref,
+                            win->vehicle_ref,
+                            e.customisation,
+                            win->livery_key,
+                            win->id,
+                            {e.driver, e.team, e.team_position}});
     }
     return p;
 }
 
-// Whether a kept write is put back: only while the record still holds what the core wrote.
-inline bool restorable(const Write &w, uint32_t vehicle_now, uint32_t livery_now)
+// Where the remembered entrant's record is now, or 0: the session is still the one the write was made in, and its list
+// holds an entrant with the same driver, team and seat. The list may have moved since.
+template <class Read> uintptr_t find_record(const Write &w, Read &&read)
 {
-    return vehicle_now == w.vehicle_after && livery_now == w.livery_after;
+    uint32_t id = 0;
+    uint64_t begin = 0, end = 0;
+    if (!read(w.session + SESSION_ID, id) || id != w.session_id || !read(w.session + SESSION_BEGIN, begin) ||
+        !read(w.session + SESSION_END, end) || end < begin || (end - begin) % RECORD_SIZE ||
+        (end - begin) / RECORD_SIZE > MAX_ENTRANTS)
+        return 0;
+    auto same = [&](uintptr_t at) {
+        Identity who;
+        return read(at + DRIVER, who.driver) && read(at + TEAM, who.team) && read(at + TEAM_POSITION, who.seat) && who == w.who;
+    };
+    if (w.at >= begin && w.at < end && !((w.at - begin) % RECORD_SIZE) && same(w.at))
+        return w.at;
+    for (uintptr_t at = uintptr_t(begin); at < end; at += RECORD_SIZE)
+        if (same(at))
+            return at;
+    return 0;
+}
+
+enum class Move {
+    done,    // both values written
+    there,   // the record already holds them
+    gone,    // the entrant is not there any more
+    changed, // the record holds something else
+    refused, // a write failed and the record is as it was
+    torn,    // a write failed, and so did taking the first one back
+};
+
+// Writes one record's override (back false) or puts the team's car back (back true).
+template <class Read, class Store> Move move_write(Write &w, bool back, Read &&read, Store &&store)
+{
+    uintptr_t at = find_record(w, read);
+    uint32_t vehicle = 0, livery = 0;
+    if (!at || !read(at + VEHICLE_REF, vehicle) || !read(at + CUSTOMISATION, livery))
+        return Move::gone;
+    w.at = at;
+    uint32_t from_vehicle = back ? w.vehicle_after : w.vehicle_before, to_vehicle = back ? w.vehicle_before : w.vehicle_after;
+    uint32_t from_livery = back ? w.livery_after : w.livery_before, to_livery = back ? w.livery_before : w.livery_after;
+    if (vehicle == to_vehicle && livery == to_livery) {
+        w.torn = false;
+        return Move::there;
+    }
+    bool ours = w.torn ? (vehicle == from_vehicle || vehicle == to_vehicle) && (livery == from_livery || livery == to_livery)
+                       : vehicle == from_vehicle && livery == from_livery;
+    if (!ours)
+        return Move::changed;
+    Move failed = w.torn ? Move::torn : Move::refused;
+    if (!store(at + VEHICLE_REF, to_vehicle))
+        return failed;
+    if (store(at + CUSTOMISATION, to_livery)) {
+        w.torn = false;
+        return Move::done;
+    }
+    if (store(at + VEHICLE_REF, vehicle))
+        return failed;
+    w.torn = true;
+    return Move::torn;
+}
+
+// The writes in the game's memory now, and those put back for a save that are written again after it.
+struct Writes {
+    std::vector<Write> kept, taken;
+};
+
+struct Moved {
+    int done = 0;
+    std::vector<std::string> skipped;
+};
+
+inline std::string skip_line(const Write &w, Move move, bool back)
+{
+    std::string who = w.id + ": entrant (driver " + std::to_string(w.who.driver) + ", team " + std::to_string(w.who.team) +
+                      ", seat " + std::to_string(w.who.seat) + ") ";
+    if (move == Move::gone)
+        return who + "is not in that session's list any more; nothing written";
+    if (move == Move::changed)
+        return who + "holds something else since; left as it is";
+    if (move == Move::torn)
+        return who + "was left with one of its two values written; the next put back tries both again";
+    return who + (back ? "could not be written; it keeps the override's car, in a save too"
+                       : "could not be written; it keeps the team's car");
+}
+
+// Puts every kept write back. One that cannot be written stays kept, so the next put back tries it again.
+template <class Read, class Store> Moved take_back(Writes &s, Read &&read, Store &&store)
+{
+    Moved out;
+    std::vector<Write> stuck;
+    for (auto it = s.kept.rbegin(); it != s.kept.rend(); ++it) {
+        Write w = *it;
+        Move m = move_write(w, true, read, store);
+        if (m == Move::done || m == Move::there) {
+            out.done += m == Move::done;
+            s.taken.push_back(w);
+            continue;
+        }
+        out.skipped.push_back(skip_line(w, m, true));
+        if (m == Move::refused || m == Move::torn)
+            stuck.push_back(w);
+    }
+    s.kept = std::move(stuck);
+    return out;
+}
+
+// Writes what take_back put back once more, into the same entrants.
+template <class Read, class Store> Moved write_again(Writes &s, Read &&read, Store &&store)
+{
+    Moved out;
+    for (Write w : s.taken) {
+        bool have = false;
+        for (const Write &k : s.kept)
+            have = have || (k.session == w.session && k.session_id == w.session_id && k.who == w.who);
+        if (have)
+            continue;
+        Move m = move_write(w, false, read, store);
+        if (m == Move::done || m == Move::there) {
+            out.done += m == Move::done;
+            s.kept.push_back(w);
+            continue;
+        }
+        out.skipped.push_back(skip_line(w, m, false));
+        if (m == Move::torn)
+            s.kept.push_back(w);
+    }
+    s.taken.clear();
+    return out;
 }
 
 }

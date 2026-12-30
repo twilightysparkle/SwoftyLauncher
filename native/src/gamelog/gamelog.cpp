@@ -111,6 +111,7 @@ PerfLeave perf_leave;
 uint32_t log_probe;
 
 gamelog::recent::Ring recent_lines;
+gamelog::recent::BakeCounts bake_counts;
 SRWLOCK recent_lock = SRWLOCK_INIT;
 
 struct Span {
@@ -322,11 +323,23 @@ __attribute__((noinline)) void redact_line(char *out, const char *fmt, va_list a
     gamelog::redact::line(out, gamelog::recent::TEXT, fmt, next, shown_text);
 }
 
+__attribute__((noinline)) void count_bake(int channel, const char *fmt, va_list ap)
+{
+    const gamelog::recent::BakeLine line = gamelog::recent::bake_line(channel, fmt);
+    if (line == gamelog::recent::BakeLine::none)
+        return;
+    va_list args;
+    va_copy(args, ap);
+    bake_counts.note(line, va_arg(args, int));
+    va_end(args);
+}
+
 void keep_recent(int channel, const char *fmt, va_list ap)
 {
     AcquireSRWLockExclusive(&recent_lock);
     char *out = nullptr;
     __try {
+        count_bake(channel, fmt, ap);
         out = recent_lines.add(channel, fmt, GetTickCount64());
         if (out)
             redact_line(out, fmt, ap);
@@ -606,6 +619,11 @@ extern "C" __declspec(dllexport) size_t SwoftyGameLogRecent(char *out, size_t ca
     size_t n = recent_lines.write(out, cap, GetTickCount64());
     ReleaseSRWLockShared(&recent_lock);
     return n;
+}
+
+extern "C" __declspec(dllexport) int SwoftyGameLogBakes(uint32_t vehicle, uint32_t *skipped, uint32_t *errors)
+{
+    return active && bake_counts.get(vehicle, *skipped, *errors);
 }
 
 // For the crash report: it waits a bounded time for the lock and takes nothing else.

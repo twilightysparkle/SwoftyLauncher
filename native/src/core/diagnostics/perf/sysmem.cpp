@@ -8,6 +8,7 @@
 #include <psapi.h>
 
 #include <algorithm>
+#include <atomic>
 #include <string>
 
 namespace perf::sysmem {
@@ -17,6 +18,7 @@ namespace {
 bool adapters_refused = false, probed = false;
 memory::Watch lines;
 memory::Warning warning;
+std::atomic<uint64_t> video_used{0}, video_budget{0}, video_at{0};
 
 bool holders_on()
 {
@@ -137,7 +139,22 @@ logic::MemoryMinute sample(double secs)
         }
         m.gpus.push_back(g);
     });
+    uint64_t used = 0, budget = 0;
+    for (const auto &g : m.gpus)
+        if (g.known && g.local_used >= used)
+            used = g.local_used, budget = g.local_budget;
+    if (budget) {
+        video_used.store(used);
+        video_budget.store(budget);
+        video_at.store(GetTickCount64());
+    }
     return m;
+}
+
+bool last_video(Video &out)
+{
+    out = {video_used.load(), video_budget.load(), video_at.load()};
+    return out.at_ms != 0;
 }
 
 const char *due(const logic::MemoryMinute &m)

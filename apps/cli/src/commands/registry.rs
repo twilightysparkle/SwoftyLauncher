@@ -171,9 +171,10 @@ pub fn report(store: &Store, profile: &str) -> Result<deps::Report> {
     if p.is_vanilla() {
         return Ok(deps::Report::default());
     }
-    let order = swofty_core::profile::resolver::resolve(&p, &installed)?.order;
+    let discover = swofty_core::profile::resolver::Discover::saved(&store.root);
+    let order = swofty_core::profile::resolver::resolve_with(&p, &installed, &discover)?.order;
     let all = deps::read_all(store, &installed);
-    Ok(deps::for_order(profile, &order, &installed, &all))
+    Ok(deps::for_order(profile, &order, &installed, &all, &discover))
 }
 
 fn check(store: &Store, profile: &str) -> Result<ExitCode> {

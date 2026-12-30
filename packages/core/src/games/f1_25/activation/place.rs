@@ -1347,7 +1347,14 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             .map(|folder| (folder.to_owned(), ai_file(code, folder)))
             .collect();
     }
-    if !done.is_file() {
+    let none = BTreeMap::new();
+    let files = match input.split_ai {
+        true => &placement.ai_files,
+        false => &none,
+    };
+    let damaged = |rel: &String| crate::durable::damaged(&out.join(rel)).is_some();
+    if !done.is_file() || std::iter::once(&archive).chain(files.values()).any(damaged) {
+        unmark(&out).map_err(io_err(&done))?;
         let own: BTreeSet<&str> = file.erp.resources.iter().map(|r| r.name.as_str()).collect();
         let mut entries = Vec::new();
         if let Some((_, original)) = input.slot {
@@ -1369,17 +1376,12 @@ pub fn place(input: &PlaceInput, cache: &Path, packer: &Packer) -> Result<Placem
             });
         }
         entries.extend(owned.into_iter().map(Entry::Owned));
-        let none = BTreeMap::new();
-        let files = match input.split_ai {
-            true => &placement.ai_files,
-            false => &none,
-        };
         // The record of a refit that stood in for an archive is not of the one written now.
         for rel in std::iter::once(&archive).chain(files.values()) {
             std::fs::remove_file(out.join(rel).with_extension("sum")).ok();
         }
         write_split(&file, entries, code, files, &out, &archive)?;
-        std::fs::write(&done, b"").map_err(io_err(&done))?;
+        crate::durable::mark(&out, &done, b"");
     }
     if let Some(at) = read_as.filter(|at| erp_stamp(&erp_path) == Some(*at) && settled(at)) {
         let Placement {
@@ -1575,6 +1577,13 @@ fn kept(
         Some((slot, _)) => slot_file(slot),
         None => track_file(&input.pkg.track_code),
     };
+    let split = input.split_ai.then_some(&placement.ai_files);
+    let damaged = std::iter::once(&archive)
+        .chain(split.into_iter().flat_map(|files| files.values()))
+        .any(|rel| crate::durable::damaged(&placement.dir.join(rel)).is_some());
+    if damaged {
+        return None;
+    }
     finish(placement, input, &archive, &shipped, &keep.used)
 }
 
@@ -2545,6 +2554,14 @@ mod tests {
 
         spoil();
         std::fs::remove_file(first.dir.join(".done")).unwrap();
+        healed();
+
+        crate::durable::tests::zero_in_place(&archive, 0);
+        healed();
+
+        let file = std::fs::File::options().write(true).open(&archive).unwrap();
+        file.set_len(good.len() as u64 / 2).unwrap();
+        drop(file);
         healed();
         std::fs::remove_dir_all(&dir).ok();
     }

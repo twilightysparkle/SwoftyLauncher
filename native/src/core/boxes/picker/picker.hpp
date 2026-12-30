@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "core/boxes/era/replay_load_note.hpp"
 #include "core/boxes/era_logic.hpp"
 
 namespace era_picker {
@@ -239,6 +240,10 @@ struct ReplayGuard {
     std::optional<logic::RoomMap> room;
     // The saved ids of the load that runs or ran last were mapped as its entrant lists were read.
     std::atomic<bool> read_mapped{};
+    // The replay load line (replay_load_note.hpp); note_pending until the session's line is written.
+    std::mutex note_lock;
+    logic::ReplayLoadNote note;
+    std::atomic<bool> note_pending{};
 };
 
 extern ReplayGuard replay_guard;

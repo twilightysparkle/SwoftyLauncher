@@ -18,7 +18,7 @@ mod vault_watch;
 pub(crate) use crash::crash_summary;
 pub(crate) use import_retry::import_now;
 pub(crate) use probe::{Probe, blocked_at, probe};
-pub(crate) use restore::{recover_stale, restore};
+pub(crate) use restore::{clear_build_cache, recover_stale, restore};
 pub(crate) use run::{Launch, cause_first, cli_path};
 pub(crate) use vault_watch::{banner_stale, vault_at_start};
 

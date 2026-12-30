@@ -342,6 +342,43 @@ fn a_recorded_original_holding_the_launchers_own_tooltip_is_a_stale_input_too() 
 }
 
 #[test]
+fn a_file_the_launcher_wrote_in_a_moved_folder_is_not_recorded_as_the_original() {
+    let s = Seasons::new("menus-moved", &["stock"]);
+    let path = s.databases_in_game(&["settings_fe_home", "swofty_adjust"]);
+    let objects = Objects {
+        root: s.store.root.join("baseline/objects"),
+    };
+    let staged = s.root.join("stale.erp");
+    let stale = databases_archive(&["settings_fe_home", "mod_menu"]);
+    std::fs::write(&staged, &stale).unwrap();
+    let mut b = Baseline::new(&s.game.identity);
+    b.files.insert(
+        DATABASES_ERP.into(),
+        crate::game_folder::baseline::FileRecord {
+            size: stale.len() as u64,
+            sha256: objects.put_file(&staged).unwrap(),
+            source: crate::game_folder::baseline::Source::FirstSight,
+        },
+    );
+    b.save(&s.store.root).unwrap();
+    let mut journal =
+        crate::game_folder::journal::Journal::create(&s.store.root, "default", "1", true).unwrap();
+    journal.game = Some(s.root.join("drive/library/F1 25"));
+    journal.save().unwrap();
+    let mut placed = crate::game_folder::placed::Placed::default();
+    let written = crate::game_folder::baseline::sha256_opt(&path).unwrap().unwrap();
+    placed.insert(DATABASES_ERP, written, true);
+    placed.save(&s.store.root).unwrap();
+    let original = |rel: &str| original(&s.store.root, &s.game, rel);
+    let Err(Error::StaleInput { rel, .. }) = check_menu_originals(&original) else {
+        panic!("a recorded original holding the launcher's tooltip is a stale input");
+    };
+    assert_eq!(heal_stale(&s.store.root, &s.game, &rel).unwrap(), None);
+    let record = Baseline::load_or_new(&s.store.root, &s.game.identity).unwrap();
+    assert_eq!(record.files[DATABASES_ERP].sha256, b.files[DATABASES_ERP].sha256);
+}
+
+#[test]
 fn a_stale_databases_erp_with_no_clean_copy_on_record_says_to_repair_the_game() {
     let s = Seasons::new("menus-unhealed", &["stock"]);
     s.databases_in_game(&["settings_fe_home", "mod_menu"]);

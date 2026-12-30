@@ -12,6 +12,10 @@ fn page(edit: &dyn Fn(&mut Node)) -> Vec<u8> {
 }
 
 fn check_page_edit(name: &str, edited: Vec<u8>) -> Result<Vec<String>> {
+    check_page_edit_kept(name, edited, None)
+}
+
+fn check_page_edit_kept(name: &str, edited: Vec<u8>, kept: Option<&Path>) -> Result<Vec<String>> {
     let root = std::env::temp_dir().join(format!("swofty-checkui-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let (game, addon) = (root.join("game"), root.join("addon"));
@@ -30,7 +34,7 @@ fn check_page_edit(name: &str, edited: Vec<u8>) -> Result<Vec<String>> {
         r#"{{"schema_version":1,"ops":[{{"op":"replace-resource","erp":"{erp_rel}","resource":"{ui}","source":"t.ui"}}]}}"#
     ))[0];
     b.apply_for(op, "t.mod", &resolve).unwrap();
-    let got = b.check_ui(&|origin| format!("Mod <{origin}>"));
+    let got = b.check_ui(&|origin| format!("Mod <{origin}>"), kept);
     std::fs::remove_dir_all(&root).ok();
     got
 }
@@ -56,6 +60,43 @@ fn a_renamed_node_that_keeps_its_hashes_warns_and_names_the_addon() {
     }
 }
 
+fn renamed_to(name: &str) -> Vec<u8> {
+    use crate::ui::node::NodeExt;
+    page(&|scr| {
+        let logo = &mut scr.slot_mut(crate::ui::node::CHILDREN).unwrap()[0];
+        crate::ui::node::rename(logo, name).unwrap();
+    })
+}
+
+#[test]
+fn a_ui_check_is_kept_until_a_ui_resource_changes() {
+    let kept = std::env::temp_dir().join(format!("swofty-ui-checks-{}", std::process::id()));
+    std::fs::remove_dir_all(&kept).ok();
+    let reports = || {
+        let files = std::fs::read_dir(&kept).into_iter().flatten().flatten();
+        files.map(|e| e.path()).collect::<Vec<_>>()
+    };
+    let check = |name: &str| check_page_edit_kept("kept", renamed_to(name), Some(&kept)).unwrap();
+
+    let first = check("logo2");
+    assert_eq!(first, check_page_edit("kept", renamed_to("logo2")).unwrap());
+    assert_eq!(reports().len(), 1);
+    assert_eq!(check("logo2"), first);
+    // The same resources are not checked again: what the kept report says is what the build says.
+    let report = reports().remove(0);
+    let text = std::fs::read_to_string(&report).unwrap();
+    std::fs::write(&report, text.replace("logo2", "logo9")).unwrap();
+    assert!(check("logo2").iter().any(|w| w.contains("page.logo9")));
+
+    let other = check("logo3");
+    assert!(other.iter().any(|w| w.contains("page.logo3")), "{other:?}");
+    assert_eq!(reports().len(), 2);
+
+    std::fs::write(&report, b"torn").unwrap();
+    assert_eq!(check("logo2"), first, "checked again");
+    std::fs::remove_dir_all(&kept).ok();
+}
+
 #[test]
 fn a_signal_to_a_missing_node_fails_the_build_and_names_the_addon() {
     use crate::ui::node::{NodeExt, add_events, event, fix_ids, sig};
@@ -68,7 +109,15 @@ fn a_signal_to_a_missing_node_fails_the_build_and_names_the_addon() {
         .unwrap();
         fix_ids(scr, None);
     });
-    let err = check_page_edit("missing", broken).unwrap_err().to_string();
+    let kept = std::env::temp_dir().join(format!("swofty-checkui-broken-{}", std::process::id()));
+    let err = check_page_edit("missing", broken.clone())
+        .unwrap_err()
+        .to_string();
+    for _ in 0..2 {
+        let again = check_page_edit_kept("missing", broken.clone(), Some(&kept)).unwrap_err();
+        assert_eq!(again.to_string(), err);
+    }
+    assert!(!kept.exists(), "a broken rule is looked for in every build");
     assert!(
         err.contains("UI edit(s) break rules the game's UI loader enforces"),
         "{err}"

@@ -675,7 +675,7 @@ fn trending_puts_the_months_most_downloaded_first() {
     let shown: Vec<usize> = (0..addons.len()).filter(|&i| i != 18).collect();
     let trending = names(&addons, &strip(&addons, &shown, Strip::Trending));
     assert_eq!(trending.first().map(String::as_str), Some("a17"));
-    assert_eq!(trending.len(), 12);
+    assert_eq!(trending.len(), 18);
     assert!(
         !trending.contains(&"a19".to_owned()),
         "nothing downloaded this month"
@@ -698,6 +698,33 @@ fn the_landing_rows_put_the_latest_first() {
     assert_eq!(
         names(&addons, &strip(&addons, &shown, Strip::New)),
         ["newest", "fresh", "old"]
+    );
+}
+
+#[test]
+fn the_new_row_shows_two_of_each_publisher_and_a_category_row_its_own() {
+    let by = |id: &str, publisher: &str, category: &str, created: &str| -> Addon {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "category": category, "created_at": created,
+            "publisher": { "id": publisher, "name": publisher }
+        }))
+        .unwrap()
+    };
+    let addons = vec![
+        by("a1", "a", "tracks", "2026-05-01T00:00:00Z"),
+        by("a2", "a", "cars", "2026-04-01T00:00:00Z"),
+        by("a3", "a", "tracks", "2026-03-01T00:00:00Z"),
+        by("b1", "b", "tracks", "2026-02-01T00:00:00Z"),
+    ];
+    let shown = [0, 1, 2, 3];
+    assert_eq!(
+        names(&addons, &strip(&addons, &shown, Strip::New)),
+        ["a1", "a2", "b1"]
+    );
+    let tracks = Strip::Category(Some(Some(swofty_core::manifest::Category::Tracks)));
+    assert_eq!(
+        names(&addons, &strip(&addons, &shown, tracks)),
+        ["a1", "a3", "b1"]
     );
 }
 

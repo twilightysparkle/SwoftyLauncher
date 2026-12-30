@@ -2,15 +2,15 @@
 //!
 //! Requests that follow each other within a few seconds share a connection; one nobody has asked for since is closed
 //! here, by [`Pool::sweep`], because the server's proxy carries every launcher's open connections and has a limit.
-//! Only `GET` goes through the pool: a kept connection can be dead by the time it is used, and only a request
-//! that changes nothing may then be sent again without asking.
+//! Only a request that changes nothing goes through the pool, a `GET` or a [`post_that_reads`]: a kept connection can
+//! be dead by the time it is used, and the request is then sent again without asking.
 
 use std::cell::Cell;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use ureq::middleware::MiddlewareNext;
-use ureq::typestate::WithoutBody;
+use ureq::typestate::{WithBody, WithoutBody};
 use ureq::unversioned::resolver::DefaultResolver;
 use ureq::unversioned::transport::{ConnectionDetails, Connector, DefaultConnector, Transport};
 use ureq::{Agent, Body, RequestBuilder, SendBody, http};
@@ -38,6 +38,34 @@ pub fn get(url: &str) -> RequestBuilder<WithoutBody> {
 /// connection of their own.
 pub fn get_held(url: &str) -> RequestBuilder<WithoutBody> {
     from(&HOLDING, url)
+}
+
+/// Sends `body` to `url` by `POST`, over a kept connection when it is on the launcher's own server. Only for a request
+/// that changes nothing there: it is sent again when the kept connection turned out to be closed. `dress` sets the
+/// headers and limits.
+pub fn post_that_reads(
+    url: &str,
+    body: &[u8],
+    dress: impl Fn(RequestBuilder<WithBody>) -> RequestBuilder<WithBody>,
+) -> Result<http::Response<Body>, ureq::Error> {
+    if within(url, &crate::catalog::base_url()) {
+        post_over(&SHARED, url, body, dress)
+    } else {
+        dress(ureq::post(url)).send(body)
+    }
+}
+
+fn post_over(
+    pool: &'static Pool,
+    url: &str,
+    body: &[u8],
+    dress: impl Fn(RequestBuilder<WithBody>) -> RequestBuilder<WithBody>,
+) -> Result<http::Response<Body>, ureq::Error> {
+    DIALLED.set(false);
+    match dress(pool.agent().post(url)).send(body) {
+        Err(e) if !DIALLED.get() && was_closed(&e) => dress(alone().post(url)).send(body),
+        done => done,
+    }
 }
 
 fn from(pool: &'static Pool, url: &str) -> RequestBuilder<WithoutBody> {
@@ -126,6 +154,12 @@ fn keeping(idle: Duration) -> Agent {
     Agent::with_parts(config, Dial::shared(), DefaultResolver::default())
 }
 
+/// An agent that opens a new connection for its request and keeps none.
+fn alone() -> Agent {
+    let config = Agent::config_builder().max_idle_connections(0).build();
+    Agent::with_parts(config, Dial::shared(), DefaultResolver::default())
+}
+
 /// Sends a `GET` again over a new connection when the kept one it was sent over turned out to be closed.
 fn once_more(
     request: http::Request<SendBody>,
@@ -138,11 +172,7 @@ fn once_more(
     let again = parts.clone();
     DIALLED.set(false);
     match next.handle(http::Request::from_parts(parts, body)) {
-        Err(e) if !DIALLED.get() && was_closed(&e) => {
-            let config = Agent::config_builder().max_idle_connections(0).build();
-            Agent::with_parts(config, Dial::shared(), DefaultResolver::default())
-                .run(http::Request::from_parts(again, ()))
-        }
+        Err(e) if !DIALLED.get() && was_closed(&e) => alone().run(http::Request::from_parts(again, ())),
         done => done,
     }
 }

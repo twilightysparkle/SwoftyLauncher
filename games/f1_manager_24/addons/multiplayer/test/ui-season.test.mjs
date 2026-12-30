@@ -4,6 +4,8 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { layer, layered } from "./layer-module.mjs";
+import { nativeModule } from "./native-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mp = path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer/mp");
@@ -53,10 +55,10 @@ const Kit = (() => {
 function fakeNative() {
     const wraps = {};
     const api = {
-        wraps, dialog: false, removed: 0,
+        wraps, layers: [], removed: 0,
         create: () => ({
             wrap: (id, name, spec) => { wraps[name] = spec; return { ready: Promise.resolve(true), redraw: () => { api.redraws = (api.redraws || 0) + 1; }, remove() { } }; },
-            dialogOpen: () => api.dialog,
+            dialogOpen: () => nativeModule(layered(api.layers)).create({}).dialogOpen(),
             remove: () => { api.removed += 1; },
         }),
         append: (v, c) => ({ ...v, children: v.children.concat([c]) }),
@@ -463,11 +465,19 @@ test("after the last race the tab opens once from the home screen, and the room 
     first.off();
 
     const native = fakeNative();
-    native.dialog = true;
+    native.layers = [layer(10)];
     const none = [
         await run(2024), await run(undefined, { native }), await run(undefined, { at: 7 }), await run(undefined, { world: career(RACES, { total: 4 }) }),
         await run(undefined, { world: career([], { total: 4 }) }), await run(undefined, { screen: "other" }), await run(undefined, { members: [member("a", "Robin", 1)] }),
     ];
     none.forEach((s, i) => { assert.deepEqual(s.went, [], "case " + i); s.off(); });
     assert.equal(seen.length, 1);
+
+    for (const [shows, opens] of [[[], 1], [["TutorialComms_root"], 0]]) {
+        const tutorial = fakeNative();
+        tutorial.layers = [layer(9, ...shows)];
+        const s = await run(undefined, { native: tutorial });
+        assert.equal(s.went.length, opens, "tutorial layer showing " + shows);
+        s.off();
+    }
 });

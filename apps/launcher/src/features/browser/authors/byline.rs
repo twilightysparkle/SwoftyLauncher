@@ -11,7 +11,7 @@ use swofty_i18n::{tr, trf};
 use super::{Ring, Tab, View, tab_label};
 use crate::shell::Shell;
 use crate::ui::back_row;
-use crate::ui::scale::{font_px, px};
+use crate::ui::scale::{font_px, line_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::tokens::space::GUTTER;
 
@@ -20,6 +20,19 @@ use crate::ui::tokens::space::GUTTER;
 enum Crumb {
     Shelf(Tab),
     Creators,
+}
+
+/// A version right after a publisher's name, the comma against the name.
+fn after_name(version: &str) -> String {
+    format!(", {version}")
+}
+
+fn credit_tip(name: &str, credit: &str) -> String {
+    trf!(
+        "{name} published it. Its manifest credits {credit}.",
+        name = name,
+        credit = credit
+    )
 }
 
 impl Shell {
@@ -60,6 +73,60 @@ impl Shell {
             }))
     }
 
+    /// A card's line under the name for an addon with one publisher: "by <publisher>, v1.0", then the manifest's
+    /// author when that fits after it whole. One too long for the line wraps under it, out of sight.
+    pub(in crate::features::browser) fn card_byline(
+        &self,
+        a: &Addon,
+        key: String,
+        size: f32,
+        version: Option<String>,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let height = line_px(19.);
+        let version = version.map(|v| {
+            div()
+                .flex_shrink_0()
+                .text_color(p.text_placeholder)
+                .child(after_name(&v))
+        });
+        let who = h_flex().min_w_0().max_w_full();
+        let who = match a.owner() {
+            Some(owner) => who
+                .child(div().flex_shrink_0().mr(px(4.)).child(tr("by")))
+                .child(self.author_link(key.clone(), &owner.id, &owner.name, size, p, cx)),
+            None => who.child(div().min_w_0().truncate().child(match a.author_name() {
+                "" => a.id.clone(),
+                name => trf!("by {name}", name = name),
+            })),
+        };
+        let credit = a.owner().zip(a.credit()).map(|(owner, credit)| {
+            let tip = credit_tip(&owner.name, credit);
+            div()
+                .id(SharedString::from(format!("{key}-credit")))
+                .flex_shrink_0()
+                .pl(px(4.))
+                .text_color(p.text_placeholder)
+                .child(format!("· {}", trf!("credited to {credit}", credit = credit)))
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        });
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .w_full()
+            .min_w_0()
+            .h(height)
+            .overflow_hidden()
+            .text_size(font_px(size))
+            .line_height(height)
+            .text_color(p.text_muted)
+            .whitespace_nowrap()
+            .child(who.children(version))
+            .children(credit)
+    }
+
     /// "by <publisher>", the publisher a link to their page, with the
     /// manifest's author after it when that's someone else. Several publishers also
     /// get their pictures, ringed in `ring`, the colour behind the line.
@@ -86,11 +153,7 @@ impl Shell {
             }));
         };
         let credit = a.credit().map(|credit| {
-            let tip = trf!(
-                "{name} published it. Its manifest credits {credit}.",
-                name = owner.name,
-                credit = credit
-            );
+            let tip = credit_tip(&owner.name, credit);
             div()
                 .id(SharedString::from(format!("{key}-credit")))
                 .min_w_0()
@@ -117,7 +180,7 @@ impl Shell {
         let b = &self.browser;
         let mut crumbs = vec![(Some(Crumb::Shelf(None)), tr("Discover").to_owned())];
         match b.trail.view() {
-            View::Grid | View::Installed(_) => {}
+            View::Grid | View::Installed(_) | View::ModPacks => {}
             View::Creators => crumbs.push((None, tr("Creators").to_owned())),
             View::Author(id) => {
                 crumbs.push((Some(Crumb::Creators), tr("Creators").to_owned()));
@@ -167,5 +230,15 @@ impl Shell {
             .px(px(GUTTER))
             .pt(px(16.))
             .pb(px(16.))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::after_name;
+
+    #[test]
+    fn the_comma_sits_against_the_name_before_it() {
+        assert_eq!(after_name("v0.1.112"), ", v0.1.112");
     }
 }

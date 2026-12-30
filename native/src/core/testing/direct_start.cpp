@@ -1508,7 +1508,7 @@ void direct_start_setup()
     // The virtual pad stays plugged in, idle, for the rest of the run: the game binds the player to it at the title,
     // and letting go of the claim raises the game's 'device_unplugged' message, which holds the front end until the
     // player presses a button on another device. A real pad in slot 0 still passes through.
-    runtime::title::want(true);
+    runtime::title::want(true, t.name == "room" ? runtime::title::Pace::player : runtime::title::Pace::test);
     armed = true;
     link_live = true;
 }

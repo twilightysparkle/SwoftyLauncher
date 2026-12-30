@@ -11,7 +11,7 @@ mod loader;
 mod props;
 mod stock;
 
-pub use archives::{ArchiveUi, archive_files, archives, scene_bindings};
+pub use archives::{ArchiveUi, archive_files, archives, archives_in_short, scene_bindings};
 pub use findings::{Finding, Level, Report};
 pub use flows::{flow_loading, route_files, routes, screens, stock_kept};
 use integrity::integrity_findings;

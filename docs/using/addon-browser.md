@@ -9,23 +9,28 @@ description: Finding, installing and starring community addons in the launcher's
 
 ## Find an addon
 
-The page opens on **All**: one row per category, in the order of the category tiles (Seasons, Tracks, Cars, Helmets, Shaders, Career, AI, Performance, Utility, Other). A category with no addons has no row. Each row shows the category's addon cards in the chosen sort order, up to 24, with its count at the top.
+A sidebar lists **Storefront**, **All addons**, each category with its count, and your **Installed**, **Not installed** and **Starred** addons. A narrow window shows category tiles instead.
 
-- Drag a row sideways with the mouse, anywhere on it, cards included. The row follows the pointer and glides on a little when you let go. A drag is never a click on a card; a plain click still opens the addon. A mostly vertical drag scrolls the page instead.
-- You can also scroll a row with the mouse wheel while holding Shift, with a trackpad swipe, with the Left and Right keys, or with the arrow buttons at the top right of the row. The arrows move by whole cards and stop at the ends. A fade at the edge of a row shows there are more cards past it.
-- **See all** opens that category's addons as a grid. A row with more than 24 addons ends in a **See all** card.
+Select **Cars** for its subcategories, listed under it with their counts: **All**, then **Liveries**, **Team packs**, **Driver packs**, **My Team**, **Handling, physics and sounds**, **Car models and parts** and **Misc**. One that lists no addon isn't shown. An addon can be in several; its creator picks them on the Publish page. In a narrow window they show in a line under the heading. The search and the filters stay when you pick one, and the choice stays while you look at an addon and go back. Selecting another category closes them.
 
-Above the rows, a strip of category tiles shows each category's glyph, name and addon count, in the same order as the rows. Select a tile to show only that category; the selected tile is highlighted. Select **All** to return to the rows. Searching, choosing a filter or picking a category replaces the rows with a grid of the matching addons.
+The page opens on **Storefront**:
 
-- **Search:** matches names, ids, creators, categories, types and descriptions, and tolerates one typo in longer words. `author:<name>` and `category:<name>` narrow it down. Creators that match show above the addons. A search from All covers every category, and a search inside a category covers that category.
+- **Featured:** this week's mod packs and addons, with a countdown to the next picks. Select a mod pack to see it on **Mod Packs**.
+- **Trending this month**, **New** (at most two per creator) and **Recently updated**.
+- A row each for Tracks, Cars, Seasons, Career and Utility.
+- Every addon, as a grid.
+
+Drag a row sideways with the mouse, cards included, or use its arrows, a sideways wheel or a trackpad swipe. A drag never opens a card. **See all** opens a row as a grid.
+
+- **Search:** in the tab bar, or above the page in a narrow window. **Ctrl K** puts the cursor in it. It matches names, ids, creators, categories, types and descriptions, and tolerates one typo in longer words. `author:<name>`, `category:<name>` and `sub:<name>` (such as `sub:liveries`) narrow it down. Creators that match show above the addons. Typing on **Mod Packs** starts a new search of the addons.
 - **Sort:** Most stars, Most downloads, Trending (downloads in the last 30 days), Recently updated, Newest and Name. While you search, the order is Best match.
-- **Filters:** type, state (installed, not installed, update available, starred by you, works with this launcher), platform (All, Steam, EA, Not tested), creator, and **Hide addons that run code**. The platform filter starts on **All**; Steam, EA and Not tested can be ticked together, and **All** clears them. A filter chosen on All applies to every category.
+- **Filters:** type, platform, update available, and **Hide addons that run code**. They show above a list of addons, not on **Storefront**, unless code is hidden. Steam, EA and Not tested can be ticked together.
 
 Every card shows a tag for each platform its creator tested the addon on: **Steam**, **EA**, or both. An addon whose creator lists none shows **Not tested**. The tag appears on the addon's page too. A tag never stops an install.
 
 Select an addon for its description, a 30-day downloads chart, its file size and checksum, the launcher version it needs, and every version's changelog. When the creator lists the addon's source code, a **Source code** button opens it; an addon without one has no button, and an installed addon's page shows **Not listed** under **Source code**. **More from** lists the same creator's other addons.
 
-An addon's page, a creator's page and **Creators** have a **Back** button pinned at the top that stays in view while the page scrolls. It returns to where you came from, scrolled where you left it, with your search and filters kept. **Escape**, **Alt+Left** and the mouse's back button do the same.
+An addon's page, a creator's page and **Creators** have a **Back** button pinned at the top that stays in view while the page scrolls. It returns to where you came from, scrolled where you left it, with your search and filters kept. From an addon opened on **Mod Packs**, it returns there. **Escape**, **Alt+Left** and the mouse's back button do the same.
 
 ### Media {#media}
 
@@ -39,6 +44,26 @@ An addon whose creator added pictures, videos or video links shows a **Media** c
 ## Install one
 
 Select **Install**. The launcher queues the newest version that works with your launcher, checks its size and SHA-256, and installs it switched off in the profile you selected. A download card slides down under the top bar while the install runs. Select it to open **Downloads**. An addon marked **Runs code in the game** includes native code that runs inside F1 25.
+
+## Mod packs {#mod-packs}
+
+A mod pack installs several addons together, into one folder in the launcher.
+
+**Who can make one:** Headline Creators, on the [Publish page](/publish/) under **Mod packs**, for F1 25. A pack can hold 2 to 100 addons from Discover, your own or other creators'. You can have up to 10 packs.
+
+- Give it a name, an icon, a one line summary and a list of features, one per line.
+- Put the addons in the order they should load. The order is adjusted when an addon needs another one first.
+- Say why you picked these addons. Only the people reviewing the pack read this.
+
+**Review:** every new pack is reviewed before players see it. If it isn't accepted, the Publish page shows why.
+
+**Updates:** an update is reviewed the same way. The live pack stays as it is until the update is accepted. Sending another update replaces the one that is waiting.
+
+**Hide and delete:** **Hide** takes a pack out of Discover at once, and **Show** puts it back. **Delete** removes it for good. Players who installed it keep their copy. An addon that leaves Discover also leaves the pack, and a pack with fewer than two addons left is hidden until it has two again.
+
+**Featuring:** Headline Creators pick featured mod packs the same way as featured addons.
+
+If you stop being a Headline Creator, your live packs stay. You can still hide, show and delete them, and take back an update, but you can't make or change packs.
 
 ## Downloads {#downloads}
 

@@ -667,6 +667,21 @@ fn a_built_addon_installs_and_builds() {
     let db = Gvdb::parse(&std::fs::read(&built.plan.data[GVDB]).unwrap()).unwrap();
     assert_eq!(db.get_text("rules.laps").as_deref(), Some("12"));
     assert!(built.plan.data.contains_key(erp));
+    let out = built.plan.data[erp].clone();
+    assert!(out.starts_with(store.root.join("cache")), "{}", out.display());
+    let whole = std::fs::read(&out).unwrap();
+    let written = |since| super::super::finish::written(&store.root, &built.plan, since);
+    let now = std::time::SystemTime::now();
+    let minutes = std::time::Duration::from_secs(300);
+    assert!(written(now - minutes).contains(&out));
+    assert!(written(now + minutes).is_empty());
+    let again = || build(&store, "default", &game).unwrap();
+    assert!(again().reused, "an intact build is reused");
+
+    crate::durable::tests::zero_in_place(&out, 0);
+    assert!(!again().reused, "a zeroed archive of the right size");
+    assert_eq!(std::fs::read(&out).unwrap(), whole);
+    assert!(again().reused);
     assert_eq!(
         built.plan.added["x/a.dds"],
         store.addons_dir().join("t.generated/files/x/a.dds")

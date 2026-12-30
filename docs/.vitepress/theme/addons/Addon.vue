@@ -10,7 +10,7 @@ import { useLinks } from "../links";
 import { Markdown, Trend } from "../publish/parts.js";
 import Note from "../tt/Note.vue";
 import { date } from "../tt/format.js";
-import { CATEGORIES, categoryOf, fileSize, GAMES, number, tintOf } from "./data";
+import { CATEGORIES, categoryOf, fileSize, GAMES, number, subcategoriesOf, tintOf } from "./data";
 
 const place = usePlace();
 const { to } = useLinks();
@@ -42,6 +42,9 @@ const shot = computed(() => a.value?.media?.[at.value]);
           <Byline v-if="a.publishers?.length > 1" :people="a.publishers" :size="26" :href="(pid) => place.link({ creator: pid })" />
           <template v-else><a v-for="p in a.publishers" :key="p.id" class="tt-driver" :href="place.link({ creator: p.id })"><UserAvatar :user="p" :size="26" />{{ p.name }}</a></template>
           <a class="ab-cat" :href="place.link({ game: a.game === 'f1_25' ? null : a.game, category: category.id })">{{ category.name }}</a>
+          <template v-if="category.id === 'cars'">
+            <a v-for="s in subcategoriesOf(a)" :key="s.id" class="ab-subcat" :href="place.link({ game: a.game === 'f1_25' ? null : a.game, category: 'cars', sub: s.id })">{{ s.name }}</a>
+          </template>
         </p>
         <p class="ab-summary">{{ a.summary }}</p>
       </div>

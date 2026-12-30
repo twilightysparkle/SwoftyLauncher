@@ -128,17 +128,21 @@ impl Build for Pipeline {
     fn short_textures(
         &self,
         store: &crate::store::Store,
+        profile: &str,
         addons: &[String],
     ) -> Vec<crate::games::ShortTexture> {
-        content::texture_scan::short_textures(store, addons)
+        let scanned = content::texture_scan::short_textures(store, addons);
+        content::texture_scan::with_built(store, profile, addons, scanned)
     }
 
     fn known_short_textures(
         &self,
         store: &crate::store::Store,
+        profile: &str,
         addons: &[String],
     ) -> Vec<crate::games::ShortTexture> {
-        content::texture_scan::known_short_textures(store, addons)
+        let scanned = content::texture_scan::known_short_textures(store, addons);
+        content::texture_scan::with_built(store, profile, addons, scanned)
     }
 
     fn damaged_sound_files(&self, game_dir: &std::path::Path) -> Vec<String> {

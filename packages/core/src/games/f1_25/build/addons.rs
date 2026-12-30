@@ -302,7 +302,7 @@ impl Gather<'_, '_, '_> {
                     data: checked,
                     stock: None,
                 };
-                let report = crate::ui::check::ui_edit(&input, &none, cat, engine)?;
+                let report = crate::ui::check::ui_edit(&input, &none, cat, engine)?.shortened();
                 if !report.hard.is_empty() {
                     let lines: Vec<String> = report.hard.iter().map(|h| h.to_string()).collect();
                     return Err(Error::Other(format!(

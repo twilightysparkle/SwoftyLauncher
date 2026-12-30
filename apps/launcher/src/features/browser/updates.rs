@@ -169,6 +169,7 @@ pub(super) fn update_identity(update: &Update) -> Addon {
         downloads_30d: 0,
         comments: 0,
         coop_only: false,
+        subcategories: Vec::new(),
         stars: 0,
         level_content: false,
         trend: None,

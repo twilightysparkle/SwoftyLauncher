@@ -246,7 +246,7 @@ void Navigation::route_fired(void *router, void *vm, NeStr **name, uint64_t a4)
         std::lock_guard<std::mutex> g(menu.view_lock);
         menu.home_view.left();
         menu.home_open = false;
-        runtime::era_home_route();
+        runtime::era_home_route(!std::strcmp(text, "theatre"));
         swofty::log("[main-menu] panel hidden: route %s fired from the home screen", text);
     }
     if (gid == djb2("fe_f1_world") && !std::strcmp(text, "showroom"))

@@ -4,6 +4,7 @@
 //! copy is kept between sessions and brought up to date before each install.
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -106,7 +107,10 @@ fn save(game: &Path, index: &BTreeMap<String, Kept>) -> std::io::Result<()> {
     let path = index_path(game);
     std::fs::create_dir_all(dir(game))?;
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec(index).unwrap_or_default())?;
+    std::fs::File::create(&tmp).and_then(|mut f| {
+        f.write_all(&serde_json::to_vec(index).unwrap_or_default())?;
+        f.sync_all()
+    })?;
     std::fs::rename(&tmp, &path)
 }
 
@@ -384,16 +388,19 @@ fn sync_on(
     index.retain(|k, _| wanted.contains_key(k.as_str()));
     let mut todo = Vec::new();
     let files: Vec<_> = wanted.iter().collect();
-    let stamps = over_files(&files, LOOKING, |(k, (src, _))| {
-        (stamp(src), stamp(&cache.join(k)))
+    let looked = over_files(&files, LOOKING, |(k, (src, _))| {
+        let at = cache.join(k);
+        let whole = index.contains_key(**k) && crate::durable::damaged(&at).is_none();
+        (stamp(src), stamp(&at), whole)
     });
-    for ((k, (src, sha)), (now, copy)) in files.into_iter().zip(stamps) {
+    for ((k, (src, sha)), (now, copy, whole)) in files.into_iter().zip(looked) {
         let now = now.ok_or_else(|| format!("cannot read {}", src.display()))?;
         let at = cache.join(k);
         match index
             .get_mut(*k)
             .filter(|i| keeps(i, copy, src, now, || sha.map(str::to_owned)))
             .filter(|_| !data_file(k) || sha.is_none_or(|want| holds(&at, want)))
+            .filter(|_| whole)
         {
             Some(i) => {
                 i.from = src.to_path_buf();
@@ -467,9 +474,8 @@ fn copy_checked(src: &Path, at: &Path, sha: Option<&str>) -> std::io::Result<()>
     };
     for _ in 0..2 {
         crate::install::copy_replacing(src, at)?;
-        if data_file(at) {
-            crate::sync_file(at).map_err(std::io::Error::other)?;
-        }
+        // The index says this copy is whole, and no later sync reads it through again.
+        crate::sync_file(at).map_err(std::io::Error::other)?;
         if intact() {
             return Ok(());
         }
@@ -743,6 +749,20 @@ mod tests {
         std::fs::remove_file(root_of(&game).join("a.bin")).unwrap();
         let s = run(&built, &game, &["a.bin"]).unwrap();
         assert_eq!((s.copied, s.reused), (1, 0));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_zeroed_archive_with_its_size_and_write_time_is_copied_again() {
+        let root = tmp("zeroed");
+        let (built, game) = (root.join("built"), root.join("game"));
+        put(&built.join("a.erp"), "archive bytes");
+        run(&built, &game, &["a.erp"]).unwrap();
+        let at = root_of(&game).join("a.erp");
+        crate::durable::tests::zero_in_place(&at, 0);
+        let s = run(&built, &game, &["a.erp"]).unwrap();
+        assert_eq!((s.copied, s.reused), (1, 0));
+        assert_eq!(std::fs::read_to_string(&at).unwrap(), "archive bytes");
         std::fs::remove_dir_all(&root).ok();
     }
 

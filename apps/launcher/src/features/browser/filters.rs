@@ -1,5 +1,6 @@
 use gpui_kit::*;
 use swofty_core::catalog::Addon;
+use swofty_core::catalog::Subcategory;
 use swofty_core::catalog::search::Query;
 use swofty_core::game::GameId;
 use swofty_core::manifest::{Category, Platform};
@@ -135,6 +136,7 @@ impl Where {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Group {
     Category,
+    Subcategory,
     Type,
     State,
     Platform,
@@ -189,6 +191,40 @@ pub(super) fn tab_label(tab: Tab) -> &'static str {
     }
 }
 
+pub(super) fn sub_label(sub: Subcategory) -> &'static str {
+    match sub {
+        Subcategory::Liveries => tr("Liveries"),
+        Subcategory::TeamPacks => tr("Team packs"),
+        Subcategory::DriverPacks => tr("Driver packs"),
+        Subcategory::MyTeam => tr("My Team"),
+        Subcategory::HandlingSounds => tr("Handling, physics and sounds"),
+        Subcategory::ModelsParts => tr("Car models and parts"),
+        Subcategory::Misc => tr("Misc"),
+    }
+}
+
+pub(super) const CARS: Tab = Some(Some(Category::Cars));
+
+/// The subcategories the catalog lists an addon in, each with how many; none from a server that doesn't say.
+pub(super) fn sub_counts(addons: &[Addon]) -> Vec<(Subcategory, usize)> {
+    Subcategory::ALL
+        .into_iter()
+        .map(|s| {
+            (
+                s,
+                addons.iter().filter(|a| a.subcategories().contains(&s)).count(),
+            )
+        })
+        .filter(|(_, n)| *n > 0)
+        .collect()
+}
+
+/// Whether the category and the subcategory chosen keep `a`. A count of either leaves both out.
+pub(super) fn shelf_passes(a: &Addon, tab: Tab, sub: Option<Subcategory>, except: Option<Group>) -> bool {
+    matches!(except, Some(Group::Category | Group::Subcategory))
+        || (tab.is_none_or(|t| a.category() == t) && sub.is_none_or(|s| a.subcategories().contains(&s)))
+}
+
 /// The categories `game`'s addons can have, Other last, each only while the catalog lists an addon in it; the whole
 /// list while the catalog is not loaded.
 pub(super) fn shelves(game: GameId, addons: &[Addon]) -> Vec<Tab> {
@@ -226,7 +262,7 @@ impl Shell {
     pub(super) fn catalog_passes(&self, a: &Addon, matched: bool, except: Option<Group>) -> bool {
         let b = &self.browser;
         matched
-            && (except == Some(Group::Category) || b.tab.is_none_or(|t| a.category() == t))
+            && shelf_passes(a, b.tab, b.sub, except)
             && (except == Some(Group::Code) || !(b.hide_code && a.native(&current_version())))
             && [
                 Group::Type,
@@ -280,12 +316,25 @@ impl Shell {
         }
         b.landing = tab.is_none();
         b.section = None;
+        if b.tab != tab {
+            b.sub = None;
+        }
         b.tab = tab;
         cx.notify();
     }
 
+    /// The Cars category narrowed to `sub`, or all of it.
+    pub(super) fn shelve_sub(&mut self, sub: Option<Subcategory>, cx: &mut Context<Self>) {
+        self.shelve(CARS, cx);
+        self.browser.sub = sub;
+    }
+
     /// Every addon in the order of the landing row `strip`, under its title.
     pub(super) fn open_strip(&mut self, strip: super::featured::Strip, cx: &mut Context<Self>) {
+        if let super::featured::Strip::Category(tab) = strip {
+            self.shelve(tab, cx);
+            return;
+        }
         self.shelve(None, cx);
         self.browser.landing = false;
         self.browser.section = Some(strip);

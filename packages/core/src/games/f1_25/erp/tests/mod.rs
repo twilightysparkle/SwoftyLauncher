@@ -15,6 +15,7 @@ use crate::ui::node::component_id;
 mod apply;
 mod coherence;
 mod overlay;
+mod short;
 mod slices;
 mod stats;
 mod templates;

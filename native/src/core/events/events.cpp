@@ -417,7 +417,11 @@ void session_emit(const session_life::Emit &e)
     }
     if (e.end) {
         session_life::run_end(
-            e.reason, [] { lap_host::session_end(); },
+            e.reason,
+            [] {
+                lap_host::session_end();
+                phys_nonfinite_session_end();
+            },
             [&e] {
                 swofty::log("[events] session.end (%s)", e.reason == session_life::END_RESTART  ? "restart"
                                                          : e.reason == session_life::END_UNLOAD ? "ended as the unload began"

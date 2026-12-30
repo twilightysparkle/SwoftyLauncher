@@ -45,7 +45,12 @@ fn request(c: &mut TcpStream) -> bool {
         }
         head.push(byte[0]);
     }
-    true
+    let head = String::from_utf8_lossy(&head).to_ascii_lowercase();
+    let length = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length: ")?.trim().parse().ok())
+        .unwrap_or(0);
+    c.read_exact(&mut vec![0u8; length]).is_ok()
 }
 
 fn server(first: First) -> (String, Arc<Seen>) {
@@ -144,6 +149,32 @@ fn a_get_over_a_dead_connection_is_sent_once_more_and_a_post_is_not() {
     assert_eq!(seen.all().0, 1);
 }
 
+fn ask(pool: &'static Pool, url: &str) -> Result<String, ureq::Error> {
+    post_over(pool, url, b"what is it", |post| {
+        post.config()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .build()
+    })?
+    .body_mut()
+    .read_to_string()
+}
+
+#[test]
+fn posts_that_read_share_a_connection_and_are_sent_once_more_over_a_dead_one() {
+    let (url, seen) = server(First::Answers);
+    let kept = pool(LONG);
+    for _ in 0..4 {
+        assert_eq!(ask(kept, &url).unwrap(), "ok");
+    }
+    assert_eq!(seen.all(), (1, 4));
+
+    let (url, seen) = server(First::HangsUp);
+    let dead = pool(LONG);
+    ask(dead, &url).unwrap();
+    assert_eq!(ask(dead, &url).unwrap(), "ok");
+    assert_eq!(seen.all(), (2, 3));
+}
+
 #[test]
 fn a_new_connection_that_fails_is_not_tried_again() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -158,6 +189,8 @@ fn a_new_connection_that_fails_is_not_tried_again() {
     });
     assert!(read(pool(LONG).agent().get(&url)).is_err());
     assert_eq!(opened.load(Ordering::SeqCst), 1);
+    assert!(ask(pool(LONG), &url).is_err());
+    assert_eq!(opened.load(Ordering::SeqCst), 2);
 }
 
 #[test]

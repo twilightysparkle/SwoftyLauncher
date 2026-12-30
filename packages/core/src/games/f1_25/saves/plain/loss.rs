@@ -146,15 +146,13 @@ impl Plain {
     /// generation that lists no registered container judges only the kept ones, and a container the load kept
     /// unclaimed (its addon off) still holds its careers.
     pub fn loss(&self, put_back: &[PutBack]) -> Option<Loss> {
-        let gens = self.generations();
-        let newest = gens.first()?;
+        let mut gens = self.newest_first();
+        let newest = gens.next()?;
         if newest.event != Event::Load {
             return None;
         }
-        let good = gens
-            .iter()
-            .find(|m| m.is_session_save() && m.generation < newest.generation)?;
-        self.loss_between(good, newest, put_back)
+        let good = gens.find(|m| m.is_session_save() && m.generation < newest.generation)?;
+        self.loss_between(&good, &newest, put_back)
     }
 
     pub fn loss_between(&self, good: &Manifest, newest: &Manifest, put_back: &[PutBack]) -> Option<Loss> {

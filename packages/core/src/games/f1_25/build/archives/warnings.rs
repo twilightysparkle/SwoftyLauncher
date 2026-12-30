@@ -30,6 +30,32 @@ pub(in crate::games::f1_25::build) fn missing_resource(
     )
 }
 
+/// An addon's texture that was left out, with the car it belongs to when its path names one.
+pub(in crate::games::f1_25::build) fn incomplete_texture(
+    name: &str,
+    left: &crate::erp::LeftOut,
+    instead: Option<&str>,
+) -> String {
+    let mut parts = left.resource.trim_start_matches("eaid://").split('/');
+    let package = parts.next().unwrap_or_default();
+    let team = parts.clone().skip_while(|p| *p != "teams").nth(1);
+    let file = left.resource.rsplit('/').next().unwrap_or(&left.resource);
+    let file = file.split('.').next().unwrap_or(file);
+    let which = match team {
+        Some(team) => format!(
+            "{file}, on the {} car ({})",
+            team.replace('_', " "),
+            package.trim_end_matches("_vehicle_package").replace('_', " ")
+        ),
+        None => format!("{file}, in {}", left.erp),
+    };
+    let shown = instead.map_or_else(|| "the game's own".to_owned(), |other| format!("{other}'s"));
+    format!(
+        "{name}: left out one incomplete texture, {which}, which would crash the game. You see {shown} instead; \
+         the rest of {name} is in"
+    )
+}
+
 /// The refusal for two addons that add the same entry.
 pub(in crate::games::f1_25::build) fn duplicate_entry(
     later: &str,
@@ -104,17 +130,8 @@ pub(in crate::games::f1_25::build) fn stock_holders_cached(
     }
     let files = query.files(game_dir);
     let key = query.key(game_dir, &files);
-    let path = cache.join(format!("{key}.json"));
-    if let Ok(found) = crate::read_json::<Vec<String>>(&path) {
-        if let Ok(f) = std::fs::File::options().write(true).open(&path) {
-            f.set_modified(std::time::SystemTime::now()).ok();
-        }
-        return found;
-    }
-    let found = query.scan(game_dir, &files);
-    if std::fs::create_dir_all(cache).is_ok() && crate::write_json(&path, &found).is_ok() {
-        crate::cache::prune_files(cache, STOCK_HOLDERS_BYTES);
-    }
+    let scan = || Ok::<_, std::convert::Infallible>(query.scan(game_dir, &files));
+    let Ok(found) = crate::cache::kept_answer(cache, &key, STOCK_HOLDERS_BYTES, |_| true, scan);
     found
 }
 

@@ -7,6 +7,22 @@
 namespace swofty_core::hooks::guard {
 namespace {
 
+// Called through a volatile pointer: the compiler takes a plain memcpy for one that cannot fault and drops the __try around it.
+void *(*volatile copy_bytes)(void *, const void *, size_t) = memcpy;
+
+// Volatile, so the writes stay on their side of the copy that may fault.
+thread_local volatile bool fault_expected;
+
+bool copy_catching_read_faults(void *out, const void *from, size_t n)
+{
+    __try {
+        copy_bytes(out, from, n);
+        return true;
+    } __except (read_fault(GetExceptionCode()) ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+        return false;
+    }
+}
+
 void thrown_what(const EXCEPTION_RECORD *r, char *out, size_t cap)
 {
     out[0] = 0;
@@ -98,11 +114,27 @@ int blamed_call(SwoftyHookFn fn, void *user, SwoftyHookCall *call, BlameFn blame
 bool copy_memory(void *out, const void *from, size_t n)
 {
     __try {
-        memcpy(out, from, n);
+        copy_bytes(out, from, n);
         return true;
     } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
         return false;
     }
 }
+
+bool copy_expecting_fault(void *out, const void *from, size_t n)
+{
+    bool outer = fault_expected;
+    fault_expected = true;
+    bool ok = copy_catching_read_faults(out, from, n);
+    fault_expected = outer;
+    return ok;
+}
+
+bool read_fault(unsigned long code)
+{
+    return code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR || code == EXCEPTION_GUARD_PAGE;
+}
+
+bool expected_fault(unsigned long code) { return fault_expected && read_fault(code); }
 
 }

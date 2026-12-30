@@ -23,6 +23,8 @@ pub(super) struct Run<'a> {
     pub profile: &'a str,
     /// A check plans the build without keeping anything a later build depends on.
     pub checking: bool,
+    /// When this pass of the build began: the files written since are flushed before the build is recorded.
+    pub started: std::time::SystemTime,
     pub addons: &'a BTreeMap<String, AddonManifest>,
     /// The addons on, in load order.
     pub order: &'a [String],

@@ -120,6 +120,7 @@ impl ErpBuild<'_> {
                 "{erp}: {resource} was already written by {earlier}; the add-resource from {origin} replaces it"
             ));
         }
+        self.keep_earlier(op, origin)?;
         let whole = whole_write(op).filter(|(_, r)| crate::ui::merge::Kind::of(r).is_some());
         let before = match whole {
             Some((erp, resource)) if self.merge_ui => self.earlier_whole(erp, resource, origin)?,
@@ -197,6 +198,7 @@ impl ErpBuild<'_> {
             } => Some((erp, rename.as_deref().unwrap_or(resource))),
             ErpOp::RemoveResource { erp, resource } => {
                 self.writers.remove(&(erp.clone(), resource.clone()));
+                self.replaced.remove(&(erp.clone(), resource.clone()));
                 self.whole.remove(&(erp.clone(), resource.clone()));
                 None
             }
@@ -208,8 +210,27 @@ impl ErpBuild<'_> {
             // Appending replaces nothing an earlier addon wrote.
             ErpOp::AddMipmaps { .. } | ErpOp::Overlay { .. } | ErpOp::AppendSlices { .. } => None,
         };
+        if matches!(op, ErpOp::AddMipmaps { .. }) {
+            for (target, path) in &self.mipmaps {
+                let layers = self.mipmap_layers.entry(target.clone()).or_default();
+                if layers.last().is_none_or(|(_, last)| last != path) {
+                    layers.push((origin.to_owned(), path.clone()));
+                }
+            }
+        }
         if let Some((erp, name)) = written {
             self.fit_ui(erp, name, origin)?;
+            let key = (erp.clone(), name.to_owned());
+            match op {
+                // A copy from another archive of the build reads what that archive already carries.
+                ErpOp::CopyResource { source: None, .. } => {
+                    self.replaced.remove(&key);
+                }
+                _ if whole_write(op).is_some() || matches!(op, ErpOp::AddResource { .. }) => {
+                    self.replaced.insert(key, origin.to_owned());
+                }
+                _ => {}
+            }
             self.writers
                 .insert((erp.clone(), name.to_owned()), origin.to_owned());
             if !self.origins.iter().any(|o| o == origin) {

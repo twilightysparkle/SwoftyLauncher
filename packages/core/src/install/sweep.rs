@@ -57,7 +57,7 @@ impl<'a> Installer<'a> {
         let mut placed = Placed::load(self.data)?;
         let open = Journal::open(self.data)?;
         let originals = crate::cache::link::originals(&self.game.dir);
-        if open.is_empty() && originals.is_dir() {
+        if open.iter().all(|j| self.of_another_copy(j)) && originals.is_dir() {
             std::fs::remove_dir_all(&originals).ok();
             std::fs::remove_dir(crate::cache::link::dir(&self.game.dir)).ok();
         }
@@ -143,7 +143,7 @@ impl<'a> Installer<'a> {
         let loader = self.path(LOADER_DIR);
         let prefix = format!("{LOADER_DIR}/");
         if !loader.is_dir()
-            || !Journal::open(self.data)?.is_empty()
+            || !self.own_journals()?.is_empty()
             || self.baseline()?.files.keys().any(|k| k.starts_with(&prefix))
         {
             return Ok(0);

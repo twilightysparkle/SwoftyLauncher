@@ -22,13 +22,17 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  native:
-    name: Native loader
+  # What needs only the sources, beside the builds: the tag against the version, and the first part of the release
+  # gate (docs/std/compatibility.md#the-release-gate), the standard library's schemas against the previous release.
+  # Publishing waits for it.
+  checks:
+    name: Release checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
+          fetch-depth: 0
 
       # A redesign build keeps the version of the release it is built on and is tagged v<version>-design.<n>, with
       # <n> the DESIGN_BUILD in packages/core/src/updates/release/line.rs; a normal release has no DESIGN_BUILD.
@@ -42,8 +46,52 @@ jobs:
             exit 1
           fi
 
+      - name: Schema versions against the previous release
+        run: python3 tools/std/schemacheck.py --released-before "$(git rev-parse "$TAG^{commit}")^"
+
+      - name: Registry examples and must-fail cases
+        run: python3 tools/std/validate.py
+
+  # The loader, the core and the F1 Manager 2024 files from the same CI run as the binaries, whose native tests ran
+  # on them. Without such a run, or when it has none of them, this job builds them.
+  native:
+    name: Native loader
+    needs: ci-binaries
+    runs-on: ubuntu-latest
+    env:
+      BUILD: ${{ needs.ci-binaries.outputs.native-run-id == '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/download-artifact@v8
+        if: env.BUILD != 'true'
+        with:
+          name: native
+          path: native/dist
+          run-id: ${{ needs.ci-binaries.outputs.native-run-id }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v8
+        if: env.BUILD != 'true'
+        with:
+          name: core-patches
+          path: native/release
+          run-id: ${{ needs.ci-binaries.outputs.native-run-id }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v8
+        if: env.BUILD != 'true'
+        with:
+          name: native-f1m
+          path: native/dist-f1m
+          run-id: ${{ needs.ci-binaries.outputs.native-run-id }}
+          github-token: ${{ github.token }}
+
       # A fixed install path, so the objects in CI's Zig cache match (see ci.yml).
       - uses: mlugg/setup-zig@v2
+        if: env.BUILD == 'true'
         with:
           version: 0.16.0
           use-cache: false
@@ -52,9 +100,11 @@ jobs:
       # CI on main saves this cache; a tag can read main's caches but its own are of no use to the next tag.
       - name: Zig cache period
         id: zig-period
+        if: env.BUILD == 'true'
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the Zig cache
+        if: env.BUILD == 'true'
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -63,14 +113,17 @@ jobs:
           restore-keys: zig-${{ runner.os }}-0.16.0-${{ steps.zig-period.outputs.month }}-
 
       - name: Ninja
+        if: env.BUILD == 'true'
         uses: ./.github/actions/ninja
 
       - name: Build
+        if: env.BUILD == 'true'
         run: native/build.sh
 
       # Swofty Std native for F1 Manager 2024 (STD-native.md): the version.dll loader and swofty_std.dll, which the
       # packaging jobs put in native/f1_manager_24/ beside bin/, where the launcher looks for them.
       - name: Build F1 Manager 2024 native
+        if: env.BUILD == 'true'
         run: native/f1m/build.sh
 
       - name: Check F1 Manager 2024 native
@@ -79,8 +132,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: native
-          path: |
-            native/dist/
+          path: native/dist/
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
@@ -92,6 +145,7 @@ jobs:
         with:
           name: core-patches
           path: native/release/
+          if-no-files-found: error
 
   overcooked-2:
     name: Overcooked 2 core
@@ -113,14 +167,16 @@ jobs:
           name: overcooked-2
           path: games/overcooked_2/dist/
 
-  # The binaries come from main's CI run for the tagged commit (release-binaries.yml, called by ci.yml), which
-  # the maintainer waits for before tagging: this job waits for that run while it is still going and takes its
-  # binaries when it passed. Without such a run it leaves the run id empty, and the binaries job builds them.
+  # The binaries and the native files come from main's CI run for the tagged commit (ci.yml, which calls
+  # release-binaries.yml), which the maintainer waits for before tagging: this job waits for that run while it is
+  # still going and takes what it built when it passed. Without such a run it leaves the run ids empty, and the
+  # binaries and native jobs build them.
   ci-binaries:
     name: Main CI binaries
     runs-on: ubuntu-latest
     outputs:
       run-id: ${{ steps.find.outputs.run-id }}
+      native-run-id: ${{ steps.find.outputs.native-run-id }}
     steps:
       - id: find
         env:
@@ -217,9 +273,8 @@ jobs:
           name: windows
           path: swofty-launcher-*.zip
 
-  # The release gate (docs/std/compatibility.md#the-release-gate): the standard library's schemas against the previous
-  # release, then the compatibility suite in tools/compat, which builds and starts every Addon Browser addon version
-  # on the 1.5 core and on this one. Publishing waits for it.
+  # The rest of the release gate: the compatibility suite in tools/compat, which builds and starts every Addon
+  # Browser addon version on the 1.5 core and on this one. Publishing waits for it.
   gate:
     name: Release gate
     needs: [windows]
@@ -229,13 +284,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
-          fetch-depth: 0
-
-      - name: Schema versions against the previous release
-        run: python3 tools/std/schemacheck.py --released-before "$(git rev-parse "$TAG^{commit}")^"
-
-      - name: Registry examples and must-fail cases
-        run: python3 tools/std/validate.py
 
       # tools/compat/README.md: the compatibility gate runs the Linux swofty binary against a game folder and a
       # baseline, and the release no longer builds a Linux package, so it cannot run here. Run
@@ -245,8 +293,8 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: [native, windows, gate]
-    if: ${{ !cancelled() && !inputs.dry-run && needs.windows.result == 'success' && needs.gate.result == 'success' }}
+    needs: [checks, native, windows, gate]
+    if: ${{ !cancelled() && !inputs.dry-run && needs.checks.result == 'success' && needs.windows.result == 'success' && needs.gate.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -258,6 +258,8 @@ static SwoftyCoreCommitFn core_commit;
 static SwoftyCoreStageFn core_stage;
 typedef int (*PostfxInitLegacyFn)(SwoftyAddonInitFn, const SwoftyApi *);
 static PostfxInitLegacyFn core_postfx_init_legacy;
+typedef int (*SwoftyCoreExpectedFaultFn)(DWORD code);
+static SwoftyCoreExpectedFaultFn core_expected_fault;
 static HMODULE core_module;
 static struct {
     wchar_t name[MAX_PATH];
@@ -312,6 +314,7 @@ static void load_addon(const wchar_t *dir, const wchar_t *name, int core_dir)
             core_commit = cc;
             /* v1 plugins scan through the core as well, so on a packed build they are refused encrypted code. */
             api_v1.scan = api.scan;
+            core_expected_fault = (SwoftyCoreExpectedFaultFn)(void *)GetProcAddress(m, "SwoftyCoreExpectedFault");
             core_stage = (SwoftyCoreStageFn)(void *)GetProcAddress(m, "SwoftyCoreStage");
             core_postfx_init_legacy = (PostfxInitLegacyFn)(void *)GetProcAddress(m, "SwoftyCorePostfxInitLegacy");
             slog("addon %ls: provides the mixin API v%u%s", name, api.version, core_stage ? ", stage handlers" : "");
@@ -1253,7 +1256,12 @@ static __attribute__((noinline)) void crash_hand_off(const char *when, EXCEPTION
 static LONG CALLBACK loader_veh(EXCEPTION_POINTERS *e)
 {
     DWORD code = e->ExceptionRecord->ExceptionCode;
-    if (!ea_diag || !exc_fatal(code) || InterlockedIncrement(&diag_crash_reports) > 8)
+    if (!ea_diag || !exc_fatal(code))
+        return EXCEPTION_CONTINUE_SEARCH;
+    /* A read of the core's that catches its own fault is no crash and takes none of the 8 reports. */
+    if (core_expected_fault && core_expected_fault(code))
+        return EXCEPTION_CONTINUE_SEARCH;
+    if (InterlockedIncrement(&diag_crash_reports) > 8)
         return EXCEPTION_CONTINUE_SEARCH;
     size_t left;
     if (crash_low_stack(code, &left))

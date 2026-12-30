@@ -227,7 +227,9 @@ std::string older_addon(const void *from);
 // session's car count follows the pressed box.
 void era_press(const char *entrant_list);
 // The player chose a route on the home screen: a replay read earlier does not name the next session.
-void era_home_route();
+void era_home_route(bool theatre);
+// A recorded state of a replay is about to be applied (replay_load_note.hpp). Cheap after the first of a session.
+void era_replay_read(bool no_cars);
 void era_session_load();
 // Logs why and closes the game at a session load it would crash on (exit code era::CONTINUE_STOP_EXIT).
 [[noreturn]] void era_stop_session_load(const std::string &why);
@@ -357,7 +359,7 @@ bool online_career_guest(); // in a room, and not known to be its host
 bool online_career_room_set(std::set<std::string> &out);
 void myteam_vehicle_heal_entrants(const myteam_heal::Load &load);
 bool myteam_keep_forced(const std::string &label);
-bool myteam_keep_substitute(SwoftyContext *c, uint32_t stat, const std::string &label);
+bool myteam_keep_substitute(SwoftyContext *c, uint32_t stat, const std::string &label, bool skips, const char *&why);
 void watchdog_flow(uint32_t hash, uint32_t to, const char *name);
 // A flow state changed (career.cpp): the crash handler takes the game's root state exiting as its quit (crash.cpp).
 void crash_flow(uint32_t hash, uint32_t to);
@@ -424,9 +426,19 @@ void physics_ops_tick();
 void boot_route_setup();
 // The load-stall report's Team HQ scene section and the career states' long Entering lines (team_hq.cpp).
 void team_hq_setup();
+// Says whether this build has the ring wait the load-stall report's thread samples print (stall_report.cpp).
+void stall_ring_setup();
 void team_hq_flow(uint32_t hash, uint32_t to, const char *name, uint64_t state);
 void team_hq_poll();
 size_t team_hq_report(char *out, size_t cap);
+// The asset group sets cutscenes still wait for, with their age (cutscene_wait.cpp).
+size_t cutscene_sets_report(char *out, size_t cap);
+// A game log line, kept where it names an asset group not found. Any thread.
+void team_hq_game_line(const char *line);
+// The load-stall watchdog's thread only: a front end scene change pending too long (scene_change_logic.hpp). due logs
+// the line when one gets through, and says why a report is due, which of how many; taken spends it once written.
+bool scene_change_due(bool in_session, char *why, size_t cap, int &index, int &max);
+void scene_change_taken();
 // The game log's last decal and vehicle state changes, for the crash report.
 size_t decal_steps_text(char *out, size_t cap);
 // Finds the resource module behind the load-stall report's asset loader section (asset_loader.cpp).
@@ -457,6 +469,8 @@ void telemetry_setup();
 void telemetry_tick();
 void telemetry_session_enter();
 void telemetry_session_end();
+// Logs what the physics non-finite repair did in the session that ended (guards/engine/phys_nonfinite_guard.cpp).
+void phys_nonfinite_session_end();
 bool telemetry_wants_udp();
 void telemetry_udp(const uint8_t *buf, size_t len);
 struct LiveEvent {

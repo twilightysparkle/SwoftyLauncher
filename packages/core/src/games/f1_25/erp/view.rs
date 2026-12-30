@@ -23,6 +23,25 @@ impl ErpBuild<'_> {
         Ok(n)
     }
 
+    /// Puts `edit`'s copy in place of every resource an op replaced with a file of its own, given the origin
+    /// of that op.
+    pub fn edit_replaced(
+        &mut self,
+        mut edit: impl FnMut(&str, &str, &Resource) -> Result<Option<Resource>>,
+    ) -> Result<()> {
+        for (rel, archive) in &mut self.erps {
+            for r in archive.written_mut() {
+                let Some(origin) = self.replaced.get(&(rel.clone(), r.name.clone())) else {
+                    continue;
+                };
+                if let Some(new) = edit(rel, origin, r)? {
+                    *r = new;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn resource(&self, erp: &str, resource: &str, fragment: usize) -> Result<Option<Pkg>> {
         let Some(e) = self.erps.get(erp) else {
             return Ok(None);

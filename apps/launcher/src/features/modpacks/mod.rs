@@ -31,6 +31,10 @@ pub(crate) struct Modpacks {
     asked_icons: BTreeSet<String>,
     debug_installed: BTreeSet<String>,
     expanded: BTreeSet<String>,
+    pub(crate) scroll: ScrollHandle,
+    smooth: crate::ui::scroll::SmoothScroll,
+    /// The pack to scroll to when the page next shows.
+    pub(crate) reveal: Option<String>,
 }
 
 impl Modpacks {
@@ -94,6 +98,13 @@ impl Shell {
             self.fetch_modpacks(cx);
         } else {
             self.load_pack_icons(cx);
+        }
+    }
+
+    /// Fetches the mod packs when they are old, for the places off their page that show them.
+    pub(crate) fn follow_modpacks(&mut self, cx: &mut Context<Self>) {
+        if self.modpacks.stale() {
+            self.fetch_modpacks(cx);
         }
     }
 
@@ -189,7 +200,7 @@ impl Shell {
         self.modpacks.icons.get(url?).cloned()
     }
 
-    fn installed_ids(&self) -> BTreeSet<String> {
+    pub(crate) fn installed_ids(&self) -> BTreeSet<String> {
         self.library
             .addons
             .iter()

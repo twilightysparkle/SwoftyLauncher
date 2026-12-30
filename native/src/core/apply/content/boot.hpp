@@ -868,6 +868,8 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
                 lower_vehicle_package(id, *rec, plan, stat);
             else if (r == "vehicle") {
                 lower_vehicle(id, *rec, lookup, source, plan, stat, &dropped);
+                if (!plan.donor_files.empty())
+                    dropped.insert(drop_key("files", plan.donor_files));
                 share_taken_switch(id, *rec, plan, x.engine);
                 auto linked = vehicle_tower.find(id);
                 if (plan.ops.size() == 0 && plan.refused) {
@@ -876,7 +878,7 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
                 else
                     lower_vehicle_team(*rec, read, plan, linked->second.first, linked->second.second);
             } else if (r == "livery")
-                lower_livery(id, *rec, worn[id], lookup, read, plan, stat, &slot);
+                lower_livery(id, *rec, worn[id], lookup, read, plan, stat, &slot, &dropped);
             else if (r == "helmet" || r == "suit" || r == "gloves")
                 lower_item(item_kind(r), id, *rec, lookup, read, plan, stat, wear);
             else if (r == "driver.head")
@@ -896,11 +898,11 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
             else if (r == "team.pit_times")
                 lower_pit_times(id, *rec, lookup, read, refs, plan);
             else if (r == "team.garage")
-                lower_garage(id, *rec, lookup, read, plan);
+                lower_garage(id, *rec, lookup, read, plan, &dropped);
             else if (r == "track.sponsors")
-                lower_sponsors(id, *rec, lookup, read, plan);
+                lower_sponsors(id, *rec, lookup, read, plan, &dropped);
             else if (r == "content.box_assets")
-                lower_box_assets(id, *rec, lookup, read, plan);
+                lower_box_assets(id, *rec, lookup, read, plan, &dropped);
             else if (r == "rules.drs")
                 lower_drs_rule(id, *rec, plan);
             else if (r == "session.points")
@@ -933,8 +935,13 @@ inline void expand(registry::Store &st, Expansion &x, const StatIds &stat, const
             bool nothing = plan.ops.size() == 0 && plan.groups.empty() && plan.folders.empty();
             if (!why.empty() || (plan.refused && nothing)) {
                 x.engine.rollback(mark);
-                if (r == "vehicle.package")
+                if (r == "vehicle.package") {
                     dropped.insert(id);
+                    auto &said = x.status["swofty.core"];
+                    for (auto &l : plan.status)
+                        if (std::find(said.begin(), said.end(), l) == said.end())
+                            said.push_back(l);
+                }
                 if (r == "vehicle" || r == "team.identity" || (r == "content.package" && !dropped_ref(*rec, &dropped).empty()))
                     x.left_out[owner][r]++;
                 if (r == "vehicle" || r == "team.identity")

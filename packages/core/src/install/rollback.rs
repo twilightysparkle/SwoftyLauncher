@@ -6,14 +6,16 @@ use std::path::{Path, PathBuf};
 
 use super::files::drop_partial;
 use super::wine_override::remove_override;
-use super::{Drift, Installer, RolledBack};
+use super::{Drift, Game, Installer, RolledBack};
 use crate::diagnostics::phases;
 use crate::game_folder::baseline::Hashes;
+use crate::game_folder::copies::same_dir;
 use crate::game_folder::journal::{Journal, Op, State};
 use crate::game_folder::placed::{self, Placed};
+use crate::game_folder::recovery;
 use crate::parallel::{DELETING, over_files};
 use crate::stdlib::careers;
-use crate::{Result, addons::storage as addon_storage, io_err, with_retry};
+use crate::{Error, Result, addons::storage as addon_storage, io_err, with_retry};
 
 /// Deletes the files `j` created in `game` that still hold what it wrote, on several threads, and says for each entry
 /// whether its file is gone. `hashes` tells without reading any: a file it doesn't know, one that holds something else
@@ -62,28 +64,114 @@ impl<'a> Installer<'a> {
         hashes: &mut Hashes,
     ) -> Result<Vec<RolledBack>> {
         let mut out = Vec::new();
-        for j in Journal::open(self.data)? {
-            if (sessions_only && !j.session)
-                || (keep_retained && j.retained_build.is_some() && self.owns_session(&j))
-            {
+        let mut visited = Vec::new();
+        let open = Journal::open(self.data)?;
+        let mine: BTreeSet<String> = open
+            .iter()
+            .filter(|j| j.game.as_deref().is_some_and(|was| same_dir(was, &self.game.dir)))
+            .flat_map(|j| j.entries.iter().map(|e| placed::key(&e.path)))
+            .collect();
+        for j in open {
+            if sessions_only && !j.session {
                 continue;
             }
-            let (id, profile, session) = (j.id.clone(), j.profile.clone(), j.session);
-            let changes = j.entries.len();
-            let (drift, kept) = self.rollback(j, hashes)?;
-            out.push(RolledBack {
-                id,
-                profile,
-                session,
-                changes,
-                drift,
-                kept,
-            });
+            let mut done = RolledBack {
+                id: j.id.clone(),
+                profile: j.profile.clone(),
+                session: j.session,
+                changes: j.entries.len(),
+                drift: Vec::new(),
+                kept: Vec::new(),
+                left_open: None,
+            };
+            let why = if let Some(dir) = self.other_copy(&j).map(Path::to_path_buf) {
+                match self.roll_back_there(&dir, j, keep_retained, hashes) {
+                    Ok(None) => continue,
+                    Ok(Some((drift, kept))) => {
+                        (done.drift, done.kept) = (drift, kept);
+                        visited.push(dir);
+                        None
+                    }
+                    Err(e) => Some(format!("F1 25 in {}: {e}", dir.display())),
+                }
+            } else if self.unreachable(&j, &mine) {
+                j.game
+                    .as_deref()
+                    .map(|dir| format!("F1 25 in {} is not there", dir.display()))
+            } else {
+                if keep_retained && j.retained_build.is_some() && self.owns_session(&j) {
+                    continue;
+                }
+                (done.drift, done.kept) = self.rollback(j, hashes)?;
+                None
+            };
+            if let Some(why) = &why {
+                eprintln!("rollback: journal {} stays open: {why}", done.id);
+            }
+            done.left_open = why;
+            out.push(done);
         }
-        if Journal::open(self.data)?.is_empty() {
-            crate::game_folder::recovery::release_owner(self.data, &self.game.dir)?;
+        // A damaged journal names no game folder, so the claims stay: one of them may say whose it is.
+        if !Journal::any_damaged(self.data)? {
+            let left = Journal::open(self.data)?;
+            for dir in std::iter::once(&self.game.dir).chain(&visited) {
+                let open = left
+                    .iter()
+                    .any(|j| same_dir(j.game.as_deref().unwrap_or(&self.game.dir), dir));
+                if !open {
+                    recovery::release_owner(self.data, dir)?;
+                }
+            }
         }
         Ok(out)
+    }
+
+    /// Rolls `j` back in `dir`, the other copy of the game it was written for. None when that copy keeps its
+    /// retained install. An error leaves the journal open, to be tried again.
+    fn roll_back_there(
+        &self,
+        dir: &Path,
+        j: Journal,
+        keep_retained: bool,
+        hashes: &mut Hashes,
+    ) -> Result<Option<(Vec<Drift>, Vec<String>)>> {
+        recovery::refuse_foreign_session(self.data, dir)?;
+        if (self.running)(dir) {
+            return Err(Error::Other("F1 25 is running from it".into()));
+        }
+        let game = Game::locate(self.data, dir.to_path_buf())?;
+        let there = Installer::new(self.data, &game);
+        if keep_retained && j.retained_build.is_some() && there.owns_session(&j) {
+            return Ok(None);
+        }
+        there.rollback(j, hashes).map(Some)
+    }
+
+    /// The game folder `j` was written for, when that is not this one and still has the game. Its journal is
+    /// rolled back there: this folder never got those files.
+    fn other_copy<'j>(&self, j: &'j Journal) -> Option<&'j Path> {
+        j.game
+            .as_deref()
+            .filter(|was| was.join(crate::GAME_EXE).is_file() && !same_dir(was, &self.game.dir))
+    }
+
+    /// Whether the copy `j` was written for can't be reached, as on an unplugged drive: not even the folder
+    /// that held it is there, and this folder holds no file it added, as it would after a move. `mine` are
+    /// the paths this folder's own journals record.
+    fn unreachable(&self, j: &Journal, mine: &BTreeSet<String>) -> bool {
+        j.out_of_reach() && !j.added_files_in(&self.game.dir, mine)
+    }
+
+    /// Whether `j` is of another copy of the game, and so says nothing about this folder.
+    pub(super) fn of_another_copy(&self, j: &Journal) -> bool {
+        self.other_copy(j).is_some() || self.unreachable(j, &BTreeSet::new())
+    }
+
+    /// The open journals that are about this game folder.
+    pub(crate) fn own_journals(&self) -> Result<Vec<Journal>> {
+        let mut open = Journal::open(self.data)?;
+        open.retain(|j| !self.of_another_copy(j));
+        Ok(open)
     }
 
     /// A journal written for a game folder that no longer has the game, as
@@ -91,9 +179,9 @@ impl<'a> Installer<'a> {
     /// Only the files here that still hold exactly what it wrote are its to
     /// roll back; the rest stay and are reported.
     pub(super) fn stranded(&self, j: &Journal) -> bool {
-        j.game.as_deref().is_some_and(|was| {
-            !was.join(crate::GAME_EXE).is_file() && !crate::game_folder::copies::same_dir(was, &self.game.dir)
-        })
+        j.game
+            .as_deref()
+            .is_some_and(|was| !was.join(crate::GAME_EXE).is_file() && !same_dir(was, &self.game.dir))
     }
 
     pub(super) fn save_session_changes(&self, j: &Journal) -> Result<Vec<String>> {
@@ -105,14 +193,18 @@ impl<'a> Installer<'a> {
         }
         phases::record("rollback.storage", started.elapsed());
         phases::time("rollback.careers", || {
-            careers::sync(self.data, Some(&self.game.dir), Some(&j.profile)).ok();
+            // Empty once the profile was deleted while this copy was gone.
+            let profile = Some(j.profile.as_str()).filter(|p| !p.is_empty());
+            careers::sync(self.data, Some(&self.game.dir), profile).ok();
             careers::keep(self.data, &self.game.dir).ok();
-            if j.session {
+            if j.session
+                && let Some(profile) = profile
+            {
                 let log = crate::diagnostics::known_problems::read_capped(
                     &self.game.dir.join(crate::session::LOADER_LOG),
                 )
                 .unwrap_or_default();
-                careers::record_session(self.data, &j.profile, &log, || {
+                careers::record_session(self.data, profile, &log, || {
                     crate::build::stock_max_ids(self.data, self.game)
                 })
                 .ok();
@@ -200,9 +292,16 @@ impl<'a> Installer<'a> {
         );
         phases::record("rollback.files", started.elapsed());
         let started = std::time::Instant::now();
+        // The record of a path another open journal names is that journal's too.
+        let others: BTreeSet<String> = Journal::open(self.data)?
+            .iter()
+            .filter(|other| other.id != j.id)
+            .flat_map(|other| other.entries.iter().map(|e| placed::key(&e.path)))
+            .collect();
         let mut placed = Placed::load(self.data)?;
         for e in &j.entries {
             match e.op {
+                Op::ReplaceFile | Op::CreateFile if others.contains(&placed::key(&e.path)) => {}
                 Op::ReplaceFile | Op::CreateFile => placed.remove(&e.path),
                 Op::RegistryOverride => placed.registry = None,
                 Op::CreateDir => {}

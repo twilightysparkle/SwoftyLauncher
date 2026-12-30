@@ -25,11 +25,12 @@ use crate::ui::motion::{Enter as Arrive, Motion};
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 
-const FIELD_H: f32 = 54.;
+pub(crate) const FIELD_H: f32 = 54.;
 const RADIUS: f32 = 12.;
 const ROW_H: f32 = 34.;
 const MENU_GAP: f32 = 6.;
 const MENU_MAX_H: f32 = 420.;
+const MENU_MIN_W: f32 = 440.;
 const RECENT_KEPT: usize = 5;
 
 /// A token search's text field, what its dropdown is doing and the searches made in it.
@@ -198,6 +199,10 @@ pub(crate) struct TokenField<T: 'static> {
     pub(crate) pick_first: bool,
     pub(crate) get: fn(&mut T) -> &mut TokenSearch,
     pub(crate) on: OnAct<T>,
+    /// How tall the field is, [`FIELD_H`] on a page and less in a bar.
+    pub(crate) height: f32,
+    /// Shown instead of the search's own placeholder.
+    pub(crate) placeholder: Option<&'static str>,
 }
 
 fn kbd(text: &'static str, p: Palette) -> Div {
@@ -308,7 +313,7 @@ impl<T: 'static> TokenField<T> {
         };
         let field = h_flex()
             .id(SharedString::from(format!("{}-field", self.id)))
-            .h(px(FIELD_H))
+            .h(px(self.height))
             .w_full()
             .pl(px(18.))
             .pr(px(10.))
@@ -341,7 +346,13 @@ impl<T: 'static> TokenField<T> {
             } else {
                 p.text_placeholder
             }))
-            .children(chip_views)
+            .child(
+                h_flex()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .gap(px(10.))
+                    .children(chip_views),
+            )
             .child(
                 div()
                     .flex_1()
@@ -363,7 +374,7 @@ impl<T: 'static> TokenField<T> {
                                 .text_size(font_px(16.))
                                 .text_color(p.text_placeholder)
                                 .truncate()
-                                .child(search.placeholder),
+                                .child(self.placeholder.unwrap_or(search.placeholder)),
                         )
                     }),
             )
@@ -466,9 +477,10 @@ impl<T: 'static> TokenField<T> {
         deferred(
             div()
                 .absolute()
-                .top(px(FIELD_H + MENU_GAP))
+                .top(px(self.height + MENU_GAP))
                 .left_0()
-                .right_0()
+                .w_full()
+                .min_w(px(MENU_MIN_W))
                 .child(
                     v_flex()
                         .id(SharedString::from(format!("{}-menu", self.id)))

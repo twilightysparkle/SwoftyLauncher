@@ -50,6 +50,9 @@ class Forbidden(Exception):
 
 
 class Docs:
+    MAX_COUNT = 8
+    MAX_BYTES = 128 * 1024 * 1024
+
     def __init__(self):
         self.items = {}
         self.lock = threading.Lock()
@@ -57,12 +60,20 @@ class Docs:
     def add(self, data, origin):
         doc_id = hashlib.sha1(data).hexdigest()[:16]
         with self.lock:
+            self.items.pop(doc_id, None)
             self.items[doc_id] = {'data': data, 'origin': origin}
+            while len(self.items) > self.MAX_COUNT or (
+                    len(self.items) > 1 and sum(len(d['data']) for d in self.items.values()) > self.MAX_BYTES):
+                self.items.pop(next(iter(self.items)))
         return doc_id
 
     def get(self, doc_id):
         with self.lock:
-            return self.items.get(doc_id)
+            item = self.items.get(doc_id)
+            if item is not None:
+                self.items.pop(doc_id)
+                self.items[doc_id] = item
+            return item
 
 
 class App:
@@ -94,14 +105,20 @@ class App:
     def open_bytes(self, data, origin):
         if data[:4] != b'!pkg':
             raise ValueError('not an .idf (!pkg) file')
-        doc = I.Idf(data)
+        try:
+            doc = I.Idf(data)
+        except Exception as ex:
+            raise ValueError(f'not a readable .idf: {ex}')
         origin = self.identify(data, origin)
         doc_id = self.docs.add(data, origin)
-        return self.model(doc_id, doc, origin)
+        return self.model(doc_id, doc, origin, size=len(data))
 
-    def model(self, doc_id, doc, origin, results=None):
+    def model(self, doc_id, doc, origin, results=None, size=None):
         m = S.build_model(doc, self.xrefs, origin.get('erp'), origin.get('eaid'))
-        m.update(doc=doc_id, origin=origin, size=len(self.docs.get(doc_id)['data']))
+        if size is None:
+            d = self.docs.get(doc_id)
+            size = len(d['data']) if d else None
+        m.update(doc=doc_id, origin=origin, size=size)
         if results is not None:
             m['results'] = results
         return m
@@ -210,6 +227,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def body(self):
         n = int(self.headers.get('Content-Length') or 0)
+        if n < 0:
+            raise ValueError('bad request body size')
         if n > MAX_BODY:
             raise ValueError('request body too large')
         return self.rfile.read(n) if n else b''
@@ -316,12 +335,20 @@ class Handler(BaseHTTPRequestHandler):
     def api_apply(self, method, q):
         self.require_post(method)
         req = json.loads(self.body() or b'{}')
+        if not isinstance(req, dict):
+            raise ValueError('request must be a JSON object')
+        if not req.get('doc'):
+            raise ValueError('need doc')
         d, doc, results = self.app.replay(req.get('doc'), req.get('ops'))
-        self.send(200, self.app.model(req['doc'], doc, d['origin'], results))
+        self.send(200, self.app.model(req['doc'], doc, d['origin'], results, size=len(d['data'])))
 
     def api_export(self, method, q):
         self.require_post(method)
         req = json.loads(self.body() or b'{}')
+        if not isinstance(req, dict):
+            raise ValueError('request must be a JSON object')
+        if not req.get('doc'):
+            raise ValueError('need doc')
         d, doc, _results = self.app.replay(req.get('doc'), req.get('ops'))
         source = d['data']
         component_ids = [sc.name for sc in I.Idf(source).scenes]
@@ -384,6 +411,8 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             # The editor spells a missing material as "null" in its key; JSON gives None here.
             key = f"{res}|{'null' if mat is None else mat}"
+            if erp:
+                key = f"{erp}|{key}"
             if self.app.assets is None:
                 out[key] = {'error': 'no game folder loaded'}
             elif i >= 4000:
@@ -419,7 +448,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def free_port(host, port):
-    for p in [port] + list(range(port + 1, port + 40)):
+    for p in [port] + list(range(port + 1, min(port + 40, 65536))):
+        if not 0 <= p <= 65535:
+            continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             if sys.platform == 'win32':
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)

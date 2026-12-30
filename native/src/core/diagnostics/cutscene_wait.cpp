@@ -2,6 +2,7 @@
 #include "core/diagnostics/cutscene_wait_logic.hpp"
 #include "core/runtime/loader/core_rank.hpp"
 #include "core/runtime/build.hpp"
+#include "core/runtime/guarded_copy.hpp"
 #include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/runtime.hpp"
 
@@ -12,6 +13,7 @@
 #include <swofty/mixin.hpp>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -75,20 +77,24 @@ cw::Scenes scenes;
 NameFn name_of = nullptr;
 std::mutex lock;
 cw::Tracker tracker;
+bool name_sets = true;
+
+// A checked copy: the load-stall report reads the set's state from its own thread.
+template <class T> bool read_copy(uintptr_t at, T &out) { return at && runtime::guarded_copy(at, out); }
 
 cw::State state_of(uintptr_t manager, uintptr_t set)
 {
     cw::State s;
     uint64_t begin = 0, end = 0;
-    if (!mem::read(manager + ENTRIES_BEGIN, begin) || !mem::read(manager + ENTRIES_END, end) || end < begin)
+    if (!read_copy(manager + ENTRIES_BEGIN, begin) || !read_copy(manager + ENTRIES_END, end) || end < begin)
         return s;
     for (size_t i = 0; i < ENTRIES_READ && begin + i * ENTRY_SIZE < end; i++) {
         uintptr_t entry = uintptr_t(begin + i * ENTRY_SIZE);
         uint64_t held = 0, request = 0, job = 0;
         uint8_t flags[4] = {};
-        if (!mem::read(entry, held) || held != set)
+        if (!read_copy(entry, held) || held != set)
             continue;
-        if (!mem::read(entry + ENTRY_FLAGS, flags) || !mem::read(entry + ENTRY_REFS, s.references))
+        if (!read_copy(entry + ENTRY_FLAGS, flags) || !read_copy(entry + ENTRY_REFS, s.references))
             return s;
         s.tracked = true;
         s.loading = flags[0];
@@ -96,8 +102,8 @@ cw::State state_of(uintptr_t manager, uintptr_t set)
         s.unloading = flags[2];
         s.unloaded = flags[3];
         uint8_t done = 0;
-        if (mem::read(entry + ENTRY_REQUEST, request) && request && mem::read(uintptr_t(request) + REQUEST_JOB, job) && job &&
-            mem::read(uintptr_t(job) + JOB_STATE, done))
+        if (read_copy(entry + ENTRY_REQUEST, request) && request && read_copy(uintptr_t(request) + REQUEST_JOB, job) && job &&
+            read_copy(uintptr_t(job) + JOB_STATE, done))
             s.request = done;
         return s;
     }
@@ -112,6 +118,27 @@ std::string group_path(uint64_t record)
     Name name{};
     name_of(&name, id);
     return name.text ? std::string(name.text, strnlen(name.text, sizeof name.room)) : std::string();
+}
+
+// The set's first paths, read on the game's thread as report() reads them, for a later load-stall report.
+void name_set(uintptr_t set)
+{
+    uint64_t begin = 0, end = 0;
+    size_t count = 0;
+    if (mem::read(set + SET_BEGIN, begin) && mem::read(set + SET_END, end) && end >= begin)
+        count = size_t((end - begin) / sizeof(uint64_t));
+    std::string names;
+    for (size_t i = 0; i < count && i < cw::kNamed; i++) {
+        uint64_t record = 0;
+        std::string path;
+        if (mem::read(uintptr_t(begin + i * sizeof(uint64_t)), record))
+            path = group_path(record);
+        names += (i ? ", " : "") + (path.empty() ? std::string("(unreadable)") : path);
+    }
+    if (names.empty())
+        names = "(no group readable)";
+    std::lock_guard<std::mutex> hold(lock);
+    tracker.name(set, count, names);
 }
 
 void report(uintptr_t manager, uintptr_t set)
@@ -141,11 +168,15 @@ uint64_t loaded_hook(void *manager, const uint64_t *set_ref)
     uint64_t set = 0;
     if (!mem::read(reinterpret_cast<uintptr_t>(set_ref), set) || !set)
         return answer;
-    bool due;
+    bool due, unnamed;
     {
         std::lock_guard<std::mutex> hold(lock);
-        due = tracker.poll(uintptr_t(set), (answer & 0xff) != 0, GetTickCount64());
+        const uint64_t now = GetTickCount64();
+        due = tracker.poll(uintptr_t(set), (answer & 0xff) != 0, now, reinterpret_cast<uintptr_t>(manager));
+        unnamed = name_sets && tracker.wants_name(uintptr_t(set), now);
     }
+    if (unnamed)
+        name_set(uintptr_t(set));
     if (due)
         report(reinterpret_cast<uintptr_t>(manager), uintptr_t(set));
     return answer;
@@ -234,6 +265,8 @@ void setup()
         swofty::log("[cutscene-wait] off (SWOFTY_CUTSCENE_WAIT_LOG=%s)", v);
         return;
     }
+    n = GetEnvironmentVariableA("SWOFTY_STALL_HQ_CARS", v, sizeof v);
+    name_sets = !(n && n < sizeof v && (!strcmp(v, "0") || !strcmp(v, "off")));
     setup_preparing();
     uintptr_t at = runtime::find(S_LOADED, "cutscene-wait", "cutscene-wait");
     if (!at)
@@ -244,6 +277,40 @@ void setup()
         name_of = reinterpret_cast<NameFn>(at + NAME_CALL + 5 + rel);
     if (auto r = runtime::loader::install(hook, at, S_LOADED.what, reinterpret_cast<void *>(&loaded_hook)); !r)
         swofty::log("[cutscene-wait] not hooked: %s", r.why.c_str());
+}
+
+}
+
+namespace runtime {
+
+size_t cutscene_sets_report(char *out, size_t cap)
+{
+    if (!cap)
+        return 0;
+    size_t at = 0;
+    auto put = [&](int n) {
+        if (n > 0)
+            at = size_t(n) < cap - at ? at + size_t(n) : cap - 1;
+    };
+    put(std::snprintf(out, cap, "  asset group sets cutscenes wait for, not finished:\n"));
+    // A report must not wait for a game thread.
+    std::unique_lock<std::mutex> hold(lock, std::try_to_lock);
+    if (!hold.owns_lock() || !hook) {
+        put(std::snprintf(out + at, cap - at, "    not available\n"));
+        return at;
+    }
+    const uint64_t now = GetTickCount64();
+    size_t shown = 0;
+    tracker.waiting(now, [&](const cw::Waited &w) {
+        const cw::State state = state_of(w.manager, w.batch);
+        if (state.request != 2) {
+            put(cw::waited_line(out + at, cap - at, w, state, now));
+            shown++;
+        }
+    });
+    if (!shown)
+        put(std::snprintf(out + at, cap - at, "    none\n"));
+    return at;
 }
 
 }

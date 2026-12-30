@@ -63,3 +63,36 @@ fn a_read_ends_when_an_addon_is_about_to_change() {
     assert_eq!(read(&path, &dir, &|| false).map(|s| s.len()), Some(1));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_texture_a_build_left_out_is_not_warned_about_again_for_that_profile() {
+    let dir = std::env::temp_dir().join(format!("swofty-texture-left-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    let store = Store::new(dir.clone());
+    let at = store.addon_dir("a.addon").join("kit/helmet.erp");
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    std::fs::write(&at, archive(2047)).unwrap();
+    let overlay = store.overlay_dir("p", "h");
+    let left = LeftOut {
+        erp: "a.erp".into(),
+        resource: "eaid://a.tif.image".into(),
+        origin: "a.addon (kit)".into(),
+        instead: None,
+    };
+    save_built(&overlay, &[left], &|_| "Addon".to_owned(), Vec::new());
+    std::fs::write(overlay.join(crate::build::PLAN_FILE), "{}").unwrap();
+    let ids = ["a.addon".to_owned()];
+    let build = crate::games::def(swofty_addon::game::GameId::F1_25)
+        .build
+        .expect("F1 25 builds");
+    assert_eq!(build.short_textures(&store, "p", &ids), Vec::new());
+    assert_eq!(build.known_short_textures(&store, "p", &ids), Vec::new());
+    assert_eq!(build.short_textures(&store, "other", &ids).len(), 1);
+    let mut warnings = vec![
+        "incomplete texture: Addon: a.tif.image in kit/helmet.erp: 2047".to_owned(),
+        "incomplete texture: Addon: b.tif.image in kit/helmet.erp: 2047".to_owned(),
+    ];
+    drop_left_out_warnings(&overlay, &mut warnings);
+    assert_eq!(warnings.len(), 1);
+    std::fs::remove_dir_all(&dir).ok();
+}

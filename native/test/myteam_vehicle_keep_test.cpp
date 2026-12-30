@@ -111,6 +111,36 @@ int main()
     again.live = 0x1000;
     expect(full.room(0x1000) && full.put(again), "a placeholder reloaded at the same address replaces its shadow");
 
+    std::vector<uint8_t> saved = car(mk::handle(0x4000), "f06mt_mmm", 23, 0x00a40002u);
+    std::vector<uint8_t> loaded = saved;
+    std::memset(loaded.data() + mk::VEHICLE_FILE_NAME, 0, mh::LABEL_CHARS);
+    std::strcpy(reinterpret_cast<char *>(loaded.data() + mk::VEHICLE_FILE_NAME), "myteam_mercedes");
+    mk::Pending gone = p;
+    gone.handle = mk::handle(0x4000);
+    gone.original = "f06mt_mmm";
+    uint64_t where = reinterpret_cast<uint64_t>(loaded.data());
+    mk::Shadow kept = mk::shadow_of(where, loaded.data(), gone);
+    mk::patch(loaded.data(), gone.stock);
+    mk::Shadows one;
+    one.put(kept);
+    const mk::Shadow *written = one.find(where, loaded.data());
+    expect(written && written->bytes == std::vector<uint8_t>(saved.begin(), saved.begin() + mk::SAVED_BYTES),
+           "the save writes back the saved entry byte for byte, not the placeholder, so the car is whole when its row is back");
+
+    std::string only = "myteam_ferrari";
+    auto find = [&only](const char *label, mk::Stock &out) {
+        if (only != label)
+            return false;
+        out.label = label;
+        return true;
+    };
+    mk::Stock named;
+    expect(mk::pick_named("f06mt_mmm", find, named) && named.label == "myteam_ferrari",
+           "with none loaded, the placeholder is a stock car the database has a row for");
+    only = "myteam_mercedes_2026";
+    expect(mk::pick_named("f06mt_mmm", find, named) && named.label == only, "from the other season's cars when it must");
+    expect(!mk::pick_named(only, find, named), "never the lost car itself");
+
     mk::Stock ts;
     expect(mk::parse_stock("myteam_mercedes_2026:0x02160000:2:412", ts) && ts.label == "myteam_mercedes_2026" &&
                ts.handle == 0x02160000u && ts.engine == 2 && ts.row_index == 412,

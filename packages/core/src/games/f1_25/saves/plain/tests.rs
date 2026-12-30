@@ -32,6 +32,22 @@ fn a_generation_newer_than_current_or_torn_is_ignored() {
 }
 
 #[test]
+fn a_generation_is_looked_at_only_when_it_is_asked_for() {
+    let d = dir("lazy");
+    let p = Plain::at(d.join("plain"));
+    for n in 1..=3 {
+        write(&p, &career_gen(n, "save", Some("s1"), &[("0x0a", "Jacob")]));
+    }
+    current(&p, 3);
+    let mut gens = p.newest_first();
+    assert_eq!(gens.next().unwrap().generation, 3);
+    std::fs::remove_dir_all(p.generation_dir(2)).unwrap();
+    assert_eq!(gens.next().unwrap().generation, 1);
+    assert!(gens.next().is_none());
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
 fn no_current_means_no_store() {
     let d = dir("nocurrent");
     let p = Plain::at(d.join("plain"));

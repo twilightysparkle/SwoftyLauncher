@@ -303,6 +303,7 @@ void read_full(safetyhook::Context &c)
 {
     uintptr_t rec = 0;
     swofty::mem::read(c.r12 + 0x10, rec);
+    runtime::era_replay_read(false);
     read_apply(c, rec, full_at + FULL_SKIP);
 }
 
@@ -310,6 +311,7 @@ void read_delta(safetyhook::Context &c)
 {
     uintptr_t rec = 0;
     swofty::mem::read(c.rdi + 0x10, rec);
+    runtime::era_replay_read(false);
     read_apply(c, rec, delta_at + DELTA_SKIP);
 }
 
@@ -432,6 +434,7 @@ void reset_read(uintptr_t component, uintptr_t stream)
     if (swofty::mem::read(stream + rg::RESET_STREAM_CURSOR, cursor) && swofty::mem::read(cursor, records) &&
         swofty::mem::read(component + rg::RESET_ITEMS_BEGIN, begin) && swofty::mem::read(component + rg::RESET_ITEMS_END, end)) {
         const uint64_t items = rg::reset_items(begin, end);
+        runtime::era_replay_read(records && !items && !rg::reset_damaged(records, items));
         if (rg::reset_overruns(records, items)) {
             *reinterpret_cast<uintptr_t *>(stream + rg::RESET_STREAM_CURSOR) = rg::reset_cursor_after(cursor, records);
             std::lock_guard<std::mutex> g(reset_lock);

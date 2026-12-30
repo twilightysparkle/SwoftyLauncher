@@ -229,6 +229,7 @@ init
   src/core/guards/session/audio_zone_guard.cpp
   src/core/guards/engine/phys_island_guard.cpp
   src/core/guards/session/splitscreen_finish_guard.cpp
+  src/core/guards/session/race_event_car_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
   src/core/hud/toast.cpp
@@ -325,6 +326,7 @@ exit
   src/core/hud/toast.cpp
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
+  src/core/guards/session/race_event_car_guard.cpp
   src/core/guards/session/splitscreen_finish_guard.cpp
   src/core/guards/engine/phys_island_guard.cpp
   src/core/guards/session/audio_zone_guard.cpp
@@ -594,6 +596,7 @@ mixins
   src/core/guards/session/audio_zone_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_zones)
   src/core/guards/engine/phys_island_guard.cpp  SWOFTY_HOOK_GUARD(phys_island)
   src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish)
+  src/core/guards/session/race_event_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_event_car)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -651,6 +654,7 @@ on-load
   src/core/guards/session/audio_zone_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_zones), arms audio_zones
   src/core/guards/engine/phys_island_guard.cpp  SWOFTY_HOOK_GUARD(phys_island), arms phys_island
   src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish), arms splitscreen_finish
+  src/core/guards/session/race_event_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_event_car), arms race_event_car
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -709,6 +713,7 @@ explicit
   audio_zones  src/core/guards/session/audio_zone_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_zones), arms audio_zones
   phys_island  src/core/guards/engine/phys_island_guard.cpp  SWOFTY_HOOK_GUARD(phys_island), arms phys_island
   splitscreen_finish  src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish), arms splitscreen_finish
+  race_event_car  src/core/guards/session/race_event_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_event_car), arms race_event_car
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD
   ui  src/core/frontend/ui.cpp  SWOFTY_ON_LOAD

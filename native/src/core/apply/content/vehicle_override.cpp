@@ -7,20 +7,18 @@
 #include "core/apply/moments.hpp"
 #include "core/apply/scheduler.hpp"
 #include "core/career/save_splice_logic.hpp"
+#include "core/runtime/guarded_copy.hpp"
 #include "core/runtime/loader/core_sets.hpp"
 #include "core/runtime/loader/hook_set.hpp"
-#include "core/runtime/pages.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
 
-#include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
-#include <cstring>
 #include <mutex>
 #include <set>
 #include <string>
@@ -42,9 +40,12 @@
 // career season's, and whose `when` matches the session's track, year and session type. Every fill of the session
 // writes the same values (the loader's keep checks fill a temporary descriptor and compare). The writes are put back at
 // the session's end, and before every career save (career.saving, fired by the save splice), then written again after
-// it (career.saved), so a save never holds an override's vehicle ref. A record is put back only while it still holds
-// what the core wrote. Refused in Time Trial (its own fill), online modes and shared sessions (a local car would desync
-// the other players), and in a career while the save splice is not armed.
+// it (career.saved), so a save does not hold an override's vehicle ref. Saves run on worker threads, so records are
+// read and written through copies that fail instead of faulting. Each record is found again by its session, driver, team
+// and seat before it is written, and gets both values or neither (one left half written is kept for the next put back);
+// one that is skipped is logged, and a save holds whatever that record holds. Refused in Time Trial (its own fill),
+// online modes and shared sessions (a local car would desync the other players), and in a career while the save splice
+// is not armed.
 //
 // SWOFTY_VEHICLE_OVERRIDE=1 turns it on (off by default: the swap is static-only so far). `[vehicle-override]` lines.
 
@@ -53,19 +54,17 @@ namespace swofty_core::apply::content {
 namespace {
 
 namespace vo = vehicle_override;
-namespace mem = swofty::mem;
 using swofty::json::Value;
 
 constexpr const char *REGISTRY = "team.vehicle_override";
 constexpr int LOG_FILLS = 8;
 
 std::mutex mu;
-std::vector<vo::Target> armed;   // the overrides of the loaded session
-std::vector<vo::Write> kept;     // what the fills of this session wrote
-std::string armed_session;       // "<mode> <session type> <track>", for the log lines
-bool rewrite_after_save = false; // career.saving put the writes back; career.saved writes them again
+std::vector<vo::Target> armed; // the overrides of the loaded session
+vo::Writes writes;             // what the fills of this session wrote, and what a save has put back
+std::string armed_session;     // "<mode> <session type> <track>", for the log lines
 int fills_logged = 0;
-bool unreadable_logged = false, unarmed_logged = false;
+bool unreadable_logged = false, unarmed_logged = false, skip_logged = false;
 std::atomic<bool> wrap_live{false};
 std::atomic<bool> any_records{false};
 
@@ -178,32 +177,28 @@ vo::When when_of(const Value &rec)
     return w;
 }
 
-bool put_u32(uintptr_t at, uint32_t v)
+constexpr auto read_game = [](uintptr_t at, auto &out) { return runtime::guarded_copy(at, out); };
+constexpr auto write_game = [](uintptr_t at, uint32_t v) { return runtime::guarded_store(at, v); };
+
+// Caller holds mu.
+void log_skipped_locked(const std::vector<std::string> &lines, const char *why)
 {
-    if (!runtime::pages::read_write_span(at, sizeof v))
-        return false;
-    std::memcpy(reinterpret_cast<void *>(at), &v, sizeof v);
-    return true;
+    if (lines.empty() || skip_logged)
+        return;
+    skip_logged = true;
+    for (const std::string &l : lines)
+        swofty::log("[vehicle-override] %s: skipped %s", why, l.c_str());
 }
 
-// Puts back every kept write whose record still holds what the core wrote. Caller holds mu.
+// Puts back every kept write whose record is still the one written. Caller holds mu.
 int put_back_locked(const char *why)
 {
-    int n = 0, changed = 0;
-    for (auto it = kept.rbegin(); it != kept.rend(); ++it) {
-        uint32_t v = 0, l = 0;
-        if (mem::read(it->at + vo::VEHICLE_REF, v) && mem::read(it->at + vo::CUSTOMISATION, l) && vo::restorable(*it, v, l) &&
-            put_u32(it->at + vo::CUSTOMISATION, it->livery_before) && put_u32(it->at + vo::VEHICLE_REF, it->vehicle_before))
-            n++;
-        else
-            changed++;
-    }
-    std::size_t had = kept.size();
-    kept.clear();
+    std::size_t had = writes.kept.size();
+    vo::Moved m = vo::take_back(writes, read_game, write_game);
     if (had)
-        swofty::log("[vehicle-override] %d of %zu write(s) put back (%s)%s", n, had, why,
-                    changed ? (", " + std::to_string(changed) + " changed since and left as they are").c_str() : "");
-    return n;
+        swofty::log("[vehicle-override] %d of %zu write(s) put back (%s)", m.done, had, why);
+    log_skipped_locked(m.skipped, why);
+    return m.done;
 }
 
 // Writes the armed overrides into the current session's entrant copy. Caller holds mu.
@@ -222,27 +217,33 @@ void write_locked(const char *when)
     for (uintptr_t at = se.begin; at + vo::RECORD_SIZE <= se.end && list.size() < vo::MAX_ENTRANTS; at += vo::RECORD_SIZE) {
         vo::Entrant e;
         e.at = at;
-        if (!mem::read(at + vo::VEHICLE_REF, e.vehicle_ref) || !mem::read(at + vo::CUSTOMISATION, e.customisation) ||
-            !mem::read(at + vo::TEAM_POSITION, e.team_position))
+        if (!read_game(at + vo::VEHICLE_REF, e.vehicle_ref) || !read_game(at + vo::CUSTOMISATION, e.customisation) ||
+            !read_game(at + vo::TEAM_POSITION, e.team_position) || !read_game(at + vo::DRIVER, e.driver) ||
+            !read_game(at + vo::TEAM, e.team))
             continue;
         list.push_back(e);
     }
-    vo::Plan p = vo::plan(armed, list, kept);
+    vo::Plan p = vo::plan(armed, list, writes.kept);
     int n = 0;
-    for (const vo::Write &w : p.writes) {
-        if (!put_u32(w.at + vo::VEHICLE_REF, w.vehicle_after))
-            continue;
-        if (!put_u32(w.at + vo::CUSTOMISATION, w.livery_after)) {
-            put_u32(w.at + vo::VEHICLE_REF, w.vehicle_before);
+    std::vector<std::string> skipped;
+    for (vo::Write w : p.writes) {
+        w.session = se.session;
+        w.session_id = se.session_id;
+        vo::Move m = vo::move_write(w, false, read_game, write_game);
+        if (m != vo::Move::done && m != vo::Move::there) {
+            skipped.push_back(vo::skip_line(w, m, false));
+            if (m == vo::Move::torn)
+                writes.kept.push_back(w);
             continue;
         }
-        kept.push_back(w);
+        writes.kept.push_back(w);
         n++;
         if (fills_logged < LOG_FILLS)
             swofty::log("[vehicle-override] %s: entrant at %p: vehicle %s -> %s, livery key %s -> %s", w.id.c_str(),
                         reinterpret_cast<void *>(w.at), vo::hex32(w.vehicle_before).c_str(), vo::hex32(w.vehicle_after).c_str(),
                         vo::hex32(w.livery_before).c_str(), vo::hex32(w.livery_after).c_str());
     }
+    log_skipped_locked(skipped, when);
     if (fills_logged < LOG_FILLS) {
         fills_logged++;
         for (const std::string &l : p.lines)
@@ -264,10 +265,10 @@ public:
         {
             std::lock_guard g(mu);
             put_back_locked("another session loads");
+            writes.taken.clear();
             armed.clear();
-            rewrite_after_save = false;
             fills_logged = 0;
-            unreadable_logged = unarmed_logged = false;
+            unreadable_logged = unarmed_logged = skip_logged = false;
         }
         any_records = !ids.empty();
         if (ids.empty())
@@ -356,8 +357,8 @@ public:
     {
         std::lock_guard g(mu);
         report.put_back += put_back_locked("the session ended");
+        writes.taken.clear();
         armed.clear();
-        rewrite_after_save = false;
     }
 };
 
@@ -387,19 +388,19 @@ void vehicle_override_wrap_live(bool live) { wrap_live = live; }
 void vehicle_override_saving()
 {
     std::lock_guard g(mu);
-    if (kept.empty())
-        return;
-    put_back_locked("before the career save");
-    rewrite_after_save = true;
+    if (!writes.kept.empty())
+        put_back_locked("before the career save");
 }
 
 void vehicle_override_saved()
 {
     std::lock_guard g(mu);
-    if (!rewrite_after_save)
+    std::size_t had = writes.taken.size();
+    if (!had)
         return;
-    rewrite_after_save = false;
-    write_locked("after the career save");
+    vo::Moved m = vo::write_again(writes, read_game, write_game);
+    swofty::log("[vehicle-override] %d of %zu write(s) written again (after the career save)", m.done, had);
+    log_skipped_locked(m.skipped, "after the career save");
 }
 
 }

@@ -24,6 +24,7 @@
 #include "core/hooks/hooks.hpp"
 #include "core/registry/table.hpp"
 #include "core/runtime/build.hpp"
+#include "core/runtime/guarded_copy.hpp"
 #include "core/runtime/os_error_logic.hpp"
 
 // Career saves (since 1.7.0): the career index and the per-career addon data.
@@ -209,7 +210,13 @@ CalendarOwners calendar_owners()
     const SwoftyCareer *api = runtime::career_table();
     uintptr_t schedule = api && api->component ? reinterpret_cast<uintptr_t>(api->component("ScheduleComponent")) : 0;
     swofty::mem::Trust trust(runtime::HEAP_TRUST_MS);
-    std::set<uint16_t> weekends = cn::weekend_ids(schedule, [](uintptr_t at, auto &v) { return swofty::mem::read(at, v); });
+    auto read_weekends = cn::weekend_ids(schedule, [](uintptr_t at, auto &v) { return runtime::guarded_copy(at, v); });
+    if (!read_weekends) {
+        static std::once_flag once;
+        std::call_once(once, [] { swofty::log("[saves] the career's calendar did not read; its needs stay as they were"); });
+        return out;
+    }
+    const std::set<uint16_t> &weekends = *read_weekends;
     std::vector<int> rounds = moments::career_round_tracks();
     if (weekends.empty() && rounds.empty())
         return out;
@@ -217,7 +224,7 @@ CalendarOwners calendar_owners()
     std::string row_ids = moments::registry_file("row-ids.json");
     out.active = session.active;
     if (auto owners = cn::row_owners(row_ids, session.profile, cn::ACTIVITY_ROWS); owners && !weekends.empty()) {
-        out.activities_read = true;
+        out.activities_read = cn::may_remove(weekends.size(), rounds.size());
         for (uint16_t id : weekends)
             cn::add_owners(out.activities, *owners, id, session.active);
     }
@@ -605,14 +612,13 @@ void career_saves_saving()
 {
     swofty_core::apply::content::vehicle_override_saving();
     hk::events::career_saving();
-    CalendarOwners owners = calendar_owners();
+    // No calendar read here: saves run on worker threads, one after another, while the game changes its calendar.
     std::lock_guard<std::mutex> g(mu);
     if (current_id.empty())
         return;
     read_index_locked();
     if (auto f = facts_now())
         refresh_locked(*f);
-    calendar_needs_locked(owners);
     flush_locked();
 }
 

@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
+import { layer, speedSign } from "./layer-module.mjs";
+import { nativeModule } from "./native-module.mjs";
 import { placeIn } from "./place-module.mjs";
 import { fileURLToPath } from "node:url";
 
@@ -24,11 +26,15 @@ function room(...guests) {
     };
     r.open = (id) => {
         class FakeDate extends Date { static now() { return r.now; } }
-        const page = { id, at: 2, went: [], topics: [], polls: new Set(), engine: {}, screens: [], orders: [] };
-        page.nav = { get: () => page.at, set: (screen, props) => { page.at = screen; page.went.push([screen, props.playerCar]); } };
+        // `layers`: the game's own, the tutorial's always among them. `refuses`: a game that stays where it is.
+        const page = { id, at: 2, went: [], topics: [], polls: new Set(), engine: {}, screens: [], orders: [], layers: [layer(9)], traced: [], refuses: false };
+        page.nav = { get: () => page.at, set: (screen, props) => { page.at = page.refuses ? page.at : screen; page.went.push([screen, props.playerCar]); } };
         let module = null;
-        const document = { querySelector: (what) => (page.screens.some((s) => what.includes(s)) ? {} : null) };
-        vm.runInNewContext(fs.readFileSync(path.join(root, "mp/redflag.js"), "utf8"), { define: (_d, f) => { module = f(page.place = placeIn({ document }), { create: () => ({ dialogOpen: () => !!page.menu, remove() {} }) }); }, Date: FakeDate, document });
+        const document = {
+            querySelector: (what) => (page.screens.some((s) => what.includes(s)) ? {} : null),
+            getElementsByClassName: (name) => (name === "LayerCollection" ? [{ children: page.layers }] : []),
+        };
+        vm.runInNewContext(fs.readFileSync(path.join(root, "mp/redflag.js"), "utf8"), { define: (_d, f) => { module = f(page.place = placeIn({ document }), nativeModule(document)); }, Date: FakeDate, document });
         const mine = r.members.find((m) => m.id === id);
         page.session = { inSession: true, kind: "race", stageName: "Race", lap: 12, redFlag: false, raceTime: r.time };
         page.cars = CARS.map(([carId, teamId, lastName]) => ({ carId, teamId, isPlayer: teamId === mine.team, finished: false, status: "running", driver: { lastName } }));
@@ -54,6 +60,7 @@ function room(...guests) {
             },
         };
         page.redflag = module;
+        act.trace = (line) => page.traced.push(line.replace(/red flag [^:]+: /, ""));
         page.stop = module.mount(std, { get: () => ({ live: page.live, topics: page.topics }) }, act);
         page.buttons = () => ((page.part && page.part()) || { kids: [] }).kids;
         page.text = (beside) => module.text(!!beside);
@@ -410,12 +417,85 @@ test("no pit screen opens under one of the game's menus or questions", async () 
     const r = room("a");
     await r.run();
     const a = r.pages.a;
-    a.menu = true;
+    a.layers.push(layer(10));
     await r.red();
     assert.deepEqual(a.went, []);
-    a.menu = false;
+    assert.deepEqual(a.traced, ["pit screen not opened: a menu, dialog or help page of the game is up: layer with no class, priority 10"]);
+    a.layers.pop();
     await r.run();
     assert.deepEqual(a.went, [[3, 1]]);
+    assert.deepEqual(a.traced.slice(1), ["pit screen opened for car 4"]);
+});
+
+test("the tutorial's empty layer keeps no pit screen back, and one that speaks does", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    a.layers = [layer(9, "TutorialComms_root")];
+    await r.red();
+    assert.deepEqual(a.went, []);
+    a.layers = [layer(9)];
+    await r.run();
+    assert.deepEqual(a.went, [[3, 1]]);
+});
+
+test("the layer the sim speed sign leaves after a pause keeps no pit screen back", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    a.layers = [speedSign()];
+    await r.red();
+    assert.deepEqual(a.went, [[3, 1]]);
+    assert.deepEqual(a.traced, ["pit screen opened for car 4"]);
+});
+
+test("what blocks the pit screen is named in the trace once, past the speed sign", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    const own = (className) => ({ className });
+    const popup = { className: "Layer_root ", getAttribute: () => null, getElementsByClassName: () => [], children: [own("Layer_background "), own("DropDown_menu")] };
+    a.layers = [speedSign(), popup];
+    await r.red();
+    await r.run();
+    await r.run();
+    assert.deepEqual(a.went, []);
+    assert.deepEqual(a.traced, ["pit screen not opened: a menu, dialog or help page of the game is up: layer DropDown_menu, priority none"]);
+});
+
+test("a pit screen the game refuses is asked for again, and counts once it is there", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    a.refuses = true;
+    await r.red();
+    assert.ok(a.went.length > 1, "asked again");
+    a.refuses = false;
+    await r.run();
+    assert.equal(a.at, 3);
+    const asked = a.went.length;
+    a.at = 2;
+    r.order("a", 4);
+    await r.run();
+    assert.deepEqual(a.went.slice(asked), [[3, 2]], "the first car's screen is not opened a second time");
+});
+
+test("a game that never switches is asked five times for each car and then left alone", async () => {
+    const r = room("a");
+    await r.run();
+    const a = r.pages.a;
+    a.refuses = true;
+    await r.red();
+    await r.run(60000);
+    assert.deepEqual(a.went, [...Array(5).fill([3, 1]), ...Array(5).fill([3, 2])]);
+    assert.deepEqual(a.traced, [
+        "pit screen not opened for car 4: the game didn't switch to it in 5 tries",
+        "pit screen not opened for car 5: the game didn't switch to it in 5 tries",
+    ]);
+    a.refuses = false;
+    a.at = 3;
+    await r.run();
+    assert.equal(a.traced.length, 2, "one the player opens is not taken for the page's");
 });
 
 test("a pit screen that opened by itself pauses nobody, though the guest's own game knows of no red flag", async () => {

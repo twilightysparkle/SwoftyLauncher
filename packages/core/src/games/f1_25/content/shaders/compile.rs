@@ -34,11 +34,11 @@ pub(super) fn extract_library(store: &Store) -> Result<PathBuf> {
         std::fs::create_dir_all(parent).map_err(io_err(parent))?;
         std::fs::write(&to, bytes).map_err(io_err(&to))?;
     }
-    std::fs::write(tmp.join(".done"), b"").map_err(io_err(&tmp))?;
+    crate::durable::mark(&tmp, &tmp.join(".done"), b"");
     std::fs::remove_dir_all(&dir).ok();
     if std::fs::rename(&tmp, &dir).is_err() {
         std::fs::remove_dir_all(&tmp).ok();
-        if !dir.join(".done").is_file() {
+        if !dir.join("effects").is_dir() {
             return Err(Error::Other(format!(
                 "{}: could not extract the shader library",
                 dir.display()

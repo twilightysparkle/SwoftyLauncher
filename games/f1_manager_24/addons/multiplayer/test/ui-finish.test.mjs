@@ -6,6 +6,8 @@ import vm from "node:vm";
 import { placeIn } from "./place-module.mjs";
 import { tableModule } from "./table-module.mjs";
 import { fileURLToPath } from "node:url";
+import { layer, layered } from "./layer-module.mjs";
+import { nativeModule } from "./native-module.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "../ui/swofty/addons/swofty.f1m-multiplayer");
@@ -45,7 +47,7 @@ function setup(globals = {}) {
         const undo = [];
         let gone = false;
         return {
-            dialogOpen: () => !!std.dialog,
+            dialogOpen: () => nativeModule(layered(std.layers || [])).create({}).dialogOpen(),
             watchScreen: (fn) => { std.showScreen = (name) => fn({ name }); },
             wrap: (id, name, spec) => {
                 std.game.require(id).then((m) => {
@@ -576,13 +578,29 @@ test("a moment never covers a dialog of the game", async () => {
     const c = (finished) => ({ carId: 1, driverId: 12, teamId: 2, finished, status: "finished", position: 1, startPosition: 1, driver: null });
     g.race.cars = [c(false)];
     g.bus.poll();
-    g.std.dialog = true;
+    g.std.layers = [layer(10)];
     g.race.session.state = "chequered";
     g.race.cars = [c(true)];
     g.bus.poll();
     assert.equal(g.mounts[0].props.moment, null);
     assert.match(g.mounts[0].props.line, /Not final yet/);
     g.stop();
+});
+
+test("the tutorial's empty layer keeps no moment back, one that speaks does", async () => {
+    for (const [shows, held] of [[[], false], [["TutorialComms_root"], true]]) {
+        const g = fakeGame(room("g"));
+        await tick();
+        const c = (finished) => ({ carId: 1, driverId: 12, teamId: 2, finished, status: "finished", position: 1, startPosition: 1, driver: null });
+        g.race.cars = [c(false)];
+        g.bus.poll();
+        g.std.layers = [layer(9, ...shows)];
+        g.race.session.state = "chequered";
+        g.race.cars = [c(true)];
+        g.bus.poll();
+        assert.equal(g.mounts[0].props.moment === null, held, "tutorial layer showing " + shows);
+        g.stop();
+    }
 });
 
 test("leaving before the game's table has loaded patches nothing, and other views are left alone", async () => {

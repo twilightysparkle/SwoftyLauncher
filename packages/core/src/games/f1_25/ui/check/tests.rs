@@ -753,4 +753,19 @@ fn the_findings_of_many_files_come_in_the_order_of_the_files() {
         .flat_map(|a| (0..40).map(move |n| format!("{a}: eaid://ui_package/screens/{n:02}.ui")))
         .collect();
     assert_eq!(seen, want);
+
+    // The build's report names three of a kind in each file and counts the rest.
+    let short = archives_in_short(&edited, &stock, &cat, &engine()).unwrap();
+    let of = |r: &Report, file: &str| -> Vec<Finding> {
+        let there = |f: &&Finding| f.code == "layout-node-unknown" && f.at.starts_with(file);
+        r.warnings.iter().filter(there).cloned().collect()
+    };
+    for file in &want {
+        let (all, few) = (of(&report, file), of(&short, file));
+        assert_eq!(few.len(), all.len().min(3), "{file}");
+        assert_eq!(few.len() + few.iter().map(|f| f.more).sum::<usize>(), all.len());
+        assert_eq!(few[0].to_string(), all[0].to_string());
+    }
+    let first = of(&short, &want[0]);
+    assert!(first[2].to_string().ends_with(" more like this in the file)"));
 }

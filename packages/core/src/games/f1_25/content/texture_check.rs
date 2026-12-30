@@ -62,6 +62,36 @@ pub fn block_bytes(format: u32) -> Option<u64> {
     }
 }
 
+/// The bytes a plain 2D block compressed surface holds and those its header needs, when it holds fewer: the
+/// game's upload reads past the end of such a texture. Not judged, as their sizes are not proven: arrays,
+/// cube maps and volumes (more than one slice or a depth), a mip count its sides cannot have, and every format
+/// other than [`BLOCK8`] and [`BLOCK16`], [`KNOWN_OTHER`] among them. Streamed mips are larger than the header
+/// describes and are no part of the count.
+pub fn unfit(head: &[u8], pixels: u64) -> Option<(u64, u64)> {
+    if head.len() < HEAD_LEN || word(head, DEPTH) > 1 || word(head, SLICES) > 1 {
+        return None;
+    }
+    let longest = 32 - word(head, WIDTH).max(word(head, HEIGHT)).leading_zeros();
+    if word(head, MIPS) > longest {
+        return None;
+    }
+    shortfall(head, pixels, None, &|_| None).map(|(have, need, _)| (have, need))
+}
+
+/// [`unfit`] of a resource that is a surface with its pixels beside its header.
+pub fn unfit_surface(res: &Resource) -> Option<(u64, u64)> {
+    if res.kind() != SURFACE {
+        return None;
+    }
+    let head = res.fragments.first()?.data().ok()?;
+    let pixels = res.fragments.get(1)?;
+    let have = match pixels.size {
+        0 => pixels.data().map_or(0, |d| d.len() as u64),
+        size => size,
+    };
+    unfit(&head, have)
+}
+
 pub fn view_name(image: &str) -> Option<&str> {
     image.strip_suffix(".image").filter(|v| v.ends_with(".texarray"))
 }
@@ -381,6 +411,22 @@ mod tests {
         assert_eq!(found.map(|f| f.2), Some(TextureFault::StaleStream));
         let found = shortfall(&h, 4_194_304, Some(&old), &none);
         assert_eq!(found.map(|f| f.2), Some(TextureFault::Short));
+    }
+
+    #[test]
+    fn only_a_plain_block_texture_with_too_few_bytes_is_unfit() {
+        let of = |dims, data| unfit_surface(&surface("a.image", dims, data));
+        assert_eq!(of([70, 8096, 8096, 1, 1], 10_920), Some((10_920, 65_545_216)));
+        assert_eq!(of([70, 64, 64, 1, 1], 4096), None);
+        assert_eq!(of([70, 64, 64, 1, 1], 4097), None);
+        assert_eq!(of([52, 4096, 2048, 13, 1], 5_592_424), None);
+        assert_eq!(
+            of([52, 4096, 2048, 13, 1], 5_592_423),
+            Some((5_592_423, 5_592_424))
+        );
+        assert_eq!(of([70, 24, 24, 1, 51], 25_920), None);
+        assert_eq!(of([61, 64, 64, 1, 1], 8), None);
+        assert_eq!(of([70, 64, 64, 9, 1], 4096), None);
     }
 
     #[test]

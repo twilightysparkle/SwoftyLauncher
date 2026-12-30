@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::addons::builtin::CORE_ID;
 use crate::manifest::AddonManifest;
@@ -63,7 +65,12 @@ impl Lacking {
         }
     }
 
-    pub(crate) fn fix(&self) -> String {
+    pub(crate) fn fix(&self, discover: &Discover) -> String {
+        let (unlisted, listed): (Vec<String>, Vec<String>) =
+            self.missing.iter().cloned().partition(|id| discover.lacks(id));
+        if !unlisted.is_empty() {
+            return self.fix_unlisted(&listed, &unlisted);
+        }
         match (self.off.as_slice(), self.missing.as_slice()) {
             ([one], []) => format!("Turn {one} on on the Addons page"),
             (_, []) => "Turn them on on the Addons page".to_owned(),
@@ -82,9 +89,80 @@ impl Lacking {
             ),
         }
     }
+
+    /// [`fix`](Self::fix) when some of what is missing is not on Discover.
+    fn fix_unlisted(&self, listed: &[String], unlisted: &[String]) -> String {
+        let mut steps = Vec::new();
+        match self.off.as_slice() {
+            [] => {}
+            [one] => steps.push(format!("turn {one} on on the Addons page")),
+            _ => steps.push("turn on the ones that are off on the Addons page".to_owned()),
+        }
+        if !listed.is_empty() {
+            steps.push(format!(
+                "install {} in Discover",
+                crate::profile::conflicts::and_list(listed)
+            ));
+        }
+        let (creator, isnt) = match unlisted.len() {
+            1 => ("its creator", "it isn't"),
+            _ => ("their creators", "they aren't"),
+        };
+        steps.push(format!(
+            "get {} from {creator}, as {isnt} on Discover",
+            crate::profile::conflicts::and_list(unlisted)
+        ));
+        let said = crate::profile::conflicts::and_list(&steps);
+        let mut letters = said.chars();
+        letters.next().map_or_else(String::new, |first| {
+            format!("{}{}", first.to_uppercase(), letters.as_str())
+        })
+    }
+}
+
+/// The addons Discover lists, by the catalog the launcher saved, which is read only when asked about. With none
+/// saved, no addon is taken to be missing from it.
+#[derive(Debug, Default)]
+pub struct Discover {
+    root: Option<PathBuf>,
+    ids: OnceLock<Option<BTreeSet<String>>>,
+}
+
+impl Discover {
+    pub fn saved(root: &Path) -> Self {
+        Self {
+            root: Some(root.to_path_buf()),
+            ids: OnceLock::new(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn listing(ids: &[&str]) -> Self {
+        Self {
+            root: None,
+            ids: OnceLock::from(Some(ids.iter().map(|id| (*id).to_owned()).collect())),
+        }
+    }
+
+    pub(crate) fn lacks(&self, id: &str) -> bool {
+        let ids = self.ids.get_or_init(|| {
+            let catalog = crate::catalog::cached(self.root.as_deref()?)?;
+            Some(catalog.into_iter().map(|a| a.id).collect())
+        });
+        ids.as_ref().is_some_and(|ids| !ids.contains(id))
+    }
 }
 
 pub fn resolve(profile: &Profile, installed: &BTreeMap<String, AddonManifest>) -> Result<Plan> {
+    resolve_with(profile, installed, &Discover::default())
+}
+
+/// [`resolve`], saying of an addon that isn't installed whether `discover` has it.
+pub fn resolve_with(
+    profile: &Profile,
+    installed: &BTreeMap<String, AddonManifest>,
+    discover: &Discover,
+) -> Result<Plan> {
     let mut warnings = Vec::new();
     if profile.is_vanilla() {
         return Ok(Plan {
@@ -97,9 +175,13 @@ pub fn resolve(profile: &Profile, installed: &BTreeMap<String, AddonManifest>) -
         .filter(|id| {
             let there = installed.contains_key(*id);
             if !there {
+                let get = match discover.lacks(id) {
+                    true => "it isn't on Discover, so get it from its creator",
+                    false => "install it in Discover",
+                };
                 warnings.push(format!(
-                    "{id} is on in profile {} but isn't installed, so it is left out; install it in Discover or \
-                      turn it off on the Addons page",
+                    "{id} is on in profile {} but isn't installed, so it is left out; {get} or turn it off on the \
+                     Addons page",
                     profile.name
                 ));
             }
@@ -158,7 +240,7 @@ pub fn resolve(profile: &Profile, installed: &BTreeMap<String, AddonManifest>) -
             return Err(Error::Resolve(format!(
                 "{}. {}, or turn {} off",
                 lacking.headline(&m.name, "needs", &profile.name),
-                lacking.fix(),
+                lacking.fix(discover),
                 m.name
             )));
         }
@@ -248,30 +330,33 @@ pub fn lonely_bases(
         let Some(base) = installed.get(*id) else {
             continue;
         };
-        if has_own_pages(base) {
+        if has_own_pages(base) || base.requires.iter().any(|r| r.id != CORE_ID) {
             continue;
         }
-        let category = catalog
-            .iter()
-            .find(|a| a.id == *id)
-            .and_then(|a| a.category.as_deref());
+        let listed = catalog.iter().find(|a| a.id == *id);
+        let category = listed.and_then(|a| a.category.as_deref());
         let needs = |a: &&crate::catalog::Addon| {
             a.id != *id
                 && a.newest()
                     .and_then(|v| v.requires.as_ref())
                     .is_some_and(|rs| rs.iter().any(|r| r.id == *id))
         };
-        let family: Vec<&crate::catalog::Addon> = catalog
+        let on_it: Vec<&crate::catalog::Addon> = catalog
             .iter()
             .filter(needs)
             .filter(|a| category.is_none() || a.category.as_deref() == category)
+            .collect();
+        let family: Vec<&crate::catalog::Addon> = on_it
+            .iter()
+            .copied()
+            .filter(|a| listed.is_none_or(|own| same_publisher(own, a)))
             .collect();
         if family.len() < 2 {
             continue;
         }
         let used = enabled.iter().filter_map(|e| installed.get(*e)).any(|m| {
             m.requires.iter().any(|r| r.id == *id)
-                && (family.iter().any(|a| a.id == m.id) || !catalog.iter().any(|a| a.id == m.id))
+                && (on_it.iter().any(|a| a.id == m.id) || !catalog.iter().any(|a| a.id == m.id))
         });
         if !used {
             let mut names: Vec<String> = family.iter().map(|a| a.name.clone()).collect();
@@ -280,6 +365,21 @@ pub fn lonely_bases(
         }
     }
     out
+}
+
+fn same_publisher(a: &crate::catalog::Addon, b: &crate::catalog::Addon) -> bool {
+    let ids = |x: &crate::catalog::Addon| -> Vec<String> {
+        x.publisher
+            .iter()
+            .chain(&x.publishers)
+            .map(|p| p.id.clone())
+            .collect()
+    };
+    let (ours, theirs) = (ids(a), ids(b));
+    if ours.is_empty() || theirs.is_empty() {
+        return a.author.trim().eq_ignore_ascii_case(b.author.trim());
+    }
+    ours.iter().any(|id| theirs.contains(id))
 }
 
 fn has_own_pages(m: &AddonManifest) -> bool {
@@ -425,6 +525,32 @@ mod tests {
         assert!(
             missing.contains("Season 2019 needs a.y, which isn't installed"),
             "{missing}"
+        );
+    }
+
+    #[test]
+    fn an_addon_discover_does_not_have_is_to_be_got_from_its_creator() {
+        let mut lacking = Lacking::default();
+        lacking.missing("a.listed");
+        lacking.missing("b.own");
+        let none = Discover::default();
+        let some = Discover::listing(&["a.listed"]);
+        assert_eq!(lacking.fix(&none), "Install them in Discover");
+        assert_eq!(
+            lacking.fix(&some),
+            "Install a.listed in Discover and get b.own from its creator, as it isn't on Discover"
+        );
+        lacking.off("Base");
+        assert_eq!(
+            lacking.fix(&some),
+            "Turn Base on on the Addons page, install a.listed in Discover and get b.own from its creator, as it \
+             isn't on Discover"
+        );
+        let plan = resolve_with(&profile(&["b.own"]), &BTreeMap::from([m(CORE_ID, "")]), &some).unwrap();
+        assert!(
+            plan.warnings[0].contains("it isn't on Discover, so get it from its creator or turn it off"),
+            "{:?}",
+            plan.warnings
         );
     }
 
@@ -656,6 +782,45 @@ mod tests {
             .is_empty()
         );
         assert!(lonely_bases(&profile(&["cs.base", "a.local"]), &installed, &catalog).is_empty());
+    }
+
+    #[test]
+    fn other_publishers_addons_do_not_make_a_base_shared() {
+        let catalog: Vec<crate::catalog::Addon> = serde_json::from_value(serde_json::json!([
+            {"id": "s.real", "name": "Real Liveries", "author": "Swofty", "category": "cars",
+             "publisher": {"id": "1", "name": "swofty"},
+             "versions": [{"version": "1.0.0", "size": 1, "sha256": "x", "url": "u"}]},
+            {"id": "a.specials", "name": "F10 Specials", "author": "Swofty", "category": "cars",
+             "publisher": {"id": "2", "name": "a"},
+             "versions": [{"version": "1.0.0", "size": 1, "sha256": "x", "url": "u", "requires": [{"id": "s.real"}]}]},
+            {"id": "b.barcode", "name": "F10 Barcode", "author": "b", "category": "cars",
+             "publisher": {"id": "3", "name": "b"},
+             "versions": [{"version": "1.0.0", "size": 1, "sha256": "x", "url": "u", "requires": [{"id": "s.real"}]}]}
+        ]))
+        .unwrap();
+        let installed = BTreeMap::from([m(CORE_ID, ""), m("s.real", "")]);
+        assert!(lonely_bases(&profile(&["s.real"]), &installed, &catalog).is_empty());
+
+        let mut own = catalog.clone();
+        for a in &mut own[1..] {
+            a.author = "another spelling".into();
+            a.publishers = own_publishers(&catalog[0]);
+        }
+        assert_eq!(lonely_bases(&profile(&["s.real"]), &installed, &own).len(), 1);
+
+        let part = BTreeMap::from([
+            m(CORE_ID, ""),
+            m("s.season", ""),
+            m(
+                "s.real",
+                r#","requires":[{"id":"swofty.core"},{"id":"s.season"}]"#,
+            ),
+        ]);
+        assert!(lonely_bases(&profile(&["s.real"]), &part, &own).is_empty());
+    }
+
+    fn own_publishers(a: &crate::catalog::Addon) -> Vec<crate::catalog::Publisher> {
+        a.publisher.iter().cloned().collect()
     }
 
     #[test]

@@ -72,6 +72,18 @@ inline CarPaths car_paths(const std::string &label, const Read &read)
     return c;
 }
 
+// The one answer to "may this car write files?". A car that keeps its donor's package keeps the donor's asset name
+// too, so its paths are the donor's own files: liveries, garage art and box assets write nothing for it.
+inline CarPaths writable_car_paths(const std::string &label, const Read &read, const Dropped *dropped)
+{
+    if (!dropped || !dropped->count(drop_key("files", label)))
+        return car_paths(label, read);
+    CarPaths c;
+    c.label = label;
+    c.why = label + " keeps its donor's files because its car package is left out";
+    return c;
+}
+
 inline std::string path_file(const Value &p) { return p.is_string() ? std::string(p.as_string()) : std::string(); }
 
 inline std::string auto_suffix(int n)
@@ -109,7 +121,8 @@ inline void livery_files(const std::string &id, const Value &rec, const CarPaths
 }
 
 inline void lower_livery(const std::string &id, const Value &rec, const std::vector<std::string> &wearers, const Lookup &lookup,
-                         const Read &read, Plan &plan, const StatIds &stat = {}, int *next_slot = nullptr)
+                         const Read &read, Plan &plan, const StatIds &stat = {}, int *next_slot = nullptr,
+                         const Dropped *dropped = nullptr)
 {
     plan.owner = addon_of(id);
     auto label_of = [&](const std::string &vid) {
@@ -129,7 +142,7 @@ inline void lower_livery(const std::string &id, const Value &rec, const std::vec
     }
     std::size_t worn = 0;
     for (auto &vid : wearers) {
-        CarPaths car = car_paths(label_of(vid), read);
+        CarPaths car = writable_car_paths(label_of(vid), read, dropped);
         if (!car.ok()) {
             plan.lines.push_back("livery " + id + " on " + vid + ": not applied: " + car.why);
             plan.refused++;
@@ -151,7 +164,7 @@ inline void lower_livery(const std::string &id, const Value &rec, const std::vec
         return;
     }
     std::string vid(rec["vehicle"].as_string());
-    CarPaths car = car_paths(label_of(vid), read);
+    CarPaths car = writable_car_paths(label_of(vid), read, dropped);
     if (!car.ok()) {
         plan.lines.push_back("livery " + id + ": special livery not applied: " + car.why);
         plan.refused++;

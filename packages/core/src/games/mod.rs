@@ -30,7 +30,7 @@ pub fn is_apple_double(name: &str) -> bool {
 }
 
 /// A texture of an addon's file whose data does not match its header.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ShortTexture {
     pub addon: String,
     /// The file that holds it, inside one of the addon's folders.
@@ -88,12 +88,22 @@ pub trait Build: Sync {
 
     /// The textures of the files of `addons` whose data does not match their headers. Reads the files not
     /// read before, which can take minutes: nothing may wait for it.
-    fn short_textures(&self, _store: &crate::store::Store, _addons: &[String]) -> Vec<ShortTexture> {
+    fn short_textures(
+        &self,
+        _store: &crate::store::Store,
+        _profile: &str,
+        _addons: &[String],
+    ) -> Vec<ShortTexture> {
         Vec::new()
     }
 
     /// Those of [`Build::short_textures`] already found, without reading the files.
-    fn known_short_textures(&self, _store: &crate::store::Store, _addons: &[String]) -> Vec<ShortTexture> {
+    fn known_short_textures(
+        &self,
+        _store: &crate::store::Store,
+        _profile: &str,
+        _addons: &[String],
+    ) -> Vec<ShortTexture> {
         Vec::new()
     }
 

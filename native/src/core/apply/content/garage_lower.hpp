@@ -25,7 +25,8 @@ inline std::string garage_game_path(const std::string &id)
     return std::string(GARAGE_FOLDER) + s + ".erp";
 }
 
-inline void lower_garage(const std::string &id, const Value &rec, const Lookup &lookup, const Read &read, Plan &plan)
+inline void lower_garage(const std::string &id, const Value &rec, const Lookup &lookup, const Read &read, Plan &plan,
+                         const Dropped *dropped = nullptr)
 {
     plan.owner = addon_of(id);
     auto refuse = [&](const std::string &why) {
@@ -62,7 +63,7 @@ inline void lower_garage(const std::string &id, const Value &rec, const Lookup &
     if (g.vehicles.empty())
         return refuse("package " + package + " has no team entry for " + team);
     for (auto &vid : g.vehicles) {
-        CarPaths car = car_paths(record_label(lookup, "vehicle", vid), read);
+        CarPaths car = writable_car_paths(record_label(lookup, "vehicle", vid), read, dropped);
         if (!car.ok()) {
             plan.lines.push_back("team.garage " + id + " on " + vid + ": no asset group: " + car.why);
             continue;

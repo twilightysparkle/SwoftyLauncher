@@ -42,6 +42,26 @@ impl ArchiveUi {
         })
     }
 
+    /// The SHA-256 of the archive's name and every resource with its name, kind and fragments, each after its length.
+    pub fn digest(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        let mut add = |data: &[u8]| {
+            h.update((data.len() as u64).to_le_bytes());
+            h.update(data);
+        };
+        add(self.archive.as_bytes());
+        for (name, (kind, frags)) in &self.resources {
+            add(name.as_bytes());
+            add(kind.as_bytes());
+            add(&(frags.len() as u64).to_le_bytes());
+            for f in frags {
+                add(f);
+            }
+        }
+        h.finalize().into()
+    }
+
     /// The scenes of the layouts this archive holds, each distinct layout parsed once across the archives
     /// `memo` has seen.
     fn scenes<'a>(&'a self, memo: &mut LayoutMemo<'a>) -> Scenes {
@@ -281,6 +301,26 @@ pub fn archives(
     cat: &Catalog,
     engine: &Engine,
 ) -> crate::Result<Report> {
+    each_file(edited, stock, cat, engine, |r| r)
+}
+
+/// The report of [`archives`], each file's part [shortened](Report::shortened): what a build says.
+pub fn archives_in_short(
+    edited: &[ArchiveUi],
+    stock: &[ArchiveUi],
+    cat: &Catalog,
+    engine: &Engine,
+) -> crate::Result<Report> {
+    each_file(edited, stock, cat, engine, Report::shortened)
+}
+
+fn each_file(
+    edited: &[ArchiveUi],
+    stock: &[ArchiveUi],
+    cat: &Catalog,
+    engine: &Engine,
+    part: fn(Report) -> Report,
+) -> crate::Result<Report> {
     let empty = ArchiveUi::default();
     let mut layouts = LayoutMemo::new();
     let mut archives = Vec::new();
@@ -319,7 +359,7 @@ pub fn archives(
         }
     }
     let mut report = Report::default();
-    for r in try_in_parallel(&files, workers(CHECKING), |f| f.check(cat, engine))? {
+    for r in try_in_parallel(&files, workers(CHECKING), |f| f.check(cat, engine).map(part))? {
         report.extend(r);
     }
     let mut copies: BTreeMap<&String, Vec<CopyOf>> = BTreeMap::new();

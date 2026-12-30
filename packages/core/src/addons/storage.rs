@@ -685,7 +685,7 @@ fn stored(data: &Path) -> BTreeSet<String> {
 
 fn session_of(data: &Path, profile: &str) -> bool {
     crate::game_folder::journal::Journal::open(data)
-        .is_ok_and(|open| open.iter().any(|j| j.profile == profile))
+        .is_ok_and(|open| open.iter().any(|j| j.profile == profile && !j.out_of_reach()))
 }
 
 /// A new profile: a copy of `from`'s storage, or empty storage of its own. While `from`'s session

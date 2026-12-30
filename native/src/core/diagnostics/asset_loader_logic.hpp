@@ -619,6 +619,49 @@ void group_text(stall_order::Out &o, Read &&read, uint64_t global, uint64_t mani
         o.put("    none found\n");
 }
 
+// The files the loader had in hand or had not finished, each with the first resource it waited for.
+struct Mark {
+    uint32_t state = 0;
+    size_t files = 0;
+    struct {
+        uint32_t first = 0, resources = 0;
+        char archive[kArchiveMax + 1] = {};
+    } file[kMaxPending + 1];
+};
+
+inline Mark mark(const Loader &l)
+{
+    Mark m;
+    if (!l.read)
+        return m;
+    m.state = l.state;
+    auto add = [&](const File &f) {
+        if (!f.read || f.all_ready)
+            return;
+        auto &to = m.file[m.files++];
+        to.first = f.first;
+        to.resources = f.resources;
+        std::memcpy(to.archive, f.archive, sizeof to.archive);
+    };
+    if (l.in_hand)
+        add(l.file);
+    for (size_t i = 0; i < l.shown; i++)
+        add(l.waiting[i]);
+    return m;
+}
+
+// A loader with no unfinished file is never the same: it waits for nothing.
+inline bool same(const Mark &a, const Mark &b)
+{
+    if (!a.files || a.files != b.files || a.state != b.state)
+        return false;
+    for (size_t i = 0; i < a.files; i++)
+        if (a.file[i].first != b.file[i].first || a.file[i].resources != b.file[i].resources ||
+            std::strcmp(a.file[i].archive, b.file[i].archive))
+            return false;
+    return true;
+}
+
 // One process of the PC while its memory is summed. No name is kept: the report holds sums only.
 struct Process {
     enum Kind : uint8_t { other, launcher, webview };

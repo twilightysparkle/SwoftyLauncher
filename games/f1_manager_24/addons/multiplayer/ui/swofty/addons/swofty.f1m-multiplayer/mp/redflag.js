@@ -14,6 +14,8 @@ define(["./place", "./native"], function (Place, Native) {
     var NAV = "project/utils/RaceWeekendNavigation";
     var IDS = "project/data/RaceWeekendScreens";
     var AGAIN_MS = 2000;
+    // How often the game is asked for one car's pit screen before the guest is left to open it.
+    var TRIES = 5;
     var TEXT_MAX = 150;
     // The race stands under the dialog and the pit screens. So many of its seconds later it runs again, whatever else is known.
     var RUNS_S = 5;
@@ -166,12 +168,13 @@ define(["./place", "./native"], function (Place, Native) {
         var said = null;
         // The cars this player said need no stop: { flag, cars: { car: true } }.
         var skips = { flag: null, cars: {} };
-        // The game's own way to its screens, and the cars whose pit screen this flag has opened.
+        // The game's own way to its screens, and the cars whose pit screen this flag has opened: the one the game was just
+        // asked for counts once its screen is there.
         var nav = null;
         var ids = {};
-        var opened = { flag: null, cars: {} };
+        var opened = { flag: null, cars: {}, tries: {}, asked: null, at: 0 };
         var byItself = false;
-        var native = Native.create(std);
+        var noted = {};
         var Button = null;
         var pad = function () { return false; };
 
@@ -282,20 +285,82 @@ define(["./place", "./native"], function (Place, Native) {
             send(act.topic({ topic: REPORT, body: { id: Date.now() % 1000000, car: ids[0], lap: Math.max(0, Math.floor(number(s.lap) || 0)), kind: "other", red_flag: { id: f.id, cars: ids, ordered: ordered, skipped: skipped } } }), function () { said = key; });
         }
 
+        // Into the launcher's trace, which a player's logs carry. Each thing once.
+        function note(flag, what) {
+            var line = "red flag " + flag + ": " + what;
+            if (noted[line])
+                return;
+            noted[line] = true;
+            if (typeof act.trace === "function")
+                act.trace(line);
+        }
+
+        // Why no pit screen can be opened now, or null.
+        function held(race) {
+            if (!race || race.stands !== true)
+                return "the race doesn't stand under this game";
+            if (!nav || ids.PitOptions === undefined)
+                return "the game's screens haven't answered";
+            if (nav.get() !== ids.Race)
+                return "the player is on another screen";
+            if (!mayAsk())
+                return "the connection's line or the chat is up";
+            if (document.querySelector(DIALOG))
+                return "the game's red flag dialog is up";
+            var layer = Native.cover();
+            return layer ? "a menu, dialog or help page of the game is up: " + Native.named(layer) : null;
+        }
+
+        function arrived() {
+            if (opened.asked === null || !nav || nav.get() !== ids.PitOptions)
+                return;
+            opened.cars[opened.asked] = true;
+            note(opened.flag, "pit screen opened for car " + opened.asked);
+            opened.asked = null;
+        }
+
         // The host's game opens the pit screen for one of its cars after the other. A guest's never does, so this does it, once
         // for each car that still waits for an order, and only from the race itself. With an older core on either side the screen
         // would stop this player's own picture until someone closes it.
         function openPits() {
-            var race = store.get().live.race;
-            var next = race && race.stands === true && nav && ids.PitOptions !== undefined && nav.get() === ids.Race && mayAsk() && !document.querySelector(DIALOG) && !native.dialogOpen() ? open() : [];
-            if (next.length && opened.flag !== next[0].flag)
-                opened = { flag: next[0].flag, cars: {} };
-            next = next.filter(function (it) { return !opened.cars[it.car]; })[0];
-            var place = next && [1, 2].filter(function (n) { return std.game.data.get(["RaceSim", "PlayerCar" + n], "index", null) === next.car; })[0];
-            if (!place)
+            arrived();
+            var waiting = open();
+            if (!waiting.length)
                 return;
-            opened.cars[next.car] = byItself = true;
+            var flag = waiting[0].flag;
+            if (opened.flag !== flag)
+                opened = { flag: flag, cars: {}, tries: {}, asked: null, at: 0 };
+            var left = waiting.filter(function (it) { return !opened.cars[it.car]; });
+            var next = left.filter(function (it) { return (opened.tries[it.car] || 0) < TRIES; })[0];
+            if (opened.asked !== null && Date.now() - opened.at < AGAIN_MS)
+                return;
+            var why = held(store.get().live.race);
+            if (why) {
+                // On a pit screen there is nothing to tell: it is where the player should be.
+                if (left.length && !(nav && nav.get() === ids.PitOptions))
+                    note(flag, "pit screen not opened: " + why);
+                return;
+            }
+            left.forEach(function (it) {
+                if ((opened.tries[it.car] || 0) < TRIES)
+                    return;
+                if (opened.asked === it.car)
+                    opened.asked = null;
+                note(flag, "pit screen not opened for car " + it.car + ": the game didn't switch to it in " + TRIES + " tries");
+            });
+            if (!next)
+                return;
+            var place = [1, 2].filter(function (n) { return std.game.data.get(["RaceSim", "PlayerCar" + n], "index", null) === next.car; })[0];
+            if (!place) {
+                note(flag, "pit screen not opened: car " + next.car + " is neither of this game's two");
+                return;
+            }
+            opened.asked = next.car;
+            opened.at = Date.now();
+            opened.tries[next.car] = (opened.tries[next.car] || 0) + 1;
+            byItself = true;
             nav.set(ids.PitOptions, { playerCar: place, isForcedPitting: true });
+            arrived();
         }
 
         // Whether the pit screen that is open came by itself. One the player opens later is theirs.
@@ -416,7 +481,6 @@ define(["./place", "./native"], function (Place, Native) {
                 current = null;
                 pits = null;
             }
-            native.remove();
             undo.forEach(function (f) { f(); });
         };
     }

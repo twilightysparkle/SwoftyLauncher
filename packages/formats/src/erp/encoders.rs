@@ -39,7 +39,13 @@ fn encoder(level: i32) -> Result<Encoder> {
 /// Compresses `data`, and compresses it once more with a new encoder when the frame does not decode back to
 /// all of it; a frame that still does not fails.
 pub(super) fn encode(data: &[u8], level: i32) -> Result<Vec<u8>> {
-    let sound = |out: &[u8]| crate::erp::fragment::frame_len(out).is_ok_and(|n| n == data.len() as u64);
+    encode_checked(data, level, |out| {
+        crate::erp::decoders::frame_len(out).is_ok_and(|n| n == data.len() as u64)
+    })
+}
+
+/// [`encode`] with a check of its own of whether a frame is `sound`.
+pub(super) fn encode_checked(data: &[u8], level: i32, sound: impl Fn(&[u8]) -> bool) -> Result<Vec<u8>> {
     let out = encode_once(data, level, true)?;
     if sound(&out) {
         return Ok(out);

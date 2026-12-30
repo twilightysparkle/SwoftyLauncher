@@ -459,7 +459,7 @@ impl Shell {
             .and_then(|u| u.parts.iter().find(|p| p.name == "Cache"))
             .map_or(0, |p| p.bytes);
         let generated = SettingRow::new(tr("Build cache"))
-            .description(trf!("Generated mod files ({size}). Your addons, saves and backups stay. The next Play rebuilds these files. Restore the game folder first if mods are still applied.", size = size(bytes)))
+            .description(trf!("Generated mod files ({size}). Your addons, saves and backups stay. The next Play rebuilds these files. Mods still applied to the game folder are removed first.", size = size(bytes)))
             .control(Button::new("settings-clear-build-cache").outline().icon(IconName::Eraser)
                 .label(tr("Clear cache"))
                 .disabled(bytes == 0 || self.settings.clearing || self.game_busy() || self.game.build.is_some() || self.launching.restoring || self.addons.conflicts.checking || self.data_move_locked())

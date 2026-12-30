@@ -293,7 +293,8 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
-        if self.navigation.page == Page::Browser && self.discover_key(ev, window, cx) {
+        if matches!(self.navigation.page, Page::Browser | Page::Modpacks) && self.discover_key(ev, window, cx)
+        {
             cx.stop_propagation();
             return;
         }

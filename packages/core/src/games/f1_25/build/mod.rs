@@ -49,7 +49,7 @@ use crate::install::{Game, Plan};
 use crate::launcher::ProfileTracks;
 use crate::planner::{Conflict, Planner};
 use crate::profile::conflicts::Report;
-use crate::profile::resolver::resolve;
+use crate::profile::resolver::{Discover, resolve_with};
 use crate::store::Store;
 use crate::{Error, Result};
 
@@ -197,7 +197,8 @@ pub fn track_limit(
     let started = std::time::Instant::now();
     let addons = store.registry()?.manifests();
     let AsBuilt { profile: p, .. } = start::as_built(store, profile, &addons)?;
-    let order = resolve(&p, &addons)?.order;
+    let discover = Discover::saved(&store.root);
+    let order = resolve_with(&p, &addons, &discover)?.order;
     let mut check = TrackLimitCheck {
         added: crate::tracks::added_count(store, &order, &addons),
         room: crate::tracks::TrackRoom::for_build(store, profile, &game.dir, in_room).0,
@@ -208,7 +209,8 @@ pub fn track_limit(
         return Ok(check);
     }
     let fitting = std::time::Instant::now();
-    if let Some(stop) = crate::stdlib::deps::for_order(profile, &order, &addons, std16).stop_text() {
+    if let Some(stop) = crate::stdlib::deps::for_order(profile, &order, &addons, std16, &discover).stop_text()
+    {
         return Err(Error::Dependencies(stop));
     }
     let mut on = OnAddons::new(order.iter().filter_map(|id| addons.get(id)));
@@ -302,7 +304,12 @@ fn build_inner(
     let mut again = None;
     loop {
         match build_pass(store, profile, game, checking, cached_only, again.take())? {
-            ControlFlow::Break(built) => return Ok(built),
+            ControlFlow::Break(mut built) => {
+                if let Some(built) = &mut built {
+                    crate::content::texture_scan::drop_left_out_warnings(&built.overlay, &mut built.warnings);
+                }
+                return Ok(built);
+            }
             ControlFlow::Continue(next) => again = Some(next),
         }
     }
@@ -339,6 +346,7 @@ fn build_pass(
     } = Start::read(store, profile, &addons, &shipped)?;
     let packer = swofty_formats::erp::Packer::cached(setup::packed_dir(store)).deferring(true);
     let run = Run {
+        started: std::time::SystemTime::now(),
         store,
         game,
         profile,
@@ -367,7 +375,7 @@ fn build_pass(
         let place = short.place();
         match short.fault {
             TextureFault::Short => built.warnings.push(format!(
-                "incomplete texture: {name}: {place}: {} byte(s) where its header needs {}",
+                "incomplete texture: {name}: {place}: {} byte(s) where its header needs {}; it was not left out",
                 short.have, short.need
             )),
             TextureFault::StaleStream => built
@@ -404,6 +412,8 @@ fn build_pass(
         return Ok(ControlFlow::Break(None));
     }
     run.cancel()?;
+    // The record goes first: a removal or a build that stops part way must not leave it beside other files.
+    std::fs::remove_file(pipeline.built.overlay.join(SAVED_FILE)).ok();
     std::fs::remove_dir_all(&pipeline.built.overlay).ok();
     pipeline.planner.leave_out_db(&left_out_db);
     for l in &pipeline.built.report.left_out_db {

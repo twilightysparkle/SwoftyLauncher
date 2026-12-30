@@ -51,7 +51,6 @@ const CATEGORY_NAMES: Record<string, string> = {
   shaders: "Shaders",
   utility: "Utility",
   performance: "Performance",
-  liveries: "Liveries",
   helmets: "Helmets",
 };
 
@@ -153,11 +152,12 @@ function sum(values?: Record<string, number>) {
 }
 
 function shape(a: RawAddon): HomeAddon {
+  const category = (a.category ?? "other").toLowerCase();
   return {
     id: a.id,
     name: a.name,
     author: a.author ?? a.publisher?.name ?? "",
-    category: (a.category ?? "other").toLowerCase(),
+    category: category === "liveries" ? "cars" : category,
     summary: a.summary ?? "",
     version: a.latest?.version ?? "",
     downloads: a.downloads ?? 0,

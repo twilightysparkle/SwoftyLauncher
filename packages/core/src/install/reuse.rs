@@ -20,7 +20,7 @@ impl Installer<'_> {
     }
 
     pub fn current_session(&self) -> Result<Option<Journal>> {
-        let mut open = Journal::open(self.data)?;
+        let mut open = self.own_journals()?;
         Ok((open.len() == 1 && self.owns_session(&open[0])).then(|| open.remove(0)))
     }
 

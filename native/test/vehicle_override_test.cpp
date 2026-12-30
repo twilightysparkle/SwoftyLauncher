@@ -1,10 +1,13 @@
 // Host unit test for team.vehicle_override (vehicle_override_logic.hpp): the feature flag, the when selector, the game
 // modes it runs in, a package team's seats by driver, which entrant records a fill writes (one seat, every seat, the
-// load-order winner of a seat two overrides name, a second fill of the same session) and when a write is put back.
+// load-order winner of a seat two overrides name, a second fill of the same session) and putting writes back and writing them again over a fake session.
 // native/test/run_tests.sh vehicle_override builds and runs it.
 #include "core/apply/content/vehicle_override_logic.hpp"
 
 #include <cstdio>
+#include <cstring>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -171,12 +174,164 @@ static void plan_tests()
            "a record that lost the write is written again, the other is kept");
 }
 
-static void restore_tests()
+// Two entrants of one session, holding the override: the session at SESSION, its list at LIST.
+struct Game {
+    static constexpr uintptr_t SESSION = 0x10000, LIST = 0x20000, MOVED = 0x30000;
+    std::map<uintptr_t, uint64_t> mem;
+    std::set<uintptr_t> locked;
+    int stores_left = -1; // below zero: no limit
+
+    void record(uintptr_t at, uint16_t driver, uint16_t seat, uint32_t vehicle, uint32_t livery)
+    {
+        mem[at + vo::DRIVER] = driver, mem[at + vo::TEAM] = 4, mem[at + vo::TEAM_POSITION] = seat;
+        mem[at + vo::VEHICLE_REF] = vehicle, mem[at + vo::CUSTOMISATION] = livery;
+    }
+    void list(uintptr_t at) { mem[SESSION + vo::SESSION_BEGIN] = at, mem[SESSION + vo::SESSION_END] = at + 2 * vo::RECORD_SIZE; }
+    Game()
+    {
+        mem[SESSION + vo::SESSION_ID] = 10;
+        list(LIST);
+        record(LIST, 11, 0, vo::ref_of(301), vo::NO_KEY);
+        record(LIST + vo::RECORD_SIZE, 12, 1, vo::ref_of(301), vo::NO_KEY);
+    }
+    uint32_t vehicle(uintptr_t at) { return uint32_t(mem[at + vo::VEHICLE_REF]); }
+    uint32_t livery(uintptr_t at) { return uint32_t(mem[at + vo::CUSTOMISATION]); }
+    auto read()
+    {
+        return [this](uintptr_t at, auto &v) {
+            auto it = mem.find(at);
+            if (it == mem.end())
+                return false;
+            std::memcpy(&v, &it->second, sizeof v);
+            return true;
+        };
+    }
+    auto store()
+    {
+        return [this](uintptr_t at, uint32_t v) {
+            if (locked.count(at) || !stores_left)
+                return false;
+            stores_left -= stores_left > 0;
+            mem[at] = v;
+            return true;
+        };
+    }
+};
+
+static vo::Writes written()
 {
-    vo::Write w{0x1000, vo::ref_of(300), vo::ref_of(301), 0x00070000u, vo::NO_KEY, "x"};
-    expect(vo::restorable(w, vo::ref_of(301), vo::NO_KEY), "a record holding the write is put back");
-    expect(!vo::restorable(w, vo::ref_of(300), vo::NO_KEY), "a record the game changed since is left");
-    expect(!vo::restorable(w, vo::ref_of(301), 0x00080000u), "a record whose livery key changed since is left");
+    vo::Writes s;
+    for (int i = 0; i < 2; i++)
+        s.kept.push_back({Game::LIST + uintptr_t(i) * vo::RECORD_SIZE,
+                          vo::ref_of(300),
+                          vo::ref_of(301),
+                          0x00070000u,
+                          vo::NO_KEY,
+                          "x",
+                          {uint16_t(11 + i), 4, uint16_t(i)},
+                          Game::SESSION,
+                          10});
+    return s;
+}
+
+static void put_back_tests()
+{
+    constexpr uintptr_t A = Game::LIST, B = Game::LIST + vo::RECORD_SIZE;
+    auto own = [](Game &g, uintptr_t at) { return g.vehicle(at) == vo::ref_of(300) && g.livery(at) == 0x00070000u; };
+    auto swapped = [](Game &g, uintptr_t at) { return g.vehicle(at) == vo::ref_of(301) && g.livery(at) == vo::NO_KEY; };
+    {
+        Game g;
+        vo::Writes s = written();
+        vo::Moved m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 2 && m.skipped.empty() && own(g, A) && own(g, B) && s.kept.empty() && s.taken.size() == 2,
+               "a save gets the team's car in both records");
+        m = vo::write_again(s, g.read(), g.store());
+        expect(m.done == 2 && swapped(g, A) && swapped(g, B) && s.kept.size() == 2 && s.taken.empty(),
+               "and both are written again after it");
+    }
+    {
+        Game g;
+        vo::Writes s = written();
+        g.mem[A + vo::DRIVER] = 99;
+        vo::Moved m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 1 && m.skipped.size() == 1 && swapped(g, A) && own(g, B) && s.kept.empty(),
+               "a record that is another entrant's now is not written; the other is put back");
+    }
+    {
+        Game g;
+        vo::Writes s = written();
+        g.mem[Game::SESSION + vo::SESSION_ID] = 3;
+        vo::Moved m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 0 && m.skipped.size() == 2 && swapped(g, A), "another session at the address: nothing is written");
+    }
+    {
+        Game g;
+        vo::Writes s = written();
+        g.record(Game::MOVED, 11, 0, vo::ref_of(301), vo::NO_KEY);
+        g.record(Game::MOVED + vo::RECORD_SIZE, 12, 1, vo::ref_of(301), vo::NO_KEY);
+        g.list(Game::MOVED);
+        vo::Moved m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 2 && own(g, Game::MOVED) && own(g, Game::MOVED + vo::RECORD_SIZE) && swapped(g, A),
+               "a list that moved is followed, and the old memory is left");
+    }
+    {
+        Game g;
+        vo::Writes s = written();
+        g.mem[A + vo::VEHICLE_REF] = vo::ref_of(555);
+        g.mem[B + vo::CUSTOMISATION] = 0x00080000u;
+        vo::Moved m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 0 && m.skipped.size() == 2 && g.vehicle(A) == vo::ref_of(555) && g.livery(A) == vo::NO_KEY &&
+                   g.vehicle(B) == vo::ref_of(301),
+               "a record the game changed since is left whole");
+    }
+    {
+        Game g;
+        vo::Writes s = written();
+        g.locked.insert(A + vo::CUSTOMISATION);
+        vo::Moved m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 1 && swapped(g, A) && own(g, B) && s.kept.size() == 1 && s.taken.size() == 1,
+               "a second value that cannot be written takes the first back, and the write stays kept");
+        g.locked.clear();
+        m = vo::write_again(s, g.read(), g.store());
+        expect(m.done == 1 && swapped(g, A) && swapped(g, B) && s.kept.size() == 2, "after the save both are swapped, once each");
+        m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 2 && own(g, A) && own(g, B), "the next put back gets the one that failed");
+    }
+    {
+        Game g;
+        vo::Writes s = written();
+        vo::take_back(s, g.read(), g.store());
+        g.mem[A + vo::TEAM] = 7;
+        g.locked.insert(B + vo::CUSTOMISATION);
+        vo::Moved m = vo::write_again(s, g.read(), g.store());
+        expect(m.done == 0 && m.skipped.size() == 2 && own(g, A) && own(g, B) && s.kept.empty() && s.taken.empty(),
+               "a write that cannot be made again leaves the team's car, never half of the override");
+    }
+    {
+        Game g;
+        vo::Writes s = written();
+        g.stores_left = 1;
+        vo::Moved m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 0 && g.vehicle(B) == vo::ref_of(300) && g.livery(B) == vo::NO_KEY && s.kept.size() == 2,
+               "a put back that cannot undo its first value leaves the record torn and kept");
+        vo::Plan p = vo::plan({target("x", 0, 300, 301)}, {entrant(B, 300, 1, vo::NO_KEY)}, s.kept);
+        expect(p.writes.empty() && p.kept == 1, "a fill does not take a torn record for a new one");
+        g.stores_left = -1;
+        m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 2 && own(g, A) && own(g, B) && s.kept.empty(), "the next put back finishes it");
+    }
+    {
+        Game g;
+        vo::Writes s = written();
+        vo::take_back(s, g.read(), g.store());
+        g.stores_left = 1;
+        vo::Moved m = vo::write_again(s, g.read(), g.store());
+        expect(m.done == 0 && g.vehicle(B) == vo::ref_of(301) && g.livery(B) == 0x00070000u && own(g, A) && s.kept.size() == 1,
+               "a write again that cannot undo its first value keeps the torn record");
+        g.stores_left = -1;
+        m = vo::take_back(s, g.read(), g.store());
+        expect(m.done == 1 && own(g, B) && s.kept.empty(), "and the next put back gives it the team's car");
+    }
 }
 
 int main()
@@ -187,7 +342,7 @@ int main()
     room_set_tests();
     seat_tests();
     plan_tests();
-    restore_tests();
+    put_back_tests();
     printf("%s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

@@ -13,6 +13,7 @@
 #include "core/boxes/tt_loaded_logic.hpp"
 #include "core/guards/guard.hpp"
 #include "core/guards/session/option_condition_logic.hpp"
+#include "core/guards/session/replay_grid_logic.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -958,6 +959,35 @@ void drop_setup_pointers()
         swofty::log("[era] %s", line.c_str());
 }
 
+std::string utf8_path(const void *path)
+{
+    char out[1024] = {};
+    if (!path || !mem::readable(path, sizeof(wchar_t)) ||
+        !WideCharToMultiByte(CP_UTF8, 0, static_cast<const wchar_t *>(path), -1, out, int(sizeof out) - 1, nullptr, nullptr))
+        return {};
+    return out;
+}
+
+// What StateLoadSession Entering holds, for the replay load line.
+void note_replay_session()
+{
+    uintptr_t holder = 0, setup = 0, begin = 0, end = 0;
+    const uintptr_t ctx = mode_context();
+    if (!ctx || !mem::read(ctx + MODE_SETUP, holder) || !holder || !mem::read(holder + SETUP_MODES, setup) || !setup ||
+        !mem::read(setup + logic::MGR_SESSION_BEGIN, begin) || !mem::read(setup + logic::MGR_SESSION_END, end))
+        return;
+    int track = -1;
+    swofty_core::apply::moments::CareerWeekend weekend;
+    if (swofty_core::apply::moments::career_weekend(weekend)) {
+        const std::vector<int> tracks = swofty_core::apply::moments::career_round_tracks();
+        if (weekend.round && weekend.round <= tracks.size())
+            track = tracks[weekend.round - 1];
+    }
+    std::lock_guard<std::mutex> g(replay_guard.note_lock);
+    replay_guard.note.session(track, logic::entrant_count(begin, end), teams_of(begin, end));
+    replay_guard.note_pending = true;
+}
+
 uint64_t replay_load_entry(void *manager, void *path, uint64_t keep_slot, uint64_t deserialise, void *header, void *info,
                            void *progress)
 {
@@ -976,6 +1006,11 @@ uint64_t replay_load_entry(void *manager, void *path, uint64_t keep_slot, uint64
     read.reading -= full;
     if (full && replay_guard.refused && !int(result))
         result = logic::REPLAY_LOAD_CANCELLED;
+    {
+        std::lock_guard<std::mutex> g(replay_guard.note_lock);
+        if (auto line = replay_guard.note.loaded(utf8_path(path), full, int(result)))
+            swofty::log("%s", line->c_str());
+    }
     const int64_t now = int64_t(GetTickCount64());
     if (full && !int(result))
         read.read_ms = now;
@@ -1012,12 +1047,43 @@ void *setup_list_entry(void *out, void *allocator)
 
 namespace runtime {
 
-void era_home_route() { replay_guard.hold.left(); }
+void era_home_route(bool theatre)
+{
+    replay_guard.hold.left();
+    std::lock_guard<std::mutex> g(replay_guard.note_lock);
+    replay_guard.note.route(theatre);
+}
+
+void era_replay_read(bool no_cars)
+{
+    if (!replay_guard.note_pending.load(std::memory_order_relaxed) || option_condition::replay.reading.load() > 0)
+        return;
+    std::lock_guard<std::mutex> g(replay_guard.note_lock);
+    if (auto line = replay_guard.note.read_start(replay_grid::session_vehicles.load(), no_cars)) {
+        replay_guard.note_pending = false;
+        swofty::log("%s", line->c_str());
+    }
+}
 
 void era_session_trace(const char *state, int to)
 {
     static constexpr const char *STEP[4] = {"None", "Entering", "Updating", "Exiting"};
-    if (!state || !logic::trace_flow(state, to))
+    if (!state)
+        return;
+    switch (logic::note_step(state, to)) {
+    case logic::NoteStep::session_load:
+        note_replay_session();
+        break;
+    case logic::NoteStep::session_started: {
+        std::lock_guard<std::mutex> g(replay_guard.note_lock);
+        replay_guard.note.started(replay_grid::session_vehicles.load());
+        replay_guard.note_pending = replay_guard.note.pending;
+        break;
+    }
+    case logic::NoteStep::none:
+        break;
+    }
+    if (!logic::trace_flow(state, to))
         return;
     session_trace(std::string(state) + " " + STEP[to & 3], -1);
 }

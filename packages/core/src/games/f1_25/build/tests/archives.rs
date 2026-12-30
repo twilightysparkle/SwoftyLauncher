@@ -1261,3 +1261,48 @@ fn a_desktop_tool_export_applies_to_one_game_build_and_rolls_back() {
     assert_eq!(std::fs::read(game.dir.join(&stock)).unwrap(), before);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn an_overlay_with_an_incomplete_texture_goes_in_resource_by_resource() {
+    use swofty_formats::erp::{Erp, Fragment, HEADER_LEN, MAGIC, Resource, STORED};
+    let root = std::env::temp_dir().join(format!("swofty-build-unfit-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let mut head = vec![0u8; 40];
+    for (at, v) in [(0, 2u32), (8, 70), (12, 64), (16, 64), (20, 1), (24, 1), (28, 1)] {
+        head[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    }
+    let fragment = |data: Vec<u8>| Fragment::new(*b"temp", data.len() as u64, 0, STORED, data);
+    let mut kind = [0u8; 16];
+    kind[..13].copy_from_slice(b"GfxSurfaceRes");
+    let mut header = [0u8; HEADER_LEN];
+    header[..4].copy_from_slice(MAGIC);
+    header[4..8].copy_from_slice(&4u32.to_le_bytes());
+    let bytes = Erp {
+        header,
+        version: 4,
+        resources: vec![Resource {
+            name: "eaid://ui_package/a.tif.image".into(),
+            kind,
+            unk: vec![0; 6],
+            fragments: vec![fragment(head), fragment(vec![0; 1000])],
+            hash: [0; 16],
+        }],
+    }
+    .to_bytes()
+    .unwrap();
+    let path = root.join("ready.erp");
+    std::fs::write(&path, bytes).unwrap();
+    let base = |rel: &str| root.join(rel);
+    let found = overlay_loads_whole(
+        &crate::erp::ErpBuild::new(&base),
+        &path,
+        0,
+        &["2025_asset_groups/ui_package/a.erp".to_owned()],
+        &[],
+        &BTreeSet::new(),
+        &base,
+    )
+    .unwrap();
+    assert_eq!(found, Err("it holds an incomplete texture".to_owned()));
+    std::fs::remove_dir_all(&root).ok();
+}

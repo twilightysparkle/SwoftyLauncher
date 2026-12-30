@@ -23,6 +23,7 @@ impl Shell {
         &self,
         m: &AddonItem,
         wide: bool,
+        tight: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -85,7 +86,12 @@ impl Shell {
                     d.child(div().flex_shrink_0().child(tr("by"))).child(a)
                 }),
             });
-        let name_size = if wide { 46. } else { 34. };
+        let name_size = match (wide, tight) {
+            (true, _) => 46.,
+            (false, false) => 34.,
+            (false, true) => 28.,
+        };
+        let one_word = man.name.split_whitespace().nth(1).is_none();
         let requires = self.detail_chips(m, false, true, p);
         let wash = linear_gradient(
             100.,
@@ -115,8 +121,11 @@ impl Shell {
                                     .child(
                                         div()
                                             .min_w_0()
-                                            .line_clamp(2)
                                             .display(name_size)
+                                            .map(|d| match one_word {
+                                                true => d.truncate(),
+                                                false => d.line_clamp(2),
+                                            })
                                             .child(man.name.clone()),
                                     )
                                     .child(by)
@@ -259,7 +268,7 @@ impl Shell {
                 self.addons.room = room;
                 self.addons.panel_hidden = false;
             }
-            None => self.addons.panel_hidden = true,
+            None => self.close_addon_panel(cx),
         }
         cx.notify();
     }

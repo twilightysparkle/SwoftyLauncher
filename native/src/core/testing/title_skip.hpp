@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/testing/title_login_logic.hpp"
+
 #include <cstdint>
 #include <string>
 
@@ -10,7 +12,7 @@ namespace runtime::title {
 
 void setup();
 const std::string &why();
-void want(bool on);
+void want(bool on, Pace pace = Pace::player);
 bool wanted();
 bool engaged();
 std::string state();

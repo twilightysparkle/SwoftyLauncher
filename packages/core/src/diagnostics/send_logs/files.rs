@@ -10,7 +10,8 @@ use memchr::memmem::Finder;
 use crate::diagnostics::known_problems;
 
 use super::{
-    EVIDENCE_KEEP, GAP_NOTE, LOADER_KEEP, REFUSALS_KEEP, ROOM_KEEP, SESSION_KEEP, WINDOW_KEEP, size,
+    EVIDENCE_KEEP, GAP_NOTE, LOADER_KEEP, PHYSICS_KEEP, REFUSALS_KEEP, ROOM_KEEP, SESSION_KEEP, WINDOW_KEEP,
+    size,
 };
 
 /// The loader's line for the start of the window stage (native/src/loader/version.c stage_window).
@@ -244,11 +245,18 @@ pub(super) fn read_cut_within(
         let (mut tail, _) = read_tail(path, tail_cap)?;
         let mut first = Evidence::new(also);
         let mut second = Evidence::new(also);
-        first.scan(path, head, at, room, scan)?;
+        let mut half = room;
+        half.physics /= 2;
+        first.scan(path, head, at, half, scan)?;
         second.scan(path, end, len - tail.len() as u64, room.less(first.used), scan)?;
         if !first.is_empty() || !second.is_empty() {
             let scanned = len - tail.len() as u64;
-            tail = read_tail(path, tail_cap.saturating_sub(room.total() + 4 * GAP_NOTE))?.0;
+            let physics = first.used.physics + second.used.physics > 0;
+            tail = read_tail(
+                path,
+                tail_cap.saturating_sub(room.reserve(physics) + 8 * GAP_NOTE),
+            )?
+            .0;
             second.scan(
                 path,
                 scanned,
@@ -281,18 +289,22 @@ pub(super) fn read_cut_within(
     let mut kept = Evidence::new(also);
     kept.scan(path, head, len - tail.len() as u64, room, scan)?;
     let notes = GAP_NOTE * if also.is_empty() { 2 } else { 3 };
+    let physics_notes = |kept: &Evidence| if kept.used.physics > 0 { 2 * GAP_NOTE } else { 0 };
     let mut tries = 0;
-    while !kept.is_empty() && !tail.is_empty() && tail.len() as u64 + kept.len() + notes > rest {
+    while !kept.is_empty()
+        && !tail.is_empty()
+        && tail.len() as u64 + kept.len() + notes + physics_notes(&kept) > rest
+    {
         // A room's log keeps as much of its end as it can. The part the end gives up can hold such lines too, so each
         // try needs a little more room than the one before.
         let reserved = if !also.is_empty() && tries < TAIL_TRIES {
             kept.len()
         } else {
-            room.total()
+            room.reserve(kept.used.physics > 0)
         };
         tries += 1;
         let scanned = len - tail.len() as u64;
-        tail = read_tail(path, rest.saturating_sub(reserved + notes))?.0;
+        tail = read_tail(path, rest.saturating_sub(reserved + notes + physics_notes(&kept)))?.0;
         kept.scan(path, scanned, len - tail.len() as u64, room, scan)?;
     }
     let left = len.saturating_sub(head + tail.len() as u64);
@@ -309,12 +321,16 @@ pub(super) fn read_cut_within(
     ))
 }
 
+/// The physics lines (bodies and cars that are not finite), which come long before the crash they lead to.
+pub(super) const PHYSICS_LINES: &str = "] [phys] ";
+
 /// Bytes of kept lines, of each kind. The kinds have a limit each, so the lines of many session loads never take the
 /// place of a known problem's.
 #[derive(Debug, Clone, Copy, Default)]
 struct Room {
     problems: u64,
     loads: u64,
+    physics: u64,
     also: [u64; ROOM_GROUPS],
 }
 
@@ -323,6 +339,11 @@ impl Room {
         Self {
             problems: EVIDENCE_KEEP.min(rest / 4),
             loads: SESSION_KEEP.min(rest / 8),
+            physics: if also.is_empty() {
+                PHYSICS_KEEP.min(rest / 8)
+            } else {
+                0
+            },
             also: std::array::from_fn(|i| also.get(i).map_or(0, |g| g.keep.min(rest / g.share))),
         }
     }
@@ -331,12 +352,21 @@ impl Room {
         Self {
             problems: self.problems.saturating_sub(used.problems),
             loads: self.loads.saturating_sub(used.loads),
+            physics: self.physics.saturating_sub(used.physics),
             also: std::array::from_fn(|i| self.also[i].saturating_sub(used.also[i])),
         }
     }
 
+    /// What the end of a log gives up for these lines: physics lines take room only once some were found.
+    fn reserve(mut self, physics: bool) -> u64 {
+        if !physics {
+            self.physics = 0;
+        }
+        self.total()
+    }
+
     fn total(self) -> u64 {
-        self.problems + self.loads + self.also.iter().sum::<u64>()
+        self.problems + self.loads + self.physics + self.also.iter().sum::<u64>()
     }
 }
 
@@ -352,6 +382,11 @@ struct Evidence {
     also: &'static [Group],
     also_capped: [bool; ROOM_GROUPS],
     also_room: [u64; ROOM_GROUPS],
+    /// The first physics lines, then the last ones, and how many between them were dropped.
+    first_physics: Vec<u8>,
+    last_physics: VecDeque<Vec<u8>>,
+    last_physics_len: usize,
+    physics_dropped: usize,
     missed: Missed,
     /// The last kept line of each setting, newest first: its setting and the whole of it, both [`uncounted`].
     resent: VecDeque<(Vec<u8>, Vec<u8>)>,
@@ -366,22 +401,53 @@ impl Evidence {
     }
 
     fn len(&self) -> u64 {
-        self.data.len() as u64
+        (self.data.len() + self.first_physics.len() + self.last_physics_len) as u64
+    }
+
+    /// Keeps `line` among the first or the last physics lines, each half of `room`.
+    fn keep_physics(&mut self, mut line: Vec<u8>, room: u64) {
+        if line.last() != Some(&b'\n') {
+            line.push(b'\n');
+        }
+        let half = (room / 2) as usize;
+        if self.last_physics.is_empty()
+            && self.physics_dropped == 0
+            && self.first_physics.len() + line.len() <= half
+        {
+            self.first_physics.append(&mut line);
+        } else {
+            self.last_physics_len += line.len();
+            self.last_physics.push_back(line);
+        }
+        while self.last_physics_len > half {
+            let Some(old) = self.last_physics.pop_front() else {
+                break;
+            };
+            self.last_physics_len -= old.len();
+            self.physics_dropped += 1;
+        }
+        self.used.physics = (self.first_physics.len() + self.last_physics_len) as u64;
     }
 
     fn is_empty(&self) -> bool {
-        self.lines == 0 && !self.problems_capped && !self.loads_capped && !self.also_capped.contains(&true)
+        self.used.physics == 0
+            && self.physics_dropped == 0
+            && self.lines == 0
+            && !self.problems_capped
+            && !self.loads_capped
+            && !self.also_capped.contains(&true)
     }
 
     /// Adds the matching lines of `from..to`, a part of the file that starts and ends at a line start, while
     /// all of this evidence fits in `room`; reads the part line by line, never whole, as far as `limits` goes.
     fn scan(&mut self, path: &Path, from: u64, to: u64, room: Room, limits: Scan) -> std::io::Result<()> {
         self.also_room = room.also;
-        let also_done = self.also_capped.iter().take(self.also.len()).all(|c| *c);
-        if from >= to || (self.problems_capped && self.loads_capped && also_done) {
+        // The whole part is read even with every limit reached, for its last physics lines.
+        if from >= to {
             return Ok(());
         }
         let problems: Vec<Finder> = known_problems::log_needles().iter().map(Finder::new).collect();
+        let physics = Finder::new(PHYSICS_LINES);
         let loads = SESSION_LOAD.map(Finder::new);
         let resent = RESENT.map(Finder::new);
         let also: Vec<Vec<Finder>> = self
@@ -415,6 +481,9 @@ impl Evidence {
             } else if let Some(i) = also.iter().position(|g| holds_any(&line, g)) {
                 (&mut self.used.also[i], room.also[i], &mut self.also_capped[i])
             } else {
+                if physics.find(&line).is_some() {
+                    self.keep_physics(line.clone(), room.physics);
+                }
                 continue;
             };
             if *capped {
@@ -446,7 +515,34 @@ impl Evidence {
     }
 
     fn append_to(&self, out: &mut Vec<u8>) {
-        if self.is_empty() {
+        self.append_problems(out);
+        self.append_physics(out);
+    }
+
+    fn append_physics(&self, out: &mut Vec<u8>) {
+        if self.used.physics == 0 && self.physics_dropped == 0 {
+            return;
+        }
+        let kept = self.first_physics.iter().filter(|&&b| b == b'\n').count() + self.last_physics.len();
+        out.extend_from_slice(
+            format!("[swofty: {kept} physics line(s) from the part left out, the first and last ones]\n")
+                .as_bytes(),
+        );
+        out.extend_from_slice(&self.first_physics);
+        if self.physics_dropped > 0 {
+            let dropped = self.physics_dropped;
+            out.extend_from_slice(
+                format!("[swofty: {dropped} physics line(s) between these left out]\n").as_bytes(),
+            );
+        }
+        for line in &self.last_physics {
+            out.extend_from_slice(line);
+        }
+    }
+
+    fn append_problems(&self, out: &mut Vec<u8>) {
+        if self.lines == 0 && !self.problems_capped && !self.loads_capped && !self.also_capped.contains(&true)
+        {
             return;
         }
         let kinds = match (

@@ -201,6 +201,22 @@ test("everyone reads who changed the speed, also when the room says later who su
     }
 });
 
+test("a controller's press is taken under the tutorial's empty layer, not under one that speaks", async () => {
+    for (const [shows, took] of [[[], true], [["TutorialComms_root"], false]]) {
+        const w = await world({ me: "h" });
+        await w.room({ asks: [{ member: "a", rate: 4, at: T0 }] });
+        const { document } = w.stage;
+        const box = document.createElement("div");
+        box.className = "LayerCollection";
+        const layer = document.createElement("div");
+        layer.setAttribute("layerPriority", "9");
+        shows.forEach((name) => { const it = document.createElement("div"); it.className = name; layer.appendChild(it); });
+        box.appendChild(layer);
+        document.body.appendChild(box);
+        assert.deepEqual(await w.press("Y"), [took, took], "tutorial layer showing " + shows);
+    }
+});
+
 test("the host gets a suggestion as a button at the control and takes it with one press", async () => {
     const w = await world({ me: "h" });
     assert.deepEqual(w.offers(), []);

@@ -1,7 +1,7 @@
 //! Ranked search over the catalog. Every word must match a word of some field,
 //! whole, as a prefix, inside it, or with one typo when it has four letters or
 //! more; a match in the name counts most and one in the description least.
-//! `author:` and `category:` narrow the results without ranking them.
+//! `author:`, `category:` and `sub:` narrow the results without ranking them.
 
 use std::ops::Range;
 
@@ -22,6 +22,7 @@ pub struct Query {
     pub words: Vec<String>,
     pub author: Option<String>,
     pub category: Option<String>,
+    pub sub: Option<String>,
 }
 
 fn words(text: &str) -> impl Iterator<Item = (usize, &str)> {
@@ -113,6 +114,10 @@ impl Query {
                         q.category = Some(value.to_owned());
                         continue;
                     }
+                    "sub" | "subcategory" => {
+                        q.sub = Some(value.to_owned());
+                        continue;
+                    }
                     _ => {}
                 }
             }
@@ -122,7 +127,7 @@ impl Query {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.words.is_empty() && self.author.is_none() && self.category.is_none()
+        self.words.is_empty() && self.author.is_none() && self.category.is_none() && self.sub.is_none()
     }
 
     /// How well `a` matches, or `None` when it doesn't.
@@ -145,6 +150,14 @@ impl Query {
             if !narrows(wanted, &[&category, raw]) {
                 return None;
             }
+        }
+        if let Some(wanted) = &self.sub
+            && !a
+                .subcategories()
+                .iter()
+                .any(|s| narrows(wanted, &[s.id(), s.label()]))
+        {
+            return None;
         }
         let kinds = a.kind_labels().join(" ");
         let publishers = a
@@ -338,6 +351,33 @@ mod tests {
         assert!(name("category:cars").is_none());
         assert!(name("").is_none());
         assert!(name("retro grid") > name("ret"));
+    }
+
+    #[test]
+    fn narrows_by_subcategory() {
+        let car = |id: &str, parts: &[&str]| -> Addon {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "name": id, "category": "cars", "subcategories": parts,
+            }))
+            .unwrap()
+        };
+        let cars = [
+            car("a", &["liveries", "my-team"]),
+            car("b", &["team-packs"]),
+            car("c", &[]),
+        ];
+        let found = |text: &str| -> Vec<&str> {
+            let q = Query::parse(text);
+            cars.iter()
+                .filter(|a| q.score(a).is_some())
+                .map(|a| a.id.as_str())
+                .collect()
+        };
+        assert_eq!(found("sub:liveries"), ["a"]);
+        assert_eq!(found("subcategory:team"), ["a", "b"]);
+        assert_eq!(found("sub:my-team"), ["a"]);
+        assert!(found("sub:wheels").is_empty());
+        assert!(!Query::parse("sub:liveries").is_empty());
     }
 
     #[test]
