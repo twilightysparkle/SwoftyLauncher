@@ -19,7 +19,7 @@ pub fn overlay_fits(
     for target in targets {
         let stock = open(&base(target))?;
         for res in &overlay.erp.resources {
-            if let Some(why) = layout_change(res, &stock.erp) {
+            if let Some(why) = layout_change(target, res, &stock.erp) {
                 return Ok(Err(format!("{} in {target}: {why}", res.name)));
             }
         }
@@ -106,7 +106,17 @@ pub(crate) fn foreign_argument(res: &Resource, erp: &Erp) -> bool {
     res.unk.len() != argument_len(erp)
 }
 
-pub(crate) fn layout_change(res: &Resource, erp: &Erp) -> Option<String> {
+/// Whether a resource of another size in the archive `rel` still has the archive rewritten whole. Resources an overlay
+/// archive added to a pit stop scene's archive once left every team's crew off the wheels, and the cause is not known,
+/// so an edited scene there stays in the game file.
+fn sizes_stay(rel: &str) -> bool {
+    rel.to_ascii_lowercase().contains("scenes/pitstops/")
+}
+
+/// Why `res` cannot replace the entry of its name in the stock archive `rel`, `erp`, from an overlay archive. Its size
+/// may differ: the game takes a resource's fragments from the first archive that has its name, finds it by that name
+/// in the archives after it, and steps over their copies.
+pub(crate) fn layout_change(rel: &str, res: &Resource, erp: &Erp) -> Option<String> {
     let arg = argument_len(erp);
     if res.unk.len() != arg {
         return Some(format!(
@@ -143,9 +153,9 @@ pub(crate) fn layout_change(res: &Resource, erp: &Erp) -> Option<String> {
                 s.flags
             ));
         }
-        if f.size != s.size {
+        if f.size != s.size && sizes_stay(rel) {
             return Some(format!(
-                "fragment {i} is {} bytes, the stock one {}; stock archives that bind to the replacement read it with the stock layout",
+                "fragment {i} is {} bytes, the stock one {}; a pit stop scene keeps its stock sizes in game",
                 f.size, s.size
             ));
         }

@@ -181,9 +181,9 @@ impl ErpBuild<'_> {
         pack::settle(&packer, self.erps.values_mut().flat_map(|a| a.written_mut()))
     }
 
-    // The in-game loader reads a replaced resource with the stock entry's
-    // layout, so an archive whose changes alter a stock entry's type, argument
-    // or fragment sizes is rewritten whole instead, and leaves the runtime set.
+    // An archive with a change the in-game loader cannot make (`layout_change`), or
+    // with a resource the game reads from the game file, is rewritten whole instead,
+    // and leaves the runtime set.
     pub fn resized(&self) -> Vec<Resized> {
         let mut found = Vec::new();
         for (rel, a) in &self.erps {
@@ -192,7 +192,7 @@ impl ErpBuild<'_> {
                 .written()
                 .filter(|r| !foreign_argument(r, stock))
                 .filter_map(|r| {
-                    layout_change(r, stock)
+                    layout_change(rel, r, stock)
                         .or_else(|| game_file_why(r).map(str::to_owned))
                         .map(|why| (r.name.clone(), why))
                 })

@@ -242,7 +242,7 @@ impl Runtime {
         let rank = |origin: &str| origins.iter().position(|o| o == origin).unwrap_or(origins.len());
         let mut written = Vec::new();
         for (erp, res, stock, origin) in resources {
-            if let Some(why) = layout_change(res, stock) {
+            if let Some(why) = layout_change(erp, res, stock) {
                 warnings.push(format!("runtime: {} in {erp} is left out: {why}", res.name));
                 continue;
             }

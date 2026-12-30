@@ -92,7 +92,7 @@ fn merges_changed_slices_over_the_array_in_place_in_load_order() {
 }
 
 #[test]
-fn a_merge_into_the_stock_archive_keeps_its_layout_for_the_runtime_route() {
+fn a_merge_into_the_stock_archive_stays_on_the_runtime_route() {
     let root = texture_game("runtime");
     let (game, addon) = (root.join("game"), root.join("addon"));
     std::fs::create_dir_all(&addon).unwrap();
@@ -116,9 +116,7 @@ fn a_merge_into_the_stock_archive_keeps_its_layout_for_the_runtime_route() {
     assert_eq!(rt.assets.resource_erps[0].erps, [UI]);
 
     b.apply_for(&merge_op(UI, "wide.erp"), "wide", &resolve).unwrap();
-    let resized = b.resized();
-    assert_eq!(resized.len(), 1);
-    assert_eq!(resized[0].erp, UI);
+    assert!(b.resized().is_empty());
     assert!(b.take_merges().iter().all(|m| m.slices == 4));
     std::fs::remove_dir_all(&root).ok();
 }

@@ -49,6 +49,20 @@ fn a_ready_overlay_loads_as_it_is_or_goes_in_resource_by_resource() {
         Ok(2)
     );
 
+    // A stock resource of another size loads too, except in a pit stop scene's archive.
+    std::fs::create_dir_all(game.join("scenes/pitstops")).unwrap();
+    std::fs::copy(game.join("ui/a.erp"), game.join("scenes/pitstops/a.erp")).unwrap();
+    let larger = addon.join("mods/larger.erp");
+    std::fs::write(&larger, erp(&[("eaid://stock", body("a longer name"))])).unwrap();
+    let fits =
+        |rel: &str| crate::content::runtime_assets::overlay_fits(&larger, &[rel.into()], &original).unwrap();
+    assert_eq!(fits("ui/a.erp"), Ok(1));
+    assert!(
+        fits("scenes/pitstops/a.erp")
+            .unwrap_err()
+            .contains("keeps its stock sizes")
+    );
+
     // Loaded as it is: listed before the earlier origin's overlay, so it wins.
     let mut b = ErpBuild::new(&original);
     b.apply_for(put, "mods (a)", &resolve).unwrap();

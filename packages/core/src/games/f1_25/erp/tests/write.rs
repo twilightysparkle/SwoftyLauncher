@@ -43,7 +43,7 @@ fn a_runtime_route_build_links_the_archives_it_builds_into_the_game_files_unchan
     std::fs::remove_dir_all(&root).ok();
     let (game, addon) = (root.join("game"), root.join("addon"));
     let shader = "shader_package_2025/object_flag.nefx2.sm51.erp";
-    let group = "2025_asset_groups/ui_package/screens.erp";
+    let group = "2025_asset_groups/animation_package/scenes/pitstops/f1/screens.erp";
     let (shader_res, group_res) = ("eaid://shader", "eaid://ui_package/screens/a.ui");
     let noise = |seed: u8, len: u32| -> Vec<u8> {
         (0..len)
@@ -173,7 +173,7 @@ fn the_built_in_archives_and_the_runtime_overlay_compress_together() {
     std::fs::remove_dir_all(&root).ok();
     let (game, addon) = (root.join("game"), root.join("addon"));
     let shader = "shader_package_2025/object_flag.nefx2.sm51.erp";
-    let resized = "2025_asset_groups/ui_package/screens.erp";
+    let resized = "2025_asset_groups/animation_package/scenes/pitstops/f1/screens.erp";
     let served = "2025_asset_groups/ui_package/persistent.erp";
     let res = "eaid://ui_package/screens/a.ui";
     let noise = |seed: u8, len: u32| -> Vec<u8> {
@@ -421,11 +421,12 @@ fn a_same_size_handling_file_rewrites_its_archive_instead_of_the_runtime_overlay
 }
 
 #[test]
-fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
+fn a_resized_scene_goes_in_game_except_in_a_pit_stop_archive() {
     let root = std::env::temp_dir().join(format!("swofty-erpscene-{}", std::process::id()));
     std::fs::remove_dir_all(&root).ok();
     let (game, addon) = (root.join("game"), root.join("addon"));
     std::fs::create_dir_all(game.join("ui")).unwrap();
+    std::fs::create_dir_all(game.join("scenes/pitstops")).unwrap();
     std::fs::create_dir_all(addon.join("ui")).unwrap();
     let uri = "eaid://ui_package/art/screens/career/rnd_overview.idf";
     let other = "eaid://ui_package/art/screens/career/rnd_dept.idf";
@@ -435,14 +436,14 @@ fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
         "UILayout",
         &[(uri, four.clone()), (other, scene(other, &["dept"]))],
     );
-    std::fs::write(game.join("ui/hub.erp"), &stock).unwrap();
+    std::fs::write(game.join("scenes/pitstops/hub.erp"), &stock).unwrap();
     let side = "eaid://ui_package/art/screens/career/rnd_side.idf";
     std::fs::write(
         game.join("ui/hq.erp"),
         typed_erp("UILayout", &[(side, scene(side, &["tile_a"]))]),
     )
     .unwrap();
-    std::fs::write(addon.join("ui/side.idf"), scene(side, &["tile_b"])).unwrap();
+    std::fs::write(addon.join("ui/side.idf"), scene(side, &["tile_b", "tile_c"])).unwrap();
     std::fs::write(addon.join("ui/same.idf"), &four).unwrap();
     std::fs::write(addon.join("ui/five.idf"), &five).unwrap();
     std::fs::write(addon.join("ui/dept.idf"), scene(other, &["dept", "dept_5"])).unwrap();
@@ -455,7 +456,12 @@ fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
     let original = |rel: &str| game.join(rel);
 
     let mut b = ErpBuild::new(&original);
-    apply(&mut b, &ops(&[replace("ui/hub.erp", uri, "same.idf")]), &addon).unwrap();
+    apply(
+        &mut b,
+        &ops(&[replace("scenes/pitstops/hub.erp", uri, "same.idf")]),
+        &addon,
+    )
+    .unwrap();
     assert!(b.resized().is_empty());
     assert_eq!(b.resources().count(), 1);
 
@@ -463,19 +469,19 @@ fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
     apply(
         &mut b,
         &ops(&[
-            replace("ui/hub.erp", uri, "five.idf"),
+            replace("scenes/pitstops/hub.erp", uri, "five.idf"),
             replace("ui/hq.erp", side, "side.idf"),
         ]),
         &addon,
     )
     .unwrap();
     let why = format!(
-        "fragment 0 is {} bytes, the stock one {}; stock archives that bind to the replacement read it with the stock layout",
+        "fragment 0 is {} bytes, the stock one {}; a pit stop scene keeps its stock sizes in game",
         five.len(),
         four.len()
     );
     let expected = vec![Resized {
-        erp: "ui/hub.erp".into(),
+        erp: "scenes/pitstops/hub.erp".into(),
         resources: vec![(uri.into(), why)],
     }];
     assert_eq!(b.resized(), expected);
@@ -485,7 +491,7 @@ fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
     assert_eq!(left, [("ui/hq.erp", side)]);
     assert_eq!(b.write(&root.join("rest")).unwrap(), ["ui/hq.erp"]);
 
-    let built = std::fs::read(out.join("ui/hub.erp")).unwrap();
+    let built = std::fs::read(out.join("scenes/pitstops/hub.erp")).unwrap();
     let written = Erp::parse(&built).unwrap();
     let before = Erp::parse(&stock).unwrap();
     let res = written.find(uri).unwrap();
@@ -506,7 +512,7 @@ fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
     let fails = |src: &str, res: &str| {
         apply(
             &mut ErpBuild::new(&original),
-            &ops(&[replace("ui/hub.erp", res, src)]),
+            &ops(&[replace("scenes/pitstops/hub.erp", res, src)]),
             &addon,
         )
         .unwrap_err()
@@ -515,7 +521,7 @@ fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
     assert_eq!(
         fails("dept.idf", uri),
         format!(
-            "ui/hub.erp: {uri}: the source is scene {:#018x}, this resource is scene {:#018x}; it was saved from another .idf",
+            "scenes/pitstops/hub.erp: {uri}: the source is scene {:#018x}, this resource is scene {:#018x}; it was saved from another .idf",
             component_id(other.strip_suffix(".idf").unwrap()),
             component_id(uri.strip_suffix(".idf").unwrap())
         )
@@ -528,7 +534,7 @@ fn a_resized_scene_rewrites_its_archive_instead_of_the_runtime_overlay() {
     }
     apply(
         &mut ErpBuild::new(&original),
-        &ops(&[replace("ui/hub.erp", other, "dept.idf")]),
+        &ops(&[replace("scenes/pitstops/hub.erp", other, "dept.idf")]),
         &addon,
     )
     .unwrap();

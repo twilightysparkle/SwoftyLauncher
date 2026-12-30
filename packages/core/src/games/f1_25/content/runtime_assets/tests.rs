@@ -121,6 +121,7 @@ fn writes_assets_json_in_the_core_schema() {
     let added = res(z, vec![fragment(b"temp", 16, b"NEW")]);
     let boot = "2025_asset_groups/ui_package/boot.erp";
     let other = "2025_asset_groups/ui_package/other.erp";
+    let pit = "2025_asset_groups/animation_package/scenes/pitstops/f1/pit.erp";
     let out = dir.join("overlay");
     let stale = out.join("swofty/assets/resources/0.0.bin");
     std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
@@ -130,7 +131,7 @@ fn writes_assets_json_in_the_core_schema() {
             [
                 (boot, &replaced, &stock, ""),
                 (other, &replaced, &stock, ""),
-                (boot, &resized, &stock, ""),
+                (pit, &resized, &stock, ""),
                 (boot, &added, &stock, ""),
             ],
             &[],
@@ -141,7 +142,7 @@ fn writes_assets_json_in_the_core_schema() {
     assert_eq!(
         warnings,
         [format!(
-            "runtime: {y} in {boot} is left out: fragment 0 is 5 bytes, the stock one 4; stock archives that bind to the replacement read it with the stock layout"
+            "runtime: {y} in {pit} is left out: fragment 0 is 5 bytes, the stock one 4; a pit stop scene keeps its stock sizes in game"
         )]
     );
     let mut base = Gvdb::default();
