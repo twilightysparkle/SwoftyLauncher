@@ -201,7 +201,7 @@ jobs:
           have=$(gh api "repos/$REPO/actions/runs/$id/artifacts?per_page=100" --jq \
             '.artifacts[] | select(.expired | not) | .name') || exit 0
           has() { for name in "$@"; do grep -qxF "$name" <<< "$have" || return 1; done; }
-          if has linux-binaries windows-binaries; then
+          if has {linux,windows}-binaries-{launcher,tools}; then
             echo "taking the binaries from CI run $id"
             echo "run-id=$id" >> "$GITHUB_OUTPUT"
           else
@@ -236,12 +236,14 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: linux-binaries
+          pattern: linux-binaries-*
+          merge-multiple: true
           run-id: ${{ needs.ci-binaries.outputs.run-id || github.run_id }}
           github-token: ${{ github.token }}
 
       - name: Unbundle the binaries
-        run: tar xf linux-binaries.tar && rm linux-binaries.tar
+        run: |
+          for part in launcher tools; do tar xf "linux-$part.tar" && rm "linux-$part.tar"; done
 
       - uses: actions/download-artifact@v8
         with:
@@ -304,9 +306,15 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: windows-binaries
+          pattern: windows-binaries-*
+          merge-multiple: true
           run-id: ${{ needs.ci-binaries.outputs.run-id || github.run_id }}
           github-token: ${{ github.token }}
+
+      - name: Unbundle the binaries
+        shell: bash
+        run: |
+          for part in launcher tools; do tar xf "windows-$part.tar" && rm "windows-$part.tar"; done
 
       - uses: actions/download-artifact@v8
         with:

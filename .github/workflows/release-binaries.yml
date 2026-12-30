@@ -31,12 +31,25 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Each system builds in two jobs, the launcher and the rest: in one job the two last crates of the swofty CLI and the
+# launcher share its cores, which kept a push waiting about four minutes longer. Every job selects all the packages
+# and only picks its binaries, so a shared crate has the same features, and each binary is the one a single job makes.
 jobs:
   linux-build:
-    name: Linux build
+    name: Linux build (${{ matrix.part }})
     # The oldest supported runner gives the oldest glibc baseline, for SteamOS.
     runs-on: ${{ inputs.linux-runner }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: launcher
+            bins: --bin swofty-launcher
+            files: target/release/swofty-launcher
+          - part: tools
+            bins: --bin swofty --bin swofty-ads
+            files: target/release/swofty target/release/swofty-ads dist/swofty-ui/swofty-ui
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,7 +64,7 @@ jobs:
       # The usage address is where anonymised usage reports go; builds without it send none.
       # The ads address serves the launcher's ad slots; builds without it show none.
       - name: Build
-        run: cargo build --release -p swofty-cli -p swofty-launcher -p swofty-ads-helper
+        run: cargo build --release -p swofty-cli -p swofty-launcher -p swofty-ads-helper ${{ matrix.bins }}
         env:
           SWOFTY_LOGS_URL: https://api.f1.swofty.net/v1/logs
           SWOFTY_USAGE_URL: https://api.f1.swofty.net
@@ -59,10 +72,12 @@ jobs:
           SWOFTY_DISCORD_APP_ID: ${{ vars.SWOFTY_DISCORD_APP_ID }}
 
       - uses: actions/setup-python@v7
+        if: matrix.part == 'tools'
         with:
           python-version: '3.14'
 
       - name: Build Swofty UI
+        if: matrix.part == 'tools'
         run: |
           python -m pip install pyinstaller==6.22.3
           python tools/swofty-ui/build.py
@@ -70,19 +85,29 @@ jobs:
 
       # Artefacts drop the executable bit, so the binaries travel in a tar.
       - name: Bundle the binaries
-        run: tar cf linux-binaries.tar target/release/swofty target/release/swofty-launcher target/release/swofty-ads dist/swofty-ui/swofty-ui
+        run: tar cf linux-${{ matrix.part }}.tar ${{ matrix.files }}
 
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-binaries
-          path: linux-binaries.tar
+          name: linux-binaries-${{ matrix.part }}
+          path: linux-${{ matrix.part }}.tar
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
 
   windows-build:
-    name: Windows build
+    name: Windows build (${{ matrix.part }})
     runs-on: ${{ inputs.windows-runner }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: launcher
+            bins: --bin swofty-launcher
+            files: target/release/swofty-launcher.exe
+          - part: tools
+            bins: --bin swofty
+            files: target/release/swofty.exe dist/swofty-ui/swofty-ui.exe
     steps:
       - uses: actions/checkout@v7
         with:
@@ -96,7 +121,7 @@ jobs:
       # The usage address is where anonymised usage reports go; builds without it send none.
       # The ads address serves the launcher's ad slots; builds without it show none.
       - name: Build
-        run: cargo build --release -p swofty-cli -p swofty-launcher
+        run: cargo build --release -p swofty-cli -p swofty-launcher ${{ matrix.bins }}
         env:
           SWOFTY_LOGS_URL: https://api.f1.swofty.net/v1/logs
           SWOFTY_USAGE_URL: https://api.f1.swofty.net
@@ -104,26 +129,31 @@ jobs:
           SWOFTY_DISCORD_APP_ID: ${{ vars.SWOFTY_DISCORD_APP_ID }}
 
       - uses: actions/setup-python@v7
+        if: matrix.part == 'tools'
         with:
           python-version: '3.14'
 
       - name: Install PyInstaller
+        if: matrix.part == 'tools'
         run: python -m pip install pyinstaller==6.22.3
 
       - name: Build Swofty UI
+        if: matrix.part == 'tools'
         run: python tools/swofty-ui/build.py
 
       - name: Self-test Swofty UI
+        if: matrix.part == 'tools'
         run: dist/swofty-ui/swofty-ui.exe --self-test
 
-      # The artefact keeps the paths below the checkout, target/release/ and dist/swofty-ui/.
+      # An artefact of one file drops its folders, so the binaries travel in a tar, as on Linux.
+      - name: Bundle the binaries
+        shell: bash
+        run: tar cf windows-${{ matrix.part }}.tar ${{ matrix.files }}
+
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-binaries
-          path: |
-            target/release/swofty.exe
-            target/release/swofty-launcher.exe
-            dist/swofty-ui/swofty-ui.exe
+          name: windows-binaries-${{ matrix.part }}
+          path: windows-${{ matrix.part }}.tar
           if-no-files-found: error
           retention-days: ${{ inputs.retention-days }}
 
