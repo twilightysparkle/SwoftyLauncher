@@ -199,6 +199,20 @@ struct Need {
     std::string id, range, why;
 };
 
+inline constexpr std::string_view CALENDAR_WHY = "the career's race calendar";
+inline constexpr std::string_view CALENDAR_TRACK_WHY = "a track in the career's calendar";
+
+// The whys a calendar need may take over: an addon listed only because it was on, or only for the driver's look.
+inline bool weak_why(std::string_view why)
+{
+    return why.empty() || why == "database rows in the save" || why == "a track its sessions loaded" ||
+           why == "the look of the career's driver";
+}
+
+struct NeedChange {
+    std::vector<std::string> added, removed;
+};
+
 class Index {
 public:
     bool load(const std::string &text)
@@ -313,6 +327,61 @@ public:
         if (!n.why.empty())
             a["why"] = Value(n.why);
         list.push_back(std::move(a));
+    }
+
+    // Lists the owners of the calendar's entries. An addon the career already needs for something stronger keeps that
+    // `why` and notes this one in `calendar`, so it stays a calendar need when the other ends. With `complete`, a need
+    // or note of this `why` goes when its addon is on and owns none any more, and an entry with another calendar reason
+    // noted falls back to that one; with the addon off the game has dropped the entries, so it stays.
+    NeedChange calendar_needs(std::string_view id, std::string_view why, bool complete, const std::set<std::string> &owners,
+                              const std::set<std::string> &active)
+    {
+        NeedChange out;
+        if (!complete && owners.empty())
+            return out;
+        Value &c = touch(id);
+        const Value &record = c;
+        if (const swofty::json::Array *list = record["addons"].if_array(); list && complete) {
+            Value kept = Value::array();
+            bool changed = false;
+            for (const Value &a : *list) {
+                std::string addon(a["id"].as_string());
+                bool gone = active.count(addon) && !owners.count(addon);
+                if (gone && a["why"].as_string() == why && (!a.contains("calendar") || a["calendar"].as_string() == why)) {
+                    out.removed.push_back(addon);
+                    changed = true;
+                    continue;
+                }
+                Value entry = a;
+                if (gone && a["why"].as_string() == why) {
+                    entry["why"] = Value(std::string(a["calendar"].as_string()));
+                    entry.erase("calendar");
+                    changed = true;
+                } else if (gone && a["calendar"].as_string() == why) {
+                    entry.erase("calendar");
+                    changed = true;
+                }
+                kept.push_back(std::move(entry));
+            }
+            if (changed)
+                c["addons"] = std::move(kept);
+        }
+        for (const std::string &addon : owners) {
+            std::string had;
+            bool listed = false;
+            if (const swofty::json::Array *list = record["addons"].if_array())
+                for (const Value &a : *list)
+                    if (a["id"].as_string() == addon)
+                        listed = true, had = std::string(a["why"].as_string());
+            if (listed && !weak_why(had)) {
+                if (had != why)
+                    note_calendar(c, addon, why);
+                continue;
+            }
+            need(id, {addon, "", std::string(why)});
+            out.added.push_back(addon);
+        }
+        return out;
     }
 
     std::set<std::string> found_in(const std::set<std::string> &keys) const
@@ -596,6 +665,14 @@ private:
         from.push_back(Value(std::string(was)));
     }
 
+    // The race dates reason wins over the track one.
+    static void note_calendar(Value &career, const std::string &addon, std::string_view why)
+    {
+        for (Value &a : *career["addons"].if_array())
+            if (a["id"].as_string() == addon && (!a.contains("calendar") || why == CALENDAR_WHY))
+                a["calendar"] = Value(std::string(why));
+    }
+
     void merge(Value &into, const Value &prov)
     {
         std::string id(str(into, "career"));
@@ -609,6 +686,8 @@ private:
                 if (aid.empty())
                     continue;
                 need(id, {aid, std::string(a["need"].as_string()), std::string(a["why"].as_string())});
+                if (a.contains("calendar"))
+                    note_calendar(into, aid, a["calendar"].as_string());
                 if (!a.contains("version"))
                     continue;
                 for (Value &m : *into["addons"].if_array())

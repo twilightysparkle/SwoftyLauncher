@@ -20,7 +20,7 @@ use swofty_i18n::{tr, trf};
 
 use crate::shell::{PlayState, Shell};
 use crate::ui::LockPanel;
-use crate::ui::format::size_coarse as size;
+use crate::ui::format::{short_path, size_coarse as size};
 use crate::ui::theme::Palette;
 
 const POLL: Duration = Duration::from_millis(120);
@@ -446,6 +446,10 @@ impl Shell {
                     data_move::Error::Unfinished { from, to, .. } => {
                         self.say_unfinished(e.to_string(), from.clone(), to.clone(), window, cx);
                     }
+                    // Which of the two has them isn't known.
+                    data_move::Error::BothThere { .. } => {
+                        window.notify(Notification::error(e.to_string()), cx);
+                    }
                     _ => window.notify(
                         Notification::error(trf!(
                             "Your addons and saves were not moved. They are where they were. {error}",
@@ -467,6 +471,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let shell = cx.entity().downgrade();
+        let why = with_short_paths(why, &from, &to);
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (shell, from, to) = (shell.clone(), from.clone(), to.clone());
             let footer = Answers::cancel()
@@ -491,10 +496,17 @@ impl Shell {
     }
 
     fn confirm_give_up(&mut self, from: PathBuf, to: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let from = short_path(&from.display().to_string(), DIALOG_PATH);
+        let to = short_path(&to.display().to_string(), DIALOG_PATH);
         let text = trf!(
             "Swofty Launcher keeps what is in {to} and stops copying from {from}. Nothing is deleted in either folder. Addons and saves that are only in {from} will not be in the launcher.",
-            from = from.display(),
-            to = to.display()
+            from = from,
+            to = to
+        );
+        let done = trf!(
+            "Swofty Launcher now uses {to}. Nothing was deleted, and {from} is as it was.",
+            from = from,
+            to = to
         );
         window.open_alert_dialog(cx, move |alert, _, _| {
             alert
@@ -502,15 +514,35 @@ impl Shell {
                 .title(tr("Stop trying to copy them?"))
                 .description(text.clone())
                 .footer(Answers::danger(tr("Stop trying")))
-                .on_ok(move |_, window, cx| {
-                    match data_move::give_up(&swofty_core::data::paths::platform_data_dir()) {
-                        Ok(()) => crate::app::app_log::note("data move: given up"),
-                        Err(e) => window.notify(Notification::error(e.to_string()), cx),
+                .on_ok({
+                    let done = done.clone();
+                    move |_, window, cx| {
+                        match data_move::give_up(&swofty_core::data::paths::platform_data_dir()) {
+                            Ok(()) => {
+                                crate::app::app_log::note("data move: given up");
+                                window.notify(Notification::success(done.clone()), cx);
+                            }
+                            Err(e) => window.notify(Notification::error(e.to_string()), cx),
+                        }
+                        true
                     }
-                    true
                 })
         });
     }
+}
+
+/// What fits on one line of a dialog 560 wide.
+const DIALOG_PATH: usize = 56;
+
+/// `why` with the two folders it names, and what is below them, shortened.
+fn with_short_paths(mut why: String, from: &Path, to: &Path) -> String {
+    let mut folders = [from.display().to_string(), to.display().to_string()];
+    // The longer one first, in case it holds the other.
+    folders.sort_by_key(|f| std::cmp::Reverse(f.len()));
+    for folder in folders {
+        why = why.replace(&folder, &short_path(&folder, DIALOG_PATH));
+    }
+    why
 }
 
 #[cfg(test)]

@@ -1384,6 +1384,7 @@
   "Swofty stopped unexpectedly before the game started. Press Send logs so it can be looked at": "Swofty wurde vor dem Spielstart unerwartet beendet. Drücke „Logs senden“, damit es geprüft werden kann",
   "the launch exited before the game started": "der Start wurde beendet, bevor das Spiel lief",
   "the swofty command exited ({status}) before the game started, without saying why": "der swofty-Befehl wurde vor dem Spielstart ohne Angabe von Gründen beendet ({status})",
+  "Careers that need {addon}: {careers}": "Karrieren, die {addon} brauchen: {careers}",
   "{addon} conflicts with {other}. Turn one of them off on the Addons page": "{addon} steht im Konflikt mit {other}. Schalte eines davon auf der Addons-Seite aus",
   "the swofty command crashed ({status}) before the game started. Reinstall Swofty Launcher with the installer from launcher.swofty.net; your addons and settings are kept": "der swofty-Befehl ist vor dem Spielstart abgestürzt ({status}). Installiere Swofty Launcher mit dem Installer von launcher.swofty.net neu; deine Addons und Einstellungen bleiben erhalten",
   "the swofty command refused its command line: {error}": "der swofty-Befehl hat seine Befehlszeile abgelehnt: {error}",

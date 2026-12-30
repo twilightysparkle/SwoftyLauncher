@@ -63,6 +63,7 @@ enum class CoreRank : uint8_t {
     acclim_mode,
     audio_zones,
     phys_island,
+    splitscreen_finish,
     player_name,
     items,
     ui,

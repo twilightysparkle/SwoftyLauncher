@@ -3375,9 +3375,11 @@ fn a_pak_set_scoped_to_custom_team_mounts_only_for_a_create_a_team_career_and_a_
     let id = "a.more-action/2026";
     let team = run_looking(&t, &format!("{id}+cat"));
     assert_eq!(mounted(&team), ["RS", "SS"]);
+    assert_eq!(team.look_custom_team, Some(true));
     let normal = run_looking(&t, id);
     assert!(!normal.reused, "the same career type made another way rebuilds");
     assert_eq!(mounted(&normal), ["RS", "RT"]);
+    assert_eq!(normal.look_custom_team, Some(false));
     assert_eq!(mounted(&run_looking(&t, "stock")), ["RS"]);
 }
 
@@ -3397,6 +3399,7 @@ fn each_years_car_sets_mount_only_for_that_years_career_and_the_log_says_which()
     assert_eq!(mounted(&run_looking(&t, &id("2025"))), ["RS", "RT"]);
     let b26 = run_looking(&t, &id("2026"));
     assert_eq!(mounted(&b26), ["RS", "SS"]);
+    assert_eq!(b26.look_custom_team, None, "no set asks how the career was made");
     let line = b26.lines.iter().find(|l| l.starts_with("career look ")).unwrap();
     assert!(
         line.contains("a.more-action/2026")

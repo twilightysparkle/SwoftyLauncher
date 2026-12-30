@@ -300,7 +300,7 @@ fn room_addons(
     notes: &mut Vec<Note>,
     lines: &mut Vec<String>,
 ) -> Option<String> {
-    let listing = || matching::listing_now(&store.root);
+    let listing = || matching::listing_for_installed(store);
     let built = matching::is_room_profile(profile);
     let checked = match built {
         true => matching::turn_off_barred(store, profile, listing),
@@ -1152,7 +1152,9 @@ fn registry(
     }) {
         Ok(plan) => plan,
         Err(swofty_core::Error::AddonConflict { addon, other }) => {
-            return Verdict::Stop(conflict_stop(&addon, &other));
+            let list = careers::read(&careers::data_path(&store.root));
+            let needed = conflict_careers(&list, profile, installed, [&addon, &other]);
+            return Verdict::Stop(conflict_stop(&addon, &other) + &needed);
         }
         Err(_) => return Verdict::Go,
     };
@@ -1170,6 +1172,50 @@ fn conflict_stop(addon: &str, other: &str) -> String {
         addon = addon,
         other = other
     )
+}
+
+/// Under a conflict, a line for each of the two addons that careers need, so the one turned off is not theirs.
+fn conflict_careers(
+    list: &[swofty_core::stdlib::careers::Career],
+    profile: &swofty_core::profile::Profile,
+    installed: &std::collections::BTreeMap<String, swofty_core::manifest::AddonManifest>,
+    named: [&str; 2],
+) -> String {
+    let mut out = String::new();
+    for label in named {
+        let Some(id) = profile.enabled().find(|id| {
+            installed
+                .get(*id)
+                .is_some_and(|m| label == m.name || label == format!("{} ({id})", m.name))
+        }) else {
+            continue;
+        };
+        let needing = swofty_core::stdlib::careers::needing(list, id);
+        if needing.is_empty() {
+            continue;
+        }
+        let mut names: Vec<&str> = needing
+            .iter()
+            .take(3)
+            .map(|c| {
+                if c.label.is_empty() {
+                    c.career.as_str()
+                } else {
+                    c.label.as_str()
+                }
+            })
+            .collect();
+        if needing.len() > 3 {
+            names.push("…");
+        }
+        out.push('\n');
+        out.push_str(&trf!(
+            "Careers that need {addon}: {careers}",
+            addon = label,
+            careers = names.join("; ")
+        ));
+    }
+    out
 }
 
 fn vanilla_note(using: usize) -> Option<Note> {

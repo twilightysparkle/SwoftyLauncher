@@ -483,6 +483,17 @@ pub fn cached(root: &Path) -> Option<Vec<Addon>> {
     Feed::f1_25(root).cached()
 }
 
+/// How long the saved catalog may stand in for a fetch. The open launcher fetches it again every five minutes, so a
+/// little longer than that; the registry's `Cache-Control: max-age` is a minute.
+pub const RECENT: Duration = Duration::from_secs(6 * 60);
+
+/// The saved catalog and when it was saved, while that is less than [`RECENT`] ago.
+pub fn recent(root: &Path) -> Option<(Vec<Addon>, SystemTime)> {
+    let saved = cached_at(root)?;
+    let age = saved.elapsed().ok()?;
+    (age < RECENT).then(|| cached(root)).flatten().map(|c| (c, saved))
+}
+
 /// Where one game's catalog is listed and where the launcher saves it for the next start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Feed {
@@ -664,6 +675,21 @@ fn fetch_from(root: &Path, url: &str, waits: Waits) -> std::result::Result<Vec<A
     fetch_into(root, url, &cache_path(root), waits)
 }
 
+/// Saves a catalog in one step, so that nothing reads half of one.
+fn save_listing(path: &Path, text: &str) -> std::io::Result<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension(format!("json.{}-{n}.tmp", std::process::id()));
+    std::fs::write(&tmp, text)
+        .and_then(|()| std::fs::rename(&tmp, path))
+        .inspect_err(|_| {
+            std::fs::remove_file(&tmp).ok();
+        })
+}
+
 fn fetch_into(root: &Path, url: &str, path: &Path, waits: Waits) -> std::result::Result<Vec<Addon>, Trouble> {
     let text = match read_catalog(url, waits) {
         Err(Trouble::Offline(_)) => read_catalog(url, waits)?,
@@ -671,10 +697,7 @@ fn fetch_into(root: &Path, url: &str, path: &Path, waits: Waits) -> std::result:
     };
     let addons = parse_noting(&text, &mut |line| log(root, line))
         .ok_or_else(|| Trouble::Failed(format!("{url}: not an addon catalog")))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).ok();
-    }
-    if let Err(e) = std::fs::write(path, text) {
+    if let Err(e) = save_listing(path, &text) {
         eprintln!("swofty-core: could not save the addon catalog: {e}");
     }
     Ok(addons)
@@ -1133,6 +1156,59 @@ mod tests {
             notes.last().map(String::as_str),
             Some("left out a.none from the catalog: no version this launcher can read")
         );
+    }
+
+    #[test]
+    fn a_saved_catalog_is_recent_for_six_minutes() {
+        let dir = scratch("recent");
+        assert!(recent(&dir).is_none(), "nothing saved");
+        let v = listed_version("1.0.0", serde_json::Value::Null);
+        let text = serde_json::json!({ "addons": [listed_addon("a.b", v.clone(), vec![v])] }).to_string();
+        save_listing(&cache_path(&dir), &text).unwrap();
+        let saved = |at: SystemTime| {
+            let file = std::fs::File::options()
+                .write(true)
+                .open(cache_path(&dir))
+                .unwrap();
+            file.set_modified(at).unwrap();
+        };
+        let now = SystemTime::now();
+        saved(now - Duration::from_secs(350));
+        assert_eq!(recent(&dir).unwrap().0[0].id, "a.b");
+        saved(now - Duration::from_secs(361));
+        assert!(recent(&dir).is_none(), "too old");
+        saved(now + Duration::from_secs(3600));
+        assert!(recent(&dir).is_none(), "the clock was set back");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_catalog_read_while_another_is_saved_is_whole() {
+        let dir = scratch("whole");
+        let of = |n: usize| {
+            let v = listed_version("1.0.0", serde_json::Value::Null);
+            let addons: Vec<_> = (0..n)
+                .map(|i| listed_addon(&format!("a.n{i}"), v.clone(), vec![v.clone()]))
+                .collect();
+            serde_json::json!({ "addons": addons }).to_string()
+        };
+        let path = cache_path(&dir);
+        save_listing(&path, &of(300)).unwrap();
+        std::thread::scope(|s| {
+            let saving = s.spawn(|| {
+                for n in [200, 300].into_iter().cycle().take(60) {
+                    save_listing(&path, &of(n)).ok();
+                }
+            });
+            while !saving.is_finished() {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    assert!([200, 300].contains(&parse(&text).expect("half a catalog").len()));
+                }
+            }
+        });
+        let left = std::fs::read_dir(path.parent().unwrap()).unwrap().count();
+        assert_eq!(left, 1, "no temporary file stays");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use swofty_core::addons::files::{SinceInstall, since_install};
-use swofty_core::catalog::{self, Addon};
+use swofty_core::catalog::Addon;
 use swofty_core::install::Game;
 use swofty_core::manifest::{AddonManifest, Category};
 use swofty_core::online::multiplayer::client as diag;
@@ -628,13 +628,10 @@ pub(crate) fn dropped_names(ids: &[String], update: &SetUpdate) -> Vec<String> {
         .collect()
 }
 
-/// The Addon Browser's listing with the addons only career rooms list for this account, and the ids the room
+/// The Addon Browser's `listing` with the addons only career rooms list for this account, and the ids the room
 /// server marks for career rooms. A list that doesn't read leaves the Addon Browser's.
-pub(crate) fn listed_for_rooms(store: &Store, token: &str) -> (Vec<Addon>, BTreeSet<String>) {
-    let catalog = catalog::fetch(&store.root)
-        .ok()
-        .or_else(|| catalog::cached(&store.root))
-        .unwrap_or_default();
+pub(crate) fn listed_for_rooms(listing: Option<Vec<Addon>>, token: &str) -> (Vec<Addon>, BTreeSet<String>) {
+    let catalog = listing.unwrap_or_default();
     let room = diag::room_listing(token)
         .inspect_err(|e| diag::line(format!("launcher: couldn't read the career rooms' addons: {e}")))
         .unwrap_or_default();
@@ -657,7 +654,7 @@ fn extra(addon: &Addon, marked: &BTreeSet<String>, launcher: &semver::Version) -
 pub(crate) fn read_offer(store: &Store, profile: &str, dir: &Path, token: &str) -> Result<Offered, String> {
     let game = Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
     let own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
-    let (listed, marked) = listed_for_rooms(store, token);
+    let (listed, marked) = listed_for_rooms(matching::listing_for_installed(store), token);
     let launcher = swofty_core::updates::release::current_version();
     let offer = |id: &str| matching::needed_candidate(id, &own, &listed, &launcher);
     let mut needed: BTreeMap<String, SetCandidate> = CareerKind::ALL
@@ -844,7 +841,7 @@ pub(crate) fn update_from_career(
     kind: CareerKind,
     setup: Option<&Value>,
 ) -> Result<SetOffer, String> {
-    let (listed, marked) = listed_for_rooms(store, token);
+    let (listed, marked) = listed_for_rooms(matching::listing_now(&store.root), token);
     let launcher = swofty_core::updates::release::current_version();
     let newest = Own::default();
     let offer = |id: &str| matching::needed_candidate(id, &newest, &listed, &launcher);
@@ -966,7 +963,7 @@ pub(crate) fn grow_seasons(store: &Store, token: &str, career: &Career) -> Resul
     if wanted.is_empty() {
         return Ok(None);
     }
-    let (listed, _) = listed_for_rooms(store, token);
+    let (listed, _) = listed_for_rooms(matching::listing_now(&store.root), token);
     let launcher = swofty_core::updates::release::current_version();
     let newest = Own::default();
     let added = matching::career_candidates(&wanted, |id| {

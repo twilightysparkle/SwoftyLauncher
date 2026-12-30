@@ -688,8 +688,9 @@ fn switch(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
     remove_stray(j);
     if j.rename && exists(&j.from) {
         // It was empty when the move was planned, so either it isn't the launcher's, or the folder is there already and
-        // something made the old one again.
+        // something made the old one again. The launcher opens that one, so it has to be able to find the other.
         if holds(&j.to) {
+            history::record(&j.default, &j.to, "a move that found both folders");
             return Err(Error::BothThere {
                 from: j.from.clone(),
                 to: j.to.clone(),

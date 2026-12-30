@@ -200,6 +200,11 @@ impl Shell {
             self.addons.selection.retain(|id| listed.contains(id));
         }
         let panel_on = split && selected.is_some();
+        let beside = match panel_on {
+            true => self.workspace_width() + GAP,
+            false => 0.,
+        };
+        self.addons.list_w = self.layout.content_width - 2. * GUTTER - beside;
         let list = self.addon_list(&query, highlight.as_ref(), split, p, cx);
         let detail = selected.filter(|_| split).map(|id| {
             let panel = self.addon_detail(&id, false, p, cx);

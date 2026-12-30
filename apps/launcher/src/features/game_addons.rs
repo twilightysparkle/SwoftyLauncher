@@ -76,12 +76,19 @@ impl Shell {
             .icon(IconName::Users)
             .into_any_element()
         });
-        let look = side.stale_look.as_ref().map(|career| {
-            Callout::info(trf!(
-                "Save, close {game} and press Play again to load the {career} look. The game only loads looks when it starts.",
-                game = name,
-                career = career
-            ))
+        let look = side.stale_look.as_ref().map(|stale| {
+            let text = match stale.own_team {
+                true => trf!(
+                    "Save, close {game} and press Play again so your own team's car loads. The game only loads looks when it starts.",
+                    game = name
+                ),
+                false => trf!(
+                    "Save, close {game} and press Play again to load the {career} look. The game only loads looks when it starts.",
+                    game = name,
+                    career = stale.career
+                ),
+            };
+            Callout::info(text)
             .icon(IconName::RotateCcw)
             .into_any_element()
         });

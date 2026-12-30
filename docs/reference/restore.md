@@ -17,6 +17,7 @@ The **baseline** records original game files. The **journal** records changes so
 | `$DATA/baseline/<build_id>/baseline.json` | File sizes and hashes for a game build |
 | `$DATA/state/journal/<id>.json` | Changes to undo; `"session": true` for a `swofty run` session |
 | `$DATA/state/placed.json` | Every file the launcher wrote into the game folder, with its SHA-256 |
+| `$DATA/state/game_builds.json` | The game exes that have each build; see [Originals of other game builds](#originals-of-other-game-builds) |
 | `$DATA/state/session.lock` | Held by a running session until its game files are rolled back |
 | `$DATA/state/build.json` | The build a session is running: its process, profile, addons, step (`building` or `copying`), files done and total |
 | `$DATA/state/cancel-build` | Asks the running build to stop |
@@ -130,6 +131,20 @@ An original that holds one of them is a menu build's output that an earlier sess
 The build then runs again, and the log starts with `stale: <file> in the game folder still held the launcher's changes from an earlier session; ...`. With no clean original on record, Play stops with the same message, `the launcher has no clean copy of it on record`, and the repair steps for Steam and the EA app. A check before Play, such as **Check conflicts**, says that Play puts the backed-up original back.
 
 The menu build writes its tooltips, `ui_menu_data.swofty`, `settings.swofty_addons` and the F1 World flow entries `swofty_enter_time_trial`, `swofty_enter_grand_prix` and `swofty_enter_return` in place of the ones the archive it reads already holds. A menu build of `databases.erp` from its own output writes the same archive.
+
+## Originals of other game builds
+
+Each game build has its own `baseline.json`, so after a game update the originals of the build before it are still in `baseline/objects`. After going back to an older build, those of the newer one are. When a modded session ran for 5 minutes or longer and the player quit the game, `baseline::drop_superseded` deletes another build's original of a file when all of these hold:
+
+- The build the game has now has its own backup of the file, that backup is recorded as Steam's file (`"source": "depot"`), and its SHA-256 is right. A backup recorded at first sight may hold changes, and [Play](#leftovers) then needs the other build's original.
+- No copy of the game has the other build any more, going by `state/game_builds.json`.
+- No other record and no open journal names the original.
+
+`state/game_builds.json` lists the exes of the copies that have each build, from the build's first use. A build whose originals were backed up before that file followed it is never in it, and its originals stay. A copy that can't be found counts as uninstalled only when the folder it was in is still there and isn't empty, so one on a drive that isn't connected keeps its originals, also when it was right in the folder Linux mounts that drive on.
+
+The records let go of the originals before the files are deleted. An original that can't be deleted goes back in its record.
+
+Nothing is deleted while `state/game_builds.json` is missing or damaged or can't be read or written, which doesn't keep Play or Restore from going on, while a `baseline.json` can't be read or is in rebuild mode, or while `state/journal` holds a damaged journal.
 
 ## Damaged state files
 

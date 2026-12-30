@@ -43,6 +43,8 @@ namespace runtime {
 
 // The text of swofty/settings.json as the launcher wrote it (empty when absent).
 const std::string &settings_json_text();
+// The game's language code (`ger`, `eng`); empty when it is not known.
+std::string game_language();
 
 namespace myteam_heal {
 struct Load;

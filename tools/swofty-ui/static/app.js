@@ -344,7 +344,7 @@ function effectiveLayer(e, parent) {
   return param(e, 'eLayer.layerIsOffset') && parent != null ? parent + v : v;
 }
 
-const visKey = (res, mat) => `${res}|${mat}`;
+const visKey = (res, mat) => `${res}|${mat === undefined || mat === null || mat === '' || mat === 'undefined' ? 'null' : mat}`;
 
 /* ---------- canvas ---------- */
 
@@ -627,6 +627,9 @@ const patterns = new WeakMap();
 const texQueue = [];
 let texActive = 0;
 let visLoading = false;
+let visRetry = 0;
+let visRetryTimer = 0;
+const VIS_RETRY_MIN = 1000, VIS_RETRY_MAX = 30000;
 
 function lin2srgb(c) {
   c = Math.max(0, Math.min(1, c));
@@ -891,13 +894,21 @@ async function loadVisuals() {
   try {
     const r = await api('/api/visuals', { items: [...need.values()] });
     for (const [k, v] of Object.entries(r.visuals)) S.vis.set(k, v);
+    visRetry = 0;
+    clearTimeout(visRetryTimer);
+    visRetryTimer = 0;
   } catch (err) {
     for (const k of need.keys()) S.vis.delete(k);
-    toast('Loading visuals failed: ' + err.message, 'err');
+    if (!visRetry) toast('Loading visuals failed: ' + err.message, 'err');
   }
   visLoading = false;
   queueRender();
-  if (S.paints.some((p) => p.g.some((k) => !S.vis.has(k)))) loadVisuals();
+  if (!S.paints.some((p) => p.g.some((k) => !S.vis.has(k)))) return;
+  // Pause before asking again: a failing server must not be hit in an endless loop.
+  if (visRetryTimer) return;
+  const wait = Math.min(VIS_RETRY_MAX, VIS_RETRY_MIN * 2 ** visRetry);
+  visRetry++;
+  visRetryTimer = setTimeout(() => { visRetryTimer = 0; loadVisuals(); }, wait);
 }
 
 function ensureTexture(name, erp) {

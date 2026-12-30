@@ -423,6 +423,10 @@ impl ManagerRooms {
 /// How long the window waits for the module each second.
 const ROOM_SAYS_WITHIN: Duration = Duration::from_millis(250);
 
+/// How old an answer the module gave too late may be to still go on the page: without it, a module that always takes a
+/// little longer would never be heard.
+const ROOM_SAID_GOOD_FOR: Duration = Duration::from_secs(3);
+
 /// What the module says about the room this launcher is in, all empty without the module.
 #[derive(Default)]
 struct RoomSays {
@@ -714,7 +718,8 @@ impl Shell {
         })
     }
 
-    /// What the module says about the room now; none while it takes longer than [`ROOM_SAYS_WITHIN`].
+    /// What the module says about the room now, or said within [`ROOM_SAID_GOOD_FOR`] when it took longer than
+    /// [`ROOM_SAYS_WITHIN`]; none until then.
     fn manager_ask_room(&mut self) -> Option<RoomSays> {
         let _step = ui_step("asking the room software about the room");
         let Some(client) = mp::loaded() else {
@@ -728,21 +733,24 @@ impl Shell {
                 took.as_secs_f64()
             ));
         };
-        let heard = self.manager.asking.ask(ROOM_SAYS_WITHIN, after, move || {
-            let room = client.room();
-            RoomSays {
-                live: client.live(),
-                replaced: room.as_ref().is_some_and(|r| client.replaced_own_save(r)),
-                report: room
-                    .as_ref()
-                    .filter(|_| watching)
-                    .and_then(|_| mp::report::of(&root, copy.as_deref())),
-                room,
-                client: Some(client),
-            }
-        });
+        let heard = self
+            .manager
+            .asking
+            .ask(ROOM_SAYS_WITHIN, ROOM_SAID_GOOD_FOR, after, move || {
+                let room = client.room();
+                RoomSays {
+                    live: client.live(),
+                    replaced: room.as_ref().is_some_and(|r| client.replaced_own_save(r)),
+                    report: room
+                        .as_ref()
+                        .filter(|_| watching)
+                        .and_then(|_| mp::report::of(&root, copy.as_deref())),
+                    room,
+                    client: Some(client),
+                }
+            });
         match heard {
-            Heard::Now(says) => Some(says),
+            Heard::Said(says) => Some(says),
             Heard::Late => {
                 note(
                     "multiplayer: F1 Manager 2024: the room software takes long to answer; going on without it",
@@ -754,8 +762,14 @@ impl Shell {
     }
 
     /// Keeps the module's room watcher running while this launcher is in a room and signed in, and the page's view
-    /// of the room current. Runs each second.
+    /// of the room current. Runs right after the launcher did something with the room.
     pub(crate) fn manager_tick(&mut self, cx: &mut Context<Self>) {
+        self.manager.asking.outdate();
+        self.manager_each_second(cx);
+    }
+
+    /// [`Shell::manager_tick`] for each second in between, which may go by an answer that came late.
+    pub(crate) fn manager_each_second(&mut self, cx: &mut Context<Self>) {
         if super::manager_preview::hold(self, cx) {
             return;
         }
@@ -1005,6 +1019,8 @@ impl Shell {
             this.update(cx, |this, cx| {
                 let m = &mut this.manager;
                 m.arming = false;
+                // An answer from before would say there is no connection.
+                m.asking.outdate();
                 let held = armed.as_ref().ok().copied().flatten();
                 if held.is_some() && m.held.is_none() {
                     note(STAYS_OUT);

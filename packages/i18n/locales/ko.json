@@ -1384,6 +1384,7 @@
   "Swofty stopped unexpectedly before the game started. Press Send logs so it can be looked at": "게임이 시작되기 전에 Swofty가 예기치 않게 중지되었습니다. 확인할 수 있도록 로그 보내기를 누르세요",
   "the launch exited before the game started": "게임이 시작되기 전에 실행이 종료되었습니다",
   "the swofty command exited ({status}) before the game started, without saying why": "swofty 명령이 게임 시작 전에 이유 없이 종료되었습니다 ({status})",
+  "Careers that need {addon}: {careers}": "{addon}이(가) 필요한 커리어: {careers}",
   "{addon} conflicts with {other}. Turn one of them off on the Addons page": "{addon}이(가) {other}와(과) 충돌합니다. 애드온 페이지에서 둘 중 하나를 끄세요",
   "the swofty command crashed ({status}) before the game started. Reinstall Swofty Launcher with the installer from launcher.swofty.net; your addons and settings are kept": "swofty 명령이 게임 시작 전에 충돌했습니다 ({status}). launcher.swofty.net의 설치 프로그램으로 Swofty Launcher를 다시 설치하세요. 애드온과 설정은 유지됩니다",
   "the swofty command refused its command line: {error}": "swofty 명령이 명령줄을 거부했습니다: {error}",

@@ -12,7 +12,8 @@ use gpui_kit::*;
 use swofty_core::game::{GameId, StoreId};
 use swofty_core::games::overcooked_2::inbox::{self, Command};
 use swofty_core::games::{
-    self, Addons, CareerMigration, CareerWarning, Exit, Found, GameDef, How, Launch, Listing, Setup, Started,
+    self, Addons, CareerMigration, CareerWarning, Exit, Found, GameDef, How, Launch, Listing, Setup,
+    StaleLook, Started,
 };
 use swofty_core::online::server::usage;
 use swofty_core::platform::ClientNote;
@@ -163,9 +164,9 @@ pub(crate) struct Side {
     /// The native capabilities a multiplayer room's session armed for the copy, which the Library and the play bar
     /// say; set off the UI thread.
     pub(crate) armed: Vec<String>,
-    /// The career type whose look the running game has to restart to load, when its newest career is not the one
-    /// the game mounted at launch.
-    pub(crate) stale_look: Option<String>,
+    /// The look the running game has to restart to load, when its newest career's is not the one the game mounted at
+    /// launch.
+    pub(crate) stale_look: Option<StaleLook>,
     /// The options of the game's own core, which its Swofty card lists.
     pub(crate) core_options: Vec<swofty_core::games::CoreOption>,
     /// Why Play would refuse the game's next build, which its Swofty card shows.
@@ -1147,7 +1148,7 @@ impl Shell {
                         this.update_discord_presence();
                     }
                     drop(step);
-                    this.manager_tick(cx);
+                    this.manager_each_second(cx);
                     this.follow_games(cx);
                     if this.games.side().is_some_and(|s| s.def.caps().levels) {
                         this.take_level_events(cx);

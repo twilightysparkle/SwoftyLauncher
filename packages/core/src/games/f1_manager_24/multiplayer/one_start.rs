@@ -154,8 +154,11 @@ impl Client {
     /// written. [`Client::taken_over`] says how it went.
     pub fn take_over(&self, game_dir: &Path, room: &Room) -> Result<Vec<String>, String> {
         let look = self.play_rooms_look();
-        if let Some(name) = crate::games::f1_manager_24::play::stale_look(&self.data, game_dir) {
-            return Err(format!("the game was started without the look of {name}"));
+        if let Some(stale) = crate::games::f1_manager_24::play::stale_look(&self.data, game_dir) {
+            return Err(format!(
+                "the game was started without the look of {}",
+                stale.career
+            ));
         }
         let grant = native::live_grant(game_dir, crate::catalog::now_secs())
             .ok_or("the game was started without the room's native parts")?;

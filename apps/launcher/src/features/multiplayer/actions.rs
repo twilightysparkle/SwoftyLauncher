@@ -390,7 +390,7 @@ impl Shell {
             let check = cx
                 .background_executor()
                 .spawn(async move {
-                    matching::room_check(&store, &profile, || matching::listing_now(&store.root))
+                    matching::room_check(&store, &profile, || matching::listing_for_installed(&store))
                 })
                 .await
                 .unwrap_or_else(|e| {

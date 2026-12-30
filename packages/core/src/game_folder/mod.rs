@@ -2,6 +2,7 @@
 //! placed in it, and putting it back after a session.
 
 pub mod baseline;
+pub mod builds;
 pub mod busy;
 pub mod copies;
 pub mod exe_version;

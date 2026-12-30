@@ -228,6 +228,7 @@ init
   src/core/guards/tracks/track_acclim_mode_guard.cpp
   src/core/guards/session/audio_zone_guard.cpp
   src/core/guards/engine/phys_island_guard.cpp
+  src/core/guards/session/splitscreen_finish_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
   src/core/hud/toast.cpp
@@ -324,6 +325,7 @@ exit
   src/core/hud/toast.cpp
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
+  src/core/guards/session/splitscreen_finish_guard.cpp
   src/core/guards/engine/phys_island_guard.cpp
   src/core/guards/session/audio_zone_guard.cpp
   src/core/guards/tracks/track_acclim_mode_guard.cpp
@@ -591,6 +593,7 @@ mixins
   src/core/guards/tracks/track_acclim_mode_guard.cpp  SWOFTY_MID_HOOK_GUARD(acclim_mode)
   src/core/guards/session/audio_zone_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_zones)
   src/core/guards/engine/phys_island_guard.cpp  SWOFTY_HOOK_GUARD(phys_island)
+  src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -647,6 +650,7 @@ on-load
   src/core/guards/tracks/track_acclim_mode_guard.cpp  SWOFTY_MID_HOOK_GUARD(acclim_mode), arms acclim_mode
   src/core/guards/session/audio_zone_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_zones), arms audio_zones
   src/core/guards/engine/phys_island_guard.cpp  SWOFTY_HOOK_GUARD(phys_island), arms phys_island
+  src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish), arms splitscreen_finish
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -704,6 +708,7 @@ explicit
   acclim_mode  src/core/guards/tracks/track_acclim_mode_guard.cpp  SWOFTY_MID_HOOK_GUARD(acclim_mode), arms acclim_mode
   audio_zones  src/core/guards/session/audio_zone_guard.cpp  SWOFTY_MID_HOOK_GUARD(audio_zones), arms audio_zones
   phys_island  src/core/guards/engine/phys_island_guard.cpp  SWOFTY_HOOK_GUARD(phys_island), arms phys_island
+  splitscreen_finish  src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish), arms splitscreen_finish
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD
   ui  src/core/frontend/ui.cpp  SWOFTY_ON_LOAD

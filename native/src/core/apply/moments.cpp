@@ -368,6 +368,19 @@ uint32_t rounds_to_come(const Weekend &w)
     return n;
 }
 
+std::vector<int> round_tracks(const Weekend &w)
+{
+    std::vector<int> out;
+    for (uint32_t i = 0; i < w.rounds; ++i) {
+        uintptr_t at = 0;
+        uint8_t track = 0xff;
+        if (rd(w.list + i * 8, at) && vtable_is(at, "vt_Career_Weekend") && rd(at + offsetof(g::Weekend, track_stat_id), track) &&
+            track != 0xff)
+            out.push_back(track);
+    }
+    return out;
+}
+
 std::mutex tracks_mu;
 std::map<int, std::string> track_labels;
 bool tracks_read = false;
@@ -891,6 +904,15 @@ bool career_weekend(CareerWeekend &out)
     out.session = facts::session_of(w.session, w.sprint).session;
     out.track = w.track < 0 ? std::string() : facts::track_of(w.track, game::cached_track_label(w.track), game::track_records());
     return true;
+}
+
+std::vector<int> career_round_tracks()
+{
+    uintptr_t holder = game::holder_of(game::current_context());
+    game::Weekend w;
+    if (!holder || !game::weekend(holder, w))
+        return {};
+    return game::round_tracks(w);
 }
 
 bool session_entrants(SessionEntrants &out)

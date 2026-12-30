@@ -72,6 +72,7 @@ src/core/frontend/main_menu/tiles.cpp
 src/core/hud/toast.cpp
 src/core/frontend/player_name.cpp
 src/core/frontend/player_name/copies.cpp
+src/core/guards/session/splitscreen_finish_guard.cpp
 src/core/guards/engine/phys_island_guard.cpp
 src/core/guards/session/audio_zone_guard.cpp
 src/core/guards/session/tyre_vfx_guard.cpp

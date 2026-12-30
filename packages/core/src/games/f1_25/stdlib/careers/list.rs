@@ -63,6 +63,8 @@ pub struct ResumeRow {
 pub struct RowAddon {
     pub name: String,
     pub state: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dates: bool,
 }
 
 const LIST_VAR: &str = "SWOFTY_RESUME_LIST";
@@ -462,6 +464,7 @@ pub fn resume_rows(
                             } else {
                                 "On".to_owned()
                             },
+                            dates: a.dates,
                         })
                         .collect()
                 })

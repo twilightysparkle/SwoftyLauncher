@@ -327,9 +327,9 @@ pub trait Launch: Sync {
         None
     }
 
-    /// While the game runs: the name of the newest career's type when the look the game mounted at launch is not
-    /// its, so the game has to restart to show it.
-    fn stale_look(&self, _root: &Path, _game_dir: &Path) -> Option<String> {
+    /// While the game runs: the newest career's look when the one the game mounted at launch is not its, so the
+    /// game has to restart to show it.
+    fn stale_look(&self, _root: &Path, _game_dir: &Path) -> Option<StaleLook> {
         None
     }
 
@@ -807,6 +807,15 @@ pub fn needs_files_warning(careers: usize) -> String {
         1 => "1 career save uses add-on tracks and will crash the game without Swofty's files.".to_owned(),
         n => format!("{n} career saves use add-on tracks and will crash the game without Swofty's files."),
     }
+}
+
+/// A look the running game has to restart for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleLook {
+    /// The newest career's type, by name.
+    pub career: String,
+    /// The career was made with Create a Team, and the game loaded cars for one that wasn't.
+    pub own_team: bool,
 }
 
 /// A career save naming tracks the copy can't load.

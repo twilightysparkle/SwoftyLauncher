@@ -155,7 +155,8 @@ const char *pressed(size_t index)
     set_wizard_group_early(index, group, suffix);
     target_on = true;
     target_at = GetTickCount64();
-    target_ = {sel, e->my_team, press(*e) == Action::Ask, index, dialog_text(*e), group, suffix, e->game_mode};
+    target_ = {sel,    e->my_team,  press(*e) == Action::Ask, index, dialog_text(*e, runtime::game_language()), group,
+               suffix, e->game_mode};
     swofty::log("[career] resume screen: row %zu (%s, key %s) is slot id %llu guid %016llx, %s%s%s; the %s continue screen "
                 "loads it next",
                 index, e->my_team ? "My Team" : "Driver Career", e->key.c_str(), (unsigned long long)sel.id,

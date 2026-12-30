@@ -43,6 +43,34 @@ pub fn compact(n: u64) -> String {
     }
 }
 
+/// `path` in at most `max` characters: the drive or first folder and as many of the last folders as fit, with `…`
+/// for what is left out. A path has no spaces to wrap at, so a long one would be cut off instead.
+pub fn short_path(path: &str, max: usize) -> String {
+    let chars: Vec<char> = path.chars().collect();
+    if chars.len() <= max {
+        return path.to_owned();
+    }
+    let sep = if path.contains('\\') { '\\' } else { '/' };
+    let lead = path.len() - path.trim_start_matches(sep).len();
+    let head = path[lead..].find(sep).map_or("", |i| &path[..=lead + i]);
+    let mut short = None;
+    for (i, _) in path.trim_end_matches(sep).rmatch_indices(sep) {
+        let longer = format!("{head}…{}", &path[i..]);
+        if i < head.len() || longer.chars().count() > max {
+            break;
+        }
+        short = Some(longer);
+    }
+    short.unwrap_or_else(|| {
+        // The last folder alone is too long: its end still tells it from others.
+        let front = max.saturating_sub(1) / 2;
+        let back = max.saturating_sub(1) - front;
+        let start: String = chars[..front].iter().collect();
+        let end: String = chars[chars.len() - back..].iter().collect();
+        format!("{start}…{end}")
+    })
+}
+
 /// A length of time: `12 s`, `5 min`, `2 h 5 min`.
 pub fn duration(secs: u64) -> String {
     match secs {
@@ -118,6 +146,35 @@ pub fn title_case(word: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_long_path_keeps_its_drive_and_last_folders() {
+        use super::short_path;
+        assert_eq!(short_path(r"D:\Games\Swofty", 40), r"D:\Games\Swofty");
+        assert_eq!(
+            short_path(r"D:\SteamLibrary\steamapps\common\Launcher\AddonsAndSaves", 30),
+            r"D:\…\Launcher\AddonsAndSaves"
+        );
+        assert_eq!(
+            short_path(r"C:\Users\SomebodyWithALongName\AppData\Local\Swofty", 28),
+            r"C:\…\AppData\Local\Swofty"
+        );
+        assert_eq!(
+            short_path("/home/player/.local/share/swofty/data", 22),
+            "/home/…/swofty/data"
+        );
+        assert_eq!(
+            short_path(r"\\server\backups\players\2025\Swofty", 24),
+            r"\\server\…\2025\Swofty"
+        );
+        let one = format!(r"E:\{}end", "x".repeat(80));
+        let short = short_path(&one, 21);
+        assert_eq!(short.chars().count(), 21);
+        assert!(
+            short.starts_with(r"E:\") && short.ends_with("end") && short.contains('…'),
+            "{short}"
+        );
+    }
+
     use super::*;
 
     #[test]

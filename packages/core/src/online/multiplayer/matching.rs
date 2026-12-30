@@ -323,6 +323,30 @@ pub fn needs(addons: &[HostAddon], launcher: Option<&str>, own: &Own) -> Vec<Nee
         .collect()
 }
 
+/// Whether a newer listing than `own`'s could have the host's copy of one of `addons`: this one doesn't, and this
+/// player's copy isn't that download. [`needs`] doesn't tell, as another copy at the host's version is one it has
+/// when the host's isn't listed.
+pub fn may_be_listed_since(addons: &[HostAddon], own: &Own) -> bool {
+    let current = semver::Version::parse(&own.launcher).unwrap_or_else(|_| semver::Version::new(0, 0, 0));
+    addons
+        .iter()
+        .filter(|h| !h.builtin && !crate::updates::managed::is_managed(&h.id))
+        .filter_map(|h| Some((h, h.registry.as_deref()?)))
+        .any(|(h, sha)| {
+            let same = own.have.get(&h.id).is_some_and(|m| {
+                m.version == h.version
+                    && m.from
+                        .as_deref()
+                        .is_some_and(|from| from.eq_ignore_ascii_case(sha))
+            });
+            !same
+                && matches!(
+                    listing(&own.catalog, h, &current),
+                    Err(Unlisted::NotListed | Unlisted::OtherCopy)
+                )
+        })
+}
+
 /// What matching the host's `addons` takes, with `launcher`, `game` and `dlc` from the host when known.
 pub fn plan(
     addons: &[HostAddon],
@@ -617,6 +641,33 @@ pub fn is_listed(catalog: &[Addon], m: &AddonManifest, from: Option<&str>) -> bo
 /// The Addon Browser's listing as it is now, else as the launcher last saved it.
 pub fn listing_now(root: &Path) -> Option<Vec<Addon>> {
     catalog::fetch(root).ok().or_else(|| catalog::cached(root))
+}
+
+/// The listing to check the installed addons against: the saved one while it is [`catalog::recent`] and as new as
+/// they are, else [`listing_now`].
+pub fn listing_for_installed(store: &Store) -> Option<Vec<Addon>> {
+    recent_for_installed(store).or_else(|| listing_now(&store.root))
+}
+
+/// The recent saved listing, unless an addon was installed since from a download it doesn't list. One installed before
+/// it was saved was taken off the Addon Browser, and a newer listing says the same.
+fn recent_for_installed(store: &Store) -> Option<Vec<Addon>> {
+    let (listed, saved) = catalog::recent(&store.root)?;
+    let since = |m: &AddonManifest| {
+        std::fs::metadata(store.registry_install_path(&m.id))
+            .and_then(|f| f.modified())
+            .is_ok_and(|at| at >= saved)
+    };
+    store
+        .addons()
+        .ok()?
+        .values()
+        .filter(|m| since(m))
+        .all(|m| {
+            let from = catalog::installed_from(store, m);
+            from.is_none() || is_listed(&listed, m, from.as_deref())
+        })
+        .then_some(listed)
 }
 
 /// Why a room's game leaves off a cosmetic addon of the player's own. The Addon Browser's copy, as installed,

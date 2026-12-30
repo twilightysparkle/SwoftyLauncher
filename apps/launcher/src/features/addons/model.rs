@@ -269,6 +269,8 @@ pub(super) enum Room {
 
 pub(crate) struct AddonsPage {
     pub(super) room: Room,
+    /// How wide the list is drawn, which sets how wide the category box on its rows is.
+    pub(super) list_w: f32,
     pub(super) search: Entity<InputState>,
     pub(super) searching: bool,
     pub(super) window: AnyWindowHandle,
@@ -378,6 +380,7 @@ impl AddonsPage {
             advanced: false,
             pins: None,
             room: Room::default(),
+            list_w: 800.,
             changes: HashMap::new(),
             drop: None,
             selection: Default::default(),

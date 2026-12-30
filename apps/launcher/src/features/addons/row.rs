@@ -1,7 +1,7 @@
 use super::drag::{Dragged, NESTED};
 use super::model::Tab;
 use super::select::Ticks;
-use crate::features::browser::{Browser, shelf_glyph};
+use crate::features::browser::Browser;
 use crate::services::library::{AddonItem, Source};
 use crate::shell::Shell;
 use crate::ui::kit::calm_button;
@@ -189,7 +189,7 @@ impl Shell {
                     .justify_end()
                     .items_center()
                     .gap(px(12.))
-                    .child(category_icon(m, p))
+                    .child(category_box(m, self.addons.list_w, p))
                     .children(update)
                     .child(trailing),
             )
@@ -233,26 +233,42 @@ impl Shell {
     }
 }
 
-/// The icon of an addon's category, which names it when pointed at.
-fn category_icon(m: &AddonItem, p: Palette) -> AnyElement {
-    let slot = div()
-        .id(SharedString::from(format!("row-category-{}", m.manifest.id)))
-        .size(px(20.))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center();
-    let (label, icon) = match m.category() {
-        Some(c) => {
-            let color = super::folders::key_color(&Key::Category(c), p);
-            (c.label(), shelf_glyph(Some(Some(c)), 18., color))
-        }
-        None if m.manifest.is_builtin() => (tr("Built In"), logo(18.).into_any_element()),
-        None => return slot.into_any_element(),
+const BOX_W: f32 = 104.;
+const BOX_W_NARROW: f32 = 96.;
+const BOX_HIDE_BELOW: f32 = 480.;
+const BOX_NARROW_BELOW: f32 = 640.;
+
+/// The name of an addon's category in a box of its colour, left out where the list is too narrow for it.
+fn category_box(m: &AddonItem, list_w: f32, p: Palette) -> Div {
+    if list_w < BOX_HIDE_BELOW {
+        return div();
+    }
+    let width = match list_w < BOX_NARROW_BELOW {
+        true => BOX_W_NARROW,
+        false => BOX_W,
     };
-    slot.child(icon)
-        .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
-        .into_any_element()
+    let slot = div().w(px(width)).flex_shrink_0();
+    let (label, color) = match m.category() {
+        Some(c) => (c.label(), super::folders::key_color(&Key::Category(c), p)),
+        None if m.manifest.is_builtin() => (tr("Built In"), p.accent),
+        None => return slot,
+    };
+    slot.child(
+        div()
+            .w_full()
+            .h(px(30.))
+            .px(px(6.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(color.opacity(0.28))
+            .text_size(font_px(13.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.text)
+            .whitespace_nowrap()
+            .overflow_hidden()
+            .child(label),
+    )
 }
 
 fn notes_inline(shell: &Shell, m: &AddonItem, p: Palette) -> Div {

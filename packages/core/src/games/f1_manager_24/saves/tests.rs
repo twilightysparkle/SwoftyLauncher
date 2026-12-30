@@ -520,6 +520,41 @@ fn a_saves_career_type_comes_from_its_marker_then_the_index_then_stock_and_is_ca
     std::fs::remove_dir_all(&t).ok();
 }
 
+#[test]
+fn the_games_create_a_team_flag_types_a_save_without_the_launchers() {
+    let t = temp("career-own-team");
+    let dir = t.join("SaveGames");
+    let root = t.join("data");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, flag, marker) in [("normal", 0, true), ("own", 1, true), ("stockown", 1, false)] {
+        let file = format!("{name}.db");
+        sqlite(&t, &file, marker);
+        let conn = rusqlite::Connection::open(t.join(&file)).unwrap();
+        conn.execute_batch(&format!(
+            "CREATE TABLE Player (TeamID INTEGER, CustomTeamEnabled INTEGER); INSERT INTO Player VALUES (1, {flag});"
+        ))
+        .unwrap();
+        drop(conn);
+        let db = std::fs::read(t.join(&file)).unwrap();
+        std::fs::write(dir.join(format!("{name}.sav")), career_file([&db, &db, &db])).unwrap();
+    }
+    let expected = [("normal", false), ("own", true), ("stockown", true)];
+    for _ in ["read", "cached"] {
+        let got: BTreeMap<_, _> = career_type::typed(&root, list(&dir))
+            .into_iter()
+            .map(|l| (l.name, l.career.unwrap().custom_team))
+            .collect();
+        for (name, own) in expected {
+            assert_eq!(got[name], own, "{name}");
+        }
+    }
+    for (name, own) in expected {
+        let read = career_type::read_type(&root, &dir.join(format!("{name}.sav"))).unwrap();
+        assert_eq!(read.custom_team, own, "{name}");
+    }
+    std::fs::remove_dir_all(&t).ok();
+}
+
 /// The database `name` of a career, as the room module leaves it: with its table, and with a row in it when `row`.
 fn rooms_db(dir: &Path, name: &str, marker: bool, row: bool) -> Vec<u8> {
     sqlite(dir, name, marker);

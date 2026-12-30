@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::index_file::{data_path, read};
 use super::play::in_save_of;
 use super::rows::{settle_rows, stock_max_for};
-use super::{CAR_WHY, Career, CareerAddon, is_guess, same_or_patch};
+use super::{CAR_WHY, Career, CareerAddon, LOOK_WHY, is_guess, only_calendar, same_or_patch};
 use crate::manifest::AddonManifest;
 
 /// The save slot's vehicle id of a My Team career is this flag and the id of its custom vehicle.
@@ -78,7 +78,10 @@ pub(super) fn prove(
     installed: &BTreeMap<String, AddonManifest>,
 ) -> bool {
     match c.addons.iter_mut().find(|a| a.id == addon) {
-        Some(a) if is_guess(a) => {
+        Some(a) if is_guess(a) || (only_calendar(a) && why != LOOK_WHY) => {
+            if only_calendar(a) {
+                a.calendar = a.why.take();
+            }
             a.why = Some(why.to_owned());
             true
         }
@@ -90,10 +93,29 @@ pub(super) fn prove(
                 need: None,
                 why: Some(why.to_owned()),
                 look: false,
+                calendar: None,
             });
             true
         }
     }
+}
+
+/// Gives the calendar needs the core listed, which carry no version, the version installed now.
+pub(super) fn version_calendar_needs(
+    list: &mut [Career],
+    installed: &BTreeMap<String, AddonManifest>,
+) -> bool {
+    let mut changed = false;
+    for a in list.iter_mut().flat_map(|c| &mut c.addons) {
+        if a.version.is_none()
+            && only_calendar(a)
+            && let Some(m) = installed.get(&a.id)
+        {
+            a.version = Some(m.version.to_string());
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// Whether the game saved the career in the session that last listed its slot: the slot's date
@@ -185,6 +207,7 @@ pub fn record_session(
     if let Some(on) = on.as_deref() {
         changed |= refresh_versions(&mut list, &in_save, on, &installed);
     }
+    changed |= version_calendar_needs(&mut list, &installed);
     if changed {
         crate::write_json_shared(
             &data_path(data),

@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 
 use super::detect::ByStores;
 use super::store::Shelf;
-use super::{Build, GameDef, How, Launch, Loader, Note, Setup, Started};
+use super::{Build, GameDef, How, Launch, Loader, Note, Setup, StaleLook, Started};
 use crate::Result;
 use crate::manifest::Category;
 
@@ -428,7 +428,7 @@ impl Launch for Play {
         Ok(format!("put back {}", back.join(" and ")))
     }
 
-    fn stale_look(&self, root: &Path, game_dir: &Path) -> Option<String> {
+    fn stale_look(&self, root: &Path, game_dir: &Path) -> Option<StaleLook> {
         play::stale_look(root, game_dir)
     }
 

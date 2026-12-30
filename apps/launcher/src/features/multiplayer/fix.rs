@@ -6,7 +6,7 @@ use swofty_core::catalog;
 use swofty_core::game_folder::reading::{ReadWatch, Reading};
 use swofty_core::online::multiplayer::client::{self as diag, Local};
 use swofty_core::online::multiplayer::matching::{
-    self, Blocker, CAREER_PROFILE, LeftOff, Own, Progress, ROOM_PROFILE, Unlisted,
+    self, Blocker, CAREER_PROFILE, LeftOff, Own, Plan, Progress, ROOM_PROFILE, Unlisted,
 };
 use swofty_core::online::multiplayer::types::{
     CareerKind, CareerProfile, CareerTerms, FixStep, HostAddon, HostPrint, LaunchAsk, Phase, SessionState,
@@ -775,6 +775,77 @@ pub(crate) struct Built {
     pub(crate) stopped: Option<FixFailure>,
 }
 
+/// The Addon Browser's listing a match goes by.
+pub(super) struct Listing {
+    pub(super) addons: Option<Vec<catalog::Addon>>,
+    /// Read for this match, not saved a moment before it.
+    pub(super) now: bool,
+}
+
+impl Listing {
+    fn read(root: &Path) -> Self {
+        match catalog::recent(root) {
+            Some((addons, _)) => Self {
+                addons: Some(addons),
+                now: false,
+            },
+            None => Self {
+                addons: matching::listing_now(root),
+                now: true,
+            },
+        }
+    }
+
+    /// The listing to check the player's own addons against.
+    fn for_installed(&self, store: &Store) -> Option<Vec<catalog::Addon>> {
+        if self.now {
+            self.addons.clone()
+        } else {
+            matching::listing_for_installed(store)
+        }
+    }
+}
+
+/// What a match installs from.
+pub(super) struct Planned {
+    _writer: std::sync::MutexGuard<'static, ()>,
+    pub(super) latest: Vec<catalog::Addon>,
+    pub(super) plan: Plan,
+}
+
+/// Plans a match with the host's or the career's `addons` with `plan`, from what is installed and `listing`, with the
+/// addons only career rooms list (`room`). What a saved listing doesn't have may have been published since, so it is
+/// read again with `fetch` for that, while no other match waits for this one.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn planned(
+    store: &Store,
+    game: Option<&swofty_core::install::Game>,
+    job: &MatchJob,
+    listing: &mut Listing,
+    addons: &[HostAddon],
+    room: &[catalog::Addon],
+    plan: impl Fn(&Own) -> Plan,
+    fetch: impl Fn() -> Option<Vec<catalog::Addon>>,
+) -> Result<Planned, String> {
+    loop {
+        let writer = job.enter()?;
+        let mut own = Own::read(store, game).map_err(|e| e.to_string())?;
+        own.catalog = matching::with_room_addons(listing.addons.clone().unwrap_or_default(), room.to_vec());
+        if listing.now || !matching::may_be_listed_since(addons, &own) {
+            return Ok(Planned {
+                _writer: writer,
+                plan: plan(&own),
+                latest: own.catalog,
+            });
+        }
+        drop(writer);
+        if let Some(addons) = fetch() {
+            listing.addons = Some(addons);
+        }
+        listing.now = true;
+    }
+}
+
 /// Installs what the host's addons need from the Addon Browser, builds the room profile and reads its
 /// fingerprint, off the UI thread. `own_profile` gives only the player's cosmetic addons.
 pub(crate) fn run(
@@ -786,14 +857,26 @@ pub(crate) fn run(
     job: &MatchJob,
     watch: &ReadWatch,
 ) -> Result<Built, FixFailure> {
-    let latest =
-        matching::listing_now(&store.root).ok_or_else(|| tr("Discover can't be reached").to_owned())?;
+    let mut listing = Listing::read(&store.root);
+    if listing.addons.is_none() {
+        return Err(tr("Discover can't be reached").to_owned().into());
+    }
     let game =
         swofty_core::install::Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
-    let _writer = job.enter()?;
-    let mut own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
-    own.catalog = latest.clone();
-    let plan = matching::plan_for(host, &own);
+    let Planned {
+        _writer,
+        latest,
+        plan,
+    } = planned(
+        store,
+        Some(&game),
+        job,
+        &mut listing,
+        &host.addons,
+        &[],
+        |own| matching::plan_for(host, own),
+        || matching::listing_now(&store.root),
+    )?;
     let missing = missing_addons(&plan.blockers)?;
     if !missing.is_empty() {
         return Err(FixFailure::Missing(missing));
@@ -810,10 +893,16 @@ pub(crate) fn run(
         &|p| job.report(p),
     )?;
     job.current()?;
-    let listing = || Some(latest.clone());
-    let (_, left_off) =
-        matching::write_room_profile(store, &host.addons, &host.options, own_profile, listing, watch)
-            .map_err(|e| e.to_string())?;
+    let own_listing = || listing.for_installed(store);
+    let (_, left_off) = matching::write_room_profile(
+        store,
+        &host.addons,
+        &host.options,
+        own_profile,
+        own_listing,
+        watch,
+    )
+    .map_err(|e| e.to_string())?;
     let mut lines = replace_lines(&plan);
     lines.extend(barred_lines(&left_off));
     job.current()?;
@@ -909,17 +998,26 @@ pub(crate) fn run_career(
     job: &MatchJob,
     watch: &ReadWatch,
 ) -> Result<Built, FixFailure> {
-    let fetched = matching::listing_now(&store.root);
-    if fetched.is_none() && room_addons.is_empty() {
+    let mut listing = Listing::read(&store.root);
+    if listing.addons.is_none() && room_addons.is_empty() {
         return Err(tr("Discover can't be reached").to_owned().into());
     }
-    let latest = matching::with_room_addons(fetched.clone().unwrap_or_default(), room_addons);
     let game =
         swofty_core::install::Game::locate(&store.root, dir.to_path_buf()).map_err(|e| e.to_string())?;
-    let _writer = job.enter()?;
-    let mut own = Own::read(store, Some(&game)).map_err(|e| e.to_string())?;
-    own.catalog = latest.clone();
-    let plan = matching::career_plan(set, &own);
+    let Planned {
+        _writer,
+        latest,
+        plan,
+    } = planned(
+        store,
+        Some(&game),
+        job,
+        &mut listing,
+        &set.addons,
+        &room_addons,
+        |own| matching::career_plan(set, own),
+        || matching::listing_now(&store.root),
+    )?;
     let needs = missing_addons(&plan.blockers)?;
     if !needs.is_empty() {
         return Err(FixFailure::Needs(needs));
@@ -941,8 +1039,10 @@ pub(crate) fn run_career(
         Err(why) => (CareerCalendar::default(), Some(why)),
     };
     let (played, left_off) =
-        matching::write_career_profile(store, set, left_out, calendar, own_profile, || fetched)
-            .map_err(|e| e.to_string())?;
+        matching::write_career_profile(store, set, left_out, calendar, own_profile, || {
+            listing.for_installed(store)
+        })
+        .map_err(|e| e.to_string())?;
     let mut lines = replace_lines(&plan);
     if let Some(why) = unread {
         // Without the calendar this PC could leave other tracks out than the partner's.

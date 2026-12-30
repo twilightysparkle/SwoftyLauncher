@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use super::rows::{added_ids, records_rows};
-use super::{Career, CareerAddon, is_guess, is_proven, label_of};
+use super::{Career, CareerAddon, is_guess, is_proven, label_of, only_dates};
 use crate::manifest::AddonManifest;
 use crate::stdlib::range::Range;
 
@@ -231,6 +231,67 @@ pub fn needing<'a>(list: &'a [Career], addon: &str) -> Vec<&'a Career> {
         .collect()
 }
 
+/// The names of the addons career `c` lacks in profile `order` when all it lacks is addons it needs for its race
+/// dates.
+fn dates_without(
+    c: &Career,
+    order: &[String],
+    installed: &BTreeMap<String, AddonManifest>,
+) -> Option<Vec<String>> {
+    let mut names = Vec::new();
+    for a in c.addons.iter().filter(|a| !is_guess(a)) {
+        let m = installed.get(&a.id);
+        if m.is_some() && order.contains(&a.id) {
+            let range = a.need.as_deref().and_then(|n| Range::parse(n).ok());
+            if range.is_some_and(|r| m.is_some_and(|m| !r.matches(&m.version))) {
+                return None;
+            }
+        } else if only_dates(a) {
+            names.push(m.map_or(a.id.clone(), |m| m.name.clone()));
+        } else {
+            return None;
+        }
+    }
+    (!names.is_empty()).then_some(names)
+}
+
+/// The Play line for the careers that load in profile `order` and lose their race dates.
+pub fn dates_line(
+    list: &[Career],
+    order: &[String],
+    installed: &BTreeMap<String, AddonManifest>,
+) -> Option<String> {
+    let mut addons = BTreeSet::new();
+    let mut careers = Vec::new();
+    for c in list.iter().filter(|c| !c.is_gone() && c.in_slots()) {
+        if let Some(names) = dates_without(c, order, installed) {
+            addons.extend(names);
+            careers.push(label_of(c));
+        }
+    }
+    if careers.is_empty() {
+        return None;
+    }
+    let it = if addons.len() == 1 {
+        "the add-on"
+    } else {
+        "the add-ons"
+    };
+    let addons = addons.into_iter().collect::<Vec<_>>().join(", ");
+    Some(match careers.as_slice() {
+        [career] => format!(
+            "{career} will lose its race dates without {addons}, and saving makes that permanent. Turn on {it} \
+             before you load the career."
+        ),
+        _ => format!(
+            "{} careers will lose their race dates without {addons}: {}. Saving makes that permanent. Turn on {it} \
+             before you load them.",
+            careers.len(),
+            first_few(&careers),
+        ),
+    })
+}
+
 /// The one Play line for the careers that won't load in profile `order`: how many, and the first
 /// few with the addon each needs. `None` when every career loads.
 pub fn play_line(
@@ -240,7 +301,7 @@ pub fn play_line(
 ) -> Option<String> {
     let short: Vec<(&Career, Vec<String>)> = list
         .iter()
-        .filter(|c| !c.is_gone() && c.in_slots())
+        .filter(|c| !c.is_gone() && c.in_slots() && dates_without(c, order, installed).is_none())
         .map(|c| (c, missing(c, order, installed)))
         .filter(|(_, m)| !m.is_empty())
         .collect();

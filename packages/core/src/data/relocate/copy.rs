@@ -605,6 +605,7 @@ mod tests {
         }
         for rel in [
             "state/session.json",
+            crate::game_folder::builds::FILE,
             "state/registry.log",
             "exe_hash.json",
             "state/nested/exe_hash.json",

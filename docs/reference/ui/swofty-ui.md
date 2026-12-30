@@ -155,6 +155,8 @@ When several archives hold the scene, the picker next to its path in the title b
 
 The canvas is a preview. Gradients, rounded corners and circular fills are approximated, glass blur is a dark panel, and text shows element names instead of the game's strings. Animations and live data are not drawn.
 
+Without the game folder loaded (`--no-game`), the archives cannot be read: the canvas shows boxes, pivots and labels, and the inspector's **Geoms** section says `visual: no game folder loaded`.
+
 ### References
 
 An `eXRef` stores the scene it references twice: its `fileRef` param holds the scene's path, and its `xref` holds the scene's componentId. The game loads the scene whose componentId is `xref` and ignores `fileRef` when it looks the scene up. Swofty UI does the same: it draws, outlines and opens the scene the `xref` id names. See [References](./idf#references).

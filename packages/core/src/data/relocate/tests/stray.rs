@@ -259,3 +259,37 @@ fn after_a_rename_nothing_a_program_wrote_at_the_old_place_reaches_or_removes_th
         );
     }
 }
+
+/// The launcher opens the old folder again, which has nothing of the player's, so it has to say where the rest is.
+#[test]
+fn when_the_old_folder_is_made_again_after_the_rename_the_launcher_finds_the_new_one() {
+    for linked in [false, true] {
+        let case = Case {
+            linked,
+            renames: true,
+        };
+        let cut = case.cut();
+        write(&cut.first.join("config.json"), "{\"fresh\":true}");
+        let e = recover(&cut.default, &cut.ops).unwrap().unwrap_err();
+        assert_eq!(
+            e,
+            Error::BothThere {
+                from: cut.first.clone(),
+                to: cut.to.clone()
+            },
+            "{case:?}"
+        );
+        assert!(
+            e.to_string()
+                .ends_with(&format!("they are in {}.", cut.to.display()))
+        );
+        whole(&cut.to);
+        assert!(cut.first.join("config.json").exists() && !journal_left(&cut.default));
+        let found = super::super::find::candidates_on(&loc(&cut.default), &[], &[], &[]);
+        assert_eq!(
+            found.into_iter().map(|f| f.path).collect::<Vec<_>>(),
+            std::slice::from_ref(&cut.to),
+            "{case:?}"
+        );
+    }
+}

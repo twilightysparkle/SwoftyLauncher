@@ -101,6 +101,26 @@ impl Journal {
         Ok(out)
     }
 
+    /// Whether a journal was damaged or unreadable and set aside, now or in an earlier start.
+    pub fn any_damaged(data: &Path) -> Result<bool> {
+        let dir = Self::dir(data);
+        let entries = match std::fs::read_dir(&dir) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            r => r.map_err(crate::io_err(&dir))?,
+        };
+        for e in entries {
+            let name = e.map_err(crate::io_err(&dir))?.file_name();
+            let name = name.to_string_lossy();
+            if [crate::DAMAGED_SUFFIX, crate::UNREADABLE_SUFFIX]
+                .iter()
+                .any(|s| name.contains(s))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub fn save(&self) -> Result<()> {
         crate::write_json(&self.file, self)
     }

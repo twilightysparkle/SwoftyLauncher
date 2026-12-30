@@ -821,8 +821,8 @@ uint64_t entry(Handle *orig, bool my_team, void *vm, void *cmd, void *value)
                     swofty::log("[career] resume gate: slot %u key %s: %s%s", slot, key.empty() ? "(not listed)" : key.c_str(),
                                 e ? rg::status_line(e).c_str() : "no needs given", block ? "; held for the prompt" : "");
                 if (block) {
-                    body = rg::dialog_text(*e);
-                    prompt = rg::prompt_text(*e);
+                    body = rg::dialog_text(*e, runtime::game_language());
+                    prompt = rg::prompt_text(*e, runtime::game_language());
                     ask = confirm_on;
                     if (ask) {
                         state.armed.clear();

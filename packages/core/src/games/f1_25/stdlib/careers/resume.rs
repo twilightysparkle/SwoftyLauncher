@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::rows::{PLACEHOLDER_IDS, SAVE_IDS};
-use super::{Career, OWN_WHY, is_guess, only_look, same_or_patch};
+use super::{Career, OWN_WHY, is_guess, only_dates, only_look, same_or_patch};
 use crate::manifest::AddonManifest;
 use crate::stdlib::range::Range;
 
@@ -22,6 +22,9 @@ pub struct ResumeNeed {
     /// The version range the career needs, when the index records one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub wants: String,
+    /// The career needs the addon only for its race dates.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dates: bool,
 }
 
 /// The team, car and driver rows the database a career will load into holds, by stat id.
@@ -349,6 +352,7 @@ pub fn resume_needs(
                         at_version: false,
                         made_with: a.version.clone().unwrap_or_default(),
                         wants: a.need.clone().unwrap_or_default(),
+                        dates: only_dates(a),
                     },
                     Some(m) => ResumeNeed {
                         id: a.id.clone(),
@@ -358,7 +362,17 @@ pub fn resume_needs(
                         at_version: at_version(a, m),
                         made_with: a.version.clone().unwrap_or_default(),
                         wants: a.need.clone().unwrap_or_default(),
+                        dates: only_dates(a),
                     },
+                })
+                .collect::<Vec<_>>();
+            let missing_rows = missing_rows(c, rows, installed);
+            // A career that lacks rows too can break, not only lose its dates.
+            let addons = addons
+                .into_iter()
+                .map(|a| ResumeNeed {
+                    dates: a.dates && missing_rows.is_none(),
+                    ..a
                 })
                 .collect();
             Some(CareerNeeds {
@@ -366,7 +380,7 @@ pub fn resume_needs(
                 career: c.career.clone(),
                 mode_label: mode_label(c, installed),
                 addons,
-                missing_rows: missing_rows(c, rows, installed),
+                missing_rows,
                 missing_mode: None,
                 unowned: false,
             })

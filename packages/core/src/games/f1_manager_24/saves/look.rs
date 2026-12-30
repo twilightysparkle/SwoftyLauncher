@@ -108,6 +108,14 @@ impl Look {
     }
 }
 
+fn named_slot(kept: &Kept) -> Option<String> {
+    match kept.pending.slot.as_ref() {
+        Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s.clone()),
+        Some(serde_json::Value::Number(n)) => Some(format!("save{n}")),
+        _ => None,
+    }
+}
+
 fn pending_applies(kept: &Kept, now: i64, newest: &Newest) -> Option<String> {
     let p = &kept.pending;
     let career = p.career.as_deref().filter(|c| !c.is_empty() && *c != STOCK)?;
@@ -115,11 +123,7 @@ fn pending_applies(kept: &Kept, now: i64, newest: &Newest) -> Option<String> {
     if now - kept.written > routes::SETTLE_WITHIN_SECS {
         return None;
     }
-    let slot = match p.slot.as_ref() {
-        Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s.clone()),
-        Some(serde_json::Value::Number(n)) => Some(format!("save{n}")),
-        _ => None,
-    };
+    let slot = named_slot(kept);
     let waiting = match &slot {
         Some(slot) => slot.eq_ignore_ascii_case(&newest.save) && newest.career.is_stock(),
         None => newest.career.is_stock(),
@@ -150,7 +154,8 @@ pub fn decide(kept: Option<&Kept>, now: i64, newest: Option<&Newest>) -> Look {
                 "pending season start {what}; its save {} is still a stock career",
                 newest.save
             ),
-            custom_team: false,
+            // Without a slot the newest save may be another career than the one being started.
+            custom_team: named_slot(kept).is_some() && newest.career.custom_team,
         };
     }
     Look {
@@ -269,6 +274,18 @@ mod tests {
         let look = decide(None, NOW, Some(&newest("save1", Some(Y26))));
         assert_eq!(look.id.as_deref(), Some(Y26));
         assert_eq!(look.basis, Basis::Newest);
+    }
+
+    #[test]
+    fn a_pending_start_is_create_a_team_when_the_save_it_names_is() {
+        let mut own = newest("save3", None);
+        own.career.custom_team = true;
+        let k = kept(Y26, "born-quit", Some("save3"), 60);
+        let look = decide(Some(&k), NOW, Some(&own));
+        assert_eq!((look.basis, look.custom_team), (Basis::Pending, true));
+        let k = kept(Y26, "created", None, 30);
+        let look = decide(Some(&k), NOW, Some(&own));
+        assert_eq!((look.basis, look.custom_team), (Basis::Pending, false));
     }
 
     #[test]

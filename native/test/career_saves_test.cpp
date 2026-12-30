@@ -1,12 +1,17 @@
 // Host unit test for career saves: the index model (career_saves_logic.hpp) and the SDK's career::saves calls
 // over the in-memory fake table (fake_saves.hpp). native/test/run_tests.sh career_saves builds and runs it.
+#include "core/career/calendar_needs_logic.hpp"
 #include "core/career/career_saves_logic.hpp"
 
 #include <swofty/fake_saves.hpp>
 
 #include <cstdio>
+#include <cstring>
+#include <map>
+#include <set>
 #include <vector>
 
+namespace cn = career::calendar_needs;
 namespace cs = career::saves;
 using swofty::json::Value;
 
@@ -503,6 +508,109 @@ static void looks()
     expect(!look().is_int(), "a driver with no look records none");
 }
 
+static std::string why_of(cs::Index &ix, const std::string &career, const std::string &addon)
+{
+    if (const Value *c = ix.find(career))
+        if (const swofty::json::Array *list = (*c)["addons"].if_array())
+            for (const Value &a : *list)
+                if (a["id"].as_string() == addon)
+                    return std::string(a["why"].as_string());
+    return "not listed";
+}
+
+static void calendar_needs()
+{
+    const char *ids = R"({"version":2,"rows":{
+        "x.cal/schedule.activities.activity_race_weekend/r1":{"id":200},
+        "x.other/schedule.activities.activity_race_weekend/r2":{"id":201},
+        "x.track/tracks.Track/delhi":{"id":150},
+        "x.cal/schedule.all_track_events.fixed_event/r1":{"id":202}},
+        "profiles":{"p":{"rows":{"x.cal/schedule.activities.activity_race_weekend/r1":{"id":210}}}}})";
+    cn::Owners rows = *cn::row_owners(ids, "p", cn::ACTIVITY_ROWS);
+    expect(rows.size() == 2 && rows.count(210) && rows.count(201) && !rows.count(200),
+           "activity owners come from the race weekend rows, with the profile's ids");
+    expect(cn::row_owners(ids, "q", cn::ACTIVITY_ROWS)->count(200) == 1, "another profile reads the install's ids");
+    expect((*cn::row_owners(ids, "p", cn::TRACK_ROWS))[150] == std::set<std::string>{"x.track"}, "a track row names its addon");
+    expect(!cn::row_owners("not json", "p", cn::ACTIVITY_ROWS) && !cn::row_owners("{}", "p", cn::ACTIVITY_ROWS) &&
+               !cn::row_owners("", "p", cn::ACTIVITY_ROWS),
+           "a row-ids.json that does not read is not read, so it removes nothing");
+
+    std::set<std::string> out;
+    cn::Owners two{{7, {"a.on", "b.off"}}, {8, {"swofty.core"}}, {9, {"c.unlisted"}}};
+    cn::add_owners(out, two, 7, {"a.on"});
+    cn::add_owners(out, two, 8, {"a.on"});
+    cn::add_owners(out, two, 9, {"a.on"});
+    cn::add_owners(out, two, 10, {"a.on"});
+    expect(out == std::set<std::string>{"a.on", "c.unlisted"},
+           "of two owners the one that is on counts; the core and unknown ids add nothing");
+
+    cn::Session session = cn::session_of(R"({"profile":"p","addons":[{"id":"a.on"},{"id":"b.off","enabled":false}]})");
+    expect(session.profile == "p" && session.active == std::set<std::string>{"a.on"}, "settings.json gives the addons on");
+
+    cs::Index ix;
+    ix.load("");
+    ix.need("m:1", {"own.car", "", "the career's team, car or driver"});
+    ix.need("m:1", {"old.guess", "", "a track its sessions loaded"});
+    std::set<std::string> active{"x.cal", "own.car", "old.guess"};
+    std::string why(cs::CALENDAR_WHY);
+    cs::NeedChange change = ix.calendar_needs("m:1", why, true, {"x.cal", "own.car", "old.guess"}, active);
+    expect(change.added == std::vector<std::string>{"old.guess", "x.cal"} && change.removed.empty(),
+           "new owners and a guessed need are listed");
+    expect(why_of(ix, "m:1", "x.cal") == why && why_of(ix, "m:1", "old.guess") == why &&
+               why_of(ix, "m:1", "own.car") == "the career's team, car or driver",
+           "a proven reason stays");
+    expect(ix.calendar_needs("m:1", why, true, {"x.cal", "old.guess"}, active).added.empty(), "the same calendar adds nothing");
+    ix.calendar_needs("m:1", why, true, {}, {"own.car"});
+    expect(why_of(ix, "m:1", "x.cal") == why, "with the addon off its entries are gone and the need stays");
+    ix.calendar_needs("m:1", why, false, {}, active);
+    expect(why_of(ix, "m:1", "x.cal") == why, "a calendar that was not read changes nothing");
+    change = ix.calendar_needs("m:1", why, true, {}, active);
+    expect(change.removed.size() == 2 && why_of(ix, "m:1", "x.cal") == "not listed" &&
+               why_of(ix, "m:1", "own.car") != "not listed",
+           "an addon that is on and owns no entry any more is no longer a calendar need");
+    ix.need("m:3", {"own.car", "", "the career's team, car or driver"});
+    ix.calendar_needs("m:3", why, true, {"own.car"}, active);
+    expect(ix.to_json().find("\"calendar\":") != std::string::npos, "a proven need notes that it is a calendar need too");
+    ix.calendar_needs("m:3", why, true, {}, active);
+    expect(ix.to_json().find("\"calendar\":") == std::string::npos, "the note goes with the calendar entry");
+    std::string track(cs::CALENDAR_TRACK_WHY);
+    ix.calendar_needs("m:4", track, true, {"x.cal"}, active);
+    ix.calendar_needs("m:4", why, true, {"x.cal"}, active);
+    change = ix.calendar_needs("m:4", track, true, {}, active);
+    expect(change.removed.empty() && why_of(ix, "m:4", "x.cal") == why,
+           "a track need that ends leaves the race dates need noted on it");
+    expect(ix.calendar_needs("m:4", why, true, {}, active).removed == std::vector<std::string>{"x.cal"},
+           "which goes when the dates do");
+    ix.calendar_needs("m:2", why, true, {}, active);
+    expect(ix.to_json().find("null") == std::string::npos, "a career with no calendar need gets no empty addons field");
+}
+
+static void calendar_walk()
+{
+    std::map<uintptr_t, uint64_t> mem;
+    auto read = [&](uintptr_t at, auto &v) {
+        auto it = mem.find(at);
+        if (it == mem.end())
+            return false;
+        std::memcpy(&v, &it->second, sizeof v);
+        return true;
+    };
+    mem[0x1000 + 0x410] = 0x2000, mem[0x1000 + 0x418] = 0x2080, mem[0x1000 + 0x428] = 0;
+    mem[0x2000 + 0x40] = 0x3000, mem[0x2000 + 0x48] = 0x30c8;
+    mem[0x2000 + 0x60] = 0x4000, mem[0x2000 + 0x68] = 0x40d8;
+    auto calendar = [&](uintptr_t at, uintptr_t slots, uint16_t id, uint8_t type, uintptr_t node) {
+        mem[at + 0x50] = slots, mem[at + 0x58] = slots + 0x10;
+        mem[slots + 0x8] = node, mem[node + 0x10] = node + 0x100;
+        mem[node + 0x100 + 0x10] = type, mem[node + 0x100 + 0x8] = id;
+    };
+    calendar(0x3000, 0x5000, 201, 0x0a, 0x6000);
+    calendar(0x4000, 0x7000, 210, 0x0a, 0x8000);
+    expect(cn::weekend_ids(0x1000, read) == std::set<uint16_t>{201, 210}, "driver and team calendars give their weekends");
+    mem[0x8000 + 0x110] = 0x0c;
+    expect(cn::weekend_ids(0x1000, read) == std::set<uint16_t>{201}, "a season break is not a race date");
+    expect(cn::weekend_ids(0, read).empty(), "no schedule component, nothing");
+}
+
 int main()
 {
     index_model();
@@ -512,6 +620,8 @@ int main()
     looks();
     data_files();
     sdk_over_fake();
+    calendar_needs();
+    calendar_walk();
     printf("career saves: %d failed\n", fails);
     return fails ? 1 : 0;
 }

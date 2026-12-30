@@ -103,7 +103,7 @@ define(["require", "exports", "../lib/log"], function (require, exports, log) {
         if (str.indexOf("[", 1) < 0)
             return null;
         let changed = false;
-        const inner = str.slice(1, -1).replace(/\[([A-Za-z0-9_]+)\]/g, (whole, key) => {
+        const inner = str.slice(1, -1).replace(/\[([^\[\]]+)\]/g, (whole, key) => {
             const value = lookup(key);
             if (value === undefined)
                 return whole;

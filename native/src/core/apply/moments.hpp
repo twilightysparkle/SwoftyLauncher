@@ -49,6 +49,8 @@ struct CareerWeekend {
     uint32_t to_come = 0; // the season's last rounds, after the current one, that read as not started
 };
 bool career_weekend(CareerWeekend &out);
+// The track stat id of every round of the current championship season; empty when the season does not read.
+std::vector<int> career_round_tracks();
 // The current championship session's own copy of the entrant records, read live: the session (weekend +0x220 +
 // current index (+0x238) * 0xa0) and its record vector (Session +0x20 .. +0x28, 0x88 per record), at most 64 records.
 // False when the chain does not read (team.vehicle_override, vehicle_override.cpp).

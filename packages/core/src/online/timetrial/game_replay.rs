@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::queue::{self, Queue, Waiting};
+use super::queue::{self, Done, Queue, Waiting};
 use super::watch::valid_id;
 use crate::online::server::api::{Api, ApiError, Uploaded};
 
@@ -151,12 +151,27 @@ fn header(setup: &Value) -> Option<String> {
     (text.len() <= SETUP_MAX && text.bytes().all(|b| (0x20..0x7f).contains(&b))).then_some(text)
 }
 
-fn lap_of<'a>(uploaded: &'a [(u64, u64, Uploaded)], pair: &Pair) -> Option<&'a Uploaded> {
+fn lap_of<'a>(uploaded: &'a [Done], pair: &Pair) -> Option<(&'a Done, &'a Uploaded)> {
     uploaded
         .iter()
-        .filter(|(at, ms, _)| *ms == pair.lap_ms && at + EARLY_SECS >= pair.secs)
-        .max_by_key(|(at, _, _)| *at)
-        .map(|(_, _, answer)| answer)
+        .filter(|d| d.time_ms == pair.lap_ms && d.at + EARLY_SECS >= pair.secs)
+        .filter_map(|d| Some((d, d.answer.as_ref()?)))
+        .max_by_key(|(d, _)| d.at)
+}
+
+/// Whether the driver has beaten `lap` since: the server took a faster lap on the same board as the best one
+/// and named this lap's time as the best before it. The server refuses the replay of a beaten lap.
+fn beaten(uploaded: &[Done], lap: &Done) -> bool {
+    uploaded.iter().any(|d| {
+        d.at >= lap.at
+            && d.time_ms < lap.time_ms
+            && (&d.content, &d.track, &d.weather) == (&lap.content, &lap.track, &lap.weather)
+            && d.answer.as_ref().is_some_and(|a| {
+                a.best == Some(true)
+                    && !matches!(a.status.as_str(), "rejected" | "pending")
+                    && a.previous_best_ms == Some(lap.time_ms)
+            })
+    })
 }
 
 /// Why the replay of a lap must not go up. The server keeps one game replay per driver and board, that of
@@ -228,7 +243,7 @@ pub fn send(
             report.dropped += 1;
             continue;
         }
-        let Some(answer) = lap_of(&uploaded, pair) else {
+        let Some((lap, answer)) = lap_of(&uploaded, pair) else {
             if now.saturating_sub(pair.secs) > KEEP_SECS {
                 pair.remove();
                 report.dropped += 1;
@@ -239,7 +254,8 @@ pub fn send(
             continue;
         };
         let id = answer.id.clone();
-        if let Some(why) = not_for_upload(answer) {
+        let beaten = || beaten(&uploaded, lap).then_some("you have driven a faster lap on its board since");
+        if let Some(why) = not_for_upload(answer).or_else(beaten) {
             say(&format!(
                 "game replay {} of lap {id} not uploaded: {why}; removed",
                 pair.name
@@ -764,6 +780,75 @@ mod tests {
         let (r, _) = pass(&root, &api, 1410);
         assert_eq!(r.uploaded, 1);
         assert_eq!(api.seen.borrow()[0].0, "00000000000000dd");
+    }
+
+    #[test]
+    fn a_replay_of_a_lap_beaten_since_goes_without_a_request() {
+        let root = Root::new("beaten");
+        let took = |id: &str, status: &str, best: bool, before: Option<u64>| Uploaded {
+            previous_best_ms: before,
+            ..answer(id, status, Some(best))
+        };
+        let first = root.pair(1001, 91000, b"FIRST");
+        let second = root.pair(1101, 90000, b"SECOND");
+        root.lap_as(
+            "a.swlap",
+            91000,
+            took("00000000000000aa", "accepted", true, None),
+            1000,
+        );
+        root.lap_as(
+            "b.swlap",
+            90000,
+            took("00000000000000bb", "accepted", true, Some(91000)),
+            1100,
+        );
+        let api = Fake::new(vec![Ok(())]);
+        let (r, lines) = pass(&root, &api, 1110);
+        assert_eq!((r.uploaded, r.waiting, r.dropped), (1, 0, 1));
+        assert_eq!(api.seen.borrow().len(), 1);
+        assert_eq!(api.seen.borrow()[0].0, "00000000000000bb");
+        assert!(!first.exists() && !second.exists());
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("00000000000000aa") && l.contains("faster lap")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn only_a_faster_lap_the_server_took_on_the_same_board_beats_one() {
+        let lap = |at: u64, ms: u64, answer: Uploaded| Done {
+            at,
+            content: "game/f1_2025".into(),
+            track: "monaco".into(),
+            weather: "dry".into(),
+            time_ms: ms,
+            valid: true,
+            answer: Some(answer),
+            error: None,
+        };
+        let old = lap(1000, 91000, answer("00000000000000aa", "accepted", Some(true)));
+        let faster = |change: &dyn Fn(&mut Done)| {
+            let mut new = lap(1100, 90000, answer("00000000000000bb", "accepted", Some(true)));
+            new.answer.as_mut().unwrap().previous_best_ms = Some(91000);
+            change(&mut new);
+            beaten(&[old.clone(), new], &old)
+        };
+        assert!(faster(&|_| {}));
+        let set = |f: fn(&mut Uploaded)| faster(&|d| f(d.answer.as_mut().unwrap()));
+        assert!(!set(|a| a.status = "pending".into()));
+        assert!(!set(|a| a.status = "rejected".into()));
+        assert!(!set(|a| a.best = Some(false)));
+        assert!(!set(|a| a.previous_best_ms = Some(91001)));
+        assert!(!set(|a| a.previous_best_ms = None));
+        assert!(!faster(&|d| d.track = "spa".into()));
+        assert!(!faster(&|d| d.weather = "wet".into()));
+        assert!(!faster(&|d| d.content = "game/f1_2026".into()));
+        assert!(!faster(&|d| d.at = 900));
+        assert!(!faster(&|d| d.answer = None));
+        assert!(!beaten(std::slice::from_ref(&old), &old));
     }
 
     #[test]

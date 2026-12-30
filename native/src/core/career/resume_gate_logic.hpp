@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/career/dates_need_text.hpp"
 #include "core/runtime/json.hpp"
 
 namespace career::resume_gate {
@@ -19,6 +20,7 @@ struct Need {
     std::string id, name, version;
     bool on = false, at_version = false;
     std::string made_with, wants;
+    bool dates = false;
 };
 
 struct Entry {
@@ -58,6 +60,7 @@ inline Table parse(std::string_view text)
             need.at_version = n["at_version"].type == json::Value::Bool && n["at_version"].b;
             need.made_with = n["made_with"].str();
             need.wants = n["wants"].str();
+            need.dates = n["dates"].type == json::Value::Bool && n["dates"].b;
             entry.needs.push_back(std::move(need));
         }
         t.entries.push_back(std::move(entry));
@@ -134,6 +137,18 @@ inline std::string status_line(const Entry *e)
     return out;
 }
 
+// Whether all the career lacks is addons that own its race dates.
+inline bool only_dates(const Entry &e)
+{
+    bool any = false;
+    for (const Need &n : e.needs) {
+        if (n.on ? !n.at_version : !n.dates)
+            return false;
+        any = any || !n.on;
+    }
+    return any;
+}
+
 inline std::string needs_text(const Entry &e)
 {
     std::vector<std::string> off = missing(e), other = other_versions(e);
@@ -147,15 +162,22 @@ inline std::string needs_text(const Entry &e)
     return out;
 }
 
-inline std::string prompt_text(const Entry &e)
+inline std::string prompt_text(const Entry &e, std::string_view language = {})
 {
+    if (only_dates(e))
+        return dates_need::lose_text(join(missing(e)), missing(e).size(), language) + " " + dates_need::words(language).again;
     return needs_text(e) + " Loading it can break it. Press the career again to load it anyway, or press Back.";
 }
 
 constexpr const char *ANSWER_LOAD = "load_anyway";
 constexpr const char *STOCK_TITLE_KEY = "lng_homescreen_driver_career";
 
-inline std::string dialog_text(const Entry &e) { return needs_text(e) + " Loading it anyway can break it."; }
+inline std::string dialog_text(const Entry &e, std::string_view language = {})
+{
+    if (only_dates(e))
+        return dates_need::lose_text(join(missing(e)), missing(e).size(), language);
+    return needs_text(e) + " Loading it anyway can break it.";
+}
 
 inline bool loads(std::string_view answer) { return answer == ANSWER_LOAD; }
 

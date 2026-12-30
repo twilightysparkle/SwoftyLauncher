@@ -55,6 +55,7 @@ enum class HookGuardId : uint8_t {
     acclim_mode,
     audio_zones,
     phys_island,
+    splitscreen_finish,
     count,
 };
 
@@ -71,7 +72,7 @@ constexpr std::array<std::string_view, HOOK_GUARD_COUNT> HOOK_GUARD_NAMES = {
     "sequencer_records", "activity_resume",  "grid_reveal",      "track_probe",
     "reflect_delay",     "blank_element",    "option_condition", "ui_root_children",
     "penalty_car",       "career_steps",     "spare_heap",       "track_limit",
-    "acclim_mode",       "audio_zones",      "phys_island",
+    "acclim_mode",       "audio_zones",      "phys_island",      "splitscreen_finish",
 };
 
 constexpr std::string_view hook_guard_name(HookGuardId id) { return HOOK_GUARD_NAMES[size_t(id)]; }

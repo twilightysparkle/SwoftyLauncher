@@ -375,11 +375,21 @@ class Handler(BaseHTTPRequestHandler):
         self.require_post(method)
         req = json.loads(self.body() or b'{}')
         out = {}
-        if self.app.assets is not None:
-            for it in req.get('items', [])[:4000]:
-                res, mat, erp = it.get('res'), it.get('mat'), it.get('erp')
-                if res:
-                    out[f'{res}|{mat}'] = self.app.assets.geom(res, mat, erp)
+        # One answer per requested key, also when there is no game folder to read from or the request has
+        # more items than are resolved here: the editor keeps what it is given and asks again for keys that
+        # got no answer.
+        for i, it in enumerate(req.get('items', [])):
+            res, mat, erp = it.get('res'), it.get('mat'), it.get('erp')
+            if not res:
+                continue
+            # The editor spells a missing material as "null" in its key; JSON gives None here.
+            key = f"{res}|{'null' if mat is None else mat}"
+            if self.app.assets is None:
+                out[key] = {'error': 'no game folder loaded'}
+            elif i >= 4000:
+                out[key] = {'error': 'too many visuals in one request'}
+            else:
+                out[key] = self.app.assets.geom(res, mat, erp)
         self.send(200, {'visuals': out})
 
     def api_texture(self, method, q):

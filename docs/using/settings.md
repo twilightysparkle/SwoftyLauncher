@@ -91,7 +91,7 @@ The launcher refuses to start the move while F1 25 is open, a build is running o
 
 When your addons and saves are in the launcher's own folder, or the launcher is installed inside theirs, **Move…** moves nothing. It names the folder they are in, the one a junction or link resolves to, and points to the installer: install to a new, empty folder and the installer moves only the launcher's files there; see [Moving your addons and saves](/guide/installation#moving-your-addons-and-saves). A folder of their own inside the launcher's folder moves out as usual, without the launcher's files.
 
-If the launcher or the computer stops during a move, the next start finishes it or puts everything back. On Windows a program that has a file in the old folder open, or a terminal or File Explorer window in it, keeps the launcher from switching. The launcher waits for it for 15 seconds, then leaves everything where it was and names the programs to close. When the old copy can't be deleted, the message names it so you can delete it yourself.
+If the launcher or the computer stops during a move, the next start finishes it or puts everything back. On Windows a program that has a file in the old folder open, or a terminal or File Explorer window in it, keeps the launcher from switching. The launcher waits for it for 15 seconds, then leaves everything where it was and names the programs to close. When the old copy can't be deleted, the message names it so you can delete it yourself. If a program made the old folder again before the launcher started, both folders have files: the launcher leaves both as they are, names them, and offers the new one as in the next section if the old one has none of your addons.
 
 ### Finding your addons and saves
 

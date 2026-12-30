@@ -2,10 +2,12 @@
 #include "core/guards/garage/garage_crew_logic.hpp"
 #include "core/guards/guard.hpp"
 #include "core/guards/memory.hpp"
+#include "core/runtime/loader/hook_install.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
 
+#include <safetyhook.hpp>
 #include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
@@ -52,6 +54,12 @@
 // site_Game_GarageCrew_SceneRead the guard sets esi = 0 and continues at site_Game_GarageCrew_SceneTest, which takes
 // the game's own null path.
 //
+// The crew instance's update (0x1403836a0, r13 = the instance) places the crew around the parked car, the actor
+// named `vehicle` of garagecrew_vehicle that the spawn keeps at [self + 0x1a8]. It reads [car + 0x6f0] with no test,
+// so without that scene the game faults reading 0x6f0 (report 11422: an imported track in Time Trial). At that read,
+// found by signature, a null car goes on at the function's register restore, the target of its own early-out, and the
+// crew is not placed.
+//
 // The garage cutscene states (driver getting ready, crew working on the car, driver in the car and the others in
 // CUTSCENES below) read the team's record from the key they hold at [this + 0x31a]: after the 0x3fff0000 test they take
 // the record at [[[session + 0x290] + set * 0x10 + 0x2c8] + 8][team * 0x10 + 8] and read its label at +0x18 with no
@@ -79,6 +87,21 @@ constexpr const char *SETUP_SKIP = "site_Game_PitStops_CrewTemplateSkip";
 constexpr const char *SCENE_SITE = "site_Game_GarageCrew_SceneRead";
 constexpr const char *SCENE_TEST = "site_Game_GarageCrew_SceneTest";
 constexpr int LOG_FIRST = 8;
+constexpr uint64_t CREW_PARKED_CAR = 0x1a8;
+const runtime::Sig S_PARKED_CAR{"garage crew parked car read",
+                                "E8 ?? ?? ?? ?? C4 41 78 28 8D 00 02 00 00 49 8B 8D A8 01 00 00 C5 F8 28 B9 F0 06 00 00",
+                                0x3837d1,
+                                runtime::Sig::addr,
+                                0,
+                                5,
+                                0};
+const runtime::Sig S_UPDATE_END{"garage crew update end",
+                                "48 89 F9 C4 C1 F9 7E D0 C4 C1 F9 7E D9 E8 ?? ?? ?? ?? C5 F8 28 B4 24 D0 01 00 00",
+                                0x384562,
+                                runtime::Sig::addr,
+                                0,
+                                18,
+                                0};
 constexpr uint64_t MODULE_VEHICLE_SCENE = 0xd0, MODULE_EQUIPMENT_SCENE = 0xe0;
 
 guards::LogFirst<LOG_FIRST> dropped{"drops"};
@@ -87,6 +110,10 @@ uintptr_t setup_skip = 0;
 gc::SetupSkips setup_seen;
 uintptr_t scene_test = 0;
 guards::LogFirst<3> scene_skips{"ones"};
+
+safetyhook::MidHook parked_car_hook;
+uintptr_t update_end = 0;
+guards::LogFirst<3> no_car{"ones"};
 
 struct Log {
     uint32_t garage;
@@ -184,6 +211,31 @@ void scene_read(SwoftyContext *c)
     }
     c->rsi = 0;
     c->rip = scene_test;
+}
+
+void parked_car(safetyhook::Context &c)
+{
+    uint64_t car = 0;
+    if (!mem::read(c.r13 + CREW_PARKED_CAR, car) || !gc::scene_missing(car))
+        return;
+    c.rip = update_end;
+    if (auto line = no_car.note())
+        swofty::log("[garage] a garage crew has no parked car (no garage crew vehicle scene); the crew is not placed%s",
+                    line.tail);
+}
+
+void arm_parked_car()
+{
+    update_end = runtime::find(S_UPDATE_END, "crew parked car guard off", "garage");
+    const uintptr_t at = update_end ? runtime::find(S_PARKED_CAR, "crew parked car guard off", "garage") : 0;
+    if (!at)
+        return;
+    const runtime::loader::Installed r = runtime::loader::install(parked_car_hook, at, S_PARKED_CAR.what, parked_car);
+    if (!r) {
+        swofty::log("[garage] crew parked car guard off: the hook failed: %s", r.error.c_str());
+        return;
+    }
+    swofty::log("[garage] crew parked car guard armed: a crew with no parked car is left unplaced");
 }
 
 constexpr const char *CUTSCENES[][2] = {
@@ -298,6 +350,7 @@ private:
             swofty::log("[garage] pit stops crew guard off: needs %s and %s, which this build does not resolve", SETUP_SITE,
                         SETUP_SKIP);
         arm_cutscenes(set);
+        arm_parked_car();
         scene_test = swofty::api->resolve(SCENE_TEST);
         if (scene_test && swofty::api->resolve(SCENE_SITE))
             set.mixins.push_back({SCENE_SITE, SWOFTY_MIXIN_SITE, 100, (void *)&scene_read, nullptr});

@@ -498,6 +498,9 @@
 [garage] garage %u has no cars with a crew template; its pit stops crew is not set up
 [garage] garage %u: team %u car #%u has no pit stops crew template; its pit stops crew is not set up, the car still races
 [garage] the garage crew scene is missing for this track (garage crew scene 0x%llx, vehicle scene 0x%llx, equipment scene 0x%llx); no garage crew is shown%s
+[garage] a garage crew has no parked car (no garage crew vehicle scene); the crew is not placed%s
+[garage] crew parked car guard off: the hook failed: %s
+[garage] crew parked car guard armed: a crew with no parked car is left unplaced
 [garage] cutscene %s: team %u has no team record; showing no team
 [garage] cutscene team guard: %u of %u cutscene sites resolve with a no-team path on this build; the rest keep the game's lookup
 [garage] pit stops crew guard off: needs %s and %s, which this build does not resolve
@@ -826,6 +829,13 @@
 [log session/humans_first_guard.cpp]
 [cap] humans first: this session is a %s room, so its %zu cars keep the game's order and a human may get a vehicle id past %zu%s
 [cap] humans first: %zu cars, %zu of %zu humans moved to the front of the participant order (position old->new, the vehicle id when every entry before it resolves): %s%s
+
+[log session/splitscreen_finish_guard.cpp]
+[splitscreen] finish guard: the finished car has no in-car driver to gesture with, so the gesture is skipped (component %p): %s; logged once
+[splitscreen] finish guard driver note off: the hook failed: %s
+[splitscreen] finish guard off (SWOFTY_SPLITSCREEN_FINISH_GUARD=%s)
+[splitscreen] finish guard off: the hook failed: %s
+[splitscreen] finish guard armed: a split-screen finisher with no in-car driver gets no finish gesture instead of closing the game (%d of 3 driver notes on)
 
 [log session/track_probe_guard.cpp]
 [session] track probe set: no entry at index %llu (the set has %llu); the track loads without that asset group

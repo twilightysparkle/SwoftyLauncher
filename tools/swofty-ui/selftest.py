@@ -286,9 +286,44 @@ def test_server(tmp, game, ui, source):
         check(code == 200 and up['origin'].get('eaid') == SCENE, 'an uploaded export is matched to its scene')
         code, vis = c.call('/api/visuals', {'items': []})
         check(code == 200 and vis == {'visuals': {}}, 'POST /api/visuals')
+        code, vis = c.call('/api/visuals', {'items': [{'res': 'no/such&lod=0&mesh', 'mat': None}]})
+        check(code == 200 and 'error' in vis['visuals'].get('no/such&lod=0&mesh|null', {}),
+              f'every requested geom gets an answer, with null for a missing material: {vis}')
+        many = [{'res': f'no/such{i}&lod=0&mesh', 'mat': None} for i in range(4001)]
+        code, vis = c.call('/api/visuals', {'items': many})
+        check(code == 200 and len(vis['visuals']) == 4001, f'every geom gets an answer past the 4000th: {len(vis["visuals"])}')
+        check(vis['visuals']['no/such4000&lod=0&mesh|null'].get('error') == 'too many visuals in one request',
+              f'the 4001st says it was not resolved: {vis["visuals"].get("no/such4000&lod=0&mesh|null")}',)
         code, _ = c.call('/api/resource?erp=../../x.erp&name=a')
         check(code == 400, 'a path outside the UI archives is refused')
         test_references(c, catalog, export_dir)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_no_game(tmp):
+    export_dir = os.path.join(tmp, 'exports-no-game')
+    httpd = serve.make_server(serve.App(None, export_dir), '127.0.0.1', 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        c = Client(httpd.server_address[1])
+        code, cat = c.call('/api/catalog')
+        check(code == 200 and cat['uiDir'] is None and cat['scenes'] == [], f'a catalog without the game: {cat}')
+        code, vis = c.call('/api/visuals', {'items': [{'res': 'a&lod=0&mesh', 'mat': 'm'},
+                                                     {'res': 'b&lod=0&mesh', 'mat': None}, {'mat': 'm'}]})
+        check(code == 200, f'POST /api/visuals without the game: {vis}')
+        got = vis['visuals']
+        check(sorted(got) == ['a&lod=0&mesh|m', 'b&lod=0&mesh|null'], f'one answer per requested geom: {sorted(got)}')
+        check(all(v.get('error') == 'no game folder loaded' for v in got.values()),
+              f'each answer says the game folder is missing: {got}')
+        code, bad = c.call('/api/open?eaid=art/screens/selftest/grid.idf')
+        check(code == 400, f'opening a game scene without the game is refused: {code} {bad}')
+        code, up = c.call('/api/upload?name=grid.idf', scene_bytes(), headers={'Content-Type': 'application/octet-stream'})
+        check(code == 200 and up['stats']['elements'] == 5, f'opening a local file without the game: {up}')
+        code, r = c.call('/api/export', {'doc': up['doc'], 'ops': []})
+        check(code == 200 and r['checks']['ok'] and r['operations'] is None and r['operationsFile'] is None,
+              f'an export without the game: {r}')
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -377,6 +412,7 @@ def run(game_dir=None):
         check(I.Idf(data).to_bytes() == data, 'a synthetic scene round-trips')
         game, ui, source = test_discovery(tmp)
         test_server(tmp, game, ui, source)
+        test_no_game(tmp)
         if game_dir:
             check_game(game_dir)
     except Failed as ex:

@@ -465,14 +465,6 @@ int championship_season()
     return count <= MAX_SEASONS && index < count ? int(index) : -1;
 }
 
-std::string game_language()
-{
-    const SwoftyLang *lang = runtime::lang_table();
-    char code[16] = {};
-    size_t n = 0;
-    return lang && lang->language && lang->language(code, sizeof code, &n) == SWOFTY_ASSET_OK ? code : "";
-}
-
 struct Count {
     std::string stop;
     hc::RaceDates dates;
@@ -549,7 +541,7 @@ void warn_race_dates(const race_dates_warning::Seen &seen)
         return;
     const char *result = "the popup is off (SWOFTY_RACE_DATES_POPUP=1 turns it on)";
     if (race_dates_popup()) {
-        rw::Text text = rw::text(seen.warning, game_language());
+        rw::Text text = rw::text(seen.warning, runtime::game_language());
         if (runtime::popup_show(text.title, text.body, "swofty_core (race dates)") != SWOFTY_ASSET_OK) {
             told().forget(seen.career);
             result = "the popup is not available";

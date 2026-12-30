@@ -93,6 +93,9 @@ pub struct Built {
     /// The career type look the build mounted its career-scoped pak sets for; none when no addon has such a set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<String>,
+    /// Whether the look is a Create a Team career's; none when that changes none of the sets mounted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look_custom_team: Option<bool>,
     /// The career type databases the build made, in `careers/` beside the generated pak.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub careers: Vec<careers::CareerDb>,
@@ -480,6 +483,10 @@ pub fn build(
             a.custom_team = custom_team;
         }
     }
+    let look_custom_team = on
+        .iter()
+        .any(OnAddon::splits_by_own_team)
+        .then(|| source.career_custom_team());
     let look_lines = look_lines(&on, look.as_deref(), source.career_why());
     let race_base = hook::track_base(&game.track_rivals);
     let mut layered = stock::Layered::new(stock, &paks::containers(&on)).without(&paks::dropped(&on));
@@ -559,6 +566,7 @@ pub fn build(
             .map(|a| (a.id.clone(), a.native.clone()))
             .collect(),
         look,
+        look_custom_team,
         ..Built::default()
     };
     built.warnings.extend(std_lib.warnings.iter().cloned());

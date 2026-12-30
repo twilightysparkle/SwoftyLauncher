@@ -105,6 +105,13 @@ impl OnAddon {
             .any(|p| p.when.contains_key(CAREER) || p.when.contains_key(CUSTOM_TEAM))
     }
 
+    /// Whether the other answer to [`CUSTOM_TEAM`] would mount other sets.
+    pub fn splits_by_own_team(&self) -> bool {
+        let mut other = self.clone();
+        other.custom_team = !other.custom_team;
+        other.mounted_sets() != self.mounted_sets()
+    }
+
     /// The sets scoped to a career type that this addon mounts, and those it leaves out.
     pub fn career_sets(&self) -> (Vec<&str>, Vec<&str>) {
         let on = self.mounted_sets().unwrap_or_default();

@@ -264,6 +264,9 @@ pub(super) fn career_warnings(run: Run, shipped: &Shipped) -> Vec<String> {
     ) {
         out.push(line);
     }
+    if let Some(line) = crate::stdlib::careers::dates_line(&careers, run.order, run.addons) {
+        out.push(line);
+    }
     if let Some(line) = crate::stdlib::careers::play_line(&careers, run.order, run.addons) {
         out.push(line);
     }
