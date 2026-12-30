@@ -104,7 +104,7 @@ def main():
             env |= {"SWOFTY_DATA_DIR": str(root), "SWOFTY_REGISTRY_URL": base, "SWOFTY_SPEED_OUT": str(result), "SWOFTY_SPEED_T0": str(time.time() * 1000)}
             p = subprocess.Popen([exe], env=env)
             try:
-                p.wait(180)
+                p.wait(420)
             except subprocess.TimeoutExpired:
                 p.kill()
             log = root / "state/launcher-app.log"
@@ -112,6 +112,8 @@ def main():
                 shutil.copy(log, out / f"{name}-{r}.log")
             if not result.exists():
                 print(f"{name} round {r}: no result (exit {p.returncode})", flush=True)
+                print(log.read_text(errors="replace")[-3000:] if log.exists() else "no log", flush=True)
+                sys.exit(1)
                 continue
             rows = [json.loads(l) for l in result.read_text().splitlines()]
             seen[name].append(rows)

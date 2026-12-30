@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         lto: [thin, 'false']
-        run: [1, 2, 3]
+        run: [1]
     env:
       CARGO_PROFILE_RELEASE_LTO: ${{ matrix.lto }}
     steps:
@@ -40,7 +40,7 @@ jobs:
     name: Measure on machine ${{ matrix.machine }}
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -49,9 +49,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: launcher-*-${{ matrix.machine }}
+          pattern: launcher-*-1
           path: builds
-      - run: python tools/speed-try/run.py result 4 thin=builds/launcher-thin-${{ matrix.machine }}/swofty-launcher.exe off=builds/launcher-false-${{ matrix.machine }}/swofty-launcher.exe
+      - run: python tools/speed-try/run.py result 4 thin=builds/launcher-thin-1/swofty-launcher.exe off=builds/launcher-false-1/swofty-launcher.exe
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -7,9 +7,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-const FRAMES: usize = 600;
+const FRAMES: usize = 300;
 /// Wheel frames before the direction turns.
-const TURN: usize = 150;
+const TURN: usize = 75;
 
 pub(crate) fn wanted() -> Option<std::path::PathBuf> {
     std::env::var_os("SWOFTY_SPEED_OUT").map(Into::into)
@@ -55,7 +55,6 @@ fn frame(run: Rc<RefCell<Run>>, list: ListState, window: &mut Window, cx: &mut A
         cx,
     );
     let fed = Instant::now();
-    window.refresh();
     window.draw(cx).clear(cx);
     let drawn = Instant::now();
     {
@@ -69,7 +68,6 @@ fn frame(run: Rc<RefCell<Run>>, list: ListState, window: &mut Window, cx: &mut A
         }
     }
     window.on_next_frame(move |window, cx| frame(run, list, window, cx));
-    window.request_animation_frame();
 }
 
 impl Shell {
@@ -89,7 +87,7 @@ pub(crate) fn start(shell: Entity<Shell>, window: &mut Window, cx: &mut App) {
     // The first callback runs before the frame with the shell in it, the second after.
     window.on_next_frame(move |window, _| {
         window.on_next_frame(move |_, _| first.set(since_start()));
-        window.request_animation_frame();
+        window.refresh();
     });
     window
         .spawn(cx, async move |cx| {
