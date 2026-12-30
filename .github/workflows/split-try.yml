@@ -1,0 +1,59 @@
+name: Release binaries in one job and in two
+
+# For a measurement only, not for main: both ways of building one commit, then the files the release takes compared.
+on:
+  push:
+    branches: [try/split-release-build]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  TAG: 3e6b17e54e00ea82dfabf46a890bae19f245c5a4
+
+jobs:
+  one:
+    name: One job
+    uses: Swofty-Developments/SwoftyLauncher/.github/workflows/release-binaries.yml@3e6b17e54e00ea82dfabf46a890bae19f245c5a4
+    with:
+      ref: 3e6b17e54e00ea82dfabf46a890bae19f245c5a4
+
+  two:
+    name: Two jobs
+    uses: ./.github/workflows/release-binaries.yml
+    with:
+      ref: 3e6b17e54e00ea82dfabf46a890bae19f245c5a4
+
+  compare:
+    name: Compare the files (${{ matrix.system }})
+    needs: [one, two]
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [linux, windows]
+    steps:
+      # As release.yml takes them.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ matrix.system }}-binaries-*
+          merge-multiple: true
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Unbundle the binaries
+        shell: bash
+        run: |
+          for part in launcher tools; do tar xf "${{ matrix.system }}-$part.tar" && rm "${{ matrix.system }}-$part.tar"; done
+          find . -type f | xargs ls -l
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.system }}-binaries
+          path: old
+      - shell: bash
+        run: |
+          cd old; [ ! -f linux-binaries.tar ] || { tar xf linux-binaries.tar; rm linux-binaries.tar; }; cd ..
+          diff <(cd old && find . -type f | sort) <(find target dist -type f | sed 's|^|./|' | sort) && echo "same files"
+          for f in $(cd old && find . -type f); do
+            echo "RESULT $f $(stat -c %s "old/$f") $(stat -c %s "$f") bytes differ: $(cmp -l "old/$f" "$f" 2>/dev/null | wc -l)"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
