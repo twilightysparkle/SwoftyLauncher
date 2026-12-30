@@ -23,6 +23,8 @@ struct Minute {
     std::vector<pace::Hog> hogs;
     std::vector<std::string> tools, modules;
     std::vector<memory::Process> processes;
+    // The launcher's own processes, read every minute.
+    std::vector<memory::Group> launched;
     double memory_ms = 0;
 };
 

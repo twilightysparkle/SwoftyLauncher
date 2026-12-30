@@ -3,6 +3,7 @@
 use std::io::Write;
 use std::process::{Child, ChildStdin};
 use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,7 +20,8 @@ pub(super) enum Run {
 
 pub(super) struct Live {
     pub(super) child: Child,
-    pub(super) stdin: ChildStdin,
+    /// None once closed, which asks the program to exit.
+    pub(super) stdin: Option<ChildStdin>,
     pub(super) lines: Receiver<String>,
     pub(super) next: u64,
     pub(super) profile: ProfileInfo,
@@ -51,6 +53,17 @@ pub(super) fn reply_range(line: &str) -> Option<(u64, std::ops::Range<usize>)> {
     Some((reply.id, start..start + reply.result.get().len()))
 }
 
+impl Live {
+    /// Closes the program's stdin and waits up to `wait` for it to exit; dropping then kills one that has not.
+    pub(super) fn close(mut self, wait: Duration) {
+        drop(self.stdin.take());
+        let until = Instant::now() + wait;
+        while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
 impl Drop for Live {
     fn drop(&mut self) {
         self.child.kill().ok();
@@ -65,9 +78,10 @@ pub(super) fn to_value(v: impl Serialize) -> Result<Value> {
 pub(super) fn send(live: &mut Live, message: &impl Serialize) -> std::result::Result<(), String> {
     let mut line = serde_json::to_vec(message).map_err(|e| e.to_string())?;
     line.push(b'\n');
-    live.stdin
+    let stdin = live.stdin.as_mut().ok_or("stopped reading (closed)")?;
+    stdin
         .write_all(&line)
-        .and_then(|()| live.stdin.flush())
+        .and_then(|()| stdin.flush())
         .map_err(|e| format!("stopped reading ({e})"))
 }
 

@@ -259,7 +259,7 @@ public:
     const std::optional<WeekendView> &weekend() const;
     const std::optional<SessionView> &session() const;   // type, group, track, weather, laps, setup mode
     const std::optional<Entrant> &player() const;        // the human's car while a session has cars; empty otherwise
-    std::span<const Entrant> participants() const;   // every car of the session: car and human (driver, team, vehicle stay empty)
+    std::span<const Entrant> participants() const;   // every car of the session: car, human, driver and vehicle (team stays empty)
     bool in(const Selector &s) const;
 
     // the effective record of this moment's own thing: the season of the career, the package of a GP,
@@ -288,6 +288,7 @@ The context is a small handle over facts the core caches once per lifecycle chan
 ```
 
 - **A field that doesn't apply is empty:** `session()` in the menus, `career()` in Grand Prix.
+- **`driver` and `vehicle` of an entrant** name the registry record for the car's game row when there is one, else `game/<row>`. Both are empty until the car is read, and `driver` stays empty for a car without one (the safety car) and for a driver outside the game database's driver table. A driver who changes during a session shows within about a second.
 - **Live per-car values** (position, lap, tyres) are in the event's payload, not the context.
 - **The name** is `swofty::events::Context`. `swofty::Context` is a different type: the register file that mid-hooks use.
 

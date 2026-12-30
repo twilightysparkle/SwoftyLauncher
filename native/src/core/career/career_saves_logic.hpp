@@ -728,6 +728,20 @@ private:
     std::vector<Value> careers_;
 };
 
+struct Who {
+    std::string driver, team;
+};
+
+// A career record's driver and team: what an add-on described, else the player's team. The player's driver is a record
+// id and no name, and the launcher titles the career with what is stored, so it is never taken.
+template <class Player> Who who_of(const std::string &driver, const std::string &team, const Player *player)
+{
+    Who who{driver, team};
+    if (who.team.empty() && player)
+        who.team = player->team;
+    return who;
+}
+
 inline std::string label_of(std::string_view content, std::string_view driver, std::string_view team, int season)
 {
     std::string out = std::string(content);

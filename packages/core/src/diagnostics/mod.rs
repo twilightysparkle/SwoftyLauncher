@@ -10,6 +10,7 @@ pub mod gpu_memory;
 pub mod heap_error;
 pub mod known_problems;
 pub mod launch;
+pub mod launcher_memory;
 pub mod live_memory;
 pub(crate) mod long_work;
 pub mod memory_end;

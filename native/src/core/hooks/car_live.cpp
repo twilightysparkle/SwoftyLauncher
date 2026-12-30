@@ -487,10 +487,15 @@ struct Identity {
     uintptr_t car = 0;
     bool known = false;
     car_identity::Refs refs;
+    uint32_t driver = 0; // the entrant's driver ref as it was read, for driver_changed
 };
 
 Identity g_identity[car_live::MAX_CARS];
 uint32_t g_waiting = 0;
+
+constexpr uint32_t NO_ENTRANT = ~uint32_t(0);
+
+uint32_t driver_ref(const ids::Ids &e) { return uint32_t(e.driver_domain) << 16 | e.driver; }
 
 const car_identity::Refs *identity_of(uint32_t index, uintptr_t car)
 {
@@ -523,6 +528,7 @@ const car_identity::Refs *identity_of(uint32_t index, uintptr_t car)
                         "car.profile team, vehicle or driver selector picks it",
                         index);
         id.refs = {};
+        id.driver = NO_ENTRANT;
         id.known = true;
         id.gen = gen;
         return &id.refs;
@@ -554,6 +560,7 @@ const car_identity::Refs *identity_of(uint32_t index, uintptr_t car)
         seen.driver = rows::driver_label(e.driver);
     static const std::vector<std::string> no_chain;
     id.refs = car_identity::refs_of(seen, facts ? facts->chain : no_chain, identity_index(), registry_source());
+    id.driver = driver_ref(e);
     id.known = true;
     id.gen = gen;
     std::string kind = e.team_kind == ids::MY_TEAM      ? " (a My Team car)"
@@ -564,6 +571,23 @@ const car_identity::Refs *identity_of(uint32_t index, uintptr_t car)
     if (g_logged.insert("car:" + std::to_string(epoch) + ":" + std::to_string(index) + ":" + line).second)
         swofty::log("[cars] car %u: %s", index, line.c_str());
     return &id.refs;
+}
+
+// Whether the car's entrant names another driver than the one its refs were read from. The refs are then dropped, so the
+// next identity_of reads them again.
+bool driver_changed(uint32_t index)
+{
+    if (index >= car_live::MAX_CARS || !g_identity[index].known)
+        return false;
+    ids::Ids e;
+    std::string why;
+    ids::Read r = ids::read_car(index, e, &why);
+    if (r != ids::Read::ok && r != ids::Read::no_entrant)
+        return false;
+    if (g_identity[index].driver == (r == ids::Read::ok ? driver_ref(e) : NO_ENTRANT))
+        return false;
+    g_identity[index] = Identity{};
+    return true;
 }
 
 void check_names(const std::vector<car_profile::Entry> &entries)
@@ -700,8 +724,8 @@ void sync_players()
     auto facts = core().current();
     if (!facts)
         return;
-    // The vehicle of each participant (and so of the player): the registry record of the car when one names its
-    // vehicle row, else game/<row>. Addons read it from the event context and SwoftyLapHost.player_label(1).
+    // The driver and vehicle of each participant (and so of the player): the registry record when one names the game's
+    // row, else game/<row>. Addons read them from the event context; SwoftyLapHost.player_label(1) is the vehicle.
     auto identify = [](uint32_t car, Entrant &out) {
         void *handle = nullptr;
         if (Ops::op_car(car, &handle, nullptr) != SWOFTY_ASSET_OK)
@@ -709,13 +733,11 @@ void sync_players()
         const car_identity::Refs *refs = identity_of(car, reinterpret_cast<uintptr_t>(handle));
         if (!refs)
             return false;
-        out.vehicle.clear();
-        for (const auto &id : refs->vehicle)
-            if (out.vehicle.empty() || out.vehicle.starts_with("game/"))
-                out.vehicle = id;
+        out.vehicle = player_facts::record_of(refs->vehicle);
+        out.driver = player_facts::record_of(refs->driver);
         return true;
     };
-    auto change = player_facts::sync<Ops>(g_players, *facts, session_control_mode, identify);
+    auto change = player_facts::sync<Ops>(g_players, *facts, session_control_mode, identify, driver_changed, GetTickCount64());
     if (!change)
         return;
     const bool seen = facts->epoch == g_epoch;

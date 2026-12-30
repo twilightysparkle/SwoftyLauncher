@@ -1,5 +1,6 @@
 #include "core/runtime/loader/mixin_manager.hpp"
 
+#include <cstdio>
 #include <mutex>
 #include <string>
 
@@ -29,11 +30,21 @@ bool MixinManager::core_set_active(const char *name) const
 
 std::string MixinManager::code_owner(uintptr_t addr) const
 {
+    char out[512];
+    code_owner_into(addr, out, sizeof out);
+    return out;
+}
+
+void MixinManager::code_owner_into(uintptr_t addr, char *out, size_t cap) const
+{
     for (auto &m : addons_)
         for (auto &x : m.mixins)
-            if (reinterpret_cast<uintptr_t>(x.handler) == addr && SWOFTY_MIXIN_KIND(x.kind) != SWOFTY_MIXIN_PATCH)
-                return m.name + " " + kind_name(x.kind) + (x.target.empty() ? "" : " " + x.target) + " handler";
-    return patches.trampoline_owner(addr);
+            if (reinterpret_cast<uintptr_t>(x.handler) == addr && SWOFTY_MIXIN_KIND(x.kind) != SWOFTY_MIXIN_PATCH) {
+                std::snprintf(out, cap, "%s %s%s%s handler", m.name.c_str(), kind_name(x.kind), x.target.empty() ? "" : " ",
+                              x.target.c_str());
+                return;
+            }
+    patches.trampoline_owner_into(addr, out, cap);
 }
 
 std::string MixinManager::overwrite_on(const std::string &binding, uintptr_t at) const
@@ -84,3 +95,5 @@ std::string mixin_occupying(uintptr_t at) { return loader::mixins().occupying(at
 }
 
 std::string core_code_owner(uintptr_t addr) { return runtime::loader::mixins().code_owner(addr); }
+
+void core_code_owner_into(uintptr_t addr, char *out, size_t cap) { runtime::loader::mixins().code_owner_into(addr, out, cap); }

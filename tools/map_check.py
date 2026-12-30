@@ -1,9 +1,43 @@
-import argparse, hashlib, json, os, struct, subprocess, sys
+import argparse, glob, hashlib, json, os, struct, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import erp, gamedb, vtf
 
 ZSTD_MAGIC = b'\x28\xb5\x2f\xfd'
+UI_DIR = '2025_asset_groups/ui_package/'
+TRACKS_DIR = '2025_asset_groups/environment_package/tracks/'
+SLOT_DIR = 'ui_package/texture_arrays/invitational_events/event_images/'
+ASSETS = 'swofty/assets.json'
+TEXTURE_RESOURCES = ('.uidb', '.uidta', '.texarray', '.texarray.image')
+# The game's own screens the launcher's menus rewrite, with or without addons that have settings, an MFD page or
+# pit graphics (packages/core/src/games/f1_25/ui). A menu that starts rewriting another one adds it here.
+MENU_RESOURCES = frozenset(f'eaid://ui_package/{n}' for n in '''
+    flows.ui region_loading.uiconfig mfd/mfd.ui_mfd_metadata templates/hud_dynamic_templates.ui
+    routes/routes.uir routes/routes_frontend_general.uir routes/routes_f1_world.uir
+    routes/routes_customisation_and_store.uir routes/routes_career_wizard.uir
+    routes/routes_career_customisation.uir
+    message_data/hud_messages.uimsg message_data/onlineservices_messages.uimsg
+    screens/f1_world_activity_container.ui screens/f1_world_container.ui screens/fe_career.ui
+    screens/fe_career_dlc_select.ui screens/fe_home.ui screens/frontend_transition.ui screens/home_solo.ui
+    screens/laptop_overview.ui screens/leaderboard_container.ui screens/pause.ui screens/persistent.ui
+    screens/playercard.ui screens/track_select.ui
+    art/screens/frontend/fe_career.idf art/screens/frontend/fe_home.idf
+    art/screens/modular_menu/mm_mp_gp_create.idf art/screens/track_select/track_select.idf
+    art/screens/vehicle_type/vehicle_type.idf art/osd/components/dial/mfd_car_settings_row.idf
+    art/osd/components/pit_stop/pit_lane_open.idf art/osd/components/pit_stop/pit_lane_time.idf
+'''.split())
+LIST_SCENES = 'art/components/leaderboards/custom_track_select/swofty_'
+# What the launcher's menus add under a name of its own; anything else they add is a copy of a game resource.
+LAUNCHER_RESOURCES = frozenset(f'eaid://ui_package/{n}' for n in [
+    'art/components/options/options_spawned/swofty_o_row.idf',
+    'art/components/options/options_spawned/swofty_o_career_row.idf',
+    f'{LIST_SCENES}gp_track_stack.idf', f'{LIST_SCENES}gp_track_pill.idf',
+    f'{LIST_SCENES}tt_track_stack.idf', f'{LIST_SCENES}tt_track_pill.idf', f'{LIST_SCENES}tt_track_header.idf',
+    'art/screens/lobby/swofty_gp_track_select.idf', 'art/screens/team_select/swofty_team_select.idf',
+    'art/textures/swofty/era_rows/row_fade.tif', 'art/textures/swofty/era_rows/row_fade.tif.image',
+    'art/texture_arrays/overrides.uidb/overrides.settings.swofty_addons.texarray',
+    'art/texture_arrays/overrides.uidb/overrides.settings.swofty_addons.texarray.image',
+])
 
 try:
     import zstandard
@@ -33,6 +67,9 @@ class Archive:
                 out.append((f.read(packed), size))
         return out
 
+    def packed(self, name):
+        return [b for b, _ in self.raw(self.by[name])]
+
     def data(self, r):
         return [unzstd(b, size) if b[:4] == ZSTD_MAGIC else b for b, size in self.raw(r)]
 
@@ -43,6 +80,7 @@ class Archive:
 class Report:
     def __init__(self):
         self.fails = 0
+        self.not_judged = set()
 
     def check(self, ok, msg):
         print(('ok   ' if ok else 'FAIL ') + msg)
@@ -54,7 +92,7 @@ def fnv(path, h=None):
     return gamedb.fnv1a64(path.encode()) if h is None else gamedb.fnv1a64(path.encode(), h)
 
 
-def check_db(rep, path, codes, slots):
+def check_db(rep, path, codes, groups):
     data = open(path, 'rb').read()
     recs = gamedb.read(data)
     rep.check(gamedb.write(recs) == data, f'database re-serialises byte-identically ({len(recs)} records)')
@@ -73,8 +111,8 @@ def check_db(rep, path, codes, slots):
         rep.check(j is not None, f'{code}: track resource {label} exists inside the {res_n}-row count')
         if j is not None:
             group = db.get(fnv(f'tracks.track_resource.TrackResource_{j}.worldAssetGroup'))
-            rep.check(any(s in group for s in slots.get(code, [])),
-                      f'{code}: world asset group {group} is the slot the plan fills')
+            rep.check(any(g in group for g in groups[code]),
+                      f'{code}: world asset group {group} is the one the build fills')
         listed = [v for k, v in db.items() if ',' in v and code in v.split(',') and 'melbourne' in v.split(',')]
         rep.check(len(listed) > 0, f'{code}: listed in {len(listed)} available_tracks list(s)')
     return db
@@ -148,16 +186,93 @@ def check_reader_keys(rep, exe, original, built, manifests, codes):
             need(f'{code}: TrackData {label} from {base}', old, o[base], n[code])
 
 
-def check_same_layout(rep, label, original, mine, allowed=None):
+def check_same_layout(rep, label, original, mine, allowed):
     a, b = Archive(original), Archive(mine)
     rep.check(a.names() == b.names(), f'{label}: same {len(a.names())} resources in the same order')
-    changed = [n for n in a.names() if [x[0] for x in a.raw(a.by[n])] != [x[0] for x in b.raw(b.by[n])]]
+    changed = [n for n in a.names() if n in b.by and a.packed(n) != b.packed(n)]
     bad = [n for n in changed if not b.md5_ok(b.by[n])]
     rep.check(not bad, f'{label}: {len(changed)} rewritten resource(s), all with a correct MD5')
-    if allowed is not None:
-        stray = [n for n in changed if not allowed(n, b.by[n])]
-        rep.check(not stray, f'{label}: only the intended resources changed {stray[:3]}')
+    stray = [n for n in changed if not allowed(n, b.by[n])]
+    rep.check(not stray, f'{label}: only the intended resources changed {stray[:3]}')
     return b, changed
+
+
+class GameUi:
+    def __init__(self, game):
+        self.game = game
+        self.index = None
+
+    def holds(self, archive, name):
+        if self.index is None:
+            self.index = {}
+            pattern = os.path.join(glob.escape(os.path.join(self.game, UI_DIR)), '**', '*.erp')
+            for path in glob.glob(pattern, recursive=True):
+                a = Archive(path)
+                for n in a.names():
+                    self.index.setdefault(n, []).append(a)
+        mine = archive.packed(name)
+        return any(a.packed(name) == mine for a in self.index.get(name, []))
+
+
+def check_ui(rep, label, original, mine, game_ui):
+    a, b = Archive(original), Archive(mine)
+    names = a.names()
+    rep.check(b.names()[:len(names)] == names, f'{label}: keeps the {len(names)} resources of the game in their order')
+    changed = [n for n in names if n in b.by and a.packed(n) != b.packed(n)]
+    added = [n for n in b.names() if n not in a.by]
+    own = [n for n in added if n in LAUNCHER_RESOURCES]
+    rep.not_judged.update(n for n in changed if n in MENU_RESOURCES)
+    bad = [n for n in changed + own if not b.md5_ok(b.by[n])]
+    rep.check(not bad, f'{label}: {len(changed)} rewritten and {len(added)} added resource(s), MD5 correct {bad[:3]}')
+    stray = [n for n in changed if not (n.endswith(TEXTURE_RESOURCES) or n in MENU_RESOURCES)]
+    rep.check(not stray, f'{label}: rewrites only textures and what the launcher\'s menus change {stray[:3]}')
+    foreign = [n for n in added if n not in own and not game_ui.holds(b, n)]
+    rep.check(not foreign, f'{label}: adds only the launcher\'s own resources and copies of the game\'s {foreign[:3]}')
+
+
+def track_file(code):
+    return f'{TRACKS_DIR}{code}/{code}.erp'
+
+
+def track_packages(maps, planned):
+    found = {}
+    for folder in sorted(os.listdir(maps)):
+        base = os.path.join(maps, folder)
+        for pattern in ('track', '', '*', os.path.join('*', '*')):
+            for path in sorted(glob.glob(os.path.join(glob.escape(base), pattern, 'manifest.json'))):
+                m = json.load(open(path))
+                code = m.get('track_code') or (folder if pattern in ('track', '') else None)
+                if code and m.get('erp') and (code not in found or planned.get(code) == folder != found[code][2]):
+                    found[code] = (os.path.dirname(path), m, folder)
+    return {c: f[0] for c, f in found.items()}, {c: f[1] for c, f in found.items()}
+
+
+def check_own_path(rep, code, files, package):
+    rel = track_file(code)
+    pkg, mine = Archive(package), Archive(files[rel])
+    ai = [Archive(src) for r, src in sorted(files.items()) if r.startswith(f'{TRACKS_DIR}{code}/ai/')]
+    held = set(mine.names()).union(*(a.names() for a in ai))
+    missing = [n for n in pkg.names() if n not in held]
+    rep.check(not missing, f'{rel}: with its {len(ai)} AI archive(s) holds all {len(pkg.names())} package '
+                           f'resources {missing[:3]}')
+    changed, bad = 0, []
+    for a in [mine] + ai:
+        for n in a.names():
+            if n in pkg.by and a.packed(n) != pkg.packed(n) and a.data(a.by[n]) != pkg.data(pkg.by[n]):
+                changed += 1
+                if not a.md5_ok(a.by[n]):
+                    bad.append(n)
+    rep.check(not bad, f'{rel}: {changed} changed resource(s) carry a correct MD5 {bad[:3]}')
+
+
+def check_groups(rep, codes, loader):
+    groups = {}
+    if ASSETS in loader:
+        groups = {g['group']: g['erps'] for g in json.load(open(loader[ASSETS])).get('asset_groups', [])}
+    for code in codes:
+        root = f'asset_groups/environment_package/tracks/{code}/'
+        for group in (f'{root}{code}.assetgroup', f'{root}wep/{code}_common.assetgroup'):
+            rep.check(track_file(code) in groups.get(group, []), f'{code}: {ASSETS} loads it for {group}')
 
 
 def main():
@@ -172,31 +287,43 @@ def main():
     exe = a.exe or os.path.join(a.game, 'F1_25.exe')
     plan = json.load(open(os.path.join(a.overlay, 'plan.json')))
     rep = Report()
-    dirs, manifests = {}, {}
-    for c in os.listdir(a.maps):
-        for d in (os.path.join(a.maps, c, 'track'), os.path.join(a.maps, c)):
-            if os.path.isfile(os.path.join(d, 'manifest.json')):
-                m = json.load(open(os.path.join(d, 'manifest.json')))
-                code = m.get('track_code') or c
-                dirs[code], manifests[code] = d, m
-                break
-    codes = list(dirs)
-    slot_dir = 'ui_package/texture_arrays/invitational_events/event_images/'
+    planned = {t['code']: t.get('addon') for t in plan.get('tracks', [])}
+    recorded = set(plan.get('recorded', []))
+    dirs, manifests = track_packages(a.maps, planned)
+    files = {**plan['add'], **plan['replace']}
     slots = {}
     for rel, src in plan['replace'].items():
-        if slot_dir in rel and rel.endswith('.erp'):
+        if SLOT_DIR in rel and rel.endswith('.erp'):
             names = set(Archive(src).names())
-            for c in codes:
+            for c in dirs:
                 if f'eaid://environment_package/tracks/{c}/wep/{c}_common.wep' in names:
                     slots.setdefault(c, []).append(os.path.basename(rel)[:-4])
-    codes = [c for c in codes if c in slots]
-    print('maps in this build:', ', '.join(f'{c} -> {slots[c]}' for c in codes))
+    own_path = [c for c in dirs if c not in slots and track_file(c) in files]
+    codes = list(slots) + own_path
+    for code, addon in sorted(planned.items()):
+        if code not in dirs:
+            rep.check(False, f'{code}: not checked, no track package of {addon} under {a.maps}')
+        elif code not in codes:
+            rep.check(False, f'{code}: the build holds neither its archive nor an event slot with it')
+    print('maps in this build:', ', '.join(
+        f'{c} -> {slots[c]}' if c in slots else f'{c} -> its own path' for c in codes) or 'none this check knows')
+    rowed = [c for c in codes if planned.get(c) not in recorded]
+    for c in codes:
+        if c not in rowed:
+            print(f'skip {c}: database rows; its track record adds them in game')
+    groups = {c: slots.get(c) or [f'environment_package/tracks/{c}/wep/{c}_common.assetgroup'] for c in rowed}
+    if rowed:
+        rep.check(any(r.endswith('gamedatabases.2025.bin') for r in plan['replace']), 'the build has a game database')
+    for c in own_path:
+        check_own_path(rep, c, files, os.path.join(dirs[c], manifests[c]['erp']))
+    check_groups(rep, own_path, plan.get('loader', {}))
+    game_ui = GameUi(a.game)
     for rel, src in sorted(plan['replace'].items()):
         orig = os.path.join(a.game, rel)
         if rel.endswith('gamedatabases.2025.bin'):
-            built = check_db(rep, src, codes, slots)
+            built = check_db(rep, src, rowed, groups)
             if os.path.isfile(exe):
-                check_reader_keys(rep, exe, orig, built, manifests, codes)
+                check_reader_keys(rep, exe, orig, built, manifests, rowed)
             else:
                 print(f'skip reader keys: no {exe}')
         elif any(rel.endswith(f'/{s[0]}.erp') for s in slots.values()):
@@ -209,19 +336,22 @@ def main():
             rewritten = [n for n in pkg.names() if [x[0] for x in pkg.raw(pkg.by[n])] != [x[0] for x in mine.raw(mine.by[n])]]
             rep.check(all(mine.md5_ok(mine.by[n]) for n in rewritten),
                       f'{rel}: {len(rewritten)} repointed resource(s) carry a correct MD5')
-        elif '/f1_2026_vehicle_package/' in rel:
+        elif '/f1_2026_vehicle_package/' in rel and not rel.startswith(TRACKS_DIR):
             mine, changed = check_same_layout(rep, rel, orig, src, lambda n, r: r[1] == 'VTF')
             for n in changed:
                 t = vtf.parse(mine.data(mine.by[n])[0])
                 have = vtf.track_settings(t)
                 rep.check(all(c in have for c in codes if manifests[c].get('ers')), f'{n}: has ERS settings for every map')
-        elif rel.startswith('2025_asset_groups/ui_package/') and slot_dir not in rel:
-            check_same_layout(rep, rel, orig, src, lambda n, r: n.endswith(('.uidb', '.uidta', '.texarray', '.texarray.image')))
-        elif slot_dir in rel:
+        elif rel.startswith(UI_DIR) and SLOT_DIR not in rel:
+            check_ui(rep, rel, orig, src, game_ui)
+        elif SLOT_DIR in rel:
             mine, stock = Archive(src), Archive(orig)
             rep.check(set(stock.names()) <= set(mine.names()), f'{rel}: keeps its stock pictures and adds {len(mine.names()) - len(stock.names())}')
     for rel, src in sorted(plan['add'].items()):
         rep.check(os.path.isfile(src), f'{rel}: source exists')
+    if rep.not_judged:
+        names = ', '.join(sorted(n.removeprefix('eaid://ui_package/') for n in rep.not_judged))
+        print(f'not judged: {len(rep.not_judged)} screens the launcher rewrites: {names}')
     print('failures', rep.fails)
     sys.exit(1 if rep.fails else 0)
 

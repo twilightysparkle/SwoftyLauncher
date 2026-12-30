@@ -48,6 +48,7 @@ public:
     bool core_set_active(const char *name) const;
     bool closed() const { return closed_; }
     std::string code_owner(uintptr_t addr) const;
+    void code_owner_into(uintptr_t addr, char *out, size_t cap) const;
     std::string overwrite_on(const std::string &binding, uintptr_t at) const;
     size_t load_index(uint64_t module) const;
     std::string occupying(uintptr_t at) const;

@@ -292,6 +292,35 @@ static void memory_groups()
     CHECK(mem::holders(loop).unnamed_count == 3);
 }
 
+static void memory_launched()
+{
+    CHECK_EQ(mem::launched_as("helper.exe", "C:\\Users\\x\\AppData\\Roaming\\swofty\\Addons\\swofty.uniforms\\bin\\helper.exe"),
+             "helper swofty.uniforms");
+    CHECK_EQ(mem::launched_as("Swofty-Launcher.exe", "C:\\a\\swofty-launcher.exe"), "launcher");
+    CHECK_EQ(mem::launched_as("conhost.exe", ""), "console hosts");
+    std::vector<mem::Process> all(4);
+    all[0].pid = 1, all[0].name = "steam.exe";
+    all[1].pid = 2, all[1].parent = 1, all[1].name = "swofty.exe";
+    all[2].pid = 3, all[2].parent = 2, all[2].name = "helper.exe";
+    all[3].pid = 4, all[3].parent = 1, all[3].name = "other.exe";
+    std::unordered_map<uint32_t, const mem::Process *> by_pid;
+    for (const mem::Process &p : all)
+        by_pid.emplace(p.pid, &p);
+    CHECK(mem::is_launchers(all[1], by_pid) && mem::is_launchers(all[2], by_pid));
+    CHECK(!mem::is_launchers(all[0], by_pid) && !mem::is_launchers(all[3], by_pid));
+    CHECK(mem::launched_line(60, {}).empty());
+    CHECK_EQ(mem::launched_line(60, {{"cli", 30 * MB, 1}, {"web views", 300 * MB, 11}}),
+             "[perf] last 60 s: launcher processes, MiB private commit: 330 in all; web views 300 in 11, cli 30");
+    std::vector<mem::Group> many(100, mem::Group{"helper swofty.an-addon-with-a-long-id", 10 * MB, 1});
+    std::string cut = mem::launched_line(60, many);
+    size_t named = 0;
+    for (size_t at = cut.find("helper "); at != std::string::npos; at = cut.find("helper ", at + 1))
+        named++;
+    CHECK(cut.size() < 2000);
+    CHECK(cut.find(", and " + std::to_string(100 - named) + " more not named (" + std::to_string(10 * (100 - named)) + ")") !=
+          std::string::npos);
+}
+
 static void memory_watch()
 {
     mem::Watch steps;
@@ -344,6 +373,7 @@ int main()
     event_lines();
     slots();
     memory_groups();
+    memory_launched();
     memory_watch();
     memory_warning();
     if (g_fail) {

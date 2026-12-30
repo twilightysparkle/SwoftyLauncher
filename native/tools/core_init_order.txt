@@ -127,6 +127,7 @@ init
   src/core/career/hub_tab.cpp
   src/core/diagnostics/tyre_models.cpp
   src/core/guards/cars/tyre_slots.cpp
+  src/core/diagnostics/race_watch.cpp
   src/core/guards/engine/watchdog_grace.cpp
   src/core/career/my_team/switch.cpp
   src/core/career/my_team/identity.cpp
@@ -429,6 +430,7 @@ exit
   src/core/career/my_team/identity.cpp
   src/core/career/my_team/switch.cpp
   src/core/guards/engine/watchdog_grace.cpp
+  src/core/diagnostics/race_watch.cpp
   src/core/guards/cars/tyre_slots.cpp
   src/core/diagnostics/tyre_models.cpp
   src/core/career/hub_tab.cpp

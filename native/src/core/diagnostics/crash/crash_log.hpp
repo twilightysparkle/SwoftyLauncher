@@ -33,7 +33,7 @@ extern Recorder recorder;
 
 std::wstring data_folder();
 std::string fmt(const char *f, ...);
-void diag_line(const std::string &s);
+void diag_line(const char *s);
 void cl(const char *f, ...);
 void tap(const char *f, ...);
 

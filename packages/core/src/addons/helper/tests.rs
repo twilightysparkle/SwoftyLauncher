@@ -219,6 +219,77 @@ while read -r l; do echo '{"id":1,"result":{"subtitle":"s","body":{"blocks":[]}}
 }
 
 #[test]
+fn stopping_all_helpers_lets_the_next_call_start_one_again() {
+    let root = tmp("stop-all");
+    let store = Store::new(root.join("data"));
+    let dir = store.addons_dir().join("t.helper");
+    addon(
+        &dir,
+        r#"read -r l; echo '{"id":0,"result":{"api":1}}'
+while read -r l; do echo '{"id":1,"result":{"subtitle":"s","body":{"blocks":[]}}}'; done
+"#,
+    );
+    let h = store
+        .helpers()
+        .get(&AddonManifest::load(&dir).unwrap(), &dir)
+        .unwrap();
+    let state = Memory::default();
+    let (data, cache) = (root.join("state"), root.join("cache"));
+    std::fs::create_dir_all(&cache).unwrap();
+    let p = profile("default");
+    let cx = Cx::new("t.helper", &p, &data, &cache, None, &state);
+    h.view(&cx, "items").unwrap();
+    store.clone().helpers().stop_all();
+    assert!(!h.running());
+    assert!(h.failure().is_none());
+    h.view(&cx, "items").unwrap();
+    assert!(h.running());
+    store.helpers().stop_all();
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn only_a_helper_asked_for_views_alone_rests() {
+    let root = tmp("rest");
+    let store = Store::new(root.join("data"));
+    let dir = store.addons_dir().join("t.helper");
+    addon(
+        &dir,
+        r#"read -r l; echo '{"id":0,"result":{"api":1}}'
+n=0
+while read -r l; do n=$((n+1)); echo "{\"id\":$n,\"result\":{\"subtitle\":\"s\",\"body\":{\"blocks\":[]}}}"; done
+"#,
+    );
+    let h = store
+        .helpers()
+        .get(&AddonManifest::load(&dir).unwrap(), &dir)
+        .unwrap();
+    let state = Memory::default();
+    let (data, cache) = (root.join("state"), root.join("cache"));
+    std::fs::create_dir_all(&cache).unwrap();
+    let p = profile("default");
+    let cx = Cx::new("t.helper", &p, &data, &cache, None, &state);
+    h.view(&cx, "items").unwrap();
+    assert!(store.helpers().mark_rest(Some("t.helper")).is_empty());
+    let chosen = store.helpers().mark_rest(None);
+    assert_eq!(chosen.len(), 1);
+    assert!(h.rested() && h.running());
+    assert!(chosen[0].finish_rest());
+    assert!(h.rested() && !h.running());
+    assert!(h.failure().is_none());
+    h.view(&cx, "items").unwrap();
+    assert!(h.running() && !h.rested());
+    let chosen = store.helpers().mark_rest(None);
+    h.view(&cx, "items").unwrap();
+    assert!(!chosen[0].finish_rest(), "a call since it was chosen keeps it");
+    assert!(h.running());
+    h.try_tick(&cx, "items").unwrap().unwrap();
+    assert!(store.helpers().mark_rest(None).is_empty());
+    store.helpers().stop_all();
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn updating_another_addon_stops_helpers_and_allows_them_to_restart() {
     let root = tmp("update-other");
     let store = Store::new(root.join("data"));

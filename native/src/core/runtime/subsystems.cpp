@@ -4,6 +4,7 @@
 #include "core/diagnostics/crash/crash.hpp"
 #include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/perf.hpp"
+#include "core/diagnostics/race_watch.hpp"
 #include "core/frontend/view_state.hpp"
 #include "core/render/d3d12_hooks.hpp"
 #include "core/runtime/build.hpp"
@@ -73,6 +74,7 @@ constexpr Subsystem SUBSYSTEMS[] = {
     {"team hq stall", Start::ready, team_hq_setup},
     {"stall ring wait", Start::ready, stall_ring_setup},
     {"load stall", Start::ready, load_stall_setup},
+    {"race watch", Start::ready, race_watch_setup},
     {"perf sampler", Start::ready, perf::start},
 };
 

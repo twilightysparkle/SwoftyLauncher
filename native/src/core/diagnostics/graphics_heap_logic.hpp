@@ -63,8 +63,14 @@ public:
         }
     }
 
-    // The newest failure drain() has seen; ms is 0 when there is none.
-    const Failure &last() const { return last_; }
+    // The newest failure, whether drain() has handed it on or not; ms is 0 when there is none. One still being written
+    // gives the newest drained one.
+    Failure latest() const
+    {
+        Failure one;
+        const uint32_t n = total();
+        return n && read(n - 1, one) ? one : last_;
+    }
 
 private:
     struct Slot {
@@ -79,13 +85,13 @@ private:
     Failure last_;
 };
 
-// The freeze report's line about the failures drained so far, or nothing when there is none.
+// The freeze report's line about the failures noted so far, or nothing when there is none. It logs nothing.
 inline size_t report_line(const Failures &all, uint64_t now, char *out, size_t cap)
 {
     if (!cap)
         return 0;
     out[0] = 0;
-    const Failure &f = all.last();
+    const Failure f = all.latest();
     if (!f.ms)
         return 0;
     const uint64_t age = now > f.ms ? now - f.ms : 0;

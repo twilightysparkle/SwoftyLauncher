@@ -111,6 +111,17 @@ private:
     size_t at_ = 0;
 };
 
+// How many of the len bytes of UTF-8 at s fit in max without splitting a character.
+inline size_t utf8_cut(const char *s, size_t len, size_t max)
+{
+    if (len <= max)
+        return len;
+    size_t at = max;
+    while (at && (static_cast<unsigned char>(s[at]) & 0xc0) == 0x80)
+        at--;
+    return at;
+}
+
 inline size_t regs_text(const uint64_t *r, char *out, size_t cap)
 {
     Out o(out, cap);

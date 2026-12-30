@@ -58,7 +58,7 @@ public:
     bool chain_fits(size_t site, size_t handlers) const;
     void extend_site(size_t site, const std::vector<Handler> &handlers);
     const std::vector<uint8_t> *original_bytes(uintptr_t a, uintptr_t &start) const;
-    std::string trampoline_owner(uintptr_t addr) const;
+    void trampoline_owner_into(uintptr_t addr, char *out, size_t cap) const;
     std::string occupying(uintptr_t at) const;
 
 private:

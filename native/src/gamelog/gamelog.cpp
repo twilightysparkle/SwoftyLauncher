@@ -532,7 +532,8 @@ void open_gates(const std::wstring &dir)
             if (b == std::string::npos)
                 b = names.size();
             std::string n = names.substr(a, b - a);
-            hit = n != "-" && (channel_threshold(n.c_str()) != L_OFF || gamelog::recent::channel(n.c_str()) >= 0);
+            hit = n != "-" && (channel_threshold(n.c_str()) != L_OFF || gamelog::recent::channel(n.c_str()) >= 0 ||
+                               n == gamelog::table::SAVE_CHANNEL);
             a = b + 1;
         }
         if (hit && h)
@@ -661,7 +662,8 @@ SWOFTY_OVERWRITE(0, Ne_Log_Thunk, void, const char *channel, const char *fmt, ..
         if (cs)
             cs->value.store(threshold, std::memory_order_release);
     }
-    if (threshold == L_OFF)
+    const bool save_pool = gamelog::table::save_pool_line(channel, fmt);
+    if (threshold == L_OFF && !save_pool)
         return;
     perf_calls.fetch_add(1, std::memory_order_relaxed);
     Slot *fs = log_formats.find(reinterpret_cast<uintptr_t>(fmt));
@@ -671,7 +673,7 @@ SWOFTY_OVERWRITE(0, Ne_Log_Thunk, void, const char *channel, const char *fmt, ..
         if (fs)
             fs->value.store(level, std::memory_order_release);
     }
-    if (level < threshold || !admit(fs, fmt))
+    if ((level < threshold && !save_pool) || !admit(fs, fmt))
         return;
     char text[LINE];
     va_list ap;

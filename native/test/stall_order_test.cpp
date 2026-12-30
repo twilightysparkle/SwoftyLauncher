@@ -122,11 +122,19 @@ static void text()
     CHECK(std::strlen(small) == sizeof small - 1);
 }
 
+static void cut()
+{
+    namespace so = runtime::stall_order;
+    CHECK(so::utf8_cut("abc", 3, 3) == 3 && so::utf8_cut("abcd", 4, 3) == 3);
+    CHECK(so::utf8_cut("a\xc3\xa9", 3, 2) == 1 && so::utf8_cut("\xe2\x82\xac", 3, 2) == 0);
+}
+
 int main()
 {
     waits();
     order();
     text();
+    cut();
     if (g_fail) {
         std::printf("stall order test: %d failure(s)\n", g_fail);
         return 1;

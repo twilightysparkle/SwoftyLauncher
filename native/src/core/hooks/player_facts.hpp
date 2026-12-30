@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <swofty_api.h>
@@ -14,20 +15,36 @@
 // scanned when the car count or the facts epoch changes or the remembered slot stops being the player's, and on
 // every frame while a controller answer is still missing; every other frame costs the count read and that one slot.
 // Each car's vehicle comes from Identify, the reader car.profile uses; a car it can't read yet is asked again on later
-// frames (the reader paces itself), and the participants change once it answers.
+// frames (the reader paces itself), and the participants change once it answers. The driver comes the same way; a car's
+// driver can change in a session (a swap, a guest taking a car over), so once every kRecheckMs `changed` is asked of each
+// car already read, and a car it names is read again.
 
 namespace swofty_core::hooks::player_facts {
 
 using Control = int (*)(uint32_t car, uint32_t *mode);
-// Fills the car's vehicle reference; false while the car can't be read yet.
+// Fills the car's driver and vehicle references; false while the car can't be read yet.
 using Identify = std::function<bool(uint32_t car, Entrant &out)>;
+// Whether the car's driver is no longer the one Identify last read.
+using Changed = std::function<bool(uint32_t car)>;
+
+constexpr uint64_t kRecheckMs = 1000;
 
 constexpr uint32_t CONTROL_HUMAN = 0;
+
+// The record among a car's refs: the first that is no game/<row> one, else the game's row, else empty.
+inline std::string record_of(const std::vector<std::string> &refs)
+{
+    for (const auto &id : refs)
+        if (!id.starts_with("game/"))
+            return id;
+    return refs.empty() ? std::string() : refs.front();
+}
 
 struct Cache {
     bool scanned = false;
     uint32_t count = 0;
     uint64_t epoch = 0;
+    uint64_t checked = 0;
     int player = -1;
     std::vector<Entrant> cars;
     std::vector<uint8_t> unread; // per car: Identify has not answered yet
@@ -88,7 +105,8 @@ struct Change {
 };
 
 template <class Ops>
-std::optional<Change> sync(Cache &c, const Facts &facts, Control control = nullptr, const Identify &identify = {})
+std::optional<Change> sync(Cache &c, const Facts &facts, Control control = nullptr, const Identify &identify = {},
+                           const Changed &changed = {}, uint64_t now = 0)
 {
     uint32_t n = 0;
     bool live = facts.session && Ops::op_count(&n) == SWOFTY_ASSET_OK && n > 0;
@@ -100,6 +118,12 @@ std::optional<Change> sync(Cache &c, const Facts &facts, Control control = nullp
     }
     if (stale<Ops>(c, n, facts.epoch, control))
         scan<Ops>(c, n, facts.epoch, control);
+    if (changed && now - c.checked >= kRecheckMs) {
+        c.checked = now;
+        for (size_t i = 0; i < c.cars.size() && i < c.unread.size(); i++)
+            if (!c.unread[i] && changed(c.cars[i].car))
+                c.unread[i] = 1;
+    }
     if (identify)
         for (size_t i = 0; i < c.cars.size() && i < c.unread.size(); i++)
             if (c.unread[i] && identify(c.cars[i].car, c.cars[i]))
@@ -108,7 +132,7 @@ std::optional<Change> sync(Cache &c, const Facts &facts, Control control = nullp
                 (!facts.player || facts.player->car == uint32_t(c.player));
     for (size_t i = 0; same && i < c.cars.size(); i++)
         same = facts.participants[i].car == c.cars[i].car && facts.participants[i].human == c.cars[i].human &&
-               facts.participants[i].vehicle == c.cars[i].vehicle;
+               facts.participants[i].vehicle == c.cars[i].vehicle && facts.participants[i].driver == c.cars[i].driver;
     if (same)
         return std::nullopt;
     Change out;

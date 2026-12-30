@@ -42,6 +42,10 @@ int main(int argc, char **argv)
            "a single-build table (the Wine test's) parses");
     expect(gt::sections("").empty() && gt::covered(gt::sections("")) == "none", "an empty table covers nothing");
     expect(gt::sections("# F1_25.exe broken\n0x1\t1\tX\n").empty(), "a malformed header opens no section");
+    expect(gt::save_pool_line("CompressedSaveDataSerialiser", "PropertyBagTempPool size=%u sizeUsed=%u peak=%u"),
+           "the save pool's line is taken");
+    expect(!gt::save_pool_line("CompressedSaveDataSerialiser", "Saving %s") && !gt::save_pool_line("UI", "PropertyBagTempPool"),
+           "and no other line");
     if (argc > 1) {
         std::ifstream f(argv[1], std::ios::binary);
         std::string shipped((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());

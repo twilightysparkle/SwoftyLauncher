@@ -341,6 +341,8 @@ void Profiler::pace_lines(double secs, const pace::Pace &mp, const pace::Present
     swofty::log("%s", pace::others_line(secs, sm.other_cores, sm.hogs, sm.tools, sm.modules).c_str());
     if (memory_due)
         sysmem::log_holders(memory_due, mem, sm.processes, sm.memory_ms);
+    if (std::string line = memory::launched_line(secs, sm.launched); !line.empty())
+        swofty::log("%s", line.c_str());
     if (!sm.display.empty())
         swofty::log("%s", sm.display.c_str());
     pace::Facts facts;

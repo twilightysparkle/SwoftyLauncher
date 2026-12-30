@@ -34,7 +34,7 @@ std::string fmt(const char *f, ...)
     return b;
 }
 
-void diag_line(const std::string &s)
+void diag_line(const char *s)
 {
     if (!process.ea_build || logger.diag_path.empty())
         return;
@@ -46,7 +46,7 @@ void diag_line(const std::string &s)
     GetLocalTime(&t);
     char line[1200];
     int n = snprintf(line, sizeof line, "%04u-%02u-%02u %02u:%02u:%02u.%03u [%5lu] %s\r\n", t.wYear, t.wMonth, t.wDay, t.wHour,
-                     t.wMinute, t.wSecond, t.wMilliseconds, GetCurrentThreadId(), s.c_str());
+                     t.wMinute, t.wSecond, t.wMilliseconds, GetCurrentThreadId(), s);
     if (n > 0) {
         DWORD w;
         WriteFile(f, line, (DWORD)(n > (int)sizeof line ? (int)sizeof line : n), &w, nullptr);

@@ -1,4 +1,5 @@
 #include "core/hooks/guard.hpp"
+#include "core/diagnostics/race_watch.hpp"
 #include "core/live/entrant_ids.hpp"
 #include "core/live/live_bus.hpp"
 #include "core/live/live_car_logic.hpp"
@@ -695,6 +696,7 @@ void live_tick(double now)
         publish();
     }
     race_control_tick(g_snap);
+    race_watch_cars(g_snap);
 }
 
 bool live_memory_verified()

@@ -1,3 +1,4 @@
+#include "core/diagnostics/race_watch.hpp"
 #include "core/guards/guard.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/services/lap_host.hpp"
@@ -66,6 +67,7 @@ void lookup_entry(SwoftyContext *c)
     if (step == runtime::ers::Step::lap) {
         runtime::lap_host::lap_line(car);
         runtime::events_fire(SWOFTY_EVENT_LAP, car, 0, nullptr);
+        runtime::race_watch_lap();
     }
     if (step != runtime::ers::Step::skip)
         return;
@@ -90,6 +92,7 @@ guards::SiteGuard guard{guards::CoreSetId::ers_newlap,
                             .needs = {LOOKUP, NEXT},
                             .mixins = {{LOOKUP, SWOFTY_MIXIN_SITE, 100, (void *)&lookup_entry, nullptr}},
                             .armed = "a vehicle_newlap reaching a participant without a vehicle skips it instead of faulting",
+                            .on_armed = [] { runtime::race_watch_laps_read(); },
                         }};
 
 }

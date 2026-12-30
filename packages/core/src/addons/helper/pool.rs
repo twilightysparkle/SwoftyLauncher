@@ -44,6 +44,14 @@ impl Helpers {
         Some(helper)
     }
 
+    /// The helper programs [`HelperAddon::mark_rest`] chooses, besides `open`'s, for the caller to end with
+    /// [`HelperAddon::finish_rest`] off the UI thread.
+    pub fn mark_rest(&self, open: Option<&str>) -> Vec<Arc<HelperAddon>> {
+        let mut all = self.all.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        all.retain(|h| Some(h.manifest.id.as_str()) != open && h.mark_rest());
+        all
+    }
+
     /// Stops every helper program and keeps them from starting until the
     /// returned guard drops: a helper holds folders the restore must remove.
     pub fn pause(&self) -> Pause {
@@ -56,11 +64,20 @@ impl Helpers {
     pub fn pause_besides(&self, caller: Option<&str>) -> Pause {
         self.paused.fetch_add(1, Ordering::SeqCst);
         let pause = Pause(self.paused.clone());
+        self.stop_besides(caller);
+        pause
+    }
+
+    /// Stops every helper program. The next call to one starts it again.
+    pub fn stop_all(&self) {
+        self.stop_besides(None);
+    }
+
+    fn stop_besides(&self, caller: Option<&str>) {
         let all: Vec<_> = self.all.lock().unwrap_or_else(|e| e.into_inner()).clone();
         for h in all.iter().filter(|h| Some(h.manifest.id.as_str()) != caller) {
             h.stop();
         }
-        pause
     }
 
     pub fn forget(&self, id: &str) {

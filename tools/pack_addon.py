@@ -14,8 +14,14 @@ file an operation file names in a "source" or "sources" field (texture fragments
 sorted with a fixed timestamp and mode, so the same inputs give the same bytes. A string in a registry/*.json
 data file that names a file or folder inside the addon (a Path field such as an engine sound's bundle or a
 garage's textures folder) goes in too, a folder with every file under it.
+
+A large .erp that compressing would hardly make smaller goes in as it is: the launcher can then update it by the
+parts that changed, where it downloads a compressed one whole.
 """
-import json, os, sys, zipfile
+import json, os, sys, zipfile, zlib
+
+# The launcher fetches a smaller archive whole (MIN_SIZE in packages/core/src/catalog/delta/parts.rs).
+IN_PARTS_MIN = 4 << 20
 
 OPTIONAL = ('LICENSE', 'README.md', 'registry.json', 'registry.lock.json', 'registry')
 
@@ -157,6 +163,14 @@ def collect(addon, rels):
     return sorted(names)
 
 
+def method(name, data):
+    """How the zip holds the file `name`: an .erp the launcher can update in parts is stored, unless compressing it
+    saves a tenth or more. Its pieces are compressed already, so that is rare."""
+    if name.lower().endswith('.erp') and len(data) >= IN_PARTS_MIN and len(zlib.compress(data)) * 10 > len(data) * 9:
+        return zipfile.ZIP_STORED
+    return zipfile.ZIP_DEFLATED
+
+
 def main():
     args = sys.argv[1:]
     ext = 'zip' if '--zip' in args else 'swoftyaddon'
@@ -191,10 +205,11 @@ def main():
     with zipfile.ZipFile(pkg, 'w') as z:
         for name in names:
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             with open(os.path.join(addon, name), 'rb') as f:
-                z.writestr(info, f.read())
+                data = f.read()
+            info.compress_type = method(name, data)
+            z.writestr(info, data)
     print(f"packaged {pkg}: {', '.join(names)}")
 
 

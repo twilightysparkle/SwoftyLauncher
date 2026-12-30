@@ -492,6 +492,9 @@ static void scene_change_text()
     CHECK(sc::summary(look(m), "Team HQ", missing, 0, line, sizeof line));
     CHECK(has(line, "Team HQ waits for car #0 (id 0): its vehicle request is in state 4 Generating (2 object(s) not ready); "
                     "asset groups not found: asset_groups/a_p_da.assetgroup, (an empty path), c and more"));
+    sc::Missing busy;
+    busy.busy = true;
+    CHECK(sc::summary(look(m), "Team HQ", busy, 0, line, sizeof line) && has(line, "asset groups not found: busy"));
 
     std::vector<char> out(32768);
     constexpr uint64_t kName = 0x1040000;

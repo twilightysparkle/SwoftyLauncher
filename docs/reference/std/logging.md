@@ -198,6 +198,17 @@ A fast-fail ends the game with exit code `0xc0000409` and skips every exception 
 
 Codes the report names: `2` stack cookie check, `5` invalid argument, `7` fatal app exit (`abort()`). `RaiseFailFastException` ends with the code of the exception record it was given, or `0xc0000602` without one. A fast-fail the game's own code does inline, without these paths, still ends with no report; the launcher then names the exit code in the Send Logs summary.
 
+A race session that loaded and built its HUD but has not had a car complete a lap for 300 s gets one block of `[race-watch]` lines per session load. It lists the flows that are running, the screens opened, the view and pause state, grid portraits the core released, the texture generators and the video memory. Where the telemetry feature is on, the cars' speeds and pit and flag state count too, and any movement ends the watch; without it a long lap can give the lines. Waiting on the grid, in the garage or in the pause menu gives them as well, so they name no fault and change nothing. Replays, photo mode, spectating, the formation lap, red flags and rooms don't count. `SWOFTY_RACE_WATCH=0` turns it off.
+
+The game's two loading screen view models are logged as they switch on and off, and load-stall reports say how long ago one was switched on with no off seen. That is the view model's state, not a picture of what is on top. `SWOFTY_LOADING_VIEW_LOG=0` turns it off.
+
+```text
+[screen] loading screen on
+[screen] loading screen off after 34.2 s
+[race-watch] no lap completed for 300 s
+[race-watch] loading screen switched on 512 s ago, no off seen
+```
+
 ## The game's own log
 
 `swofty_gamelog.dll` copies the engine's own messages into `loader.log`: warnings and errors from every channel by default. To configure that copy, edit `swofty/session.json`:
@@ -277,6 +288,7 @@ These environment variables change what swofty_core and the loader log. Set them
 - `SWOFTY_PERF_SLOW_CALL_MS=<ms>`: the time a single hook or callback takes before the performance report lists it as a slow call. Default 8.
 - `SWOFTY_PERF_GPU_ENGINE=0`: turns the 3D engine use in the performance report off. The core then makes no GPU Engine performance counter calls.
 - `SWOFTY_PERF_MEMORY=0`: turns the memory use lines off. Without it, `loader.log` gets at most five `[perf] memory use` lines a session: in the first minute, once below 6 GB and once below 2 GB of free commit, and when the memory outside the game has grown by 3 GB since the last one. They show the game, the launcher with its web views and helpers, a second copy of the game, and well-known browsers, overlays and recorders by name. Every other program is only counted, without its name. The memory in the Windows kernel's pools and the hours since Windows last restarted follow. The same switch turns off the line that notes when a low memory warning would have appeared. No warning is shown in the game.
+- Each minute `[perf] last 60 s: launcher processes` names the memory of the launcher, its web views, its command line and each add-on's helper program by add-on id. On Windows the number is private commit. Under Proton the game cannot see them, and `swofty run` says `[memory] launcher processes` once a minute in its own output instead, where the number is resident plus swapped memory and counts the ads helper and its web views too; the two numbers don't compare. `SWOFTY_PERF_MEMORY=0` turns both off. A line too long for the log says how many entries it left out. The loader writes one `memory: private ... MiB before the addons` line with what loading the core, the addons and the mixin commit added; under Proton, which gives no private bytes, it says `memory: working set ...`, and `memory: unreadable` where neither can be read. When the game frees a save's or load's temp pool, `[game] CompressedSaveDataSerialiser: PropertyBagTempPool ...` gives the pool's size, use and peak.
 - `SWOFTY_FRAME_CAPTURE=<folder>`: writes the presented frame, overlay included, to `<folder>\frame-NNNN.png` every `SWOFTY_FRAME_CAPTURE_EVERY` seconds (default 10). Under Proton, give a Windows path such as `Z:\mnt\work\shots`. It arms the overlay's present hook even when no addon turns the overlay on, and captures only swapchains the overlay would draw on:
 
   ```text

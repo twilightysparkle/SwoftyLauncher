@@ -354,7 +354,7 @@ Apart from `on` and `off`, these commands need [Developer mode](/std/launcher#de
 | `swofty dev logs [<folder or id>] [-f] [--session <dir>]` | Show the addon's lines from `loader.log`. `-f` (`--follow`) keeps reading as the game writes |
 | `swofty dev check [<folder>]` | Check the manifest, `registry.json`, the data files and references without starting the game |
 | `swofty dev test [<folder>] [--recording-only]` | Build and run the addon's unit tests (`test/*.cpp`) against the fake core and the core's registry engine. `--recording-only` leaves the engine out |
-| `swofty dev pack [<folder>] [--out <dir>] [--zip]` | Write `registry.lock.json` and pack the addon into `<folder>/dist` or `<dir>`. `--zip` writes a `.zip` instead of a `.swoftyaddon` |
+| `swofty dev pack [<folder>] [--out <dir>] [--zip]` | Write `registry.lock.json` and pack the addon into `<folder>/dist` or `<dir>`. `--zip` writes a `.zip` instead of a `.swoftyaddon`. A large `.erp` that would hardly get smaller is stored without compression, so players can update it by its changed parts |
 
 ## `swofty test`
 

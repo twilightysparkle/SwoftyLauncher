@@ -452,6 +452,7 @@ inline void item_wait(stall_order::Out &o, const Look &l, const Item &item)
 struct Missing {
     size_t got = 0;
     bool more = false;
+    bool busy = false; // the list was being written when a report asked for it
     char path[kMissingPaths][kPathMax + 1] = {};
 
     void clear() { *this = Missing{}; }
@@ -520,7 +521,9 @@ inline bool summary(const Look &l, const char *scene, const Missing &missing, ui
     o.put("; asset groups not found:");
     for (size_t i = 0; i < missing.got; i++)
         o.put("%s %s", i ? "," : "", missing.path[i]);
-    if (!missing.got)
+    if (missing.busy)
+        o.put(" busy");
+    else if (!missing.got)
         o.put(" none seen");
     if (missing.more)
         o.put(" and more");

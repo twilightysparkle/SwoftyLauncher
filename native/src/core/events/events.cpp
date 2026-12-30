@@ -1,4 +1,5 @@
 #include <atomic>
+#include "core/diagnostics/race_watch.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/runtime/settings.hpp"
 #include "core/frontend/main_menu.hpp"
@@ -108,6 +109,7 @@ const Step STEPS[] = {
     {"hub_tick", [] { runtime::hub_tick(); }},
     {"tyre_models_tick", [] { runtime::tyre_models_tick(); }},
     {"physics_ops_tick", [] { runtime::physics_ops_tick(); }},
+    {"race_watch_tick", [] { runtime::race_watch_tick(); }},
     {"testagent_tick", [] { runtime::testagent_tick(); }},
     {"direct_start_tick", [] { runtime::direct_start_tick(); }},
 };

@@ -275,11 +275,7 @@ void refresh_locked(const hk::Facts &f)
         index_.need(id, {owner, "", record.empty() ? "its career mode" : "career content " + group});
     for (auto &n : needs)
         index_.need(id, n);
-    std::string driver = described.driver, team = described.team;
-    if (driver.empty() && f.player)
-        driver = f.player->driver;
-    if (team.empty() && f.player)
-        team = f.player->team;
+    const auto [driver, team] = cs::who_of(described.driver, described.team, f.player ? &*f.player : nullptr);
     index_.set_text(id, "driver", driver);
     index_.set_text(id, "team", team);
     int season = described.season ? described.season : (f.career ? f.career->year : 0);

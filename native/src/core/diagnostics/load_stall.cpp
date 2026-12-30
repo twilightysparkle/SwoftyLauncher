@@ -11,6 +11,7 @@
 #include "core/diagnostics/window_watch_logic.hpp"
 #include "core/frontend/view_state.hpp"
 #include "core/render/d3d12_hooks.hpp"
+#include "core/diagnostics/race_watch.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
@@ -125,6 +126,13 @@ DWORD front_process()
     return pid;
 }
 
+// The watch's lines and the loading screen view models'. Call with `lock` held.
+size_t describe(char *out, size_t cap, uint64_t now)
+{
+    size_t n = watch.describe(out, cap, now);
+    return n + 1 < cap ? n + runtime::loading_view_report(out + n, cap - n) : n;
+}
+
 sf::Look look_at_session()
 {
     DWORD front = front_process();
@@ -153,7 +161,7 @@ bool session_frozen(char *why, size_t why_cap, char *state, size_t state_cap, in
     index = d.index;
     sf::headline(d, why, why_cap);
     size_t n = freeze.describe(l, state, state_cap);
-    watch.describe(state + n, state_cap - n, l.now);
+    describe(state + n, state_cap - n, l.now);
     return true;
 }
 
@@ -284,7 +292,7 @@ DWORD WINAPI loop(void *)
     if (test_report_done) {
         {
             std::lock_guard<std::mutex> g(lock);
-            watch.describe(state, sizeof state, GetTickCount64());
+            describe(state, sizeof state, GetTickCount64());
         }
         runtime::team_hq_poll();
         runtime::stall_report(1, 1, "test: SWOFTY_TEST_LOAD_STALL_REPORT asked for this report", state);
@@ -313,7 +321,7 @@ DWORD WINAPI loop(void *)
             uint64_t now = GetTickCount64();
             d = watch.poll(now);
             if (d.report) {
-                size_t n = watch.describe(state, sizeof state, now);
+                size_t n = describe(state, sizeof state, now);
                 if (DWORD t = test_thread.load())
                     std::snprintf(state + n, sizeof state - n,
                                   "test: SWOFTY_TEST_LOAD_STALL is holding thread %lu in load_stall_test_hold\n",
@@ -343,7 +351,7 @@ DWORD WINAPI loop(void *)
         if (late) {
             {
                 std::lock_guard<std::mutex> g(lock);
-                watch.describe(state, sizeof state, GetTickCount64());
+                describe(state, sizeof state, GetTickCount64());
             }
             late = runtime::stall_report(late_index, late_max, why, state);
             if (late)
@@ -388,14 +396,26 @@ void load_stall_signal(uint32_t trigger, uint64_t detail_ms)
 
 void load_stall_game_line(const char *line)
 {
+    race_watch_game_line(line);
     if (ls::game_deadlock_line(line))
         load_stall_signal(ls::GameDeadlock, 0);
     else
         team_hq_game_line(line);
 }
 
+void load_stall_describe(char *out, size_t cap)
+{
+    if (!armed.load(std::memory_order_relaxed)) {
+        std::snprintf(out, cap, "flows and newest screen: not recorded (the load-stall watch is not running)\n");
+        return;
+    }
+    std::lock_guard<std::mutex> g(lock);
+    watch.describe(out, cap, GetTickCount64());
+}
+
 void load_stall_flow(uint32_t hash, uint32_t to, const char *name)
 {
+    race_watch_flow(hash, to, name);
     if (!armed.load(std::memory_order_relaxed))
         return;
     bool hold = false;
@@ -427,6 +447,7 @@ void load_stall_flow(uint32_t hash, uint32_t to, const char *name)
 
 void load_stall_screen(const char *name)
 {
+    race_watch_screen(name);
     if (!armed.load(std::memory_order_relaxed))
         return;
     if (name && runtime::start_watch::start_over(name))

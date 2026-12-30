@@ -118,6 +118,8 @@ core/diagnostics/crash/fatal_paths.cpp: auto h = safetyhook::MidHook::create(rei
 core/diagnostics/crash/fatal_paths.cpp: hook_fast_fail_path("__report_gsfailure", RVA_REPORT_GS_FAILURE, PATTERN_REPORT_GS_FAILURE, game_paths.gs_failure_fn, => mid prologue RVA_REPORT_GS_FAILURE PATTERN_REPORT_GS_FAILURE
 core/diagnostics/crash/fatal_paths.cpp: hook_fast_fail_path("the CRT invalid-parameter terminate path", RVA_FAST_FAIL_TERMINATE, PATTERN_FAST_FAIL_TERMINATE, => mid prologue RVA_FAST_FAIL_TERMINATE PATTERN_FAST_FAIL_TERMINATE
 core/diagnostics/crash/fatal_paths.cpp: hook_fast_fail_path("the CRT abort path", RVA_INVALID_PARAMETER_ABORT, PATTERN_INVALID_PARAMETER_ABORT, game_paths.abort_fn, => mid prologue RVA_INVALID_PARAMETER_ABORT PATTERN_INVALID_PARAMETER_ABORT
+core/diagnostics/race_watch.cpp: if (auto r = runtime::loader::install(off_hooks[I], off, OFF[I]->what, view_off<I>); !r) { => mid sig S_LOADING_OFF S_TRANSITION_OFF
+core/diagnostics/race_watch.cpp: if (auto r = runtime::loader::install(on_hooks[I], on, ON[I]->what, view_on<I>); !r) => mid sig S_LOADING_ON S_TRANSITION_ON
 core/diagnostics/cutscene_wait.cpp: if (auto r = runtime::loader::install(preparing_hook, at, PREPARING, reinterpret_cast<void *>(&preparing_busy)); !r) => inline binding PREPARING
 core/diagnostics/cutscene_wait.cpp: if (auto r = runtime::loader::install(hook, at, S_LOADED.what, reinterpret_cast<void *>(&loaded_hook)); !r) => inline sig S_LOADED
 core/diagnostics/graphics_heap.cpp: auto made = safetyhook::MidHook::create(reinterpret_cast<void *>(at), to); => mid sig BLOCK SINGLE

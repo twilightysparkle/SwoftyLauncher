@@ -42,7 +42,7 @@ int main()
         CHECK(drain(all).empty());
         CHECK(gh::report_line(all, 5000, line, sizeof line) == 0 && !line[0]);
         all.note(gh::OUT_OF_MEMORY, 128 * MIB, 1000);
-        CHECK(gh::report_line(all, 5000, line, sizeof line) == 0);
+        CHECK(gh::report_line(all, 5000, line, sizeof line) && std::strstr(line, "4.0 s before"));
         auto told = drain(all);
         CHECK(told.size() == 1 && told[0].number == 1 && !told[0].last);
         CHECK(told[0].f.hr == gh::OUT_OF_MEMORY && told[0].f.bytes == 128 * MIB && told[0].f.ms == 1000);
@@ -79,7 +79,7 @@ int main()
             }
         }
         CHECK(lines == gh::LINES && last == gh::LINES);
-        CHECK(all.last().ms == 100 + gh::LINES + 9 && all.total() == gh::LINES + 10);
+        CHECK(all.latest().ms == 100 + gh::LINES + 9 && all.total() == gh::LINES + 10);
     }
     if (g_fail) {
         std::printf("graphics heap test: %d failure(s)\n", g_fail);

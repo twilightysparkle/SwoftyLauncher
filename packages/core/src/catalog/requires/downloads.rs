@@ -74,13 +74,14 @@ pub(super) fn fetch(
                 log(
                     root,
                     &format!(
-                        "delta: {} {}: downloaded {} of {} bytes (reused {}/{} files, {} range requests)",
+                        "delta: {} {}: downloaded {} of {} bytes (reused {}/{} files, {} in parts, {} range requests)",
                         addon.id,
                         v.version,
                         stats.downloaded_bytes,
                         stats.full_bytes,
                         stats.reused_files,
                         stats.total_files,
+                        stats.files_in_parts,
                         stats.range_requests
                     ),
                 );

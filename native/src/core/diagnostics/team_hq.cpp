@@ -80,6 +80,17 @@ sc::Missing missing_now()
     return missing;
 }
 
+// The report's copy: whoever holds the list may be stopped for good.
+sc::Missing try_missing_now()
+{
+    std::unique_lock<std::mutex> g(missing_lock, std::try_to_lock);
+    if (g.owns_lock())
+        return missing;
+    sc::Missing none;
+    none.busy = true;
+    return none;
+}
+
 // SWOFTY_STALL_HQ_CARS=0 leaves out what waiting cars wait on, the waiting asset group sets and the memory line.
 bool env_off(const char *name)
 {
@@ -347,7 +358,7 @@ size_t team_hq_report(char *out, size_t cap)
         });
     sc::add_events(report_look, event_state);
     char line[sc::kLineMax];
-    if (scene_on.load() && sc::summary(report_look, scene_name(), missing_now(), 0, line, sizeof line)) {
+    if (scene_on.load() && sc::summary(report_look, scene_name(), try_missing_now(), 0, line, sizeof line)) {
         int put = std::snprintf(out, cap, "\n%s\n", line);
         n = put < 0 ? 0 : size_t(put) >= cap ? cap - 1 : size_t(put);
     }

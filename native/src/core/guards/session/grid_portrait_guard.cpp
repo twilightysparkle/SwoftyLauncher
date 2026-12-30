@@ -38,6 +38,7 @@ constinit Test test = Test::none;
 constinit Watch watch{};
 constinit sl::LoadWait wait{};
 constinit uint64_t polled = 0;
+constinit std::atomic<uint32_t> released_count{0};
 
 bool read_game(uint64_t at, void *out, size_t n)
 {
@@ -95,6 +96,7 @@ void drop(uint64_t loader, const bool (&out_of_list)[sl::kShownIds], const char 
         char who[256];
         entrants_of(loader, i, wait.grid.total, who, sizeof who);
         call(thumbnails, wait.grid.id[i].id);
+        released_count++;
         swofty::log("[load] grid portrait %zu of %zu (id 0x%x, task state %u %s, entrant driver id %s) released after "
                     "%.1f s: %s",
                     i + 1, wait.grid.total, wait.grid.id[i].id, state, task_state_name(state), who, seconds, why);
@@ -133,6 +135,8 @@ void release_early(uint64_t loader)
 }
 
 }
+
+uint32_t released() { return released_count.load(); }
 
 void setup(const char *unavailable)
 {

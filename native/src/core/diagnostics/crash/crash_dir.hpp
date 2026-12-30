@@ -15,6 +15,20 @@ inline std::wstring fallback(std::wstring data_folder)
     return data_folder.empty() ? std::wstring() : data_folder + L"\\state\\";
 }
 
+// fallback() in place, for a report that may not take from the heap: false when there is no data folder or no room.
+inline bool to_state(wchar_t *folder, size_t len, size_t cap)
+{
+    while (len && (folder[len - 1] == L'\\' || folder[len - 1] == L'/'))
+        len--;
+    constexpr wchar_t STATE[] = L"\\state\\";
+    constexpr size_t N = sizeof STATE / sizeof *STATE;
+    if (!len || len + N > cap)
+        return false;
+    for (size_t i = 0; i < N; i++)
+        folder[len + i] = STATE[i];
+    return true;
+}
+
 inline std::wstring perf_fallback(const std::wstring &data_folder)
 {
     std::wstring dir = fallback(data_folder);

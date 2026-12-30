@@ -114,6 +114,47 @@ inline bool from_launcher(const Process &p, const std::unordered_map<uint32_t, c
     return false;
 }
 
+// Whether `p` is the launcher or its command line, or was started by one of them.
+inline bool is_launchers(const Process &p, const std::unordered_map<uint32_t, const Process *> &by_pid)
+{
+    const Process *at = &p;
+    for (int depth = 0; depth < 16; depth++) {
+        std::string name = pace::lower(at->name), group = group_of(name);
+        if (group == LAUNCHER || name == "swofty.exe")
+            return true;
+        if (!group.empty() && name != "msedgewebview2.exe")
+            return false;
+        auto it = by_pid.find(at->parent);
+        if (it == by_pid.end() || it->second == at || (it->second->created && at->created && it->second->created > at->created))
+            return false;
+        at = it->second;
+    }
+    return false;
+}
+
+// What one of the launcher's processes is, from its exe's name and full path: an add-on's helper program by the add-on's id,
+// which is the folder under `addons` it runs from.
+inline std::string launched_as(std::string_view exe, std::string_view path)
+{
+    std::string name = pace::lower(std::string(exe)), at = pace::lower(std::string(path));
+    size_t from = at.rfind("\\addons\\");
+    if (from != std::string::npos) {
+        from += 8;
+        size_t to = at.find('\\', from);
+        if (to != std::string::npos && to > from)
+            return "helper " + std::string(path.substr(from, to - from));
+    }
+    if (name == "swofty-launcher.exe")
+        return "launcher";
+    if (name == "swofty.exe")
+        return "cli";
+    if (name == "msedgewebview2.exe")
+        return "web views";
+    if (name == "conhost.exe")
+        return "console hosts";
+    return "other";
+}
+
 inline void add(std::vector<Group> &to, const std::string &name, uint64_t bytes)
 {
     auto it = std::find_if(to.begin(), to.end(), [&](const Group &g) { return g.name == name; });
@@ -155,6 +196,33 @@ inline Holders holders(const std::vector<Process> &all)
 inline std::string mib(uint64_t bytes) { return std::to_string(bytes / MIB); }
 
 inline std::string in_processes(unsigned n) { return n > 1 ? " in " + std::to_string(n) : std::string(); }
+
+// The log cuts a line at 2048 bytes, so the entries that do not fit are counted instead.
+constexpr size_t LINE_ROOM = 1800;
+
+// Empty when the game sees none of them, as under Wine.
+inline std::string launched_line(double secs, std::vector<Group> groups)
+{
+    if (groups.empty())
+        return {};
+    std::stable_sort(groups.begin(), groups.end(), [](const Group &a, const Group &b) { return a.bytes > b.bytes; });
+    uint64_t total = 0;
+    for (const Group &g : groups)
+        total += g.bytes;
+    std::string out =
+        "[perf] last " + pace::num("%.0f", secs) + " s: launcher processes, MiB private commit: " + mib(total) + " in all;";
+    for (size_t i = 0; i < groups.size(); i++) {
+        std::string entry = (i ? ", " : " ") + groups[i].name + " " + mib(groups[i].bytes) + in_processes(groups[i].count);
+        if (out.size() + entry.size() > LINE_ROOM) {
+            uint64_t rest = 0;
+            for (size_t j = i; j < groups.size(); j++)
+                rest += groups[j].bytes;
+            return out + ", and " + std::to_string(groups.size() - i) + " more not named (" + mib(rest) + ")";
+        }
+        out += entry;
+    }
+    return out;
+}
 
 inline std::string holders_line(const char *why, const Totals &t, int64_t since, const Holders &h, double ms)
 {

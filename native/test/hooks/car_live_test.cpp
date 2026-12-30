@@ -974,6 +974,52 @@ static void player_facts_vehicle()
     expect(!hk::player_facts::sync<Ops>(cache, f, nullptr, identify) && asked == 0, "a read car is not asked again");
 }
 
+static void player_facts_driver()
+{
+    namespace hk = swofty_core::hooks;
+    build_world();
+    Ops::bind(make_env());
+    hk::Facts f;
+    hk::player_facts::Cache cache;
+    f.session.emplace();
+    f.epoch = 1;
+    // Car 0's driver, car 1 has none.
+    std::string driver = "someone.season/first";
+    hk::player_facts::Identify identify = [&](uint32_t car, hk::Entrant &out) {
+        out.driver = car == 0 ? driver : car == 1 ? std::string() : "game/reserve";
+        return true;
+    };
+    int asked = 0;
+    bool swapped = false;
+    hk::player_facts::Changed changed = [&](uint32_t car) {
+        asked++;
+        return swapped && car == 0;
+    };
+    auto sync = [&](uint64_t now) {
+        auto out = hk::player_facts::sync<Ops>(cache, f, nullptr, identify, changed, now);
+        if (out) {
+            f.player = out->player;
+            f.participants = out->participants;
+        }
+        return bool(out);
+    };
+    expect(sync(5000) && f.participants[0].driver == "someone.season/first" && f.participants[1].driver.empty() &&
+               f.participants[2].driver == "game/reserve",
+           "each participant carries the driver Identify reads, and a car without one has none");
+    asked = 0;
+    driver = "someone.season/second";
+    swapped = true;
+    expect(!sync(5999) && asked == 0, "no car is asked about its driver again within a second");
+    expect(sync(6000) && asked == 3 && f.participants[0].driver == "someone.season/second",
+           "a car whose driver changed is read again and the participants change");
+    swapped = false;
+    expect(!sync(7000), "unchanged drivers change nothing");
+
+    using hk::player_facts::record_of;
+    expect(record_of({"game/a", "x.y/a", "x.y/b"}) == "x.y/a" && record_of({"game/a"}) == "game/a" && record_of({}).empty(),
+           "a car's record is the first that is no game row");
+}
+
 static void player_facts_sync()
 {
     namespace hk = swofty_core::hooks;
@@ -1168,6 +1214,7 @@ int main()
     player_facts_sync();
     player_facts_control();
     player_facts_vehicle();
+    player_facts_driver();
     if (fails) {
         printf("car_live_test: %d failure(s)\n", fails);
         return 1;

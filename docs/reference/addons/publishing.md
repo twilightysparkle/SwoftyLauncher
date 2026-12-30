@@ -86,6 +86,14 @@ zip -r ../yourname.my-addon.swoftyaddon .
 
 A `.swoftyaddon` whose only entry is one folder holding `swofty.json` installs too.
 
+For an addon with a large `.erp`, such as a track, store that file without compressing it again:
+
+```sh
+zip -r -n .erp ../yourname.my-addon.swoftyaddon .
+```
+
+An update then downloads only the parts of a stored `.erp` that changed. A compressed one is downloaded whole each time. Archives of 4 MB and more are updated this way.
+
 Players drop the file on the launcher, or install and enable it from the command line:
 
 ```sh

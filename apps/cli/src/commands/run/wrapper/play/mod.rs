@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Result;
 use swofty_core::GAME_EXE;
+use swofty_core::diagnostics::launcher_memory;
 use swofty_core::install::Game;
 use swofty_core::platform::process::{descends_from, game_processes, stop_process};
 use swofty_core::session::{
@@ -50,6 +51,8 @@ pub(crate) fn play(
         return Err(already_running(store, pid, "close it before launching it again"));
     }
     g.check_start_space()?;
+    // The build's addon helpers would otherwise hold their memory for as long as F1 25 runs.
+    store.helpers().stop_all();
     let session = SessionDir::open(store, game, request, args)?;
     let dir = session.dir.as_path();
     let cmd = parse_steam_command(&args.steam_command);
@@ -111,15 +114,29 @@ pub(crate) fn play(
         watch.restart();
     }
     let via_ea = ea.is_some();
+    let memory_off = std::env::var("SWOFTY_PERF_MEMORY").is_ok_and(|v| v == "0")
+        || config
+            .launch
+            .env
+            .get("SWOFTY_PERF_MEMORY")
+            .is_some_and(|v| v == "0");
+    let mut memory_said = Instant::now();
+    let mut tick = || {
+        watch.tick();
+        if !memory_off && memory_said.elapsed() >= Duration::from_secs(60) {
+            memory_said = Instant::now();
+            if let Some(line) = launcher_memory::line(&store.addons_dir()) {
+                say("memory", &line);
+            }
+        }
+    };
     let (code, unread) = match ea {
         Some(started) => {
-            let code = crate::stores::ea::wait(game, dir, &copies_before, started, || watch.tick());
+            let code = crate::stores::ea::wait(game, dir, &copies_before, started, &mut tick);
             (code.map(|c| c as i32), EA_UNREAD.to_owned())
         }
         None => {
-            let status = wait_game(&mut command.spawn(dir, target, "game_stdout.log")?, || {
-                watch.tick()
-            })?;
+            let status = wait_game(&mut command.spawn(dir, target, "game_stdout.log")?, &mut tick)?;
             (status.code(), why_no_code(status))
         }
     };

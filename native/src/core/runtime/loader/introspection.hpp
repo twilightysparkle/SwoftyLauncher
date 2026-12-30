@@ -9,6 +9,8 @@
 // The addon or core set whose handler, or the wrap whose trampoline, holds a code address; empty for none. It takes no
 // lock, so the crash report calls it while it names frames.
 std::string core_code_owner(uintptr_t addr);
+// The same without taking from the heap, for the load-stall report: out is empty for none.
+void core_code_owner_into(uintptr_t addr, char *out, size_t cap);
 
 namespace runtime {
 

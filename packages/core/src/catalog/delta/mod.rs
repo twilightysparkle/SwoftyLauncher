@@ -5,9 +5,12 @@
 //! archives) and Central Directory, compares each entry's `(size, crc32)`
 //! against the currently installed addon on disk, reuses unchanged files
 //! locally (via hardlink or copy), and downloads only coalesced byte ranges
-//! for new or modified entries. Any unsupported server, >75% delta, or CRC
-//! mismatch transparently falls back to the full `.swoftyaddon` download.
+//! for new or modified entries. Of a large changed `.erp` that the package
+//! holds uncompressed, it downloads only the parts the installed one lacks
+//! (see [`parts`]). Any unsupported server, >75% delta, or CRC mismatch
+//! transparently falls back to the full `.swoftyaddon` download.
 
+mod parts;
 mod zip_remote;
 
 #[cfg(test)]
@@ -45,6 +48,8 @@ pub(crate) struct DeltaStats {
     pub full_bytes: u64,
     pub reused_files: usize,
     pub downloaded_files: usize,
+    /// Of the downloaded files, those the installed archive gave parts of.
+    pub files_in_parts: usize,
     pub total_files: usize,
     pub range_requests: usize,
 }
@@ -279,14 +284,35 @@ fn run_delta(
         }
     }
 
-    if reuse.is_empty() {
+    // Of a large changed archive, only the parts the installed one lacks. One that can't be split stays in `needed`.
+    let mut split: Vec<parts::Parts> = Vec::new();
+    needed.retain(|&idx| {
+        let entry = &entries[idx];
+        if !parts::may_split(entry) {
+            return true;
+        }
+        let rel = safe_paths[idx].as_ref().expect("file entry has path");
+        let installed = existing_dir.join(strip_wrapper(rel, wrapper.as_deref()));
+        let side = dest_dir.with_extension(format!("{idx}.parts"));
+        let plan = parts::Parts::plan(idx, entry, &installed, side, &mut |range| {
+            let end = range.end.min(cd_loc.cd_offset);
+            let (bytes, _) = fetch_range_bytes(&resolved_url, range.start, end, v.size)?;
+            range_requests += 1;
+            metadata_bytes += bytes.len() as u64;
+            Ok(bytes)
+        });
+        plan.map(|p| split.push(p)).is_none()
+    });
+
+    if reuse.is_empty() && split.is_empty() {
         return Err("no unchanged files to reuse".into());
     }
 
     // 6. Plan coalesced HTTP Range requests and check the 75% threshold.
     let chunks = coalesce_ranges(&entries, cd_loc.cd_offset, &needed, MERGE_GAP, MAX_CHUNK_SIZE);
-    let chunks_bytes: u64 = chunks.iter().map(ByteRange::len).sum();
-    let planned_download = metadata_bytes.saturating_add(chunks_bytes);
+    let part_ranges: Vec<ByteRange> = split.iter().flat_map(parts::Parts::ranges).collect();
+    let chunks_bytes: u64 = chunks.iter().chain(&part_ranges).map(ByteRange::len).sum();
+    let mut planned_download = metadata_bytes.saturating_add(chunks_bytes);
 
     if planned_download.saturating_mul(4) > v.size.saturating_mul(3) {
         return Err(format!(
@@ -382,16 +408,100 @@ fn run_delta(
     };
     range_requests += fetch_chunks(&chunks, fetch, &stop, &mut downloaded_so_far, progress)?;
 
+    // 8. Fetch the missing parts of the split archives, and put each together.
+    range_requests += fetch_parts(
+        &split,
+        &part_ranges,
+        &resolved_url,
+        v.size,
+        &stop,
+        &mut downloaded_so_far,
+        progress,
+    )?;
+    for archive in &mut split {
+        let entry = &entries[archive.entry];
+        let dst = dest_dir.join(safe_paths[archive.entry].as_ref().expect("file entry has path"));
+        if archive.write(&dst, entry.crc32)? {
+            continue;
+        }
+        // A piece named as the installed one holds other bytes. Most often that is a small one.
+        let mut announce = |more: &[ByteRange]| {
+            let full = planned_download;
+            planned_download += more.iter().map(ByteRange::len).sum::<u64>();
+            *announced_delta = Some(planned_download);
+            progress(Stage::Delta {
+                download: planned_download,
+                full,
+            });
+        };
+        if let Some(again) = archive.doubted() {
+            announce(&again);
+            range_requests += fetch_parts(
+                std::slice::from_ref(archive),
+                &again,
+                &resolved_url,
+                v.size,
+                &stop,
+                &mut downloaded_so_far,
+                progress,
+            )?;
+            if archive.write(&dst, entry.crc32)? {
+                continue;
+            }
+        }
+        let whole = coalesce_ranges(
+            &entries,
+            cd_loc.cd_offset,
+            &[archive.entry],
+            MERGE_GAP,
+            MAX_CHUNK_SIZE,
+        );
+        announce(&whole);
+        range_requests += fetch_chunks(&whole, fetch, &stop, &mut downloaded_so_far, progress)?;
+    }
+
     progress(Stage::Downloading(downloaded_so_far));
 
     Ok(DeltaStats {
         downloaded_bytes: downloaded_so_far,
         full_bytes: v.size,
         reused_files: reuse.len(),
-        downloaded_files: needed.len(),
+        downloaded_files: needed.len() + split.len(),
+        files_in_parts: split.len(),
         total_files,
         range_requests,
     })
+}
+
+/// Downloads `ranges` of the archives in `split`; how many requests that took.
+fn fetch_parts(
+    split: &[parts::Parts],
+    ranges: &[ByteRange],
+    url: &str,
+    total: u64,
+    stop: &AtomicBool,
+    downloaded: &mut u64,
+    progress: &dyn Fn(Stage),
+) -> Result<usize, String> {
+    let fetch = |range: &ByteRange, progress: &dyn Fn(Stage)| {
+        let (mut bytes, mut requests) = (0, 0);
+        let got = fetch_range_streaming(
+            url,
+            range.start,
+            range.end,
+            total,
+            &mut requests,
+            &mut bytes,
+            progress,
+        )?;
+        let archive = split
+            .iter()
+            .find(|p| range.entry_indices == [p.entry])
+            .ok_or("a part of no archive")?;
+        archive.keep(range, &got)?;
+        Ok((bytes, requests))
+    };
+    fetch_chunks(ranges, fetch, stop, downloaded, progress)
 }
 
 fn detect_wrapper_prefix(entries: &[RemoteEntry]) -> std::result::Result<Option<String>, String> {

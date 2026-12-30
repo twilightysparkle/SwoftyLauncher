@@ -85,6 +85,33 @@ static void missing_and_back()
     expect(only["careers"].size() == 2, "only_json holds the missing records");
 }
 
+static void saves_keep_their_title()
+{
+    struct Player {
+        std::string driver, team;
+    } player{"game/lewis_hamilton", ""};
+    cs::Index ix;
+    const char *id = "driver_career:00000000000000a1";
+    auto save = [&](const std::string &driver, const std::string &team) {
+        cs::Who who = cs::who_of(driver, team, &player);
+        ix.set_text(id, "driver", who.driver);
+        ix.set_text(id, "team", who.team);
+        ix.set_text(id, "label", cs::label_of("g", who.driver, who.team, 2026));
+    };
+    save("", "");
+    const Value *row = ix.find(id);
+    expect(row && !row->contains("driver") && !row->contains("team") && (*row)["label"].as_string() == "g, 2026",
+           "the player's driver id is no career's driver and is not in its label");
+    save("Max", "RB");
+    save("", "");
+    row = ix.find(id);
+    expect(row && (*row)["driver"].as_string() == "Max" && (*row)["team"].as_string() == "RB",
+           "a save with nothing described keeps the described names");
+    player.team = "someone.season/team";
+    expect(cs::who_of("", "", &player).team == "someone.season/team" && cs::who_of("", "RB", &player).team == "RB",
+           "the player's team fills only an undescribed one");
+}
+
 static void data_files()
 {
     expect(cs::safe_name("f1:7/../x") == "f1%3a7%2f..%2fx", "a career id becomes one safe folder name");
@@ -694,6 +721,7 @@ int main()
     slot_list();
     online_careers();
     looks();
+    saves_keep_their_title();
     data_files();
     sdk_over_fake();
     calendar_needs();

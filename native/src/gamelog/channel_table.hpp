@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,6 +47,15 @@ inline const Section *find(const std::vector<Section> &all, unsigned long stamp)
         if (s.stamp == stamp)
             return &s;
     return nullptr;
+}
+
+// The save code's channel, opened for the one line the game logs when it frees a save's or load's temp pool, with the pool's
+// size, use and peak. Nothing else on it is logged unless the game log's settings ask for it.
+constexpr const char *SAVE_CHANNEL = "CompressedSaveDataSerialiser";
+
+inline bool save_pool_line(const char *channel, const char *format)
+{
+    return std::strcmp(channel, SAVE_CHANNEL) == 0 && std::strstr(format, "PropertyBagTempPool");
 }
 
 inline std::string covered(const std::vector<Section> &all)

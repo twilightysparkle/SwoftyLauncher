@@ -1175,3 +1175,220 @@ fn live_cdn_zip64_f1_1990_range_parse_and_extract() {
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// An archive with one resource per piece: its name, its data and the hash its index gives.
+fn erp_of(pieces: &[(String, Vec<u8>, u8)]) -> Vec<u8> {
+    use swofty_formats::erp::{Erp, Fragment, HEADER_LEN, MAGIC, Resource, ZSTD, kind};
+    let mut header = [0u8; HEADER_LEN];
+    header[..4].copy_from_slice(MAGIC);
+    header[4..8].copy_from_slice(&3u32.to_le_bytes());
+    let resources = pieces
+        .iter()
+        .map(|(name, data, hash)| Resource {
+            name: name.clone(),
+            kind: kind("Texture").unwrap(),
+            unk: vec![0; 4],
+            fragments: vec![Fragment::new(*b"temp", 1 << 20, 0x10, ZSTD, data.clone())],
+            hash: [*hash; 16],
+        })
+        .collect();
+    Erp {
+        header,
+        version: 3,
+        resources,
+    }
+    .to_bytes()
+    .unwrap()
+}
+
+/// 60 pieces of 100 KB, with a small one after every tenth.
+fn track_pieces() -> Vec<(String, Vec<u8>, u8)> {
+    let mut out = Vec::new();
+    for i in 0..60u8 {
+        out.push((
+            format!("eaid://track/{i}"),
+            pseudo_bytes(500 + u64::from(i), 100_000),
+            i,
+        ));
+        if i % 10 == 0 {
+            out.push((
+                format!("eaid://track/small{i}"),
+                pseudo_bytes(900 + u64::from(i), 40),
+                i,
+            ));
+        }
+    }
+    out
+}
+
+struct TrackUpdate {
+    outcome: DeltaOutcome,
+    sent: u64,
+    stages: Vec<Stage>,
+    installed: Option<Vec<u8>>,
+}
+
+/// Updates an addon that holds the archive `old` to one that holds `new`, in a package of these two files.
+fn update_track(old: &[u8], new: &[u8], method: CompressionMethod) -> TrackUpdate {
+    let root = scratch("parts");
+    let (existing, dest) = (root.join("existing"), root.join("new.delta"));
+    std::fs::create_dir_all(existing.join("track")).unwrap();
+    std::fs::write(existing.join("track/a.erp"), old).unwrap();
+    std::fs::write(existing.join("swofty.json"), manifest_json("t.track", "1.0.0")).unwrap();
+    let zip_bytes = build_zip(&[
+        (
+            "swofty.json",
+            &manifest_json("t.track", "1.0.1"),
+            CompressionMethod::Deflated,
+            false,
+        ),
+        ("track/a.erp", new, method, false),
+    ]);
+    let (url, server) = spawn_range_server(zip_bytes.clone(), true, false);
+    let v = Version {
+        version: semver::Version::new(1, 0, 1),
+        launcher: None,
+        game: "f1_25".into(),
+        size: zip_bytes.len() as u64,
+        sha256: sha256_hex(&zip_bytes),
+        url,
+        published_at: String::new(),
+        changelog: String::new(),
+        native: false,
+        yanked: false,
+        coop: false,
+        requires: None,
+        platforms: Vec::new(),
+    };
+    let stages = Mutex::new(Vec::new());
+    let outcome = download_delta(&v, &existing, &dest, &|s| stages.lock().unwrap().push(s));
+    let stages = stages.into_inner().unwrap();
+    if let DeltaOutcome::Applied(stats) = &outcome {
+        let told: Vec<u64> = stages
+            .iter()
+            .filter_map(|s| match s {
+                Stage::Downloading(n) => Some(*n),
+                _ => None,
+            })
+            .collect();
+        assert!(told.is_sorted(), "{told:?}");
+        assert_eq!(told.last(), Some(&stats.downloaded_bytes));
+        assert_eq!(std::fs::read(existing.join("track/a.erp")).unwrap(), old);
+    }
+    let left: Vec<_> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .filter(|n| n != "existing" && n != "new.delta")
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    let installed = std::fs::read(dest.join("track/a.erp")).ok();
+    let sent = server.bytes_sent.load(Ordering::Relaxed);
+    std::fs::remove_dir_all(&root).ok();
+    TrackUpdate {
+        outcome,
+        sent,
+        stages,
+        installed,
+    }
+}
+
+fn in_parts(update: &TrackUpdate) -> usize {
+    match &update.outcome {
+        DeltaOutcome::Applied(stats) => stats.files_in_parts,
+        DeltaOutcome::Fallback(why) => panic!("{why}"),
+    }
+}
+
+fn announced(update: &TrackUpdate) -> usize {
+    update
+        .stages
+        .iter()
+        .filter(|s| matches!(s, Stage::Delta { .. }))
+        .count()
+}
+
+#[test]
+fn a_changed_archive_downloads_only_the_pieces_the_installed_one_lacks() {
+    let old = track_pieces();
+    let mut new = old.clone();
+    new.swap(3, 40);
+    new.remove(20);
+    new[30].1 = pseudo_bytes(1, 120_000);
+    new[30].2 = 200;
+    new.push(("eaid://track/added".into(), pseudo_bytes(2, 50_000), 201));
+    let mut bytes = erp_of(&new);
+    // Bytes no piece names are downloaded too.
+    bytes.extend(pseudo_bytes(3, 500));
+    let update = update_track(&erp_of(&old), &bytes, CompressionMethod::Stored);
+    assert_eq!(in_parts(&update), 1);
+    assert_eq!(announced(&update), 1);
+    assert!(update.installed.as_ref() == Some(&bytes));
+    assert!(update.sent < 400_000, "{} bytes sent", update.sent);
+}
+
+#[test]
+fn a_small_piece_changed_under_its_old_hash_is_fetched_when_the_checksum_shows_it() {
+    let old = track_pieces();
+    let mut new = old.clone();
+    new[1].1 = pseudo_bytes(4, 40);
+    let bytes = erp_of(&new);
+    let update = update_track(&erp_of(&old), &bytes, CompressionMethod::Stored);
+    assert_eq!(in_parts(&update), 1);
+    assert_eq!(announced(&update), 2);
+    assert!(update.installed.as_ref() == Some(&bytes));
+    assert!(update.sent < 400_000, "{} bytes sent", update.sent);
+}
+
+#[test]
+fn an_archive_its_pieces_can_not_make_is_fetched_whole() {
+    let old = track_pieces();
+    let mut new = old.clone();
+    new[5].1 = pseudo_bytes(5, 100_000);
+    let bytes = erp_of(&new);
+    // A large piece changed under its old hash, and an installed archive that is damaged.
+    let mut damaged = bytes.clone();
+    let at = damaged.len() / 2;
+    damaged[at] ^= 0xff;
+    for installed in [erp_of(&old), damaged] {
+        let update = update_track(&installed, &bytes, CompressionMethod::Stored);
+        assert!(update.installed.as_ref() == Some(&bytes));
+        assert_eq!(announced(&update), 3);
+        assert!(
+            update.sent > bytes.len() as u64 && update.sent < bytes.len() as u64 * 11 / 10,
+            "{} bytes sent",
+            update.sent
+        );
+    }
+}
+
+#[test]
+fn only_a_large_archive_the_package_holds_as_it_is_comes_in_parts() {
+    let old = track_pieces();
+    let mut new = old.clone();
+    new[5].1 = pseudo_bytes(6, 100_000);
+    new[5].2 = 200;
+    let (was, now) = (erp_of(&old), erp_of(&new));
+    let whole = |old: &[u8], new: &[u8], method| {
+        let update = update_track(old, new, method);
+        assert!(
+            matches!(&update.outcome, DeltaOutcome::Fallback(why) if why.contains("no unchanged files")),
+            "{:?}",
+            update.outcome
+        );
+    };
+    whole(&was, &now, CompressionMethod::Deflated);
+    whole(
+        &erp_of(&old[..20]),
+        &erp_of(&new[..20]),
+        CompressionMethod::Stored,
+    );
+    whole(&was, &pseudo_bytes(7, 5_000_000), CompressionMethod::Stored);
+    whole(&pseudo_bytes(8, 5_000_000), &now, CompressionMethod::Stored);
+    let other: Vec<_> = new
+        .iter()
+        .map(|(name, data, hash)| (name.clone(), data.clone(), hash ^ 0x80))
+        .collect();
+    whole(&was, &erp_of(&other), CompressionMethod::Stored);
+    // An index that names data past the end of its archive.
+    whole(&was, &now[..now.len() - 1000], CompressionMethod::Stored);
+}

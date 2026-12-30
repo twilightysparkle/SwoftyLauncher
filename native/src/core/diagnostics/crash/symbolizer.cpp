@@ -216,8 +216,10 @@ void where_into(char *outb, size_t cap, uintptr_t a, bool owners, bool tables)
 {
     const Mod *m = modules.at(a);
     if (!m) {
-        std::string owner = owners ? core_code_owner(a) : std::string();
-        snprintf(outb, cap, "0x%llx (%s)", (unsigned long long)a, owner.empty() ? "no module" : owner.c_str());
+        char owner[256] = {};
+        if (owners)
+            core_code_owner_into(a, owner, sizeof owner);
+        snprintf(outb, cap, "0x%llx (%s)", (unsigned long long)a, owner[0] ? owner : "no module");
         return;
     }
     char sec[9];
@@ -239,9 +241,11 @@ void where_into(char *outb, size_t cap, uintptr_t a, bool owners, bool tables)
             snprintf(outb + k, cap - k, " fn base+0x%x+0x%x", start, off);
         return;
     }
-    std::string owner = owners ? core_code_owner(ib + start) : std::string();
-    if (!owner.empty())
-        snprintf(outb + k, cap - k, " (%s+0x%x)", owner.c_str(), off);
+    char owner[256] = {};
+    if (owners)
+        core_code_owner_into(ib + start, owner, sizeof owner);
+    if (owner[0])
+        snprintf(outb + k, cap - k, " (%s+0x%x)", owner, off);
     else
         snprintf(outb + k, cap - k, " fn +0x%x+0x%x", start, off);
 }

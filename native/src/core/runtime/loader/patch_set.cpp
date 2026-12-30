@@ -1,5 +1,6 @@
 #include "core/runtime/loader/patch_set.hpp"
 
+#include <cstdio>
 #include <array>
 #include <exception>
 #include <string>
@@ -204,12 +205,14 @@ const char *PatchSet::install(Group &g)
     return "unknown kind";
 }
 
-std::string PatchSet::trampoline_owner(uintptr_t addr) const
+void PatchSet::trampoline_owner_into(uintptr_t addr, char *out, size_t cap) const
 {
+    if (!cap)
+        return;
+    out[0] = 0;
     for (size_t i = 0; i < inline_hooks_.size(); i++)
         if (addr - inline_hooks_[i].trampoline().address() < inline_hooks_[i].trampoline().size())
-            return "trampoline of the wrap on " + inline_names_[i];
-    return {};
+            std::snprintf(out, cap, "trampoline of the wrap on %s", inline_names_[i].c_str());
 }
 
 std::string PatchSet::occupying(uintptr_t at) const

@@ -98,10 +98,6 @@ void graphics_heap_poll()
     });
 }
 
-size_t graphics_heap_report(char *out, size_t cap)
-{
-    graphics_heap_poll();
-    return gh::report_line(failures, GetTickCount64(), out, cap);
-}
+size_t graphics_heap_report(char *out, size_t cap) { return gh::report_line(failures, GetTickCount64(), out, cap); }
 
 }

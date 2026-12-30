@@ -18,6 +18,12 @@ int main()
            "the fallback is the state folder of the data folder, where loader-fallback.log goes");
     expect(crash_dir::fallback(L"C:\\Swofty\\") == L"C:\\Swofty\\state\\", "a trailing backslash is not doubled");
     expect(crash_dir::fallback(L"").empty(), "no data folder, no fallback");
+    wchar_t folder[32] = L"C:\\Swofty\\";
+    expect(crash_dir::to_state(folder, 10, 32) && std::wstring(folder) == crash_dir::fallback(L"C:\\Swofty\\"),
+           "the state folder built in place is the same");
+    expect(!crash_dir::to_state(folder, 0, 32), "no data folder, nothing built");
+    wchar_t tight[16] = L"C:\\Swofty";
+    expect(!crash_dir::to_state(tight, 9, 16) && crash_dir::to_state(tight, 9, 17), "it needs room for the terminator");
     expect(crash_dir::perf_fallback(L"C:\\Users\\id\\AppData\\Local\\Swofty") ==
                L"C:\\Users\\id\\AppData\\Local\\Swofty\\state\\perf-fallback.log",
            "perf.log's fallback is perf-fallback.log in that state folder");

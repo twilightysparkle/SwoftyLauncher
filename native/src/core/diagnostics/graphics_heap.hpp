@@ -7,7 +7,7 @@ namespace runtime {
 // Hooks the game's two CreateHeap calls (graphics_heap.cpp).
 void graphics_heap_setup();
 
-// Logs the heaps that failed since the last call. Only the load-stall thread calls this and graphics_heap_report.
+// Logs the heaps that failed since the last call. Only the load-stall thread calls this.
 void graphics_heap_poll();
 
 // Logs what is outstanding, then writes the freeze report's line about it into out and returns its length.
