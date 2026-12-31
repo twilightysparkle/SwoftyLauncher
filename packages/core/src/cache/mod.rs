@@ -1,6 +1,7 @@
 pub mod archive_entry;
 pub mod cleanup;
 pub mod link;
+pub(crate) mod times;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -997,6 +997,8 @@ using Ne_RobinHoodMap_Rehash_StrKeyPtr_Node192_t = void(void *map, uint64_t newB
 inline constexpr fn<"Ne_RobinHoodMap_Rehash_StrKeyPtr_Node192", Ne_RobinHoodMap_Rehash_StrKeyPtr_Node192_t> Ne_RobinHoodMap_Rehash_StrKeyPtr_Node192{}; // L2 experimental
 using Ne_RobinHoodMap_Rehash_U64Key_Elem16_t = void(void *map, uint64_t newBuckets);
 inline constexpr fn<"Ne_RobinHoodMap_Rehash_U64Key_Elem16", Ne_RobinHoodMap_Rehash_U64Key_Elem16_t> Ne_RobinHoodMap_Rehash_U64Key_Elem16{}; // L2 experimental
+using Ne_RobinHoodMap_StrPtr_FindIndexNode10_B_t = uint64_t(void *map, void *node);
+inline constexpr fn<"Ne_RobinHoodMap_StrPtr_FindIndexNode10_B", Ne_RobinHoodMap_StrPtr_FindIndexNode10_B_t> Ne_RobinHoodMap_StrPtr_FindIndexNode10_B{}; // L2 experimental
 inline constexpr address<"Ne_RobinHoodMap_Str_FindIndex8"> Ne_RobinHoodMap_Str_FindIndex8{}; // L2 experimental
 inline constexpr address<"Ne_RobinHoodMap_Str_FindIndex_2"> Ne_RobinHoodMap_Str_FindIndex_2{}; // L2 experimental
 using Ne_RobinHoodMap_U64_Rehash_Elem24_t = void(void *map, uint64_t new_bucket_count);

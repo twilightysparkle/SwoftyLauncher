@@ -8,7 +8,7 @@
 namespace runtime::frozen_notice {
 
 void setup();
-void poll(const session_freeze::Look &l, bool race);
+void poll(const session_freeze::Look &l, bool race, bool loading);
 void busy();
 
 }

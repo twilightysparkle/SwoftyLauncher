@@ -7,9 +7,9 @@
   "addr": "0x1446b7240",
   "level": "L2",
   "subsystem": "car",
-  "proto": "-",
-  "evidence": "decomp:re/decomp/1446b7240.c;kb:subsystems/car.md#tyres;xref:0x1446df89a,0x1446df8ce,0x1446df901,0x1446df949",
-  "notes": "Whole body read. ctx: *ctx = tyre model, ctx[1] = wheel object (flag +0x124 ==1 picks the second of each coefficient pair). f1 = 1 - k(+0x638/+0x63c)*clamp(ctx+0x84 / 0.2, 0, 1) (if k != 0). f2 = 1 - k2(+0x640/+0x644)*clamp((v0(+0x648) - max(|wheel+0x188|, hypot(wheel+0x3a8,+0x3ac)/[model+0x1c]))/v0, 0, 1) (if k2 != 0 and v0 > 0). Returns max([model+0x64c], f1*f2); wheel = [[0x146ce86e0[byte ctx[1]+0xe8]]+0x580]+0x70+ctx+0xc8*8. Called 4x per step from 0x1446dee60."
+  "proto": "float Car_Tyre_GripScale(void *wheel_tyre)",
+  "evidence": "decomp:re/decomp/1446b7240.c;kb:subsystems/car.md#tyres;xref:0x1446df89a,0x1446df8ce,0x1446df901,0x1446df949;decomp:own disasm 0x1446b7240-0x1446b738f;xref:0x1446df89a",
+  "notes": "Whole body read. ctx: *ctx = tyre model, ctx[1] = wheel object (flag +0x124 ==1 picks the second of each coefficient pair). f1 = 1 - k(+0x638/+0x63c)*clamp(ctx+0x84 / 0.2, 0, 1) (if k != 0). f2 = 1 - k2(+0x640/+0x644)*clamp((v0(+0x648) - max(|wheel+0x188|, hypot(wheel+0x3a8,+0x3ac)/[model+0x1c]))/v0, 0, 1) (if k2 != 0 and v0 > 0). Returns max([model+0x64c], f1*f2); wheel = [[0x146ce86e0[byte ctx[1]+0xe8]]+0x580]+0x70+ctx+0xc8*8. Called 4x per step from 0x1446dee60. rcx is the wheel+8 (its caller passes that); the factor returns in xmm0. Runs in the suspension solve of every physics substep, four calls per car, on the physics job workers, cars in parallel. On EA 1.0.145 the signature resolves once in a memory dump, at 0x1446afd40; the EA exe on disk is encrypted."
  },
  "signature": {
   "id": "car.tyre_grip_scale",
@@ -67,5 +67,44 @@
    "notes": "V20003 Re-verified after V4142: the wetness term reads [arg+0x84] / 0.2 (constant at 0x1453ca848) as the notes now say, not wheel+0x8c. Everything else holds: ai = car+0x124 == 1 picks +0x638/+0x63c and +0x640/+0x644, RotRate +0x648, wheel = g_Sess_VehicleTable (0x146ce86e0)[car+0xe8]->+0x580->[+0x70+[arg+0xc8]*8], |+0x188| vs sqrt(+0x3a8^2+0x3ac^2)/[t+0x1c], floor +0x64c, returns xmm0. The four call sites are the only references, each behind cmp [car+0x9f40],7 / jl and stored to +0x830/+0x834/+0x838/+0x83c (1.0 when skipped). The row has no proto; the code is float(void *tyre_state_plus_8)."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446b7240",
+    "target": "0x1446b7240"
+   },
+   "sigcheck": "passed",
+   "digest": "9ff01457331f433c302955f4b7774fc2f637ff83348f8d8d704243314402c2d5"
+  },
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446b9ab0",
+    "target": "0x1446b9ab0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "214b47591154407f385614f2c168d6cf7b0301088ae16e80403546ca33e67fea"
+  }
+ ]
 }

@@ -830,11 +830,16 @@ static std::vector<uint8_t> save_file(const std::vector<std::string> &containers
 struct Session {
     cs::Index index;
     career::save_splice::Store store;
+    career::save_splice::ProfileRoot root;
 
     cs::ListResult load(const std::vector<uint8_t> &file, const std::vector<cs::SlotRead> &slots,
                         const std::vector<uint8_t> &kept = {})
     {
-        if (career::save_splice::other_saves_file(file.data(), file.size()))
+        const auto read = [&](std::vector<uint8_t> &bytes) {
+            bytes = file;
+            return true;
+        };
+        if (root.at_load(0x7ff6a0001020, true, read) != career::save_splice::Load::profile)
             return {};
         store.begin_load();
         if (!kept.empty())

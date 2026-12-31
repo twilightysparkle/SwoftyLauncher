@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -146,7 +147,17 @@ static void test_session()
 
     Bytes p24 = packet(2024, 1, 753);
     p24[32] = 5;
-    expect(feed(u, p24) && !feed(u, packet(2026, 1, 900)), "2024 Session is read, the uncatalogued 2026 one is not");
+    expect(feed(u, p24) && !feed(u, packet(2026, 1, 900)), "2024 Session is read, a 2026 one of another size is not");
+
+    Bytes p26 = packet(2026, 1, 926);
+    p26[32] = 44;
+    p26[682] = 11, p26[683] = 15, p26[684] = 6;
+    expect(feed(u, p26, 2000), "a 2026 Session packet is read");
+    lv::Snapshot n = snapshot();
+    merge(u, n, 2000);
+    w = swofty::live::pit_window(n.ses);
+    expect(swofty::live::total_laps(n.ses) == 44u && w && w->ideal_lap == 11 && w->latest_lap == 15 && w->rejoin_position == 6,
+           "2026: total laps and the pit window sit where 2025 has them");
 }
 
 static void test_mfd()
@@ -447,8 +458,8 @@ static void test_cars()
     feed(v, st26);
     lv::Snapshot n = snapshot();
     merge(v, n);
-    expect(swofty::live::drs_allowed(n.details[0]) == true && !swofty::live::pit_limiter(n.details[0]),
-           "2026 Car Status gives DRS allowed but not the limiter");
+    expect(swofty::live::drs_allowed(n.details[0]) == true && swofty::live::pit_limiter(n.details[0]) == true,
+           "2026 Car Status gives DRS allowed and the limiter");
 
     Bytes lap24 = packet(2024, 2, 1131);
     lap24[29 + 30 + 12] = 3;
@@ -916,6 +927,127 @@ static void test_identity()
     swofty::api = nullptr;
 }
 
+// Damage, temperatures, brake bias, differential and straight mode in every format, for the car in slot 2.
+static void test_wheel_values()
+{
+    constexpr uint64_t NEW = SWOFTY_LIVE_HAVE_PART_DAMAGE | SWOFTY_LIVE_HAVE_BRAKE_DAMAGE | SWOFTY_LIVE_HAVE_TYRE_INNER_TEMP |
+                             SWOFTY_LIVE_HAVE_BRAKE_BIAS | SWOFTY_LIVE_HAVE_DIFF_ON_THROTTLE | SWOFTY_LIVE_HAVE_STRAIGHT_MODE |
+                             SWOFTY_LIVE_HAVE_ENGINE_TEMP;
+    for (int format : {2024, 2025, 2026}) {
+        const bool wide = format == 2026;
+        const std::string f = std::to_string(format) + ": ";
+        Bytes damage = packet(format, 10, format == 2024 ? 953 : wide ? 1133 : 1041);
+        uint8_t *d = &damage[29 + 2 * (format == 2024 ? 42 : 46)];
+        const size_t wings = format == 2024 ? 24 : 28;
+        for (int i = 0; i < 4; i++)
+            d[20 + i] = uint8_t(10 + i);
+        for (int i = 0; i < 6; i++)
+            d[wings + i] = uint8_t(31 + i);
+        d[wings + 8] = 50;
+        Bytes telemetry = packet(format, 6, wide ? 1448 : 1352);
+        uint8_t *t = &telemetry[29 + 2 * (wide ? 59 : 60)];
+        for (int i = 0; i < 4; i++)
+            t[34 + i] = uint8_t(90 + i);
+        t[38] = wide ? 118 : 0x2c;
+        if (!wide)
+            t[39] = 1;
+        Bytes status = packet(format, 7, wide ? 1445 : 1239);
+        status[29 + 2 * (wide ? 59 : 55) + 3] = 56;
+        status[29 + 2 * (wide ? 59 : 55) + 4] = 1;
+        Bytes setups = packet(format, 5, wide ? 1233 : 1133);
+        setups[29 + 2 * 50 + 2] = 65;
+        Bytes aero = packet(2026, 16, 269);
+        uint8_t *a = &aero[29 + 2 * 10];
+        a[0] = 1, a[1] = 1, a[8] = 1;
+        put16(aero, 29 + 2 * 10 + 2, 412);
+
+        udp::Source u;
+        expect(feed(u, damage) && feed(u, telemetry) && feed(u, status) && feed(u, setups), f + "the four packets are read");
+        if (wide)
+            expect(feed(u, aero), "a Car Telemetry 2 packet is read");
+        lv::Snapshot s = snapshot();
+        merge(u, s);
+        const SwoftyLiveCarDetail &out = s.details[2];
+        const uint64_t want = wide ? NEW : NEW & ~SWOFTY_LIVE_HAVE_STRAIGHT_MODE;
+        expect((out.have & NEW) == want && (s.cars[2].have & NEW) == want, f + "a have bit for each value the packets give");
+        expect(out.front_wing_damage[0] == 31 && out.front_wing_damage[1] == 32 && out.rear_wing_damage == 33 &&
+                   out.floor_damage == 34 && out.diffuser_damage == 35 && out.sidepod_damage == 36 && out.gearbox_damage == 50,
+               f + "part damage");
+        expect(out.brake_damage[0] == 10 && out.brake_damage[3] == 13, f + "brake damage per wheel");
+        expect(out.tyre_inner_temp[0] == 90 && out.tyre_inner_temp[3] == 93, f + "tyre inner temperatures at entry+34");
+        expect(out.engine_temp_c == (wide ? 118 : 300), f + "engine temperature, u8 in 2026 and u16 before");
+        expect(out.brake_bias == 56 && out.diff_on_throttle == 65 && out.pit_limiter == 1,
+               f + "brake bias, on-throttle differential and the pit limiter");
+        if (wide)
+            expect(out.straight_mode_active == 1 && out.straight_mode_available == 1 && out.straight_mode_distance_m == 412,
+                   "2026: straight mode on, available, 412 m to the next zone");
+        expect(!(s.details[1].have &
+                 (SWOFTY_LIVE_HAVE_TYRE_INNER_TEMP | SWOFTY_LIVE_HAVE_BRAKE_BIAS | SWOFTY_LIVE_HAVE_DIFF_ON_THROTTLE |
+                  SWOFTY_LIVE_HAVE_STRAIGHT_MODE | SWOFTY_LIVE_HAVE_ENGINE_TEMP)),
+               f + "a car the game sends zeros for stays empty");
+
+        lv::Snapshot late = snapshot();
+        merge(u, late, 1000 + udp::STALE_MS + 1);
+        expect(!(late.details[2].have & NEW), f + "packets older than five seconds leave the bits clear");
+
+        udp::Source bad;
+        for (const Bytes *b : {&damage, &telemetry, &status, &setups, &aero}) {
+            Bytes shorter(b->begin(), b->end() - 1), longer = *b;
+            longer.push_back(0);
+            expect(!feed(bad, shorter) && !feed(bad, longer), f + "a packet of another size is not read");
+        }
+        lv::Snapshot none = snapshot();
+        merge(bad, none);
+        expect(!(none.details[2].have & NEW), f + "and fills nothing");
+    }
+    expect(!feed(*std::make_unique<udp::Source>(), packet(2025, 16, 269)), "Car Telemetry 2 is a 2026 packet only");
+
+    udp::Source u;
+    Bytes aero = packet(2026, 16, 269);
+    aero[29 + 0] = 1;
+    feed(u, aero);
+    lv::Snapshot s = snapshot();
+    merge(u, s);
+    expect(!(s.details[0].have & SWOFTY_LIVE_HAVE_STRAIGHT_MODE), "a car without 2026 active aero has no straight mode");
+}
+
+static void test_forecast_and_overtake()
+{
+    for (int format : {2024, 2025, 2026}) {
+        const std::string f = std::to_string(format) + ": ";
+        udp::Source u;
+        Bytes p = packet(format, 1, format == 2026 ? 926 : 753);
+        p[155] = 2;
+        const uint8_t samples[16] = {15, 0, 1, 30, 0, 22, 0, 5, 15, 10, 3, 28, 0, 21, 0, 60};
+        std::memcpy(&p[156], samples, sizeof samples);
+        feed(u, p);
+        SwoftyLiveForecast out{};
+        u.forecast(out, 1000);
+        expect(out.size == sizeof out && out.version == SWOFTY_LIVE_VERSION && out.count == 2 && out.samples[0].minutes == 0 &&
+                   out.samples[0].weather == 1 && out.samples[0].rain_percent == 5 && out.samples[1].session_type == 15 &&
+                   out.samples[1].minutes == 10 && out.samples[1].weather == 3 && out.samples[1].rain_percent == 60,
+               f + "two forecast samples: minutes, weather and rain");
+        p[155] = 200;
+        feed(u, p);
+        u.forecast(out, 1000);
+        expect(out.count == SWOFTY_LIVE_FORECAST_SAMPLES, f + "a sample count past 64 is cut");
+        u.forecast(out, 1000 + udp::STALE_MS + 1);
+        expect(!out.size && !out.count, f + "a stale Session packet gives no forecast");
+    }
+
+    udp::Source u;
+    lv::Snapshot s = snapshot();
+    merge(u, s);
+    expect(!(s.ses.have & SWOFTY_LIVE_SHAVE_OVERTAKE), "no overtake state before race control says one");
+    feed(u, event("OVEN", {}, 2026));
+    merge(u, s);
+    expect(swofty::live::overtake_enabled(s.ses) == true, "OVEN enables overtake mode");
+    feed(u, event("OVDI", {}, 2026));
+    s = snapshot();
+    merge(u, s);
+    expect((s.ses.have & SWOFTY_LIVE_SHAVE_OVERTAKE) && s.ses.overtake_enabled == 0, "OVDI disables it");
+}
+
 static void test_sdk_fake()
 {
     swofty::fake::Live fake;
@@ -940,6 +1072,8 @@ int main()
     test_agreement();
     test_hud_guard();
     test_cars();
+    test_wheel_values();
+    test_forecast_and_overtake();
     test_sector_bests();
     test_classification();
     test_sector_bests_2026();

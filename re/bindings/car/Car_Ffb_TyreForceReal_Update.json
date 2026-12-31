@@ -1,0 +1,119 @@
+{
+ "schema": 1,
+ "name": "Car_Ffb_TyreForceReal_Update",
+ "table": "functions",
+ "author": "brake-bindings",
+ "row": {
+  "addr": "0x1447006f0",
+  "level": "L2",
+  "subsystem": "car",
+  "proto": "void *Car_Ffb_TyreForceReal_Update(void *plugin, float *out4, float dt)",
+  "evidence": "decomp:re/decomp/1447006f0.c;doc:re/db/subsystems/car.md;xref:0x145c011c8;decomp:own disasm 0x1447006f0-0x144700e37;xref:0x145c011c8;xref:0x1446fab00",
+  "notes": "FFB tyre_force_real (vtable cell 0x145c011c8): car g_table[[+0x38]+0x128], body veh+0x900; loop wheels 2,3 ([car+0x580]+0x80/+0x88): Fz +0x980 clamp 0..[0x145faa628], Fy +0x960, slip +0x990/+0x9a0, trail 0.23/0.28, speed term 16000; jacking -2500*(car+0x1a8-car+0x194) when car+0x1a4>0; wet [[w80+0xc0]+0xf8] -> 0x145faa638/0x145faa63c; lane0 *(veh+0x558 +0x88^+0x90)*+0x50; lane3 friction blend 0x145faa630/634. (lane owner review requested) rcx is the FFB plugin, rdx a 16-byte aligned float[4] that it fills and also returns; xmm2 is not read by the body, pass it on. Normally the output is {torque, 0, 0, friction}: out4[0] the steering torque and out4[3] the friction lane, masked by the plugin's lane mask at +0x40. With byte [[plugin+0x38]+0xc8] set it is {|torque|, |torque|, 0, 0} instead, lanes 0 and 1, and not masked. The car is the vehicle table entry of byte [[plugin+0x38]+0x128]. A wrap may change the torque after orig: out4[0], and also out4[1] when the +0xc8 byte is set. It runs on the force feedback thread (thread procedure 0x1446fab00), once per enabled plugin per effect per loop iteration; the loop's rate is not established. On EA 1.0.145 the signature resolves once in a memory dump, at 0x1446f92f0; the EA exe on disk is encrypted."
+ },
+ "signature": {
+  "id": "car.ffb_tyre_force_real_update",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 08 01 00 00 C5 78 29 BC 24 F0 00 00 00 C5 78 29 B4 24 E0 00 00 00 C5 78 29 AC 24 D0 00 00 00 C5 78 29 A4 24 C0 00 00 00 C5 78 29 9C 24 B0 00 00 00 C5 78 29 94 24 A0 00 00 00 C5 78 29 8C 24 90 00 00 00 C5 78 29 84 24 80 00 00 00 C5 F8 29 7C 24 70 C5 F8 29 74 24 60 48 89 D6 48 8B 41 38 0F B6 80 28 01 00 00 38 05",
+  "match": "0x1447006f0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1447006f0",
+  "kind": "func_start",
+  "names": [
+   "Car_Ffb_TyreForceReal_Update"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "brake-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-10-28",
+   "verifier": "wx-verify",
+   "kind": "func",
+   "item": "Car_Ffb_TyreForceReal_Update",
+   "claimed": "L1",
+   "verdict": "agree",
+   "evidence": "xref:0x144700c0b,0x144700c12,0x144700d17",
+   "notes": "V3893 wx-verify: cmp byte [[wheel+0xc0]+0xf8],0 selects 1.25 at 0x145faa638 else 1.0; friction 0x145faa63c"
+  },
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "func",
+   "item": "Car_Ffb_TyreForceReal_Update",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1447006f0-0x144700e37;xref:0x145c011c8,0x1446fab00",
+   "notes": "gh:ae88ee684a77230b6 blind read before the record; friction in out4[3], the +0xc8 case fills lanes 0 and 1 unmasked"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1447006f0",
+    "target": "0x1447006f0"
+   },
+   "sigcheck": "passed",
+   "digest": "81a7721cefc41e6cabd1061338b147dcd4ec4776f4c813ea288fa71b39ec944c"
+  },
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144703060",
+    "target": "0x144703060"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b72f85ffee367eda6cf770da693a4fabe02f312bfd90df9d11933e7cb6b51540"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1447006f0",
+    "target": "0x1447006f0"
+   },
+   "sigcheck": "passed",
+   "digest": "81a7721cefc41e6cabd1061338b147dcd4ec4776f4c813ea288fa71b39ec944c"
+  }
+ ]
+}

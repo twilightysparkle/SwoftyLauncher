@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Game_CarSetupVm_FinishLoadSetup",
+ "table": "functions",
+ "author": "setup-bindings",
+ "row": {
+  "addr": "0x140c27cd0",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_CarSetupVm_FinishLoadSetup(void *vm, void **answer)",
+  "evidence": "decomp:re/decomp/140c27cd0.c;xref:0x140c27b3a,0x140c27c78;decomp:own disasm 0x140c27cd0-0x140c27e6a;xref:0x140c27b3a,0x140c27c78",
+  "notes": "Whole body read. Compares the answer string at [*p2]+9 against 'yes' (0x14568e41d) with FUN_14535d850; on match gets the selected index via FUN_140c236a0(p1); if inside the saved-setup vector [[p1+0x308]+8] (stride 0x218) copies each of the 0x2a values whose bit in [[p1+0x268]+8] is clear (from entry+0x160+i*4, or -0xa8 bytes earlier when entry byte +0x208 is 0) into the setup object [p1+0x268] with FUN_140c11160 after a 0x150-byte block copy from slot [byte +1]*0x550+0x70; sets +0x1c50=0 and ushort +1=0x105; then fires FUN_144320fe0(p1,'loaded_setup' at 0x1456819d8). Callers 0x140c27b3a(lea),0x140c27c78. Loads the selected saved setup into the setup object at [vm+0x268] and fires the UI event loaded_setup. Returns without loading unless the text at *answer+9 is yes. Setups downloaded from the workshop load through 0x140c2a2e0 instead. Only values whose bit in the lock mask at state+8 is clear are applied (42 in all), into slot 5, which is marked modified; loaded_setup fires even when every value is locked."
+ },
+ "signature": {
+  "id": "game.car_setup_vm_finish_load_setup",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 38 48 89 CE 48 8B 02 48 8D 50 09 48 85 C0 48 8D 0D ?? ?? ?? ?? 48 0F 45 CA 48 8D 15 ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 74 11 48 83 C4 38 5B 5D 5F 5E 41 5C 41 5D 41 5E 41 5F C3 48 89 F1",
+  "match": "0x140c27cd0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140c27cd0",
+  "kind": "func_start",
+  "names": [
+   "Game_CarSetupVm_FinishLoadSetup"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "setup-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "setup-bindings-blind",
+   "kind": "func",
+   "item": "Game_CarSetupVm_FinishLoadSetup",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140c27cd0-0x140c27e6a;xref:0x140c27b3a,0x140c27c78",
+   "notes": "gh:setup-bindings-blind Blind static reading of d873a1c8: on yes applies the unlocked ones of 42 values to slot 5, marks it modified and sends loaded_setup. The downloaded-setup path at 0x140c2a2e0 was not read."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c27cd0",
+    "target": "0x140c27cd0"
+   },
+   "sigcheck": "passed",
+   "digest": "8c797c35fc9002bb4ee1fc1ca791cc368f076a51bb1c8616519ce4ecf6e36dac"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c28790",
+    "target": "0x140c28790"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "97ef628c7be0d9d7e0b734a9389db507e70f4ade73fd3487a535ef3b2cf74028"
+  },
+  {
+   "by": "setup-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c27cd0",
+    "target": "0x140c27cd0"
+   },
+   "sigcheck": "skipped (pefile is not installed; re/tools/py has it)",
+   "digest": "8c797c35fc9002bb4ee1fc1ca791cc368f076a51bb1c8616519ce4ecf6e36dac"
+  }
+ ]
+}

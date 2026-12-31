@@ -133,6 +133,15 @@ int main()
     expect(ds::unknown_list_why(held, "x", 2).find("f1_2025 sw_f1_2011 and 1 more)") != std::string::npos,
            "a long list of names is cut");
 
+    expect(ds::test_race_length(7, 1) == 1 && ds::test_race_length(7, 2) == 11 && ds::test_race_length(7, 3) == 2 &&
+               ds::test_race_length(7, 5) == 3,
+           "a short test race of a full weekend gets the length of its laps");
+    expect(ds::test_race_length(7, 4) == 3 && ds::test_race_length(7, 8) == 3, "laps with no length of their own get 5 laps");
+    expect(ds::test_race_length(7, 9) == 7 && ds::test_race_length(7, 57) == 7, "a race long enough for the tyre rule keeps it");
+    expect(ds::test_race_length(3, 2) == 3 && ds::test_race_length(4, 2) == 4 && ds::test_race_length(12, 2) == 12,
+           "a length that was chosen stays");
+    expect(ds::test_race_length(7, 0) == 7, "no laps change nothing");
+
     std::printf("%s\n", failed ? "FAILED" : "all passed");
     return failed ? 1 : 0;
 }

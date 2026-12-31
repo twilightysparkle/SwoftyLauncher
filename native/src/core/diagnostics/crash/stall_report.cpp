@@ -31,9 +31,11 @@
 #include "core/diagnostics/crash/symbolizer.hpp"
 #include "core/diagnostics/asset_loader.hpp"
 #include "core/diagnostics/boot_route.hpp"
+#include "core/diagnostics/driver_freeze_logic.hpp"
 #include "core/diagnostics/graphics_heap.hpp"
 #include "core/diagnostics/loader_lock_watch.hpp"
 #include "core/diagnostics/session_loader.hpp"
+#include "core/render/d3d12_hooks.hpp"
 #include "loader/data_folder.h"
 #include "core/runtime/loader/introspection.hpp"
 #include "core/runtime/runtime.hpp"
@@ -372,6 +374,30 @@ void stall_present_text(int n)
                        "changing the game's window, while the game's thread %lu waits in NvPresent64.dll: probably each "
                        "waits for the other\n",
                        (unsigned long)presents->tid, (unsigned long)waits->tid);
+}
+
+// Also what lets the frozen notice name NVIDIA's game filters (driver_freeze_logic.hpp).
+void stall_camera_text(int n)
+{
+    namespace df = runtime::driver_freeze;
+    static const char *names[STALL_FRAMES];
+    for (int i = 0; i < n; i++) {
+        const Sampled &s = stall_threads[i];
+        uint64_t ms = 0;
+        const uint64_t now = GetTickCount64();
+        if (!s.walked || !render::d3d12::thread_in_present(s.tid, now, ms))
+            continue;
+        for (int f = 0; f < s.frames; f++) {
+            const Mod *m = modules.at(s.rip[f]);
+            names[f] = m ? m->name : nullptr;
+        }
+        if (!df::camera_stuck(names, s.frames, ms))
+            continue;
+        df::signs.camera_at.store(now);
+        stall_text.put("thread %lu has been in Present for %llu ms and is under NvCamera64.dll, NVIDIA's game filters and "
+                       "photo mode (NVIDIA App > Settings > Features > Overlay)\n",
+                       (unsigned long)s.tid, (unsigned long long)ms);
+    }
 }
 
 void stall_threads_text(int n)
@@ -793,6 +819,7 @@ bool stall_report(int index, int max, const char *why, const char *state)
                   (unsigned long long)took, cut);
         stall_wheel_text(n);
         stall_present_text(n);
+        stall_camera_text(n);
         stall_running_text(n);
         stall_threads_text(n);
         stall_core_text(n);

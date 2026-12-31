@@ -362,8 +362,20 @@ inline constexpr address<"Game_CarCustomisation_ApplyLiveryPreview"> Game_CarCus
 inline constexpr address<"Game_CarCustomisation_MarkCarDirtyOff"> Game_CarCustomisation_MarkCarDirtyOff{}; // L2 experimental
 inline constexpr address<"Game_CarCustomisation_SetupWritableCamera"> Game_CarCustomisation_SetupWritableCamera{}; // L2 experimental
 inline constexpr address<"Game_CarDecals_BuildList"> Game_CarDecals_BuildList{}; // L2 experimental
+using Game_CarSetupPopup_ApplySaveNameToSlot_t = void(void *vm);
+inline constexpr fn<"Game_CarSetupPopup_ApplySaveNameToSlot", Game_CarSetupPopup_ApplySaveNameToSlot_t> Game_CarSetupPopup_ApplySaveNameToSlot{}; // L2 experimental
+using Game_CarSetupVm_ApplySelectedEntryIndex_t = void(void *vm);
+inline constexpr fn<"Game_CarSetupVm_ApplySelectedEntryIndex", Game_CarSetupVm_ApplySelectedEntryIndex_t> Game_CarSetupVm_ApplySelectedEntryIndex{}; // L2 experimental
+using Game_CarSetupVm_ConfirmDeleteSetup_t = void(void *vm, void **answer);
+inline constexpr fn<"Game_CarSetupVm_ConfirmDeleteSetup", Game_CarSetupVm_ConfirmDeleteSetup_t> Game_CarSetupVm_ConfirmDeleteSetup{}; // L2 experimental
 using Game_CarSetupVm_Destroy_t = void *(void *self, unsigned int flags);
 inline constexpr fn<"Game_CarSetupVm_Destroy", Game_CarSetupVm_Destroy_t> Game_CarSetupVm_Destroy{}; // L2 experimental
+using Game_CarSetupVm_FinishLoadSetup_t = void(void *vm, void **answer);
+inline constexpr fn<"Game_CarSetupVm_FinishLoadSetup", Game_CarSetupVm_FinishLoadSetup_t> Game_CarSetupVm_FinishLoadSetup{}; // L2 experimental
+using Game_CarSetupVm_GetSelectedModelIndex_t = int32_t(void *vm);
+inline constexpr fn<"Game_CarSetupVm_GetSelectedModelIndex", Game_CarSetupVm_GetSelectedModelIndex_t> Game_CarSetupVm_GetSelectedModelIndex{}; // L2 experimental
+using Game_CarSetupVm_HandleCommand_t = void(void *vm, uint32_t **cmd);
+inline constexpr fn<"Game_CarSetupVm_HandleCommand", Game_CarSetupVm_HandleCommand_t> Game_CarSetupVm_HandleCommand{}; // L2 experimental
 inline constexpr address<"Game_CarSetupVm_Initialise"> Game_CarSetupVm_Initialise{}; // L3 stable
 inline constexpr address<"Game_CarSetupVm_OnDeactivate_Thunk"> Game_CarSetupVm_OnDeactivate_Thunk{}; // L2 experimental
 using Game_CarSetup_SessionFuelLoad_t = float(void *setup);
@@ -441,6 +453,8 @@ inline constexpr address<"Game_CinematicSafetyCar_HideHud"> Game_CinematicSafety
 inline constexpr address<"Game_CinematicSafetyCar_RunThenFadeIn"> Game_CinematicSafetyCar_RunThenFadeIn{}; // L2 experimental
 inline constexpr address<"Game_CinematicSafetyCar_Stop"> Game_CinematicSafetyCar_Stop{}; // L2 experimental
 inline constexpr address<"Game_CollisionBasedShakeCameraModifier_OnEnable"> Game_CollisionBasedShakeCameraModifier_OnEnable{}; // L2 experimental
+using Game_CompoundModelSet_SetTyreRenderPosition_t = void(void *model_set, void *car, uint8_t mirror_select, uint32_t view_bit);
+inline constexpr fn<"Game_CompoundModelSet_SetTyreRenderPosition", Game_CompoundModelSet_SetTyreRenderPosition_t> Game_CompoundModelSet_SetTyreRenderPosition{}; // L2 experimental
 using Game_ContractTeamSelect_OnEnter_t = uint64_t(void *state);
 inline constexpr fn<"Game_ContractTeamSelect_OnEnter", Game_ContractTeamSelect_OnEnter_t> Game_ContractTeamSelect_OnEnter{}; // L2 experimental
 using Game_ContractTeamSelect_OnExit_t = uint64_t(void *state);
@@ -1575,6 +1589,8 @@ inline constexpr address<"Game_VotingManager_CastVote"> Game_VotingManager_CastV
 inline constexpr address<"Game_VotingManager_Destroy"> Game_VotingManager_Destroy{}; // L2 experimental
 inline constexpr address<"Game_VotingManager_HandleStatus"> Game_VotingManager_HandleStatus{}; // L2 experimental
 inline constexpr address<"Game_VotingManager_SetStatus"> Game_VotingManager_SetStatus{}; // L2 experimental
+using Game_WeatherAndTimeOfDayComponent_SetWeatherType_t = void(void *self, uint8_t mode, uint8_t force);
+inline constexpr fn<"Game_WeatherAndTimeOfDayComponent_SetWeatherType", Game_WeatherAndTimeOfDayComponent_SetWeatherType_t> Game_WeatherAndTimeOfDayComponent_SetWeatherType{}; // L2 experimental
 using Game_WeekendSetup_ReadRowsThreeProperties_t = void(void *self);
 inline constexpr fn<"Game_WeekendSetup_ReadRowsThreeProperties", Game_WeekendSetup_ReadRowsThreeProperties_t> Game_WeekendSetup_ReadRowsThreeProperties{}; // L2 experimental
 inline constexpr address<"Game_WonDriverChampionship_Initialise"> Game_WonDriverChampionship_Initialise{}; // L2 experimental

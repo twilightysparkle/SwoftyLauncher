@@ -137,6 +137,7 @@ private:
 };
 
 constinit PresentLog present_log;
+constinit std::atomic<uint64_t> completed_presents{0};
 
 void PresentLog::count(IDXGISwapChain3 *sc, void *caller, const char *how)
 {
@@ -224,6 +225,8 @@ HRESULT dispatch_present(IDXGISwapChain3 *sc, UINT sync, UINT flags, void *calle
     HRESULT hr = S_OK;
     auto present = [&] { hr = original(); };
     window_wait::run_then(present, left);
+    if (!(flags & DXGI_PRESENT_TEST) && SUCCEEDED(hr))
+        completed_presents.fetch_add(1, std::memory_order_relaxed);
     if (!(flags & DXGI_PRESENT_TEST))
         perf::presented(sc, sync, flags, hr, entry, before, perf::stamp());
     for (int i = 0, n = subscribers.presenteds.n.load(); i < n; i++)
@@ -359,6 +362,8 @@ bool thread_in_present(DWORD thread, uint64_t now, uint64_t &ms) { return window
 bool thread_in_paint(DWORD thread, uint64_t now, uint64_t &ms) { return paints.inside(thread, now, ms); }
 
 uint64_t frames_presented() { return present_log.frames(); }
+
+uint64_t presents_completed() { return completed_presents.load(std::memory_order_relaxed); }
 
 bool arm_swapchain()
 {

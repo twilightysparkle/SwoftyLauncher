@@ -79,6 +79,9 @@ HWND game_window();
 bool thread_in_present(DWORD thread, uint64_t now, uint64_t &ms);
 bool thread_in_paint(DWORD thread, uint64_t now, uint64_t &ms);
 
+// Presents that returned a picture since the core loaded. Takes no lock.
+uint64_t presents_completed();
+
 bool arm_swapchain();
 bool arm_device();
 bool arm_srv_clamp();

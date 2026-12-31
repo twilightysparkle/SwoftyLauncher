@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Career_EngineSuppliers_DeliverAllSupplierUpgrades",
+ "table": "functions",
+ "author": "cme-bindings",
+ "row": {
+  "addr": "0x141223020",
+  "level": "L2",
+  "subsystem": "career",
+  "proto": "void Career_EngineSuppliers_DeliverAllSupplierUpgrades(void *component, uint8_t skip)",
+  "evidence": "decomp:re/decomp/141223020.c;xref:0x1456cbe60;decomp:own disasm 0x141223020-0x141223120;xref:0x1456cbe60",
+  "notes": "Body read again in full in an audit by two readers with KB names of callers and callees; name and note corrected. Old name Career_EngineSuppliers_RefreshSupplierStats. Reader note: Virtual method (cell 0x1456cbe60). Does nothing unless the byte param_2 is 0. Walks the pointer array [this+0x2a8]+0x298..+0x2a0; if [this+0x278]+0x1030 accepts the id entry+0xc (vslot +0x1c0), takes a u32 v from Career_Collect_TeamUpgradeEntries for that id and calls 0x1412234a0(this, entry, k, v) for k = 0..5. That callee ends in Career_Upgrades_DeliverSupplierUpgrades, the name proof. Virtual method of the engine suppliers component (vtable slot +0x120): returns at once when skip is not 0, otherwise calls Career_EngineSuppliers_DeliverSupplierUpgrades for departments 0..5 of every team that qualifies. Same preconditions as that function: career loaded, not saving or loading, the thread that advances the career. On EA 1.0.145 the signature resolves once in a memory dump, at 0x14121d8b0; the EA exe on disk is encrypted."
+ },
+ "signature": {
+  "id": "career.engine_suppliers_deliver_all_supplier_upgrades",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 56 57 55 53 48 83 EC 28 84 D2 0F 85 ?? ?? ?? ?? 48 89 CE 48 8B 81 A8 02 00 00 4C 8B B0 98 02 00 00 4C 8B B8 A0 02 00 00 4D 39 FE 0F 84 ?? ?? ?? ?? 48 8D 7C 24 24 EB 11 0F 1F 40 00",
+  "match": "0x141223020",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x141223020",
+  "kind": "func_start",
+  "names": [
+   "Career_EngineSuppliers_DeliverAllSupplierUpgrades"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "cme-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "a4c23103a7acbe136",
+   "kind": "func",
+   "item": "Career_EngineSuppliers_DeliverAllSupplierUpgrades",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x141223020-0x141223120;xref:0x1456cbe60,0x1412202b3,0x1412cb1b4",
+   "notes": "gh:a4c23103a7acbe136 blind read: void, dl skips when nonzero, departments 0..5 for each accepted team; vtable 0x1456cbd40 slot +0x120; no direct caller; Steam 26566308 body 0x141223660 same instructions"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141223020",
+    "target": "0x141223020"
+   },
+   "sigcheck": "passed",
+   "digest": "d2f05f2a28eeefb64d15972c008a68926c537aeb4649414d2bf0c4a8b30f66fa"
+  },
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141223660",
+    "target": "0x141223660"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "8fe1ee9e2b443671ee48a649bbc12759be9ec0e81a0b8f7d2f2c43fae142c881"
+  },
+  {
+   "by": "a4c23103a7acbe136",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141223020",
+    "target": "0x141223020"
+   },
+   "sigcheck": "passed",
+   "digest": "d2f05f2a28eeefb64d15972c008a68926c537aeb4649414d2bf0c4a8b30f66fa"
+  }
+ ]
+}

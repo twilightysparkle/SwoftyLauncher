@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,9 @@ pub struct Journal {
     /// Build fingerprint of a successful session intentionally left installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retained_build: Option<String>,
+    /// The addons a session's build was made with, each at the version then installed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub addons: BTreeMap<String, String>,
     /// The game folder the entries' paths are in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<PathBuf>,
@@ -73,11 +77,18 @@ impl Journal {
             committed: false,
             session,
             retained_build: None,
+            addons: BTreeMap::new(),
             game: None,
             file,
         };
         j.save()?;
         Ok(j)
+    }
+
+    /// When the journal was created, in unix milliseconds: the start of its id.
+    pub fn created_ms(&self) -> Option<i64> {
+        let nanos = u128::from_str_radix(self.id.split('-').next()?, 16).ok()?;
+        i64::try_from(nanos / 1_000_000).ok().filter(|ms| *ms > 0)
     }
 
     pub fn open(data: &Path) -> Result<Vec<Self>> {

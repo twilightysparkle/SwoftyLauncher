@@ -632,6 +632,10 @@
 [session] pit stop route: the finish line lies inside it, so %.0f m to the pit entry and %.0f m from the pit exit became %.0f m and %.0f m%s
 [session] pit stop route guard off: needs %s, which this build does not resolve
 
+[log session/decal_body_guard.cpp]
+[session] decal material guard: %s %u for car %u, livery %u, material '%s', +0x1e8 0x%llx, handle+0x28 0x%llx, My Team vehicle rows: %s, career: %s%s
+[session] decal material guard off: the decal service's material wait is not as it was proven to be on this build
+
 [log session/race_event_car_guard.cpp]
 [session] race control: skipped event type 0x%02x for vehicle 255, which is no car%s%s
 [session] race control: event type 0x%02x came with vehicle 255 (no car), value +0x24 %u; left to the game%s

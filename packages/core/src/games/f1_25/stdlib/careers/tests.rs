@@ -1400,116 +1400,180 @@ fn a_patch_update_of_the_recorded_version_is_not_a_mismatch() {
     assert!(!by("a.off").on, "an addon that is off is missing");
 }
 
-fn saved_careers() -> Vec<Career> {
-    let own = |id: &str| format!(r#"{{"id":"{id}","version":"1.0.5","why":"{OWN_WHY}"}}"#);
-    parse(&format!(
-        r#"[{{"career":"played","profile":"p","slot":"1","listed_session":"1795144582000","last_played":1795167539,
-              "addons":[{},{},{},{{"id":"x.guess","version":"1.0.5","why":"{ROWS_WHY}"}}]}},
-           {{"career":"listed","profile":"p","slot":"2","listed_session":"1795170570918","last_played":1795167539,
-              "addons":[{}]}},
-           {{"career":"elsewhere","profile":"other","slot":"3","listed_session":"1795144582000","last_played":1795167539,
-              "addons":[{}]}},
-           {{"career":"gone","profile":"p","slot":"4","status":"deleted","listed_session":"1795144582000",
-              "last_played":1795167539,"addons":[{}]}}]"#,
-        own("x.2017"),
-        own("x.minor"),
-        own("x.off"),
-        own("x.2017"),
-        own("x.2017"),
-        own("x.2017"),
-    ))
-}
+const SINCE: i64 = 1795144000000;
+const DURING: i64 = 1795167539;
+const BEFORE: i64 = 1795100000;
 
-#[test]
-fn a_career_saved_at_a_patch_update_records_it_and_lists_clean() {
-    let mut list = saved_careers();
-    let installed = installed_at(&[
-        ("x.2017", "1.0.6"),
-        ("x.minor", "1.1.0"),
-        ("x.off", "1.0.6"),
-        ("x.guess", "1.0.6"),
-    ]);
-    let on: Vec<String> = ["x.2017", "x.minor", "x.guess"].map(str::to_owned).into();
-    let mine = |c: &Career| c.profile.as_deref() == Some("p");
-    assert!(refresh_versions(&mut list, &mine, &on, &installed));
-    let version = |c: usize, id: &str| {
-        list[c]
-            .addons
-            .iter()
-            .find(|a| a.id == id)
-            .and_then(|a| a.version.clone())
-            .unwrap()
-    };
-    assert_eq!(version(0, "x.2017"), "1.0.6");
-    assert_eq!(
-        version(0, "x.minor"),
-        "1.0.5",
-        "another minor version is not recorded"
-    );
-    assert_eq!(
-        version(0, "x.off"),
-        "1.0.5",
-        "an addon that was off is not recorded"
-    );
-    assert_eq!(
-        version(0, "x.guess"),
-        "1.0.5",
-        "an addon that was only on is not a need"
-    );
-    assert_eq!(version(1, "x.2017"), "1.0.5", "a career the session did not save");
-    assert_eq!(version(2, "x.2017"), "1.0.5", "another profile's career");
-    assert_eq!(version(3, "x.2017"), "1.0.5", "a career deleted in game");
-    assert!(!refresh_versions(&mut list, &mine, &on, &installed));
-
-    let needs = resume_needs(&list[..2], &on, &installed, None);
-    let played = |id: &str| needs[0].addons.iter().find(|a| a.id == id).unwrap().clone();
-    assert!(played("x.2017").at_version);
-    assert_eq!(played("x.2017").made_with, "1.0.6");
-    assert!(
-        !played("x.minor").at_version,
-        "another minor version still asks first"
-    );
-
-    let back = installed_at(&[("x.2017", "1.0.5"), ("x.minor", "1.1.0")]);
-    let needs = resume_needs(&list[..2], &on, &back, None);
-    assert!(
-        !needs[0].addons[0].at_version,
-        "the career was saved with 1.0.6, so 1.0.5 is older"
-    );
-    assert!(needs[1].addons[0].at_version);
-}
-
-#[test]
-fn a_session_records_the_patch_update_a_saved_career_was_saved_with() {
-    let root = std::env::temp_dir().join(format!("swofty-careers-patch-{}", std::process::id()));
-    std::fs::remove_dir_all(&root).ok();
-    let addon = root.join("addons").join("x.2017");
-    std::fs::create_dir_all(&addon).unwrap();
-    std::fs::write(
-        addon.join("swofty.json"),
-        r#"{ "schema_version": 1, "id": "x.2017", "name": "X 2017", "version": "1.0.6", "author": "a",
-             "compat": { "game": "f1_25" } }"#,
+/// One career of profile `p` needing `addons` at 1.0.5, its slot dated `last_played` and last stamped as saved
+/// while loaded at `last_saved`, with `more` fields.
+fn career_of(id: &str, addons: &[&str], last_saved: i64, last_played: i64, more: &str) -> String {
+    let addons = addons
+        .iter()
+        .map(|a| format!(r#"{{"id":"{a}","version":"1.0.5","why":"{OWN_WHY}"}}"#))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        r#"{{"career":"{id}","profile":"p","slot":"{id}","listed_session":"{SINCE}","last_saved":{},
+            "last_played":{last_played},"addons":[{addons}]{more}}}"#,
+        last_saved * 1000
     )
-    .unwrap();
+}
+
+fn built<'a>(addons: &'a BTreeMap<String, String>) -> Built<'a> {
+    Built {
+        since_ms: Some(SINCE),
+        addons,
+    }
+}
+
+fn versions(of: &[(&str, &str)]) -> BTreeMap<String, String> {
+    of.iter().map(|(id, v)| (id.to_string(), v.to_string())).collect()
+}
+
+fn recorded(c: &Career) -> Vec<(&str, &str)> {
+    c.addons
+        .iter()
+        .map(|a| (a.id.as_str(), a.version.as_deref().unwrap()))
+        .collect()
+}
+
+#[test]
+fn a_career_loaded_and_saved_takes_the_versions_it_was_saved_with() {
+    let mut list = parse(&format!(
+        "[{},{}]",
+        career_of("patch", &["x.2017"], DURING, DURING, ""),
+        career_of("minor", &["x.minor", "x.older"], DURING, DURING, ""),
+    ));
+    let on = versions(&[("x.2017", "1.0.6"), ("x.minor", "2.1.0"), ("x.older", "1.0.1")]);
+    assert!(refresh_versions(&mut list, &|_| true, &built(&on)));
+    assert_eq!(recorded(&list[0]), [("x.2017", "1.0.6")]);
+    assert_eq!(recorded(&list[1]), [("x.minor", "2.1.0"), ("x.older", "1.0.1")]);
+    assert!(!refresh_versions(&mut list, &|_| true, &built(&on)));
+
+    let installed = installed_at(&[("x.minor", "2.1.0"), ("x.older", "1.0.1")]);
+    let order: Vec<String> = ["x.minor", "x.older"].map(str::to_owned).into();
+    let needs = resume_needs(&list[1..], &order, &installed, None);
+    assert!(needs[0].addons.iter().all(|a| a.on && a.at_version));
+}
+
+#[test]
+fn an_updated_addon_stays_a_mismatch_until_the_career_is_loaded_and_saved() {
+    let on = versions(&[("x.minor", "1.1.0")]);
+    for (case, last_saved, last_played) in [
+        ("the career wasn't loaded this session", BEFORE, BEFORE),
+        ("the load failed, so nothing was saved", BEFORE, BEFORE),
+        (
+            "the slot was written but not as the loaded career",
+            BEFORE,
+            DURING,
+        ),
+    ] {
+        let mut list = parse(&format!(
+            "[{}]",
+            career_of("c", &["x.minor"], last_saved, last_played, "")
+        ));
+        assert!(!refresh_versions(&mut list, &|_| true, &built(&on)), "{case}");
+        assert_eq!(recorded(&list[0]), [("x.minor", "1.0.5")], "{case}");
+    }
+    let mut list = parse(&format!("[{}]", career_of("c", &["x.minor"], DURING, DURING, "")));
+    let unknown = Built {
+        since_ms: None,
+        addons: &on,
+    };
+    assert!(!refresh_versions(&mut list, &|_| true, &unknown));
+    let none = BTreeMap::new();
+    assert!(!refresh_versions(&mut list, &|_| true, &built(&none)));
+    assert!(!refresh_versions(&mut list, &|_| false, &built(&on)));
+    let installed = installed_at(&[("x.minor", "1.1.0")]);
+    let needs = resume_needs(&list, &["x.minor".to_owned()], &installed, None);
+    assert!(!needs[0].addons[0].at_version);
+}
+
+#[test]
+fn a_mid_session_save_counts_as_saving_the_career() {
+    let mut list = parse(&format!(
+        "[{}]",
+        career_of("c", &["x.minor"], DURING, DURING + 2, "")
+    ));
+    assert!(refresh_versions(
+        &mut list,
+        &|_| true,
+        &built(&versions(&[("x.minor", "1.1.0")]))
+    ));
+    assert_eq!(recorded(&list[0]), [("x.minor", "1.1.0")]);
+}
+
+#[test]
+fn an_addon_that_was_off_stays_needed_and_missing() {
+    let mut list = parse(&format!(
+        "[{}]",
+        career_of("c", &["x.minor", "x.off"], DURING, DURING, "")
+    ));
+    assert!(refresh_versions(
+        &mut list,
+        &|_| true,
+        &built(&versions(&[("x.minor", "1.1.0")]))
+    ));
+    assert_eq!(recorded(&list[0]), [("x.minor", "1.1.0"), ("x.off", "1.0.5")]);
+    let installed = installed_at(&[("x.minor", "1.1.0"), ("x.off", "1.1.0")]);
+    let needs = resume_needs(&list, &["x.minor".to_owned()], &installed, None);
+    assert!(!needs[0].addons.iter().find(|a| a.id == "x.off").unwrap().on);
+}
+
+#[test]
+fn a_guess_a_deleted_career_and_an_online_career_keep_their_versions() {
+    let guess = format!(r#"{{"id":"x.guess","version":"1.0.5","why":"{ROWS_WHY}"}}"#);
+    let mut list = parse(&format!(
+        r#"[{{"career":"guessed","slot":"1","last_saved":{},"last_played":{DURING},"addons":[{guess}]}},
+           {},
+           {{"career":"online:room","last_saved":{},"addons":[{{"id":"x.host","version":"1.0.5","why":"{OWN_WHY}"}}]}}]"#,
+        DURING * 1000,
+        career_of("gone", &["x.2017"], DURING, DURING, r#","status":"deleted""#),
+        DURING * 1000,
+    ));
+    let on = versions(&[("x.guess", "1.1.0"), ("x.2017", "1.1.0"), ("x.host", "1.1.0")]);
+    assert!(!refresh_versions(&mut list, &|_| true, &built(&on)));
+}
+
+#[test]
+fn a_session_records_the_versions_it_was_built_with_not_the_ones_installed_since() {
+    let root = std::env::temp_dir().join(format!("swofty-careers-versions-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let install = |version: &str| {
+        let addon = root.join("addons").join("x.2017");
+        std::fs::create_dir_all(&addon).unwrap();
+        std::fs::write(
+            addon.join("swofty.json"),
+            format!(
+                r#"{{ "schema_version": 1, "id": "x.2017", "name": "X 2017", "version": "{version}", "author": "a",
+                     "compat": {{ "game": "f1_25" }} }}"#
+            ),
+        )
+        .unwrap();
+    };
+    install("1.1.0");
     std::fs::create_dir_all(root.join("profiles")).unwrap();
     std::fs::write(
         root.join("profiles").join("p.json"),
         r#"{"schema_version":1,"name":"p","addons":[{"id":"x.2017","enabled":true}]}"#,
     )
     .unwrap();
+    let on = crate::store::Store::new(&root).versions_on("p");
+    assert_eq!(on.get("x.2017").map(String::as_str), Some("1.1.0"));
+    assert_eq!(on.get("x.off"), None);
+    install("1.2.0");
     let index = data_path(&root);
     std::fs::create_dir_all(index.parent().unwrap()).unwrap();
     std::fs::write(
         &index,
         format!(
-            r#"{{"version":1,"careers":[{{"career":"played","profile":"p","slot":"1","listed_session":"1795144582000",
-                "last_played":1795167539,"addons":[{{"id":"x.2017","version":"1.0.5","why":"{OWN_WHY}"}}]}}]}}"#
+            r#"{{"version":1,"careers":[{}]}}"#,
+            career_of("c", &["x.2017"], DURING, DURING, "")
         ),
     )
     .unwrap();
-    record_session(&root, "p", "", BTreeMap::new).unwrap();
-    let list = read(&index);
-    assert_eq!(list[0].addons[0].version.as_deref(), Some("1.0.6"));
+    record_session(&root, "p", "", &built(&on), BTreeMap::new).unwrap();
+    assert_eq!(recorded(&read(&index)[0]), [("x.2017", "1.1.0")]);
     std::fs::remove_dir_all(&root).ok();
 }
 

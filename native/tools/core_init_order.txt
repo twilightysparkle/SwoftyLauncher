@@ -233,6 +233,7 @@ init
   src/core/guards/session/splitscreen_finish_guard.cpp
   src/core/guards/session/race_event_car_guard.cpp
   src/core/guards/career/contract_talks_guard.cpp
+  src/core/guards/session/decal_body_guard.cpp
   src/core/frontend/player_name/copies.cpp
   src/core/frontend/player_name.cpp
   src/core/hud/toast.cpp
@@ -329,6 +330,7 @@ exit
   src/core/hud/toast.cpp
   src/core/frontend/player_name.cpp
   src/core/frontend/player_name/copies.cpp
+  src/core/guards/session/decal_body_guard.cpp
   src/core/guards/career/contract_talks_guard.cpp
   src/core/guards/session/race_event_car_guard.cpp
   src/core/guards/session/splitscreen_finish_guard.cpp
@@ -604,6 +606,7 @@ mixins
   src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish)
   src/core/guards/session/race_event_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_event_car)
   src/core/guards/career/contract_talks_guard.cpp  SWOFTY_HOOK_GUARD(contract_talks)
+  src/core/guards/session/decal_body_guard.cpp  SWOFTY_MID_HOOK_GUARD(decal_body)
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -663,6 +666,7 @@ on-load
   src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish), arms splitscreen_finish
   src/core/guards/session/race_event_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_event_car), arms race_event_car
   src/core/guards/career/contract_talks_guard.cpp  SWOFTY_HOOK_GUARD(contract_talks), arms contract_talks
+  src/core/guards/session/decal_body_guard.cpp  SWOFTY_MID_HOOK_GUARD(decal_body), arms decal_body
   src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   src/core/assets/items.cpp  SWOFTY_ON_LOAD
   src/core/frontend/ui.cpp  SWOFTY_ON_LOAD
@@ -723,6 +727,7 @@ explicit
   splitscreen_finish  src/core/guards/session/splitscreen_finish_guard.cpp  SWOFTY_HOOK_GUARD(splitscreen_finish), arms splitscreen_finish
   race_event_car  src/core/guards/session/race_event_car_guard.cpp  SWOFTY_MID_HOOK_GUARD(race_event_car), arms race_event_car
   contract_talks  src/core/guards/career/contract_talks_guard.cpp  SWOFTY_HOOK_GUARD(contract_talks), arms contract_talks
+  decal_body  src/core/guards/session/decal_body_guard.cpp  SWOFTY_MID_HOOK_GUARD(decal_body), arms decal_body
   player_name  src/core/frontend/player_name.cpp  SWOFTY_ON_LOAD
   items  src/core/assets/items.cpp  SWOFTY_ON_LOAD
   ui  src/core/frontend/ui.cpp  SWOFTY_ON_LOAD

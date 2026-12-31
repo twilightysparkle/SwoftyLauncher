@@ -17,15 +17,29 @@ use super::{launch_failed, link, status_row};
 use crate::shell::{Page, PlayState, Shell};
 use crate::ui::theme::Palette;
 use swofty_core::install::Source;
+use swofty_core::session::frozen::Frozen;
 
 /// `room` is that the player is in a room that stays open when their game closes.
-fn frozen_line(room: bool) -> &'static str {
-    if room {
-        tr(
+fn frozen_line(cause: Frozen, room: bool) -> &'static str {
+    match (cause, room) {
+        (Frozen::Unknown, false) => {
+            tr("F1 25 seems to have frozen. If nothing happens for another minute, you can close it.")
+        }
+        (Frozen::Unknown, true) => tr(
             "F1 25 seems to have frozen. If nothing happens for another minute, you can close it. The room stays open.",
-        )
-    } else {
-        tr("F1 25 seems to have frozen. If nothing happens for another minute, you can close it.")
+        ),
+        (Frozen::NvidiaFilters, false) => tr(
+            "F1 25 seems to have frozen inside NVIDIA's game filters (NvCamera64.dll). If nothing happens for another minute, you can close it. Before you play again, turn off Game Filters and Photo Mode: NVIDIA App > Settings > Features > Overlay.",
+        ),
+        (Frozen::NvidiaFilters, true) => tr(
+            "F1 25 seems to have frozen inside NVIDIA's game filters (NvCamera64.dll). If nothing happens for another minute, you can close it. The room stays open. Before you play again, turn off Game Filters and Photo Mode: NVIDIA App > Settings > Features > Overlay.",
+        ),
+        (Frozen::GraphicsDriver, false) => tr(
+            "The graphics driver seems to have failed: F1 25 has shown no new picture for a minute. You can close it. Update your graphics driver. If that doesn't help, turn frame generation off in F1 25's graphics settings.",
+        ),
+        (Frozen::GraphicsDriver, true) => tr(
+            "The graphics driver seems to have failed: F1 25 has shown no new picture for a minute. You can close it. The room stays open. Update your graphics driver. If that doesn't help, turn frame generation off in F1 25's graphics settings.",
+        ),
     }
 }
 
@@ -77,8 +91,10 @@ impl Shell {
     /// This player's frozen game or one that doesn't respond while it loads, else the frozen games of the others in
     /// their room.
     pub(super) fn frozen_words(&self, state: &PlayState) -> Option<String> {
-        if self.game.frozen && matches!(state, PlayState::Running) {
-            return Some(frozen_line(self.rooms.stays_open()).to_owned());
+        if let Some(cause) = self.game.frozen
+            && matches!(state, PlayState::Running)
+        {
+            return Some(frozen_line(cause, self.rooms.stays_open()).to_owned());
         }
         if self.game.loading_silent && !self.room_page_says_loading() {
             return Some(game::still_loading().to_owned());

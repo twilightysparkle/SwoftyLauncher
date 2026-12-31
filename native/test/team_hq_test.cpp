@@ -803,6 +803,7 @@ static void scene_change_part_wait()
     m.put<uint64_t>(kEntry + 8, 0);
     r = text(copy);
     CHECK(has(r, "ready +0x1a9: yes; no pending piece or changed flag: yes; \"body\" entry resolves: no\n"));
+    CHECK(has(r, "material '(not read)', handle +0x1e8 0x"));
     m.put<uint64_t>(kService + sc::kServiceBodies, 0xdead0000);
     CHECK(has(text(copy), "\"body\" entry resolves: not read\n"));
     m.put<uint64_t>(kService + sc::kServiceComponent, 0);

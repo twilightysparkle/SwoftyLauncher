@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Game_CarSetupVm_HandleCommand",
+ "table": "functions",
+ "author": "setup-bindings",
+ "row": {
+  "addr": "0x140c24980",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_CarSetupVm_HandleCommand(void *vm, uint32_t **cmd)",
+  "evidence": "decomp:re/decomp/140c24980.c;xref:0x145681850;decomp:own disasm 0x140c24980-0x140c25807;xref:0x145681850",
+  "notes": "Body read again in full in an audit by two readers with KB names of callers and callees; name and note corrected. Old name Game_CarSetupPopup_SaveSetup. Reader note: (vm, id**) by id: 0xae19a32e workshop overlay, 0x11577368 delete popup, 0x35c30e88 apply name, 0x6e004cec / 0x7efd1acd name popup; 0x156ee223 asks enter_save_name, 0x549a6f44 too, or overwrite_car_setup_msg if a row is selected. 0xfa42796a publishes the selection by 0x14379dd00: 0 shows publishing_cs_msg, else ShowPublishError. 0x2043ac5f adds a record with save_name and fires saved_setup. Car setup view model command switch on **cmd (a null *cmd is ignored). 0x2043ac5f appends a new saved setup named from #ui_menu_data.save_name and fires saved_setup (new save); 0x35c30e88 renames; 0x156ee223 and 0x549a6f44 open the save name or overwrite popup; 0x11577368 opens the delete popup; 0xfa42796a publishes to the workshop. The ids are djb2 names: save_setup 0x549a6f44, delete_setup 0x11577368, rename_setup 0x7efd1acd. Publishing and opening a published setup can end in error_steam_overlay_disabled instead."
+ },
+ "signature": {
+  "id": "game.car_setup_vm_handle_command",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC A8 05 00 00 48 8B 02",
+  "match": "0x140c24980",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140c24980",
+  "kind": "func_start",
+  "names": [
+   "Game_CarSetupVm_HandleCommand"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "setup-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "setup-bindings-blind",
+   "kind": "func",
+   "item": "Game_CarSetupVm_HandleCommand",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140c24980-0x140c25807;xref:0x145681850",
+   "notes": "gh:setup-bindings-blind Blind static reading of d873a1c8: switch on the djb2 command id for rename, delete, save, append and publish."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c24980",
+    "target": "0x140c24980"
+   },
+   "sigcheck": "passed",
+   "digest": "254cd4edaca096659ef9bdd2245e91105b31c4acddfeea2c56067103671fe69c"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c25440",
+    "target": "0x140c25440"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "2ca7f8d2b785e3e4e4cab79ea1476ec864e0274a01b7f7fe0d84379beabe72ae"
+  },
+  {
+   "by": "setup-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c24980",
+    "target": "0x140c24980"
+   },
+   "sigcheck": "skipped (pefile is not installed; re/tools/py has it)",
+   "digest": "254cd4edaca096659ef9bdd2245e91105b31c4acddfeea2c56067103671fe69c"
+  }
+ ]
+}

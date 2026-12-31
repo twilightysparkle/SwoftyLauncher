@@ -273,6 +273,47 @@ static void highlights(const fs::path &tmp)
            "restorable: nothing else");
 }
 
+// A mid-session save goes through the profile's root and writes a few of the profile's containers, without their careers.
+static void mid_session_save(const fs::path &tmp)
+{
+    fs::remove_all(tmp);
+    ps::Root root(tmp / "plain");
+    std::string why;
+    const std::vector<ps::Body> profile = {body(sp::PROFILE_CHILD, "opts", "game", 0, true),
+                                           body("gm_driver_career_25", "dc25-careers", "game", 0, true),
+                                           body("driver_career_25_SaveSlotGameModeComponent", "dc25-slots", "game", 1, true),
+                                           body("gm_driver_career_progressive", "prog-careers", "kept", 1)};
+    const std::vector<ps::Body> mid = {body("gm_driver_career_25", "dc25-shell", "game", 1, true)};
+    auto names = [](const std::vector<ps::Body> &bodies) {
+        std::vector<std::string> out;
+        for (const ps::Body &b : bodies)
+            if (b.registered)
+                out.push_back(b.name);
+        return out;
+    };
+
+    root.write_generation(header("save"), profile, why);
+    root.write_generation(header("save"), mid, why);
+    auto newest = ps::newest_core_save(root);
+    expect(newest && newest->generation == 2, "mid-session: written, its partial generation would be the newest save");
+    auto picks = ps::put_back(*newest, {}).picks;
+    expect(picks.size() == 1 && picks[0].entry.sha256 == ps::Sha256::of(mid[0].bytes->data(), mid[0].bytes->size()),
+           "mid-session: a put-back from it gives a mode without its careers and none of the other containers");
+
+    fs::remove_all(tmp);
+    ps::Root gated(tmp / "plain");
+    for (const auto *bodies : {&profile, &mid})
+        ps::at_profile_save(true, names(*bodies), [&] { gated.write_generation(header("save"), *bodies, why); });
+    newest = ps::newest_core_save(gated);
+    expect(gated.current() == 1u && newest && newest->generation == 1,
+           "mid-session: no generation is written for it, so the profile save stays the newest");
+    expect(ps::put_back(*newest, {}).picks.size() == 3, "mid-session: and the put-back still has every mode");
+
+    int written = 0;
+    expect(ps::at_profile_save(false, {}, [&] { written++; }) && written == 1,
+           "mid-session: a save whose registered names did not read is written as before");
+}
+
 static void pairs(const fs::path &tmp)
 {
     fs::remove_all(tmp);
@@ -586,6 +627,7 @@ int main(int argc, char **argv)
     generations(tmp / "gen");
     putback(tmp / "put");
     highlights(tmp / "highlights");
+    mid_session_save(tmp / "mid");
     pairs(tmp / "pair");
     requests(tmp / "req");
     one_shot(tmp / "once");

@@ -85,6 +85,9 @@ const runtime::Sig SIG_FTUE_EXIT{"game.state_ftue_on_state_exit",
                                  0x36d8390};
 const runtime::Sig SIG_BUILD_SETTINGS{"game.championship_game_mode_build_session_settings",
                                       "41 57 41 56 41 55 41 54 56 57 55 53 B8 68 68 00", 0x7b7b90};
+const runtime::Sig SIG_BENCHMARK_SETTINGS{"game.benchmark_game_mode_build_session_settings",
+                                          "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 28 01 00 00 48 89 D7 48 89 CE 80 3D",
+                                          0x7a4860};
 
 // The session driver's game addresses, each a pattern that matches once on the KB, EA and Steam 26566308 builds at the
 // same code (re/tools/sigverify.py). Thunk entries and functions with no unique entry are found from a call to them,
@@ -842,9 +845,51 @@ constinit void (*time_trial_screen)(const char *name) = nullptr;
 // writes the requested laps over it after the game's own value. On Steam 26566308 the function is the same 1358
 // instructions with the laps at the same +0xdf0 / +0xdf8 (re/tools/sigport.py --compare, sigverify.py --disp), and on
 // EA App 1.0.145 too (sigport.py --witness on the restored dump).
+// The same function copies the weekend's race length to +8, where Sess_Rules_Query_RulesetFlag (0x14358d1e0, the tyre
+// rule) and Sess_TyreRegulations_GetMinStopLap (0x14357aed0) read it. A new weekend has the full length, so the core
+// gives the race the length of its new laps (test_race_length).
+constexpr size_t SETTINGS_SESSION = 4, SETTINGS_LENGTH = 8, SETTINGS_LAPS = 0xdf0, SETTINGS_LAPS_KEY = 0xdf8;
 constexpr runtime::build_proof::Proof SESSION_LAPS{"the session settings' laps layout (+0xdf0, +0xdf8)", DRIVER_BUILDS};
 constexpr runtime::build_proof::Gate RACE_LAPS{"the direct start's race laps", &SESSION_LAPS};
-safetyhook::InlineHook h_settings;
+safetyhook::InlineHook h_settings, h_benchmark;
+
+void fit_race_length(uint8_t *settings, uint32_t laps)
+{
+    uint8_t &length = settings[SETTINGS_LENGTH], was = length;
+    length = ds::test_race_length(was, laps);
+    if (length != was)
+        swofty::log("[direct] race length %u -> %u for a race of %u lap(s)", was, length, laps);
+}
+
+// The benchmark's race (-benchmark <file>, what swofty test's benchmark environment starts):
+// Game_BenchmarkGameMode_BuildSessionSettings (0x1407a4860, the same slot) takes the laps from the file and always
+// stores the full length beside them. Read on Steam 26566308 only.
+constexpr runtime::build_proof::Proof BENCHMARK_SETTINGS{"the benchmark's session settings (+4, +8, +0xdf0, +0xdf8)",
+                                                         bp::bit(bp::Build::steam_1_0_145)};
+constexpr runtime::build_proof::Gate BENCHMARK_LENGTH{"the benchmark's race length", &BENCHMARK_SETTINGS};
+
+uint64_t benchmark_detour(void *mode, uint8_t *settings)
+{
+    uint64_t r = h_benchmark.call<uint64_t>(mode, settings);
+    if (settings)
+        fit_race_length(settings, *reinterpret_cast<uint32_t *>(settings + SETTINGS_LAPS) ^
+                                      *reinterpret_cast<uint32_t *>(settings + SETTINGS_LAPS_KEY));
+    return r;
+}
+
+void benchmark_setup()
+{
+    if (!strstr(GetCommandLineA(), "-benchmark"))
+        return;
+    uintptr_t at = runtime::holds(BENCHMARK_LENGTH) ? runtime::find(SIG_BENCHMARK_SETTINGS, "benchmark settings", "direct") : 0;
+    if (at) {
+        auto h = safetyhook::InlineHook::create(reinterpret_cast<void *>(at), reinterpret_cast<void *>(benchmark_detour));
+        if (h)
+            h_benchmark = std::move(*h);
+    }
+    if (!h_benchmark)
+        swofty::log("[direct] the benchmark race keeps the full race length, so its tyre rules apply to a short race too");
+}
 
 uint64_t settings_detour(void *mode, uint8_t *settings)
 {
@@ -852,12 +897,13 @@ uint64_t settings_detour(void *mode, uint8_t *settings)
     if (!armed.load() || !settings)
         return r;
     long long laps = request["laps"].num(0);
-    uint32_t id = *reinterpret_cast<uint32_t *>(settings + 4);
+    uint32_t id = *reinterpret_cast<uint32_t *>(settings + SETTINGS_SESSION);
     if (laps > 0 && laps <= 100 && id >= 15 && id <= 17 && request["mode"].str() != "time_trial") {
-        auto &stored = *reinterpret_cast<uint32_t *>(settings + 0xdf0);
-        uint32_t key = *reinterpret_cast<uint32_t *>(settings + 0xdf8), was = stored ^ key;
+        auto &stored = *reinterpret_cast<uint32_t *>(settings + SETTINGS_LAPS);
+        uint32_t key = *reinterpret_cast<uint32_t *>(settings + SETTINGS_LAPS_KEY), was = stored ^ key;
         stored = uint32_t(laps) ^ key;
         swofty::log("[direct] race laps %u -> %lld (session %s)", was, laps, testagent::SESSION_NAMES[id]);
+        fit_race_length(settings, uint32_t(laps));
     }
     return r;
 }
@@ -1395,6 +1441,7 @@ void direct_start_setup()
     struct Ran {
         ~Ran() { setup_ran = true; }
     } ran;
+    benchmark_setup();
     char env[1024] = {};
     DWORD n = GetEnvironmentVariableA("SWOFTY_DIRECT_START", env, sizeof env);
     std::string target, text;

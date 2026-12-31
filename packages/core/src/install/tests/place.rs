@@ -1107,3 +1107,32 @@ fn an_install_whose_journal_cannot_be_written_changes_no_game_file() {
     assert!(installer(&f, &game, &quiet).apply(&plan).is_err());
     assert_eq!(f.snapshot(), original);
 }
+
+#[test]
+fn a_sessions_journal_holds_the_versions_its_build_was_made_with() {
+    let f = Fixture::new("journal-versions");
+    for id in ["x.on", "x.off"] {
+        let manifest = format!(
+            r#"{{ "schema_version": 1, "id": "{id}", "name": "{id}", "version": "1.2.0", "author": "a",
+                 "compat": {{ "game": "f1_25" }} }}"#
+        );
+        put(&f.data.join("addons").join(id).join("swofty.json"), &manifest);
+    }
+    put(
+        &f.data.join("profiles/MODDED.json"),
+        r#"{"schema_version":1,"name":"MODDED","addons":[{"id":"x.on","enabled":true},{"id":"x.off","enabled":false}]}"#,
+    );
+    let game = f.game();
+    let mut plan = f.plan();
+    plan.data.insert(GVDB.into(), f.built(GVDB, "db-modded"));
+    let quiet = |_: &str| {};
+    let inst = Installer {
+        session: true,
+        ..installer(&f, &game, &quiet)
+    };
+    inst.apply(&plan).unwrap();
+    let open = Journal::open(&f.data).unwrap();
+    assert_eq!(open[0].addons.get("x.on").map(String::as_str), Some("1.2.0"));
+    assert_eq!(open[0].addons.get("x.off"), None);
+    assert!(open[0].created_ms().is_some());
+}

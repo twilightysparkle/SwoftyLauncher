@@ -1,0 +1,90 @@
+{
+ "schema": 1,
+ "name": "Career_Map2_LookupByteKeysCopyString64",
+ "table": "functions",
+ "author": "cme-bindings",
+ "row": {
+  "addr": "0x143511ad0",
+  "level": "L2",
+  "subsystem": "career",
+  "proto": "void *Career_Map2_LookupByteKeysCopyString64(void *map, void *out_string, uint8_t supplier, uint8_t dept)",
+  "evidence": "decomp:re/decomp/143511ad0.c;xref:0x141222af8,0x141223584;decomp:own disasm 0x143511ad0-0x143511cb5",
+  "notes": "Two-level lookup: byte a in hash map this+0x20..0x54, then byte b in that entry's sub-map (+0x28..0x5c); copies the 0x40 bytes at record+0x20 into out (fixed-capacity string, cap 0x40, vtable 0x145613550/0x145613548); empty string when either key missing. Semantic meaning of the keys not provable. Old name Career_Unk_143511ad0. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested). On EA 1.0.145 the signature resolves once in a memory dump, at 0x143504260; the EA exe on disk is encrypted. Returns out_string, which is a 0x58-byte string object (vtable, capacity, data pointer, 0x40 characters)."
+ },
+ "signature": {
+  "id": "career.map2_lookup_byte_keys_copy_string64",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 56 57 55 53 48 89 D0 48 89 CA 41 0F B6 C8 48 0F AF 4A 20 49 89 CA 49 C1 EA 21 49 31 CA 8B 72 50 45 89 D7 41 83 E7 1F 0F B6 4A 54 49 D3 EF 42 8D 3C 3E 49 C1 EA 05 48 8B 5A 40 49 21 DA",
+  "match": "0x143511ad0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x143511ad0",
+  "kind": "func_start",
+  "names": [
+   "Career_Map2_LookupByteKeysCopyString64"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "cme-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-09",
+   "verifier": "engine-re-blind",
+   "kind": "func",
+   "item": "Career_Map2_LookupByteKeysCopyString64",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:re/decomp/143511ad0.c",
+   "notes": "V27682 Two nested map lookups by byte key param_3 then param_4; on hit copies 64-byte inline string object (cap 0x40) into param_2, else writes empty string. Name fits."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143511ad0",
+    "target": "0x143511ad0"
+   },
+   "sigcheck": "passed",
+   "digest": "da97c9fa3be9743bc3f02223bb30be8427e9711ca5d78e680dd9de1b4ca33d55"
+  },
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x143514060",
+    "target": "0x143514060"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "84a24699235ea0d0cc6f5ee30b83e9b7efe04d1e64d240f18c3bb40c10d79e23"
+  }
+ ]
+}

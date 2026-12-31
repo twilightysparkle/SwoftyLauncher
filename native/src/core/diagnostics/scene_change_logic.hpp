@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/diagnostics/team_hq_cars_logic.hpp"
+#include "core/guards/session/decal_body_logic.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -201,6 +202,8 @@ struct Bake {
     Piece piece[kShownPieces];
     // 1 yes, 0 no, -1 not read.
     int found = -1, body = -1;
+    char material[runtime::decal_body::NAME_MAX_CHARS] = {};
+    runtime::decal_body::Handle resource;
 };
 
 enum class Camera { unavailable, unread, none, pending };
@@ -439,6 +442,9 @@ void add_item(Read &read, const Copy &copy, Kind kind, bool single, size_t index
             read_live(read, b.job);
     } else if (l.report && copy.parts && c.decal.service_read && c.decal.state == kStatePart) {
         read_bake(read, c.decal.service, false, b, false, kShownPieces);
+        auto typed = [&](uint64_t at, auto &to) { return ms::fetch(read, at, to); };
+        runtime::decal_body::material(typed, c.decal.service, b.material);
+        b.resource = runtime::decal_body::handle(typed, c.decal.service);
         if (l.body_name < 0)
             l.body_name = read_body_id(read, copy.names, l.body_id) ? 1 : 0;
         if (l.body_name == 1)
@@ -642,6 +648,9 @@ inline void decal_lines(stall_order::Out &o, const th::Car &c, const Bake &b)
           yes_no(b.found), yes_no(b.read ? b.ready != 0 : -1));
     o.put("%s", yes_no(b.read ? !b.pending && !b.changed : -1));
     o.put("; \"body\" entry resolves: %s\n", yes_no(b.body));
+    if (b.material[0])
+        o.put("      material '%s', handle +0x1e8 0x%llx, handle+0x28 0x%llx\n", b.material,
+              (unsigned long long)b.resource.handle, (unsigned long long)b.resource.resource);
 }
 
 // Which of the car's own decals a pending piece's object is, where it is one of them.

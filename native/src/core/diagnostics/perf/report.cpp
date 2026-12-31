@@ -349,6 +349,9 @@ void Profiler::pace_lines(double secs, const pace::Pace &mp, const pace::Present
     facts.secs = secs;
     facts.frames = fs;
     facts.presents = pp.pace.frames > 0;
+    static bool presented;
+    facts.stopped = presented && !pp.count && !pp.other;
+    presented |= pp.count > 0;
     facts.present = pace::summary(pp.pace);
     facts.present_rate = facts.present.rate();
     facts.sync = pp.sync_mode();
@@ -371,7 +374,7 @@ void Profiler::pace_lines(double secs, const pace::Pace &mp, const pace::Present
     row.gpu_busy = facts.gpu_busy;
     row.cpu_busiest = sm.cpu.busiest.n ? sm.cpu.busiest.avg() : -1;
     std::lock_guard<std::mutex> g(pace_lock);
-    if (fs.frames >= 30)
+    if (fs.frames >= 30 || v.no_presents)
         tally.add(v);
     last_verdict = v.text;
     pace_rows.push_back(std::move(row));

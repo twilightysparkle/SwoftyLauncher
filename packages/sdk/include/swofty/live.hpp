@@ -37,6 +37,7 @@ using Session = SwoftyLiveSession;
 using Turn = SwoftyLiveTurn;
 using CarDetail = SwoftyLiveCarDetail;
 using Weather = SwoftyLiveWeather;
+using Forecast = SwoftyLiveForecast;
 
 constexpr uint32_t version = SWOFTY_LIVE_VERSION;
 constexpr uint32_t max_cars = SWOFTY_LIVE_CARS;
@@ -108,6 +109,16 @@ inline std::optional<Weather> weather()
     if (!t || t->version < 8 || !t->weather || t->weather(&w) != SWOFTY_ASSET_OK)
         return std::nullopt;
     return w;
+}
+
+// Empty on cores older than table version 11 and while no recent Session packet came.
+inline std::optional<Forecast> forecast()
+{
+    auto t = detail::table();
+    Forecast f{};
+    if (!t || t->version < 11 || !t->forecast || t->forecast(&f) != SWOFTY_ASSET_OK)
+        return std::nullopt;
+    return f;
 }
 
 inline std::optional<Car> car(uint32_t vehicle)
@@ -389,6 +400,11 @@ inline std::optional<uint8_t> safety_car_phase(const Session &s)
 inline std::optional<bool> drs_enabled(const Session &s)
 {
     return has(s, SWOFTY_LIVE_SHAVE_DRS) ? std::optional<bool>(s.drs_enabled != 0) : std::nullopt;
+}
+
+inline std::optional<bool> overtake_enabled(const Session &s)
+{
+    return has(s, SWOFTY_LIVE_SHAVE_OVERTAKE) ? std::optional<bool>(s.overtake_enabled != 0) : std::nullopt;
 }
 
 inline std::optional<uint8_t> start_lights(const Session &s)

@@ -14,10 +14,35 @@ const FRESH: Duration = Duration::from_secs(20);
 /// The core writes the file again about once a second while the window is silent.
 const NOT_RESPONDING_FRESH: Duration = Duration::from_secs(3);
 
-/// Whether the game running from `game_dir` has drawn no frame for so long that the player should be told. The file
-/// goes away once the game draws again.
-pub fn game_frozen(game_dir: &Path) -> bool {
-    written_within(game_dir, FROZEN_FILE, FRESH)
+/// What the core says a frozen game is stopped on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Frozen {
+    Unknown,
+    /// The render thread is stopped under NVIDIA's game filters and photo mode.
+    NvidiaFilters,
+    /// The graphics driver faulted and nothing has been presented since.
+    GraphicsDriver,
+}
+
+/// Set while the game running from `game_dir` has shown no new picture for so long that the player should be told.
+/// The file goes away once the game draws again.
+pub fn game_frozen(game_dir: &Path) -> Option<Frozen> {
+    if !written_within(game_dir, FROZEN_FILE, FRESH) {
+        return None;
+    }
+    Some(cause(
+        &std::fs::read_to_string(game_dir.join(FROZEN_FILE)).unwrap_or_default(),
+    ))
+}
+
+fn cause(text: &str) -> Frozen {
+    if text.contains("\"cause\":\"nvidia_camera\"") {
+        Frozen::NvidiaFilters
+    } else if text.contains("\"cause\":\"graphics_driver\"") {
+        Frozen::GraphicsDriver
+    } else {
+        Frozen::Unknown
+    }
 }
 
 /// Whether Windows marks the window of the game running from `game_dir` as not responding while the game still loads.
@@ -48,12 +73,20 @@ mod tests {
     fn a_game_is_frozen_while_its_core_keeps_saying_so() {
         let dir = std::env::temp_dir().join(format!("swofty-frozen-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
-        assert!(!game_frozen(&dir));
+        assert_eq!(game_frozen(&dir), None);
         std::fs::create_dir_all(dir.join("swofty")).unwrap();
         std::fs::write(dir.join(FROZEN_FILE), "{\"silent_ms\":30000}\n").unwrap();
-        assert!(game_frozen(&dir));
+        assert_eq!(game_frozen(&dir), Some(Frozen::Unknown));
+        for (cause, frozen) in [
+            ("nvidia_camera", Frozen::NvidiaFilters),
+            ("graphics_driver", Frozen::GraphicsDriver),
+        ] {
+            let text = format!("{{\"silent_ms\":60000,\"cause\":\"{cause}\"}}\n");
+            std::fs::write(dir.join(FROZEN_FILE), text).unwrap();
+            assert_eq!(game_frozen(&dir), Some(frozen));
+        }
         std::fs::remove_file(dir.join(FROZEN_FILE)).unwrap();
-        assert!(!game_frozen(&dir));
+        assert_eq!(game_frozen(&dir), None);
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -74,7 +107,7 @@ mod tests {
         assert!(!loading_silent(&dir));
         std::fs::create_dir_all(dir.join("swofty")).unwrap();
         std::fs::write(dir.join(NOT_RESPONDING_FILE), "{}\n").unwrap();
-        assert!(loading_silent(&dir) && !game_frozen(&dir));
+        assert!(loading_silent(&dir) && game_frozen(&dir).is_none());
         std::fs::remove_file(dir.join(NOT_RESPONDING_FILE)).unwrap();
         assert!(!loading_silent(&dir));
         std::fs::remove_dir_all(&dir).ok();

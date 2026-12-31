@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Career_EngineSuppliers_DeliverSupplierUpgrades",
+ "table": "functions",
+ "author": "cme-bindings",
+ "row": {
+  "addr": "0x1412234a0",
+  "level": "L2",
+  "subsystem": "career",
+  "proto": "void Career_EngineSuppliers_DeliverSupplierUpgrades(void *component, void *team_model, uint8_t dept, uint32_t owner)",
+  "evidence": "decomp:re/decomp/1412234a0.c;xref:0x1412230b5,0x1412230c6,0x1412230d7,0x1412230e8,0x1412230f9,0x14122310a;decomp:own disasm 0x1412234a0-0x141223826;xref:0x1412230b5",
+  "notes": "Body read again in full in an audit by two readers with KB names of callers and callees; name and note corrected. Old name Career_EngineSuppliers_UpdateSupplierPartStat. Reader note: For supplier param_2 and index param_3 (0..5): turns the clock [this+0x298]+0x2b0 into a time (Career_Calc_CalendarDayIndex), finds a schedule by key text (this+0x308, map this+0x2b0) and counts its qwords at +0x60..+0x68 that are <= that time, minus 1. Seeds a 624-word RNG from id +0xc, day, [this+0x2a8]+0x280 and 0x9fe4fb35, then calls Career_Upgrades_DeliverSupplierUpgrades(.., param_4). Delivers the due engine-supplier upgrades of one team and department: component is the engine suppliers component, team_model the team (its id at +0xc), dept 0..5, owner the value Career_Collect_TeamUpgradeEntries writes. It reads the career through the component (+0x278, +0x298) and changes upgrade state that is saved. Call it only with a career loaded and not while it saves or loads, on the thread that advances the career; from another thread it races the career data. Whether a second call for the same date is harmless is not established. On EA 1.0.145 the signature resolves once in a memory dump, at 0x14121dd30; the EA exe on disk is encrypted."
+ },
+ "signature": {
+  "id": "career.engine_suppliers_deliver_supplier_upgrades",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC B8 0A 00 00 C5 79 7F 9C 24 A0 0A 00 00 C5 79 7F 94 24 90 0A 00 00 C5 79 7F 8C 24 80 0A 00 00 C5 79 7F 84 24 70 0A 00 00 C5 F9 7F BC 24 60 0A 00 00",
+  "match": "0x1412234a0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x1412234a0",
+  "kind": "func_start",
+  "names": [
+   "Career_EngineSuppliers_DeliverSupplierUpgrades"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "cme-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "a4c23103a7acbe136",
+   "kind": "func",
+   "item": "Career_EngineSuppliers_DeliverSupplierUpgrades",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1412234a0-0x141223826;xref:0x1412230b5,0x1412230c6,0x1412230d7,0x1412230e8,0x1412230f9,0x14122310a",
+   "notes": "gh:a4c23103a7acbe136 blind read: void, rdx team (id +0xc), r8b dept, r9d dword passed on to research start; due tier is count of dates <= now minus 1; no null checks or lock; delivered upgrades reach state 3 and are skipped on a repeat; Steam 26566308 body 0x141223ae0 same instructions"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1412234a0",
+    "target": "0x1412234a0"
+   },
+   "sigcheck": "passed",
+   "digest": "d59e0d92fb238b501c85f33ae12ddedf11ebe11ec3e18dd0980f98189ec87d74"
+  },
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141223ae0",
+    "target": "0x141223ae0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "ee927868331cc5795e252a2f9094fabf3b6176d3210036a208580de5f4be9d36"
+  },
+  {
+   "by": "a4c23103a7acbe136",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1412234a0",
+    "target": "0x1412234a0"
+   },
+   "sigcheck": "passed",
+   "digest": "d59e0d92fb238b501c85f33ae12ddedf11ebe11ec3e18dd0980f98189ec87d74"
+  }
+ ]
+}

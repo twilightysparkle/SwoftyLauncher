@@ -1133,6 +1133,17 @@ ms, 0 over 250 ms; 0 spike(s) over 2x the running average
 ";
 
 #[test]
+fn a_minute_without_presents_is_not_a_smooth_one() {
+    let mut verdicts = perf::Verdicts::default();
+    verdicts.add("no presents: nothing reached the screen (42 frame(s) ticked)");
+    assert_eq!(
+        (verdicts.judged, verdicts.smooth, verdicts.no_presents),
+        (1, 0, 1)
+    );
+    assert!(verdicts.text().ends_with("0 background load; 1 with no presents"));
+}
+
+#[test]
 fn smoothness_counts_verdicts_and_keeps_the_newest_and_roughest_minutes() {
     let out = perf::smoothness(LOADER_MINUTES);
     assert_eq!(

@@ -18,6 +18,7 @@ struct Snapshot {
     uint64_t memory_clock = 0;
     SwoftyLiveSession ses;
     SwoftyLiveWeather weather;
+    SwoftyLiveForecast forecast;
     SwoftyLiveCar cars[capacity::VEHICLES];
     bool present[capacity::VEHICLES];
     SwoftyLiveCarDetail details[capacity::VEHICLES];

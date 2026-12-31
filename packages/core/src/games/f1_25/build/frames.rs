@@ -15,7 +15,7 @@ use super::digests;
 use super::files::{cached_edit_linked, identity};
 use super::tracks::Tracks;
 use super::{Built, Pipeline};
-use crate::cache::archive_entry::ArchiveEntry;
+use crate::cache::archive_entry::{self, ArchiveEntry};
 use crate::game_folder::baseline::hex;
 use crate::{Error, Result, io_err};
 
@@ -236,6 +236,8 @@ struct Done {
     earlier: bool,
     /// Its kept refit was read ahead of this step.
     ahead: bool,
+    /// Its kept refit didn't change since an earlier build read it.
+    seen: bool,
     read: u64,
     packed: usize,
 }
@@ -332,15 +334,26 @@ fn one(
     let archives = cache.join(crate::cache::ARCHIVES_DIR);
     let track = placement(src, cache);
     if track.is_some() {
-        let intact = crate::cache::archive_entry::stands_in(src, &refit_stamp(), |path| {
-            let sum = ahead.sum(path);
-            made.ahead = sum.is_some();
-            sum.or_else(|| {
+        let times = digests::times_of(src);
+        let intact = archive_entry::stands_in(src, &refit_stamp(), |path| {
+            let seen = archive_entry::seen(path).filter(|_| crate::durable::damaged(path).is_none());
+            made.seen = seen.is_some();
+            seen.or_else(|| {
+                let sum = ahead.sum(path);
+                made.ahead = sum.is_some();
+                sum
+            })
+            .or_else(|| {
                 made.read += len;
-                crate::cache::archive_entry::sum(path)
+                archive_entry::sum(path)
             })
         });
         if let Some(intact) = intact {
+            if let Some(times) =
+                times.filter(|t| intact && !made.seen && digests::settled(t, digests::SETTLED))
+            {
+                archive_entry::mark_seen(src, times);
+            }
             made.earlier = true;
             made.damaged = !intact;
             made.refitted = intact.then(|| (src.clone(), src.clone()));
@@ -579,8 +592,9 @@ pub(super) fn fit_frames_ahead(
     let seen = done.iter().flatten().count();
     let earlier = done.iter().flatten().filter(|d| d.earlier).count();
     let before = done.iter().flatten().filter(|d| d.ahead).count();
+    let unchanged = done.iter().flatten().filter(|d| d.seen).count();
     crate::diagnostics::phases::note(format!(
-        "frames: {seen} of {} archive(s) of {} MiB in {} ms: {earlier} from earlier builds, {before} of them read ahead, {} looked at, {} MiB read in full, {} zstd frame(s) packed again",
+        "frames: {seen} of {} archive(s) of {} MiB in {} ms: {earlier} from earlier builds, {before} of them read ahead and {unchanged} unchanged since, {} looked at, {} MiB read in full, {} zstd frame(s) packed again",
         jobs.len(),
         jobs.iter().map(|j| j.len).sum::<u64>() >> 20,
         started.elapsed().as_millis(),

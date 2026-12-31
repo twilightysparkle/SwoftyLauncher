@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Game_CarSetupPopup_ApplySaveNameToSlot",
+ "table": "functions",
+ "author": "setup-bindings",
+ "row": {
+  "addr": "0x140c22f30",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_CarSetupPopup_ApplySaveNameToSlot(void *vm)",
+  "evidence": "decomp:re/decomp/140c22f30.c;xref:0x140c249e8;decomp:own disasm 0x140c22f30-0x140c2358d;xref:0x140c249e8,0x140c27abe,0x140c28001;decomp:own disasm 0x140c22cd0-0x140c22ce6;xref:0x140c22ce6,0x145681710",
+  "notes": "Gets the slot index from 0x140c236a0; returns if negative or beyond the 0x218-byte slot vector at *(self+0x308)+8. Reads the string node #ui_menu_data.save_name (0x140971220, 0x144179360), copies at most 0x7f characters into the slot's inline name buffer (+0x18, pointer +0x10, capacity +8 = 0x80) and rewrites the slot's remaining fields (+0x98..+0xa8, 0x151 bytes at +0xb8, +0x210) unchanged. Finds the matching row in list self+0x278 for the node chain of self+0x2b8, calls 0x140c21600(self, row, slot) and dispatches UI event saved_setup (0x144320fe0). Rename of a saved setup. rcx is the car setup view model; reached on command id 0x35c30e88 from three view model command switches. Takes the selected row (0x140c236a0), returns if none, writes #ui_menu_data.save_name (at most 0x7f characters) into that entry of the 0x218-byte saved setup vector at [[vm+0x308]+8], refreshes the row and fires the UI event saved_setup. Four callers, all on command id 0x35c30e88: the tail jump at 0x140c22ce6 in the leaf handler 0x140c22cd0 (vtable slot 0x145681710) and calls from 0x140c249e8, 0x140c27abe and 0x140c28001."
+ },
+ "signature": {
+  "id": "game.car_setup_popup_apply_save_name_to_slot",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 08 03 00 00 48 89 CF",
+  "match": "0x140c22f30",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140c22f30",
+  "kind": "func_start",
+  "names": [
+   "Game_CarSetupPopup_ApplySaveNameToSlot"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "setup-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "setup-bindings-blind",
+   "kind": "func",
+   "item": "Game_CarSetupPopup_ApplySaveNameToSlot",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140c22f30-0x140c2358d;xref:0x140c22ce6,0x140c249e8,0x140c27abe,0x140c28001,0x145681710",
+   "notes": "gh:setup-bindings-blind Blind static reading of d873a1c8: only the selected entry's name changes, from #ui_menu_data.save_name (0x7f characters at most), the other fields are copied back, the row is repainted and saved_setup sent."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c22f30",
+    "target": "0x140c22f30"
+   },
+   "sigcheck": "passed",
+   "digest": "395fdf21139cc76d39dc1bd7527b3f85a6f1410ec99e7de6ab19b1a8f604271e"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c239f0",
+    "target": "0x140c239f0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "f12a3663a81c3e4da44b8b18d0fc2fff7ada164c018e53b22620df290bbe811b"
+  },
+  {
+   "by": "setup-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c22f30",
+    "target": "0x140c22f30"
+   },
+   "sigcheck": "skipped (pefile is not installed; re/tools/py has it)",
+   "digest": "395fdf21139cc76d39dc1bd7527b3f85a6f1410ec99e7de6ab19b1a8f604271e"
+  }
+ ]
+}

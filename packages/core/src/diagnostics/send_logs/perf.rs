@@ -99,6 +99,7 @@ pub struct Verdicts {
     pub cpu: u32,
     pub display: u32,
     pub background: u32,
+    pub no_presents: u32,
 }
 
 impl Verdicts {
@@ -117,6 +118,7 @@ impl Verdicts {
             self.cpu += u32::from(hit("CPU bound"));
             self.display += u32::from(hit("display mismatch"));
             self.background += u32::from(hit("background load"));
+            self.no_presents += u32::from(hit("no presents"));
         }
     }
 
@@ -133,6 +135,9 @@ impl Verdicts {
             self.display,
             self.background
         );
+        if self.no_presents > 0 {
+            out.push_str(&format!("; {} with no presents", self.no_presents));
+        }
         if self.unjudged > 0 {
             out.push_str(&format!(" ({} with too few frames)", self.unjudged));
         }

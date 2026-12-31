@@ -1,0 +1,133 @@
+{
+ "schema": 1,
+ "name": "Vm_Node_GetOrCreateInt64",
+ "table": "functions",
+ "author": "vogtmarcel07-cloud",
+ "row": {
+  "addr": "0x140d38770",
+  "level": "L2",
+  "subsystem": "vm",
+  "proto": "void **Vm_Node_GetOrCreateInt64(void *store, void **parent_handle, const char *name, const int64_t *value, int32_t set_if_exists)",
+  "evidence": "decomp:ghidra 12.2 decompile on 46009bd3 of 0x140d392f0 (RacingPC lab re_groups/_decomp, L1 re-check with callers);decomp:own disasm 0x140d38770-0x140d38a6b;xref:0x140c14522,0x140c15215,0x140c20e95",
+  "notes": "Addresses are KB build d873a1c8. Rejects names containing # . [ or ] (bitmask 0x500000000000801 on c-0x23) and returns the empty handle 0x146054810 on any failure. Looks up the child of *parent_handle by name (keyed or indexed parent); if found it must have type desc 0x146129f18, and with set_if_exists==1 and node flag +0x26 bit0 clear the value is written via 0x140d38ce0; if missing it hashes the name (djb2 0x1505*33), allocates a 0x68 node from the store allocator (vtbl+0x18), constructs it with 0x140d38a70(node, alloc, 0, &hash, value) and attaches it with Vm_Node_AddKeyedChild or Vm_Node_InsertChildAtIndex(-1), destroying it if attach fails; returns the node handle (node+8). Callers publish counts such as setup_data_count and setup_group_count (0x140c14220), count (0x140c14a30), num_presets (0x140c15e10) and setup_list_size (0x140c20550). The value is written as const int64_t * with a caveat: only an 8-byte compare was seen, signedness is not shown."
+ },
+ "signature": {
+  "id": "vm.node_get_or_create_int64",
+  "section": ".xtls",
+  "pattern": "E8 ?? ?? ?? ?? 48 89 AE 38 0D 00 00",
+  "match": "0x141cb0cef",
+  "anchor": "0x1",
+  "resolve": {
+   "kind": "rel32",
+   "insn": "0x0"
+  },
+  "target": "0x140d38770",
+  "kind": "call",
+  "names": [
+   "Vm_Node_GetOrCreateInt64"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-11-27",
+    "by": "vogtmarcel07-cloud",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x141cb28ef",
+  "made_on_target": "0x140d392f0",
+  "twin": "made on steam-26566308; the target 0x140d392f0 is KB 0x140d38770: Ne_Vector24_PushBackMove (0xd34330) and Career_DeptEvent_CheckStoredUpgradeForDriver (0xd6d5c0) on either side both sit 0xb80 above their KB addresses; the match 0x141cb28ef is KB 0x141cb0cef: Game_LoadingScreenVM_OnScreenActivated (0x1ca5fe0) and Game_MpSeasonCompleteVM_OnActivate (0x1cbded0) on either side both sit 0x1c00 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "setup-bindings-blind",
+   "kind": "func",
+   "item": "Vm_Node_GetOrCreateInt64",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140d38770-0x140d38a6b;xref:0x140c14522,0x140c15215,0x140c20e95",
+   "notes": "gh:setup-bindings-blind Blind static reading of d873a1c8: the float getter's twin with type descriptor 0x146129f18 and an 8-byte value; signedness is not shown."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "vogtmarcel07-cloud",
+   "date": "2026-11-27",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141cb28ef",
+    "target": "0x140d392f0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "ea64a04bf52b43d27c977b4d5ac3c1126372cddf9dd4a95f3016599670df3503"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141cb0cef",
+    "target": "0x140d38770"
+   },
+   "sigcheck": "passed",
+   "digest": "c7854f6045637705f8417b76785b971645f31f84035570f67151b37498cc4c50"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141cb28ef",
+    "target": "0x140d392f0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "ea64a04bf52b43d27c977b4d5ac3c1126372cddf9dd4a95f3016599670df3503"
+  },
+  {
+   "by": "setup-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141cb0cef",
+    "target": "0x140d38770"
+   },
+   "sigcheck": "skipped (pefile is not installed; re/tools/py has it)",
+   "digest": "c7854f6045637705f8417b76785b971645f31f84035570f67151b37498cc4c50"
+  }
+ ]
+}

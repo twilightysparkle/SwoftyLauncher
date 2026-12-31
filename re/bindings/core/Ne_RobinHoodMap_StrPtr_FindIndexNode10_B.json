@@ -1,0 +1,91 @@
+{
+ "schema": 1,
+ "name": "Ne_RobinHoodMap_StrPtr_FindIndexNode10_B",
+ "table": "functions",
+ "author": "cme-bindings",
+ "row": {
+  "addr": "0x1435e5240",
+  "level": "L2",
+  "subsystem": "core",
+  "proto": "uint64_t Ne_RobinHoodMap_StrPtr_FindIndexNode10_B(void *map, void *node)",
+  "evidence": "decomp:re/decomp/1435e5240.c;xref:0x141222b0b,0x141223594,0x143510758",
+  "notes": "Same code and offsets as 0x143211df0 (separate instantiation): FNV-1a 64 of the C string at node+0x10, probes the pointer table at map+0x28, strcmp 0x14535d850; returns slot index or end index. On EA 1.0.145 the signature resolves once in a memory dump, at 0x14121de19 (a call of it, resolved to the target); the EA exe on disk is encrypted. node is the key string object, its char pointer at +0x10."
+ },
+ "signature": {
+  "id": "core.robin_hood_map_str_ptr_find_index_node10_b",
+  "section": ".xtls",
+  "pattern": "49 8D 8C 24 B0 02 00 00 4C 89 EA E8 ?? ?? ?? ?? 48 C1 E0 03 49 03 84 24 D8 02 00 00",
+  "match": "0x141223589",
+  "anchor": "0xc",
+  "resolve": {
+   "kind": "rel32",
+   "insn": 11
+  },
+  "target": "0x1435e5240",
+  "kind": "func_start",
+  "names": [
+   "Ne_RobinHoodMap_StrPtr_FindIndexNode10_B"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "cme-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "a4c23103a7acbe136",
+   "kind": "func",
+   "item": "Ne_RobinHoodMap_StrPtr_FindIndexNode10_B",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1435e5240-0x1435e536f;xref:0x141223594,0x141222b0b,0x143510758",
+   "notes": "gh:a4c23103a7acbe136 blind read: u64 slot index, end index when missing, 0 when mask is 0; rdx is a string object with its char* at +0x10; read only; same instructions as 0x143211df0 and as Steam 26566308 0x1435e77d0"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141223589",
+    "target": "0x1435e5240"
+   },
+   "sigcheck": "passed",
+   "digest": "ea9b55c722bf5f3741ed7f1651d81dfbb0cc8a01ce6a1f94a0684084894efd49"
+  },
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141223bc9",
+    "target": "0x1435e77d0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "f4c3d2d3d089aa47e5708a641b9808c38a3964716e2da770723c6cfcc1ba4a64"
+  }
+ ]
+}

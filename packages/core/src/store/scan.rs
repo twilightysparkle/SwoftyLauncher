@@ -150,6 +150,25 @@ impl Store {
         Ok(self.scan_addons()?.0)
     }
 
+    /// The addons profile `profile` has on, each at the version installed now: what a build made now holds.
+    /// Empty when the profile does not resolve.
+    pub fn versions_on(&self, profile: &str) -> BTreeMap<String, String> {
+        let installed = self.addons().unwrap_or_default();
+        self.profile(profile)
+            .ok()
+            .and_then(|p| crate::profile::resolver::resolve(&p, &installed).ok())
+            .map(|plan| {
+                plan.order
+                    .into_iter()
+                    .filter_map(|id| {
+                        let version = installed.get(&id)?.version.to_string();
+                        Some((id, version))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Installed addons this launcher can't read: made for a newer launcher, or damaged.
     pub fn unreadable_addons(&self) -> Vec<Unreadable> {
         self.scan_addons().map(|(_, bad)| bad).unwrap_or_default()

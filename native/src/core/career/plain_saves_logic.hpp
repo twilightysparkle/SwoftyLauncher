@@ -421,6 +421,18 @@ inline bool profile_generation(const Manifest &m)
     return !registered;
 }
 
+// Writes the generation of a save the game made through the profile's root, unless that save is not the profile's: a
+// mid-session save and a race highlights save register no options container, and a generation of theirs holds part of the
+// profile's containers, which must not be the newest one to put back from. `registered` is what the root registered for this
+// save; when its names did not read (names_ok false) the generation is written. False when nothing was written for that.
+template <class Write> bool at_profile_save(bool names_ok, const std::vector<std::string> &registered, Write write)
+{
+    if (names_ok && std::find(registered.begin(), registered.end(), sp::PROFILE_CHILD) == registered.end())
+        return false;
+    write();
+    return true;
+}
+
 // The newest generation that a session with the core wrote at a profile save (rule 2), walking back from CURRENT. A save
 // generation of another save is passed over, and its number added to `other` when given.
 inline std::optional<Manifest> newest_core_save(const Root &root, std::vector<uint64_t> *other = nullptr)

@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Game_CarSetupVm_GetSelectedModelIndex",
+ "table": "functions",
+ "author": "setup-bindings",
+ "row": {
+  "addr": "0x140c236a0",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "int32_t Game_CarSetupVm_GetSelectedModelIndex(void *vm)",
+  "evidence": "decomp:re/decomp/140c236a0.c;xref:0x140c22d2c,0x140c22e1f,0x140c22f46,0x140c235bb,0x140c238ca,0x140c23dd8,0x140c24a7f,0x140c24b01,0x140c2585b,0x140c26349,0x140c273f8,0x140c27af4,0x140c27d1c,0x140c28169;decomp:own disasm 0x140c236a0-0x140c2387e;xref:0x140c27d1c,0x140c23dd8",
+  "notes": "rcx is the car setup view model, the same object Game_CarSetupVm_FinishLoadSetup gets as vm (which calls this at +0x4c with its own this). Reads the int32 property model_index under the node handle at vm+0x2b8 and returns it: the selected saved setup's row. Returns -1 when the handle is null or empty, the holder chain runs past 98 steps or the property is not found, and 0 when the property node is the null node or not of the int32 type, so 0 alone does not prove a selection; bounds check it against the setup list. On EA 1.0.145 the signature resolves once in a memory dump, at 0x140c22830, with the same instructions; the EA exe on disk is encrypted."
+ },
+ "signature": {
+  "id": "game.car_setup_vm_get_selected_model_index",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 56 57 53 48 83 EC 50 48 89 CF 48 8B 89 B8 02 00 00",
+  "match": "0x140c236a0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140c236a0",
+  "kind": "func_start",
+  "names": [
+   "Game_CarSetupVm_GetSelectedModelIndex"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "setup-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "func",
+   "item": "Game_CarSetupVm_GetSelectedModelIndex",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140c236a0-0x140c2387e;xref:0x140c22d2c,0x140c2585b,0x140c26349,0x140c27d1c,0x140c2a33e",
+   "notes": "gh:ae88ee684a77230b6 blind read before the record. Side effect: the model_index lookup is the int32 set-or-insert 0x140d394f0 with value -1 and overwrite 0, so a view model without the property gets model_index=-1 created"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c236a0",
+    "target": "0x140c236a0"
+   },
+   "sigcheck": "passed",
+   "digest": "be8ae57d485c23433e3b3f50bf196b3816a26cdbd2b32fa7f3869a7664987a58"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c24160",
+    "target": "0x140c24160"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "3efbd82a15ebabee3ad6309742e5202792db5f4ec74d4aeb8be7f912cb95d150"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c236a0",
+    "target": "0x140c236a0"
+   },
+   "sigcheck": "passed",
+   "digest": "be8ae57d485c23433e3b3f50bf196b3816a26cdbd2b32fa7f3869a7664987a58"
+  }
+ ]
+}

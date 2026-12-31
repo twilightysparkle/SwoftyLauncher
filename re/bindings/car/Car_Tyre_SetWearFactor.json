@@ -157,5 +157,44 @@
    "notes": "V100026 Blind: own disasm agrees. Table refresh via 0x142e9e6c0; dword match on [+0x9c98]-0x6c, fallback 4/1 (setae); w=1.0 if matched>=5 signed, else 0.5*(w0+w3 @+0x630)*[+0x98e0+i*4], i=-1 reads +0x98dc; w<0 -> 1.0 (NaN passes). Float stores +0x80/+0x84 on 4 wheels, then qword +0x9950, then early ret 0x142ea25f1. Loop faults on null entry 0x142ea26b5/27c1, veh null 0x142ea264e. force is optional<bool> (word>0xff keeps low byte). 0x155436e70 also writes wheel+0xa8..+0xcc. +0x118 group string layout confirmed, [veh+0x558] link not traced. 1.0.145 0x142ea4890 427/427."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142ea2300",
+    "target": "0x142ea2300"
+   },
+   "sigcheck": "passed",
+   "digest": "fcee7b9ba85396228232cd31dacef8eb4546d28efb1b4df893bd284a9b6a0cd1"
+  },
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142ea4890",
+    "target": "0x142ea4890"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "5f401a41eb471131eaa5c7ee60bbab62fbbec3d83c63851ed11452fcdfa2a39f"
+  }
+ ]
 }

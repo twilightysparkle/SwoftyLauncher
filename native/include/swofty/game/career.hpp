@@ -1142,7 +1142,8 @@ using Career_Build_UpgradeCategoryList_t = void(void *self);
 inline constexpr fn<"Career_Build_UpgradeCategoryList", Career_Build_UpgradeCategoryList_t> Career_Build_UpgradeCategoryList{}; // L2 experimental
 inline constexpr address<"Career_Build_WorkforceAtCapTimelineEvent"> Career_Build_WorkforceAtCapTimelineEvent{}; // L2 experimental
 inline constexpr address<"Career_Build_WorkforceCappedAdvanceCard"> Career_Build_WorkforceCappedAdvanceCard{}; // L2 experimental
-inline constexpr address<"Career_Calc_CalendarDayIndex"> Career_Calc_CalendarDayIndex{}; // L2 experimental
+using Career_Calc_CalendarDayIndex_t = void(void *calendar, uint32_t minutes, int32_t *season, int32_t *into);
+inline constexpr fn<"Career_Calc_CalendarDayIndex", Career_Calc_CalendarDayIndex_t> Career_Calc_CalendarDayIndex{}; // L2 experimental
 inline constexpr address<"Career_Calc_DriverAgeYears"> Career_Calc_DriverAgeYears{}; // L2 experimental
 using Career_Calc_DriverContractValueCurve_t = void(float x, uint32_t flags, void *team, int64_t *drv, float *out, void *table);
 inline constexpr fn<"Career_Calc_DriverContractValueCurve", Career_Calc_DriverContractValueCurve_t> Career_Calc_DriverContractValueCurve{}; // L2 experimental
@@ -1179,7 +1180,8 @@ inline constexpr address<"Career_Check_ResearchTabHasAvailableRp"> Career_Check_
 using Career_Check_TopLevelUnlocked_t = uint64_t(void *scene, uint32_t level_id, void *out);
 inline constexpr fn<"Career_Check_TopLevelUnlocked", Career_Check_TopLevelUnlocked_t> Career_Check_TopLevelUnlocked{}; // L2 experimental
 inline constexpr address<"Career_Collect_PlayerTeamDriverContracts"> Career_Collect_PlayerTeamDriverContracts{}; // L2 experimental
-inline constexpr address<"Career_Collect_TeamUpgradeEntries"> Career_Collect_TeamUpgradeEntries{}; // L2 experimental
+using Career_Collect_TeamUpgradeEntries_t = uint32_t *(void *component, uint32_t *owner_out, uint32_t team);
+inline constexpr fn<"Career_Collect_TeamUpgradeEntries", Career_Collect_TeamUpgradeEntries_t> Career_Collect_TeamUpgradeEntries{}; // L2 experimental
 using Career_Collect_UpgradeEventsForDay_t = void *(void *upgrades_comp, void *out);
 inline constexpr fn<"Career_Collect_UpgradeEventsForDay", Career_Collect_UpgradeEventsForDay_t> Career_Collect_UpgradeEventsForDay{}; // L2 experimental
 using Career_Complete_PerkTreeNode_t = uint8_t(void *node);
@@ -1300,6 +1302,12 @@ using Career_DriverMarket_BuildCandidateSet_ByTeamAndAge_t = void *(void *self, 
 inline constexpr fn<"Career_DriverMarket_BuildCandidateSet_ByTeamAndAge", Career_DriverMarket_BuildCandidateSet_ByTeamAndAge_t> Career_DriverMarket_BuildCandidateSet_ByTeamAndAge{}; // L2 experimental
 using Career_DriverNumbers_CheckExisting_t = void(void *car_numbers, uint32_t driver);
 inline constexpr fn<"Career_DriverNumbers_CheckExisting", Career_DriverNumbers_CheckExisting_t> Career_DriverNumbers_CheckExisting{}; // L2 experimental
+using Career_EngineSuppliers_DeliverAllSupplierUpgrades_t = void(void *component, uint8_t skip);
+inline constexpr fn<"Career_EngineSuppliers_DeliverAllSupplierUpgrades", Career_EngineSuppliers_DeliverAllSupplierUpgrades_t> Career_EngineSuppliers_DeliverAllSupplierUpgrades{}; // L2 experimental
+using Career_EngineSuppliers_DeliverSupplierUpgrades_t = void(void *component, void *team_model, uint8_t dept, uint32_t owner);
+inline constexpr fn<"Career_EngineSuppliers_DeliverSupplierUpgrades", Career_EngineSuppliers_DeliverSupplierUpgrades_t> Career_EngineSuppliers_DeliverSupplierUpgrades{}; // L2 experimental
+using Career_EngineSuppliers_GetEntityByteByKey_141220930_t = uint8_t(void *component, uint32_t team);
+inline constexpr fn<"Career_EngineSuppliers_GetEntityByteByKey_141220930", Career_EngineSuppliers_GetEntityByteByKey_141220930_t> Career_EngineSuppliers_GetEntityByteByKey_141220930{}; // L2 experimental
 inline constexpr address<"Career_Enter_CorporateTopLevel"> Career_Enter_CorporateTopLevel{}; // L2 experimental
 inline constexpr address<"Career_Enter_EngineeringTopLevel"> Career_Enter_EngineeringTopLevel{}; // L2 experimental
 inline constexpr address<"Career_Enter_FacilityUpgrades"> Career_Enter_FacilityUpgrades{}; // L2 experimental
@@ -1417,6 +1425,8 @@ using Career_Load_UpgradeTreeWaypointPath_t = void(void *self, uint64_t a2);
 inline constexpr fn<"Career_Load_UpgradeTreeWaypointPath", Career_Load_UpgradeTreeWaypointPath_t> Career_Load_UpgradeTreeWaypointPath{}; // L2 experimental
 using Career_Load_UpgradeTypeMetadata_t = void(void *self, uint64_t a2);
 inline constexpr fn<"Career_Load_UpgradeTypeMetadata", Career_Load_UpgradeTypeMetadata_t> Career_Load_UpgradeTypeMetadata{}; // L2 experimental
+using Career_Map2_LookupByteKeysCopyString64_t = void *(void *map, void *out_string, uint8_t supplier, uint8_t dept);
+inline constexpr fn<"Career_Map2_LookupByteKeysCopyString64", Career_Map2_LookupByteKeysCopyString64_t> Career_Map2_LookupByteKeysCopyString64{}; // L2 experimental
 using Career_Msg_OnBankAccountFundsMessage_t = uint64_t(void *owner, void *msg);
 inline constexpr fn<"Career_Msg_OnBankAccountFundsMessage", Career_Msg_OnBankAccountFundsMessage_t> Career_Msg_OnBankAccountFundsMessage{}; // L2 experimental
 inline constexpr address<"Career_Msg_SubscribeBankAccountValidTransaction_A"> Career_Msg_SubscribeBankAccountValidTransaction_A{}; // L2 experimental

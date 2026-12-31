@@ -1,0 +1,110 @@
+{
+ "schema": 1,
+ "name": "Ui_VmNode_GetOrCreateFloat",
+ "table": "functions",
+ "author": "setup-bindings",
+ "row": {
+  "addr": "0x140d37f10",
+  "level": "L2",
+  "subsystem": "ui",
+  "proto": "void **Ui_VmNode_GetOrCreateFloat(void *registry, void **parent_handle, const char *name, const float *value, int32_t set_if_exists)",
+  "evidence": "decomp:re/decomp/140d37f10.c;xref:0x140c187e9,0x140c1888e,0x140c18beb,0x140c18c90,0x140c18d35,0x141477201,0x141485e34,0x1414861c0,0x1414da6e9,0x1414e4579,0x1414e5267,0x1414e5b7d,0x1414e5c72,0x1414e601d,0x1414e610b,0x1414e61f9,0x1414e62e7,0x1414e85f8,0x14150ab5a,0x14150adc1,0x1415166bd,0x1415287bd,0x141528a1a,0x141528c6a,0x141528ea8,0x14152f39f,0x14152f4a0,0x14152f59a,0x14152f694,0x14153251e,0x1415379c5,0x141537abe,0x141537bb0,0x141537ca2,0x141537d94,0x141537e86,0x141537f78,0x14153806a,0x14153815c,0x14153824e,0x141538340,0x141538432,0x14154dbd7,0x141551d22,0x141563f5c,0x1415a5cfc,0x14167952a,0x1416797db,0x1416798c8,0x141696713,0x14169fbcd,0x1416a6ef2,0x1416ab7e2,0x1416af118,0x1416af1b4,0x1416b22e8,0x1416b2384,0x1416de2c1,0x1416de36e,0x1416de410,0x1416de4b6,0x1416de558,0x1416dec79,0x14171bc9b,0x14176925e,0x14176934d,0x141769435,0x1417697d2,0x14176b0f9,0x14176ced9,0x1417ab9e5,0x1417abbd7,0x1417ac352,0x1417ac544,0x14180b7d9,0x14180b86e,0x141857b7b,0x14189327f,0x1418934a9,0x1418936c3,0x1418938c8,0x141893b86,0x141893fd8,0x1418943d7,0x141894a46,0x141894b31,0x141894c27,0x1418c7f6b,0x1418d56fa,0x14191fcde,0x14191fe01,0x141975a74,0x14197626f,0x1419c6bb8,0x1419c78bc,0x1419ca24d,0x1419ca2f7,0x1419ca39e,0x1419ca441,0x1419ca4e8,0x1419ca58b,0x141a3f675,0x141a8c00a,0x141ac3e09,0x141adf369,0x141af816d,0x141bc9ae3,0x141bc9c74,0x141bcfb56,0x141c13bc7,0x141c13c57,0x141c13cf1,0x141c6694e,0x141c669fb,0x141c66a9d,0x141cc6022,0x141cf3007,0x141cf435b,0x141cfd191,0x141d02ddc,0x141d66c2b,0x141d69eff,0x141d69fa9,0x141d6a04d,0x141d6a237,0x141d82ef6,0x141d82fb3,0x141d87fff,0x141d880af,0x141d88154,0x141dba590,0x141e9de22,0x141e9dee8,0x141e9dfbc,0x141e9e08c,0x141e9e15c,0x141e9e21d,0x141ee7a5e,0x141ef2edf,0x141ef3b15,0x141effc79,0x141f4f32b,0x141f4f3ba,0x141f4f440,0x141f4f4ca,0x141f4f687,0x141f51695,0x141f51741,0x141f596ed,0x141f5979a,0x141fa3751,0x141faf718,0x141fafdf5,0x141fb04c1,0x14205da0b,0x1420ab7a7,0x1420b8f34,0x1420b8fe2,0x1420b9085,0x1420e77c7,0x142159dee,0x142159e97,0x142159f3d,0x1421986db,0x142198be3,0x1421a0e1e,0x1421a6c36,0x1422790b2,0x14227915e,0x1422b1a0c,0x1422b1ac3,0x1422b1b70,0x1422b1c1a,0x1422d9499,0x1422ec931,0x1422fee9d,0x142388fa4,0x14238f894,0x142be46d6,0x142be478b,0x142e4053e,0x142e51288,0x144271566,0x144271621,0x1442716d1,0x1442a04cc,0x1442a06bb,0x1442a1bda,0x14b0b0860,0x14c54ccd9;decomp:own disasm 0x140d37f10-0x140d3820b;xref:0x140c187e9,0x140c1888e",
+  "notes": "Body read again in full in an audit by two readers with KB names of callers and callees; name and note corrected. Old name Ui_Resolve_TokenNodeByName_C. Reader note: Finds or creates the float child named param_3 under node handle param_2 (allocator *param_1). Null name/parent or one of # . [ ] in the name gives the default handle 0x146054810. Existing child: returned (wrong type: default), param_4 written by Ne_VmNode_SetFloat if param_5 is 1. Missing: a 0x68-byte node with the djb2 name hash and value param_4 is inserted, default on failure. Float member of the typed view model setters (type desc 0x146129be0, the value is read with vmovss); returns the handle pointer. A name holding #, ., [ or ] gives the empty handle. An existing value is written only when set_if_exists is 1 and bit 0 of node +0x26 is clear."
+ },
+ "signature": {
+  "id": "ui.vm_node_get_or_create_float",
+  "section": ".xtls",
+  "pattern": "48 89 BC 24 ?? ?? ?? ?? C7 44 24 ?? 00 00 C8 42 48 8B 44 24 ?? 48 8D 50 08 48 85 C0 49 0F 44 D7 48 8B 0D ?? ?? ?? ?? C7 44 24 ?? 01 00 00 00 4C 8D 05 ?? ?? ?? ?? 4D 89 E1 E8 ?? ?? ?? ?? 4C 89 B4 24",
+  "match": "0x140c18c57",
+  "anchor": "0x3a",
+  "resolve": {
+   "kind": "rel32",
+   "insn": "0x39"
+  },
+  "target": "0x140d37f10",
+  "kind": "call",
+  "names": [
+   "Ui_VmNode_GetOrCreateFloat"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "setup-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "setup-bindings-blind",
+   "kind": "func",
+   "item": "Ui_VmNode_GetOrCreateFloat",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140d37f10-0x140d3820b;xref:0x140c187e9,0x140c1888e",
+   "notes": "gh:setup-bindings-blind Blind static reading of d873a1c8: finds or creates a float child and returns its handle, the null handle on failure. An existing value is written when set_if_exists is 1 and bit 0 of node +0x26 is clear."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c18c57",
+    "target": "0x140d37f10"
+   },
+   "sigcheck": "passed",
+   "digest": "62c398d17754855c33226878c65667e0c8c42b9c053d56df42dcec2e4a9190b7"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c19717",
+    "target": "0x140d38a90"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "e7ef4a8a8cb74dfdedaeee7e7df92bc97845f8311661afa2e711bce10362f957"
+  },
+  {
+   "by": "setup-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c18c57",
+    "target": "0x140d37f10"
+   },
+   "sigcheck": "skipped (pefile is not installed; re/tools/py has it)",
+   "digest": "62c398d17754855c33226878c65667e0c8c42b9c053d56df42dcec2e4a9190b7"
+  }
+ ]
+}

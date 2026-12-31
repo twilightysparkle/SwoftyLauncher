@@ -7,9 +7,9 @@
   "addr": "0x1446b5720",
   "level": "L2",
   "subsystem": "car",
-  "proto": "-",
-  "evidence": "decomp:re/decomp/1446b79f0.c;decomp:re/decomp/1446b5720.c;kb:subsystems/session.md#wetness;xref:0x1446b4f2e,0x1446b4f3f,0x1446b4f53,0x1446b4f72",
-  "notes": "Per-tyre per-step update (param_3 = dt): spin angle wrap +-8pi at +0x18c, FUN_14466e2f0/1446b7b70/1446b79f0 sub-steps, random LCG gate then FUN_14464e200 sets state bits +0x20 (|=2) and radius fields +0x38..+0x5c. Puncture reading inferred from flags and random draw only. Better name: Car_Tyre_StepWearPunctureRadius (bound record keeps its name)."
+  "proto": "void Car_Tyre_Step(void *wheel, void *car, float dt)",
+  "evidence": "decomp:re/decomp/1446b79f0.c;decomp:re/decomp/1446b5720.c;kb:subsystems/session.md#wetness;xref:0x1446b4f2e,0x1446b4f3f,0x1446b4f53,0x1446b4f72;decomp:own disasm 0x1446b5720-0x1446b5f56;xref:0x1446b4f2e,0x1446b4f72",
+  "notes": "Per-tyre per-step update (param_3 = dt): spin angle wrap +-8pi at +0x18c, FUN_14466e2f0/1446b7b70/1446b79f0 sub-steps, random LCG gate then FUN_14464e200 sets state bits +0x20 (|=2) and radius fields +0x38..+0x5c. Puncture reading inferred from flags and random draw only. Better name: Car_Tyre_StepWearPunctureRadius (bound record keeps its name). rcx is the wheel, rdx the car, xmm2 the tick dt; returns nothing. Updates the brake temperature (wheel+0xe8), brake wear (+0xf4) and brake efficiency (+0xf0), then the tyre temperature and wear (+0x88) and punctures. It does nothing for a detached wheel (byte +0x38 of the car's component [[car+0x5d0]+[wheel+0x2b0]*8+0xe8]). Called four times per car from Car_Suspension_StepWheels, once per physics tick (not per substep), on the physics job workers, cars in parallel. On EA 1.0.145 the signature resolves once in a memory dump, at 0x1446ae220; the EA exe on disk is encrypted."
  },
  "signature": {
   "id": "car.wheel_update",
@@ -57,5 +57,44 @@
    "notes": "V9448 L2 check, blind re-derivation (own capstone disasm of work/exe/F1_25.exe, own rel32/riprel/abs64 scans). dt = xmm2 (arg 3). Calls 0x1446b7b70 (0x1446b5914) and 0x1446b79f0 (0x1446b5a20). If [wheel+0x10]+0x133 bit0: water wheel+0x8c moves to wheel+0x280: rise min(target, w + 4.0*dt) (0x1453814ac = 4.0), fall max(target, w - 0.5*dt) (0x14547dab4 = -0.5) at 0x1446b59bf-0x1446b5a15. Three calls + one tail jmp from 0x1446b4f10."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446b5720",
+    "target": "0x1446b5720"
+   },
+   "sigcheck": "passed",
+   "digest": "03096b8327cbd5ade82066faf097d3b46f26ccf4bb87d0e873a319deb1ab7aa3"
+  },
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1446b7f90",
+    "target": "0x1446b7f90"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "e548dd752065fe1e4a4d6c5c28e2daf8963f89e3e722fcbcdea81d77c68fcdbf"
+  }
+ ]
 }

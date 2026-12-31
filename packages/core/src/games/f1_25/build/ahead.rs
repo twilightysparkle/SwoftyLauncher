@@ -10,7 +10,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use super::digests::{SETTLED, Times, settled, times_of};
-use crate::cache::archive_entry::{Sum, sum_while};
+use crate::cache::archive_entry::{Sum, seen, sum_while};
 
 /// The checksums taken ahead of the step that links the refits. Dropping it stops the threads.
 #[derive(Default)]
@@ -115,8 +115,11 @@ impl Refits {
     }
 
     /// Reads the archive at `path`. One written this recently may be written again without its times moving, so it is
-    /// left to the step that links it.
+    /// left to the step that links it, as is one that didn't change since a build read it.
     fn check(&self, path: &Path) -> Option<Checked> {
+        if seen(path).is_some() {
+            return None;
+        }
         let times = times_of(path).filter(|t| settled(t, self.settled))?;
         let sum = sum_while(path, || !self.stop.load(Relaxed))?;
         (times_of(path) == Some(times)).then_some(Checked { sum, times })

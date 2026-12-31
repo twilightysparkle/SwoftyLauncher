@@ -357,6 +357,21 @@ static void verdicts()
              "2 minute(s): 0 smooth in frame times, 2 stutter, 1 judder; 0 GPU bound, 1 CPU bound; 0 display mismatch; 1 "
              "background load");
     CHECK_EQ(pc::verdict_line(60, v).substr(0, 35), "[perf] last 60 s: verdict: stutter ");
+    // A driver fault with frame generation on: 42 frames a minute, evenly, and no presents.
+    pc::Facts dead;
+    dead.secs = 60;
+    dead.frames = frames(42, 0, 0, 0);
+    dead.stopped = true;
+    v = pc::verdict(dead);
+    CHECK(v.no_presents && !v.smooth);
+    CHECK_EQ(v.text, "no presents: nothing reached the screen (42 frame(s) ticked)");
+    CHECK_EQ(pc::verdict_tags(v), "no presents");
+    t.add(v);
+    CHECK_EQ(t.text(),
+             "3 minute(s): 0 smooth in frame times, 2 stutter, 1 judder; 0 GPU bound, 1 CPU bound; 0 display mismatch; 1 "
+             "background load; 1 with no presents");
+    dead.secs = 12;
+    CHECK(!pc::verdict(dead).no_presents);
 }
 
 static void rows()

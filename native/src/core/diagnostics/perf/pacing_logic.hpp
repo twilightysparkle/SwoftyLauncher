@@ -891,6 +891,8 @@ struct Facts {
     double secs = 0;
     Summary frames;
     bool presents = false;
+    // Presents were seen earlier in the session and none in this time.
+    bool stopped = false;
     Summary present;
     double present_rate = 0;
     int sync = -1;
@@ -900,6 +902,7 @@ struct Facts {
 
 struct Verdict {
     bool smooth = false, stutter = false, judder = false, gpu = false, cpu = false, display = false, background = false;
+    bool no_presents = false;
     std::string text;
 };
 
@@ -907,6 +910,13 @@ inline Verdict verdict(const Facts &f)
 {
     Verdict v;
     auto add = [&](const std::string &s) { v.text += (v.text.empty() ? "" : "; ") + s; };
+    // A whole minute, give or take the minute lines' own timing: frames that tick with nothing on the screen are not
+    // smooth however even they are.
+    if (f.stopped && f.secs >= 55) {
+        v.no_presents = true;
+        v.text = "no presents: nothing reached the screen (" + std::to_string(f.frames.frames) + " frame(s) ticked)";
+        return v;
+    }
     if (f.frames.frames < 30) {
         v.text = "too few frames to judge (" + std::to_string(f.frames.frames) + ")";
         return v;
@@ -972,17 +982,18 @@ inline std::string verdict_tags(const Verdict &v)
     add(v.cpu, "CPU bound");
     add(v.display, "display mismatch");
     add(v.background, "background load");
+    add(v.no_presents, "no presents");
     return out.empty() ? "-" : out;
 }
 
 struct Tally {
-    uint32_t minutes = 0, smooth = 0, stutter = 0, judder = 0, gpu = 0, cpu = 0, display = 0, background = 0;
+    uint32_t minutes = 0, smooth = 0, stutter = 0, judder = 0, gpu = 0, cpu = 0, display = 0, background = 0, no_presents = 0;
 
     void add(const Verdict &v)
     {
         minutes++;
         smooth += v.smooth, stutter += v.stutter, judder += v.judder, gpu += v.gpu, cpu += v.cpu;
-        display += v.display, background += v.background;
+        display += v.display, background += v.background, no_presents += v.no_presents;
     }
 
     std::string text() const
@@ -990,7 +1001,8 @@ struct Tally {
         return std::to_string(minutes) + " minute(s): " + std::to_string(smooth) + " smooth in frame times, " +
                std::to_string(stutter) + " stutter, " + std::to_string(judder) + " judder; " + std::to_string(gpu) +
                " GPU bound, " + std::to_string(cpu) + " CPU bound; " + std::to_string(display) + " display mismatch; " +
-               std::to_string(background) + " background load";
+               std::to_string(background) + " background load" +
+               (no_presents ? "; " + std::to_string(no_presents) + " with no presents" : std::string());
     }
 };
 

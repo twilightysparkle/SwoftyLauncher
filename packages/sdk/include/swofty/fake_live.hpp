@@ -51,7 +51,8 @@ public:
                   nullptr,
                   &Live::t_name_code,
                   &Live::t_order,
-                  &Live::t_wide};
+                  &Live::t_wide,
+                  &Live::t_forecast};
         images_ = {2, &Live::t_start, &Live::t_sources, &Live::t_image, &Live::t_clear, &Live::t_start_portraits,
                    &Live::t_image_full};
     }
@@ -144,6 +145,17 @@ public:
         for (size_t i = 0; i < ids.size() && i < SWOFTY_LIVE_MAX_CARS; i++)
             session_.road_order[i] = ids[i];
         session_.have |= SWOFTY_LIVE_SHAVE_ROAD_ORDER;
+    }
+
+    // The samples forecast() answers; UNAVAILABLE until this is called.
+    void set_forecast(const std::vector<SwoftyLiveForecastSample> &samples)
+    {
+        forecast_ = {};
+        forecast_.version = SWOFTY_LIVE_VERSION;
+        forecast_.size = sizeof forecast_;
+        for (const SwoftyLiveForecastSample &s : samples)
+            if (forecast_.count < SWOFTY_LIVE_FORECAST_SAMPLES)
+                forecast_.samples[forecast_.count++] = s;
     }
 
     void set_turns(const std::vector<SwoftyLiveTurn> &turns) { turns_ = turns; }
@@ -405,6 +417,17 @@ private:
         return SWOFTY_ASSET_OK;
     }
 
+    static int t_forecast(SwoftyLiveForecast *out)
+    {
+        if (!out)
+            return SWOFTY_ASSET_INVALID;
+        *out = {};
+        if (!t_available() || !current()->forecast_.size)
+            return SWOFTY_ASSET_UNAVAILABLE;
+        *out = current()->forecast_;
+        return SWOFTY_ASSET_OK;
+    }
+
     static int t_car_detail(uint32_t vehicle, SwoftyLiveCarDetail *out)
     {
         if (!t_available())
@@ -430,6 +453,7 @@ private:
     std::map<uint32_t, std::string> tyre_textures_;
     std::map<uint32_t, std::string> names_, codes_;
     std::map<uint32_t, std::string> portraits_;
+    SwoftyLiveForecast forecast_{};
     struct Pixels {
         uint32_t width, height;
         uint64_t revision;

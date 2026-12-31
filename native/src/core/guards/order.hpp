@@ -58,6 +58,7 @@ enum class HookGuardId : uint8_t {
     splitscreen_finish,
     race_event_car,
     contract_talks,
+    decal_body,
     count,
 };
 
@@ -75,7 +76,7 @@ constexpr std::array<std::string_view, HOOK_GUARD_COUNT> HOOK_GUARD_NAMES = {
     "reflect_delay",     "blank_element",    "option_condition", "ui_root_children",
     "penalty_car",       "career_steps",     "spare_heap",       "track_limit",
     "acclim_mode",       "audio_zones",      "phys_island",      "splitscreen_finish",
-    "race_event_car",    "contract_talks",
+    "race_event_car",    "contract_talks",   "decal_body",
 };
 
 constexpr std::string_view hook_guard_name(HookGuardId id) { return HOOK_GUARD_NAMES[size_t(id)]; }

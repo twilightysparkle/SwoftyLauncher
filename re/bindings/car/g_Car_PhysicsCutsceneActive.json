@@ -1,0 +1,111 @@
+{
+ "schema": 1,
+ "name": "g_Car_PhysicsCutsceneActive",
+ "table": "globals",
+ "author": "brake-bindings",
+ "row": {
+  "addr": "0x146ce89d8",
+  "type": "uint8_t",
+  "level": "L2",
+  "subsystem": "car",
+  "evidence": "decomp:own disasm 0x14036e272,0x140362e4e,0x144740b2b;xref:0x144740b2b,0x14063e89a",
+  "notes": "1 while a scripted cutscene scene has the cars (podium, parc ferme and pit lane celebrations, the grid with the garage crew hidden), 0 once the scene's script finishes. Written by those scripts; read by Car_Physics_AdvanceCar (which then uses the reduced vt+0x18 physics step), the car controls, wear, gearbox and the AI job. Read it; a write changes the physics of every car. On EA 1.0.145 the signature resolves once in a memory dump, at 0x144739738 (the access it is read from); the EA exe on disk is encrypted."
+ },
+ "signature": {
+  "id": "car.physics_cutscene_active",
+  "section": ".xtls",
+  "pattern": "FF 50 08 80 3D ?? ?? ?? ?? 00 48 8B 47 18",
+  "match": "0x144740b28",
+  "anchor": "0x5",
+  "resolve": {
+   "kind": "riprel",
+   "insn": "0x3",
+   "len": 7
+  },
+  "target": "0x146ce89d8",
+  "kind": "data",
+  "names": [
+   "g_Car_PhysicsCutsceneActive"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "brake-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "global",
+   "item": "g_Car_PhysicsCutsceneActive",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x14473fd80 flag reads 0x144740b2b,0x144740c45,0x144740d6a;xref:0x144740b2b,0x140344622,0x140341ffe,0x1403625c2,0x140362e4e",
+   "notes": "gh:ae88ee684a77230b6 blind read before the record: one byte, 13 byte writers of 0 or 1 and 17 readers, no wider access"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144740b28",
+    "target": "0x146ce89d8"
+   },
+   "sigcheck": "passed",
+   "digest": "7936dc36c16edd9214e260657714abf2aa646afb536e5d082900cb73a73a3d60"
+  },
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1447434e8",
+    "target": "0x146cea9d8"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b67fc424eae36289a29ca588f0a8a3033905e097d1d8482d9cf32cecc8671195"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x144740b28",
+    "target": "0x146ce89d8"
+   },
+   "sigcheck": "passed",
+   "digest": "7936dc36c16edd9214e260657714abf2aa646afb536e5d082900cb73a73a3d60"
+  }
+ ]
+}

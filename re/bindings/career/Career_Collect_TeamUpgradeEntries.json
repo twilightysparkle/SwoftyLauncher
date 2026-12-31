@@ -7,9 +7,9 @@
   "addr": "0x141223200",
   "level": "L2",
   "subsystem": "career",
-  "proto": "uint32_t *Collect(void *mgr, uint32_t *out_vec, uint32_t team_key)",
-  "evidence": "decomp:re/decomp/141223200.c;xref:0x140a9f77e;xref:0x140aa413e;xref:0x140ab7086",
-  "notes": "myteam-g2: Walks the career's upgrade/part list (mgr+0x278 -> +0x2e0..0x2e8, stride 0x88), keeps entries whose team key (byte +0x58, ushort +0x5a) equals team_key into a temp pointer vector (alloc at mgr+0x210) and copies matching upgrade ids (via FUN_1424e0c80) to out. Used by Career_Purchase_UpgradesForSimulatedTeams and department upgrade counts. Read-only list builder."
+  "proto": "uint32_t *Career_Collect_TeamUpgradeEntries(void *component, uint32_t *owner_out, uint32_t team)",
+  "evidence": "decomp:re/decomp/141223200.c;xref:0x140a9f77e;xref:0x140aa413e;xref:0x140ab7086;decomp:own disasm 0x141223200-0x141223496;xref:0x14122309d",
+  "notes": "Walks the upgrade entries (component+0x278 -> +0x2e0..0x2e8, stride 0x88) of the team (byte +0x58 and u16 +0x5a) and writes one dword to owner_out. It sorts those with bit 0x10 of byte +0x4b and takes the first one's +0x50 when that entry's byte +0x81 is not 0; when none qualifies this way it sorts all the team's entries and does the same with the first of them, else the value is 0x3fff0000. Returns owner_out. The engine supplier delivery passes that value on as the owner. On EA 1.0.145 the signature resolves once in a memory dump, at 0x14121da90; the EA exe on disk is encrypted."
  },
  "signature": {
   "id": "career.collect_team_upgrade_entries",
@@ -47,5 +47,44 @@
    "notes": "V9678 Walks +0x2e0..+0x2e8 of mgr+0x278 (stride 0x88), keeps entries with team key bytes +0x58/+0x5a, copies ids via 1424e0c80."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141223200",
+    "target": "0x141223200"
+   },
+   "sigcheck": "passed",
+   "digest": "2a68ea399021fc8f25ebf1241b4fe03e8853557a502b4d5400e1de6b0d89798c"
+  },
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141223840",
+    "target": "0x141223840"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "e04274a18d624b0cb0d9feddaf3c2606300340da6d7d675527c600a77e877157"
+  }
+ ]
 }

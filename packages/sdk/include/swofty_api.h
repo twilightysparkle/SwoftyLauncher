@@ -1962,6 +1962,7 @@ typedef struct SwoftyContentOps {
    zero, never another car's value. Calls answer SWOFTY_ASSET_UNAVAILABLE while no session is live, the build is
    not the one the offsets are from, or the group is off because a KB row it needs has no independent verify row
    yet (the core logs "live <group> off: needs <row>" once), and SWOFTY_ASSET_INVALID for a bad argument.
+   Table version 11 appends forecast; check version >= 11 before calling it.
    Table version 10 appends order and wide (sessions of more than SWOFTY_LIVE_MAX_CARS cars, below); version 9 appends
    driver_name_code; version 8 appends weather; version 7 appends driver_portrait; version 6
    appends car_detail; version 5 appends tyre_icon_texture; version 4 appends images (see swofty/live_images.h);
@@ -1996,7 +1997,7 @@ typedef struct SwoftyContentOps {
    Steam 26566308 build use the saved assignment for the active mode and loaded career slot; an unavailable
    saved assignment is not replaced by the entrant fallback.
    SWOFTY_ASSET_UNAVAILABLE when the reference cannot be read or the path does not fit cap. */
-#define SWOFTY_LIVE_VERSION 10
+#define SWOFTY_LIVE_VERSION 11
 #define SWOFTY_LIVE_MAX_CARS 32
 #define SWOFTY_LIVE_CARS 64
 #define SWOFTY_LIVE_ORDER_CLASSIFIED 0
@@ -2046,6 +2047,13 @@ typedef struct SwoftyContentOps {
 #define SWOFTY_LIVE_HAVE_SECTOR_BESTS (1ull << 37)
 #define SWOFTY_LIVE_HAVE_SC_DELTA (1ull << 38)
 #define SWOFTY_LIVE_HAVE_SURFACE (1ull << 39)
+#define SWOFTY_LIVE_HAVE_PART_DAMAGE (1ull << 40)
+#define SWOFTY_LIVE_HAVE_BRAKE_DAMAGE (1ull << 41)
+#define SWOFTY_LIVE_HAVE_TYRE_INNER_TEMP (1ull << 42)
+#define SWOFTY_LIVE_HAVE_BRAKE_BIAS (1ull << 43)
+#define SWOFTY_LIVE_HAVE_DIFF_ON_THROTTLE (1ull << 44)
+#define SWOFTY_LIVE_HAVE_STRAIGHT_MODE (1ull << 45)
+#define SWOFTY_LIVE_HAVE_ENGINE_TEMP (1ull << 46)
 
 #define SWOFTY_LIVE_CAR_PLAYER (1u << 0)
 #define SWOFTY_LIVE_CAR_AI_DRIVING (1u << 1)
@@ -2136,6 +2144,7 @@ typedef struct SwoftyLiveCar {
 #define SWOFTY_LIVE_SHAVE_CAMERA (1ull << 22)
 #define SWOFTY_LIVE_SHAVE_SUGGESTED_GEAR (1ull << 23)
 #define SWOFTY_LIVE_SHAVE_PRACTICE_TARGET (1ull << 24)
+#define SWOFTY_LIVE_SHAVE_OVERTAKE (1ull << 25)
 
 #define SWOFTY_LIVE_NO_CAR 0xff
 #define SWOFTY_LIVE_SC_DEPLOYED 0
@@ -2186,7 +2195,10 @@ typedef struct SwoftyLiveSession {
     uint8_t chequered;
     uint8_t game_mode;
     uint8_t spectator_gap_mode;
-    uint8_t pad[2];
+    /* 2026 overtake mode (SWOFTY_LIVE_SHAVE_OVERTAKE): 1 once race control enables it, 0 once it disables it, from the
+       events the game sends over UDP in its 2026 format. It takes the first byte of what was pad[2]. */
+    uint8_t overtake_enabled;
+    uint8_t pad;
     char track_name[48];
     float sector_end_m[8];
     uint32_t sector_count;
@@ -2196,7 +2208,7 @@ typedef struct SwoftyLiveSession {
     uint32_t on_track;
     /* The session time left and the session's length in seconds (SWOFTY_LIVE_SHAVE_TIME_LEFT) and the race's lap
        count (SWOFTY_LIVE_SHAVE_TOTAL_LAPS), from the game's memory where the core has proven it (Steam 26566308), else
-       from the game's UDP Session packet (formats 2024 and 2025). They take the first three words of what was
+       from the game's UDP Session packet (formats 2024, 2025 and 2026). They take the first three words of what was
        reserved[8]. */
     float time_left_s;
     uint32_t total_laps;
@@ -2294,7 +2306,20 @@ typedef struct SwoftyLiveTurn {
    SWOFTY_LIVE_HAVE_SECTOR_BESTS: personal_best_sector_ms, the car's best time in each sector this session, from any
    lap (0 while it has none).
    SWOFTY_LIVE_HAVE_SC_DELTA: safety_car_delta_s, the car's delta to the time the safety car or the virtual safety car
-   requires, in seconds as the game sends it (in every Lap Data packet; it has a meaning while one is out). */
+   requires, in seconds as the game sends it (in every Lap Data packet; it has a meaning while one is out).
+   The fields below take the last six words of what was reserved (the struct's size, 160 bytes, and every earlier
+   offset are unchanged) and come from the game's UDP packets. Wheel arrays are RL, RR, FL, FR.
+   SWOFTY_LIVE_HAVE_PART_DAMAGE: front_wing_damage (left, right), rear_wing_damage, floor_damage, diffuser_damage,
+   sidepod_damage and gearbox_damage, each in percent (0 undamaged).
+   SWOFTY_LIVE_HAVE_BRAKE_DAMAGE: brake_damage, each wheel's brake damage in percent.
+   SWOFTY_LIVE_HAVE_TYRE_INNER_TEMP: tyre_inner_temp, each tyre's inner (carcass) temperature in degrees Celsius.
+   SWOFTY_LIVE_HAVE_BRAKE_BIAS: brake_bias, the front brake bias in percent, as the MFD shows it.
+   SWOFTY_LIVE_HAVE_DIFF_ON_THROTTLE: diff_on_throttle, the on-throttle differential in percent, as the MFD shows it.
+   SWOFTY_LIVE_HAVE_STRAIGHT_MODE (2026 cars, 2026 UDP format): straight_mode_active, 1 while the car's active aero is
+   in straight mode; straight_mode_available, 1 while it may be switched to it; straight_mode_distance_m, the metres to
+   the next activation zone (0 where the game gives none).
+   SWOFTY_LIVE_HAVE_ENGINE_TEMP: engine_temp_c, the engine temperature in degrees Celsius (at most 255 in the 2026
+   format). */
 typedef struct SwoftyLiveCarDetail {
     uint32_t version;
     uint32_t size;
@@ -2328,7 +2353,21 @@ typedef struct SwoftyLiveCarDetail {
     uint8_t pad[2];
     uint32_t personal_best_sector_ms[3];
     float safety_car_delta_s;
-    uint32_t reserved[6];
+    uint16_t engine_temp_c;
+    uint16_t straight_mode_distance_m;
+    uint8_t front_wing_damage[2];
+    uint8_t rear_wing_damage;
+    uint8_t floor_damage;
+    uint8_t diffuser_damage;
+    uint8_t sidepod_damage;
+    uint8_t gearbox_damage;
+    uint8_t straight_mode_active;
+    uint8_t brake_damage[4];
+    uint8_t tyre_inner_temp[4];
+    uint8_t brake_bias;
+    uint8_t diff_on_throttle;
+    uint8_t straight_mode_available;
+    uint8_t pad2;
 } SwoftyLiveCarDetail;
 
 #define SWOFTY_LIVE_WEATHER_HAVE_RAINFALL (1u << 0)
@@ -2341,6 +2380,25 @@ typedef struct SwoftyLiveWeather {
     /* Track-wide accumulated wetness, from 0 (dry) to 1 (wet). */
     float track_wetness;
 } SwoftyLiveWeather;
+
+#define SWOFTY_LIVE_FORECAST_SAMPLES 64
+
+/* One sample of the weather forecast: the conditions the game predicts `minutes` ahead in the session `session_type`
+   (the game's UDP session type). weather: 0 clear, 1 light cloud, 2 overcast, 3 light rain, 4 heavy rain, 5 storm. */
+typedef struct SwoftyLiveForecastSample {
+    uint8_t session_type;
+    uint8_t minutes;
+    uint8_t weather;
+    uint8_t rain_percent;
+} SwoftyLiveForecastSample;
+
+typedef struct SwoftyLiveForecast {
+    uint32_t version;
+    uint32_t size;
+    uint32_t count;
+    uint32_t reserved;
+    SwoftyLiveForecastSample samples[SWOFTY_LIVE_FORECAST_SAMPLES];
+} SwoftyLiveForecast;
 
 typedef struct SwoftyLiveImages SwoftyLiveImages;
 typedef struct SwoftyLive {
@@ -2387,6 +2445,10 @@ typedef struct SwoftyLive {
     /* Version 10: the table for every car, vehicle ids below SWOFTY_LIVE_CARS (see "Vehicle ids" above). Never null;
        wide()->wide() is itself. */
     const struct SwoftyLive *(*wide)(void);
+    /* Version 11: the weather forecast of the game's UDP Session packet, in the game's order, count samples of them.
+       UNAVAILABLE outside a live session or while no recent Session packet came (UDP telemetry off), INVALID for a
+       null output. */
+    int (*forecast)(SwoftyLiveForecast *out);
 } SwoftyLive;
 
 /* Live car operations (standard library 1.6, experimental), from the core export SwoftyCoreCarOps; not a SwoftyApi

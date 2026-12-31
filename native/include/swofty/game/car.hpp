@@ -561,6 +561,8 @@ inline constexpr address<"Car_Differential_Reset_Thunk"> Car_Differential_Reset_
 inline constexpr address<"Car_Engine_ComputeDerived_Thunk"> Car_Engine_ComputeDerived_Thunk{}; // L2 experimental
 using Car_Engine_UpdateWear_t = void(void *engine, float dt);
 inline constexpr fn<"Car_Engine_UpdateWear", Car_Engine_UpdateWear_t> Car_Engine_UpdateWear{}; // L2 experimental
+using Car_Ffb_TyreForceReal_Update_t = void *(void *plugin, float *out4, float dt);
+inline constexpr fn<"Car_Ffb_TyreForceReal_Update", Car_Ffb_TyreForceReal_Update_t> Car_Ffb_TyreForceReal_Update{}; // L2 experimental
 using Car_FrontWing_Init_t = void(void *front_wing, char reset);
 inline constexpr fn<"Car_FrontWing_Init", Car_FrontWing_Init_t> Car_FrontWing_Init{}; // L2 experimental
 inline constexpr address<"Car_FrontWing_OnCollision"> Car_FrontWing_OnCollision{}; // L2 experimental
@@ -617,13 +619,15 @@ using Car_Tyre_CurveMap_FindBracketA_t = void(void *curves, float key, void **br
 inline constexpr fn<"Car_Tyre_CurveMap_FindBracketA", Car_Tyre_CurveMap_FindBracketA_t> Car_Tyre_CurveMap_FindBracketA{}; // L2 experimental
 using Car_Tyre_CurveMap_FindBracketB_t = void(void *curves, float key, void **bracket);
 inline constexpr fn<"Car_Tyre_CurveMap_FindBracketB", Car_Tyre_CurveMap_FindBracketB_t> Car_Tyre_CurveMap_FindBracketB{}; // L2 experimental
-inline constexpr address<"Car_Tyre_GripScale"> Car_Tyre_GripScale{}; // L2 experimental
+using Car_Tyre_GripScale_t = float(void *wheel_tyre);
+inline constexpr fn<"Car_Tyre_GripScale", Car_Tyre_GripScale_t> Car_Tyre_GripScale{}; // L2 experimental
 using Car_Tyre_IsCompoundAllowed_t = bool(const void *set);
 inline constexpr fn<"Car_Tyre_IsCompoundAllowed", Car_Tyre_IsCompoundAllowed_t> Car_Tyre_IsCompoundAllowed{}; // L2 experimental
 inline constexpr address<"Car_Tyre_MagicFormula"> Car_Tyre_MagicFormula{}; // L2 experimental
 using Car_Tyre_SetWearFactor_t = void(void *tyre_component, bool apply_set, uint16_t force);
 inline constexpr fn<"Car_Tyre_SetWearFactor", Car_Tyre_SetWearFactor_t> Car_Tyre_SetWearFactor{}; // L2 experimental
-inline constexpr address<"Car_Tyre_Step"> Car_Tyre_Step{}; // L2 experimental
+using Car_Tyre_Step_t = void(void *wheel, void *car, float dt);
+inline constexpr fn<"Car_Tyre_Step", Car_Tyre_Step_t> Car_Tyre_Step{}; // L2 experimental
 using Car_Tyre_UpdateTemperature_t = void(void *tyre_state, void *wheel, float dt);
 inline constexpr fn<"Car_Tyre_UpdateTemperature", Car_Tyre_UpdateTemperature_t> Car_Tyre_UpdateTemperature{}; // L2 experimental
 inline constexpr address<"Car_Tyre_UpdateWear"> Car_Tyre_UpdateWear{}; // L2 experimental
@@ -649,6 +653,7 @@ inline constexpr address<"Car_Write_Turbo"> Car_Write_Turbo{}; // L2 experimenta
 inline constexpr data<"g_Car_Contact_LastRecord", void *> g_Car_Contact_LastRecord{}; // L2 experimental
 inline constexpr data<"g_Car_FfbForceWetMultiple", float> g_Car_FfbForceWetMultiple{}; // L2 experimental
 inline constexpr data<"g_Car_FfbFrictionWetMultiple", float> g_Car_FfbFrictionWetMultiple{}; // L2 experimental
+inline constexpr data<"g_Car_PhysicsCutsceneActive", uint8_t> g_Car_PhysicsCutsceneActive{}; // L2 experimental
 inline constexpr site<"site_Car_AeroStoreRearDownforce"> site_Car_AeroStoreRearDownforce{}; // L2 experimental
 inline constexpr site<"site_Car_AeroStoreTotalDrag"> site_Car_AeroStoreTotalDrag{}; // L2 experimental
 inline constexpr site<"site_Car_AeroStoreTotalLift"> site_Car_AeroStoreTotalLift{}; // L2 experimental

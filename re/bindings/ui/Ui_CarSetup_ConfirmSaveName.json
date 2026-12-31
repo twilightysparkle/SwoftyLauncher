@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Ui_CarSetup_ConfirmSaveName",
+ "table": "functions",
+ "author": "setup-bindings",
+ "row": {
+  "addr": "0x140c25810",
+  "level": "L2",
+  "subsystem": "ui",
+  "proto": "void Ui_CarSetup_ConfirmSaveName(void *vm, void **answer)",
+  "evidence": "decomp:re/decomp/140c25810.c;xref:0x140c24a2c,0x140c24a8e,0x140c262a6;decomp:own disasm 0x140c25810-0x140c2628e;xref:0x140c24a29,0x140c24a8e",
+  "notes": "Body read again in full in an audit by two readers with KB names of callers and callees; name and note corrected. Old name Ui_Unk_140c25810. Reader note: Event handler; returns unless the event string equals a fixed string \"ok\" (0x14562d919). Row = Game_CarSetupVm_GetSelectedModelIndex. No valid row: reads #ui_menu_data.save_name; empty -> message car_setup_name_entry_bad_length with callback 0x140c26290, else fires trigger_save_check_bad_words. Valid row: rewrites the 0x218-byte entry in [[this+0x308]+8]: keeps only the name and +0x210, rewrites the 16-byte header at +0x98 with a new time and copies the 0x151-byte setup block from [this+0x268]; then Game_CarSetupVm_RefreshSetupRow and event saved_setup. Answer callback of the save name and overwrite popups: acts only when the text at *answer+9 is ok. With a saved row selected it rewrites that 0x218-byte entry and fires saved_setup (overwrite); with none it checks the typed name and fires trigger_save_check_bad_words, the new save itself being the view model command 0x2043ac5f."
+ },
+ "signature": {
+  "id": "ui.car_setup_confirm_save_name",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 58 03 00 00 C5 F8 29 B4 24 40 03 00 00 48 89 CE 48 8B 02",
+  "match": "0x140c25810",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140c25810",
+  "kind": "func_start",
+  "names": [
+   "Ui_CarSetup_ConfirmSaveName"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "setup-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "setup-bindings-blind",
+   "kind": "func",
+   "item": "Ui_CarSetup_ConfirmSaveName",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140c25810-0x140c2628e;xref:0x140c24a29,0x140c24a8b,0x140c262a3",
+   "notes": "gh:setup-bindings-blind Blind static reading of d873a1c8: acts on ok; overwrites the selected entry keeping its name and +0x210, else checks the typed name and sends the bad-words check or reopens the keyboard."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c25810",
+    "target": "0x140c25810"
+   },
+   "sigcheck": "passed",
+   "digest": "86d963a0362b698ce880db990961cfff590c04e9a49b9c312d3414e3230e4375"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c262d0",
+    "target": "0x140c262d0"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "598ae10870fecf248823d18708a35f3f49b707b2c0a8c5ef668f4d62e0012d83"
+  },
+  {
+   "by": "setup-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c25810",
+    "target": "0x140c25810"
+   },
+   "sigcheck": "skipped (pefile is not installed; re/tools/py has it)",
+   "digest": "86d963a0362b698ce880db990961cfff590c04e9a49b9c312d3414e3230e4375"
+  }
+ ]
+}

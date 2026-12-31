@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::times::{Times, times_of};
+
 /// An archive the archive cache keeps under its key, `<key[..2]>/<key>.erp`, with a record beside it of
 /// the size and CRC-32 it was kept with. The archive shares its inode with every file linked to it, so a
 /// write through any of those links changes the kept bytes too: it is linked out only while it still has
@@ -24,6 +26,16 @@ struct StoodIn {
     sum: Sum,
     /// What the kept archive was made by.
     made: String,
+    /// The times the archive had when a build last read it through and it had `sum`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seen: Option<Times>,
+}
+
+impl StoodIn {
+    fn beside(path: &Path) -> Option<Self> {
+        let record = std::fs::read(path.with_extension("sum")).ok()?;
+        serde_json::from_slice(&record).ok()
+    }
 }
 
 impl ArchiveEntry {
@@ -72,6 +84,7 @@ impl ArchiveEntry {
         let stood_in = StoodIn {
             sum,
             made: made.to_owned(),
+            seen: None,
         };
         let record = path.with_extension("sum");
         let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
@@ -120,6 +133,26 @@ pub(crate) fn stands_in(path: &Path, made: &str, sum: impl FnOnce(&Path) -> Opti
     };
     let stood_in: Option<StoodIn> = serde_json::from_slice(&record).ok();
     Some(stood_in.is_some_and(|s| s.made == made && intact(path, s.sum, sum)))
+}
+
+/// The size and checksum of the archive at `path`, which [`ArchiveEntry::stand_in`] put there, without reading it: None
+/// unless [`mark_seen`] recorded that it had them and no write, link or replacement moved its times since.
+pub(crate) fn seen(path: &Path) -> Option<Sum> {
+    let stood_in = StoodIn::beside(path)?;
+    let unchanged = stood_in.seen.is_some() && stood_in.seen == times_of(path);
+    unchanged.then_some(stood_in.sum)
+}
+
+/// Records that the archive at `path` had its size and checksum while it had `times`, so [`seen`] knows them until
+/// those move. The archive goes to the disk first: after a power loss it could have the same times and other bytes.
+pub(crate) fn mark_seen(path: &Path, times: Times) {
+    let Some(mut stood_in) = StoodIn::beside(path) else {
+        return;
+    };
+    if crate::sync_file(path).is_ok() && times_of(path) == Some(times) {
+        stood_in.seen = Some(times);
+        crate::write_json_shared(&path.with_extension("sum"), &stood_in).ok();
+    }
 }
 
 pub(crate) fn sum(path: &Path) -> Option<Sum> {

@@ -4310,6 +4310,8 @@ pub type Car_Create_DetachablePart_t = unsafe extern "C" fn(
 ) -> *mut c_void;
 pub type Car_DetachablePart_Update_t = unsafe extern "C" fn(part: *mut c_void, dt: f32) -> bool;
 pub type Car_Engine_UpdateWear_t = unsafe extern "C" fn(engine: *mut c_void, dt: f32);
+pub type Car_Ffb_TyreForceReal_Update_t =
+    unsafe extern "C" fn(plugin: *mut c_void, out4: *mut f32, dt: f32) -> *mut c_void;
 pub type Car_FrontWing_Init_t = unsafe extern "C" fn(front_wing: *mut c_void, reset: c_char);
 pub type Car_GearBox_UpdateShiftTimersAndFaults_t = unsafe extern "C" fn(gearbox: *mut c_void, dt: f32);
 pub type Car_Parse_TyreModel_t = unsafe extern "C" fn(list: *mut c_void, node: *mut c_void) -> c_int;
@@ -4336,9 +4338,11 @@ pub type Car_Tyre_CurveMap_FindBracketA_t =
     unsafe extern "C" fn(curves: *mut c_void, key: f32, bracket: *mut *mut c_void);
 pub type Car_Tyre_CurveMap_FindBracketB_t =
     unsafe extern "C" fn(curves: *mut c_void, key: f32, bracket: *mut *mut c_void);
+pub type Car_Tyre_GripScale_t = unsafe extern "C" fn(wheel_tyre: *mut c_void) -> f32;
 pub type Car_Tyre_IsCompoundAllowed_t = unsafe extern "C" fn(set: *const c_void) -> bool;
 pub type Car_Tyre_SetWearFactor_t =
     unsafe extern "C" fn(tyre_component: *mut c_void, apply_set: bool, force: u16);
+pub type Car_Tyre_Step_t = unsafe extern "C" fn(wheel: *mut c_void, car: *mut c_void, dt: f32);
 pub type Car_Tyre_UpdateTemperature_t =
     unsafe extern "C" fn(tyre_state: *mut c_void, wheel: *mut c_void, dt: f32);
 pub type Car_WheelPart_Detach_t = unsafe extern "C" fn(part: *mut c_void, notify: u8);
@@ -4423,6 +4427,8 @@ pub type Career_Build_RnDUpgradeDetailPanel_t = unsafe extern "C" fn(self_: *mut
 pub type Career_Build_RnDUpgradeInfoCard_t =
     unsafe extern "C" fn(self_: *mut c_void, a2: *mut u64) -> *mut c_char;
 pub type Career_Build_UpgradeCategoryList_t = unsafe extern "C" fn(self_: *mut c_void);
+pub type Career_Calc_CalendarDayIndex_t =
+    unsafe extern "C" fn(calendar: *mut c_void, minutes: u32, season: *mut i32, into: *mut i32);
 pub type Career_Calc_DriverContractValueCurve_t = unsafe extern "C" fn(
     x: f32,
     flags: u32,
@@ -4460,6 +4466,8 @@ pub type Career_Check_RecordSetContainsKind_t = unsafe extern "C" fn(
 ) -> bool;
 pub type Career_Check_TopLevelUnlocked_t =
     unsafe extern "C" fn(scene: *mut c_void, level_id: u32, out: *mut c_void) -> u64;
+pub type Career_Collect_TeamUpgradeEntries_t =
+    unsafe extern "C" fn(component: *mut c_void, owner_out: *mut u32, team: u32) -> *mut u32;
 pub type Career_Collect_UpgradeEventsForDay_t =
     unsafe extern "C" fn(upgrades_comp: *mut c_void, out: *mut c_void) -> *mut c_void;
 pub type Career_Complete_PerkTreeNode_t = unsafe extern "C" fn(node: *mut c_void) -> u8;
@@ -4543,6 +4551,12 @@ pub type Career_DriverContractsMyTeam_ApplyMeetingOutcome_t =
 pub type Career_DriverMarket_BuildCandidateSet_ByTeamAndAge_t =
     unsafe extern "C" fn(self_: *mut c_void, outMap: *mut c_void, teamId: *mut u32) -> *mut c_void;
 pub type Career_DriverNumbers_CheckExisting_t = unsafe extern "C" fn(car_numbers: *mut c_void, driver: u32);
+pub type Career_EngineSuppliers_DeliverAllSupplierUpgrades_t =
+    unsafe extern "C" fn(component: *mut c_void, skip: u8);
+pub type Career_EngineSuppliers_DeliverSupplierUpgrades_t =
+    unsafe extern "C" fn(component: *mut c_void, team_model: *mut c_void, dept: u8, owner: u32);
+pub type Career_EngineSuppliers_GetEntityByteByKey_141220930_t =
+    unsafe extern "C" fn(component: *mut c_void, team: u32) -> u8;
 pub type Career_Eval_Curve_t = unsafe extern "C" fn(curve: *mut c_void, x: f32) -> f32;
 pub type Career_Eval_FacilityNodeEffectCurve_t = unsafe extern "C" fn(node: *mut c_void) -> c_int;
 pub type Career_EventList_FindActiveEventAtDay_t =
@@ -4605,6 +4619,8 @@ pub type Career_Load_SaveNode_ValueAndBagList_t =
     unsafe extern "C" fn(self_: *mut c_void, save_node: *mut c_void) -> i32;
 pub type Career_Load_UpgradeTreeWaypointPath_t = unsafe extern "C" fn(self_: *mut c_void, a2: u64);
 pub type Career_Load_UpgradeTypeMetadata_t = unsafe extern "C" fn(self_: *mut c_void, a2: u64);
+pub type Career_Map2_LookupByteKeysCopyString64_t =
+    unsafe extern "C" fn(map: *mut c_void, out_string: *mut c_void, supplier: u8, dept: u8) -> *mut c_void;
 pub type Career_Msg_OnBankAccountFundsMessage_t =
     unsafe extern "C" fn(owner: *mut c_void, msg: *mut c_void) -> u64;
 pub type Career_MyTeamContract_Get_SelectedTalksEntry_t =
@@ -4924,7 +4940,14 @@ pub type Game_Build_CustomisationCatalogue_t = unsafe extern "C" fn(catalogue: *
 pub type Game_Build_PassiveObjectiveKeyName_t =
     unsafe extern "C" fn(out: *mut c_void, index: c_int) -> *mut c_void;
 pub type Game_CameraHelicopter_Reset_t = unsafe extern "C" fn(self_: *mut c_void);
+pub type Game_CarSetupPopup_ApplySaveNameToSlot_t = unsafe extern "C" fn(vm: *mut c_void);
+pub type Game_CarSetupVm_ApplySelectedEntryIndex_t = unsafe extern "C" fn(vm: *mut c_void);
+pub type Game_CarSetupVm_ConfirmDeleteSetup_t =
+    unsafe extern "C" fn(vm: *mut c_void, answer: *mut *mut c_void);
 pub type Game_CarSetupVm_Destroy_t = unsafe extern "C" fn(self_: *mut c_void, flags: c_uint) -> *mut c_void;
+pub type Game_CarSetupVm_FinishLoadSetup_t = unsafe extern "C" fn(vm: *mut c_void, answer: *mut *mut c_void);
+pub type Game_CarSetupVm_GetSelectedModelIndex_t = unsafe extern "C" fn(vm: *mut c_void) -> i32;
+pub type Game_CarSetupVm_HandleCommand_t = unsafe extern "C" fn(vm: *mut c_void, cmd: *mut *mut u32);
 pub type Game_CarSetup_SessionFuelLoad_t = unsafe extern "C" fn(setup: *mut c_void) -> f32;
 pub type Game_CareerActivities_AddActivity_t =
     unsafe extern "C" fn(calendar: *mut c_void, activity: *const c_void, day: u32);
@@ -4951,6 +4974,8 @@ pub type Game_ChampionshipRounds_AddTrack_Thunk_t =
     unsafe extern "C" fn(comp: *mut c_void, track_desc: *mut c_void);
 pub type Game_Championship_VirtualisePendingSessions_t = unsafe extern "C" fn(self_: *mut c_void) -> u64;
 pub type Game_Check_ReturnToGarageTimeLimit_t = unsafe extern "C" fn(self_: *mut c_void) -> bool;
+pub type Game_CompoundModelSet_SetTyreRenderPosition_t =
+    unsafe extern "C" fn(model_set: *mut c_void, car: *mut c_void, mirror_select: u8, view_bit: u32);
 pub type Game_ContractTeamSelect_OnEnter_t = unsafe extern "C" fn(state: *mut c_void) -> u64;
 pub type Game_ContractTeamSelect_OnExit_t = unsafe extern "C" fn(state: *mut c_void) -> u64;
 pub type Game_ContractTeamSelect_OnUpdate_t =
@@ -5348,6 +5373,8 @@ pub type Game_Vfx_UpdateWheelTyreInstance_t = unsafe extern "C" fn(
     wheel_params: *const c_void,
 );
 pub type Game_VideoExportModule_Initialise_t = unsafe extern "C" fn(module: *mut c_void) -> c_int;
+pub type Game_WeatherAndTimeOfDayComponent_SetWeatherType_t =
+    unsafe extern "C" fn(self_: *mut c_void, mode: u8, force: u8);
 pub type Game_WeekendSetup_ReadRowsThreeProperties_t = unsafe extern "C" fn(self_: *mut c_void);
 pub type Game_Write_AnalyticsJsonObject_t =
     unsafe extern "C" fn(out: *mut c_void, ctx: *mut c_void, rec: i64, writer: i64) -> *mut c_void;
@@ -5592,6 +5619,8 @@ pub type Ne_RobinHoodMap_Rehash_Pool64_t =
 pub type Ne_RobinHoodMap_Rehash_StrKeyPtr_Node192_t =
     unsafe extern "C" fn(map: *mut c_void, newBuckets: u64, freeOld: u8);
 pub type Ne_RobinHoodMap_Rehash_U64Key_Elem16_t = unsafe extern "C" fn(map: *mut c_void, newBuckets: u64);
+pub type Ne_RobinHoodMap_StrPtr_FindIndexNode10_B_t =
+    unsafe extern "C" fn(map: *mut c_void, node: *mut c_void) -> u64;
 pub type Ne_RobinHoodMap_U64_Rehash_Elem24_t = unsafe extern "C" fn(map: *mut c_void, new_bucket_count: u64);
 pub type Ne_RobinHoodNodeMap_Rehash_CStrKey_Node176_t =
     unsafe extern "C" fn(map: *mut c_void, newBuckets: u64, forceFree: c_char);
@@ -5906,6 +5935,7 @@ pub type Ui_Build_DriverCustomisationWillThumb_t = unsafe extern "C" fn(
     f2: u8,
     out: *mut c_void,
 ) -> *mut c_void;
+pub type Ui_CarSetup_ConfirmSaveName_t = unsafe extern "C" fn(vm: *mut c_void, answer: *mut *mut c_void);
 pub type Ui_CareerSelectMyTeam_SetDriverIconActive_t = unsafe extern "C" fn(self_: *mut c_void, value: u32);
 pub type Ui_CareerSetup_BuildScreenBindings_t = unsafe extern "C" fn(screen: *mut c_void);
 pub type Ui_CareerWizard_BuildTeamPresetNames_t =
@@ -5955,6 +5985,13 @@ pub type Ui_Show_CareerSessionMessage_t =
 pub type Ui_TeamHq_BuildPerkIconBindings_t = unsafe extern "C" fn(self_: *mut c_void, perk: *mut c_void);
 pub type Ui_Video_FindResourceOrWarn_t =
     unsafe extern "C" fn(self_: *mut c_void, video_ref: *mut c_void) -> *mut c_void;
+pub type Ui_VmNode_GetOrCreateFloat_t = unsafe extern "C" fn(
+    registry: *mut c_void,
+    parent_handle: *mut *mut c_void,
+    name: *const c_char,
+    value: *const f32,
+    set_if_exists: i32,
+) -> *mut *mut c_void;
 pub type Ui_Walk_ElementSubtree_InvokeSlot35_t =
     unsafe extern "C" fn(element: *mut c_void, arg: *mut c_void, force: u8);
 pub type Vm_Advance_BuildCardBindings_t = unsafe extern "C" fn(vm: *mut c_void, card: *mut c_void);
@@ -5970,6 +6007,13 @@ pub type Vm_Init_UpgradeLoadoutSlot_t = unsafe extern "C" fn(self_: *mut c_void)
 pub type Vm_Invoke_IndexedVfunc1B8_UntilZero_t = unsafe extern "C" fn(obj: *mut c_void);
 pub type Vm_List_AppendChild_t = unsafe extern "C" fn(list: *mut c_void) -> *mut *mut c_void;
 pub type Vm_Node_Clear_t = unsafe extern "C" fn(unused: *mut c_void, node: *mut c_void) -> bool;
+pub type Vm_Node_GetOrCreateInt64_t = unsafe extern "C" fn(
+    store: *mut c_void,
+    parent_handle: *mut *mut c_void,
+    name: *const c_char,
+    value: *const i64,
+    set_if_exists: i32,
+) -> *mut *mut c_void;
 pub type Vm_Node_RemoveAllChildren_t = unsafe extern "C" fn(node: *mut c_void) -> bool;
 pub type Vm_NotificationButton_BuildNameCommand_t =
     unsafe extern "C" fn(out: *mut c_void, src: *mut c_void, a3: *mut c_void, a4: *mut c_void) -> *mut c_void;
@@ -6036,6 +6080,13 @@ pub type Vm_Set_String_t = unsafe extern "C" fn(
     overwrite: c_int,
 ) -> *mut c_void;
 pub type Vm_Set_TabEnabled_t = unsafe extern "C" fn(tabs: usize, node: usize, enabled: u32);
+pub type Vm_Set_UInt_t = unsafe extern "C" fn(
+    registry: *mut c_void,
+    parent_handle: *mut *mut c_void,
+    name: *const c_char,
+    value: *const u8,
+    set_if_exists: i32,
+) -> *mut *mut c_void;
 pub type Vm_SponsorOffer_BuildGoalBindings_t = unsafe extern "C" fn(
     vm: *mut c_void,
     a2: *mut c_void,
@@ -6719,6 +6770,11 @@ pub mod bindings {
     };
     pub const Car_Engine_UpdateWear: Binding = Binding {
         id: "Car_Engine_UpdateWear",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Car_Ffb_TyreForceReal_Update: Binding = Binding {
+        id: "Car_Ffb_TyreForceReal_Update",
         kind: "func",
         status: Status::Experimental,
     };
@@ -7922,6 +7978,21 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Career_EngineSuppliers_DeliverAllSupplierUpgrades: Binding = Binding {
+        id: "Career_EngineSuppliers_DeliverAllSupplierUpgrades",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Career_EngineSuppliers_DeliverSupplierUpgrades: Binding = Binding {
+        id: "Career_EngineSuppliers_DeliverSupplierUpgrades",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Career_EngineSuppliers_GetEntityByteByKey_141220930: Binding = Binding {
+        id: "Career_EngineSuppliers_GetEntityByteByKey_141220930",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Career_Enter_CorporateTopLevel: Binding = Binding {
         id: "Career_Enter_CorporateTopLevel",
         kind: "func",
@@ -8324,6 +8395,11 @@ pub mod bindings {
     };
     pub const Career_Load_UpgradeTypeMetadata: Binding = Binding {
         id: "Career_Load_UpgradeTypeMetadata",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Career_Map2_LookupByteKeysCopyString64: Binding = Binding {
+        id: "Career_Map2_LookupByteKeysCopyString64",
         kind: "func",
         status: Status::Experimental,
     };
@@ -10422,8 +10498,38 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_CarSetupPopup_ApplySaveNameToSlot: Binding = Binding {
+        id: "Game_CarSetupPopup_ApplySaveNameToSlot",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CarSetupVm_ApplySelectedEntryIndex: Binding = Binding {
+        id: "Game_CarSetupVm_ApplySelectedEntryIndex",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CarSetupVm_ConfirmDeleteSetup: Binding = Binding {
+        id: "Game_CarSetupVm_ConfirmDeleteSetup",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_CarSetupVm_Destroy: Binding = Binding {
         id: "Game_CarSetupVm_Destroy",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CarSetupVm_FinishLoadSetup: Binding = Binding {
+        id: "Game_CarSetupVm_FinishLoadSetup",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CarSetupVm_GetSelectedModelIndex: Binding = Binding {
+        id: "Game_CarSetupVm_GetSelectedModelIndex",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CarSetupVm_HandleCommand: Binding = Binding {
+        id: "Game_CarSetupVm_HandleCommand",
         kind: "func",
         status: Status::Experimental,
     };
@@ -10724,6 +10830,11 @@ pub mod bindings {
     };
     pub const Game_CollisionBasedShakeCameraModifier_OnEnable: Binding = Binding {
         id: "Game_CollisionBasedShakeCameraModifier_OnEnable",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Game_CompoundModelSet_SetTyreRenderPosition: Binding = Binding {
+        id: "Game_CompoundModelSet_SetTyreRenderPosition",
         kind: "func",
         status: Status::Experimental,
     };
@@ -15552,6 +15663,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Game_WeatherAndTimeOfDayComponent_SetWeatherType: Binding = Binding {
+        id: "Game_WeatherAndTimeOfDayComponent_SetWeatherType",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Game_WeekendSetup_ReadRowsThreeProperties: Binding = Binding {
         id: "Game_WeekendSetup_ReadRowsThreeProperties",
         kind: "func",
@@ -19004,6 +19120,11 @@ pub mod bindings {
     };
     pub const Ne_RobinHoodMap_Rehash_U64Key_Elem16: Binding = Binding {
         id: "Ne_RobinHoodMap_Rehash_U64Key_Elem16",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Ne_RobinHoodMap_StrPtr_FindIndexNode10_B: Binding = Binding {
+        id: "Ne_RobinHoodMap_StrPtr_FindIndexNode10_B",
         kind: "func",
         status: Status::Experimental,
     };
@@ -22827,6 +22948,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ui_CarSetup_ConfirmSaveName: Binding = Binding {
+        id: "Ui_CarSetup_ConfirmSaveName",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ui_CareerContinueMyTeam_Flow: Binding = Binding {
         id: "Ui_CareerContinueMyTeam_Flow",
         kind: "func",
@@ -23462,6 +23588,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Ui_VmNode_GetOrCreateFloat: Binding = Binding {
+        id: "Ui_VmNode_GetOrCreateFloat",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Ui_Walk_ElementSubtree_InvokeSlot35: Binding = Binding {
         id: "Ui_Walk_ElementSubtree_InvokeSlot35",
         kind: "func",
@@ -23647,6 +23778,11 @@ pub mod bindings {
         kind: "func",
         status: Status::Experimental,
     };
+    pub const Vm_Node_GetOrCreateInt64: Binding = Binding {
+        id: "Vm_Node_GetOrCreateInt64",
+        kind: "func",
+        status: Status::Experimental,
+    };
     pub const Vm_Node_RemoveAllChildren: Binding = Binding {
         id: "Vm_Node_RemoveAllChildren",
         kind: "func",
@@ -23789,6 +23925,11 @@ pub mod bindings {
     };
     pub const Vm_Set_TabEnabled: Binding = Binding {
         id: "Vm_Set_TabEnabled",
+        kind: "func",
+        status: Status::Experimental,
+    };
+    pub const Vm_Set_UInt: Binding = Binding {
+        id: "Vm_Set_UInt",
         kind: "func",
         status: Status::Experimental,
     };
@@ -24019,6 +24160,11 @@ pub mod bindings {
     };
     pub const g_Car_FfbFrictionWetMultiple: Binding = Binding {
         id: "g_Car_FfbFrictionWetMultiple",
+        kind: "data",
+        status: Status::Experimental,
+    };
+    pub const g_Car_PhysicsCutsceneActive: Binding = Binding {
+        id: "g_Car_PhysicsCutsceneActive",
         kind: "data",
         status: Status::Experimental,
     };

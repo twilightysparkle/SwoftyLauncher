@@ -179,6 +179,18 @@ static void car_status_and_telemetry()
     putf(d, 29 + 46 * 5 + 8, 31.5f);
     CHECK(tel::decode(d.data(), d.size(), *f, nullptr));
     CHECK(f->cars[5].tyre_wear[2] == 31.5f);
+
+    Bytes d24 = packet(2024, 10, 953);
+    putf(d24, 29 + 42 * 5 + 8, 12.5f);
+    CHECK(tel::decode(d24.data(), d24.size(), *f, nullptr));
+    CHECK(f->cars[5].tyre_wear[2] == 12.5f);
+    d24.push_back(0);
+    CHECK(!tel::decode(d24.data(), d24.size(), *f, nullptr));
+
+    Bytes d26 = packet(2026, 10, 1133);
+    putf(d26, 29 + 46 * 23 + 8, 7.5f);
+    CHECK(tel::decode(d26.data(), d26.size(), *f, nullptr));
+    CHECK(f->cars[23].tyre_wear[2] == 7.5f);
 }
 
 // 2026 format: 24 cars of 59 bytes; values as an F1 25 2026 Season Pack session sends them (1950 car: maxRPM 7815,

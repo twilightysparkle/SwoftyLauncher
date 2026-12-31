@@ -17,6 +17,21 @@ constexpr uint32_t LINK_SESSION = 0x8c23ce89;
 
 enum class Phase : uint8_t { off, profile, setup, leave, left, failed };
 
+// The game's race lengths (SessionSettings +8, the rows of game_setup.weekend_options.race_lengths) that a test race
+// can have. The rules ask the length, not the laps: in a dry race of 9 laps or 25 % and longer each car needs two tyre
+// compounds, and one without them is disqualified at the end.
+enum RaceLength : uint8_t { LENGTH_1_LAP = 1, LENGTH_3_LAPS = 2, LENGTH_5_LAPS = 3, LENGTH_FULL = 7, LENGTH_2_LAPS = 11 };
+constexpr uint32_t LONG_RACE_LAPS = 9;
+
+// The length for a race whose laps a test set: the full length the weekend or the benchmark gave it becomes the short
+// one nearest to its laps when it has fewer than any race with the tyre rule. Another length was chosen, and stays.
+constexpr uint8_t test_race_length(uint8_t length, uint32_t laps)
+{
+    if (length != LENGTH_FULL || !laps || laps >= LONG_RACE_LAPS)
+        return length;
+    return laps == 1 ? LENGTH_1_LAP : laps == 2 ? LENGTH_2_LAPS : laps == 3 ? LENGTH_3_LAPS : LENGTH_5_LAPS;
+}
+
 inline const char *phase_name(Phase p)
 {
     switch (p) {

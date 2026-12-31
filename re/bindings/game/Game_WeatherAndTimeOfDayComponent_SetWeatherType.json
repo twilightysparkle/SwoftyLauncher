@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Game_WeatherAndTimeOfDayComponent_SetWeatherType",
+ "table": "functions",
+ "author": "cme-bindings",
+ "row": {
+  "addr": "0x140ba0870",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_WeatherAndTimeOfDayComponent_SetWeatherType(void *self, uint8_t mode, uint8_t force)",
+  "evidence": "decomp:re/decomp/140ba0870.c;xref:0x140ba0572,0x140be40aa",
+  "notes": "Body read again in full in an audit by two readers with KB names of callers and callees; name and note corrected. Old name Game_WeekendSettings_SetWeatherMode. Reader note: (this, type, force): does nothing if force is 0 and byte this+0x2db equals type. Else stores it and, with Vm_SetUiDbRefPropertyByPath, points #settings.current_settings.weather.type to key custom (1), event (2) or quick (else) of #settings.weather_type and weather.weather_ref to key type (1) or quick (else); then posts bus message 0x145688d68 with [this+0x278]. Class: L2 caller 0x140be23c0. On EA 1.0.145 the signature resolves once in a memory dump, at 0x140b9f1c0; the EA exe on disk is encrypted."
+ },
+ "signature": {
+  "id": "game.weather_and_time_of_day_component_set_weather_type",
+  "section": ".xtls",
+  "pattern": "56 57 48 83 EC 48 48 89 CE 45 84 C0 75 0C 38 96 DB 02 00 00 0F 84 ?? ?? ?? ?? 88 96 DB 02 00 00 80 FA 01 48 8D 05 ?? ?? ?? ?? 48 8D 3D ?? ?? ?? ?? 48 0F 45 C7 80 FA 02 4C 8D 0D ?? ?? ?? ?? 4C 0F 45 C8",
+  "match": "0x140ba0870",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140ba0870",
+  "kind": "func_start",
+  "names": [
+   "Game_WeatherAndTimeOfDayComponent_SetWeatherType"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "cme-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "a4c23103a7acbe136",
+   "kind": "func",
+   "item": "Game_WeatherAndTimeOfDayComponent_SetWeatherType",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140ba0870-0x140ba0941;xref:0x140ba0572,0x140be40aa",
+   "notes": "gh:a4c23103a7acbe136 blind read: void, dl u8 type, r8b u8 force; writes +0x2db, sets two UI db refs, posts a bus message; no null checks; Steam 26566308 body 0x140ba0850 same instructions"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140ba0870",
+    "target": "0x140ba0870"
+   },
+   "sigcheck": "passed",
+   "digest": "5de5e38f50a8a892e13f4345f15a97a0aa6f2d31720ea15387cadf058984e9f6"
+  },
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140ba0850",
+    "target": "0x140ba0850"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "b17b5196591e08ca518403c20ae24414ab196adf3f16e71185f1aca1c25dd160"
+  },
+  {
+   "by": "a4c23103a7acbe136",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140ba0870",
+    "target": "0x140ba0870"
+   },
+   "sigcheck": "passed",
+   "digest": "5de5e38f50a8a892e13f4345f15a97a0aa6f2d31720ea15387cadf058984e9f6"
+  }
+ ]
+}

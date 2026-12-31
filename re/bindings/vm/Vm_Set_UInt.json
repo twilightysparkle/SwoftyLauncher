@@ -7,9 +7,9 @@
   "addr": "0x140d38210",
   "level": "L2",
   "subsystem": "vm",
-  "proto": "-",
-  "evidence": "decomp:re/decomp/140d38210.c;doc:research/ui-native.md#12;xref:0x140c18e79,0x1414760f2,0x14152f780,0x1415a9608,0x141682ff6,0x141750b90,0x141750c7b,0x141750d64",
-  "notes": "Same template as Vm_Set_Int 0x140d38fd0 (diffed line by line): type 0x146129da0, update via 0x140d2b600(node,value,0,1) when mode==1, new-node ctor 0x140d38510. Name check, djb2 hash, 0x68-byte node and empty handle 0x146054810 identical. (lane owner review requested)"
+  "proto": "void **Vm_Set_UInt(void *registry, void **parent_handle, const char *name, const uint8_t *value, int32_t set_if_exists)",
+  "evidence": "decomp:re/decomp/140d38210.c;doc:research/ui-native.md#12;xref:0x140c18e79,0x1414760f2,0x14152f780,0x1415a9608,0x141682ff6,0x141750b90,0x141750c7b,0x141750d64;decomp:own disasm 0x140d38210-0x140d3850a;xref:0x1414760f2",
+  "notes": "Creates or sets a ONE-BYTE unsigned property under parent_handle's node, despite the name: value points at one byte, which is what is stored (the value object's constructor and setter copy one byte), so 256 is stored as 0 and 300 as 44. registry is the node registry the other Vm_Set functions take; value is read through the pointer. A property that exists is written only when set_if_exists is 1, its type matches and bit 0 of node +0x26 is clear. Returns the property's handle, or the shared empty handle for a name holding # . [ or ], a null parent or a type mismatch. (lane owner review requested) On EA 1.0.145 the signature resolves once in a memory dump, at 0x140d32fe0, with the same instructions; the EA exe on disk is encrypted."
  },
  "signature": {
   "id": "vm.set_u_int",
@@ -46,7 +46,75 @@
    "verdict": "partial",
    "evidence": "decomp:re/decomp/140d38210.c;xref:0x140c18e79",
    "notes": "V7325 same template as Vm_Set_Int but node-set 0x140d2b600 is a jmp thunk into .data1 (black box) so uint32 type not verifiable; type object 0x146129da0 differs from Int 0x146129d40"
+  },
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "func",
+   "item": "Vm_Set_UInt",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140d38210-0x140d3850a;xref:0x140c18e79,0x1414760f2,0x14152f780,0x141750b90",
+   "notes": "gh:ae88ee684a77230b6 blind read before the record; value is one byte (ctor 0x140d38510 and setter 0x140d2b600 movzx byte)"
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c18e79",
+    "target": "0x140d38210"
+   },
+   "sigcheck": "passed",
+   "digest": "9078e337cb0c56d2d2988458db7c08c119201d4ca6534e20a79bc2a49f39a8b4"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c19939",
+    "target": "0x140d38d90"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "c0eb586c7d425ae00f96884aa6f6bf9f8d67ac1ae67cdccc69000542e39ce992"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c18e79",
+    "target": "0x140d38210"
+   },
+   "sigcheck": "passed",
+   "digest": "9078e337cb0c56d2d2988458db7c08c119201d4ca6534e20a79bc2a49f39a8b4"
+  }
+ ]
 }

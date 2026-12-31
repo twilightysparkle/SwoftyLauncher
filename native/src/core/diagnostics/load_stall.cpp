@@ -276,12 +276,13 @@ void tell_frozen(bool reported)
     if (reported)
         runtime::frozen_notice::busy();
     sf::Look l = look_at_session();
-    bool race;
+    bool race, loading;
     {
         std::lock_guard<std::mutex> g(lock);
-        race = freeze.running() && !watch.in_loading_screen();
+        loading = watch.in_loading_screen();
+        race = freeze.running() && !loading;
     }
-    runtime::frozen_notice::poll(l, race);
+    runtime::frozen_notice::poll(l, race, loading);
 }
 
 DWORD WINAPI loop(void *)

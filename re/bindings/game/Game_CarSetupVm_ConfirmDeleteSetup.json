@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Game_CarSetupVm_ConfirmDeleteSetup",
+ "table": "functions",
+ "author": "setup-bindings",
+ "row": {
+  "addr": "0x140c23880",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_CarSetupVm_ConfirmDeleteSetup(void *vm, void **answer)",
+  "evidence": "decomp:re/decomp/140c23880.c;xref:0x140c22d61;decomp:own disasm 0x140c23880-0x140c23d89;xref:0x140c22d61",
+  "notes": "Body read again in full in an audit by two readers with KB names of callers and callees; name and note corrected. Reader note: (vm, answer*): returns unless the text is \"yes\" and the selected index (0x140c236a0) is inside vector [vm+0x308]+8 (stride 0x218). Finds the row of selection node vm+0x2b8 in list vm+0x278, erases the record by shifting later ones down, rebuilds list, rows and state (0x140c203d0, 0x140c21600, 0x140c20550), sets node +0x2b8 to the element now at the old row and dispatches UI event \"deleted_setup\". Answer callback of the delete popup: acts only when the text at *answer+9 is yes, so a hook also runs on a cancel. Erases the selected entry from the saved setup vector at [[vm+0x308]+8] (stride 0x218), rebuilds the list and fires the UI event deleted_setup. The selected row is 0x140c236a0(vm), read it before the call."
+ },
+ "signature": {
+  "id": "game.car_setup_vm_confirm_delete_setup",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 53 48 83 EC 40 48 89 CE 48 8B 02",
+  "match": "0x140c23880",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x140c23880",
+  "kind": "func_start",
+  "names": [
+   "Game_CarSetupVm_ConfirmDeleteSetup"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "setup-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "setup-bindings-blind",
+   "kind": "func",
+   "item": "Game_CarSetupVm_ConfirmDeleteSetup",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x140c23880-0x140c23d8a;xref:0x140c22d61",
+   "notes": "gh:setup-bindings-blind Blind static reading of d873a1c8: acts on the answer yes with a valid selection, erases that 0x218-byte entry, rebuilds the rows and sends deleted_setup."
+  }
+ ],
+ "proofs": [
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c23880",
+    "target": "0x140c23880"
+   },
+   "sigcheck": "passed",
+   "digest": "4df18c002f1c1cba7a08e1412b26055207dddb77495960ff027450e2a36a1bd1"
+  },
+  {
+   "by": "setup-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c24340",
+    "target": "0x140c24340"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "ec74f047be529eca17087380626b9cf4cd3dc526777d48be15da68b3654133dd"
+  },
+  {
+   "by": "setup-bindings-blind",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x140c23880",
+    "target": "0x140c23880"
+   },
+   "sigcheck": "skipped (pefile is not installed; re/tools/py has it)",
+   "digest": "4df18c002f1c1cba7a08e1412b26055207dddb77495960ff027450e2a36a1bd1"
+  }
+ ]
+}

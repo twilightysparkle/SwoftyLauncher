@@ -350,6 +350,7 @@ void publish()
     g_snap.valid = g_live->active();
     g_snap.ses = g_live->ses;
     g_snap.weather = {};
+    g_snap.forecast = {};
     if (g_snap.valid)
         g_snap.weather = lv::sample_weather(g_weather_surface, g_rainfall_proven, [](uintptr_t address, auto &value) {
             return game_copy(nullptr, address, &value, sizeof value);
@@ -369,6 +370,7 @@ void publish()
         if (g_snap.valid) {
             guard = g_hud_guard.step(g_snap.ses, g_udp, now);
             g_udp.merge(g_snap.ses, g_snap.cars, g_snap.details, g_snap.present, now);
+            g_udp.forecast(g_snap.forecast, now);
         } else {
             g_udp.end();
         }
@@ -436,6 +438,18 @@ int live_weather(SwoftyLiveWeather *out)
     if (!read_snapshot(s) || !s.weather.have)
         return SWOFTY_ASSET_UNAVAILABLE;
     *out = s.weather;
+    return SWOFTY_ASSET_OK;
+}
+
+int live_forecast(SwoftyLiveForecast *out)
+{
+    if (!out)
+        return SWOFTY_ASSET_INVALID;
+    *out = {};
+    lv::Snapshot &s = thread_snapshot();
+    if (!read_snapshot(s) || !s.forecast.size)
+        return SWOFTY_ASSET_UNAVAILABLE;
+    *out = s.forecast;
     return SWOFTY_ASSET_OK;
 }
 
@@ -624,7 +638,8 @@ template <uint32_t N> constexpr SwoftyLive table_of()
             live_weather,
             live_driver_name_code<N>,
             live_order<N>,
-            live_wide};
+            live_wide,
+            live_forecast};
 }
 
 const SwoftyLive table = table_of<lv::view::LEGACY>();

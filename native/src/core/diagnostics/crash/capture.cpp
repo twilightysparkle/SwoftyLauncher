@@ -9,6 +9,7 @@
 #include "core/diagnostics/crash/process.hpp"
 #include "core/diagnostics/crash/report_writer.hpp"
 #include "core/diagnostics/crash/symbolizer.hpp"
+#include "core/diagnostics/driver_freeze_logic.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/hooks/guard.hpp"
 #include "loader/stack_room.h"
@@ -434,6 +435,7 @@ LONG CALLBACK veh(EXCEPTION_POINTERS *e)
             cl("[crash] first-chance %s (0x%08lx) at %s; report cap reached, no details", code_name(code), code, at.c_str());
         blackbox::note("exception", fmt("first-chance %s at ", code_name(code)).c_str(), at.c_str());
     }
+    runtime::driver_freeze::signs.fault(ip, at.empty() ? nullptr : at.c_str(), GetTickCount64());
     leave();
     if (lost)
         report_early(e->ExceptionRecord, e->ContextRecord);

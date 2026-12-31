@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Game_CompoundModelSet_SetTyreRenderPosition",
+ "table": "functions",
+ "author": "brake-bindings",
+ "row": {
+  "addr": "0x142e849a0",
+  "level": "L2",
+  "subsystem": "game",
+  "proto": "void Game_CompoundModelSet_SetTyreRenderPosition(void *model_set, void *car, uint8_t mirror_select, uint32_t view_bit)",
+  "evidence": "decomp:re/decomp/142e849a0.c;xref:0x142e847b3,0x14f443bd1;decomp:own disasm 0x142e849a0-0x142e85793;xref:0x142e847b3",
+  "notes": "Lazy-inits view masks via [0x146c621e0]+0x80 (default, nightshadows, alwaysLowLODShadows, mirror/virtualMirror/ghostCar/PlanarReflections generators); bit param_4 of param_2+0x9f10 sets +0x494/+0x498 and render-instance masks +0x70/+0x80 (dirty +0x128, job 0x143d3ce20); then 4 wheels: 0x70-stride params at +0x250, pos via 0x14467ccb0, packed into +0xdec. (lane owner review requested) Better name: Game_CompoundModelSet_UpdateRenderMasksAndWheelParams (bound record keeps its name). Per wheel i it fills a 0x70-byte render block at model_set+0x250+0x70*i from the car's wheel: +0x258 the wheel's wear (wheel+0x88), +0x2b0 water, +0x2b8 a damage-state flag, and it zeroes +0x2bc and never sets it again, so a wrap can write that word after orig. Called from the tyre system's per-vehicle update once per tyre model set; rcx is the set, rdx the car. On EA 1.0.145 the signature resolves once in a memory dump, at 0x142e7ab30; the EA exe on disk is encrypted."
+ },
+ "signature": {
+  "id": "game.compound_model_set_set_tyre_render_position",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 88 01 00 00 C5 78 29 BC 24 70 01 00 00 C5 78 29 B4 24 60 01 00 00 C5 78 29 AC 24 50 01 00 00 C5 78 29 A4 24 40 01 00 00 C5 78 29 9C 24 30 01 00 00 C5 78 29 94 24 20 01 00 00 C5 78 29 8C 24 10 01 00 00 C5 78 29 84 24 00 01 00 00 C5 F8 29 BC 24 F0 00 00 00 C5 F9 7F B4 24 E0 00 00 00 44 89 CD 44 88 44 24 2F 48 89 D7",
+  "match": "0x142e849a0",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x142e849a0",
+  "kind": "func_start",
+  "names": [
+   "Game_CompoundModelSet_SetTyreRenderPosition"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "brake-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "func",
+   "item": "Game_CompoundModelSet_SetTyreRenderPosition",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x142e849a0-0x142e85793;xref:0x142e847b3,0x14f443bd1",
+   "notes": "gh:ae88ee684a77230b6 blind read before the record: (set, car, u8 side swap, u32 view bit), no return value"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e849a0",
+    "target": "0x142e849a0"
+   },
+   "sigcheck": "passed",
+   "digest": "3f01666d0ade3205b0ce64790f76c9dd8646ae66d5322dcf711d3549f5ad8b12"
+  },
+  {
+   "by": "brake-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e86f30",
+    "target": "0x142e86f30"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "176e96739a8e4caedc094e93f0240340937e98a89dd6de37eb074db44115eec4"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142e849a0",
+    "target": "0x142e849a0"
+   },
+   "sigcheck": "passed",
+   "digest": "3f01666d0ade3205b0ce64790f76c9dd8646ae66d5322dcf711d3549f5ad8b12"
+  }
+ ]
+}

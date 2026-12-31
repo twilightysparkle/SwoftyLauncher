@@ -87,6 +87,19 @@ static void tyre_table_versions()
     live::detail::set_table(nullptr);
 }
 
+static void forecast_table_versions()
+{
+    swofty::fake::Live fake;
+    fake.install();
+    CHECK(!live::forecast());
+    fake.set_forecast({{15, 5, 3, 40}});
+    fake.set_table_version(10);
+    CHECK(!live::forecast());
+    fake.set_table_version(11);
+    auto f = live::forecast();
+    CHECK(f && f->count == 1 && f->samples[0].minutes == 5 && f->samples[0].rain_percent == 40);
+}
+
 static void car_detail_versions()
 {
     swofty::fake::Live fake;
@@ -201,6 +214,7 @@ int main()
     image_table_versions();
     tyre_table_versions();
     car_detail_versions();
+    forecast_table_versions();
     CHECK(!live::available() && !live::session() && !live::car(0) && !live::subject() && live::order().ids.empty());
 
     {

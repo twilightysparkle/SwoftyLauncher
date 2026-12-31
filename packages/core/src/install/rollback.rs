@@ -204,7 +204,11 @@ impl<'a> Installer<'a> {
                     &self.game.dir.join(crate::session::LOADER_LOG),
                 )
                 .unwrap_or_default();
-                careers::record_session(self.data, profile, &log, || {
+                let built = careers::Built {
+                    since_ms: j.created_ms(),
+                    addons: &j.addons,
+                };
+                careers::record_session(self.data, profile, &log, &built, || {
                     crate::build::stock_max_ids(self.data, self.game)
                 })
                 .ok();

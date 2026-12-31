@@ -925,3 +925,54 @@ fn a_build_places_a_track_again_whose_one_archive_changed() {
     assert_eq!(std::fs::read_to_string(&sum).unwrap(), record);
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn a_placed_refit_is_not_read_again_until_its_times_move() {
+    use crate::build::digests::times_of;
+    use crate::cache::archive_entry::{change_a_byte_in_place, mark_seen, seen};
+
+    let rig = Rig::new("seen");
+    let dir = rig.cache().join("maps/ring/stamp");
+    let src = dir.join("ring.erp");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(&src, &rig.wide).unwrap();
+    let build = |n: usize| {
+        let mut built = rig.built(n, &src);
+        let ahead = Ahead::default();
+        fit_frames_ahead(&mut built, &rig.cache(), true, None, &ahead, &nothing, &|| Ok(())).unwrap()
+    };
+    let intact = build(1);
+    assert!(intact.damaged.is_empty());
+    assert_eq!(build(2), intact);
+    assert!(seen(&src).is_none(), "written a moment ago");
+
+    mark_seen(&src, times_of(&src).unwrap());
+    let sum = seen(&src);
+    assert!(sum.is_some());
+    assert_eq!(build(3), intact);
+    assert_eq!(
+        all_read(&rig, &intact.refits).sum(&src),
+        None,
+        "nothing to read ahead"
+    );
+
+    // The change shows in no size and no write time.
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let before = times_of(&src).unwrap();
+    change_a_byte_in_place(&src);
+    assert!(seen(&src).is_none());
+    mark_seen(&src, before);
+    assert!(seen(&src).is_none(), "it changed while it was read");
+    let changed = build(4);
+    assert_eq!((changed.refits, &changed.damaged), (vec![], &vec![dir.clone()]));
+
+    // With the times of the changed one on record it is not read, which is what saves the time.
+    mark_seen(&src, times_of(&src).unwrap());
+    assert_eq!(seen(&src), sum);
+    assert_eq!(build(5), intact);
+
+    // Zeros a power loss leaves are found all the same.
+    crate::durable::tests::zero_in_place(&src, 0);
+    mark_seen(&src, times_of(&src).unwrap());
+    assert_eq!(build(6).damaged, [dir]);
+}

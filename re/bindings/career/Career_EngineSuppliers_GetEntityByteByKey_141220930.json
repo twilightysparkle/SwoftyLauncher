@@ -1,0 +1,109 @@
+{
+ "schema": 1,
+ "name": "Career_EngineSuppliers_GetEntityByteByKey_141220930",
+ "table": "functions",
+ "author": "cme-bindings",
+ "row": {
+  "addr": "0x141220930",
+  "level": "L2",
+  "subsystem": "career",
+  "proto": "uint8_t Career_EngineSuppliers_GetEntityByteByKey_141220930(void *component, uint32_t team)",
+  "evidence": "decomp:re/decomp/141220930.c;xref:0x1592a2f9c;decomp:own disasm 0x141220930-0x141220ab0",
+  "notes": "Iterates the 0x88-byte entries of the vector at (*(self+0x278)+0x2e0..0x2e8), collects those whose byte +0x58 and u16 +0x5a equal the two key halves of param_2 into a temp pointer vector (Ne_Crt_Memcpy, allocator slot 0x18/0x38); for the first collected entry with (+0x81==0 or +0x80<2) resolves Sess_ResolveEntityHandle(self+0x290, entry+0x5c) and returns the byte at entity+0xce9, else returns 0xff. Raised by engine-re with --force 2026-12-09 at user request (lane owner review requested). Old name Ui_Unk_141220930. Renamed after an audit against the body, old name Ui_EntityByte_LookupByKeyFromEntryVector. Returns the engine supplier of a team, 0xff when none is found. On EA 1.0.145 the signature resolves once in a memory dump, at 0x14121b1c0; the EA exe on disk is encrypted."
+ },
+ "signature": {
+  "id": "career.engine_suppliers_get_supplier_of_team",
+  "section": ".xtls",
+  "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 38 48 8B 81 78 02 00 00 4C 8B A0 E0 02 00 00 4C 8B A8 E8 02 00 00 4D 39 EC 0F 84 ?? ?? ?? ?? 48 89 4C 24 30 48 8B 81 10 02 00 00 48 89 44 24 28 89 D5",
+  "match": "0x141220930",
+  "anchor": "0x0",
+  "resolve": {
+   "kind": "addr"
+  },
+  "target": "0x141220930",
+  "kind": "func_start",
+  "names": [
+   "Career_EngineSuppliers_GetEntityByteByKey_141220930"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "cme-bindings",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "a4c23103a7acbe136",
+   "kind": "func",
+   "item": "Career_EngineSuppliers_GetEntityByteByKey_141220930",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x141220930-0x141220ab0;xref:0x141223513,0x141221752,0x1412219dc,0x140c2d618,0x141efa7fd",
+   "notes": "gh:a4c23103a7acbe136 blind read: only al is defined on return (0xff none), edx u32 team id; an unresolved entry is skipped for the next; allocates and frees a temp vector; Steam 26566308 body 0x141220f70 same instructions"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141220930",
+    "target": "0x141220930"
+   },
+   "sigcheck": "passed",
+   "digest": "118595948c831f15ea66b94a8ab49c3a62a646b8f4c3311fdb7207438a7405b6"
+  },
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141220f70",
+    "target": "0x141220f70"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "8cd21c816019a28a59a491685e3ecb7d6a9b1655e2db2a31c4b21f2135d464bd"
+  },
+  {
+   "by": "a4c23103a7acbe136",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x141220930",
+    "target": "0x141220930"
+   },
+   "sigcheck": "passed",
+   "digest": "118595948c831f15ea66b94a8ab49c3a62a646b8f4c3311fdb7207438a7405b6"
+  }
+ ]
+}

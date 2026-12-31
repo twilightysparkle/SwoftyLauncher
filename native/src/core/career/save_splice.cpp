@@ -180,36 +180,47 @@ constexpr runtime::build_proof::Gate BAG_GATE{"the plain store's registered cont
 
 bool bag_proven() { return runtime::holds(BAG_GATE); }
 
-bool profile_load(uintptr_t self)
+sp::Load profile_load(uintptr_t self, void *bag)
 {
     bool has = career::save_data::registered_child(self, sp::PROFILE_CHILD) != 0;
-    bool profile;
+    auto read = [bag](std::vector<uint8_t> &bytes) {
+        std::string why = "its bag has no game allocator";
+        if (career::save_data::bag_object(bag) && encode(bag, bytes, why))
+            return true;
+        swofty::log("[saves] could not tell which save the loading file is: %s; it counts as the profile", why.c_str());
+        return false;
+    };
+    sp::ProfileRoot next;
     {
         std::lock_guard<std::mutex> g(hooks.lock);
-        profile = profile_root.at_load(self, has);
+        next = profile_root;
     }
-    if (!profile)
+    sp::Load load = next.at_load(self, has, read);
+    {
+        std::lock_guard<std::mutex> g(hooks.lock);
+        profile_root = next;
+    }
+    if (load == sp::Load::other_root)
         swofty::log("[saves] a save other than the profile loads (its root has no %s); the save splice and the plain store "
                     "leave it alone",
                     sp::PROFILE_CHILD);
-    return profile;
+    return load;
 }
 
-bool profile_file(void *bag)
+std::string load_outcome(const int *result)
 {
-    std::vector<uint8_t> bytes;
-    std::string why = "its bag has no game allocator";
-    if (!career::save_data::bag_object(bag) || !encode(bag, bytes, why)) {
-        swofty::log("[saves] could not tell which save the loading file is: %s; it counts as the profile", why.c_str());
-        return true;
-    }
-    if (!sp::other_saves_file(bytes.data(), bytes.size()))
-        return true;
-    // It starts as a profile load's lines do: the known problem for tyres after a mid-session load reads that start.
-    swofty::log("[saves] profile load skipped: the file loading into the profile's root has no %s, as a mid-session save "
-                "has none; the career list, the kept save containers and the plain store stay as they are",
+    if (result && *result == 0)
+        return "read";
+    return "FAILED to read (the game's load returned " + (result ? std::to_string(*result) : "nothing") + ")";
+}
+
+// It starts as a profile load's lines do: the known problem for tyres after a mid-session load reads that start.
+void log_skipped_load(const int *result)
+{
+    swofty::log("[saves] profile load skipped: %s from %s; %s; the file has no %s, as a mid-session save has none, so the "
+                "career list, the kept save containers and the plain store stay as they are",
+                load_outcome(result).c_str(), runtime::save_sandbox_source().c_str(), runtime::save_sandbox_file().c_str(),
                 sp::PROFILE_CHILD);
-    return false;
 }
 
 bool profile_save(uintptr_t self, bool names_ok, const std::vector<std::string> &registered)
@@ -343,14 +354,12 @@ std::vector<plain::Body> plain_bodies(bool at_save, const std::map<std::string, 
 
 void log_load(const std::vector<cs::SlotRead> &reads, const std::vector<Manager> &seen, const int *result)
 {
-    const bool ok = result && *result == 0;
     unsigned n;
     {
         std::lock_guard<std::mutex> g(hooks.lock);
         n = loads;
     }
-    std::string failed = "FAILED to read (the game's load returned " + (result ? std::to_string(*result) : "nothing") + ")";
-    swofty::log("[saves] profile load %u: %s from %s; %s", n, ok ? "read" : failed.c_str(),
+    swofty::log("[saves] profile load %u: %s from %s; %s", n, load_outcome(result).c_str(),
                 runtime::save_sandbox_source().c_str(), runtime::save_sandbox_file().c_str());
     if (!hooks.load_slot_manager) {
         swofty::log("[saves] profile load %u: career slots are not read on this build", n);
@@ -796,8 +805,9 @@ void log_child_failure(void *self, const int *result)
 
 int *deserialise_entry(void *self, int *result, void *bag, uint8_t reset_on_error, uint64_t groups)
 {
-    bool root =
-        is_root(reinterpret_cast<uintptr_t>(self)) && profile_load(reinterpret_cast<uintptr_t>(self)) && profile_file(bag);
+    sp::Load load =
+        is_root(reinterpret_cast<uintptr_t>(self)) ? profile_load(reinterpret_cast<uintptr_t>(self), bag) : sp::Load::other_root;
+    bool root = load == sp::Load::profile;
     int depth = ++load_depth;
     if (root) {
         std::lock_guard<std::mutex> g(hooks.lock);
@@ -841,6 +851,8 @@ int *deserialise_entry(void *self, int *result, void *bag, uint8_t reset_on_erro
     if (!root && depth == 2 && !in_fix && (!r || *r != 0))
         log_child_failure(self, r);
     --load_depth;
+    if (load == sp::Load::other_file)
+        log_skipped_load(r);
     if (root) {
         if (r && *r == 0) {
             in_fix = true;
@@ -1319,11 +1331,18 @@ void saved_entry(SwoftyContext *c)
     runtime::career_saves_saved();
     if (plain::enabled()) {
         std::vector<plain::Body> bodies;
+        std::vector<std::string> registered;
+        bool names_ok;
         {
             std::lock_guard<std::mutex> g(hooks.lock);
             bodies = plain_bodies(true, slots);
+            registered = registered_now;
+            names_ok = registered_now_ok;
         }
-        plain::write_async("save", std::move(bodies));
+        if (!plain::at_profile_save(names_ok, registered, [&] { plain::write_async("save", std::move(bodies)); }))
+            swofty::log("[saves] plain store: this save registers no %s, so it is not the profile's (a mid-session or a race "
+                        "highlights save); no generation is written for it",
+                        sp::PROFILE_CHILD);
     }
 }
 

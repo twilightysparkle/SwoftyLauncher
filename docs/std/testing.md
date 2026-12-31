@@ -208,6 +208,8 @@ The environments take these keys:
 
 `none` starts the game and is ready at the loader's attached line, before any menu. `boot` and `route` are ready at the main menu. `benchmark` needs `track`, `route` needs `routes`, `career` needs `fixture`, `session` needs `mode`.
 
+A `benchmark` or `session` race of up to 8 laps also gets a short race length, as a race of 1, 3 or 5 laps from the menu has. So the game's rule that a dry race needs two tyre compounds doesn't apply, and it doesn't disqualify the cars that never stopped. From 9 laps the rule applies. A box with `rules.mandatory_tyre_change: true` has it at every length.
+
 ## Sessions
 
 ```json

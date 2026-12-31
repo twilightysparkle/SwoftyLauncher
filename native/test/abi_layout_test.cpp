@@ -133,7 +133,21 @@ static_assert(offsetof(SwoftyLiveSession, duration_s) == 416 && offsetof(SwoftyL
     X(driver_id, 116)                                                                                                            \
     X(personal_best_sector_ms, 120)                                                                                              \
     X(safety_car_delta_s, 132)                                                                                                   \
-    X(reserved, 136)
+    X(engine_temp_c, 136)                                                                                                        \
+    X(straight_mode_distance_m, 138)                                                                                             \
+    X(front_wing_damage, 140)                                                                                                    \
+    X(rear_wing_damage, 142)                                                                                                     \
+    X(floor_damage, 143)                                                                                                         \
+    X(diffuser_damage, 144)                                                                                                      \
+    X(sidepod_damage, 145)                                                                                                       \
+    X(gearbox_damage, 146)                                                                                                       \
+    X(straight_mode_active, 147)                                                                                                 \
+    X(brake_damage, 148)                                                                                                         \
+    X(tyre_inner_temp, 152)                                                                                                      \
+    X(brake_bias, 156)                                                                                                           \
+    X(diff_on_throttle, 157)                                                                                                     \
+    X(straight_mode_available, 158)                                                                                              \
+    X(pad2, 159)
 static_assert(sizeof(SwoftyLiveCarDetail) == 160 && alignof(SwoftyLiveCarDetail) == 8);
 #define X(f, at) static_assert(offsetof(SwoftyLiveCarDetail, f) == (at), #f);
 DETAIL
@@ -163,11 +177,15 @@ static_assert(offsetof(SwoftyLive, weather) == offsetof(SwoftyLive, driver_portr
     X(weather, 120)                                                                                                              \
     X(driver_name_code, 128)                                                                                                     \
     X(order, 136)                                                                                                                \
-    X(wide, 144)
+    X(wide, 144)                                                                                                                 \
+    X(forecast, 152)
 #define X(f, at) static_assert(offsetof(SwoftyLive, f) == (at), #f);
 LIVE_TABLE
 #undef X
-static_assert(sizeof(SwoftyLive) == 152 && SWOFTY_LIVE_VERSION == 10);
+static_assert(sizeof(SwoftyLive) == 160 && SWOFTY_LIVE_VERSION == 11);
+static_assert(sizeof(SwoftyLiveForecastSample) == 4 && sizeof(SwoftyLiveForecast) == 272 &&
+              offsetof(SwoftyLiveForecast, samples) == 16);
+static_assert(offsetof(SwoftyLiveSession, overtake_enabled) == 58 && offsetof(SwoftyLiveSession, track_name) == 60);
 static_assert(SWOFTY_LIVE_MAX_CARS == 32 && SWOFTY_LIVE_CARS == 64);
 static_assert(offsetof(SwoftyLiveSession, order) == 144 && offsetof(SwoftyLiveSession, classified) == 272 &&
               offsetof(SwoftyLiveSession, road_order) == 276);

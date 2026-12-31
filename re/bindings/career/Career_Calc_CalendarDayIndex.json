@@ -7,9 +7,9 @@
   "addr": "0x14111dbc0",
   "level": "L2",
   "subsystem": "career",
-  "proto": "void Calc(void *calendar, uint32_t minutes, uint32_t *entry_idx, uint32_t *minute_in_entry)",
-  "evidence": "decomp:re/decomp/14111dbc0.c;xref:0x140c683cb;xref:0x140d81856;xref:0x140d8cead",
-  "notes": "myteam-g2: Maps a minute timestamp to (calendar entry index, minute within entry): walks calendar vector (calendar+8, stride 0x10), converts entry timestamps with Ne_Crt_DiffClock into days*0x5a0 (1440 min/day). Hook value: the career date arithmetic; used by driver age and advance cards."
+  "proto": "void Career_Calc_CalendarDayIndex(void *calendar, uint32_t minutes, int32_t *season, int32_t *into)",
+  "evidence": "decomp:re/decomp/14111dbc0.c;xref:0x140c683cb;xref:0x140d81856;xref:0x140d8cead;decomp:own disasm 0x14111dbc0;xref:0x14122353d",
+  "notes": "myteam-g2: Maps a minute timestamp to (calendar entry index, minute within entry): walks calendar vector (calendar+8, stride 0x10), converts entry timestamps with Ne_Crt_DiffClock into days*0x5a0 (1440 min/day). Hook value: the career date arithmetic; used by driver age and advance cards. On EA 1.0.145 the signature resolves once in a memory dump, at 0x141118450; the EA exe on disk is encrypted."
  },
  "signature": {
   "id": "career.calc_calendar_day_index",
@@ -47,5 +47,44 @@
    "notes": "V9665 Accumulates per-entry day lengths (x 0x5a0 minutes) and returns entry index plus minutes within entry."
   }
  ],
- "proofs": []
+ "proofs": [
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14111dbc0",
+    "target": "0x14111dbc0"
+   },
+   "sigcheck": "passed",
+   "digest": "7f2b7b184934da4efafa01847ceedf9f899f3a8a9d4a185f17774456d34146ff"
+  },
+  {
+   "by": "cme-bindings",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14111e200",
+    "target": "0x14111e200"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "3a963ce049e4964eadc24dfba06fbdf77aef5fac604dd98b2f6219eefca2ecc2"
+  }
+ ]
 }

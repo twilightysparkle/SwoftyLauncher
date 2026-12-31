@@ -136,8 +136,8 @@ int main(int argc, char **argv)
         {"cutscene_wait_logic.hpp", {"state_into", "waited_line"}},
         {"crash/stall_report.cpp",
          {"thread_name", "wait_kind", "stall_sample", "stall_threads_text", "stall_running_text", "stall_wheel_text",
-          "present_part", "stall_present_text", "stall_core_text", "read_section", "stall_locks_text", "stall_trail_text",
-          "stall_samples_text", "sample_thread", "sample_text", "create_stall"}},
+          "present_part", "stall_present_text", "stall_camera_text", "stall_core_text", "read_section", "stall_locks_text",
+          "stall_trail_text", "stall_samples_text", "sample_thread", "sample_text", "create_stall"}},
         {"crash/report_writer.cpp", {"local_stamp"}},
         {"crash/report_text_logic.hpp", {"each_line"}},
         {"loader_lock_watch.cpp", {"loader_lock_owner"}},
@@ -182,13 +182,13 @@ int main(int argc, char **argv)
     const size_t from = report.find(order[0]), logged = report.find(order[2]);
     check("stall_report before the file is written",
           from == std::string::npos || logged == std::string::npos ? std::string() : report.substr(from, logged - from));
-    for (const char *file : {"team_hq_logic.hpp",           "team_hq_parts_logic.hpp",       "team_hq_cars_logic.hpp",
-                             "team_hq_waiting_logic.hpp",   "scene_change_logic.hpp",        "load_stall_logic.hpp",
-                             "session_load_logic.hpp",      "session_loader_logic.hpp",      "unload_unstick_logic.hpp",
-                             "boot_route_logic.hpp",        "menu_scene_logic.hpp",          "asset_loader_logic.hpp",
-                             "graphics_heap_logic.hpp",     "crash/stall_limit_logic.hpp",   "crash/stall_locks_logic.hpp",
-                             "crash/stall_order_logic.hpp", "crash/stall_present_logic.hpp", "crash/stall_spin_logic.hpp",
-                             "crash/stall_wheel_logic.hpp", "crash/stall_walk.cpp"})
+    for (const char *file : {"team_hq_logic.hpp",           "team_hq_parts_logic.hpp",     "team_hq_cars_logic.hpp",
+                             "team_hq_waiting_logic.hpp",   "scene_change_logic.hpp",      "load_stall_logic.hpp",
+                             "session_load_logic.hpp",      "session_loader_logic.hpp",    "unload_unstick_logic.hpp",
+                             "boot_route_logic.hpp",        "driver_freeze_logic.hpp",     "menu_scene_logic.hpp",
+                             "asset_loader_logic.hpp",      "graphics_heap_logic.hpp",     "crash/stall_limit_logic.hpp",
+                             "crash/stall_locks_logic.hpp", "crash/stall_order_logic.hpp", "crash/stall_present_logic.hpp",
+                             "crash/stall_spin_logic.hpp",  "crash/stall_wheel_logic.hpp", "crash/stall_walk.cpp"})
         check(file, slurp(diagnostics + file));
     std::printf(g_fail ? "%d check(s) failed\n" : "all checks passed\n", g_fail);
     return g_fail ? 1 : 0;

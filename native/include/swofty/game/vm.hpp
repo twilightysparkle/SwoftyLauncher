@@ -56,6 +56,8 @@ inline constexpr address<"Vm_MyTeamWorkforce_Bind"> Vm_MyTeamWorkforce_Bind{}; /
 inline constexpr address<"Vm_NodeSet_Bool"> Vm_NodeSet_Bool{}; // L2 experimental
 using Vm_Node_Clear_t = bool(void *unused, void *node);
 inline constexpr fn<"Vm_Node_Clear", Vm_Node_Clear_t> Vm_Node_Clear{}; // L2 experimental
+using Vm_Node_GetOrCreateInt64_t = void **(void *store, void **parent_handle, const char *name, const int64_t *value, int32_t set_if_exists);
+inline constexpr fn<"Vm_Node_GetOrCreateInt64", Vm_Node_GetOrCreateInt64_t> Vm_Node_GetOrCreateInt64{}; // L2 experimental
 using Vm_Node_RemoveAllChildren_t = bool(void *node);
 inline constexpr fn<"Vm_Node_RemoveAllChildren", Vm_Node_RemoveAllChildren_t> Vm_Node_RemoveAllChildren{}; // L2 experimental
 using Vm_NotificationButton_BuildNameCommand_t = void *(void *out, void *src, void *a3, void *a4);
@@ -109,6 +111,8 @@ using Vm_Set_String_t = void *(void *registry, void *parent, const char *name, N
 inline constexpr fn<"Vm_Set_String", Vm_Set_String_t> Vm_Set_String{}; // L2 experimental
 using Vm_Set_TabEnabled_t = void(uintptr_t tabs, uintptr_t node, uint32_t enabled);
 inline constexpr fn<"Vm_Set_TabEnabled", Vm_Set_TabEnabled_t> Vm_Set_TabEnabled{}; // L2 experimental
+using Vm_Set_UInt_t = void **(void *registry, void **parent_handle, const char *name, const uint8_t *value, int32_t set_if_exists);
+inline constexpr fn<"Vm_Set_UInt", Vm_Set_UInt_t> Vm_Set_UInt{}; // L2 experimental
 inline constexpr address<"Vm_SponsorCard_SetAmountDisplayNegative"> Vm_SponsorCard_SetAmountDisplayNegative{}; // L2 experimental
 inline constexpr address<"Vm_SponsorCard_SetAmountDisplayPositive"> Vm_SponsorCard_SetAmountDisplayPositive{}; // L2 experimental
 inline constexpr address<"Vm_SponsorContractOffer_Bind"> Vm_SponsorContractOffer_Bind{}; // L2 experimental
