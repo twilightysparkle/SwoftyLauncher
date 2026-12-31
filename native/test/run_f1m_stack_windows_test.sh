@@ -130,7 +130,22 @@ ends() {
         status=1
     fi
 }
-ends small 0 0xc00000fd 'EXCEPTION_STACK_OVERFLOW 0xc00000fd'
+# With nothing reserved, whether Windows can call any handler for an overflow is the processor's: with AMX it saves 11 KB of
+# registers on that stack first, and ends the process with an access violation instead. Handlers that take nothing tell which.
+overflow bare-small 0
+if [[ $code == "exit code 0xc0000005" ]]; then
+    echo "seen: Windows calls no handler for an overflow with nothing reserved here"
+    overflow small 0
+    if [[ $code == "exit code 0xc0000005" ]]; then
+        echo "ok  : small: $code, as without the core's handlers"
+    else
+        echo "FAIL: small: $code, without the core's handlers 0xc0000005:"
+        cat "$OUT/small.log"
+        status=1
+    fi
+else
+    ends small 0 0xc00000fd 'EXCEPTION_STACK_OVERFLOW 0xc00000fd'
+fi
 ends inner 0 0xc0000005 'EXCEPTION_ACCESS_VIOLATION 0xc0000005 reading 0x0'
 # A handler left next to no stack writes nothing; one left a little writes a short line; neither stays busy after it.
 overflow spent40 40

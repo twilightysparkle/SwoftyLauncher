@@ -64,6 +64,14 @@ impl Shell {
         if id == crate::services::library::TRACKS_SECTION {
             actions.push(self.install_addon_button(cx).into_any_element());
         }
+        // Restart can't work without the program, so a failed helper also offers to download it again.
+        let failed = |n: &view::Notice| n.tone == view::Tone::Bad && n.action.is_some();
+        let lost = view
+            .notices
+            .iter()
+            .any(failed)
+            .then(|| self.lost_program(&addon))
+            .flatten();
         let notices: Vec<AnyElement> = view
             .notices
             .iter()
@@ -89,6 +97,11 @@ impl Shell {
                     )
                     .child(div().flex_1().min_w_0().text_color(p.text).child(n.text.clone()))
                     .children(n.action.as_ref().map(|b| self.button(&addon, &id, b, true, cx)))
+                    .children(
+                        lost.clone()
+                            .filter(|_| failed(n))
+                            .map(|version| self.reinstall_button(addon.clone(), version, cx)),
+                    )
                     .into_any_element()
             })
             .collect();
@@ -549,6 +562,29 @@ impl Shell {
             }
             Control::Button(b) => self.button(addon, section, b, true, cx),
         }
+    }
+
+    /// The version to offer again when the addon's helper program is gone and the Addon Browser has it.
+    fn lost_program(&self, addon: &str) -> Option<semver::Version> {
+        let entry = self.lib().registry.get(addon)?;
+        let version = swofty_core::catalog::source::lost_program(&self.store, entry.addon.manifest())?;
+        self.browser.offers(addon, Some(&version)).then_some(version)
+    }
+
+    fn reinstall_button(
+        &self,
+        addon: String,
+        version: semver::Version,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        Button::new(SharedString::from(format!("reinstall-{addon}")))
+            .label(tr("Reinstall"))
+            .outline()
+            .tap_sm()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                crate::features::browser::Browser::enqueue_version(this, &addon, Some(&version), cx);
+            }))
+            .into_any_element()
     }
 
     pub(crate) fn button(

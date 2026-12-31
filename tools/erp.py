@@ -17,6 +17,8 @@ def _parse(f):
         name = f.read(nlen).rstrip(b'\0').decode()
         rtype = f.read(16).rstrip(b'\0').decode()
         unk = struct.unpack('<I', f.read(4))[0]
+        if ver >= 4:
+            f.read(2)
         nfrag = f.read(1)[0]
         frags = []
         for _ in range(nfrag):

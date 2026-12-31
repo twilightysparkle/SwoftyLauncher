@@ -28,6 +28,12 @@ const OURS_TITLE: &str = "An earlier session was not put back";
 pub(crate) enum Edited {
     NotStock(stock::Report),
     Leftovers(Blocked),
+    /// Why the restore of an unfinished session at launcher start did not finish. With `folder_moved`, Restore
+    /// game folder would refuse for the same reason, so it is not offered.
+    Unfinished {
+        why: String,
+        folder_moved: bool,
+    },
 }
 
 impl Edited {
@@ -35,16 +41,34 @@ impl Edited {
         match self {
             Self::NotStock(r) => r.files.clone(),
             Self::Leftovers(b) => b.files.iter().map(|f| f.path.clone()).collect(),
+            Self::Unfinished { .. } => Vec::new(),
         }
     }
 
     fn leftovers(&self) -> bool {
-        matches!(self, Self::Leftovers(_))
+        matches!(
+            self,
+            Self::Leftovers(_)
+                | Self::Unfinished {
+                    folder_moved: false,
+                    ..
+                }
+        )
     }
 
-    /// Whether the files in the way are all in Swofty's own folder.
+    fn folder_moved(&self) -> bool {
+        matches!(
+            self,
+            Self::Unfinished {
+                folder_moved: true,
+                ..
+            }
+        )
+    }
+
+    /// Whether all that is in the way is Swofty's own.
     fn ours(&self) -> bool {
-        matches!(self, Self::Leftovers(b) if b.ours())
+        matches!(self, Self::Leftovers(b) if b.ours()) || matches!(self, Self::Unfinished { .. })
     }
 
     fn missing(&self) -> Option<stock::Fix> {
@@ -56,6 +80,17 @@ impl Edited {
 
     fn why(&self, repair: &Repair) -> String {
         match self {
+            Self::Unfinished {
+                why,
+                folder_moved: false,
+            } => trf!(
+                "An earlier Swofty session ended without putting the F1 25 folder back, and putting it back just now did not finish: {why}. Close F1 25, then use Restore game folder below.",
+                why = why
+            ),
+            Self::Unfinished { why, .. } => trf!(
+                "An earlier Swofty session ended without putting the F1 25 folder back, and it can't be put back from here: {why}. Put that F1 25 folder back where it was, or choose the right one, then start Swofty Launcher again.",
+                why = why
+            ),
             Self::NotStock(r) if r.missing => {
                 let (gone, them) = match r.files.len() {
                     1 => ("1 game file is".to_owned(), "it"),
@@ -118,15 +153,15 @@ impl Edited {
     }
 
     fn open(&self, repair: &Repair) -> Option<Open> {
-        repair
-            .open
-            .filter(|_| !self.leftovers() && self.missing() != Some(stock::Fix::Update))
+        repair.open.filter(|_| {
+            !self.leftovers() && !self.folder_moved() && self.missing() != Some(stock::Fix::Update)
+        })
     }
 
     fn title(&self) -> &'static str {
         match self.missing() {
             Some(_) => MISSING_TITLE,
-            None if self.ours() => OURS_TITLE,
+            None if self.ours() => tr(OURS_TITLE),
             None => TITLE,
         }
     }
@@ -293,6 +328,10 @@ fn files_box(edited: &Edited, p: Palette) -> impl IntoElement {
 }
 
 fn steps(edited: &Edited, repair: &Repair, p: Palette) -> AnyElement {
+    // The text above says what to do, and no button here can help.
+    if edited.folder_moved() {
+        return v_flex().into_any_element();
+    }
     if let Some(fix) = edited.missing() {
         let update = numbered_step(
             1,
@@ -488,7 +527,7 @@ impl Shell {
                         .pt(px(2.))
                         .child(illustration(p))
                         .child(heading(&edited, &repair, p))
-                        .child(files_box(&edited, p))
+                        .when(!edited.files().is_empty(), |d| d.child(files_box(&edited, p)))
                         .child(steps(&edited, &repair, p)),
                 )
                 .footer(footer(
@@ -591,6 +630,29 @@ mod tests {
         assert!(
             why.starts_with("1 game file was changed outside Swofty and 2 game files are missing"),
             "{why}"
+        );
+    }
+
+    #[test]
+    fn a_restore_that_did_not_finish_offers_restore_game_folder() {
+        let stuck = |folder_moved| Edited::Unfinished {
+            why: "version.dll is in use".into(),
+            folder_moved,
+        };
+        let r = repair(Source::Steam);
+        let retry = stuck(false);
+        assert_eq!(retry.title(), OURS_TITLE);
+        assert!(retry.leftovers() && retry.ours());
+        assert_eq!(retry.open(&r), None);
+        assert!(retry.why(&r).contains("version.dll is in use"));
+        let moved = stuck(true);
+        assert_eq!(moved.title(), OURS_TITLE);
+        assert!(!moved.leftovers() && moved.ours());
+        assert_eq!(moved.open(&r), None);
+        assert!(
+            !moved.why(&r).contains("Restore game folder"),
+            "{}",
+            moved.why(&r)
         );
     }
 

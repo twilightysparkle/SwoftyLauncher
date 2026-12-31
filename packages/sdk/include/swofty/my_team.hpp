@@ -38,7 +38,15 @@ struct Team {
     std::string data_group;
     std::string label;
     std::string name;
+    // A created team's short name, for a new team the same string as name; empty for a database team.
+    std::string short_name;
+    // 0xRRGGBB; all 0 when has_colours() is false.
+    uint32_t primary_colour = 0;
+    uint32_t secondary_colour = 0;
+    // The team's menu colour.
+    uint32_t menu_colour = 0;
     bool adopted() const { return (flags & SWOFTY_MY_TEAM_EXISTING) != 0; }
+    bool has_colours() const { return (flags & SWOFTY_MY_TEAM_COLOURS) != 0; }
 };
 
 namespace detail {
@@ -158,7 +166,11 @@ inline std::optional<Team> team()
                 info.flags,
                 detail::field(info.data_group, sizeof info.data_group),
                 detail::field(info.team_label, sizeof info.team_label),
-                detail::field(info.team_name, sizeof info.team_name)};
+                detail::field(info.team_name, sizeof info.team_name),
+                detail::field(info.team_short_name, sizeof info.team_short_name),
+                info.primary_colour,
+                info.secondary_colour,
+                info.menu_colour};
 }
 
 // The real teams of a career data group as JSON: [{"team", "label", "name", "drivers": [{"driver", "label", "name"}]}].

@@ -685,6 +685,7 @@ fn my_team_constants_match_header() {
     assert!(HEADER.contains(&format!(
         "enum {{ SWOFTY_MY_TEAM_EXISTING = {MY_TEAM_EXISTING} }};"
     )));
+    assert!(HEADER.contains(&format!("enum {{ SWOFTY_MY_TEAM_COLOURS = {MY_TEAM_COLOURS} }};")));
     assert!(HEADER.contains(&format!(
         "enum {{ SWOFTY_MY_TEAM_RELEASE_OLD = {MY_TEAM_RELEASE_OLD} }};"
     )));

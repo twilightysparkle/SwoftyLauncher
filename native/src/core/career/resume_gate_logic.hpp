@@ -175,7 +175,7 @@ inline std::string needs_text(const Entry &e)
 inline std::string lacks_text(const Entry &e, std::string_view language)
 {
     const bool dates = only_dates(e);
-    std::string out = dates              ? dates_need::lose_text(join(missing(e)), missing(e).size(), language)
+    std::string out = dates              ? dates_need::lose_text(join(missing(e)), language)
                       : unmet(e).empty() ? std::string()
                                          : needs_text(e);
     if (e.sponsors.empty())

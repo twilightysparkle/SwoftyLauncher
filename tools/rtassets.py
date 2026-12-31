@@ -10,7 +10,7 @@ def erp_index(path):
         h = f.read(0x30)
         if h[:4] != ERPK:
             raise ValueError(f'{path}: not an ERP')
-        ver = struct.unpack_from('<H', h, 4)[0]
+        ver = struct.unpack_from('<I', h, 4)[0]
         io, isz, do = struct.unpack_from('<QQQ', h, 0x10)
         f.seek(io)
         idx = f.read(isz)
@@ -24,7 +24,10 @@ def erp_index(path):
         q += nlen
         typ = idx[q:q + 16]
         q += 16
-        arg, nf = struct.unpack_from('<IB', idx, q)
+        arg = struct.unpack_from('<I', idx, q)[0]
+        if ver >= 4:
+            q += 2
+        nf = idx[q + 4]
         q += 5
         frags = []
         for _ in range(nf):

@@ -131,26 +131,27 @@ struct CarObfFloat {
     uint32_t a; // L2 experimental
     uint8_t _pad_0x4[0x4];
     uint32_t b; // L2 experimental
+    uint8_t _pad_0xc[0x4];
 };
 static_assert(offsetof(CarObfFloat, a) == 0x0);
 static_assert(offsetof(CarObfFloat, b) == 0x8);
+static_assert(sizeof(CarObfFloat) == 0x10);
 
 struct CarEngine {
     uint8_t _pad_0x0[0x8];
     CarLive *car; // L2 experimental
     uint8_t _pad_0x10[0x8a0];
     CarObfFloat vtf_limiter_rotation_rate; // L2 experimental
-    uint8_t _pad_0x8bc[0x8ac];
+    uint8_t _pad_0x8c0[0x8a8];
     CarObfFloat wear_ice_rate; // L2 experimental
-    uint8_t _pad_0x1174[0x554];
+    uint8_t _pad_0x1178[0x550];
     CarObfFloat wear_tc_rate; // L2 experimental
-    uint8_t _pad_0x16d4[0x2ac];
+    uint8_t _pad_0x16d8[0x2a8];
     CarObfFloat wear_mguh_rate; // L2 experimental
-    uint8_t _pad_0x198c[0x554];
+    uint8_t _pad_0x1990[0x550];
     CarObfFloat wear_ce_rate; // L2 experimental
-    uint8_t _pad_0x1eec[0x62c];
+    uint8_t _pad_0x1ef0[0x628];
     CarObfFloat max_torque; // L3 stable
-    uint8_t _pad_0x2524[0x4];
     float limiter_rotation_rate; // L3 stable
     uint8_t _pad_0x252c[0xc];
     float rotation_rate; // L3 stable
@@ -310,37 +311,21 @@ static_assert(offsetof(CarF1Aero, lift_scale) == 0x19a4);
 struct CarFuelEcu {
     uint8_t _pad_0x0[0x28];
     CarObfFloat fuel_burn_scale_lean; // L2 experimental
-    uint8_t _pad_0x34[0x4];
     CarObfFloat fuel_burn_scale_standard; // L2 experimental
-    uint8_t _pad_0x44[0x4];
     CarObfFloat fuel_burn_scale_rich; // L2 experimental
-    uint8_t _pad_0x54[0x4];
     CarObfFloat fuel_burn_scale_max; // L2 experimental
-    uint8_t _pad_0x64[0x4];
     CarObfFloat fuel_power_scale_lean; // L2 experimental
-    uint8_t _pad_0x74[0x4];
     CarObfFloat fuel_power_scale_standard; // L2 experimental
-    uint8_t _pad_0x84[0x4];
     CarObfFloat fuel_power_scale_rich; // L2 experimental
-    uint8_t _pad_0x94[0x4];
     CarObfFloat fuel_power_scale_max; // L2 experimental
-    uint8_t _pad_0xa4[0x4];
     CarObfFloat fuel_revs_scale_lean; // L2 experimental
-    uint8_t _pad_0xb4[0x4];
     CarObfFloat fuel_revs_scale_standard; // L2 experimental
-    uint8_t _pad_0xc4[0x4];
     CarObfFloat fuel_revs_scale_rich; // L2 experimental
-    uint8_t _pad_0xd4[0x4];
     CarObfFloat fuel_revs_scale_max; // L2 experimental
-    uint8_t _pad_0xe4[0x4];
     CarObfFloat temperature_scale_lean; // L2 experimental
-    uint8_t _pad_0xf4[0x4];
     CarObfFloat temperature_scale_standard; // L2 experimental
-    uint8_t _pad_0x104[0x4];
     CarObfFloat temperature_scale_rich; // L2 experimental
-    uint8_t _pad_0x114[0x4];
     CarObfFloat temperature_scale_max; // L2 experimental
-    uint8_t _pad_0x124[0x4];
     int32_t fuel_mode; // L3 stable
 };
 static_assert(offsetof(CarFuelEcu, fuel_burn_scale_lean) == 0x28);
@@ -366,7 +351,7 @@ struct CarFuelTank {
     CarLive *car; // L2 experimental
     uint8_t _pad_0x10[0x88];
     CarObfFloat fuel_capacity; // L3 stable
-    uint8_t _pad_0xa4[0x5c];
+    uint8_t _pad_0xa8[0x58];
     float fuel_mass; // L3 stable
     uint8_t _pad_0x104[0x4];
     float fuel_flow; // L3 stable
@@ -381,27 +366,17 @@ struct CarGearBox {
     CarLive *car; // L2 experimental
     uint8_t _pad_0x10[0x18];
     CarObfFloat final_drive_ratio; // L2 experimental
-    uint8_t _pad_0x34[0x4];
     CarObfFloat gear_ratio_reverse; // L2 experimental
-    uint8_t _pad_0x44[0x14];
+    uint8_t _pad_0x48[0x10];
     CarObfFloat gear_ratio1st; // L2 experimental
-    uint8_t _pad_0x64[0x4];
     CarObfFloat gear_ratio2nd; // L2 experimental
-    uint8_t _pad_0x74[0x4];
     CarObfFloat gear_ratio3rd; // L2 experimental
-    uint8_t _pad_0x84[0x4];
     CarObfFloat gear_ratio4th; // L2 experimental
-    uint8_t _pad_0x94[0x4];
     CarObfFloat gear_ratio5th; // L2 experimental
-    uint8_t _pad_0xa4[0x4];
     CarObfFloat gear_ratio6th; // L2 experimental
-    uint8_t _pad_0xb4[0x4];
     CarObfFloat gear_ratio7th; // L2 experimental
-    uint8_t _pad_0xc4[0x4];
     CarObfFloat gear_ratio8th; // L2 experimental
-    uint8_t _pad_0xd4[0x4];
     CarObfFloat gear_ratio9th; // L2 experimental
-    uint8_t _pad_0xe4[0x4];
     float max_clutch_torque; // L2 experimental
     uint8_t _pad_0xec[0x454];
     uint8_t use_setup_ratios; // L2 experimental

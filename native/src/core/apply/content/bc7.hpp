@@ -618,28 +618,57 @@ inline void pack5(Mode5 m, uint8_t out[16])
     std::memcpy(out, b.bytes(), 16);
 }
 
+// A block's word depends on its pixels alone.
+inline void encode_block(const Block px, uint8_t word[16])
+{
+    Block bled;
+    std::memcpy(bled, px, sizeof(Block));
+    bleed(bled);
+    bool flat = true;
+    for (int t = 1; t < 16 && flat; t++)
+        for (int c = 0; c < 3; c++)
+            if (bled[t][c] != bled[0][c])
+                flat = false;
+    if (flat)
+        flat_block(bled, word);
+    else
+        colour_block(bled, word);
+}
+
+// The rows of blocks [first, end) of an image `w` pixels wide, into their places in `out`, the whole image's blocks.
+// Rows share nothing, so they may be encoded on different threads. Textures repeat flat and transparent blocks, so the
+// words of blocks seen before are kept.
+inline void encode_rows(const uint8_t *rgba, int w, int first, int end, uint8_t *out)
+{
+    constexpr int KEPT = 64;
+    struct Seen {
+        uint64_t px[8];
+        uint8_t word[16];
+        bool set;
+    } seen[KEPT] = {};
+    for (int by = first; by < end; by++)
+        for (int bx = 0; bx < w / 4; bx++) {
+            uint64_t key[8], hash = 0xcbf29ce484222325ull;
+            for (int y = 0; y < 4; y++)
+                std::memcpy(&key[y * 2], rgba + (size_t(by * 4 + y) * w + size_t(bx * 4)) * 4, 16);
+            for (uint64_t k : key)
+                hash = (hash ^ k) * 0x100000001b3ull;
+            Seen &s = seen[(hash >> 32) % KEPT];
+            if (!s.set || std::memcmp(s.px, key, sizeof key)) {
+                Block px;
+                gather(rgba, w, bx, by, px);
+                encode_block(px, s.word);
+                std::memcpy(s.px, key, sizeof key);
+                s.set = true;
+            }
+            std::memcpy(&out[(size_t(by) * size_t(w / 4) + size_t(bx)) * 16], s.word, 16);
+        }
+}
+
 inline std::string encode_rgba(const uint8_t *rgba, int w, int h)
 {
     std::string out(size_t(w / 4) * size_t(h / 4) * 16, '\0');
-    for (int by = 0; by < h / 4; by++)
-        for (int bx = 0; bx < w / 4; bx++) {
-            Block px;
-            gather(rgba, w, bx, by, px);
-            Block bled;
-            std::memcpy(bled, px, sizeof px);
-            bleed(bled);
-            bool flat = true;
-            for (int t = 1; t < 16 && flat; t++)
-                for (int c = 0; c < 3; c++)
-                    if (bled[t][c] != bled[0][c])
-                        flat = false;
-            uint8_t word[16];
-            if (flat)
-                flat_block(bled, word);
-            else
-                colour_block(bled, word);
-            std::memcpy(&out[(size_t(by) * size_t(w / 4) + size_t(bx)) * 16], word, 16);
-        }
+    encode_rows(rgba, w, 0, h / 4, reinterpret_cast<uint8_t *>(out.data()));
     return out;
 }
 

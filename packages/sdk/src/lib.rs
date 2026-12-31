@@ -68,8 +68,8 @@ pub use mixin::{
     RegisterMixinsFn, SwoftyMixin,
 };
 pub use my_team::{
-    MY_TEAM_EXISTING, MY_TEAM_GROUPS_VERSION, MY_TEAM_RELEASE_OLD, MY_TEAM_VERSION, SwoftyMyTeam,
-    SwoftyMyTeamGroups, SwoftyMyTeamInfo,
+    MY_TEAM_COLOURS, MY_TEAM_EXISTING, MY_TEAM_GROUPS_VERSION, MY_TEAM_RELEASE_OLD, MY_TEAM_VERSION,
+    SwoftyMyTeam, SwoftyMyTeamGroups, SwoftyMyTeamInfo,
 };
 pub use overlay::{SwoftyOverlay, SwoftyPaint, SwoftyPaintFn};
 pub use popup::SwoftyPopup;

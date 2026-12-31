@@ -7,6 +7,7 @@
 #include "core/runtime/shared_functions.hpp"
 #include "core/runtime/state_logic.hpp"
 #include "core/runtime/storage_logic.hpp"
+#include "core/runtime/write_behind.hpp"
 
 #include <iterator>
 #include <mutex>
@@ -358,28 +359,7 @@ const std::wstring &files_root()
     return state.empty() ? swofty_root() : state;
 }
 
-bool write_file(const std::wstring &path, const std::string &data)
-{
-    std::wstring tmp = path + L".tmp";
-    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE)
-        return false;
-    size_t done = 0;
-    bool ok = true;
-    while (ok && done < data.size()) {
-        DWORD put = 0, want = DWORD(std::min<size_t>(data.size() - done, 1u << 30));
-        ok = WriteFile(f, data.data() + done, want, &put, nullptr) && put;
-        done += put;
-    }
-    CloseHandle(f);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        DWORD e = GetLastError();
-        DeleteFileW(tmp.c_str());
-        SetLastError(e);
-        return false;
-    }
-    return true;
-}
+bool write_file(const std::wstring &path, const std::string &data) { return write_behind::write_whole(path, data); }
 
 bool file_size(const std::wstring &path, uint64_t *size)
 {

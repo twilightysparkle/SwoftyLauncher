@@ -384,6 +384,28 @@ public:
         return out;
     }
 
+    // The game drops a date whose row is gone as it loads a career, so once the career's save slot is written again
+    // (its date is past `played_at_load`) it holds no date of an addon that was off. Those stop being calendar needs.
+    std::vector<std::string> calendar_saved_without(std::string_view id, int64_t played_at_load, const std::set<std::string> &on)
+    {
+        if (!played_at_load || last_played(id) <= played_at_load)
+            return {};
+        std::set<std::string> off;
+        const Value &record = *find(id);
+        if (const swofty::json::Array *list = record["addons"].if_array())
+            for (const Value &a : *list)
+                if (std::string addon(a["id"].as_string()); !on.count(addon))
+                    off.insert(std::move(addon));
+        return calendar_needs(id, CALENDAR_WHY, true, {}, off).removed;
+    }
+
+    // When the career's save slot was last written, as the game's slot list has it; 0 with no slot listed for it.
+    int64_t last_played(std::string_view id)
+    {
+        const Value *c = find(id);
+        return c && (*c)["last_played"].is_int() ? (*c)["last_played"].as_int() : 0;
+    }
+
     // The codes of the sponsors the player's team holds. The game drops the record of a sponsor it has no definition for
     // while it loads, so a remembered code it does not define now stays.
     void sponsors(std::string_view id, const std::vector<std::string> &recorded, const std::vector<std::string> &defined)

@@ -131,7 +131,7 @@ def json_equal(a, b):
 
 
 def canonical(v):
-    if _is_number(v) and not isinstance(v, bool) and float(v).is_integer():
+    if isinstance(v, float) and v.is_integer():
         v = int(v)
     return json.dumps(v, sort_keys=True, separators=(",", ":"))
 

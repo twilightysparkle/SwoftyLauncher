@@ -106,7 +106,7 @@ def source_class(source):
 
 def addon_of(rel, source):
     for text in (source, rel):
-        m = re.match(r"^(?:<data>/addons/|swofty/addons/)([^/]+)/", text)
+        m = re.match(r"^(?:<data>[/\\]addons[/\\]|swofty[/\\]addons[/\\])([^/\\]+)[/\\]", text)
         if m:
             return m.group(1)
     return None

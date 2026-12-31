@@ -4,6 +4,7 @@
 #include "core/hud/hud_drawlist.hpp"
 #include "core/hud/overlay/sequences.hpp"
 #include "core/hud/overlay/setup_times.hpp"
+#include "core/hud/overlay/slot_logic.hpp"
 #include "core/hud/overlay/shader_text.hpp"
 #include "core/hud/overlay/textures.hpp"
 #include "core/render/com.hpp"
@@ -20,7 +21,6 @@ using Vertex = hud::drawlist::Vertex;
 using render::com::release;
 
 constexpr UINT MAX_VERTS = hud::drawlist::MAX_VERTS;
-constexpr UINT SLOTS = 3;
 
 struct Pso {
     DXGI_FORMAT fmt;
@@ -36,12 +36,14 @@ struct Shader {
 struct Slot {
     ID3D12CommandAllocator *alloc = nullptr;
     ID3D12GraphicsCommandList *list = nullptr;
+    ID3D12Resource *vbuf = nullptr;
+    uint8_t *vmap = nullptr;
     UINT64 done_at = 0;
 };
 
 // The draw list's renderer: solid, image and SDF-text triangles into a layer the size of the back buffer, one
 // texture and one scissor rect per batch, then the layer composited onto the back buffer in its output's colour
-// encoding. A ring of command lists behind one fence; a frame whose slot is still on the GPU is skipped.
+// encoding. A ring of command lists behind one fence, grown while the GPU holds them all (slot_logic.hpp).
 struct Renderer {
     PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize_root = nullptr;
     ID3D12Device *dev = nullptr;
@@ -52,10 +54,9 @@ struct Renderer {
     std::vector<Pso> psos;
     ID3D12DescriptorHeap *rtv_heap = nullptr, *srv_heap = nullptr;
     UINT rtv_inc = 0, srv_inc = 0;
-    Slot slots[SLOTS];
-    UINT next = 0;
-    ID3D12Resource *vbuf = nullptr;
-    uint8_t *vmap = nullptr;
+    Slot slots[MAX_SLOTS];
+    UINT slot_count = 0, next = 0;
+    GrowBackoff grow;
     ID3D12Fence *fence = nullptr;
     UINT64 fence_val = 0;
     ID3D12Resource *layer = nullptr;
@@ -81,6 +82,8 @@ struct Renderer {
     ID3D12PipelineState *make_pso(DXGI_FORMAT fmt, bool composite);
     ID3D12PipelineState *pso_for(DXGI_FORMAT fmt);
     ID3D12Resource *buffer(D3D12_HEAP_TYPE type, UINT64 size, D3D12_RESOURCE_STATES state);
+    bool make_slot(Slot &s);
+    static void release_slot(Slot &s);
     bool make_resources(ID3D12CommandQueue *q);
 
     std::vector<ID3D12CommandQueue *> queues;

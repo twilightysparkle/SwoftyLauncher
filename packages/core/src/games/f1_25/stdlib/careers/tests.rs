@@ -1681,7 +1681,7 @@ fn a_career_that_only_lacks_its_race_dates_is_not_said_to_fail() {
         ..CareerAddon::default()
     }];
     let line = dates_line(&list, &[], &installed).unwrap();
-    assert!(line.contains("will lose its race dates without"), "{line}");
+    assert!(line.contains("may lose race dates without"), "{line}");
     assert!(
         resume_needs(&list, &[], &installed, None)
             .iter()

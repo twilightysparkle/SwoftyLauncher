@@ -5,6 +5,7 @@ use std::time::Duration;
 use semver::{Version, VersionReq};
 use sha2::{Digest, Sha256};
 
+use crate::addons::files::{self, Problem};
 use crate::launcher::Progress;
 use crate::manifest::{AddonManifest, MANIFEST_FILE};
 use crate::store::Store;
@@ -185,37 +186,105 @@ pub fn install_release(
     installed
 }
 
-fn program(store: &Store) -> Option<PathBuf> {
-    let m = store.addons().ok()?.remove(ID)?;
-    let rel = m.launcher.as_ref()?.program()?.to_owned();
-    Some(store.addons_dir().join(ID).join(rel))
+/// Whether Play of `profile` uses the addon.
+pub fn on_in(store: &Store, profile: &str) -> bool {
+    store
+        .profile(profile)
+        .is_ok_and(|p| !p.is_vanilla() && p.enabled().any(|id| id == ID))
+}
+
+/// The files the installed copy declares that are gone, as an antivirus removes them: its DLLs, its data and its
+/// program.
+pub fn missing(store: &Store) -> Vec<String> {
+    let Some(m) = store.addons().ok().and_then(|mut all| all.remove(ID)) else {
+        return Vec::new();
+    };
+    let dir = store.addons_dir().join(ID);
+    let mut gone: Vec<String> = files::check(&dir, &m)
+        .into_iter()
+        .filter(|d| d.stops && d.problem == Problem::Missing)
+        .map(|d| d.path)
+        .collect();
+    let program = m.launcher.as_ref().and_then(|l| l.program());
+    gone.extend(
+        program
+            .filter(|rel| !dir.join(rel).is_file() && !gone.iter().any(|g| g == rel))
+            .map(str::to_owned),
+    );
+    gone
 }
 
 pub fn broken(store: &Store) -> Option<Version> {
-    program(store)
-        .filter(|p| !p.is_file())
-        .and_then(|_| installed(store))
+    (!missing(store).is_empty()).then(|| installed(store)).flatten()
 }
 
-pub fn release_of(version: &Version, timeout: Duration) -> std::result::Result<Release, Failure> {
-    fetch_releases(timeout)?
-        .into_iter()
+/// The release of `version`, else the newest one `fits` accepts.
+fn pick<'a>(
+    releases: &'a [Release],
+    version: &Version,
+    fits: impl Fn(&Release) -> bool,
+) -> Option<&'a Release> {
+    releases
+        .iter()
         .find(|r| r.version().as_ref() == Some(version) && ready(r))
-        .ok_or_else(|| Failure::Failed(format!("{NAME} {version} is not among its recent releases")))
+        .or_else(|| {
+            let mut newest: Vec<&Release> = releases
+                .iter()
+                .filter(|r| !r.draft && !r.prerelease && ready(r) && r.version().is_some())
+                .collect();
+            newest.sort_by_key(|r| std::cmp::Reverse(r.version()));
+            newest.into_iter().find(|r| fits(r))
+        })
+}
+
+fn launcher_version() -> Version {
+    Version::parse(env!("CARGO_PKG_VERSION")).expect("the workspace version")
+}
+
+/// The release to install `version` again from: its own, or the newest this launcher can run when it is gone.
+pub fn release_of(
+    store: &Store,
+    version: &Version,
+    timeout: Duration,
+) -> std::result::Result<Release, Failure> {
+    let releases = fetch_releases(timeout)?;
+    let launcher = launcher_version();
+    pick(&releases, version, |r| {
+        requirement(store, r).is_ok_and(|needs| needs.matches(&launcher))
+    })
+    .cloned()
+    .ok_or_else(|| Failure::Failed(format!("no release of {NAME} can be installed again")))
+}
+
+/// The release of `version`, asked for in a single try, for Play, which waits on it.
+pub fn release_now(version: &Version, timeout: Duration) -> Result<Release> {
+    let text = release::get_once(LIST_URL, timeout)?
+        .read_to_string()
+        .map_err(|e| Error::Other(format!("{LIST_URL}: {e}")))?;
+    let releases: Vec<Release> =
+        serde_json::from_str(&text).map_err(|e| Error::Other(format!("{LIST_URL}: {e}")))?;
+    pick(&releases, version, |_| false)
+        .cloned()
+        .ok_or_else(|| Error::Other(format!("there is no release {version} of {NAME}")))
+}
+
+/// Installs `release` over the installed copy, and says which of its files are gone again straight after.
+pub fn install_again(store: &Store, release: &Release) -> Result<(Version, Vec<String>)> {
+    let version = install_release(store, release, &launcher_version(), &Quiet)?;
+    Ok((version, missing(store)))
 }
 
 pub fn repair(store: &Store, release: &Release) -> Result<Version> {
-    let launcher = Version::parse(env!("CARGO_PKG_VERSION")).expect("the workspace version");
-    let version = install_release(store, release, &launcher, &Quiet)?;
-    match program(store).filter(|p| !p.is_file()) {
-        Some(p) => Err(Error::Other(format!(
-            "{} is still missing after installing {NAME} {version}; an antivirus most likely removes it. \
-             Allow {} in your antivirus, then press Play again",
-            p.display(),
-            store.addons_dir().join(ID).display()
-        ))),
-        None => Ok(version),
+    let (version, gone) = install_again(store, release)?;
+    if gone.is_empty() {
+        return Ok(version);
     }
+    Err(Error::Other(format!(
+        "{} is still missing after installing {NAME} {version}; an antivirus most likely removes it. \
+         Allow {} in your antivirus, then press Play again",
+        gone.join(", "),
+        store.addons_dir().join(ID).display()
+    )))
 }
 
 // Checked before installing, because a launcher only checks an addon's
@@ -247,15 +316,22 @@ pub(crate) mod testing {
         None,
         Declared,
         Shipped,
+        /// Ships a native DLL, `DLL`.
+        Native,
     }
+
+    pub const DLL: &str = "native/simplified.dll";
 
     pub fn package_with(path: &Path, version: &str, launcher: &str, program: Helper) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let helper = match program != Helper::None {
+        let helper = match matches!(program, Helper::Declared | Helper::Shipped) {
             true => format!(
                 r#","launcher":{{"program":{{"{}":"{PROGRAM}"}},"build":true}}"#,
                 std::env::consts::OS
             ),
+            false if program == Helper::Native => {
+                format!(r#","operations":{{"native":[{{"dll":"{DLL}"}}]}}"#)
+            }
             false => String::new(),
         };
         let manifest = format!(
@@ -269,6 +345,11 @@ pub(crate) mod testing {
             z.start_file(PROGRAM, zip::write::SimpleFileOptions::default())
                 .unwrap();
             std::io::Write::write_all(&mut z, b"helper").unwrap();
+        }
+        if program == Helper::Native {
+            z.start_file(DLL, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut z, b"MZ\x90\x00").unwrap();
         }
         z.finish().unwrap();
     }
@@ -472,6 +553,45 @@ mod tests {
         let release = testing::seed_with(&store, "0.7.0", ">=1.3.0", Helper::Declared);
         let err = repair(&store, &release).unwrap_err().to_string();
         assert!(err.contains("an antivirus most likely removes it"), "{err}");
+        std::fs::remove_dir_all(&store.root).ok();
+    }
+
+    #[test]
+    fn installs_again_a_copy_that_lost_a_dll_its_manifest_names() {
+        let store = testing::store("dll");
+        let release = testing::seed_with(&store, "0.7.0", ">=1.3.0", Helper::Native);
+        assert_eq!(install_again(&store, &release).unwrap(), (v("0.7.0"), Vec::new()));
+        let dll = store.addons_dir().join(ID).join(testing::DLL);
+        std::fs::remove_file(&dll).unwrap();
+        assert_eq!(missing(&store), [testing::DLL]);
+        assert_eq!(broken(&store), Some(v("0.7.0")));
+        let release = testing::seed_with(&store, "0.7.0", ">=1.3.0", Helper::Native);
+        assert_eq!(repair(&store, &release).unwrap(), v("0.7.0"));
+        assert!(dll.is_file());
+        assert_eq!(broken(&store), None);
+        std::fs::remove_dir_all(&store.root).ok();
+    }
+
+    #[test]
+    fn takes_the_installed_release_else_the_newest_that_fits() {
+        let releases = [release("v0.8.0"), release("v0.7.0"), release("v0.9.0")];
+        let tag = |version: &str, fits: fn(&Release) -> bool| {
+            pick(&releases, &v(version), fits).map(|r| r.tag_name.as_str())
+        };
+        assert_eq!(tag("0.7.0", |_| true), Some("v0.7.0"));
+        assert_eq!(tag("0.6.0", |_| true), Some("v0.9.0"));
+        assert_eq!(tag("0.6.0", |r| r.tag_name != "v0.9.0"), Some("v0.8.0"));
+        assert_eq!(tag("0.6.0", |_| false), None);
+    }
+
+    #[test]
+    fn play_uses_it_only_once_installed_and_never_in_vanilla() {
+        let store = testing::store("on-in");
+        assert!(!on_in(&store, "default"));
+        let release = testing::seed(&store, "0.7.0", ">=1.3.0");
+        install_again(&store, &release).unwrap();
+        assert!(on_in(&store, "default"));
+        assert!(!on_in(&store, crate::profile::VANILLA));
         std::fs::remove_dir_all(&store.root).ok();
     }
 

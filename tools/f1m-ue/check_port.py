@@ -117,7 +117,12 @@ def check(folder):
 def main(argv):
     failed = False
     for folder in argv:
-        errors, warnings = check(folder)
+        try:
+            errors, warnings = check(folder)
+        except (OSError, ValueError, KeyError) as error:
+            print(f'error: {folder}: {error}')
+            failed = True
+            continue
         for line in errors:
             print('error:', line)
         for line in warnings:

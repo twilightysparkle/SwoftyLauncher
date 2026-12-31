@@ -757,16 +757,19 @@ impl Bundle {
             skipped: c.skipped,
             automatic: report.automatic.is_some(),
         };
+        let user = super::user_folder::this_user();
+        for entry in &mut bundle.entries {
+            super::user_folder::clean(entry, &user);
+        }
         let perf = newest_perf(live_perf, sessions);
         let summary = bundle.summary(&from, report, stamp, perf, found, &loader);
-        bundle.entries.insert(
-            0,
-            Entry {
-                path: "summary.txt".into(),
-                data: redact_page_tokens(summary.as_bytes()).unwrap_or_else(|| summary.into_bytes()),
-                note: None,
-            },
-        );
+        let mut entry = Entry {
+            path: "summary.txt".into(),
+            data: redact_page_tokens(summary.as_bytes()).unwrap_or_else(|| summary.into_bytes()),
+            note: None,
+        };
+        super::user_folder::clean(&mut entry, &user);
+        bundle.entries.insert(0, entry);
         bundle
     }
 }

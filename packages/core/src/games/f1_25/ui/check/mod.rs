@@ -46,6 +46,11 @@ pub(super) fn parsed(data: &[u8]) -> swofty_formats::Result<std::rc::Rc<Pkg>> {
     })
 }
 
+/// Drops the packages [`parsed`] keeps for the calling thread.
+pub(crate) fn forget() {
+    PARSED.with(|kept| *kept.borrow_mut() = Vec::new());
+}
+
 #[derive(Clone, Copy)]
 pub struct UiInput<'a> {
     pub resource: &'a str,

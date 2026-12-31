@@ -1955,6 +1955,19 @@ int Store::add(const std::string &addon, const std::string &registry, const std:
     return SWOFTY_ASSET_OK;
 }
 
+bool Store::from_data_file(const std::string &registry, const std::string &id)
+{
+    std::lock_guard g(d->mu);
+    Reg *r = d->reg(registry);
+    if (!r)
+        return false;
+    auto it = r->provs.find(id);
+    if (it == r->provs.end() || it->second.empty())
+        return false;
+    const std::string &source = it->second.back().source;
+    return source.size() > 5 && source.compare(source.size() - 5, 5, ".json") == 0;
+}
+
 int Store::put_older(const std::string &addon, const std::string &registry, const std::string &key, const Value *value,
                      const std::string &source)
 {

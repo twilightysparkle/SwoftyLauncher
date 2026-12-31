@@ -392,8 +392,17 @@ impl Addon {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .ok_or_else(|| format!("{} has no name", path.display()))?;
+            let dest = self.items_dir().join(name);
+            if dest.exists()
+                && path
+                    .canonicalize()
+                    .is_ok_and(|src| dest.canonicalize().is_ok_and(|dst| dst == src))
+            {
+                lines.push(format!("Already imported {name}"));
+                continue;
+            }
             host.progress(i as f32 / paths.len() as f32, &format!("Importing {name}"));
-            std::fs::copy(path, self.items_dir().join(name)).map_err(|e| format!("{name}: {e}"))?;
+            std::fs::copy(path, dest).map_err(|e| format!("{name}: {e}"))?;
             lines.push(format!("Imported {name}"));
         }
         Ok(lines)
@@ -501,4 +510,39 @@ fn main() {
 fn is_item(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+}
+
+#[cfg(test)]
+mod regression_helper_reimport {
+    use super::*;
+    #[test]
+    fn helper_reimport() {
+        let dir = std::env::temp_dir().join(format!(
+            "example-{}-{}",
+            module_path!().replace(':', "_"),
+            std::process::id()
+        ));
+        let addon = Addon {
+            data_dir: dir.clone(),
+            cache_dir: dir.clone(),
+            vanilla: false,
+            seen: None,
+            running: false,
+            tab: String::new(),
+            colours: false,
+        };
+        std::fs::create_dir_all(addon.items_dir()).unwrap();
+        let file = addon.items_dir().join("track.EXMOD");
+        std::fs::write(&file, b"data").unwrap();
+        let mut host = Host {
+            lines: std::io::stdin().lock().lines(),
+            out: std::io::stdout().lock(),
+            next: 0,
+        };
+        let result = addon.import(&mut host, std::slice::from_ref(&file));
+        let data = std::fs::read(file).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(result.unwrap(), ["Already imported track.EXMOD"]);
+        assert_eq!(data, b"data");
+    }
 }

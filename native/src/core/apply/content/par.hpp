@@ -12,7 +12,10 @@ namespace swofty_core::apply::content::par {
 
 inline constexpr unsigned MAX_THREADS = 8;
 
-inline void each(size_t n, const std::function<void(size_t)> &fn)
+// Runs first on every thread each() starts, not on the calling one.
+using Start = void (*)();
+
+inline void each(size_t n, const std::function<void(size_t)> &fn, Start start = nullptr)
 {
     unsigned cores = std::thread::hardware_concurrency();
     size_t workers = std::min<size_t>(n, std::clamp<unsigned>(cores > 1 ? cores - 1 : 1, 1, MAX_THREADS));
@@ -30,7 +33,11 @@ inline void each(size_t n, const std::function<void(size_t)> &fn)
     std::vector<std::thread> pool;
     for (size_t k = 1; k < workers; k++) {
         try {
-            pool.emplace_back(drain);
+            pool.emplace_back([&] {
+                if (start)
+                    start();
+                drain();
+            });
         } catch (...) {
             break;
         }

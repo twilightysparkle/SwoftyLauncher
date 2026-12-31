@@ -7,8 +7,9 @@
 // 0x10-byte {allocator, TeamRecord*} entries indexed by stat id (set 0 = the database teams; Ent_EntrantsSystem_AddTeam
 // adds to set 1 at system+0x2d8; RemoveTeam refuses set 0, "preloaded"). Every text field is a fixed string holder of
 // 0x98 bytes {vtable &UNK_145613670 +0, capacity 0x80 +8, char *ptr +0x10, char buf[0x80] +0x18}; the rows below
-// name the ptr of each holder (holder = row offset - 0x10). Colours are the database's signed ARGB int32 read without a
-// null check (a missing colour key crashes the loader). Layout write-up: kb:subsystems/teams.md#team-record.
+// name the ptr of each holder (holder = row offset - 0x10). Colours are int32, read without a null check (a missing
+// colour key crashes the loader): ARGB in the database file, bytes R, G, B, A in memory (Gdb_HashMap_Insert swaps red
+// and blue at 0x1445a1ad4-0x1445a1aeb and 0x1445a1f30-0x1445a1f47). Layout write-up: kb:subsystems/teams.md#team-record.
 struct TeamRecord {
     /* 0x000 */ uint32_t key;           // L2 decomp:re/decomp/142469440.c;decomp:re/decomp/140cdbd40.c;xref:0x14246c499,0x140cdbd53 stat_id << 16 (low byte = set, 0 here); Team_Insert_RecordByStatId indexes its slots by the high word
     /* 0x018 */ char *label;            // L2 decomp:re/decomp/142469440.c;xref:0x142469c56,0x1416a3ade,0x141879897 the row's _metadata_ label (Gdb_Get_RowName); the logo/badge key format sites read this pointer through the stat-id slots (mov rdi,[slots+id*0x10+8]; mov r8,[rdi+0x18] at 0x1416a3ad9/0x1416a3ade and 0x141879892/0x141879897)
@@ -22,13 +23,13 @@ struct TeamRecord {
     /* 0x4d8 */ char *timing_tower_texture_path; // L2 decomp:re/decomp/142469440.c;xref:0x14246a896 timing_tower_texture_path
     /* 0x560 */ uint8_t animation_set;  // L2 decomp:re/decomp/142469440.c;xref:0x1424699a4,0x14246bf5c stat_id of the animation_set label's row in entrants.animation.driver_animation_sets (0xff when empty)
     /* 0x561 */ uint8_t audio_id;       // L2 decomp:re/decomp/142469440.c;xref:0x14246ada9 audio_id (0 when absent)
-    /* 0x564 */ int32_t primary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246adcc signed ARGB, no null check
-    /* 0x568 */ int32_t secondary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae0a signed ARGB, no null check
-    /* 0x56c */ int32_t tertiary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae48 signed ARGB, no null check
-    /* 0x570 */ int32_t team_wear_primary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246adeb signed ARGB, no null check
-    /* 0x574 */ int32_t team_wear_secondary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae29 signed ARGB, no null check
-    /* 0x578 */ int32_t team_wear_tertiary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae67 signed ARGB, no null check
-    /* 0x57c */ int32_t ui_team_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae86 signed ARGB, no null check
+    /* 0x564 */ int32_t primary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246adcc bytes R, G, B, A, no null check
+    /* 0x568 */ int32_t secondary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae0a bytes R, G, B, A, no null check
+    /* 0x56c */ int32_t tertiary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae48 bytes R, G, B, A, no null check
+    /* 0x570 */ int32_t team_wear_primary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246adeb bytes R, G, B, A, no null check
+    /* 0x574 */ int32_t team_wear_secondary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae29 bytes R, G, B, A, no null check
+    /* 0x578 */ int32_t team_wear_tertiary_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae67 bytes R, G, B, A, no null check
+    /* 0x57c */ int32_t ui_team_colour; // L2 decomp:re/decomp/142469440.c;xref:0x14246ae86 bytes R, G, B, A, no null check; menus and result bars drawing it is read from code, not seen in game
     /* 0x580 */ uint8_t nationality;    // L2 decomp:re/decomp/142469440.c;xref:0x14246b0da stat_id of the nationality label's row in entrants.nationality (0 when unresolved)
     /* 0x581 */ uint8_t team_boss;      // L2 decomp:re/decomp/142469440.c;xref:0x14246b44f stat_id of the team_boss label's row in entrants.characters (0xff when empty)
     /* 0x582 */ uint16_t expression_label; // L2 decomp:re/decomp/142469440.c;xref:0x14246b29a stat_id of the expression_label label's row in entrants.expression_label (0 when empty)

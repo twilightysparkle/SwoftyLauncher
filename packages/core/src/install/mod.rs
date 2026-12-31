@@ -28,6 +28,7 @@ mod apply;
 mod checks;
 mod copy;
 mod files;
+pub(crate) mod folders;
 mod originals;
 mod record;
 mod restore;

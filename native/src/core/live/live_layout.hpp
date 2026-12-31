@@ -61,6 +61,9 @@ constexpr uintptr_t max_deploy = 0x28, capacity = 0x60;
 constexpr uintptr_t live_lo = 0x19c8, live_hi = 0x1a6c;
 constexpr uintptr_t harvest_lap = 0x19c8, deploy_lap = 0x19d0, energy = 0x19f0, lap_limit = 0x19f4;
 constexpr uintptr_t harvest_k = 0x1a00, harvest_h = 0x1a04, deploy = 0x1a14, mode = 0x1a68;
+// CarErs.override_active, the byte the game's UDP packets send as overtake active (Game_TelemetryUdp_UpdateCarDrsAndDamage).
+// It moved with mode on both 1.0.145 builds (+0x1a66), so it is read at its KB distance from mode.
+constexpr uintptr_t overtake_active = 0x1a62;
 }
 
 namespace progress {

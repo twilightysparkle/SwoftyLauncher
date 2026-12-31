@@ -165,5 +165,16 @@ class RaceView(unittest.TestCase):
         self.assertAlmostEqual(minimap.world_frame(6, (0.0, 0.0), 1.0)[1], 90.0)
 
 
+class SpeedExtras(unittest.TestCase):
+    def test_a_speed_map_without_the_track_2_path_does_not_crash(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+               '<path id="track" d="M10,10 L90,10 L90,90 L10,90Z"/></svg>')
+        drawn = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+        line = {'lap': [[0, 0, 0], [100, 0, 0], [100, 100, 0], [0, 100, 0]], 'start': [0, 0, 0]}
+        out = minimap.extras(svg, 'Speed', drawn, lambda q: q, None, 0, line, lambda q: q)
+        self.assertIn('class="cls-', out)
+        self.assertIn('</svg>', out)
+
+
 if __name__ == '__main__':
     unittest.main()

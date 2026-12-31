@@ -461,6 +461,19 @@ static void test_cars()
     expect(swofty::live::drs_allowed(n.details[0]) == true && swofty::live::pit_limiter(n.details[0]) == true,
            "2026 Car Status gives DRS allowed and the limiter");
 
+    Bytes who26 = packet(2026, 4, 1470);
+    who26[29] = 2;
+    who26[30 + 1] = 0x2c, who26[30 + 2] = 1, who26[30 + 5] = 0xe1, who26[30 + 6] = 1;
+    who26[30 + 47] = 3;
+    who26[30 + 48] = 0x80, who26[30 + 49] = 0x20, who26[30 + 50] = 0xf0;
+    who26[30 + 60 + 48] = 0xff;
+    feed(v, who26);
+    n = snapshot();
+    merge(v, n);
+    expect(n.details[0].driver_id == 300 && n.details[0].team_id == 481 && swofty::live::team_colour(n.details[0]) == 0x8020f0u &&
+               !swofty::live::team_colour(n.details[1]),
+           "2026 Participants: the first livery colour, none when the game sends no colour");
+
     Bytes lap24 = packet(2024, 2, 1131);
     lap24[29 + 30 + 12] = 3;
     putf(lap24, 29 + 26, 2.5f);

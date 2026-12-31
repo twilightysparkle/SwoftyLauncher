@@ -138,6 +138,28 @@ DWORD WINAPI settle(LPVOID arg)
 
 namespace runtime {
 
+bool named_heap_usage(const char *name, uint64_t &allocated, uint64_t &size)
+{
+    static const uintptr_t registry_at = runtime::find(HEAP_REGISTRY, "setup", "heap");
+    static uint64_t heap;
+    uint64_t registry = 0, vtable = 0, get = 0;
+    if (!heap) {
+        if (!read_game(registry_at, &registry, sizeof registry) || !read_game(registry, &vtable, sizeof vtable) ||
+            !read_game(vtable + 8, &get, sizeof get) || !get)
+            return false;
+        heap = reinterpret_cast<uint64_t (*)(uint64_t, const char *)>(get)(registry, name);
+    }
+    GameReader rd;
+    neheap::Heap found;
+    if (!heap || !neheap::decode(rd, uintptr_t(heap), found) || std::strcmp(found.name, name)) {
+        heap = 0;
+        return false;
+    }
+    allocated = found.allocated;
+    size = found.size;
+    return true;
+}
+
 void part_pool_setup()
 {
     static bool done;

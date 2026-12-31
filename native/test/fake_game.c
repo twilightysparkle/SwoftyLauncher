@@ -3699,6 +3699,41 @@ static void test_gamelog(int on)
     expect(gamelog_body_calls == 0, "gamelog: the overwritten logger never runs the game's own body");
 }
 
+// The core takes a tick more than 2 ms after the last one for a new frame (and a tick 33 ms after the claimed one claims
+// again), so the second tick of a frame is only known to be nested when the pair ran within less than that: the call counts
+// of a pair that was held up are dropped and the pair is driven again.
+static void test_flow_frames(void)
+{
+    enum { ATTEMPTS = 50 };
+    LARGE_INTEGER freq, from, to;
+    QueryPerformanceFrequency(&freq);
+    double ms = 0;
+    int64_t first = 0, frame = 0, nested = 0;
+    int attempt = 0;
+    do {
+        attempt++;
+        Sleep(40);
+        int64_t before = probe[38];
+        fake_flow();
+        first = probe[38] - before;
+        Sleep(40);
+        QueryPerformanceCounter(&from);
+        fake_flow();
+        frame = probe[38] - before;
+        fake_flow();
+        nested = probe[38] - before;
+        QueryPerformanceCounter(&to);
+        ms = (to.QuadPart - from.QuadPart) * 1000.0 / freq.QuadPart;
+    } while (ms >= 1.5 && attempt < ATTEMPTS);
+    printf("      drove the flow tick: two frames 40 ms apart, the second with a nested tick (%.3f ms from the second "
+           "frame's tick to the nested one's return, %d repeat(s)); callbacks %lld, %lld, %lld\n",
+           ms, attempt - 1, (long long)first, (long long)frame, (long long)nested);
+    expect(ms < 1.5, "events: a frame and its nested tick ran close enough together to be one frame");
+    expect(first == 1 && frame == 2 && nested == 2,
+           "events: the frame callback t_events_early queued at ON_LOAD fired once per frame after the setup armed it, not "
+           "on the nested tick");
+}
+
 static void test_deadlock_warn(void)
 {
     wchar_t pattern[MAX_PATH];
@@ -4396,15 +4431,9 @@ int main(int argc, char **argv)
         assets_late();
 
     if (main_argc > 1 && !strcmp(main_argv[1], "trigger")) {
-        fake_flow();
-        Sleep(40);
-        fake_flow();
-        fake_flow();
-        printf("      drove the flow tick three times: two frames 40 ms apart, the second with a nested tick\n");
+        test_flow_frames();
         expect((probe[39] & 3) == 3, "events: at ON_LOAD, before the events setup, t_events_early saw available() true and "
                                      "on_frame ok");
-        expect(probe[38] == 2, "events: the frame callback t_events_early queued at ON_LOAD fired once per frame after "
-                               "the setup armed it, not on the nested tick");
     }
 
     if (main_argc > 1 &&

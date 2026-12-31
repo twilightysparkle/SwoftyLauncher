@@ -66,6 +66,7 @@ constexpr Subsystem SUBSYSTEMS[] = {
     {"direct start", Start::ready, direct_start_setup},
     {"session loader probe", Start::ready, session_loader_setup},
     {"part pool log", Start::ready, part_pool_setup},
+    {"lobby loop log", Start::ready, lobby_loop_setup},
     {"graphics heap log", Start::ready, graphics_heap_setup},
     {"pit probe", Start::ready, pit_probe_setup},
     {"field census", Start::ready, field_census_setup},

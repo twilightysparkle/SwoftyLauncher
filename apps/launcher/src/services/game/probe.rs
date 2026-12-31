@@ -19,6 +19,7 @@ use super::discovery::discover_all;
 use super::import_retry::retry_import;
 use super::restore::recover_stale;
 use super::vault_watch::watch_vault;
+use crate::app::app_log;
 
 pub struct Probe {
     pub install: Option<Copies>,
@@ -111,8 +112,11 @@ pub(super) fn build_state(store: &Store) -> Option<Busy> {
     let live = Busy::live(&store.root);
     if live.is_none() {
         match recover_stale(store) {
-            Ok(lines) => lines.iter().for_each(|l| eprintln!("swofty-launcher: {l}")),
-            Err(e) => eprintln!("swofty-launcher: could not clean up an unfinished build: {e}"),
+            Ok(done) => done
+                .lines
+                .iter()
+                .for_each(|l| app_log::scrubbed(&format!("[restore] {l}"))),
+            Err(e) => app_log::scrubbed(&format!("[restore] could not clean up an unfinished build: {e}")),
         }
         if let Ok(Some(_lock)) = SessionLock::try_acquire(&store.root) {
             Busy::clear(&store.root);

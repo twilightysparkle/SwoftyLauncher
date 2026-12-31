@@ -234,7 +234,7 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let freed = cx
                 .background_executor()
-                .spawn(async move { swofty_core::cache::link::remove(&game) })
+                .spawn(async move { swofty_core::cache::link::discard(&game) })
                 .await;
             this.update_in(cx, |s, window, cx| {
                 s.settings.clearing = false;

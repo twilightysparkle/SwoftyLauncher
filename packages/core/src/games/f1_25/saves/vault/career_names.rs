@@ -149,6 +149,10 @@ type FileKey = Option<(std::path::PathBuf, Option<std::time::SystemTime>, u64)>;
 
 static LOADED: std::sync::Mutex<Option<(Vec<FileKey>, Names)>> = std::sync::Mutex::new(None);
 
+pub(crate) fn forget() {
+    *LOADED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 fn file_key(p: &Path) -> (std::path::PathBuf, Option<std::time::SystemTime>, u64) {
     let meta = std::fs::metadata(p).ok();
     (

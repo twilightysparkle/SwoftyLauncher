@@ -58,7 +58,7 @@ An antivirus such as Windows Defender can delete, quarantine or block the launch
 To fix it:
 
 1. Close F1 25 if it is running.
-2. Open **Windows Security** > **Virus & threat protection** > **Protection history** and restore the files the dialog names.
+2. Open **Windows Security** > **Virus & threat protection** > **Protection history** and restore the files the dialog names. With another antivirus program, look in its own quarantine or security history, restore the files and exclude the launcher folder and `%LOCALAPPDATA%\Swofty`.
 3. Add exclusions for the game folder and the launcher folder (`%LOCALAPPDATA%\Programs\SwoftyLauncher`). McAfee drops an exclusion when the file changes, so after a launcher update the block can come back: exclude the folder if McAfee lets you, or report the false alarm to McAfee.
 4. Press **Play** again.
 

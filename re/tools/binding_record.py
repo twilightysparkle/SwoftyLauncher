@@ -8,7 +8,7 @@ it reads, so bindgen, kb_lint and sigcheck see one knowledge base.
 Records are read from pull requests, so the parser treats every file as hostile: a size cap, UTF-8 only, strict JSON
 without NaN, Infinity or duplicate keys, exact key sets and bounded strings.
 """
-import copy, hashlib, json, os, re, stat
+import copy, hashlib, json, math, os, re, stat
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RE_DIR = os.path.dirname(HERE)
@@ -68,8 +68,14 @@ def parse_json(data, max_bytes=MAX_BYTES):
     def constant(name):
         raise RecordError(f'{name} is not valid JSON')
 
+    def finite(raw):
+        value = float(raw)
+        if not math.isfinite(value):
+            raise RecordError('number outside the finite range')
+        return value
+
     try:
-        return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+        return json.loads(text, object_pairs_hook=pairs, parse_constant=constant, parse_float=finite)
     except RecordError:
         raise
     except RecursionError:

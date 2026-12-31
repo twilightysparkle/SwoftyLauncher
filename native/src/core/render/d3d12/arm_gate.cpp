@@ -145,6 +145,12 @@ template <class Call> HRESULT gated(int which, void *caller, Call call)
     }
     if (!e.first.exchange(false))
         return call();
+    if (which == DEVICE) {
+        if (const double since = perf::since_database_edits(); since >= 0)
+            swofty::log("[start] the first graphics device came %.1f s after the database edits, the core's own wait for it "
+                        "%.1f s",
+                        since, waited / 1000);
+    }
     perf::Stopwatch took;
     HRESULT hr = call();
     double ms = took.total_ms();
@@ -154,6 +160,7 @@ template <class Call> HRESULT gated(int which, void *caller, Call call)
                 static_cast<unsigned long>(hr));
     swofty::log(perf::STEP_LINE, waited, (std::string("d3d12 first ") + e.name + " outside the arm, waiting for it").c_str());
     swofty::log(perf::STEP_LINE, ms, (std::string("d3d12 first ") + e.name + " outside the arm, the call").c_str());
+    perf::ran((std::string("d3d12 first ") + e.name).c_str());
     if (e.kept)
         unhook(e);
     return hr;

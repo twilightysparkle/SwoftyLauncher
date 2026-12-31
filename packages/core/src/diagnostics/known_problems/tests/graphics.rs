@@ -716,3 +716,16 @@ fn an_earlier_survived_failure_does_not_explain_the_end() {
         assert!(!e.vulkan_out_of_memory, "{name}");
     }
 }
+
+#[test]
+fn a_cleaned_report_still_places_a_module_in_the_game_folder() {
+    let report = module_report(r"C:\Users\Jane Doe\Games\F1 25\OptiScaler\libxess.dll")
+        .replace(r"C:\Games\", r"C:\Users\Jane Doe\Games\");
+    let cleaned =
+        crate::diagnostics::send_logs::user_folder::hide_user_folders(report.as_bytes(), &[]).unwrap();
+    let cleaned = String::from_utf8(cleaned).unwrap();
+    assert!(!cleaned.contains("Jane"), "{cleaned}");
+    let mut e = ev(PROTON_LOADER, &["F1_25.exe", "OptiScaler", "dxgi.dll"]);
+    e.report = Some(cleaned);
+    assert_eq!(diagnose(&e).unwrap().id, "graphics_mods");
+}

@@ -41,6 +41,7 @@ struct TileEntry {
     Tile *tile; // L3 stable
 };
 static_assert(offsetof(TileEntry, tile) == 0x8);
+static_assert(sizeof(TileEntry) == 0x10);
 
 struct TileList {
     uint8_t _pad_0x0[0x78];

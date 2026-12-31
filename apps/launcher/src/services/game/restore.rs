@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use swofty_core::cache::cleanup;
-use swofty_core::game_folder::recovery::{self, Scope, SessionLock};
+use swofty_core::game_folder::recovery::{self, SessionLock, Unfinished};
 use swofty_core::install::Game;
 use swofty_core::platform::process::{game_processes, game_running_in};
 use swofty_core::store::Store;
@@ -13,19 +13,29 @@ use super::discovery::discover;
 /// At launcher start: put back what an unfinished `swofty run` session left
 /// in the game folder, unless a session is still live. A `swofty apply`
 /// install stays.
-pub fn recover_stale(store: &Store) -> Result<Vec<String>, String> {
-    if !game_processes().is_empty() {
-        return Ok(Vec::new());
+pub fn recover_stale(store: &Store) -> Result<Unfinished, String> {
+    // The start-up restore and the status probe take turns, so the second one sees what the first could not finish.
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let skipped = |why| {
+        Ok(Unfinished {
+            skipped: recovery::session_left_open(&store.root).then_some(why),
+            ..Unfinished::default()
+        })
+    };
+    let running = || !game_processes().is_empty();
+    // Both before the game folder is looked for: an error there must not count a live session's journal.
+    if running() {
+        return skipped(recovery::SKIPPED_RUNNING);
+    }
+    if SessionLock::held_elsewhere(&store.root) {
+        return skipped(recovery::SKIPPED_HELD);
     }
     let Some(install) = discover(store) else {
-        return Ok(Vec::new());
-    };
-    let Some(lock) = SessionLock::try_acquire(&store.root).map_err(|e| e.to_string())? else {
-        return Ok(Vec::new());
+        return skipped("F1 25 was not found");
     };
     let g = Game::locate(&store.root, install.dir).map_err(|e| e.to_string())?;
-    let r = recovery::recover(&lock, &store.root, &g, Scope::Sessions).map_err(|e| e.to_string())?;
-    Ok(r.lines())
+    recovery::recover_unfinished(&store.root, &g, &running).map_err(|e| e.to_string())
 }
 
 /// How long Restore game folder waits for a Play that still holds the game

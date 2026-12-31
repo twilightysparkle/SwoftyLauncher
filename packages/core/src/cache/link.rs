@@ -498,11 +498,13 @@ pub fn unlinkable(game: &Path) -> Option<String> {
     why.map(|e| e.to_string())
 }
 
-/// Deletes the cached copies, keeping the originals an install moved aside; the bytes they held.
+/// Deletes the cached copies, keeping the originals an install moved aside; the bytes they held. What can't be
+/// deleted stays, and nothing fails for it.
 pub fn discard(game: &Path) -> u64 {
     let overlay = root(game);
     let held = crate::data::space::dir_size(&overlay);
     std::fs::remove_file(index_path(game)).ok();
+    std::fs::remove_file(index_path(game).with_extension("json.tmp")).ok();
     if overlay.is_symlink() {
         std::fs::remove_file(&overlay)
             .or_else(|_| std::fs::remove_dir(&overlay))
@@ -520,25 +522,9 @@ pub fn discard(game: &Path) -> u64 {
     held.saturating_sub(crate::data::space::dir_size(&overlay))
 }
 
+/// The bytes of the cached copies, without the originals kept beside them.
 pub fn size(game: &Path) -> u64 {
-    crate::data::space::dir_size(&dir(game))
-}
-
-/// Deletes the cache; the bytes it held.
-pub fn remove(game: &Path) -> u64 {
-    let held = size(game);
-    let path = dir(game);
-    if path.exists() && std::fs::remove_dir_all(&path).is_err() {
-        let mut left = Vec::new();
-        files(&path, &mut left);
-        for f in left {
-            crate::clear_readonly(&f);
-            std::fs::remove_file(&f).ok();
-        }
-        prune_empty(&path);
-        std::fs::remove_dir(&path).ok();
-    }
-    held.saturating_sub(size(game))
+    crate::data::space::dir_size(&root(game))
 }
 
 /// Whether `a` and `b` are on different volumes, when both are known.
@@ -1029,15 +1015,15 @@ mod tests {
     }
 
     #[test]
-    fn removing_the_cache_reports_what_it_held() {
-        let root = tmp("remove");
+    fn discarding_the_cache_reports_what_it_held() {
+        let root = tmp("discarded");
         let (built, game) = (root.join("built"), root.join("game"));
         put(&built.join("a.bin"), "12345");
         run(&built, &game, &["a.bin"]).unwrap();
         assert!(size(&game) >= 5);
-        assert!(remove(&game) >= 5);
+        assert!(discard(&game) >= 5);
         assert!(!dir(&game).exists());
-        assert_eq!(remove(&game), 0);
+        assert_eq!(discard(&game), 0);
         std::fs::remove_dir_all(&root).ok();
     }
 
@@ -1401,7 +1387,7 @@ mod tests {
                     mb / copied,
                     mb / flushed
                 );
-                remove(&game);
+                discard(&game);
             }
         }
         std::fs::remove_dir_all(&root).unwrap();

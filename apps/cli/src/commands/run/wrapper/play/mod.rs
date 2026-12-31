@@ -73,6 +73,12 @@ pub(crate) fn play(
         env: game_env(store, config, request, g, dir, proton.is_some(), placed_loader)?,
         proton,
     };
+    // The build ran in this process; from here it only waits for the game.
+    if let Some(line) =
+        swofty_core::diagnostics::live_memory::give_back_freed(swofty_core::build::forget_caches)
+    {
+        say("memory", &line);
+    }
     let copies_before: Vec<u32> = game_processes().iter().map(|g| g.pid).collect();
     let launched = SystemTime::now();
     std::fs::write(dir.join("game_start"), format!("{}\n", now_secs()))?;

@@ -8,6 +8,7 @@
 #include "core/assets/db_first_read.hpp"
 #include "core/assets/dbread_logic.hpp"
 #include "core/diagnostics/perf.hpp"
+#include "core/diagnostics/steps.hpp"
 #include "core/registry/table.hpp"
 
 #include <safetyhook.hpp>
@@ -535,6 +536,12 @@ bool row_edit(const swofty_core::apply::db::Row &row, Edit &e, std::string &why)
     return why.empty();
 }
 
+uint32_t edits_probe()
+{
+    static const uint32_t probe = perf::probe("core", "gamedb load edits");
+    return probe;
+}
+
 void boot16(uint8_t *db)
 {
     namespace ap = swofty_core::apply;
@@ -549,7 +556,12 @@ void boot16(uint8_t *db)
     ap::db::staging().open(
         [db, sane](const std::string &path) { return sane && !path.empty() && value_of(db, runtime::fnv64(path)) != nullptr; },
         usable);
-    ap::moments::boot_load(room_report);
+    {
+        static const uint32_t probe = perf::probe("core", "boot appliers");
+        perf::Scope timed(probe);
+        ap::moments::boot_load(room_report);
+    }
+    perf::Scope timed(edits_probe());
     std::vector<ap::db::Row> rows = ap::db::staging().close();
     uint64_t early_refused = 0;
     for (auto &r : ap::db::staging().take_refusals()) {
@@ -643,6 +655,7 @@ void boot16(uint8_t *db)
                     rows.size(), sequence.size(), t.overwrote, t.created, t.retyped, t.skipped, bad,
                     (unsigned long long)budget.admitted_keys, (unsigned long long)budget.refused_keys);
     ap::moments::write_room(room_report);
+    perf::database_edits_done();
 }
 
 void reserve_target(safetyhook::Context &c)
@@ -688,11 +701,9 @@ void reserve_target(safetyhook::Context &c)
 
 void *load_hook(void *db, void *cfg)
 {
-    static const uint32_t probe = perf::probe("core", "gamedb load edits");
     swofty::log("[assets] gamedb: Gdb_Load_GameDatabase(%p) entered on thread %lu", db, GetCurrentThreadId());
     void *r = h_load.call<void *>(db, cfg);
     runtime::db_first_read::loaded();
-    perf::Scope p(probe);
     auto d = static_cast<uint8_t *>(db);
     {
         std::lock_guard<std::mutex> g(edits_lock);
@@ -703,6 +714,7 @@ void *load_hook(void *db, void *cfg)
         runtime::Robin map{d + DB_MAP};
         if (!room_report.file_records && map.sane())
             room_report.file_records = map.count();
+        perf::Scope timed(edits_probe());
         apply(d, "right after Gdb_Load_GameDatabase returned");
     }
     boot16(d);

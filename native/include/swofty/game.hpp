@@ -22,3 +22,4 @@
 #include <swofty/game/ui.hpp>
 #include <swofty/game/vm.hpp>
 #include <swofty/game/voice.hpp>
+#include <swofty/game/wearables.hpp>

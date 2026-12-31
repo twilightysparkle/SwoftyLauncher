@@ -204,8 +204,9 @@ static int alog_start(HANDLE file)
     return 1;
 }
 
-/* Nothing but a crash line is worth the reserved slots, a flush or a wait for the drive. */
-static int alog_urgent(const char *body) { return !strncmp(body, "[crash]", 7); }
+/* Nothing but a crash line, or one saying the starting window hangs (a few per start, and the process may be ended from
+   outside right after), is worth the reserved slots, a flush or a wait for the drive. */
+static int alog_urgent(const char *body) { return !strncmp(body, "[crash]", 7) || !strncmp(body, "[start] the game window", 23); }
 
 /* The writer has begun and is not gone, so it is the only one to write. */
 static int alog_running(Alog *a)

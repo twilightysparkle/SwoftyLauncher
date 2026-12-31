@@ -1,5 +1,6 @@
 #include "core/runtime/runtime.hpp"
 #include "core/runtime/settings.hpp"
+#include "core/runtime/write_behind.hpp"
 
 #include <swofty/mixin.hpp>
 
@@ -89,6 +90,7 @@ std::string addon_file(const Caller &c, const char *file, std::string &why)
         return why = "'" + f + "' is not a relative path inside swofty/addons/" + c.id + "/", std::string();
     std::string rel = "addons/" + c.id + "/" + f;
     uint64_t size = 0;
+    runtime::write_behind::settle(runtime::under_swofty(rel));
     if (!runtime::file_size(runtime::under_swofty(rel), &size))
         return why = "swofty/" + rel + " is missing", std::string();
     return rel;

@@ -402,7 +402,11 @@ pub(super) fn recover_with(
     let home = saves.join(&name);
     let put = (|| {
         std::fs::create_dir_all(&at.dir).map_err(io_err(&at.dir))?;
-        for file in &version.files {
+        for file in version
+            .files
+            .iter()
+            .filter(|f| !super::vault::locate::leftover(&f.name))
+        {
             let to = at
                 .path_of(&file.name)
                 .ok_or_else(|| Error::Other(format!("that version names an odd file, {}", file.name)))?;

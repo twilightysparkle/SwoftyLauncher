@@ -18,6 +18,16 @@ pub fn takes_updates(store: &Store, m: &AddonManifest) -> bool {
     !crate::addons::imported::is_import(m) || super::installed_from(store, m).is_some()
 }
 
+/// The installed version to download again: `m` came from the Addon Browser and its helper program is gone.
+pub fn lost_program(store: &Store, m: &AddonManifest) -> Option<semver::Version> {
+    let program = m.launcher.as_ref()?.program()?;
+    if store.addons_dir().join(&m.id).join(program).exists() {
+        return None;
+    }
+    super::installed_from(store, m)?;
+    Some(m.version.clone())
+}
+
 fn skipped_path(root: &Path) -> PathBuf {
     root.join(SKIPPED_FILE)
 }
@@ -52,6 +62,26 @@ pub fn clear_skipped(root: &Path) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::updates::managed::{self, testing};
+
+    #[test]
+    fn a_browser_addon_that_lost_its_program_can_be_downloaded_again() {
+        let store = testing::store("lost-program");
+        let release = testing::seed_with(&store, "0.7.0", ">=1.3.0", testing::Helper::Shipped);
+        managed::install_again(&store, &release).unwrap();
+        let m = store.addons().unwrap().remove(managed::ID).unwrap();
+        let program = store.addons_dir().join(managed::ID).join(testing::PROGRAM);
+        std::fs::remove_file(&program).unwrap();
+        assert_eq!(lost_program(&store, &m), None, "not from the Addon Browser");
+
+        let receipt = serde_json::json!({ "version": "0.7.0", "sha256": "00" });
+        crate::write_json_shared(&store.registry_install_path(&m.id), &receipt).unwrap();
+        assert_eq!(lost_program(&store, &m), Some(semver::Version::new(0, 7, 0)));
+
+        std::fs::write(&program, b"helper").unwrap();
+        assert_eq!(lost_program(&store, &m), None);
+        std::fs::remove_dir_all(&store.root).ok();
+    }
 
     #[test]
     fn clear_skipped_empties_saved_versions_and_returns_count() {

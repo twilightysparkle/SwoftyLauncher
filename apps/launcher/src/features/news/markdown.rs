@@ -338,18 +338,36 @@ impl Parser {
     }
 }
 
+#[cfg(test)]
+mod regression_news_fences {
+    use super::*;
+    #[test]
+    fn news_fences() {
+        assert_eq!(
+            parse("~~~~md\n~~~\n~~~~more\n~~~~~"),
+            vec![Block::Code("~~~\n~~~~more".into())]
+        );
+    }
+}
+
 pub fn parse(text: &str) -> Vec<Block> {
     let mut lines = text.lines().peekable();
     if lines.peek().map(|l| l.trim()) == Some("---") {
-        lines.next();
-        lines.by_ref().find(|l| l.trim() == "---");
+        let mut metadata = lines.clone();
+        metadata.next();
+        if metadata.any(|l| l.trim() == "---") {
+            lines = metadata;
+        }
     }
     let mut parser = Parser::default();
     let mut fence: Option<(String, String)> = None;
     while let Some(raw) = lines.next() {
         let line = raw.trim();
         if let Some((marker, code)) = &mut fence {
-            if line.starts_with(marker.as_str()) {
+            if line
+                .strip_prefix(marker.as_str())
+                .is_some_and(|tail| tail.bytes().all(|b| b == marker.as_bytes()[0]))
+            {
                 let code = std::mem::take(code);
                 fence = None;
                 parser.emit(Block::Code(code));
@@ -371,7 +389,8 @@ pub fn parse(text: &str) -> Vec<Block> {
         }
         if fence_start(line) {
             parser.flush();
-            fence = Some((line[..3].to_owned(), String::new()));
+            let width = line.bytes().take_while(|b| *b == line.as_bytes()[0]).count();
+            fence = Some((line[..width].to_owned(), String::new()));
             continue;
         }
         if line.starts_with(":::") {
@@ -466,6 +485,17 @@ fn closing(rest: &str, marker: &str) -> Option<usize> {
     None
 }
 
+#[cfg(test)]
+mod regression_description_links {
+    use super::*;
+    #[test]
+    fn description_links() {
+        let spans = inline("[track](https://example.org/Spa_(track))!");
+        assert_eq!(spans[0].link.as_deref(), Some("https://example.org/Spa_(track)"));
+        assert_eq!(spans[1].text, "!");
+    }
+}
+
 fn bracketed(rest: &str) -> Option<(&str, &str, usize)> {
     let mut depth = 0;
     let close = rest.char_indices().find_map(|(i, c)| {
@@ -477,7 +507,15 @@ fn bracketed(rest: &str) -> Option<(&str, &str, usize)> {
         (depth == 0).then_some(i)
     })?;
     let after = rest[close + 1..].strip_prefix('(')?;
-    let end = after.find(')')?;
+    let mut nesting = 1;
+    let end = after.char_indices().find_map(|(i, c)| {
+        match c {
+            '(' => nesting += 1,
+            ')' => nesting -= 1,
+            _ => {}
+        }
+        (nesting == 0).then_some(i)
+    })?;
     let target = after[..end].split_whitespace().next().unwrap_or_default();
     let target = target
         .strip_prefix('<')
@@ -650,7 +688,7 @@ mod tests {
                     false,
                     Some("https://launcher.swofty.net/using/mods")
                 ),
-                (" or x).", false, false, None),
+                (" or x.", false, false, None),
             ]
         );
     }
@@ -839,7 +877,7 @@ mod tests {
         let text: Vec<String> = cells.iter().map(|c| plain(c)).collect();
         assert_eq!(
             text,
-            ["alert(1)", "", "", "x)", "bold", "a", "", "https://ok.example"]
+            ["alert(1)", "", "", "x", "bold", "a", "", "https://ok.example"]
         );
     }
 
@@ -885,5 +923,17 @@ mod tests {
             )),
             ["columns[p:A ; p:B, p:C]"]
         );
+    }
+}
+
+#[cfg(test)]
+mod regression_news_rule {
+    use super::*;
+    #[test]
+    fn news_rule() {
+        assert!(matches!(
+            parse("---\n\nWelcome").as_slice(),
+            [Block::Rule, Block::Paragraph(_)]
+        ));
     }
 }

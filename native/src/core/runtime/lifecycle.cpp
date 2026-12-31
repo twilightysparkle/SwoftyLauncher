@@ -44,6 +44,7 @@ void run(const Subsystem &s, Start point, const char *suffix)
         perf::Stopwatch step;
         s.install();
         loader::api->log(perf::STEP_LINE, step.total_ms(), (std::string("subsystem ") + s.name + suffix).c_str());
+        perf::ran(s.name);
     } else if (point == Start::code_first)
         when_code_ready_first(s.name, s.install);
     else

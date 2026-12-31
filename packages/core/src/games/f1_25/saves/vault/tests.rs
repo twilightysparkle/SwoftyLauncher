@@ -93,6 +93,55 @@ fn dedupes_by_content() {
 }
 
 #[test]
+fn an_older_snapshot_with_a_steam_leftover_stays_the_same_save_and_restores_without_it() {
+    let root = tmp("leftover");
+    let loc = steam(&root, "1", b"career");
+    let v = vault(&root, &loc);
+    let mut old = new(v.snapshot(&loc, Meta::new(Reason::LauncherStart), T0).unwrap());
+    let name = format!("{DATA}.stmp");
+    let stmp = loc.dir.join(&name);
+    std::fs::write(&stmp, b"").unwrap();
+    let (size, sha256, sha1) = hashes(&stmp).unwrap();
+    v.store_blob(&stmp, &sha256).unwrap();
+    old.files.insert(
+        1,
+        FileEntry {
+            name: "profile/NXDSMWW.BWW.stmp".into(),
+            file: name,
+            size,
+            sha256,
+            sha1,
+            remotecache: None,
+        },
+    );
+    v.write_snapshot(&old).unwrap();
+
+    let checked = v.check(&loc, Meta::new(Reason::LauncherStart), T0 + 60).unwrap();
+    assert_eq!(checked.taken, Taken::Unchanged(old.clone()));
+    assert_eq!(checked.outside, None);
+    assert_eq!(v.list().unwrap(), std::slice::from_ref(&old));
+
+    std::fs::remove_file(&stmp).unwrap();
+    std::fs::write(loc.dir.join(DATA), b"other").unwrap();
+    restore(&v, &old.id, &loc, Running::default(), T0 + 120).unwrap();
+    assert_eq!(std::fs::read(loc.dir.join(DATA)).unwrap(), b"career");
+    assert!(!stmp.exists());
+}
+
+#[test]
+fn a_copy_of_the_save_leaves_the_steam_leftover_behind() {
+    let root = tmp("leftover-copy");
+    let loc = steam(&root, "1", b"career");
+    let stmp = loc.dir.join(format!("{DATA}.stmp"));
+    std::fs::write(&stmp, b"half").unwrap();
+    let to = Location::launcher(&root.join("data"), "race");
+    let (files, _) = crate::saves::launcher::copy_files(&loc, &to).unwrap();
+    assert_eq!(files, 2);
+    assert!(!to.dir.join(format!("{DATA}.stmp")).exists());
+    assert_eq!(std::fs::read(&stmp).unwrap(), b"half");
+}
+
+#[test]
 fn refuses_a_file_that_changes_while_it_is_copied() {
     let root = tmp("changing");
     let loc = steam(&root, "1", b"data");

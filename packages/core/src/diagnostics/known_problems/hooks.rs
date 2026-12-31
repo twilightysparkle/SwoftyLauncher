@@ -41,7 +41,7 @@ pub(super) const HOOKS: &[Hook] = &[
         prefix: "rtsshooks",
         product: "RivaTuner Statistics Server (RTSS), which comes with MSI Afterburner",
         step: "Close RivaTuner Statistics Server and MSI Afterburner, including from the system tray, before you \
-               press Play. Or, in RTSS, add F1_25.exe and set its Application detection level to None.",
+               press Play.",
         own_only: false,
     },
     Hook {

@@ -48,7 +48,10 @@ def placed(placements, kind, prefix, count):
     items = sorted(placements.get(kind, []), key=lambda p: slot(p, prefix))
     if len(items) < count:
         raise ValueError(f'racing.json has {len(items)} {kind} placements, the line needs {count}')
-    return [ue(p['position']) for p in items[:count]]
+    selected = items[:count]
+    if len({slot(item, prefix) for item in selected}) != count:
+        raise ValueError(f'duplicate {prefix} placement in {kind}')
+    return [ue(p['position']) for p in selected]
 
 
 def right_of(points, k):

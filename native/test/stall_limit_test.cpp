@@ -112,8 +112,8 @@ static void start()
         sw::Watch w;
         expect(!w.line({1000, false, true}, line, sizeof line), "no window, no line");
         expect(!w.line({2000, true, false}, line, sizeof line), "a window that answers has no line");
-        expect(w.line({8000, true, true, true, sw::Place::present, 5200}, line, sizeof line) &&
-                   has("last seen answering 6.0 s ago") && has("in front") && has("in the game's Present for 5.2 s"),
+        expect(w.line({8000, true, true, true, sw::Place::present, 5200}, line, sizeof line) && has("silent for about 5.0 s") &&
+                   has("in front") && has("in the game's Present for 5.2 s"),
                "a window that stopped is logged at once, with its thread's place");
         expect(!w.line({9000, true, true}, line, sizeof line), "not every second");
         expect(w.line({13000, true, true, false, sw::Place::paint, 700}, line, sizeof line) && has("behind another window") &&
@@ -122,9 +122,20 @@ static void start()
         expect(!w.line({22000, true, true}, line, sizeof line) && w.line({23000, true, true}, line, sizeof line) &&
                    has("not in Present or the overlay's paint"),
                "then after 10 s");
-        expect(w.line({24000, true, false}, line, sizeof line) && has("answers again after 22.0 s, behind another window"),
+        expect(w.line({24000, true, false}, line, sizeof line) && has("answers again after 21.0 s, behind another window"),
                "and once when it answers again");
         expect(!w.line({25000, true, false}, line, sizeof line), "which is logged once");
+    }
+    {
+        sw::Watch w;
+        sw::Look l{40000, true, true};
+        l.after = "logo total, 2.0 s before";
+        expect(w.line(l, line, sizeof line) && has("; the last step done, on any thread: logo total, 2.0 s before"),
+               "a silence says what was done last");
+        l.now = 41000, l.hung = false;
+        expect(w.line(l, line, sizeof line) && has("answers again after 6.0 s") &&
+                   has("the last step done, on any thread: logo total"),
+               "and counts the five seconds Windows waits before saying so");
     }
     {
         sw::Watch w;
@@ -151,7 +162,7 @@ static void start()
             lines += w.line(l, line, sizeof line) != 0;
             expect(has("in front, before the first Present"), "its end says where the window is");
         }
-        expect(lines == 20 && has("answers again after 1.8 s"), "every change before the first Present is logged");
+        expect(lines == 20 && has("answers again after 6.5 s"), "every change before the first Present is logged");
         l.presented = true;
         l.now = now += 250, l.hung = true;
         expect(w.line(l, line, sizeof line) && !has("before the first Present"), "and none of them counts after it");
@@ -167,14 +178,46 @@ static void start()
         w.line({4000, true, false}, line, sizeof line);
         expect(!w.tell(4000), "nor once it answers");
         w.line({5000, true, true}, line, sizeof line);
-        w.end();
+        w.finish(true, 5000, line, sizeof line);
+        w.finish(true, 5000 + sw::kRunOnMs, line, sizeof line);
         expect(!w.tell(5000), "nor after the start");
     }
     {
         sw::Watch w;
-        w.end();
+        expect(!w.finish(true, 8000, line, sizeof line), "a watch with no silence ends without a line");
         expect(w.over() && !w.line({9000, true, true}, line, sizeof line), "nothing after the start");
         expect(sw::start_over("fe_home") && !sw::start_over("splash"), "the main menu ends the start, the title does not");
+    }
+    {
+        expect(!sw::watch_due(false, 0, 100000), "no menu and no session, the watch goes on");
+        expect(!sw::watch_due(false, 90000, 90000 + sw::kAfterMenuMs - 1), "a fresh menu is watched after a long title");
+        expect(sw::watch_due(false, 90000, 90000 + sw::kAfterMenuMs), "until it has been up for 30 s");
+        expect(sw::watch_due(true, 0, 1000), "a session ends it at once");
+    }
+    {
+        sw::Watch w;
+        w.line({1000, true, true}, line, sizeof line);
+        expect(!w.finish(true, 2000, line, sizeof line) && !w.over(), "an open silence keeps a due watch going");
+        expect(w.line({9000, true, false}, line, sizeof line) && has("answers again"), "so its end is logged");
+        expect(!w.finish(true, 9000, line, sizeof line) && w.over(), "and the watch ends with it");
+    }
+    {
+        sw::Watch w;
+        w.line({1000, true, true}, line, sizeof line);
+        w.finish(true, 2000, line, sizeof line);
+        expect(!w.finish(true, 2000 + sw::kRunOnMs - 1, line, sizeof line) && !w.over(), "not past the limit");
+        expect(w.finish(true, 2000 + sw::kRunOnMs, line, sizeof line) && has("still silent after 62.0 s") && w.over(),
+               "which it says when it stops");
+    }
+    {
+        sw::Watch w;
+        uint64_t now = 1000;
+        for (int i = 0; i < 10; i++) {
+            w.line({now += 1000, true, true}, line, sizeof line);
+            w.line({now += 1000, true, false}, line, sizeof line);
+        }
+        expect(w.finish(true, now, line, sizeof line) && has("answers again, said as the watch stops"),
+               "an answer the line limit left out is said at the end");
     }
 }
 

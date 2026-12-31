@@ -1,6 +1,6 @@
 // struct: TyreSet
 // subsystem: live
-// size: 0x6c
+// size: 0x6c L2 decomp:own disasm 0x142e8c2cb reserves count*0x6c, 0x142e8c9de and 0x142e8ca50 index the sets by imul 0x6c, 0x142e8c9cc-0x142e8c9d3 counts them as (end-begin)/0x6c;xref:0x142e8c2cb
 // notes: One tyre set of a car's allocation. The set's index is its position in its group.
 struct TyreSet {
     /* 0x0000 */ uint32_t tag;                                        // L2 decomp:own disasm 0x142e88630;xref:0x142e8866e session tag the set is kept for, 0 for any

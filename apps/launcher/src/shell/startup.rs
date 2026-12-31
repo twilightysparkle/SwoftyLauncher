@@ -1,3 +1,4 @@
+use crate::dialogs::game_edited::Edited;
 use crate::features::browser::Browser;
 use crate::features::multiplayer::kept_line;
 use crate::services::game::{self};
@@ -159,7 +160,8 @@ impl Shell {
         let scaling = crate::shell::ui_mode::Scaling::new(&config, window, cx);
         let prefs = crate::shell::prefs::Prefs::from_config(&config);
         Self::guard_close(window, cx);
-        Self::recover_in_background(&store, prefs.clear_old_session_logs, cx);
+        Self::recover_in_background(&store, prefs.clear_old_session_logs, window, cx);
+        Self::hint_onedrive(&store, window, cx);
         let poll = Self::poll_game(window, cx);
         Self::rediscover_periodically(cx);
         let live = Self::poll_live(cx);
@@ -443,21 +445,40 @@ impl Shell {
         });
     }
 
-    fn recover_in_background(store: &Store, clear_old_session_logs: bool, cx: &mut Context<Self>) {
+    fn recover_in_background(
+        store: &Store,
+        clear_old_session_logs: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let stale = store.clone();
-        cx.background_executor()
-            .spawn(async move {
-                match game::recover_stale(&stale) {
-                    Ok(lines) => lines.iter().for_each(|l| eprintln!("swofty-launcher: {l}")),
-                    Err(e) => eprintln!("swofty-launcher: could not check for an unfinished session: {e}"),
-                }
-                game::vault_at_start(&stale);
-                swofty_core::games::f1_manager_24::tracks::careers::remove_leftovers(&stale.root);
-                if clear_old_session_logs {
-                    crate::features::settings::clear_logs_at_start(&stale.root);
+        cx.spawn_in(window, async move |this, cx| {
+            let stuck = cx
+                .background_executor()
+                .spawn(async move {
+                    let stuck = restore_unfinished(&stale);
+                    game::vault_at_start(&stale);
+                    swofty_core::games::f1_manager_24::tracks::careers::remove_leftovers(&stale.root);
+                    if clear_old_session_logs {
+                        crate::features::settings::clear_logs_at_start(&stale.root);
+                    }
+                    stuck
+                })
+                .await;
+            let Some((why, folder_moved)) = stuck else {
+                return;
+            };
+            this.update_in(cx, |s, window, cx| {
+                // A Play pressed in the meantime restores the game folder itself.
+                if s.launching.launch.is_none() && s.launching.game_edited.is_none() {
+                    s.launching.game_edited = Some(Edited::Unfinished { why, folder_moved });
+                    s.show_game_edited(window, cx);
+                    cx.notify();
                 }
             })
-            .detach();
+            .ok();
+        })
+        .detach();
     }
 
     fn poll_game(window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
@@ -603,6 +624,31 @@ impl Shell {
         mp
     }
 
+    /// Once for each game folder inside OneDrive, before it has caused any trouble.
+    fn hint_onedrive(store: &Store, window: &mut Window, cx: &mut Context<Self>) {
+        let store = store.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            let due = cx
+                .background_executor()
+                .spawn(async move {
+                    game::discover(&store).is_some_and(|install| {
+                        swofty_core::platform::onedrive::hint_due(&store.root, &install.dir)
+                    })
+                })
+                .await;
+            if due {
+                let note = Notification::warning(tr(
+                    "OneDrive can lock the game's files and stop mods from being added or removed. Move F1 25 \
+                     out of OneDrive, or quit OneDrive while you play.",
+                ))
+                .title(tr("F1 25 is inside OneDrive"))
+                .autohide(false);
+                cx.update(|window, cx| window.notify(note, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
     fn warn_if_elevated(window: &mut Window, cx: &mut Context<Self>) {
         if cfg!(windows) {
             cx.spawn_in(window, async move |_, cx| {
@@ -639,4 +685,25 @@ pub(crate) fn asked_page() -> Option<String> {
         return swofty_core::catalog::shares::link_arg(args);
     }
     swofty_core::platform::run_as_admin::open_arg(args)
+}
+
+/// Restores what an unfinished session left. When some of it stays: why, and whether its folder was moved.
+fn restore_unfinished(store: &Store) -> Option<(String, bool)> {
+    let note = |line: &str| crate::app::app_log::scrubbed(&format!("[restore] {line}"));
+    match game::recover_stale(store) {
+        Ok(done) => {
+            if let Some(why) = done.skipped {
+                note(&format!("an unfinished session was left as it is: {why}"));
+            }
+            done.lines.iter().for_each(|l| note(l));
+            done.stuck
+                .iter()
+                .for_each(|l| note(&format!("not put back: {l}")));
+            (!done.stuck.is_empty()).then(|| (done.stuck.join("\n"), done.folder_moved))
+        }
+        Err(e) => {
+            note(&format!("could not restore after an unfinished session: {e}"));
+            swofty_core::game_folder::recovery::session_left_open(&store.root).then_some((e, false))
+        }
+    }
 }

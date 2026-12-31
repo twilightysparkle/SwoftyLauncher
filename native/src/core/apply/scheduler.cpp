@@ -22,6 +22,7 @@ std::string step_line(double ms, const std::string &name)
 {
     char line[320];
     std::snprintf(line, sizeof line, perf::STEP_LINE, ms, name.c_str());
+    perf::ran(name.c_str());
     return line;
 }
 

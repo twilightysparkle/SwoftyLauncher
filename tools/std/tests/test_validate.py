@@ -51,6 +51,13 @@ class Subset(unittest.TestCase):
         self.assertEqual(errors(s, {"a": 1, "b": 2}), [("/b", "is not a field of this record")])
         self.assertEqual(errors({"type": "object"}, {"anything": [1]}), [])
 
+    def test_large_integers_are_not_rounded_through_float(self):
+        huge = 10 ** 400
+        s = {"type": "array", "uniqueItems": True}
+        self.assertTrue(errors(s, [huge, huge]))
+        self.assertEqual(errors(s, [huge, huge - 1]), [])
+        self.assertTrue(errors(s, [1, 1.0]))
+
     def test_arrays(self):
         s = {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 2, "uniqueItems": True}
         self.assertEqual(errors(s, [1, 2]), [])

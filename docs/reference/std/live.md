@@ -104,6 +104,7 @@ typedef struct SwoftyLiveCar {
     uint32_t participant;          // 0xffffffff
     uint8_t flags;                 // SWOFTY_LIVE_CAR_PLAYER, _AI_DRIVING, _WATCHED, _RACER
     uint8_t ers_class;             // 0 no ERS (safety car, every F2 car), 1 ERS
+    uint8_t overtake_active;       // 2026 Overtake Mode running (SWOFTY_LIVE_HAVE_OVERTAKE_ACTIVE)
     float speed;                   // m/s
     float rpm, rpm_limit;
     int32_t gear;                  // -1 reverse, 0 neutral, 1..9
@@ -697,7 +698,7 @@ The values below have no verified memory source. The core decodes them from the 
 | `fia_flag` | `HAVE_FIA_FLAG` | Car Status (7) `m_vehicleFiaFlags` | yes | yes |
 | `pit_limiter` | `HAVE_PIT_LIMITER` | Car Status (7) `m_pitLimiterStatus` | yes | yes |
 | `race_number`, `team_id`, `driver_id` | `HAVE_IDENTITY` | Participants (4) `m_raceNumber`, `m_teamId`, `m_driverId` | yes | team and driver id only |
-| `team_colour` | `HAVE_IDENTITY` | Participants (4) `m_liveryColours[0]` | 2025 only | no |
+| `team_colour` | `HAVE_IDENTITY` | Participants (4) `m_liveryColours[0]` | yes | no |
 | `personal_best_sector_ms` | `HAVE_SECTOR_BESTS` | Session History (11) `m_bestSectorNLapNum` and that lap's sector time | yes | yes |
 | `safety_car_delta_s` | `HAVE_SC_DELTA` | Lap Data (2) `m_safetyCarDelta` | yes | yes |
 | `front_wing_damage` to `gearbox_damage` | `HAVE_PART_DAMAGE` | Car Damage (10) `m_frontLeftWingDamage`, `m_frontRightWingDamage`, `m_rearWingDamage`, `m_floorDamage`, `m_diffuserDamage`, `m_sidepodDamage`, `m_gearBoxDamage` | yes | yes |
@@ -712,7 +713,7 @@ The values below have no verified memory source. The core decodes them from the 
 
 `driver_id` is the `stat_id` of the car's `entrants.drivers` row for a stock driver; `live::driver_identity` reads its code and names ([Driver names](#driver-names)). The game sends 0 for both pit times once the car is out of the pit lane; the core holds the last visit's values until the next visit starts. `safety_car_delta_s` is the game's delta to the time the safety car or the virtual safety car requires; the game sends it in every Lap Data packet and it means something while `safety_car` reads 1 or 2. The session's best sector is the lowest `personal_best_sector_ms` over the cars. Session History carries one car per packet, so a car's bests refresh about once a second per car on the game's rotation.
 
-The car index of a UDP packet is taken as the vehicle id, as for the telemetry feed (see [Telemetry](./telemetry#availability)). The race control messages (penalties, served penalties, DRS, start lights, the safety car phase and the fastest lap) fire as events; see [Race control](./race-control#race-control-messages). The 2026 rows rest on the game's packet builder, which keeps the 2025 offsets of the fields listed; the Participants layout past the team id is not catalogued.
+The car index of a UDP packet is taken as the vehicle id, as for the telemetry feed (see [Telemetry](./telemetry#availability)). The race control messages (penalties, served penalties, DRS, start lights, the safety car phase and the fastest lap) fire as events; see [Race control](./race-control#race-control-messages). The 2026 rows rest on the game's packet builder, which keeps the 2025 offsets of the fields listed; of the Participants fields past the team id, only the livery colours are read.
 
 ```text
 [live] reading the session clock, lap count, race control messages, DRS, pit timing, identity, the MFD panel and the suggested gear from the game's UDP packets (format 2025)
@@ -731,15 +732,21 @@ With `SWOFTY_TELEMETRY_VERIFY=1` the core also logs each value once the two agre
 [live] verify mfd panel: memory and UDP read 3
 ```
 
+`live::overtake_active(c)` says whether a car is running 2026 Overtake Mode, for the player and AI cars. It reads the byte the game's UDP packets send, from the game's memory, so it needs no UDP output; it has not been tried in the game.
+
+## Driver looks
+
+`Wear_Get_DriverCustomisation_Thunk` (`<swofty/game.hpp>`, experimental) returns the loaded look a packed look names, or null: pass the entrants system and a pointer to `{u8 domain, u8, u16 look stat id}`. Domain 0 holds the game's preloaded looks. A `DriverCustomisationRecord` gives the `helmet` item key and the record's own packed `look`; the game owns it and it holds pointers, so never copy one by value. A wrap sees the lookups made through this function, not every use of a look: the game also reads and copies records straight from the tables, for example when it collects the entrants for a session setup, replaces whole tables, or adds, replaces or removes a look. That list may not be complete. Nothing here has been tried in game.
+
 ## Not read yet
 
-Boost state, the per-car overtake and active aero mode bits, the other car setup values and tyre surface temperatures have no source in the live state. `SWOFTY_LIVE_HAVE_BOOST` and `_AERO_MODE` are declared so the structs stay stable when they land and stay clear until then; straight mode is read through `straight_mode_*` above. The session time left and the race lap count read from memory on Steam 26566308 and from UDP elsewhere; DRS allowed, the pit limiter and the identity fields read from UDP (above).
+Boost state, the per-car active aero mode bits, the other car setup values and tyre surface temperatures have no source in the live state. `SWOFTY_LIVE_HAVE_BOOST` and `_AERO_MODE` are declared so the structs stay stable when they land and stay clear until then; straight mode is read through `straight_mode_*` above. The session time left and the race lap count read from memory on Steam 26566308 and from UDP elsewhere; DRS allowed, the pit limiter and the identity fields read from UDP (above).
 
 The 2026 values still missing need layouts the repository does not catalogue:
 
 - **Car Status (7):** the four bytes the 2026 entry adds (59 bytes, 55 in 2025), for `HAVE_BOOST`.
 - **Lap Data (2):** the 2026 delta to the best lap (`lapDeltaTime`).
-- **Participants (4):** the 2026 offsets past `teamId` (race number, name, livery colours).
+- **Participants (4):** the 2026 race number and name are not read.
 
 The game's 2026 packet builder (`Game_TelemetryOutputUDPUpdateable_PreparePackets`) writes every one of these. The core logs the unread setup values once:
 

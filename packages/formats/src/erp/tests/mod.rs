@@ -67,6 +67,33 @@ fn a_fragment_marked_zstd_that_does_not_decode_names_its_archive_resource_and_fr
 }
 
 #[test]
+fn a_fragment_read_alone_that_does_not_decode_names_its_archive_and_resource() {
+    let dir = std::env::temp_dir().join(format!("swofty-erp-frame-alone-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("track.erp");
+    std::fs::write(&path, not_a_frame().to_bytes().unwrap()).unwrap();
+    let archive = ErpFile::open(&path).unwrap();
+    let res = &archive.erp.resources[0];
+    let mut file = std::fs::File::open(&path).unwrap();
+    assert_eq!(
+        archive.fragment_data(&mut file, res, 0).unwrap_err().to_string(),
+        archive.load(res).unwrap().fragments[0]
+            .data()
+            .unwrap_err()
+            .to_string(),
+        "the same as of a resource read whole"
+    );
+    let err = archive.fragment_data(&mut file, res, 0).unwrap_err();
+    assert!(
+        matches!(&err, Error::Frame { path: Some(at), resource: Some(name), .. } if *at == path && *name == res.name),
+        "{err:?}"
+    );
+    assert_eq!(archive.fragment_data(&mut file, res, 1).unwrap(), b"abc");
+    drop(file);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn a_fragment_parsed_from_memory_names_its_resource_and_one_made_here_names_only_itself() {
     let bytes = not_a_frame().to_bytes().unwrap();
     let parsed = Erp::parse(&bytes).unwrap();

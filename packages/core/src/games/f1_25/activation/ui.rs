@@ -7,6 +7,7 @@ use swofty_formats::pkg::{Node, Obj, Pkg, Val, Value};
 use super::place::{ASSET_ROOT, SLOT_DIR, slot_asset_group, slot_file};
 use crate::content::track_package::TrackPackage;
 use crate::erp::pack;
+use crate::parallel::{readers, try_in_parallel};
 use crate::{Error, Result, io_err};
 
 pub const PICTURE_SLOT: &str = "invitational_image_2";
@@ -125,20 +126,60 @@ struct Map<'a> {
     res: HashMap<String, Resource>,
 }
 
-impl<'a> Map<'a> {
-    fn load(ui: &'a MapUi<'a>) -> Result<Self> {
-        let files = ui.pkg.ui.as_ref();
-        let read = |rel: Option<&String>| -> Result<Option<serde_json::Value>> {
-            match rel {
-                Some(rel) => crate::read_json(&ui.dir.join(rel)).map(Some),
-                None => Ok(None),
-            }
-        };
-        let images: BTreeMap<String, String> = read(files.and_then(|u| u.images_file.as_ref()))?
+impl MapUi<'_> {
+    fn json(&self, rel: Option<&String>) -> Result<Option<serde_json::Value>> {
+        match rel {
+            Some(rel) => crate::read_json(&self.dir.join(rel)).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// The names of the map's pictures in its archive, by what each is for.
+    fn images(&self) -> Result<BTreeMap<String, String>> {
+        Ok(self
+            .json(self.pkg.ui.as_ref().and_then(|u| u.images_file.as_ref()))?
             .and_then(|v| v.get("resources").cloned())
             .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default();
-        let minimap = read(files.and_then(|u| u.minimap_file.as_ref()))?;
+            .unwrap_or_default())
+    }
+
+    fn minimap(&self) -> Result<Option<serde_json::Value>> {
+        self.json(self.pkg.ui.as_ref().and_then(|u| u.minimap_file.as_ref()))
+    }
+
+    fn lacks(&self, eaid: &str) -> Error {
+        Error::Map(format!(
+            "{}: images.json names {eaid}, which the archive lacks",
+            self.pkg.track_code
+        ))
+    }
+
+    /// The headers of the map's pictures for [`ARRAY_SLOTS`], by what each is for. The pictures themselves, tens of
+    /// megabytes of a map, stay unread.
+    fn heads(&self) -> Result<BTreeMap<&'static str, Vec<u8>>> {
+        let images = self.images()?;
+        let path = self.dir.join(&self.pkg.erp);
+        let archive = ErpFile::open(&path)?;
+        let mut file = std::fs::File::open(&path).map_err(io_err(&path))?;
+        let mut heads = BTreeMap::new();
+        for (_, key) in ARRAY_SLOTS {
+            let Some(eaid) = images.get(*key).filter(|_| !heads.contains_key(key)) else {
+                continue;
+            };
+            let named = |name: &str| archive.erp.resources.iter().rfind(|r| r.name == name);
+            let (Some(_), Some(surf)) = (named(eaid), named(&format!("{eaid}.image"))) else {
+                return Err(self.lacks(eaid));
+            };
+            heads.insert(*key, archive.fragment_data(&mut file, surf, 0)?);
+        }
+        Ok(heads)
+    }
+}
+
+impl<'a> Map<'a> {
+    fn load(ui: &'a MapUi<'a>) -> Result<Self> {
+        let images = ui.images()?;
+        let minimap = ui.minimap()?;
         let want: BTreeSet<String> = images
             .values()
             .flat_map(|e| [e.clone(), format!("{e}.image")])
@@ -167,10 +208,7 @@ impl<'a> Map<'a> {
         let surf = self.res.get(&format!("{eaid}.image"));
         match (view, surf) {
             (Some(v), Some(s)) => Ok(Some((v, s))),
-            _ => Err(Error::Map(format!(
-                "{}: images.json names {eaid}, which the archive lacks",
-                self.code()
-            ))),
+            _ => Err(self.ui.lacks(eaid)),
         }
     }
 }
@@ -476,46 +514,63 @@ fn misfit(s: &Surface, t: &Surface, list: &str) -> Option<String> {
     None
 }
 
-pub fn plan_lists(maps: &[MapUi], original: &dyn Fn(&str) -> PathBuf) -> Result<(Lists, Vec<String>)> {
-    let mut lists = BTreeMap::new();
-    let mut notes = Vec::new();
-    let mut stock: HashMap<&str, Surface> = HashMap::new();
-    for (list, _) in ARRAY_SLOTS {
-        let name = format!("{}.image", texarray(list));
-        for rel in UI_ERPS {
-            let p = original(&ui_file(rel));
-            if let Some(r) = Erp::read_matching(&p, |n| n == name)?.pop() {
-                let s = surface(&r.fragments[0].data()?)
+/// The headers of the game's texture arrays of [`ARRAY_SLOTS`], by list, from the first of the menu archives that has
+/// each.
+fn stock_surfaces(original: &dyn Fn(&str) -> PathBuf) -> Result<HashMap<&'static str, Surface>> {
+    let mut stock = HashMap::new();
+    for rel in UI_ERPS {
+        if stock.len() == ARRAY_SLOTS.len() {
+            break;
+        }
+        let p = original(&ui_file(rel));
+        let archive = ErpFile::open(&p)?;
+        let mut file = std::fs::File::open(&p).map_err(io_err(&p))?;
+        for (list, _) in ARRAY_SLOTS {
+            let name = format!("{}.image", texarray(list));
+            let Some(r) = archive.erp.resources.iter().rfind(|r| r.name == name) else {
+                continue;
+            };
+            if !stock.contains_key(list) {
+                let s = surface(&archive.fragment_data(&mut file, r, 0)?)
                     .map_err(|e| Error::Map(format!("{}: {name}: {e}", p.display())))?;
-                stock.insert(list, s);
-                break;
+                stock.insert(*list, s);
             }
         }
     }
-    for ui in maps {
-        let m = Map::load(ui)?;
+    Ok(stock)
+}
+
+/// The lists the pictures of each of `maps` fit in, by track code, and what was left out of them. Builds ask more
+/// than once, so it reads no more of the archives than the pictures' headers.
+pub fn plan_lists(maps: &[MapUi], original: &dyn Fn(&str) -> PathBuf) -> Result<(Lists, Vec<String>)> {
+    let mut lists = BTreeMap::new();
+    let mut notes = Vec::new();
+    let stock = stock_surfaces(original)?;
+    let threads = readers(maps.iter().map(|m| m.dir));
+    for (m, heads) in maps.iter().zip(try_in_parallel(maps, threads, MapUi::heads)?) {
+        let code = &m.pkg.track_code;
         let mut set = BTreeSet::new();
         for (list, key) in ARRAY_SLOTS {
-            let Some((_, surf)) = m.image(key)? else { continue };
-            let s = match surface(&surf.fragments[0].data()?) {
+            let Some(head) = heads.get(key) else { continue };
+            let s = match surface(head) {
                 Ok(s) => s,
                 Err(e) => {
-                    notes.push(format!("{}: {key} can't be read ({e}); left out", m.code()));
+                    notes.push(format!("{code}: {key} can't be read ({e}); left out"));
                     continue;
                 }
             };
             let Some(t) = stock.get(list) else {
-                notes.push(format!("{}: the game has no {list} texture array", m.code()));
+                notes.push(format!("{code}: the game has no {list} texture array"));
                 continue;
             };
             match misfit(&s, t, list) {
                 None => {
                     set.insert((*list).to_owned());
                 }
-                Some(why) => notes.push(format!("{}: {key} {why}; left out", m.code())),
+                Some(why) => notes.push(format!("{code}: {key} {why}; left out")),
             }
         }
-        lists.insert(m.code().to_owned(), set);
+        lists.insert(code.clone(), set);
     }
     Ok((lists, notes))
 }
@@ -890,6 +945,117 @@ mod tests {
             fit(&head(0x45, 100, 64, 1, 0), &stock, list).unwrap(),
             "has format 0x45, tracks.flags_rectangle wants 0x46"
         );
+    }
+
+    fn picture(name: &str, head: Vec<u8>, pixels: usize) -> [Resource; 2] {
+        use swofty_formats::erp::{Fragment, STORED};
+        let part = |data: Vec<u8>| Fragment::new(*b"temp", data.len() as u64, 0x10, STORED, data);
+        let of = |name: String, kind: &str, fragments| Resource {
+            name,
+            kind: swofty_formats::erp::kind(kind).unwrap(),
+            unk: vec![0; 4],
+            fragments,
+            hash: [0; 16],
+        };
+        [
+            of(name.into(), "GfxSRVResource", vec![part(vec![0; 24])]),
+            of(
+                format!("{name}.image"),
+                "GfxSurfaceRes",
+                vec![part(head), part(vec![7; pixels])],
+            ),
+        ]
+    }
+
+    fn archive(resources: Vec<Resource>) -> Vec<u8> {
+        use swofty_formats::erp::{HEADER_LEN, MAGIC};
+        let mut header = [0u8; HEADER_LEN];
+        header[..4].copy_from_slice(MAGIC);
+        header[4..8].copy_from_slice(&3u32.to_le_bytes());
+        Erp {
+            header,
+            version: 3,
+            resources,
+        }
+        .to_bytes()
+        .unwrap()
+    }
+
+    #[test]
+    fn planning_reads_the_headers_of_the_pictures_and_not_the_pictures() {
+        let dir = std::env::temp_dir().join(format!("swofty-menus-plan-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("screens")).unwrap();
+        let (flag, small) = (head(0x46, 28, 28, 1, 0), head(0x46, 64, 32, 1, 0));
+        for rel in UI_ERPS {
+            let resources = match *rel {
+                "common_front_end.erp" => vec![
+                    picture(&texarray("tracks.flags_circle"), flag.clone(), 4),
+                    picture(&texarray("fe_world.tracks"), small.clone(), 4),
+                    picture(&texarray("fe_world.tracks_26"), flag.clone(), 4),
+                ],
+                // A later archive's array of the same name isn't the one the pictures are fitted to.
+                "flow_career_hub.erp" => {
+                    vec![picture(&texarray("tracks.flags_circle"), small.clone(), 4)]
+                }
+                _ => Vec::new(),
+            };
+            std::fs::write(dir.join(rel), archive(resources.into_iter().flatten().collect())).unwrap();
+        }
+        let names = serde_json::json!({ "resources": {
+            "flag_circle": "eaid://a/flag.tif",
+            "preview_small": "eaid://a/small.tif",
+            "spline": "eaid://a/spline.tif",
+        } });
+        std::fs::write(dir.join("images.json"), names.to_string()).unwrap();
+        let pkg: TrackPackage = serde_json::from_value(serde_json::json!({
+            "track_code": "ring",
+            "track_name": "Ring",
+            "erp": "ring.erp",
+            "activation": { "copy_from_track": "imola", "copy_slot": "bahrain" },
+            "ui": { "images_file": "images.json" },
+        }))
+        .unwrap();
+        let maps = [MapUi {
+            pkg: &pkg,
+            dir: &dir,
+            asset_group: String::new(),
+        }];
+        let original = |rel: &str| dir.join(rel.strip_prefix(UI).unwrap().trim_start_matches('/'));
+        let pictures = |last: &str| {
+            [
+                picture("eaid://a/flag.tif", flag.clone(), 4),
+                picture("eaid://a/small.tif", small.clone(), 4),
+                picture(last, flag.clone(), 4096),
+            ]
+            .concat()
+        };
+        let mut bytes = archive(pictures("eaid://a/spline.tif"));
+        bytes.truncate(bytes.len() - 2048);
+        std::fs::write(dir.join("ring.erp"), &bytes).unwrap();
+        assert!(Map::load(&maps[0]).is_err(), "the last picture is cut off");
+        let (lists, notes) = plan_lists(&maps, &original).unwrap();
+        assert_eq!(
+            lists["ring"].iter().collect::<Vec<_>>(),
+            ["fe_world.tracks", "tracks.flags_circle"]
+        );
+        assert_eq!(
+            notes,
+            [
+                "ring: preview_small is 64x32, fe_world.tracks_26 wants 28x28; left out",
+                "ring: the game has no fe_world.tracks_spline texture array",
+            ]
+        );
+        std::fs::write(dir.join("ring.erp"), archive(pictures("eaid://a/other.tif"))).unwrap();
+        assert_eq!(
+            plan_lists(&maps, &original).unwrap_err().to_string(),
+            Map::load(&maps[0])
+                .unwrap()
+                .image("spline")
+                .unwrap_err()
+                .to_string()
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

@@ -50,12 +50,12 @@ enum Token {
     Close,
 }
 
-fn tokens(src: &str) -> Vec<Token> {
-    spanned(src).into_iter().map(|(t, _)| t).collect()
+fn tokens(src: &str) -> Option<Vec<Token>> {
+    Some(spanned(src)?.into_iter().map(|(t, _)| t).collect())
 }
 
 /// The tokens of `src` with the bytes each one covers, quotes included.
-fn spanned(src: &str) -> Vec<(Token, Range<usize>)> {
+fn spanned(src: &str) -> Option<Vec<(Token, Range<usize>)>> {
     let mut out = Vec::new();
     let mut chars = src.char_indices().peekable();
     let end = |chars: &mut std::iter::Peekable<std::str::CharIndices<'_>>| {
@@ -74,8 +74,8 @@ fn spanned(src: &str) -> Vec<(Token, Range<usize>)> {
             }
             '"' => {
                 let mut s = String::new();
-                while let Some((_, c)) = chars.next() {
-                    match c {
+                loop {
+                    match chars.next()?.1 {
                         '"' => break,
                         '\\' => match chars.next().map(|(_, c)| c) {
                             Some('n') => s.push('\n'),
@@ -102,30 +102,30 @@ fn spanned(src: &str) -> Vec<(Token, Range<usize>)> {
             }
         }
     }
-    out
+    Some(out)
 }
 
 pub fn parse(src: &str) -> Option<Vdf> {
-    let toks = tokens(src);
+    let toks = tokens(src)?;
     let mut pos = 0;
-    let root = map(&toks, &mut pos)?;
+    let root = map(&toks, &mut pos, false)?;
     Some(Vdf::Map(root))
 }
 
-fn map(toks: &[Token], pos: &mut usize) -> Option<Vec<(String, Vdf)>> {
+fn map(toks: &[Token], pos: &mut usize, nested: bool) -> Option<Vec<(String, Vdf)>> {
     let mut m = Vec::new();
     while *pos < toks.len() {
         match &toks[*pos] {
             Token::Close => {
                 *pos += 1;
-                return Some(m);
+                return nested.then_some(m);
             }
             Token::Str(k) => {
                 *pos += 1;
                 match toks.get(*pos)? {
                     Token::Open => {
                         *pos += 1;
-                        m.push((k.clone(), Vdf::Map(map(toks, pos)?)));
+                        m.push((k.clone(), Vdf::Map(map(toks, pos, true)?)));
                     }
                     Token::Str(v) => {
                         *pos += 1;
@@ -137,7 +137,7 @@ fn map(toks: &[Token], pos: &mut usize) -> Option<Vec<(String, Vdf)>> {
             Token::Open => return None,
         }
     }
-    Some(m)
+    (!nested).then_some(m)
 }
 
 /// An entry of a file as [`set_str`] reads it: its key and where its value is.
@@ -208,7 +208,7 @@ pub fn quote(text: &str) -> String {
 /// with tabs as Steam writes its files. None when `src` doesn't read as a file, or `path` names a section where it
 /// needs a string or a string where it needs a section.
 pub fn set_str(src: &str, path: &[&str], value: &str) -> Option<String> {
-    let toks = spanned(src);
+    let toks = spanned(src)?;
     let mut pos = 0;
     let (root, close) = entries(&toks, &mut pos)?;
     if close.is_some() {
@@ -437,5 +437,17 @@ mod tests {
             set_str("\"a\" { \"b\" \"1\" }", &["a", "b"], "2").as_deref(),
             Some("\"a\" { \"b\" \"2\" }")
         );
+    }
+}
+
+#[cfg(test)]
+mod regression_steam_truncated {
+    use super::*;
+    #[test]
+    fn steam_truncated() {
+        for src in ["key \"partial", "section { key value", "key value }"] {
+            assert!(parse(src).is_none());
+            assert!(set_str(src, &["key"], "new").is_none());
+        }
     }
 }

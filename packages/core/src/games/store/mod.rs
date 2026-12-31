@@ -106,6 +106,11 @@ pub trait Shelved: Sized + Clone + PartialEq + std::fmt::Debug {
         Ok(Vec::new())
     }
 
+    /// What an archive lacks when it holds no addon and nothing [`Shelved::adopt`] takes: `<archive> has no ...`.
+    fn wanted() -> String {
+        format!("has no {}", crate::manifest::MANIFEST_FILE)
+    }
+
     /// [`Shelved::adopt`] with the game's folder in the data folder, `store`, for a game whose imports need what is
     /// installed there (the ids of tracks, say).
     fn adopt_in(
@@ -584,11 +589,7 @@ impl<M: Shelved> Store<M> {
             if !adopted.is_empty() {
                 return adopted;
             }
-            return vec![Err(Error::Other(format!(
-                "{} has no {}",
-                src.display(),
-                crate::manifest::MANIFEST_FILE
-            )))];
+            return vec![Err(Error::Other(format!("{} {}", src.display(), M::wanted())))];
         }
         found.iter().map(|dir| self.install_folder(dir, None)).collect()
     }

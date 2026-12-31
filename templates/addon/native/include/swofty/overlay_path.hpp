@@ -23,8 +23,10 @@ namespace detail {
 
 inline float off_chord(float px, float py, float x0, float y0, float x1, float y1)
 {
-    float dx = x1 - x0, dy = y1 - y0, len = std::sqrt(dx * dx + dy * dy);
-    return len > 1e-6f ? std::fabs((px - x0) * dy - (py - y0) * dx) / len : std::hypot(px - x0, py - y0);
+    float dx = x1 - x0, dy = y1 - y0;
+    float length2 = dx * dx + dy * dy;
+    float t = length2 > 0 ? std::clamp(((px - x0) * dx + (py - y0) * dy) / length2, 0.f, 1.f) : 0.f;
+    return std::hypot(px - x0 - t * dx, py - y0 - t * dy);
 }
 
 inline void cubic(std::vector<float> &xy, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,

@@ -121,7 +121,8 @@ std::unique_ptr<Payload> load_payload(const bu::Record &r, std::vector<std::stri
             return nullptr;
         }
         // UI sprites: no stream descriptor (docs/reference/ui/art-resources.md).
-        garage::Built built = garage::build(inputs, r.root, r.srgb, false);
+        garage::Built built = garage::build(inputs, r.root, r.srgb, false,
+                                            [] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); });
         for (auto &l : built.lines)
             lines.push_back(who + l);
         p->bytes = std::move(built.erp);

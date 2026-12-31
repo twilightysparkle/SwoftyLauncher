@@ -55,6 +55,16 @@ def reframable(fr):
     return fr.comp != STORED and not 0x20 <= fr.comp <= 0x2f and h is not None and not h[2] and not frame_fits(fr.raw)
 
 
+def cpu_count():
+    sched = getattr(os, 'sched_getaffinity', None)
+    if sched is not None:
+        try:
+            return len(sched(0))
+        except OSError:
+            pass
+    return os.cpu_count() or 1
+
+
 class Frag:
     __slots__ = ('name', 'off', 'size', 'flags', 'comp', 'packed', 'raw')
 
@@ -130,7 +140,7 @@ class Erp:
             fr.raw = zstd_c(data)
             fr.packed = len(fr.raw)
 
-        workers = threads or min(32, len(os.sched_getaffinity(0)))
+        workers = threads or min(32, cpu_count())
         with ThreadPoolExecutor(max(1, workers)) as pool:
             list(pool.map(redo, todo))
         return len(todo)

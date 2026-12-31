@@ -9,6 +9,7 @@ pub mod ea_app;
 pub mod ensure;
 pub mod links;
 pub mod one_launcher;
+pub mod onedrive;
 pub mod process;
 pub mod registry;
 pub mod run_as_admin;

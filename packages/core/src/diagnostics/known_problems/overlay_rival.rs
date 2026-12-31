@@ -20,9 +20,6 @@ pub fn hidden_overlay(e: &Evidence, addons: &[String]) -> Option<Diagnosis> {
         steps: vec![
             "Exit RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play."
                 .to_owned(),
-            "To keep RivaTuner Statistics Server running for other games, add F1_25.exe in it and set its \
-             Application detection level to None, then start the game again."
-                .to_owned(),
         ],
     })
 }

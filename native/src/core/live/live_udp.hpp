@@ -24,7 +24,8 @@
 //     otherVehicleIdx, time, lapNum, placesGained; DTSV vehicleIdx; SGSV vehicleIdx, stopTime f32 (2025); FTLP
 //     vehicleIdx, lapTime f32 s; DRSE; DRSD reason (2025); OVEN and OVDI (2026 only, no details); STLG numLights; LGOT; SCAR safetyCarType, eventType.
 //   Participants (4): 2024 22 x 60 bytes, 2025 22 x 57, from 30: driverId 1, teamId 3, raceNumber 5; 2025 numColours
-//     44 and liveryColours[4] RGB from 45. 2026 24 x 60: driverId u16 at 1 and teamId u16 at 5 only.
+//     44 and liveryColours[4] RGB from 45. 2026 24 x 60: driverId u16 at 1, teamId u16 at 5, numColours 47
+//     and liveryColours[4] RGB from 48 (Game_TelemetryUdp_FillDriverRecords 0x142d01660).
 //   Car Setups (5): 2024 and 2025 22 x 50 bytes, 2026 24 x 50, from 29: onThrottle differential % 2.
 //   Car Damage (10): 2024 22 x 42 bytes, 2025 22 x 46, 2026 24 x 46, from 29: brakesDamage[4] 20; then front left
 //     wing, front right wing, rear wing, floor, diffuser, sidepod, DRS fault, ERS fault, gearbox from 28 (24 in 2024,
@@ -458,7 +459,8 @@ private:
             c.team_id = l.format == 2026 ? u16(e + 5) : e[3];
             c.driver_id = l.format == 2026 ? u16(e + 1) : e[1];
             c.race_number = l.format == 2026 ? 0 : e[5];
-            c.team_colour = l.format == 2025 && e[44] ? uint32_t(e[45]) << 16 | uint32_t(e[46]) << 8 | e[47] : 0;
+            const uint8_t *livery = l.format == 2025 ? e + 44 : l.format == 2026 ? e + 47 : nullptr;
+            c.team_colour = livery && livery[0] ? uint32_t(livery[1]) << 16 | uint32_t(livery[2]) << 8 | livery[3] : 0;
         }
     }
 

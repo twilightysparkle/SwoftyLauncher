@@ -25,7 +25,7 @@ static void expect(bool ok, const std::string &what)
     X(participant, 20)                                                                                                           \
     X(flags, 24)                                                                                                                 \
     X(ers_class, 25)                                                                                                             \
-    X(pad, 26)                                                                                                                   \
+    X(overtake_active, 26)                                                                                                       \
     X(speed, 28)                                                                                                                 \
     X(rpm, 32)                                                                                                                   \
     X(rpm_limit, 36)                                                                                                             \
@@ -257,8 +257,12 @@ POINTS_SYSTEM
     X(flags, 20)                                                                                                                 \
     X(data_group, 24)                                                                                                            \
     X(team_label, 88)                                                                                                            \
-    X(team_name, 152)
-static_assert(sizeof(SwoftyMyTeamInfo) == 216 && alignof(SwoftyMyTeamInfo) == 4);
+    X(team_name, 152)                                                                                                            \
+    X(team_short_name, 216)                                                                                                      \
+    X(primary_colour, 280)                                                                                                       \
+    X(secondary_colour, 284)                                                                                                     \
+    X(menu_colour, 288)
+static_assert(sizeof(SwoftyMyTeamInfo) == 292 && alignof(SwoftyMyTeamInfo) == 4);
 #define X(f, at) static_assert(offsetof(SwoftyMyTeamInfo, f) == (at), #f);
 MY_TEAM_INFO
 #undef X
@@ -287,7 +291,7 @@ MY_TEAM_INFO
     X(switch_team, 168)                                                                                                          \
     X(offers, 176)
 static_assert(sizeof(SwoftyMyTeam) == 184 && alignof(SwoftyMyTeam) == 8 && SWOFTY_MY_TEAM_VERSION == 2 &&
-              SWOFTY_MY_TEAM_EXISTING == 1 && SWOFTY_MY_TEAM_RELEASE_OLD == 1);
+              SWOFTY_MY_TEAM_EXISTING == 1 && SWOFTY_MY_TEAM_COLOURS == 2 && SWOFTY_MY_TEAM_RELEASE_OLD == 1);
 #define X(f, at) static_assert(offsetof(SwoftyMyTeam, f) == (at), #f);
 MY_TEAM_TABLE
 #undef X

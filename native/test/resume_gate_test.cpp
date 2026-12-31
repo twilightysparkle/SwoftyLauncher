@@ -193,23 +193,19 @@ static void race_dates_only()
         {"key":"2","addons":[{"id":"x.cal","name":"Dates","on":false,"dates":true},{"id":"a.car","name":"Car","on":false}]}]})");
     const rg::Entry *dates = rg::find(t, "1"), *both = rg::find(t, "2");
     expect(dates && rg::dialog_text(*dates, "eng") ==
-                        "This career will lose its race dates without Dates, and saving makes that permanent. Turn on the "
-                        "add-on before you load the career.",
-           "a career that only lacks its race dates says it loses them");
+                        "This career may lose race dates without Dates, and saving makes that permanent.",
+           "a career that only lacks its race dates says it may lose them");
     expect(dates && rg::dialog_text(*dates, "ger").find("Ohne Dates ") == 0, "in the game's language");
-    expect(dates && rg::dialog_text(*dates, "ger").find("Schalte das Add-on ein") != std::string::npos,
-           "one add-on is named as one");
     rg::Table two = rg::parse(R"({"resume_needs":[{"key":"3","addons":[
         {"id":"x.cal","name":"Dates","on":false,"dates":true},{"id":"y.cal","name":"More","on":false,"dates":true}]}]})");
     const rg::Entry *several = rg::find(two, "3");
-    expect(several && rg::dialog_text(*several, "ger").find("Schalte die Add-ons ein") != std::string::npos,
-           "several add-ons are named as several");
+    expect(several && rg::dialog_text(*several, "ger").find("Ohne Dates, More ") == 0, "several add-ons are all named");
     expect(both && rg::dialog_text(*both).find("Loading it anyway can break it.") != std::string::npos,
            "a career that lacks a car too keeps the usual text");
     auto rows = rl::parse(R"({"resume_list":[
         {"index":0,"key":"1","status":"Missing: Dates","addons":[{"name":"Dates","state":"Off","dates":true}]},
         {"index":1,"key":"2","status":"Missing: Car","addons":[{"name":"Dates","state":"Off","dates":true},{"name":"Car","state":"Off"}]}]})");
-    expect(rows.size() == 2 && rl::dialog_text(rows[0]).find("lose its race dates without Dates") != std::string::npos &&
+    expect(rows.size() == 2 && rl::dialog_text(rows[0]).find("lose race dates without Dates") != std::string::npos &&
                rl::dialog_text(rows[1]).find("Missing: Car") != std::string::npos,
            "the list's question says the same");
 }

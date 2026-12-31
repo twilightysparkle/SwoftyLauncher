@@ -84,7 +84,7 @@ fn both_hook_diagnoses_keep_their_exact_wording() {
                 .to_owned(),
             steps: vec![
                 "Close RivaTuner Statistics Server and MSI Afterburner, including from the system tray, before you \
-                 press Play. Or, in RTSS, add F1_25.exe and set its Application detection level to None."
+                 press Play."
                     .to_owned(),
                 "Press Play again.".to_owned(),
             ],

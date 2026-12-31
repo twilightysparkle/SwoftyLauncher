@@ -272,20 +272,13 @@ pub fn dates_line(
     if careers.is_empty() {
         return None;
     }
-    let it = if addons.len() == 1 {
-        "the add-on"
-    } else {
-        "the add-ons"
-    };
     let addons = addons.into_iter().collect::<Vec<_>>().join(", ");
     Some(match careers.as_slice() {
-        [career] => format!(
-            "{career} will lose its race dates without {addons}, and saving makes that permanent. Turn on {it} \
-             before you load the career."
-        ),
+        [career] => {
+            format!("{career} may lose race dates without {addons}, and saving makes that permanent.")
+        }
         _ => format!(
-            "{} careers will lose their race dates without {addons}: {}. Saving makes that permanent. Turn on {it} \
-             before you load them.",
+            "{} careers may lose race dates without {addons}: {}. Saving makes that permanent.",
             careers.len(),
             first_few(&careers),
         ),

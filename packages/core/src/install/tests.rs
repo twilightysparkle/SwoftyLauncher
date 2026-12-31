@@ -85,6 +85,35 @@ fn the_link_cache_copy_reports_its_progress() {
 }
 
 #[test]
+fn a_cache_no_longer_needed_is_deleted_without_the_originals_kept_beside_it() {
+    let root = std::env::temp_dir().join(format!("swofty-link-unneeded-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).ok();
+    let game = Game {
+        dir: root.join("game"),
+        user_reg: None,
+        identity: Identity {
+            build_id: "1".into(),
+            exe_sha256: String::new(),
+        },
+    };
+    let original = crate::cache::link::originals(&game.dir).join("0123abcd");
+    let copy = crate::cache::link::root(&game.dir).join("2025_asset_groups/game.bin");
+    for path in [&original, &copy] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"bytes").unwrap();
+    }
+    let mut permissions = std::fs::metadata(&copy).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&copy, permissions).unwrap();
+    let cache = Installer::new(&root, &game).link_cache(&root.join("cache"), &[], &BTreeMap::new());
+    assert_eq!(cache.failure, None);
+    assert!(!crate::cache::link::root(&game.dir).exists());
+    assert_eq!(std::fs::read(&original).unwrap(), b"bytes");
+    assert_eq!(crate::cache::link::size(&game.dir), 0);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn a_full_volume_is_named_with_what_the_install_needed_there() {
     let root = std::env::temp_dir().join(format!("swofty-full-{}", std::process::id()));
     let game = Game {
@@ -607,4 +636,5 @@ fn a_plan_is_vanilla_only_with_nothing_to_place_and_no_override() {
     }
 }
 
+mod leftovers;
 mod place;

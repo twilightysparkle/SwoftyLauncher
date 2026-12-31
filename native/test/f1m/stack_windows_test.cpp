@@ -165,16 +165,23 @@ __attribute__((noinline)) static int read_null()
 // Takes the thread's stack down to g_left bytes and meets a fault it handles.
 static uint64_t g_left = 0;
 
-// The whole stack is committed first, its guard pages too: probing down to the depth would otherwise raise the overflow
-// Windows raises near the end of a stack, long before the depths this is about.
-static DWORD WINAPI reads_low(void *)
+// Commits this thread's whole stack, its guard pages too, so that it never has to grow: a test that goes low, or that
+// moves the TEB's word for the stack's end, would otherwise meet the overflow Windows raises on growing near that end.
+static bool commit_stack()
 {
     const uint64_t lowest = __readgsqword(0x1478) + 0x1000, limit = __readgsqword(0x10);
     DWORD was = 0;
     if (!VirtualAlloc(reinterpret_cast<void *>(lowest), limit - lowest, MEM_COMMIT, PAGE_READWRITE) ||
         !VirtualProtect(reinterpret_cast<void *>(lowest), limit - lowest, PAGE_READWRITE, &was))
-        return 87;
+        return false;
     __writegsqword(0x10, lowest);
+    return true;
+}
+
+static DWORD WINAPI reads_low(void *)
+{
+    if (!commit_stack())
+        return 87;
     const uint64_t room = f1m::crash::stack_room();
     if (room <= g_left)
         return 89;
@@ -191,6 +198,20 @@ static LONG CALLBACK spends(EXCEPTION_POINTERS *)
     if (g_left)
         __writegsqword(0x1478, reinterpret_cast<uint64_t>(_AddressOfReturnAddress()) - 0x1000 - g_left);
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// The stack is committed first: how much an exception's dispatch takes is the processor's (11 KB of registers to save with
+// AMX, under 3 KB without), and it has to fit below the end these handlers are told of.
+static DWORD WINAPI spent(void *)
+{
+    if (!commit_stack())
+        return 87;
+    AddVectoredExceptionHandler(1, spends);
+    g_bottom = __readgsqword(0x1478);
+    const int first = read_null();
+    __writegsqword(0x1478, g_bottom);
+    g_left = 0;
+    return static_cast<DWORD>(first + read_null());
 }
 
 static bool faulting_exempt(uint64_t, uint64_t)
@@ -257,6 +278,13 @@ int wmain(int argc, wchar_t **argv)
             return run(reads_low, 1 << 20);
         }
     }
+    // "bare-small": the small thread's overflow with handlers that take nothing.
+    if (wcsstr(argv[1], L"bare-small")) {
+        g_reserve = 0;
+        AddVectoredExceptionHandler(1, passes);
+        AddVectoredExceptionHandler(1, passes);
+        return run(overflow, 64 * 1024);
+    }
     // The core's four handlers, in its order: the track guard's, the exit record's, the crash record's, the draw guard's.
     AddVectoredExceptionHandler(1, passes);
     f1m::exit_record::install(log.c_str());
@@ -270,12 +298,7 @@ int wmain(int argc, wchar_t **argv)
         // Argument two is what is left; then a fault with the stack as it is, which is recorded whole.
         g_left = g_reserve;
         g_reserve = 0;
-        AddVectoredExceptionHandler(1, spends);
-        g_bottom = __readgsqword(0x1478);
-        const int first = read_null();
-        __writegsqword(0x1478, g_bottom);
-        g_left = 0;
-        return first + read_null();
+        return run(spent, 1 << 20);
     }
     if (wcsstr(argv[1], L"small")) {
         g_reserve = 0;

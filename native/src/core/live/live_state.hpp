@@ -175,7 +175,7 @@ struct ErsRec {
     float store = 0, capacity = 0, deploy = 0, harvest_k = 0, harvest_h = 0, max_deploy = 0;
     float harvested_lap = 0, deployed_lap = 0, harvest_limit_lap = 0;
     int32_t mode = 0;
-    uint8_t cls = 0;
+    uint8_t cls = 0, overtake = 0;
 };
 
 struct Progress {
@@ -1847,6 +1847,12 @@ private:
                 e.deploy = dp;
                 e.have |= SWOFTY_LIVE_HAVE_ERS_POWER;
             }
+            uintptr_t moved = s_.ers_mode ? s_.ers_mode - L::ers::mode : 0;
+            uint8_t overtake = field<uint8_t>(b, L::ers::live_lo, L::ers::overtake_active + moved);
+            if (overtake <= 1) {
+                e.overtake = overtake;
+                e.have |= SWOFTY_LIVE_HAVE_OVERTAKE_ACTIVE;
+            }
             if (mode >= 0 && mode <= 3) {
                 e.mode = mode;
                 e.have |= SWOFTY_LIVE_HAVE_ERS_MODE;
@@ -2067,6 +2073,7 @@ private:
             c.ers_deployed_lap = e.deployed_lap;
             c.ers_harvest_limit_lap = e.harvest_limit_lap;
             c.ers_mode = e.mode;
+            c.overtake_active = e.overtake;
             if (prog_have_[id]) {
                 c.have |= SWOFTY_LIVE_HAVE_PROGRESS;
                 c.lap = prog_[id].lap;

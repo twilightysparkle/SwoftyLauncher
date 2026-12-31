@@ -404,6 +404,14 @@ void session_loader_flow(uint32_t to, const char *name);
 // Hooks the render model part pool's allocator and logs how full the pool is at session load and 5 s after the session
 // is ready (part_pool.cpp).
 void part_pool_setup();
+// The bytes allocated of the game heap `name` and its size, read from the heap object; the object is asked of the
+// heap registry until it exists and kept while it still reads as that heap. One name only (part_pool.cpp).
+bool named_heap_usage(const char *name, uint64_t &allocated, uint64_t &size);
+// A room lobby's flipping scenario and ACTOR_MISC_POOL's level, logged (lobby_loop.cpp).
+void lobby_loop_setup();
+bool lobby_loop_on();
+void lobby_scenario_set(uint8_t scenario, int role);
+void lobby_loop_tick();
 // The pit probe diagnostics switch, SWOFTY_PIT_PROBE (diagnostics/pit_probe.cpp).
 void pit_probe_setup();
 void field_census_setup();

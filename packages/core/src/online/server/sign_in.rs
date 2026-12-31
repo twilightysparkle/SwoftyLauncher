@@ -174,8 +174,18 @@ fn session_path(data_dir: &Path) -> PathBuf {
 
 /// Load the saved session, if any.
 pub fn load(data_dir: &Path) -> Option<Session> {
-    let text = std::fs::read_to_string(session_path(data_dir)).ok()?;
-    serde_json::from_str(&text).ok()
+    let path = session_path(data_dir);
+    // A file scanner can briefly hold the session exclusively during an update restart.
+    for attempt in 0..=4 {
+        match std::fs::read_to_string(&path) {
+            Ok(text) => return serde_json::from_str(&text).ok(),
+            Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) && attempt < 4 => {
+                std::thread::sleep(Duration::from_millis(10 << attempt));
+            }
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 // Serialize only the local check and write. A server reply may arrive after
@@ -1275,5 +1285,34 @@ mod tests {
         assert!(!Ends::At(10).passed(9));
         assert!(!Ends::Never.passed(i64::MAX));
         assert!(!Ends::Unsaid.passed(i64::MAX));
+    }
+}
+
+#[cfg(test)]
+mod regression_session_restart {
+    #[cfg(windows)]
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn startup_reads_the_session_after_a_short_sharing_violation() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("swofty-restart-{}", std::process::id()));
+        let path = session_path(&dir);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"token":"test","name":"driver","allowed":false}"#).unwrap();
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(35));
+            drop(lock);
+        });
+        let saved = load(&dir);
+        release.join().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(saved.unwrap().name, "driver");
     }
 }

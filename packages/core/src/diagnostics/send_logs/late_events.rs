@@ -54,11 +54,12 @@ impl Bundle {
                 "read again {} s after F1 25 ended",
                 ((look.now)() - ended).max(0.0) as u64
             );
-            let entry = Entry {
+            let mut entry = Entry {
                 path: EVENTS_FILE.into(),
                 data: text.into_bytes(),
                 note: Some(again.clone()),
             };
+            super::user_folder::clean(&mut entry, &super::user_folder::this_user());
             match known {
                 Some(i) => self.entries[i] = entry,
                 None => self.entries.push(entry),

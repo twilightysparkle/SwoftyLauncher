@@ -123,6 +123,8 @@ template <size_t N = 32> struct Window {
 
     void push(double now, float x)
     {
+        if (count && now < t[(head + N - 1) % N])
+            count = head = 0;
         t[head] = now;
         v[head] = x;
         head = (head + 1) % N;

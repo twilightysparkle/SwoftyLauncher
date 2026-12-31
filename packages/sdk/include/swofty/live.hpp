@@ -314,6 +314,11 @@ inline bool is_watched(const Car &c) { return (c.flags & SWOFTY_LIVE_CAR_WATCHED
 inline bool is_racer(const Car &c) { return (c.flags & SWOFTY_LIVE_CAR_RACER) != 0; }
 inline bool ai_driving(const Car &c) { return (c.flags & SWOFTY_LIVE_CAR_AI_DRIVING) != 0; }
 
+inline std::optional<bool> overtake_active(const Car &c)
+{
+    return has(c, SWOFTY_LIVE_HAVE_OVERTAKE_ACTIVE) ? std::optional<bool>(c.overtake_active != 0) : std::nullopt;
+}
+
 inline std::optional<float> speed_kmh(const Car &c)
 {
     return has(c, SWOFTY_LIVE_HAVE_SPEED) ? std::optional<float>(c.speed * 3.6f) : std::nullopt;

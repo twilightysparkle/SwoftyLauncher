@@ -1,6 +1,6 @@
 // struct: RelativeGapEntry
 // subsystem: live
-// size: 0x98
+// size: 0x98 L2 decomp:own disasm 0x142cfdbc2-0x142cfdc17 walk entries from +0x30 to +0x38 with next element 0x98 on;xref:0x142cfdbc2
 // notes: One per vehicle in RelativeGapHelper.entries (stride 0x98). Gaps are i64 milliseconds; a gap counts only while its valid byte is non-zero. The UDP lap-data builder copies them as gap-to-leader / gap-to-car-ahead.
 struct RelativeGapEntry {
     /* 0x058 */ int64_t leader_gap_ms;                       // L2 decomp:re/decomp/142cfd6c0.c;xref:0x142cfd808,0x142cfda56,0x142cfe466

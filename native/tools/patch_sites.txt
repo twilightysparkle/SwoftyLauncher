@@ -101,6 +101,7 @@ core/capacity/plans_vehicle_system.cpp: ::runtime::loader::Installed r = ::runti
 core/capacity/plans_vehicle_system.cpp: start_hook = place(LIST_START, on_list_start); => mid binding LIST_START
 core/capacity/plans_vehicle_system.cpp: built_hook = start_hook ? place(LIST_BUILT, on_list_built) : nullptr; => mid binding LIST_BUILT
 core/capacity/plans_vehicle_system.cpp: ::runtime::loader::Installed r = ::runtime::loader::install(*h, uintptr_t(at), CAR_INPUT, detour, flags); => inline binding CAR_INPUT
+core/career/career_saves.cpp: auto hook = safetyhook::MidHook::create(reinterpret_cast<void *>(at), saved_activity); => mid sig S_SAVED_ACTIVITY
 core/career/content_hooks.cpp: if (!VirtualProtect(&twin[SLOT], sizeof(void *), PAGE_READWRITE, &old)) { => none
 core/career/career_start.cpp: auto r = loader::install(h_run, {S_RUN_ROUTE, "start gate", "career"}, reinterpret_cast<void *>(&run_route_hook)); => inline sig S_RUN_ROUTE
 core/career/hub_tab.cpp: if (laptop && !(install(h_end, end, S_TABS_END.what, tabs_end) && install(h_rnd, gate, S_RND_GATE.what, rnd_gate))) { => mid sig S_TABS_END S_RND_GATE
@@ -129,6 +130,7 @@ core/diagnostics/perf/frames.cpp: if (!runtime::write_slot(reinterpret_cast<ULON
 core/diagnostics/perf/vq.cpp: p.write = runtime::import_write; => import *!VirtualQuery *!_beginthreadex
 core/diagnostics/perf/vq.cpp: void install() => none
 core/diagnostics/perf/vq.hpp: void install(); => none
+core/diagnostics/lobby_loop.cpp: auto made = safetyhook::MidHook::create(reinterpret_cast<void *>(at), on_driver); => mid sig DRIVER_MORPH
 core/diagnostics/part_pool.cpp: auto made = safetyhook::MidHook::create(reinterpret_cast<void *>(at), on_alloc); => mid sig SITE
 core/diagnostics/session_job_probe.cpp: if (auto r = runtime::loader::install(hook, at, FUNC, on_entry); !r) { => mid binding FUNC
 core/diagnostics/session_loader.cpp: if (auto r = runtime::loader::install(hook, at, name, fn); !r) { => mid binding UPDATE UNLOAD TICK LAYERS EXTRA

@@ -1,5 +1,7 @@
 #pragma once
 #include <chrono>
+#include <cstdio>
+#include <mutex>
 
 // Durations of the phases of a boot or a load, one loader.log line each, all in the one format
 //   [perf] step <milliseconds> ms: <name>
@@ -16,6 +18,59 @@ inline constexpr const char *STEP_LINE = "[perf] step %.1f ms: %s";
 // matching ^\[perf\] slow addon init ([0-9]+) ms: (.+)$. Stable like STEP_LINE.
 inline constexpr double SLOW_ADDON_INIT_MS = 1000.0;
 inline constexpr const char *SLOW_ADDON_INIT_LINE = "[perf] slow addon init %.0f ms: %s";
+
+// What a line about the game's start says came before it: the last timed step that finished, and the database edits,
+// after which the game makes its first graphics device.
+struct Ran {
+    std::mutex lock;
+    char name[96] = {};
+    std::chrono::steady_clock::time_point at, edits;
+};
+
+inline Ran &ran_store()
+{
+    static Ran r;
+    return r;
+}
+
+inline void ran(const char *name)
+{
+    Ran &r = ran_store();
+    std::lock_guard<std::mutex> g(r.lock);
+    std::snprintf(r.name, sizeof r.name, "%s", name);
+    r.at = std::chrono::steady_clock::now();
+}
+
+// "<name>, <seconds> s before", or nothing when no step has finished. Never waits: its caller watches a game that may be
+// frozen.
+inline bool last_ran(char *out, size_t cap)
+{
+    Ran &r = ran_store();
+    std::unique_lock<std::mutex> g(r.lock, std::try_to_lock);
+    if (!g || !r.name[0])
+        return false;
+    std::snprintf(out, cap, "%s, %.1f s before", r.name,
+                  std::chrono::duration<double>(std::chrono::steady_clock::now() - r.at).count());
+    return true;
+}
+
+inline void database_edits_done()
+{
+    ran("gamedb load edits");
+    Ran &r = ran_store();
+    std::lock_guard<std::mutex> g(r.lock);
+    r.edits = r.at;
+}
+
+// Seconds since the database edits, or a negative number before them.
+inline double since_database_edits()
+{
+    Ran &r = ran_store();
+    std::lock_guard<std::mutex> g(r.lock);
+    if (r.edits == std::chrono::steady_clock::time_point{})
+        return -1;
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - r.edits).count();
+}
 
 class Stopwatch {
 public:

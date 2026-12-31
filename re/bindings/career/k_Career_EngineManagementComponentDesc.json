@@ -1,0 +1,92 @@
+{
+ "schema": 1,
+ "name": "k_Career_EngineManagementComponentDesc",
+ "table": "globals",
+ "author": "addon-performance",
+ "row": {
+  "addr": "0x146063120",
+  "type": "void *",
+  "level": "L2",
+  "subsystem": "career",
+  "evidence": "decomp:own disasm 0x1412cc9c3-0x1412cc9ca registration writes the class name at desc+8;xref:0x1412cc9c3,0x1409ba242",
+  "notes": "static component descriptor of EngineManagementComponent (name at +8), the key for the championship entity component get; static reading only, not tried in game"
+ },
+ "signature": {
+  "id": "career.engine_management_component_desc",
+  "section": ".xtls",
+  "pattern": "48 89 44 24 70 48 8B 83 30 10 00 00 48 8D 15",
+  "match": "0x1409ba236",
+  "anchor": "0xf",
+  "resolve": {
+   "kind": "riprel",
+   "insn": "0xc",
+   "len": 7
+  },
+  "target": "0x146063120",
+  "kind": "data",
+  "names": [
+   "k_Career_EngineManagementComponentDesc"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "addon-performance",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "global",
+   "item": "k_Career_EngineManagementComponentDesc",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1412cc9c3-0x1412cc9d1 stores the name EngineManagementComponent at desc+8;xref:0x1412cc9ca,0x1409ba242",
+   "notes": "gh:ae88ee684a77230b6 agree: component get at 0x1409ba242-0x1409ba252 passes the descriptor"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "addon-performance",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1409ba236",
+    "target": "0x146063120"
+   },
+   "sigcheck": "passed",
+   "digest": "e339952f6ed9930a972ed77e78958b413fd8c1b7c4b3f470c80fd601ee07d22c"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x1409ba236",
+    "target": "0x146063120"
+   },
+   "sigcheck": "passed",
+   "digest": "e339952f6ed9930a972ed77e78958b413fd8c1b7c4b3f470c80fd601ee07d22c"
+  }
+ ]
+}

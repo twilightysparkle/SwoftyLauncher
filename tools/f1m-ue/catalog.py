@@ -13,6 +13,7 @@ entries ({"path", "class"}) to make stand-ins at those paths.
 import argparse
 import json
 import re
+import math
 
 CLASSES = ['StaticMesh', 'Texture2D', 'MaterialInstanceConstant', 'Material']
 FIELD = re.compile(r'^    (package_name|asset_name|asset_class): "(.*)",$')
@@ -54,7 +55,8 @@ def number(s):
         return int(s)
     except (TypeError, ValueError):
         try:
-            return float(s)
+            value = float(s)
+            return value if math.isfinite(value) else None
         except (TypeError, ValueError):
             return None
 

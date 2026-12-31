@@ -985,3 +985,83 @@ fn an_offline_restore_a_locked_file_stopped_stays_recorded_until_the_next_start_
     assert_eq!(f.read(LAUNCHER), "anticheat");
     assert!(!f.game.join(format!("{LAUNCHER}.bak")).exists());
 }
+
+fn assert_left_modded(f: &Fixture, done: &recovery::Unfinished, why: &str) {
+    assert_eq!(done.skipped, Some(why));
+    assert!(done.lines.is_empty() && done.stuck.is_empty(), "{done:?}");
+    assert_eq!(f.read(GVDB), "db-modded");
+    assert_eq!(f.read(MIP), "mip-ferrari");
+    assert_eq!(Journal::open(&f.data).unwrap().len(), 1);
+}
+
+#[test]
+fn launcher_start_restores_an_unfinished_session_and_touches_no_save() {
+    let f = Fixture::new("unfinished");
+    let save = f
+        .root
+        .join("pfx/drive_c/users/steamuser/Documents/My Games/F1 25/savefile");
+    write(&save, "career");
+    let original = f.snapshot();
+    let game = f.game();
+    f.session(&game);
+    f.play();
+
+    let done = recovery::recover_unfinished(&f.data, &game, &|| false).unwrap();
+    assert_eq!((done.skipped, &done.stuck), (None, &Vec::new()), "{done:?}");
+    assert!(!done.lines.is_empty() && !done.folder_moved);
+    assert_eq!(f.snapshot(), original);
+    assert_eq!(std::fs::read_to_string(&save).unwrap(), "career");
+}
+
+#[test]
+fn launcher_start_never_restores_under_a_running_game() {
+    let f = Fixture::new("unfinished-running");
+    let game = f.game();
+    f.session(&game);
+    let done = recovery::recover_unfinished(&f.data, &game, &|| true).unwrap();
+    assert_left_modded(&f, &done, recovery::SKIPPED_RUNNING);
+}
+
+#[test]
+fn launcher_start_never_restores_under_a_live_session() {
+    let f = Fixture::new("unfinished-live");
+    let game = f.game();
+    let _other = SessionLock::try_acquire(&f.data).unwrap().unwrap();
+    f.session(&game);
+    let done = recovery::recover_unfinished(&f.data, &game, &|| false).unwrap();
+    assert_left_modded(&f, &done, recovery::SKIPPED_HELD);
+}
+
+#[test]
+fn launcher_start_says_that_a_swofty_apply_install_stays() {
+    let f = Fixture::new("unfinished-apply");
+    let game = f.game();
+    Installer::new(&f.data, &game).apply(&f.plan()).unwrap();
+    let done = recovery::recover_unfinished(&f.data, &game, &|| false).unwrap();
+    assert!(done.stuck.is_empty(), "{done:?}");
+    assert!(
+        done.lines
+            .contains(&"profile MODDED stays in the game folder: swofty apply installed it".to_owned()),
+        "{done:?}"
+    );
+    assert_eq!(f.read(GVDB), "db-modded");
+}
+
+#[test]
+fn launcher_start_says_what_it_could_not_put_back() {
+    let f = Fixture::new("unfinished-stuck");
+    let game = f.game();
+    f.session(&game);
+    f.play();
+    let moved = f.move_game();
+    write(&moved.dir.join(LAUNCHER), "another program");
+    std::fs::remove_file(moved.dir.join(format!("{LAUNCHER}.bak"))).unwrap();
+    let done = recovery::recover_unfinished(&f.data, &moved, &|| false).unwrap();
+    assert!(
+        done.stuck
+            .iter()
+            .any(|p| p.contains("doesn't hold the files it placed")),
+        "{done:?}"
+    );
+    assert!(done.folder_moved, "{done:?}");
+}

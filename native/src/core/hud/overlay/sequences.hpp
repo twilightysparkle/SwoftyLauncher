@@ -76,6 +76,8 @@ private:
 
     bool view_allows(ULONGLONG now_ms);
     void close_orphans(ULONGLONG now_ms);
+    bool make_texture(Renderer &r, Seq &s, UINT slot);
+    void fail_gpu(Seq &s);
     bool make_gpu(Renderer &r, Seq &s);
     void free_gpu(Renderer *r, Seq &s);
 

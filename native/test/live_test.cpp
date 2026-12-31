@@ -1491,6 +1491,10 @@ static void test_steam_26566308_ers_mode()
     Live kb(original.mem(), original.s, Gates::all());
     kb.update(0.0);
     CHECK((kb.cars[0].have & SWOFTY_LIVE_HAVE_ERS_MODE) && kb.cars[0].ers_mode == 2);
+    CHECK((kb.cars[0].have & SWOFTY_LIVE_HAVE_OVERTAKE_ACTIVE) && kb.cars[0].overtake_active == 0);
+    original.a.put<uint8_t>(original.ers[0] + L::ers::overtake_active, 1);
+    kb.update(1.0);
+    CHECK(kb.cars[0].overtake_active == 1);
     World current;
     current.s.ers_mode = STEAM_26566308_BUILD.ers_mode;
     current.a.put<int32_t>(current.ers[0] + L::ers::mode, 0x7fffffff);
@@ -1498,6 +1502,13 @@ static void test_steam_26566308_ers_mode()
     Live live(current.mem(), current.s, Gates::all());
     live.update(0.0);
     CHECK((live.cars[0].have & SWOFTY_LIVE_HAVE_ERS_MODE) && live.cars[0].ers_mode == 1);
+    CHECK((live.cars[0].have & SWOFTY_LIVE_HAVE_OVERTAKE_ACTIVE) && live.cars[0].overtake_active == 0);
+    current.a.put<uint8_t>(current.ers[0] + 0x1a66, 1);
+    live.update(0.5);
+    CHECK(live.cars[0].overtake_active == 1);
+    current.a.put<uint8_t>(current.ers[0] + 0x1a66, 7);
+    live.update(0.75);
+    CHECK(!(live.cars[0].have & SWOFTY_LIVE_HAVE_OVERTAKE_ACTIVE) && live.cars[0].overtake_active == 0);
     current.a.put<int32_t>(current.ers[0] + current.s.ers_mode, 3);
     live.update(1.0);
     CHECK((live.cars[0].have & SWOFTY_LIVE_HAVE_ERS_MODE) && live.cars[0].ers_mode == 3);

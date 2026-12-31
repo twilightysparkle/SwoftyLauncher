@@ -427,11 +427,18 @@ def cmd_add(a):
     print(f'added {a.table} {row_key(a.table, r)}')
 
 
+def checked_rows(table):
+    rows, errors = read_table(table)
+    if errors:
+        raise SystemExit('\n'.join(errors))
+    return rows
+
+
 def cmd_set(a):
     cols, _ = TABLES[a.table]
     sets, appends = parse_assign(a.assign, cols)
     with locked():
-        rows, errs = read_table(a.table)
+        rows = checked_rows(a.table)
         r = find_row(a.table, rows, a.key)
         if not r:
             raise SystemExit(f'no {a.table} row {a.key}')
@@ -439,7 +446,11 @@ def cmd_set(a):
         for c, v in sets.items():
             r[c] = v
         for c, v in appends.items():
-            r[c] = v if r[c] in ('', '-') else r[c] + (';' if c == 'evidence' and not v.startswith(';') else ' ') + v.lstrip(';')
+            if c == 'evidence':
+                prior = '' if r[c] in ('', '-') else r[c].rstrip(';') + ';'
+                r[c] = prior + v.lstrip(';')
+            else:
+                r[c] = v if r[c] in ('', '-') else r[c] + ' ' + v
         if 'subsystem' in r:
             owner_gate(a.agent, r['subsystem'], r.get('level'), a.force)
         e = validate_row(a.table, r) + uniqueness(a.table, rows, r)
@@ -471,7 +482,7 @@ def cmd_find(a):
 
 def cmd_claim(a, release=False):
     with locked():
-        rows, _ = read_table('subsystems')
+        rows = checked_rows('subsystems')
         r = find_row('subsystems', rows, a.subsystem)
         if not r:
             raise SystemExit(f'no subsystem {a.subsystem}')
@@ -495,10 +506,14 @@ def cmd_note(a):
         raise SystemExit(f'no {p}')
     with locked():
         txt = open(p).read()
-        if '\n## Inbox' not in txt:
+        inbox = re.search(r'^## Inbox[ \t]*$', txt, re.M)
+        if not inbox:
             txt = txt.rstrip('\n') + '\n\n## Inbox\n'
+        following = re.compile(r'^#{1,2} ', re.M).search(txt, inbox.end()) if inbox else None
+        end = following.start() if following else len(txt)
         stamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
-        txt = txt.rstrip('\n') + f'\n- {stamp} {a.agent}: {a.text}\n'
+        note = f'\n- {stamp} {a.agent}: {a.text}\n'
+        txt = txt[:end].rstrip('\n') + note + ('\n' if following else '') + txt[end:]
         tmp = p + f'.{os.getpid()}.tmp'
         open(tmp, 'w').write(txt)
         os.replace(tmp, p)
@@ -560,8 +575,8 @@ def verify_range_errors(ranges, rows):
     """Overlapping ranges, and ids at or above RANGED_VERIFY_IDS_FROM outside every range of their verifier's
     owner."""
     errs = []
-    spans = sorted((int(r['first']), int(r['last']), r['owner']) for r in ranges
-                   if not validate_row('verify_ranges', r))
+    ranges = [r for r in ranges if not validate_row('verify_ranges', r)]
+    spans = sorted((int(r['first']), int(r['last']), r['owner']) for r in ranges)
     for (f1, l1, o1), (f2, l2, o2) in zip(spans, spans[1:]):
         if f2 <= l1:
             errs.append(f'verify_ranges: {o1} {f1}..{l1} and {o2} {f2}..{l2} overlap; grant ranges on the trunk only')
@@ -630,8 +645,8 @@ def cmd_verify(a):
     if e:
         raise SystemExit('refused:\n  ' + '\n  '.join(e))
     with locked():
-        rows, _ = read_table('verify')
-        n = next_verify_id(a.agent, rows, read_table('verify_ranges')[0])
+        rows = checked_rows('verify')
+        n = next_verify_id(a.agent, rows, checked_rows('verify_ranges'))
         r['notes'] = f'V{n:04d} ' + r['notes']
         import binding_record
         rec = binding_record.Store.get().by_item(a.item)
@@ -673,7 +688,7 @@ def cmd_import(a):
     cols, _ = TABLES[a.table]
     added = skipped = 0
     with locked():
-        rows, _ = read_table(a.table)
+        rows = checked_rows(a.table)
         for line in open(a.file):
             c = line.rstrip('\n').split('\t')
             if c == cols or len(c) != len(cols):
@@ -697,7 +712,7 @@ def export_tree(out):
     import shutil
     os.makedirs(os.path.join(out, 'structs'))
     for t, (cols, key) in TABLES.items():
-        rows, _ = read_table(t)
+        rows = checked_rows(t)
         if key and key[0] == 'addr':
             rows = sorted(rows, key=lambda r: int(r['addr'], 16))
         elif key:

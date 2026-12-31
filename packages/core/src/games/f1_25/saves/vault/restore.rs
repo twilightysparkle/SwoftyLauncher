@@ -161,7 +161,7 @@ pub(crate) fn restore_held(
         )));
     }
     let mut plan = Vec::new();
-    for f in &snap.files {
+    for f in snap.files.iter().filter(|f| !super::locate::leftover(&f.name)) {
         let blob = vault.blob(&f.sha256);
         if !blob.is_file() || sha256_file(&blob)? != f.sha256 {
             return Err(Error::Other(format!(

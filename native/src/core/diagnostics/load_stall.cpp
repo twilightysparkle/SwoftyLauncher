@@ -8,6 +8,7 @@
 #include "core/diagnostics/session_freeze.hpp"
 #include "core/diagnostics/session_freeze_logic.hpp"
 #include "core/diagnostics/start_watch_logic.hpp"
+#include "core/diagnostics/steps.hpp"
 #include "core/diagnostics/window_watch_logic.hpp"
 #include "core/frontend/view_state.hpp"
 #include "core/render/d3d12_hooks.hpp"
@@ -77,6 +78,7 @@ sf::Watch freeze;
 bool freeze_on = false;
 bool start_on = false;
 std::atomic<bool> started{false};
+std::atomic<bool> in_session{false};
 uint64_t freeze_hold_ms = 0;
 std::atomic<uint64_t> freeze_hold_at{0};
 uint64_t frontend_ms = ls::kFrontendMs;
@@ -218,6 +220,16 @@ void tell_silent(bool silent, uint64_t now)
     }
 }
 
+double seconds_since_process_start()
+{
+    FILETIME created{}, exited, kernel, user, now{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return 0;
+    GetSystemTimeAsFileTime(&now);
+    auto ticks = [](const FILETIME &t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+    return double(ticks(now) - ticks(created)) / 1e7;
+}
+
 // Sends the window nothing and takes no lock of the game's threads, which a frozen game may hold.
 void look_at_start()
 {
@@ -225,35 +237,45 @@ void look_at_start()
     static sw::Watch start;
     if (!start_on || start.over())
         return;
-    if (started.load(std::memory_order_relaxed)) {
-        start.end();
-        tell_silent(false, 0);
-        return;
-    }
+    static uint64_t menu_at;
+    const uint64_t now = GetTickCount64();
+    if (!menu_at && started.load(std::memory_order_relaxed))
+        menu_at = now;
+    const bool due = sw::watch_due(in_session.load(std::memory_order_relaxed), menu_at, now);
     // The start's longest silence can come before the first Present, which is what names the game's window.
     HWND wnd = render::d3d12::game_window();
     const bool presented = wnd != nullptr;
     if (!wnd)
         EnumWindows(own_window, reinterpret_cast<LPARAM>(&wnd));
-    if (!wnd) {
-        tell_silent(false, 0);
-        return;
+    // Until there is a window Windows has nothing to call not responding, so no line says nothing about that time.
+    static bool had_window;
+    if (wnd && !had_window) {
+        had_window = true;
+        swofty::log("[start] the game window watch has a window from %.1f s after the process started",
+                    seconds_since_process_start());
     }
     sw::Look l;
-    l.presented = presented;
-    l.now = GetTickCount64();
-    l.window = true;
-    l.hung = IsHungAppWindow(wnd) != FALSE;
-    l.front = GetForegroundWindow() == wnd;
-    DWORD thread = GetWindowThreadProcessId(wnd, nullptr);
-    if (render::d3d12::thread_in_present(thread, l.now, l.place_ms))
-        l.place = sw::Place::present;
-    else if (render::d3d12::thread_in_paint(thread, l.now, l.place_ms))
-        l.place = sw::Place::paint;
-    char line[320];
+    l.now = now;
+    if (wnd) {
+        l.presented = presented;
+        l.window = true;
+        l.hung = IsHungAppWindow(wnd) != FALSE;
+        l.front = GetForegroundWindow() == wnd;
+        DWORD thread = GetWindowThreadProcessId(wnd, nullptr);
+        if (render::d3d12::thread_in_present(thread, l.now, l.place_ms))
+            l.place = sw::Place::present;
+        else if (render::d3d12::thread_in_paint(thread, l.now, l.place_ms))
+            l.place = sw::Place::paint;
+    }
+    char after[128];
+    if (wnd && perf::last_ran(after, sizeof after))
+        l.after = after;
+    char line[480];
     if (start.line(l, line, sizeof line))
         swofty::log("%s", line);
-    tell_silent(start.tell(l.now), l.now);
+    if (start.finish(due, now, line, sizeof line))
+        swofty::log("%s", line);
+    tell_silent(wnd && !due && start.tell(now), now);
 }
 
 // A second until the next look at the load, or less when a signal wakes the thread. A short silence of the window during
@@ -425,8 +447,10 @@ void load_stall_flow(uint32_t hash, uint32_t to, const char *name)
         watch.flow(hash, to, name, GetTickCount64());
         boot_front.flow(hash, to, name, GetTickCount64());
         sf::flow(freeze, sf::beats, to, name, GetTickCount64());
-        if (freeze.running())
+        if (freeze.running()) {
             started.store(true, std::memory_order_relaxed);
+            in_session.store(true, std::memory_order_relaxed);
+        }
         if (freeze_hold_ms && freeze.running() && to == ls::Updating && name && !std::strcmp(name, "StateSession")) {
             freeze_hold_at.store(GetTickCount64() + 20000);
             sf::beats.hold.store(true);

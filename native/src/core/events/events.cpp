@@ -112,6 +112,7 @@ const Step STEPS[] = {
     {"race_watch_tick", [] { runtime::race_watch_tick(); }},
     {"testagent_tick", [] { runtime::testagent_tick(); }},
     {"direct_start_tick", [] { runtime::direct_start_tick(); }},
+    {"lobby_loop_tick", [] { runtime::lobby_loop_tick(); }},
 };
 constexpr size_t STEP_COUNT = sizeof STEPS / sizeof STEPS[0];
 

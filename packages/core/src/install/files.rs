@@ -1,11 +1,12 @@
 //! File steps of an install: a file copied over another, a partial copy dropped, a game path's folders, empty
 //! folders removed, the proxy the launcher ships, and a file described for a message.
 
+use super::folders::Folders;
 use std::path::Path;
 
 use super::PROXY;
 use crate::game_folder::baseline::sha256_opt;
-use crate::{Result, io_err, with_retry};
+use crate::{Result, io_err};
 
 pub(super) fn quiet(_: &str) {}
 
@@ -80,19 +81,16 @@ pub(super) fn shipped_proxy(path: &Path) -> Result<bool> {
     Ok(sha256_opt(path)?.is_some_and(|now| now == shipped))
 }
 
-pub(super) fn remove_empty(dir: &Path) -> Result<bool> {
+pub(super) fn remove_empty(dir: &Path, folders: &mut Folders) -> Result<bool> {
     let mut empty = true;
     for e in std::fs::read_dir(dir).map_err(io_err(dir))?.flatten() {
         let path = e.path();
         let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
-        if !is_dir || !remove_empty(&path)? {
+        if !is_dir || !remove_empty(&path, folders)? {
             empty = false;
         }
     }
-    if empty {
-        with_retry(dir, || std::fs::remove_dir(dir))?;
-    }
-    Ok(empty)
+    Ok(empty && folders.remove(dir)?)
 }
 
 pub(super) fn describe_file(path: &Path, sha256: &str) -> String {

@@ -84,3 +84,7 @@ static const SwoftyGameMem *game_mem(void)
 ```
 
 `write_data(id, size, offset, bytes, n, expect)`, `restore_data(id)` (`NULL`: every binding), `alloc(allocator, size, align)` and `free(allocator, p)` (`NULL` allocator: the default one) behave as above and return the shared [result codes](./#result-codes).
+
+## Stepping through the game's lists
+
+The generated headers declare `AiCarRecord`, `PenaltyRecord`, `TyreSet`, `TyreAllocationGroup`, `PitLaneCarSlot`, `PitLaneVehicleSlot` and `CarObfFloat` at the game's full size, so `[i]` and `++` land on the next element. Headers up to 1.13.90 declared `AiCarRecord`, `PenaltyRecord`, `PitLaneCarSlot`, `PitLaneVehicleSlot` and `CarObfFloat` too short, and a plugin keeps the size it was built with: if yours steps through one of these, rebuild it.

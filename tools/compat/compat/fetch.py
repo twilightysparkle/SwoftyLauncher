@@ -152,16 +152,20 @@ def _download(url, dst, entry):
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
     h = hashlib.sha256()
     size = 0
-    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
-        while True:
-            b = r.read(CHUNK)
-            if not b:
-                break
-            h.update(b)
-            size += len(b)
-            if size > entry.size:
-                break
-            f.write(b)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+            while True:
+                b = r.read(CHUNK)
+                if not b:
+                    break
+                h.update(b)
+                size += len(b)
+                if size > entry.size:
+                    break
+                f.write(b)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     if size != entry.size or h.hexdigest() != entry.sha256:
         tmp.unlink(missing_ok=True)
         return f"{url}: got {size} bytes sha256 {h.hexdigest()[:12]}, the catalog lists {entry.size} bytes {entry.sha256[:12]}"

@@ -67,5 +67,26 @@ int main()
     // A team tree that alone passes the budget loads no supplier and says so.
     p = plan(190, 192, {{"s0", 6, true}});
     CHECK(p.over && !p.load[0] && p.short_of_chosen, "an oversized team tree leaves even its own supplier out");
+
+    LoadLog log;
+    CHECK(log.due(10000, "t|2|a 6", 86), "the first tree of a load is logged");
+    CHECK(!log.due(10001, "t|2|a 6", 86) && !log.due(10002, "t|2|a 6", 80), "teams with no more rows add no line");
+    CHECK(log.due(10003, "t|2|a 6", 90), "a larger team tree is logged");
+    CHECK(log.due(10004, "u|2|a 6", 86), "another supplier table is logged");
+    CHECK(log.due(10005, "v|1|a 6", 86) && !log.due(10006, "w|1|a 6", 86), "a load has at most four lines");
+    CHECK(!log.due(10006 + LOAD_GAP_MS, "t|2|a 6", 90), "a short pause is the same load");
+    CHECK(log.due(10007 + 2 * LOAD_GAP_MS, "t|2|a 6", 86), "the next load logs again");
+    LoadLog rising;
+    for (int team : {80, 86, 90, 95})
+        CHECK(rising.due(20000, "t|2|a 6", team), "each larger team tree is logged");
+    CHECK(rising.due(20001, "t|2|a 6", 100), "the largest team tree is logged past the four lines");
+    CHECK(!rising.due(20002, "u|2|a 6", 100) && !rising.due(20003, "t|2|a 6", 99), "only a new largest one is");
+    CHECK(rising.due(20004, "t|2|a 6", 101) && rising.due(20005, "t|2|a 6", 102) && rising.due(20006, "t|2|a 6", 103) &&
+              !rising.due(20007, "t|2|a 6", 104),
+          "new largest trees add at most four more lines");
+    LoadLog tables;
+    for (const char *key : {"a", "b", "c", "d"})
+        CHECK(tables.due(30000, key, 80), "four tables take the four lines");
+    CHECK(tables.due(30001, "a", 100), "a larger tree after them is still logged");
     return failures ? 1 : 0;
 }

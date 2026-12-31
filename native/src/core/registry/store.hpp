@@ -149,6 +149,8 @@ public:
 
     int add(const std::string &addon, const std::string &registry, const std::string &key, const Value &value, std::string *id,
             const std::string &source = {});
+    // Whether a record was last provided by an add-on's data file rather than by code.
+    bool from_data_file(const std::string &registry, const std::string &id);
     int put_older(const std::string &addon, const std::string &registry, const std::string &key, const Value *value,
                   const std::string &source);
     std::vector<std::string> layer_targets(const std::string &registry);

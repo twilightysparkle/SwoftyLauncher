@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use swofty_core::addons::files::{Damage, Damaged, Problem};
@@ -10,6 +10,7 @@ use swofty_core::games::TextureFault;
 use swofty_core::online::multiplayer::matching::{self, Barred, LeftOff};
 use swofty_core::stdlib::careers::{MissingRound, Why};
 use swofty_core::store::Store;
+use swofty_core::updates::managed;
 use swofty_i18n::{fill, tr, trf, trn};
 
 use crate::features::multiplayer::{barred_lines, left_off_title};
@@ -108,6 +109,8 @@ pub(crate) struct Checked {
     pub left_out_noted: bool,
     /// The notes hold the last build's missing entrants.
     pub entrants_noted: bool,
+    /// Files of Simplified for Swofty were gone again straight after it was installed again.
+    pub reinstalled_in_vain: bool,
     /// The addons that draw over the game while RivaTuner Statistics Server is running.
     pub rtss: Vec<String>,
     /// The rounds to come of the player's careers whose tracks won't be in the game, but for the ones already
@@ -145,6 +148,9 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         }),
         false => None,
     };
+    let gone_again = timings.time("reinstall", || {
+        reinstall(&store, &profile, &mut notes, &mut lines)
+    });
     let verdict = match (
         timings.time("profile", || store.profile(&profile)),
         timings.time("addons", || store.addons()),
@@ -273,6 +279,11 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         );
         lines.push(line);
     }
+    notes.extend(gone_again_note(
+        &gone_again,
+        &store.addons_dir().join(managed::ID),
+        &damaged,
+    ));
     let room = timings.time("room", || Room::now(&store.root));
     Checked {
         profile,
@@ -287,9 +298,86 @@ pub(crate) fn run(inputs: Inputs) -> Checked {
         hud_noted,
         left_out_noted,
         entrants_noted,
+        reinstalled_in_vain: !gone_again.is_empty(),
         rtss,
         career_tracks,
     }
+}
+
+const REINSTALL_LOOKUP: Duration = Duration::from_secs(10);
+
+/// Installs Simplified for Swofty again when the profile turns it on and files of it are gone. Returns the files
+/// gone again straight after.
+fn reinstall(store: &Store, profile: &str, notes: &mut Vec<Note>, lines: &mut Vec<String>) -> Vec<String> {
+    let Some(version) = managed::broken(store).filter(|_| managed::on_in(store, profile)) else {
+        return Vec::new();
+    };
+    let mut line = String::from("[play] files: ");
+    let installed = managed::release_now(&version, REINSTALL_LOOKUP)
+        .map_err(|e| e.to_string())
+        .and_then(|r| managed::install_again(store, &r).map_err(|e| e.to_string()));
+    let gone_again = match installed {
+        Ok((version, gone)) if gone.is_empty() => {
+            let _ = write!(line, "installed {} {version} again", managed::ID);
+            let body = trf!(
+                "Some of its files were gone, so the launcher installed {name} {version} again.",
+                name = managed::NAME,
+                version = version
+            );
+            notes.push(Note::warning(
+                &trf!("Reinstalled {name}", name = managed::NAME),
+                body,
+            ));
+            Vec::new()
+        }
+        Ok((version, gone)) => {
+            let _ = write!(
+                line,
+                "{} gone again after installing {} {version}",
+                gone.join(", "),
+                managed::ID
+            );
+            gone
+        }
+        Err(e) => {
+            let _ = write!(line, "could not install {} again: {e}", managed::ID);
+            Vec::new()
+        }
+    };
+    lines.push(line);
+    gone_again
+}
+
+/// Gone files of an addon, as the damage dialog says them.
+pub(crate) fn gone_files(gone: &[String]) -> String {
+    let lines: Vec<String> = gone
+        .iter()
+        .map(|path| {
+            damage_line(&Damage {
+                path: path.clone(),
+                problem: Problem::Missing,
+                stops: false,
+            })
+        })
+        .collect();
+    lines.join(", ")
+}
+
+/// The warning for files gone again after a reinstall, when no damage dialog says it: a lost program stops
+/// nothing, and Play would otherwise download it again every time without a word.
+fn gone_again_note(gone: &[String], folder: &Path, damaged: &[Damaged]) -> Option<Note> {
+    let shown = damaged.iter().any(|d| d.id == managed::ID && d.stops_play());
+    if gone.is_empty() || shown {
+        return None;
+    }
+    let body = trf!(
+        "{files}, right after the launcher installed {name} again. An antivirus most likely removes it. Allow the folder {folder} in your antivirus, then press Play.",
+        files = gone_files(gone),
+        name = managed::NAME,
+        folder = folder.display()
+    );
+    let title = trf!("{name} is missing its program", name = managed::NAME);
+    Some(Note::warning(&title, body))
 }
 
 /// A public room or a career takes a cosmetic addon only as the Addon Browser installed it, checked again as
@@ -344,8 +432,7 @@ pub(crate) fn rtss_title() -> &'static str {
 pub(crate) fn rtss_text(addons: &[String]) -> String {
     trf!(
         "RivaTuner Statistics Server is running, and while it is, {addons} can't draw over the game. Exit \
-         RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play. To keep them \
-         running, add F1_25.exe in RivaTuner Statistics Server and set its Application detection level to None.",
+         RivaTuner Statistics Server and MSI Afterburner from the system tray, then press Play.",
         addons = addons.join(", ")
     )
 }
@@ -1379,6 +1466,22 @@ mod tests {
     }
 
     #[test]
+    fn a_program_gone_again_is_said_when_no_damage_dialog_shows() {
+        let folder = Path::new("addons/teamsimplified.mods");
+        let gone = ["bin/simplified-helper".to_owned()];
+        let note = gone_again_note(&gone, folder, &[]).expect("a note");
+        assert!(
+            note.body.contains("bin/simplified-helper is missing"),
+            "{}",
+            note.body
+        );
+        assert!(note.body.contains("addons/teamsimplified.mods"), "{}", note.body);
+        assert!(gone_again_note(&[], folder, &[]).is_none());
+        assert!(gone_again_note(&gone, folder, &[damaged(managed::ID, true)]).is_none());
+        assert!(gone_again_note(&gone, folder, &[damaged("a", true)]).is_some());
+    }
+
+    #[test]
     fn play_warns_with_the_last_builds_hud_customisation_text_while_the_load_order_holds() {
         let mut p = swofty_core::profile::Profile::new("p");
         for id in ["t.a", "t.b"] {
@@ -2322,8 +2425,7 @@ mod tests {
             rtss_text(&["F1 Broadcast Overlay".into(), "Pitlane".into()]),
             "RivaTuner Statistics Server is running, and while it is, F1 Broadcast Overlay, Pitlane can't draw \
              over the game. Exit RivaTuner Statistics Server and MSI Afterburner from the system tray, then \
-             press Play. To keep them running, add F1_25.exe in RivaTuner Statistics Server and set its \
-             Application detection level to None."
+             press Play."
         );
     }
 

@@ -169,11 +169,11 @@ impl Snapshot {
         }
     }
 
+    /// An older snapshot can hold a Steam leftover, which the save read now never does.
     fn same_files(&self, files: &[Hashed]) -> bool {
-        self.files.len() == files.len()
-            && self
-                .files
-                .iter()
+        let held = || self.files.iter().filter(|f| !locate::leftover(&f.name));
+        held().count() == files.len()
+            && held()
                 .zip(files)
                 .all(|(a, b)| a.name == b.key && a.sha256 == b.sha256)
     }

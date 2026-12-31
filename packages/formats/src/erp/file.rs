@@ -112,6 +112,10 @@ impl ErpFile {
         let mut raw = vec![0; packed as usize];
         file.read_exact(&mut raw).map_err(crate::io_at(&self.path))?;
         f.payload = Payload::Stored { packed, raw };
+        f.from = Some(std::sync::Arc::new(ReadFrom {
+            path: Some(self.path.clone()),
+            resource: res.name.clone(),
+        }));
         f.data()
     }
 

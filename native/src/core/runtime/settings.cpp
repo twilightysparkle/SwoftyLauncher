@@ -13,6 +13,7 @@
 #include "core/runtime/settings_logic.hpp"
 #include "core/registry/older.hpp"
 #include "core/runtime/runtime.hpp"
+#include "core/runtime/write_behind.hpp"
 #include "core/career/hub_tab.hpp"
 #include "core/frontend/ui_vm.hpp"
 #include "core/frontend/keybind_capture.hpp"
@@ -91,19 +92,20 @@ std::string read_file(const std::wstring &path)
 
 DWORD write_requests(const std::string &text)
 {
-    for (size_t i = requests.find_first_of(L"\\/", 3); i != std::wstring::npos; i = requests.find_first_of(L"\\/", i + 1))
-        CreateDirectoryW(requests.substr(0, i).c_str(), nullptr);
-    std::wstring tmp = requests + L".tmp";
-    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE)
-        return GetLastError();
-    DWORD n = 0, err = 0;
-    if (!WriteFile(f, text.data(), (DWORD)text.size(), &n, nullptr) || n != text.size())
-        err = GetLastError() ? GetLastError() : ERROR_WRITE_FAULT;
-    CloseHandle(f);
-    if (!err && !MoveFileExW(tmp.c_str(), requests.c_str(), MOVEFILE_REPLACE_EXISTING))
-        err = GetLastError();
-    return err;
+    namespace wq = runtime::write_queue;
+    auto data = std::make_shared<const std::string>(text);
+    auto job = [path = requests, data] {
+        for (size_t i = path.find_first_of(L"\\/", 3); i != std::wstring::npos; i = path.find_first_of(L"\\/", i + 1))
+            CreateDirectoryW(path.substr(0, i).c_str(), nullptr);
+        if (runtime::write_behind::write_whole(path, *data))
+            return wq::Result{};
+        DWORD e = GetLastError();
+        return wq::Result{int(e ? e : ERROR_WRITE_FAULT), "error " + std::to_string(e),
+                          runtime::write_behind::worth_retrying(path, e)};
+    };
+    auto out = runtime::write_behind::queue().submit("settings requests", {{requests, wq::Kind::replace, data, {}}}, job,
+                                                     runtime::write_behind::cannot_wait());
+    return out.state == wq::Outcome::full ? ERROR_NOT_ENOUGH_MEMORY : DWORD(out.result.code);
 }
 
 BOOL CALLBACK close_main(HWND h, LPARAM count)

@@ -1,0 +1,95 @@
+{
+ "schema": 1,
+ "name": "Wear_Get_DriverCustomisation_Thunk",
+ "table": "functions",
+ "author": "JaySedz",
+ "row": {
+  "addr": "0x14246d940",
+  "level": "L2",
+  "subsystem": "wearables",
+  "proto": "void * Wear_Get_DriverCustomisation_Thunk(void *entrants_system, const uint8_t *packed_look)",
+  "evidence": "decomp:own disasm 0x14246d940-0x14246d945,0x14caf39c0-0x14caf3a3a;xref:0x14246fe34,0x1401aba61,0x1401abfef,0x1401b0fd9",
+  "notes": "Returns the look (driver customisation) record a packed look names, or null. packed_look = {u8 domain at +0, u16 look stat id at +2}. 5-byte protector jmp to the body (0x14c7c73b0 on Steam 26566308): domain above 2, an empty domain or an id past the end gives null; otherwise the record at +8 of the 0x10-byte slot in [entrants_system + 0x298 + domain*0x10] {+0x8 begin, +0x10 end}. The record pointer goes back unchecked, so an empty slot is also null. Domain 0 holds the game's preloaded looks, which Ent_EntrantsSystem_ReplaceDriverCustomisation refuses to replace (status 5). Resolved through that function's call to it, because the bytes after the jmp are build-specific filler. A wrap on the thunk sees every lookup made through it, Game_Entrants_GetDriverCustomisationByEntrantIdx (0x14024c370) included, not every use of a look. Known direct uses that skip it: Sess_Collect_EntrantsForSetupMode reads +0xc540 from the domain 1 and 2 tables (0x14245afc6, 0x14245b05b); 0x1424799a0 copies whole records between tables (called by ReplaceAllTables, ReplaceAllRecordSets and ReplaceVehicleRecords); Ent_EntrantsSystem_AddDriverCustomisation returns the new record pointer; Replace, Add and Remove index the tables themselves. The list may not be complete."
+ },
+ "signature": {
+  "id": "wearables.get_driver_customisation_thunk",
+  "section": ".xtls",
+  "pattern": "89 D5 48 8D 54 24 2C E8 ?? ?? ?? ?? 48 85 C0 74 18 48 89 C1 4C 89 F2",
+  "match": "0x14246fe2d",
+  "anchor": "0x8",
+  "resolve": {
+   "kind": "rel32",
+   "insn": "0x7"
+  },
+  "target": "0x14246d940",
+  "kind": "call",
+  "names": [
+   "Wear_Get_DriverCustomisation_Thunk"
+  ],
+  "verified": [
+   {
+    "build": "46009bd31f49d93a",
+    "date": "2026-12-31",
+    "by": "JaySedz",
+    "how": "static"
+   }
+  ],
+  "used_by": [],
+  "made_on": "46009bd31f49d93a",
+  "made_on_match": "0x142471a2d",
+  "made_on_target": "0x14246f540",
+  "twin": "made on steam-26566308; the target 0x14246f540 is KB 0x14246d940: site_Team_LoadInserted (0x246b3f9) and Ent_EntrantsSystem_AddTeam (0x2476660) on either side both sit 0x1c00 above their KB addresses"
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "func",
+   "item": "Wear_Get_DriverCustomisation_Thunk",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x14246d940 is a 5 byte jmp to 0x14caf39c0, which takes rcx system and rdx key, reads u8 +0 (at most 2) and u16 +2 and returns slot+8 or 0, 0x14246fe2f-0x14246fe34 pass those two registers;xref:0x14246fe34,0x1401aba61,0x1401abfef,0x1401b0fd9",
+   "notes": "gh:ae88ee684a77230b6 only the thunk reaches the body, but a wrap misses direct table reads such as the key reads at 0x14245afc6 and 0x14245b05b in Sess_Collect_EntrantsForSetupMode and the record copies in 0x1424799a0"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "JaySedz",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "46009bd31f49d93a92d73cbd0b66131d2b37964a92da7293168d3c3a872d9389",
+    "size": 391613312,
+    "pe_timestamp": 1794312636
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x142471a2d",
+    "target": "0x14246f540"
+   },
+   "sigcheck": "skipped (not the KB build)",
+   "digest": "a88d08c5b9e8651c6f9558bfb73171d7ee47fcfae461196cbb9b78bf15716739"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14246fe2d",
+    "target": "0x14246d940"
+   },
+   "sigcheck": "passed",
+   "digest": "38500fd40a98d57cbe63cce485640b7ca4fafd018e7bf8274558fc61322943c5"
+  }
+ ]
+}

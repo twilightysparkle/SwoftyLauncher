@@ -7,7 +7,7 @@ use super::collect::{DATA_MOVE_DIR, Sources, files_under};
 use super::crashes::{CrashFound, crash_excerpt};
 use super::files::{file_name, modified, read_ends, read_head};
 use super::not_found::NotFound;
-use super::system::{hardware, smoothness_lines, system_lines};
+use super::system::{game_start_lines, hardware, smoothness_lines, stuck_write_lines, system_lines};
 use super::{
     Bundle, LAUNCH_LOGS, LOADER_HEAD, OVERLAY_READ, PERF_LINES, PERF_READ, Report, has_session, perf,
     readable, size,
@@ -87,6 +87,36 @@ pub(super) fn saves_excerpt(text: &str, cap: usize) -> Vec<String> {
         .take(cap)
         .map(|l| format!("  {}", l.trim_end()))
         .collect()
+}
+
+pub(super) const LOBBY_LINES: usize = 12;
+pub(super) const LOBBY_LINE_CHARS: usize = 1000;
+
+/// The last lines a loader log has about a room lobby's flipping scenario and filling actor pool.
+pub(super) fn lobby_excerpt(text: &str, cap: usize) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().filter(|l| l.contains(" [lobby] ")).collect();
+    lines[lines.len().saturating_sub(cap)..]
+        .iter()
+        .map(|l| {
+            let kept: String = l.trim_end().chars().take(LOBBY_LINE_CHARS).collect();
+            format!("  {kept}")
+        })
+        .collect()
+}
+
+fn lobby_lines(logs: &[(String, PathBuf)]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (label, log) in logs {
+        let Ok(text) = read_ends(log, OVERLAY_READ, OVERLAY_READ) else {
+            continue;
+        };
+        let lines = lobby_excerpt(&String::from_utf8_lossy(&text), LOBBY_LINES);
+        if !lines.is_empty() {
+            out.push(label.clone());
+            out.extend(lines);
+        }
+    }
+    out
 }
 
 pub(super) fn saves_lines(logs: &[(String, PathBuf)]) -> Vec<String> {
@@ -284,6 +314,12 @@ impl Bundle {
         line("F1 25", &self.game);
         if let Some(dir) = &report.game.dir {
             line("Game folder", &dir.display().to_string());
+            if crate::platform::onedrive::holds(dir) {
+                line(
+                    "OneDrive",
+                    "the game folder is inside it; on \"Access is denied\", quit OneDrive, then press Play",
+                );
+            }
             let sent = self.entries.iter().find(|e| e.path == super::hud::ENTRY);
             let said = match sent {
                 Some(e) => super::hud::check(&String::from_utf8_lossy(&e.data)),
@@ -445,6 +481,20 @@ impl Bundle {
             s.push_str(&l);
             s.push('\n');
         }
+        let starts = game_start_lines(&logs);
+        if !starts.is_empty() {
+            s.push('\n');
+            for l in starts {
+                s.push_str(&format!("{l}\n"));
+            }
+        }
+        let stuck = stuck_write_lines(&logs);
+        if !stuck.is_empty() {
+            s.push_str("\nStalled add-on writes\n");
+            for l in stuck {
+                s.push_str(&format!("{l}\n"));
+            }
+        }
         s.push_str("\nCrash\n");
         match crash {
             CrashFound::Report(text) => {
@@ -475,6 +525,14 @@ impl Bundle {
         for l in saves_lines(&sources) {
             s.push_str(&l);
             s.push('\n');
+        }
+        let lobby = lobby_lines(&sources);
+        if !lobby.is_empty() {
+            s.push_str("\nLobby\n");
+            for l in lobby {
+                s.push_str(&l);
+                s.push('\n');
+            }
         }
         s.push_str("\nGame files against Steam\n");
         s.push_str(&from.game_files_section());

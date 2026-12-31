@@ -266,6 +266,71 @@ pub fn recover(lock: &SessionLock, data: &Path, game: &Game, scope: Scope) -> Re
     Ok(r)
 }
 
+/// What [`recover_unfinished`] found and did.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Unfinished {
+    /// Why nothing was touched although a session is still open.
+    pub skipped: Option<&'static str>,
+    /// What was put back, and what stays in the game folder and why.
+    pub lines: Vec<String>,
+    /// Why what an unfinished session left could not all be put back.
+    pub stuck: Vec<String>,
+    /// The folder offline play staged its files in is gone and this one does not hold them, so a restore
+    /// refuses too.
+    pub folder_moved: bool,
+}
+
+pub const SKIPPED_RUNNING: &str = "F1 25 is running";
+pub const SKIPPED_HELD: &str = "another Play, launcher or swofty command holds the game folder";
+
+/// Whether a session's journal is open that no setting keeps on purpose.
+pub fn session_left_open(data: &Path) -> bool {
+    Journal::open(data).is_ok_and(|open| open.iter().any(|j| j.session && j.retained_build.is_none()))
+}
+
+/// What a launcher start does: [`recover`] with [`Scope::Sessions`], unless F1 25 runs or a session is live.
+pub fn recover_unfinished(data: &Path, game: &Game, game_running: &dyn Fn() -> bool) -> Result<Unfinished> {
+    let skipped = |why| Unfinished {
+        skipped: session_left_open(data).then_some(why),
+        ..Unfinished::default()
+    };
+    if game_running() {
+        return Ok(skipped(SKIPPED_RUNNING));
+    }
+    let Some(lock) = SessionLock::try_acquire(data)? else {
+        return Ok(skipped(SKIPPED_HELD));
+    };
+    let open = Journal::open(data)?;
+    let r = recover(&lock, data, game, Scope::Sessions)?;
+    let mut out = Unfinished {
+        lines: r.lines(),
+        stuck: r.problems.clone(),
+        // The only refusal of its own: a file that can't be read is an I/O error.
+        folder_moved: !r.complete() && matches!(relocate_offline(data, &game.dir), Err(Error::Other(_))),
+        ..Unfinished::default()
+    };
+    // A journal of a drive that is unplugged waits for it; one whose game is there should have been rolled back.
+    out.stuck
+        .extend(r.journals.iter().filter(|j| j.session).filter_map(|j| {
+            let why = j.left_open.as_ref()?;
+            let dir = open.iter().find(|o| o.id == j.id)?.game.as_deref();
+            dir.unwrap_or(&game.dir)
+                .join(crate::GAME_EXE)
+                .is_file()
+                .then(|| why.clone())
+        }));
+    for j in Journal::open(data)? {
+        let why = match (j.session, &j.retained_build) {
+            (false, _) => "swofty apply installed it",
+            (true, Some(_)) => "Keep mods applied between sessions is on",
+            (true, None) => continue,
+        };
+        out.lines
+            .push(format!("profile {} stays in the game folder: {why}", j.profile));
+    }
+    Ok(out)
+}
+
 /// The last recovery, for the launcher to announce.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Notice {

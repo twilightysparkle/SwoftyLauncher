@@ -188,6 +188,20 @@ static void folder(const fs::path &tmp)
     expect(dir.write("empty", nullptr, 0) && dir.exists("empty") && dir.size("empty") == 0, "an empty file round-trips");
     expect(dir.remove("empty") && !dir.exists("empty") && !dir.remove("empty"), "FileDelete, twice");
     expect(dir.used() == data.size() + 416, "the quota counts the files' bytes");
+    const std::string left = "savegame@profile#NXDSMWW.BWW.stmp", alone = "savegame@profile#D1990.UEL.stmp";
+    std::ofstream(tmp / "remote" / left);
+    std::ofstream(tmp / "remote" / alone) << "half";
+    expect(dir.count() == 2, "Steam's leftovers are not listed, with or without their save file");
+    expect(std::string(dir.name_at(2, &sz)).empty(), "GetFileNameAndSize has none of them either");
+    expect(dir.exists(left) && dir.size(alone) == 4 && dir.read(alone, small.data(), 100) == 4,
+           "a leftover is still there by its exact name");
+    auto reported = dir.new_leftovers();
+    expect(reported.size() == 1 && reported[0].first == alone && reported[0].second == 4,
+           "only a leftover with bytes is named for the log");
+    expect(dir.new_leftovers().empty(), "and only once");
+    expect(fs::exists(tmp / "remote" / left) && fs::exists(tmp / "remote" / alone), "nothing is deleted");
+    std::ofstream(tmp / "remote" / "notes.stmp") << "x";
+    expect(dir.count() == 3, "a .stmp that is not a profile save file's is listed");
     fs::remove_all(tmp);
 }
 

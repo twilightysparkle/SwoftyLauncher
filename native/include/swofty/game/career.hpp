@@ -137,6 +137,14 @@ static_assert(offsetof(CareerEntity, current_championship) == 0x1058);
 static_assert(offsetof(CareerEntity, championship_order_begin) == 0x1068);
 static_assert(offsetof(CareerEntity, championship_order_end) == 0x1070);
 
+struct CareerSeasonDates {
+    int64_t start; // L2 experimental
+    int64_t end; // L2 experimental
+};
+static_assert(offsetof(CareerSeasonDates, start) == 0x0);
+static_assert(offsetof(CareerSeasonDates, end) == 0x8);
+static_assert(sizeof(CareerSeasonDates) == 0x10);
+
 struct CareerSponsorsComponent {
     uint8_t _pad_0x0[0x298];
     SponsorTeamRecord *teams_begin; // L2 experimental
@@ -148,10 +156,15 @@ static_assert(offsetof(CareerSponsorsComponent, teams_end) == 0x2a0);
 struct CareerTimeComponent {
     uint8_t _pad_0x0[0x290];
     uint8_t season_dates; // L2 experimental
-    uint8_t _pad_0x291[0x1f];
+    uint8_t _pad_0x291[0x7];
+    CareerSeasonDates *seasons_begin; // L2 experimental
+    CareerSeasonDates *seasons_end; // L2 experimental
+    uint8_t _pad_0x2a8[0x8];
     uint32_t current_minutes; // L2 experimental
 };
 static_assert(offsetof(CareerTimeComponent, season_dates) == 0x290);
+static_assert(offsetof(CareerTimeComponent, seasons_begin) == 0x298);
+static_assert(offsetof(CareerTimeComponent, seasons_end) == 0x2a0);
 static_assert(offsetof(CareerTimeComponent, current_minutes) == 0x2b0);
 
 struct Championship {
@@ -552,6 +565,68 @@ static_assert(offsetof(DriverStatsEntry, stats_end) == 0x20);
 static_assert(offsetof(DriverStatsEntry, context_sets_begin) == 0x38);
 static_assert(offsetof(DriverStatsEntry, context_sets_end) == 0x40);
 static_assert(sizeof(DriverStatsEntry) == 0x50);
+
+struct EngineManagementComponent {
+    uint8_t _pad_0x0[0x2a0];
+    EnginePartsRecord *records_begin; // L2 experimental
+    EnginePartsRecord *records_end; // L2 experimental
+    uint8_t _pad_0x2b0[0x98];
+};
+static_assert(offsetof(EngineManagementComponent, records_begin) == 0x2a0);
+static_assert(offsetof(EngineManagementComponent, records_end) == 0x2a8);
+static_assert(sizeof(EngineManagementComponent) == 0x348);
+
+struct EnginePartHolder {
+    uint8_t _pad_0x0[0x8];
+    EnginePartUnit *units_begin; // L2 experimental
+    EnginePartUnit *units_end; // L2 experimental
+    uint8_t _pad_0x18[0x8];
+    uint64_t pending_index; // L2 experimental
+    uint32_t pending_change; // L2 experimental
+    uint8_t _pad_0x2c[0x4];
+    uint64_t fitted_index; // L2 experimental
+    uint8_t _pad_0x38[0x4];
+    float min_wear_per_lap; // L2 experimental
+    float max_wear_per_lap; // L2 experimental
+    uint8_t _pad_0x44[0x4];
+};
+static_assert(offsetof(EnginePartHolder, units_begin) == 0x8);
+static_assert(offsetof(EnginePartHolder, units_end) == 0x10);
+static_assert(offsetof(EnginePartHolder, pending_index) == 0x20);
+static_assert(offsetof(EnginePartHolder, pending_change) == 0x28);
+static_assert(offsetof(EnginePartHolder, fitted_index) == 0x30);
+static_assert(offsetof(EnginePartHolder, min_wear_per_lap) == 0x3c);
+static_assert(offsetof(EnginePartHolder, max_wear_per_lap) == 0x40);
+static_assert(sizeof(EnginePartHolder) == 0x48);
+
+struct EnginePartRef {
+    uint8_t _pad_0x0[0x8];
+    EnginePartHolder *holder; // L2 experimental
+};
+static_assert(offsetof(EnginePartRef, holder) == 0x8);
+static_assert(sizeof(EnginePartRef) == 0x10);
+
+struct EnginePartUnit {
+    uint8_t _pad_0x0[0x4];
+    float wear; // L2 experimental
+    float laps; // L2 experimental
+    uint8_t _pad_0xc[0x4];
+};
+static_assert(offsetof(EnginePartUnit, wear) == 0x4);
+static_assert(offsetof(EnginePartUnit, laps) == 0x8);
+static_assert(sizeof(EnginePartUnit) == 0x10);
+
+struct EnginePartsRecord {
+    uint32_t driver; // L2 experimental
+    uint32_t team; // L2 experimental
+    uint8_t _pad_0x8[0x8];
+    EnginePartRef parts[7]; // L2 experimental
+    uint8_t _pad_0x80[0x9e0];
+};
+static_assert(offsetof(EnginePartsRecord, driver) == 0x0);
+static_assert(offsetof(EnginePartsRecord, team) == 0x4);
+static_assert(offsetof(EnginePartsRecord, parts) == 0x10);
+static_assert(sizeof(EnginePartsRecord) == 0xa60);
 
 struct F1SeasonStandings {
     void **vtable; // L2 experimental
@@ -1006,6 +1081,14 @@ struct UpgradesComponent {
 static_assert(offsetof(UpgradesComponent, upgrades_begin) == 0x298);
 static_assert(offsetof(UpgradesComponent, upgrades_end) == 0x2a0);
 static_assert(offsetof(UpgradesComponent, career_time) == 0x2c0);
+
+struct UpgradesRegulationChangesComponent {
+    uint8_t _pad_0x0[0x290];
+    uint8_t system_status; // L2 experimental
+    uint8_t _pad_0x291[0xaf7];
+};
+static_assert(offsetof(UpgradesRegulationChangesComponent, system_status) == 0x290);
+static_assert(sizeof(UpgradesRegulationChangesComponent) == 0xd88);
 
 struct Weekend {
     void **vtable; // L2 experimental
@@ -1903,6 +1986,7 @@ inline constexpr data<"k_Career_DriverCareerContractsManagerComponentDesc", void
 inline constexpr data<"k_Career_DriverCareerPlayerDriverStatisticsComponentDesc", void *> k_Career_DriverCareerPlayerDriverStatisticsComponentDesc{}; // L2 experimental
 inline constexpr data<"k_Career_DriverContractsMyTeamComponentDesc", void *> k_Career_DriverContractsMyTeamComponentDesc{}; // L2 experimental
 inline constexpr data<"k_Career_DriverStatisticsComponentDesc", void *> k_Career_DriverStatisticsComponentDesc{}; // L2 experimental
+inline constexpr data<"k_Career_EngineManagementComponentDesc", void *> k_Career_EngineManagementComponentDesc{}; // L2 experimental
 inline constexpr data<"k_Career_EngineSuppliersComponentDesc", void *> k_Career_EngineSuppliersComponentDesc{}; // L2 experimental
 inline constexpr data<"k_Career_MyTeamAttributesComponentDesc", void *> k_Career_MyTeamAttributesComponentDesc{}; // L2 experimental
 inline constexpr data<"k_Career_MyTeamFacilitiesComponentDesc", void *> k_Career_MyTeamFacilitiesComponentDesc{}; // L2 experimental
@@ -1920,6 +2004,7 @@ inline constexpr data<"k_Career_TeamHQControllerComponentDesc", void *> k_Career
 inline constexpr data<"k_Career_UpgradeBlockNameTable", int32_t[18]> k_Career_UpgradeBlockNameTable{}; // L2 experimental
 inline constexpr data<"k_Career_UpgradeTypeOrder", uint8_t[19]> k_Career_UpgradeTypeOrder{}; // L2 experimental
 inline constexpr data<"k_Career_UpgradesComponentDesc", void *> k_Career_UpgradesComponentDesc{}; // L2 experimental
+inline constexpr data<"k_Career_UpgradesRegulationChangesComponentDesc", void *> k_Career_UpgradesRegulationChangesComponentDesc{}; // L2 experimental
 inline constexpr data<"k_Career_WeatherAndTimeOfDayComponentDesc", void *> k_Career_WeatherAndTimeOfDayComponentDesc{}; // L2 experimental
 inline constexpr site<"site_Career_ApplyUpgradeBlockNameDefault"> site_Career_ApplyUpgradeBlockNameDefault{}; // L2 experimental
 inline constexpr site<"site_Career_ApplyUpgradeBlockNameJoin"> site_Career_ApplyUpgradeBlockNameJoin{}; // L2 experimental

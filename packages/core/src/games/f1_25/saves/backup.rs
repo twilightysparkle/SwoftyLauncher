@@ -135,7 +135,11 @@ pub fn profile_files(save_dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out: Vec<PathBuf> = std::fs::read_dir(save_dir)
         .map_err(io_err(save_dir))?
         .flatten()
-        .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with(PREFIX)))
+        .filter(|e| {
+            e.file_name()
+                .to_str()
+                .is_some_and(|n| n.starts_with(PREFIX) && !crate::saves::vault::locate::leftover(n))
+        })
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .map(|e| e.path())
         .collect();
@@ -284,6 +288,7 @@ mod tests {
         std::fs::write(dir.join("savegame@profile#NXDSMWW.BWW"), data).unwrap();
         std::fs::write(dir.join("savegame@profile#QKRHMYXE"), [7u8; 416]).unwrap();
         std::fs::write(dir.join("savegame@highlights001#ABC"), b"replay").unwrap();
+        std::fs::write(dir.join("savegame@profile#NXDSMWW.BWW.stmp"), b"").unwrap();
         dir
     }
 

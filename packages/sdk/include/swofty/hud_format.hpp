@@ -151,7 +151,12 @@ inline void driver_code(std::string_view code, std::string_view name, char out[4
     out[0] = 0;
     if (upper(code, out) == 3)
         return;
-    size_t sp = name.find_last_of(' ');
+    constexpr std::string_view space = " \t\r\n";
+    size_t end = name.find_last_not_of(space);
+    if (end == std::string_view::npos)
+        return;
+    name = name.substr(0, end + 1);
+    size_t sp = name.find_last_of(space);
     upper(sp == std::string_view::npos ? name : name.substr(sp + 1), out);
 }
 

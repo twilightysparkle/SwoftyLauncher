@@ -80,8 +80,10 @@ def along(points, share):
     lengths = [math.dist(a, b) for a, b in zip(points, points[1:])]
     target = share * sum(lengths)
     for a, b, d in zip(points, points[1:], lengths):
-        if target <= d or d == 0.0:
-            t = target / d if d else 0.0
+        if d == 0.0:
+            continue
+        if target <= d:
+            t = target / d
             return [a[k] + (b[k] - a[k]) * min(t, 1.0) for k in range(3)]
         target -= d
     return list(points[-1])

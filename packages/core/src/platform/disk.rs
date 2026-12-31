@@ -509,6 +509,70 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// A link on one volume to a folder on another, as a data folder moved off the Windows drive leaves: on Windows
+    /// the link is in the local app data folder and the folder it leads to with the temp files, which CI has on
+    /// another drive; on Linux they are in the temp folder and in `/dev/shm`.
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn a_folder_behind_a_link_is_on_the_volume_the_link_leads_to() {
+        use crate::data::relocate::link;
+        let name = format!("swofty-linked-volume-{}", std::process::id());
+        let (at, to) = if cfg!(windows) {
+            let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+            (local, std::env::temp_dir())
+        } else {
+            (std::env::temp_dir(), PathBuf::from("/dev/shm"))
+        };
+        let (root, elsewhere) = (at.join(&name), to.join(format!("{name}-moved")));
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(elsewhere.join("cache/overlay")).unwrap();
+        let data = root.join("data");
+        link::create(&elsewhere, &data).unwrap();
+        println!(
+            "the link's own volume {:?}, the one it leads to {:?}",
+            volume(&root),
+            volume(&elsewhere)
+        );
+        if cfg!(windows) {
+            assert_ne!(volume(&root), volume(&elsewhere), "CI has two drives");
+        }
+        for at in [
+            data.clone(),
+            data.join("cache"),
+            data.join("cache/overlay/missing"),
+        ] {
+            let (found, real) = (volume(&at).unwrap(), volume(&elsewhere).unwrap());
+            assert_eq!(found.id, real.id, "{}", at.display());
+            assert_eq!(space(&at).map(|s| s.size), space(&elsewhere).map(|s| s.size));
+        }
+        link::remove(&data).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::remove_dir_all(&elsewhere).ok();
+    }
+
+    /// An install links build output into the game folder through the data folder's link when both are on one volume.
+    #[cfg(any(windows, unix))]
+    #[test]
+    fn a_hard_link_made_through_a_folder_link_is_the_file_itself() {
+        use crate::data::relocate::link;
+        let root = std::env::temp_dir().join(format!("swofty-linked-hard-link-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).ok();
+        let (moved, data, game) = (root.join("moved"), root.join("data"), root.join("game"));
+        std::fs::create_dir_all(moved.join("cache")).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(moved.join("cache/built.bin"), b"built").unwrap();
+        link::create(&moved, &data).unwrap();
+        std::fs::hard_link(data.join("cache/built.bin"), game.join("placed.bin")).unwrap();
+        assert!(file_id(&game.join("placed.bin")).is_some());
+        assert_eq!(
+            file_id(&game.join("placed.bin")),
+            file_id(&moved.join("cache/built.bin"))
+        );
+        link::remove(&data).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     #[test]
     fn shows_gigabytes_as_windows_does() {
         assert_eq!(gb(3 << 30), "3.0");

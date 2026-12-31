@@ -356,7 +356,7 @@ fn an_original_changed_or_deleted_while_aside_is_copied_from_the_backup() {
                 }
                 "deleted" => std::fs::remove_file(f.stashed("db-v1")).unwrap(),
                 _ => {
-                    link_cache::remove(&f.game);
+                    std::fs::remove_dir_all(link_cache::dir(&f.game)).unwrap();
                 }
             }
             let done = f.installer(&game).roll_back(true).unwrap();

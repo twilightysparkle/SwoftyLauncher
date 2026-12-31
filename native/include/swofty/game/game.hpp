@@ -1624,6 +1624,7 @@ inline constexpr site<"site_Game_AcclimPenalty_Return"> site_Game_AcclimPenalty_
 inline constexpr call<"site_Game_Breakable_ChainJointCreate"> site_Game_Breakable_ChainJointCreate{}; // L2 experimental
 inline constexpr call<"site_Game_Breakable_RopeJointCreate_A"> site_Game_Breakable_RopeJointCreate_A{}; // L2 experimental
 inline constexpr call<"site_Game_Breakable_RopeJointCreate_B"> site_Game_Breakable_RopeJointCreate_B{}; // L2 experimental
+inline constexpr site<"site_Game_CameraPosePublished"> site_Game_CameraPosePublished{}; // L2 experimental
 inline constexpr site<"site_Game_CameraTargetKeyReadA"> site_Game_CameraTargetKeyReadA{}; // L2 experimental
 inline constexpr site<"site_Game_CameraTargetKeyReadB"> site_Game_CameraTargetKeyReadB{}; // L2 experimental
 inline constexpr site<"site_Game_CameraTargetKeyReadC"> site_Game_CameraTargetKeyReadC{}; // L2 experimental

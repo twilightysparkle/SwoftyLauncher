@@ -2,6 +2,7 @@
 
 #include "core/apply/content/bc7.hpp"
 #include "core/apply/content/erp_file.hpp"
+#include "core/apply/content/par.hpp"
 #include "core/apply/content/png_straight.hpp"
 
 #include <algorithm>
@@ -183,7 +184,20 @@ inline std::string write_dds(const Image &img)
     return h + img.pixels;
 }
 
-inline bool encode_png(std::string_view bytes, bool srgb, Image &out, std::string &why)
+// bc7::encode_rgba's bytes, a band of block rows at a time on as many threads as par::each takes. One image is in flight.
+inline std::string encode_level(const uint8_t *rgba, int w, int h, par::Start start = nullptr)
+{
+    constexpr int BAND = 8;
+    std::string out(size_t(w / 4) * size_t(h / 4) * 16, '\0');
+    uint8_t *blocks = reinterpret_cast<uint8_t *>(out.data());
+    const int rows = h / 4;
+    par::each(
+        size_t((rows + BAND - 1) / BAND),
+        [&](size_t i) { bc7::encode_rows(rgba, w, int(i) * BAND, std::min(rows, int(i + 1) * BAND), blocks); }, start);
+    return out;
+}
+
+inline bool encode_png(std::string_view bytes, bool srgb, Image &out, std::string &why, par::Start start = nullptr)
 {
     std::string rgba;
     uint32_t w = 0, h = 0;
@@ -206,7 +220,7 @@ inline bool encode_png(std::string_view bytes, bool srgb, Image &out, std::strin
             for (uint32_t x = 0; x < pw; x++)
                 std::memcpy(&padded[(size_t(y) * pw + x) * 4],
                             &level[(size_t(std::min(y, lh - 1)) * lw + std::min(x, lw - 1)) * 4], 4);
-        out.pixels += bc7::encode_rgba(reinterpret_cast<const uint8_t *>(padded.data()), int(pw), int(ph));
+        out.pixels += encode_level(reinterpret_cast<const uint8_t *>(padded.data()), int(pw), int(ph), start);
         if (i + 1 == out.levels)
             break;
         uint32_t nw = std::max(lw / 2, 1u), nh = std::max(lh / 2, 1u);
@@ -361,7 +375,9 @@ inline bool texture_file(const std::string &rel)
     return e == ".dds" || e == ".png";
 }
 
-inline Built build(const std::vector<Input> &files, const std::string &root, bool srgb, bool descriptor = true)
+// `start` runs on each thread the encoder starts (par::each).
+inline Built build(const std::vector<Input> &files, const std::string &root, bool srgb, bool descriptor = true,
+                   par::Start start = nullptr)
 {
     Built out;
     std::vector<Res> list;
@@ -369,7 +385,7 @@ inline Built build(const std::vector<Input> &files, const std::string &root, boo
         std::string stem = f.rel.substr(0, f.rel.size() - extension_of(f.rel).size());
         std::string why;
         Image img;
-        bool ok = extension_of(f.rel) == ".dds" ? read_dds(f.bytes, img, why) : encode_png(f.bytes, srgb, img, why);
+        bool ok = extension_of(f.rel) == ".dds" ? read_dds(f.bytes, img, why) : encode_png(f.bytes, srgb, img, why, start);
         if (!ok) {
             out.lines.push_back(f.rel + ": " + why);
             out.refused++;

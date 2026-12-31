@@ -71,8 +71,8 @@ pub fn install_session(
     r
 }
 
-/// Downloads Simplified for Swofty again when its program for this OS is gone,
-/// which an antivirus does, before the build starts it.
+/// Downloads Simplified for Swofty again when files it declares are gone, which
+/// an antivirus does, before the build needs them.
 fn repair_importer(store: &Store, profile: &str, out: &dyn Fn(&str)) {
     let on = store
         .profile(profile)
@@ -81,10 +81,10 @@ fn repair_importer(store: &Store, profile: &str, out: &dyn Fn(&str)) {
         return;
     };
     out(&format!(
-        "[repair] {} {version} is missing its program; downloading it again",
+        "[repair] {} {version} is missing files; downloading it again",
         managed::NAME
     ));
-    let repaired = managed::release_of(&version, REPAIR_TIMEOUT)
+    let repaired = managed::release_of(store, &version, REPAIR_TIMEOUT)
         .map_err(|e| e.to_string())
         .and_then(|r| managed::repair(store, &r).map_err(|e| e.to_string()));
     match repaired {

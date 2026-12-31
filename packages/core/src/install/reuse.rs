@@ -94,7 +94,7 @@ impl Installer<'_> {
         let Some(mut j) = self.current_session()?.filter(|j| j.id == id) else {
             return Ok(false);
         };
-        self.save_session_changes(&j)?;
+        self.save_session_changes(&j, &mut self.folders_of(std::slice::from_ref(&j)))?;
         j.retained_build = Some(buildhash.to_owned());
         j.save()?;
         Ok(true)

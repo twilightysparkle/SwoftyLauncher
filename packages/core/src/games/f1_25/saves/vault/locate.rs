@@ -55,6 +55,13 @@ pub struct SaveFile {
     pub path: PathBuf,
 }
 
+/// Whether a file name or key is what Steam leaves of an unfinished download of a save, `<save file>.stmp`. The
+/// game shows its load error when it is listed, so it is not one of the save's files: nothing lists, copies or
+/// restores it, and nothing deletes it.
+pub fn leftover(name: &str) -> bool {
+    name.strip_suffix(".stmp").is_some_and(|main| !main.is_empty())
+}
+
 fn safe(name: &str) -> String {
     name.chars()
         .map(
@@ -296,7 +303,7 @@ impl Location {
             Layout::Steam | Layout::Launcher => file_name.strip_prefix(STEAM_PREFIX)?,
             Layout::Ea | Layout::LauncherEa => file_name,
         };
-        (!rest.is_empty() && !rest.starts_with('.')).then(|| format!("{KEY_PREFIX}{rest}"))
+        (!rest.is_empty() && !rest.starts_with('.') && !leftover(rest)).then(|| format!("{KEY_PREFIX}{rest}"))
     }
 
     pub fn name_of(&self, key: &str) -> Option<String> {
@@ -384,6 +391,25 @@ mod tests {
         );
         assert_eq!(loc.path_of("profile/../x"), None);
         assert_eq!(Location::steam(&root.join("remote")), None);
+    }
+
+    #[test]
+    fn steam_leftovers_are_not_save_files() {
+        let root = tmp("leftover");
+        let remote = root.join("userdata/123456789/3059520/remote");
+        std::fs::create_dir_all(&remote).unwrap();
+        for n in [
+            "savegame@profile#NXDSMWW.BWW",
+            "savegame@profile#NXDSMWW.BWW.stmp",
+            "savegame@profile#D1990.UEL.stmp",
+        ] {
+            std::fs::write(remote.join(n), b"x").unwrap();
+        }
+        let loc = Location::steam(&remote).unwrap();
+        let keys: Vec<String> = loc.files().unwrap().into_iter().map(|f| f.key).collect();
+        assert_eq!(keys, ["profile/NXDSMWW.BWW"]);
+        assert_eq!(Location::ea(&remote, "u").key_of("QKRHMYXE.stmp"), None);
+        assert!(!leftover("profile/stmp") && !leftover(".stmp") && !leftover("profile/a.stmp.bak"));
     }
 
     #[test]

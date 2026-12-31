@@ -170,8 +170,25 @@ impl Roots {
                 text = text.replace(root, tag);
             }
         }
+        // A drive mounted for one account, as a game folder outside home can be, still names it.
+        for mounts in ["/run/media/", "/media/"] {
+            text = hide_segment_after(&text, mounts);
+        }
         text
     }
+}
+
+/// `text` with the path part after each `prefix` as `<user>`.
+fn hide_segment_after(text: &str, prefix: &str) -> String {
+    let mut parts = text.split(prefix);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let end = part.find(['/', '\n', '"', ':']).unwrap_or(part.len());
+        out.push_str(prefix);
+        out.push_str("<user>");
+        out.push_str(&part[end..]);
+    }
+    out
 }
 
 static STEP: std::sync::Mutex<(&'static str, Option<std::time::Instant>)> =
@@ -350,6 +367,24 @@ pub(crate) fn start() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_folder_on_an_accounts_drive_is_logged_without_the_account() {
+        for (line, shown) in [
+            (
+                "F1 25 in /run/media/someone/Games/F1 25 is not there",
+                "F1 25 in /run/media/<user>/Games/F1 25 is not there",
+            ),
+            ("/media/someone: gone", "/media/<user>: gone"),
+        ] {
+            let roots = Roots {
+                data: "/data".into(),
+                game: None,
+                home: None,
+            };
+            assert_eq!(roots.scrub(line), shown);
+        }
+    }
 
     #[test]
     fn stalled_line_names_the_last_step() {

@@ -197,6 +197,7 @@
 [career] resume screen: row %zu: before the continue screen opens, the wizard data group was %s, set to %s (suffix %s); the screen's save lookup reads it
 
 [log career/rnd_suppliers_guard.cpp]
+[rnd] load: %s, %d tree(s) of %d: team %d + supplier %d rows (%s)
 [rnd] %s, vehicle %u (engine %s): %d team + %d supplier rows pass %d per tree (%d tree(s) of 384); each tree keeps %d rows with suppliers %s; left out of this team's trees: %s
 [rnd] %s: the team's own supplier rows do not all fit %d per tree; a supplier of engine %s stays out
 [rnd] %s: the team tree %s alone has %d rows, more than %d per tree; the game's R&D lists can still overflow

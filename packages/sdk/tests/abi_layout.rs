@@ -43,7 +43,7 @@ fn every_c_type_keeps_its_size_alignment_and_field_offsets() {
     layout!(SwoftySpeechValue, 16, 8, [kind: 0, reserved: 4, value: 8]);
     layout!(SwoftySpeech, 72, 8, [size: 0, version: 4, mute: 8, unmute: 16, say_event: 24, say_stems: 32, has_event: 40, has_stem: 48, mute_event: 56, unmute_event: 64]);
     layout!(SwoftyMfd, 48, 8, [size: 0, version: 4, value: 8, set_value: 16, set_text: 24, set_tone: 32, set_pit_info: 40]);
-    layout!(SwoftyMyTeamInfo, 216, 4, [size: 0, team_stat: 4, team_kind: 8, vehicle_stat: 12, vehicle_kind: 16, flags: 20, data_group: 24, team_label: 88, team_name: 152]);
+    layout!(SwoftyMyTeamInfo, 292, 4, [size: 0, team_stat: 4, team_kind: 8, vehicle_stat: 12, vehicle_kind: 16, flags: 20, data_group: 24, team_label: 88, team_name: 152, team_short_name: 216, primary_colour: 280, secondary_colour: 284, menu_colour: 288]);
     layout!(SwoftyMyTeam, 184, 8, [version: 0, available: 8, team: 16, grid_teams: 24, adopt: 32, adoption: 40, clear_adoption: 48, pick_team: 56, hide_setup_tile: 64, cash: 72, add_cash: 80, resource_points: 88, add_resource_points: 96, facilities: 104, set_facility: 112, renown: 120, add_renown: 128, add_sponsor_loyalty: 136, snapshot: 144, skip_setup_question: 152, setup_text: 160, switch_team: 168, offers: 176]);
     layout!(SwoftyMyTeamGroups, 16, 8, [size: 0, version: 4, groups: 8]);
     layout!(SwoftyCareerRnd, 80, 8, [size: 0, version: 4, teams: 8, upgrades: 16, research: 24, develop: 32, fit: 40, unfit: 48, cancel: 56, reset: 64, last: 72]);

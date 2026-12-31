@@ -170,6 +170,11 @@ mod tests {
         assert!(!GpuMemory::from_log(&back).unwrap().hung);
         let silent = minute(9500) + "[start] the game window does not respond (Windows' own check)\n";
         assert!(GpuMemory::from_log(&silent).unwrap().hung);
+        let stopped = silent.clone()
+            + "[start] the game window watch stops with the window still silent after 61.0 s\n";
+        assert!(GpuMemory::from_log(&stopped).unwrap().hung);
+        let answered = silent + "[start] the game window answers again, said as the watch stops\n";
+        assert!(!GpuMemory::from_log(&answered).unwrap().hung);
     }
 
     #[test]

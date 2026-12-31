@@ -167,6 +167,8 @@ pub(crate) fn parse_key(s: &str) -> Option<u64> {
         .and_then(|h| u64::from_str_radix(h, 16).ok())
 }
 
+static CACHE: Mutex<Option<(String, Arc<Catalog>)>> = Mutex::new(None);
+
 impl Catalog {
     pub fn load(db: &[u8]) -> Result<Self> {
         let gvdb = Gvdb::parse(db)?;
@@ -588,10 +590,13 @@ impl Catalog {
         }
     }
 
+    pub(crate) fn forget() {
+        *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
     /// The stock database of `game` ([`super::stock_database`]),
     /// named, with English text; cached in-process per database hash.
     pub fn open(store: &Store, game: &Game) -> Result<Arc<Self>> {
-        static CACHE: Mutex<Option<(String, Arc<Catalog>)>> = Mutex::new(None);
         let path = super::stock_database(store, game)?;
         let bytes = crate::diagnostics::phases::time_part("build.catalog.read", || std::fs::read(&path))
             .map_err(io_err(&path))?;

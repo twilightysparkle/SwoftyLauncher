@@ -47,6 +47,19 @@ struct Pick {
     int32_t frame = -1;
 };
 
+// What the renderer may free of a sequence. The decoder writes into the upload buffers until it has ended, so nothing
+// goes before then. A closed sequence goes whole; one whose GPU resources failed stays, for its state, without them.
+enum class Reap { nothing, buffers, sequence };
+
+inline Reap reap(bool closing, bool gpu_failed, bool holds_buffers, bool stopped)
+{
+    if (!stopped)
+        return Reap::nothing;
+    if (closing)
+        return Reap::sequence;
+    return gpu_failed && holds_buffers ? Reap::buffers : Reap::nothing;
+}
+
 class Player {
 public:
     // Frames decoded ahead of the clock, besides the one on screen.

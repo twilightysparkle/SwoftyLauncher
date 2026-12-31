@@ -292,7 +292,7 @@ fn redacts_secrets_from_config_and_environment() {
     let env = entry(&zip, "sessions/20261020-090000/env.txt");
     assert_eq!(
         env,
-        "HOME=/home/player\nDISCORD_TOKEN=[redacted]\nOPENAI_API_KEY=[redacted]\nPATH=/usr/bin\n"
+        "HOME=/home/<user>\nDISCORD_TOKEN=[redacted]\nOPENAI_API_KEY=[redacted]\nPATH=/usr/bin\n"
     );
     let notes: Vec<_> = bundle
         .entries
@@ -1189,6 +1189,103 @@ fn verdicts_count_each_part_once() {
         (2, 1, 1, 1, 1, 0)
     );
     assert!(!v.text().contains("too few frames"));
+}
+
+#[test]
+fn summary_lists_the_addon_writes_that_stalled() {
+    let root = tmp("stalled-writes");
+    let (store, game) = fake_data(&root);
+    put(
+        &game.join("swofty/loader.log"),
+        "[ 1] [write] pit: a write of 5 byte(s) is still not done after 1.0 s; the game goes on\n\
+         [ 1] [write] pit: a write of 5 byte(s) that was waited for ended well after 3.0 s\n",
+    );
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "20261021-130000");
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains(
+            "\nStalled add-on writes\ngame/loader.log: 1 stalled write(s)\n  [ 1] [write] pit: a write of 5"
+        ),
+        "{summary}"
+    );
+    assert!(!summary.contains("ended well"), "{summary}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn summary_says_how_the_game_started_in_one_line() {
+    let root = tmp("game-start");
+    let (store, game) = fake_data(&root);
+    put(
+        &game.join("swofty/loader.log"),
+        "[ 1] [apply] team.logo: 40 team logo record(s) from data files, 3 from code\n\
+         [ 1] [perf] step 5373.8 ms: logo total\n\
+         [ 2] [start] the game window watch has a window from 31.6 s after the process started\n\
+         [ 2] [start] the game window does not respond (Windows' own check; silent for about 5.1 s), in front\n\
+         [ 2] [start] the game window answers again after 21.4 s, in front\n\
+         [ 1] [start] the first graphics device came 16.2 s after the database edits, the core's own wait for it 0.0 s\n",
+    );
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "20261021-130000");
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains(
+            "\nGame start, game/loader.log: team logos 5.4 s (records: 40 from data files, 3 from code), \
+             first graphics device 16.2 s after the database edits (the core's own wait 0.0 s), \
+             longest without an answer 21.4 s (no window for the first 31.6 s)\n"
+        ),
+        "{summary}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn summary_does_not_read_a_start_with_no_window_as_one_that_answered() {
+    let root = tmp("game-start-no-window");
+    let (store, game) = fake_data(&root);
+    put(
+        &game.join("swofty/loader.log"),
+        "[ 1] [perf] step 5373.8 ms: logo total\n",
+    );
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "20261021-130000");
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains("longest without an answer not known (no window logged)\n"),
+        "{summary}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// A path as a bundle shows it: the temp folder is in the user's folder on Windows.
+fn shown(path: &Path) -> String {
+    let text = path.display().to_string();
+    super::user_folder::hide_user_folders(text.as_bytes(), &super::user_folder::this_user())
+        .map_or(text, |v| String::from_utf8_lossy(&v).into_owned())
+}
+
+#[test]
+fn an_older_start_line_keeps_its_silence_and_takes_only_numbers() {
+    let root = tmp("game-start-old");
+    let (store, game) = fake_data(&root);
+    let mut log = String::from(
+        "[ 1] [perf] step 5373.8 ms: logo total\n\
+         [ 1] [apply] team.logo: many team logo record(s) from data files, all from code\n\
+         [ 2] [start] the game window answers again after 21.4 s, in front\n\
+         [ 2] [start] the first graphics device came soon s after the database edits, the core's own wait for it x s\n\
+         [ 2] [start] the game window watch has a window from noon s after the process started\n",
+    );
+    // The start's lines stay in reach of a log far longer than its end.
+    log.push_str(&"[ 3] [perf] filler\n".repeat(1_200_000));
+    put(&game.join("swofty/loader.log"), &log);
+    let bundle = Bundle::collect_with(&store, &report(&game), Limits::default(), "20261021-130000");
+    let summary = summary_of(&bundle);
+    assert!(
+        summary.contains(
+            "\nGame start, game/loader.log: team logos 5.4 s, first graphics device not logged, \
+             longest without an answer 21.4 s (window not logged)\n"
+        ),
+        "{summary}"
+    );
+    std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]
@@ -2533,7 +2630,8 @@ fn a_logged_crash_report_that_is_missing_is_not_reported_as_never_written() {
     assert!(!summary.contains("No crash report was found"), "{summary}");
     assert!(
         summary.contains(&format!(
-            "A crash report was started ({path}) but could not be saved"
+            "A crash report was started ({}) but could not be saved",
+            path.replace("\\id\\", "\\<user>\\")
         )),
         "{summary}"
     );
@@ -2593,6 +2691,21 @@ fn saves_excerpt_keeps_the_save_source_and_slot_lines() {
     assert!(lines[0].contains("reads Steam's saves natively"));
     assert!(lines[1].contains("career=dc-000b0000"));
     assert_eq!(super::summary::saves_excerpt(text, 1).len(), 1);
+}
+
+#[test]
+fn lobby_excerpt_keeps_the_newest_lobby_lines() {
+    let text = "1 [core] up\n\
+        2 [lobby] scenario flips: 5 <-> 14\n\
+        3 [saves] profile load 1\n\
+        4 [lobby] ACTOR_MISC_POOL 50%: 32 of 64 MiB allocated\n";
+    let lines = super::summary::lobby_excerpt(text, 10);
+    assert_eq!(lines.len(), 2);
+    let newest = super::summary::lobby_excerpt(text, 1);
+    assert!(newest.len() == 1 && newest[0].contains("ACTOR_MISC_POOL"));
+    let long = format!("1 [lobby] {}\n", "é".repeat(5000));
+    let cut = super::summary::lobby_excerpt(&long, 1);
+    assert_eq!(cut[0].chars().count(), super::summary::LOBBY_LINE_CHARS + 2);
 }
 
 #[test]
@@ -3938,7 +4051,7 @@ fn bundles_f1_manager_24_addons_kept_files_sessions_and_the_unreal_log() {
     let mut wants = vec![
         format!(
             "\nF1 Manager 2024  found at {} (Steam build 777), newest session 2026-12-12 20:15:00 UTC\n",
-            copy_dir.display()
+            shown(&copy_dir)
         ),
         "\n  Addons on        1: t.livery 1.2.0\n".to_owned(),
         "\n  Files kept       1 in F1Manager24/Content/Paks/~mods (applied.json): zzzz_swofty_1_t.livery_livery_P.pak\n"
@@ -4478,7 +4591,7 @@ fn bundles_f1_manager_24_ue4ss_mods_and_log_and_names_them_in_the_summary() {
     let summary = summary_of(&bundle);
     let want = format!(
         "\n  UE4SS            in {} (dwmapi.dll loads it); mods on 1: CarTweaks; off 1: BPModLoaderMod\n",
-        win64.join("ue4ss").display()
+        shown(&win64.join("ue4ss"))
     );
     assert!(summary.contains(&want), "{want} missing from:\n{summary}");
     std::fs::remove_dir_all(&root).ok();

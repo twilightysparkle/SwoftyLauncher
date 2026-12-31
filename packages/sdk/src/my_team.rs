@@ -4,6 +4,7 @@ use crate::SwoftyText;
 
 pub const MY_TEAM_VERSION: u32 = 2;
 pub const MY_TEAM_EXISTING: u32 = 1;
+pub const MY_TEAM_COLOURS: u32 = 2;
 pub const MY_TEAM_RELEASE_OLD: u32 = 1;
 
 #[repr(C)]
@@ -18,6 +19,10 @@ pub struct SwoftyMyTeamInfo {
     pub data_group: [c_char; 64],
     pub team_label: [c_char; 64],
     pub team_name: [c_char; 64],
+    pub team_short_name: [c_char; 64],
+    pub primary_colour: u32,
+    pub secondary_colour: u32,
+    pub menu_colour: u32,
 }
 
 #[repr(C)]

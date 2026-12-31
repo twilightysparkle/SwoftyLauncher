@@ -102,6 +102,13 @@ impl Shelved for Manifest {
         super::pak_import::adopt(sources, label, scratch)
     }
 
+    fn wanted() -> String {
+        format!(
+            "has no .pak, .utoc or .ucas files and no {}",
+            crate::manifest::MANIFEST_FILE
+        )
+    }
+
     fn adopt_in(
         store: &Path,
         sources: &[std::path::PathBuf],

@@ -45,7 +45,8 @@ impl<'a> Installer<'a> {
         if loader.is_dir() {
             let mut ids = addon_storage::present(&self.game.dir)?;
             ids.retain(|id| ours.contains(&placed::key(id)));
-            self.keep_storage(&ids, &Journal::open(self.data)?)?;
+            let open = Journal::open(self.data)?;
+            self.keep_storage(&ids, &open, &mut self.folders_of(&open))?;
             let stranded = addon_storage::addon_dir(self.data, addon_storage::LOGO_CACHE);
             if stranded.is_dir() {
                 with_retry(&stranded, || std::fs::remove_dir_all(&stranded))?;

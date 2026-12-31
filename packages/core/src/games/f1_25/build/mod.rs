@@ -536,5 +536,13 @@ fn build_pass(
         .map(|built| ControlFlow::Break(Some(built)))
 }
 
+/// Drops the parsed game database, packages and names a build leaves cached, for a process that is about to wait
+/// for the game. Whatever asks for one again reads it again.
+pub fn forget_caches() {
+    crate::dbedit::Catalog::forget();
+    crate::ui::check::forget();
+    crate::saves::vault::career_names::forget();
+}
+
 #[cfg(test)]
 mod tests;

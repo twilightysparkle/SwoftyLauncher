@@ -1,5 +1,6 @@
 //! The status line beside Play, and the save area under it.
 
+use crate::dialogs::game_edited::Edited;
 use crate::ui::scale::{font_px, px};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
@@ -134,7 +135,10 @@ impl Shell {
                     div()
                         .min_w_0()
                         .truncate()
-                        .child(tr("Your game files were edited")),
+                        .child(match self.launching.game_edited {
+                            Some(Edited::Unfinished { .. }) => tr("An earlier session was not put back"),
+                            _ => tr("Your game files were edited"),
+                        }),
                 )
                 .child(
                     link("game-edited-what", tr("What to do"), p)

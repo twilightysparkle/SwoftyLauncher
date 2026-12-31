@@ -61,6 +61,9 @@ class Parsing(unittest.TestCase):
         self.assertEqual(snapshot.source_class("<data>/addons/x/native/x.dll"), "addon")
         self.assertEqual(snapshot.addon_of("swofty/addons/x/native/x.dll", "<data>/addons/x/native/x.dll"), "x")
         self.assertIsNone(snapshot.addon_of("version.dll", "<loader>/version.dll"))
+        self.assertEqual(snapshot.source_class("<data>\\addons\\x\\native\\x.dll"), "addon")
+        self.assertEqual(snapshot.addon_of("x", "<data>\\addons\\x\\native\\x.dll"), "x")
+        self.assertEqual(snapshot.addon_of("swofty\\addons\\x\\native\\x.dll", ""), "x")
 
 
 class Extracting(unittest.TestCase):

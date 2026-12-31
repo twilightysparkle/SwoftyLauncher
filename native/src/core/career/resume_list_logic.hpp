@@ -37,7 +37,6 @@ struct Entry {
     std::string group, game_mode;
     // The addons the career lacks, when all it lacks is addons that own its race dates.
     std::string dates_without;
-    size_t dates_count = 0;
     std::vector<sponsor_need::Sponsor> sponsors;
     // The missing sponsors are all that keeps the row from being ready.
     bool only_sponsors = false;
@@ -73,7 +72,6 @@ inline std::vector<Entry> parse(std::string_view text)
             only_dates =
                 only_dates && a["state"].str() == std::string("Off") && a["dates"].type == json::Value::Bool && a["dates"].b;
             r.dates_without += (r.dates_without.empty() ? "" : ", ") + std::string(a["name"].str());
-            r.dates_count++;
         }
         if (!only_dates)
             r.dates_without.clear();
@@ -172,7 +170,7 @@ inline std::string dialog_text(const Entry &e, std::string_view language = {})
     if (!e.sponsors.empty() && e.only_sponsors)
         return sponsor_need::text(e.sponsors, language);
     if (!e.dates_without.empty())
-        return dates_need::lose_text(e.dates_without, e.dates_count, language) +
+        return dates_need::lose_text(e.dates_without, language) +
                (e.sponsors.empty() ? std::string() : " " + sponsor_need::text(e.sponsors, language));
     std::string out = "This career does not match this profile's add-ons (" + e.status + "). Loading it anyway can break it.";
     return e.sponsors.empty() ? out : out + " " + sponsor_need::text(e.sponsors, {});

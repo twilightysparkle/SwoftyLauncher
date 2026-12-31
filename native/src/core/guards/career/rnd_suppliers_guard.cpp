@@ -76,6 +76,7 @@ thread_local Build building;
 std::mutex lock;
 std::map<uint32_t, std::string> engines; // vehicle stat id -> entrants.vehicles engine label
 std::set<std::string> logged;
+rs::LoadLog load_log;
 
 int64_t count_at(const SwoftyDb *db, const std::string &table, const char *row)
 {
@@ -147,16 +148,26 @@ void plan_for(Build &b, const std::string &table)
     rs::Plan p = rs::plan(team, limit, suppliers);
     std::string kept, left;
     int supplier_rows = 0;
+    std::string counts;
     for (size_t i = 0; i < suppliers.size(); i++) {
         supplier_rows += suppliers[i].rows;
         std::string label = text_at(db, suppliers[i].row + "._metadata_");
         if (label.empty())
             label = suppliers[i].row;
+        counts += (counts.empty() ? "" : ", ") + label + " " + std::to_string(suppliers[i].rows);
         std::string &to = p.load[i] ? kept : left;
         to += to.empty() ? label : "," + label;
         if (!p.load[i])
             b.skip.insert(suppliers[i].row);
     }
+    bool due = false;
+    {
+        std::lock_guard<std::mutex> g(lock);
+        due = load_log.due(GetTickCount64(), table + "|" + std::to_string(b.mode) + "|" + counts, team);
+    }
+    if (due)
+        swofty::log("[rnd] load: %s, %d tree(s) of %d: team %d + supplier %d rows (%s)", table.c_str(), rs::trees(b.mode), limit,
+                    team, supplier_rows, counts.c_str());
     if (!p.over)
         return;
     std::string once = table + "|" + std::to_string(stat) + "|" + std::to_string(b.mode);

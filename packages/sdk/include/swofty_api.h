@@ -1729,6 +1729,8 @@ typedef struct SwoftyStandings {
    until an offer is accepted. Accepting calls switch_team with flags. */
 #define SWOFTY_MY_TEAM_VERSION 2
 enum { SWOFTY_MY_TEAM_EXISTING = 1 };
+/* The other SwoftyMyTeamInfo flag. */
+enum { SWOFTY_MY_TEAM_COLOURS = 2 };
 /* switch_team flags. */
 enum { SWOFTY_MY_TEAM_RELEASE_OLD = 1 };
 
@@ -1742,6 +1744,13 @@ typedef struct SwoftyMyTeamInfo {
     char data_group[64];
     char team_label[64];
     char team_name[64];
+    /* The fields below are filled when size reaches them. A created team's team_name is the one typed in its setup, and
+       for a new team team_short_name is that same string; it is empty for a database team. Colours are 0xRRGGBB and
+       hold when flags has SWOFTY_MY_TEAM_COLOURS; menu_colour is the team's menu colour. */
+    char team_short_name[64];
+    uint32_t primary_colour;
+    uint32_t secondary_colour;
+    uint32_t menu_colour;
 } SwoftyMyTeamInfo;
 
 typedef struct SwoftyMyTeam {
@@ -2054,6 +2063,7 @@ typedef struct SwoftyContentOps {
 #define SWOFTY_LIVE_HAVE_DIFF_ON_THROTTLE (1ull << 44)
 #define SWOFTY_LIVE_HAVE_STRAIGHT_MODE (1ull << 45)
 #define SWOFTY_LIVE_HAVE_ENGINE_TEMP (1ull << 46)
+#define SWOFTY_LIVE_HAVE_OVERTAKE_ACTIVE (1ull << 47)
 
 #define SWOFTY_LIVE_CAR_PLAYER (1u << 0)
 #define SWOFTY_LIVE_CAR_AI_DRIVING (1u << 1)
@@ -2068,7 +2078,10 @@ typedef struct SwoftyLiveCar {
     uint32_t participant;
     uint8_t flags;
     uint8_t ers_class;
-    uint8_t pad[2];
+    /* 2026 Overtake Mode running on this car (SWOFTY_LIVE_HAVE_OVERTAKE_ACTIVE), for the player and AI cars, read from
+       the game's memory, so it needs no UDP. It takes the first byte of what was pad[2]. */
+    uint8_t overtake_active;
+    uint8_t pad;
     float speed;
     float rpm, rpm_limit;
     int32_t gear;

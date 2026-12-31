@@ -34,6 +34,7 @@
 
 #include "core/diagnostics/steps.hpp"
 #include "core/runtime/runtime.hpp"
+#include "core/runtime/write_behind.hpp"
 
 #include <swofty/mixin.hpp>
 
@@ -720,7 +721,9 @@ slices::Lowering lower_slices(Store &st)
         in.push_back({id, lookup(slices::REGISTRY, id)});
     return slices::lower(in, [](const std::string &addon, const std::string &file) {
         uint64_t size = 0;
-        return runtime::file_size(runtime::under_swofty("addons/" + addon + "/" + file), &size) && size;
+        std::wstring full = runtime::under_swofty("addons/" + addon + "/" + file);
+        runtime::write_behind::settle(full);
+        return runtime::file_size(full, &size) && size;
     });
 }
 
@@ -746,6 +749,10 @@ void apply_logos(Store &st, Expansion &x, Report &report)
     Live &live_teams = live();
     live_teams.manifest = x.logos;
     slices::Lowering sl = lower_slices(st);
+    std::size_t from_data = 0, from_code = 0;
+    for (auto &id : st.list("team.logo", ""))
+        (st.from_data_file("team.logo", id) ? from_data : from_code)++;
+    swofty::log("[apply] team.logo: %zu team logo record(s) from data files, %zu from code", from_data, from_code);
     if (x.logos.empty() && sl.images.empty())
         return;
     deliver_with_slices(x.logos, report, sl);
@@ -821,6 +828,51 @@ bool box_archive_checked(const GarageArt &g, const std::string &tag, Report &rep
     return true;
 }
 
+struct GarageSource {
+    std::vector<garage::Input> inputs;
+    std::string outside, file; // file: the cached archive's name, empty when nothing is built
+};
+
+GarageSource garage_source(const GarageArt &g, const std::string &prefix, bool descriptor)
+{
+    GarageSource out;
+    std::vector<garage::Input> &inputs = out.inputs;
+    std::filesystem::path root(runtime::under_swofty("addons/" + g.addon + "/" + g.folder));
+    std::error_code ec;
+    for (std::filesystem::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec))
+            continue;
+        std::string rel = std::filesystem::relative(it->path(), root).generic_string();
+        if (garage::texture_file(rel))
+            inputs.push_back({rel, runtime::read_file(it->path().wstring(), size_t(512) << 20)});
+    }
+    std::sort(inputs.begin(), inputs.end(), [](const garage::Input &a, const garage::Input &b) { return a.rel < b.rel; });
+    for (auto &in : inputs)
+        if (out.outside.empty() &&
+            !box_name_allowed(g.root + in.rel.substr(0, in.rel.size() - garage::extension_of(in.rel).size()), g.prefixes))
+            out.outside = in.rel;
+    if (inputs.empty() || !out.outside.empty())
+        return out;
+    uint64_t key = 0xcbf29ce484222325ull;
+    auto mix = [&key](const std::string &t) {
+        for (unsigned char c : t) {
+            key ^= c;
+            key *= 0x100000001b3ull;
+        }
+        key ^= 0xff;
+        key *= 0x100000001b3ull;
+    };
+    mix(g.root);
+    mix(g.srgb ? "srgb" : "linear");
+    mix(descriptor ? "descriptor" : "resident");
+    for (auto &in : inputs) {
+        mix(in.rel);
+        mix(in.bytes);
+    }
+    out.file = prefix + runtime::hex16(key).substr(2) + ".erp";
+    return out;
+}
+
 // Each record's textures packed into one archive (or its ready archive) and listed first in its cars' groups.
 void apply_garages(Expansion &x, Report &report, std::string_view reg = "team.garage")
 {
@@ -847,6 +899,8 @@ void apply_garages(Expansion &x, Report &report, std::string_view reg = "team.ga
     CreateDirectoryW(runtime::under_swofty("addons").c_str(), nullptr);
     CreateDirectoryW(runtime::under_swofty(dir).c_str(), nullptr);
     std::set<std::string> keep;
+    std::set<std::string> missing;
+    size_t to_build = 0, built_count = 0;
     for (auto &g : x.garages) {
         if (!art_on)
             break;
@@ -863,6 +917,7 @@ void apply_garages(Expansion &x, Report &report, std::string_view reg = "team.ga
             }
             if (g.kind == "scene" || g.kind == "world") {
                 std::error_code fec;
+                runtime::write_behind::settle(runtime::under_swofty("addons/" + g.addon + "/" + g.archive));
                 auto size = std::filesystem::file_size(runtime::under_swofty("addons/" + g.addon + "/" + g.archive), fec);
                 std::size_t kept = 0;
                 for (auto &group : g.groups) {
@@ -891,61 +946,59 @@ void apply_garages(Expansion &x, Report &report, std::string_view reg = "team.ga
                                    " group(s) extended");
             continue;
         }
-        std::filesystem::path root(runtime::under_swofty("addons/" + g.addon + "/" + g.folder));
-        std::vector<garage::Input> inputs;
-        std::error_code ec;
-        for (std::filesystem::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
-            if (!it->is_regular_file(ec))
-                continue;
-            std::string rel = std::filesystem::relative(it->path(), root).generic_string();
-            if (garage::texture_file(rel))
-                inputs.push_back({rel, runtime::read_file(it->path().wstring(), size_t(512) << 20)});
-        }
-        std::sort(inputs.begin(), inputs.end(), [](const garage::Input &a, const garage::Input &b) { return a.rel < b.rel; });
+        GarageSource source = garage_source(g, prefix, descriptor);
+        const std::vector<garage::Input> &inputs = source.inputs;
+        const std::string &file = source.file;
         if (inputs.empty()) {
             report.refused++;
             report.lines.push_back(tag + " " + g.id + ": " + g.folder + " holds no .dds or .png file in swofty/addons/" +
                                    g.addon + "/");
             continue;
         }
-        std::string outside;
-        for (auto &in : inputs)
-            if (outside.empty() &&
-                !box_name_allowed(g.root + in.rel.substr(0, in.rel.size() - garage::extension_of(in.rel).size()), g.prefixes))
-                outside = in.rel;
-        if (!outside.empty()) {
+        if (!source.outside.empty()) {
             report.refused++;
-            report.lines.push_back(tag + " " + g.id + ": " + outside + " would name a resource outside its resources prefixes");
+            report.lines.push_back(tag + " " + g.id + ": " + source.outside +
+                                   " would name a resource outside its resources prefixes");
             continue;
         }
-        uint64_t key = 0xcbf29ce484222325ull;
-        auto mix = [&key](const std::string &t) {
-            for (unsigned char c : t) {
-                key ^= c;
-                key *= 0x100000001b3ull;
-            }
-            key ^= 0xff;
-            key *= 0x100000001b3ull;
+        std::error_code exists_ec;
+        // A build that packed nothing leaves a marker: it is tried again, but not announced or counted.
+        auto unbuilt = [&](const std::string &name) {
+            const std::wstring at = runtime::under_swofty(dir) + runtime::wide(name);
+            return !std::filesystem::exists(at, exists_ec) && !std::filesystem::exists(at + L".none", exists_ec);
         };
-        mix(g.root);
-        mix(g.srgb ? "srgb" : "linear");
-        mix(descriptor ? "descriptor" : "resident");
-        for (auto &in : inputs) {
-            mix(in.rel);
-            mix(in.bytes);
+        if (!to_build && unbuilt(file)) {
+            for (auto &other : x.garages) {
+                if (other.registry != reg || !other.archive.empty())
+                    continue;
+                GarageSource s = garage_source(other, prefix, descriptor);
+                if (!s.file.empty() && unbuilt(s.file))
+                    missing.insert(s.file);
+            }
+            to_build = missing.size();
+            swofty::log("[teams] %s: %zu archive(s) have to be built before the game goes on; each can take some time",
+                        tag.c_str(), to_build);
         }
-        std::string file = prefix + runtime::hex16(key).substr(2) + ".erp";
         DWORD t0 = GetTickCount();
         cached_archives::Obtained got = cached_archives::obtain(
             runtime::under_swofty(dir), file, {}, true, [&](const std::filesystem::path &to, uint64_t &, std::string &why) {
-                garage::Built built = garage::build(inputs, g.root, g.srgb, descriptor);
+                const DWORD began = GetTickCount();
+                garage::Built built = garage::build(inputs, g.root, g.srgb, descriptor,
+                                                    [] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); });
                 for (auto &l : built.lines)
                     report.lines.push_back(tag + " " + g.id + ": " + l);
                 report.refused += built.refused;
-                if (built.erp.empty())
+                if (built.erp.empty()) {
+                    keep.insert(file + ".none");
+                    runtime::write_file(runtime::under_swofty(dir) + runtime::wide(file + ".none"), "none");
                     return why = "no texture could be packed", false;
+                }
                 if (!runtime::write_file(to.wstring(), built.erp))
                     return why = file + " could not be written", false;
+                const std::string nth =
+                    missing.erase(file) ? " (" + std::to_string(++built_count) + " of " + std::to_string(to_build) + ")" : "";
+                swofty::log("[teams] %s %s: built %s%s in %lu ms", tag.c_str(), g.id.c_str(), file.c_str(), nth.c_str(),
+                            static_cast<unsigned long>(GetTickCount() - began));
                 return true;
             });
         if (!got.damaged.empty())

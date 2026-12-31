@@ -572,6 +572,17 @@ void unpack_entry(void *document)
     unpacking = was;
 }
 
+runtime::loader::Original<Game_Network_SetScenario_t> watched_scenario;
+
+// A wrap of its own that changes nothing: the lobby loop log reads the scenario the session holds after each set.
+void watch_entry(void *session, uint8_t stat_id, const void *spec)
+{
+    watched_scenario(session, stat_id, spec);
+    auto *s = static_cast<const uint8_t *>(session);
+    if (mem::readable(s, SESSION_SPAN))
+        runtime::lobby_scenario_set(s[SESSION_SCENARIO], at<int>(s, SESSION_ROLE));
+}
+
 // Puts the category option on the remembered value after setupFromUnranked forced its own. True when the
 // option holds it.
 bool hold_category(const std::string &want)
@@ -719,6 +730,12 @@ bool car_category_choose(const std::string &value, std::string &why)
 static std::vector<CoreMixins> car_category_mixins()
 {
     std::vector<CoreMixins> out;
+    static bool watching;
+    if (!watching && code_ready() && runtime::lobby_loop_on()) {
+        watching = true;
+        out.push_back({"swofty_core.dll (lobby scenario watch)",
+                       {{"Game_Network_SetScenario", SWOFTY_MIXIN_WRAP, 90, (void *)&watch_entry, watched_scenario.slot()}}});
+    }
     if (hooks.gate.offered() || hooks.off() || !code_ready() ||
         (era_boxes().empty() && !runtime::era_registry_boxes() &&
          !frontend::tile_records::has_place(frontend::tile_records::Place::car_category)))

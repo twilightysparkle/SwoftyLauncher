@@ -190,6 +190,7 @@ struct AiCarRecord {
     uint8_t _pad_0x190[0xa0];
     void *handling_config; // L2 experimental
     AiDriverConfig driver_config; // L2 experimental
+    uint8_t _pad_0x4d8[0x30];
 };
 static_assert(offsetof(AiCarRecord, vehicle_index) == 0x0);
 static_assert(offsetof(AiCarRecord, driver_profile) == 0x20);
@@ -202,6 +203,7 @@ static_assert(offsetof(AiCarRecord, table60_cursor) == 0xf8);
 static_assert(offsetof(AiCarRecord, radius_table_cursor) == 0x158);
 static_assert(offsetof(AiCarRecord, handling_config) == 0x230);
 static_assert(offsetof(AiCarRecord, driver_config) == 0x238);
+static_assert(sizeof(AiCarRecord) == 0x508);
 
 struct AiHandlingConfig {
     void *allow_to_pass_begin; // L2 experimental

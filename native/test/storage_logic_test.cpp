@@ -5,6 +5,8 @@
 
 #include <cstdio>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace sl = runtime::storage_logic;
 
@@ -63,6 +65,23 @@ int main()
     expect(sl::merge_listing("", std::string(sl::PROBE) + "\nz\n") == "z\n", "the write test file is never listed");
     expect(sl::merge_listing(std::string(sl::MARK) + "\nseasons.json\n", "data/\n") == "seasons.json\ndata/\n",
            "the data folder mark is never listed");
+
+    expect(rel("./a") == "a" && rel("a//b") == "a/b" && rel("a/.") == "a" && rel("a/./b") == "a/b",
+           "one file has one spelling: dot parts and repeated slashes are gone");
+    expect(rel("a./b. ") == "a/b" && rel("a...") == "a", "and the dots and spaces Windows drops");
+    expect(rel("a/") == "a/" && rel("d/", true) == "d", "a file name ending in a slash stays one, a folder's does not matter");
+    expect(rel(". /x") != "x" && rel(".. /x").starts_with("(refused"), "a name that is only dots and spaces is refused");
+
+    {
+        struct Child {
+            std::wstring name;
+            bool folder, gone;
+        };
+        std::vector<std::pair<std::wstring, bool>> names{{L"a.json", false}, {L"b.json", false}, {L"new.json.tmp", false}};
+        sl::with_pending(names, std::vector<Child>{{L"B.json", false, true}, {L"new.json", false, false}, {L"sub", true, false}});
+        expect(names == std::vector<std::pair<std::wstring, bool>>{{L"a.json", false}, {L"new.json", false}, {L"sub", true}},
+               "a listing shows the writes not on disk yet, without the temporary file or a removed one");
+    }
 
     printf(fails ? "storage logic test: %d FAILED\n" : "storage logic test: ALL PASSED\n", fails);
     return fails ? 1 : 0;

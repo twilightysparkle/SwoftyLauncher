@@ -512,8 +512,12 @@ def extras(svg, variant, drawn, f, base_drawn, base_finish, line, turn):
         for k, a, b in speed_runs([turn((q[0], q[1])) for q in line['lap']]):
             d = poly(stretch(drawn, a, (b + 1) % len(drawn)))
             out += [f'<path class="{c}" d="{d}"/>' for c in (['cls-5', 'cls-6'] if k is None else [k])]
-        anchor = tag_of(svg, 'path', 'track-2')
-        svg = svg.replace(anchor, anchor + ''.join(out))
+        anchor = tag_of(svg, 'path', 'track-2') or tag_of(svg, 'path', 'track')
+        if anchor:
+            svg = svg.replace(anchor, anchor + ''.join(out))
+        elif out:
+            end = svg.rfind('</svg>')
+            svg = svg[:end] + ''.join(out) + svg[end:] if end >= 0 else svg + ''.join(out)
     return svg
 
 

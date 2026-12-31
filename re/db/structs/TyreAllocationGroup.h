@@ -1,6 +1,6 @@
 // struct: TyreAllocationGroup
 // subsystem: live
-// size: 0x28
+// size: 0x28 L2 decomp:own disasm 0x142e8c97e-0x142e8c982 and 0x142e8c9b7-0x142e8c9bb index the groups by i*5*8, 0x142e8f130 steps add 0x28;xref:0x142e8c97e
 // notes: The sets of one compound.
 struct TyreAllocationGroup {
     /* 0x0000 */ int32_t compound;                                    // L2 decomp:own disasm 0x14178d720;xref:0x14178d80d the value next_compound takes

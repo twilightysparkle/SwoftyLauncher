@@ -315,6 +315,15 @@ void *championship = swofty::career::entity();     // the championship entity, o
 
 `component` resolves `k_Career_<Class>Desc` from the bindings, so it finds every component class the KB has a descriptor for. It calls the registry the game's own components use: `get(registry, &desc, 1)` at vtable slot `+0x10` of the registry embedded in `CareerEntity`.
 
+### Regulation changes, power units and season dates
+
+These are plain reads and writes of a component's fields through `<swofty/game.hpp>`. None has been tried in the game, and a write belongs on the flow thread, inside a career event.
+
+- **The game's own regulation changes:** `UpgradesRegulationChangesComponent::system_status` (`k_Career_UpgradesRegulationChangesComponentDesc`) is 1 while they are on. At 0 no upgrade counts as affected, so the game announces, applies and confirms none. The career's save keeps the value, so set it back to 1 to turn them on again. Turning them back on in the middle of a season has not been tried.
+- **Power unit and gearbox parts:** `EngineManagementComponent` (`k_Career_EngineManagementComponentDesc`) holds one `EnginePartsRecord` per driver from `records_begin` to `records_end`. Each of its seven `parts` points at an `EnginePartHolder` (it may be null) with the units, the fitted unit's index, a pending change and the lowest and highest wear a lap adds; an `EnginePartUnit` holds `wear` (0 to 1) and `laps`. A write changes the career's record, and the next wear step copies the value to the live car. Extra wear on an AI driver can retire the car once that driver is on track, so write wear between sessions. The game also copies a car's wear back over the fitted unit when it swaps the part, so a value written during a session can be overwritten. Leave a part alone while `pending_change` is not 0. Step through records and units with their pointers, but never copy a part entry, a holder or the component by value.
+- **Grid penalties** need nothing more: call the `Game_EngineMgmt_AddGridPenalty` binding with that component, a pointer to the driver key (`&record.driver`), the number of places and a reason (0 engine component change, 1 gearbox change, 2 parc fermé change). It does nothing for a driver who is not in the entrant list.
+- **Season dates:** `CareerTimeComponent` (`k_Career_CareerTimeComponentDesc`) lists each season's `start` and `end` in Unix seconds from `seasons_begin` to `seasons_end`.
+
 ## The message bus
 
 ```cpp

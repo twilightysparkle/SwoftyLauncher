@@ -264,6 +264,10 @@ int32_t p_get_file_count(Proxy *)
 {
     std::lock_guard<std::mutex> g(lock);
     int32_t n = remote->count();
+    for (auto &[name, size] : remote->new_leftovers())
+        swofty::log("[saves] sandbox: %s (%d bytes) is left from an unfinished Steam download; it is not listed and "
+                    "stays where it is",
+                    name.c_str(), size);
     note(ss::GetFileCount, ("-> " + std::to_string(n)).c_str());
     return n;
 }

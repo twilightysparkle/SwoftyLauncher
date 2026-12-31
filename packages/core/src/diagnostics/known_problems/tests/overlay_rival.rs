@@ -24,11 +24,7 @@ fn an_overlay_addon_held_off_by_rtss_is_named_with_the_fix() {
         "{:?}",
         d.steps
     );
-    assert!(
-        d.steps[1].contains("add F1_25.exe in it and set its Application detection level to None"),
-        "{:?}",
-        d.steps
-    );
+    assert_eq!(d.steps.len(), 1, "{:?}", d.steps);
 }
 
 #[test]

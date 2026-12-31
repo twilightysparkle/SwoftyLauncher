@@ -103,14 +103,23 @@ def from_ue(p):
 
 
 def read(path):
-    data = open(path, 'rb').read()
+    with open(path, 'rb') as f:
+        data = f.read()
+    if len(data) < 12:
+        raise ValueError(f'{path}: truncated GLB header')
     magic, version, length = struct.unpack_from('<III', data, 0)
     if magic != GLB_MAGIC or version != 2:
         raise ValueError(f'{path}: not a glTF 2.0 binary')
+    if length != len(data):
+        raise ValueError(f'{path}: GLB length differs from file size')
     i = 12
     doc, binary = None, b''
     while i < length:
+        if length - i < 8:
+            raise ValueError(f'{path}: truncated GLB chunk header')
         size, kind = struct.unpack_from('<II', data, i)
+        if size > length - i - 8:
+            raise ValueError(f'{path}: truncated GLB chunk')
         chunk = data[i + 8:i + 8 + size]
         if kind == JSON_CHUNK:
             doc = json.loads(chunk.decode('utf-8'))
@@ -193,13 +202,30 @@ def accessor(doc, binary, index):
     a = doc['accessors'][index]
     fmt, size = COMPONENTS[a['componentType']]
     width = WIDTH[a['type']]
-    if 'bufferView' not in a:
-        return [tuple([0] * width)] * a['count']
-    view, stride = buffer_view(doc, binary, a['bufferView'])
-    stride = stride or size * width
-    base = a.get('byteOffset', 0)
     one = struct.Struct('<' + fmt * width)
-    return [one.unpack_from(view, base + k * stride) for k in range(a['count'])]
+    if 'bufferView' in a:
+        view, stride = buffer_view(doc, binary, a['bufferView'])
+        stride = stride or size * width
+        base = a.get('byteOffset', 0)
+        out = [one.unpack_from(view, base + k * stride) for k in range(a['count'])]
+    else:
+        out = [(0,) * width] * a['count']
+    if 'sparse' in a:
+        sparse = a['sparse']
+        indices, values = sparse['indices'], sparse['values']
+        if indices['componentType'] not in (5121, 5123, 5125):
+            raise ValueError('invalid sparse index type')
+        index_format = struct.Struct('<' + COMPONENTS[indices['componentType']][0])
+        ids, _ = buffer_view(doc, binary, indices['bufferView'])
+        data, _ = buffer_view(doc, binary, values['bufferView'])
+        previous = -1
+        for k in range(sparse['count']):
+            i, = index_format.unpack_from(ids, indices.get('byteOffset', 0) + k * index_format.size)
+            if not previous < i < len(out):
+                raise ValueError('invalid sparse index')
+            out[i] = one.unpack_from(data, values.get('byteOffset', 0) + k * one.size)
+            previous = i
+    return out
 
 
 def image_bytes(doc, binary, index):
@@ -231,8 +257,12 @@ def world_nodes(doc):
     scene = doc.get('scenes', [{}])[doc.get('scene', 0)] if doc.get('scenes') else {'nodes': []}
     out = []
     stack = [(n, [[1 if i == j else 0 for j in range(4)] for i in range(4)]) for n in scene.get('nodes', [])]
+    seen = set()
     while stack:
         n, parent = stack.pop()
+        if n in seen or not 0 <= n < len(doc['nodes']):
+            raise ValueError(f'invalid or repeated scene node {n}')
+        seen.add(n)
         world = matmul(parent, node_matrix(doc['nodes'][n]))
         out.append((n, world))
         stack.extend((c, world) for c in doc['nodes'][n].get('children', []))
@@ -282,10 +312,13 @@ class Writer:
         return len(self.doc['accessors']) - 1
 
     def texture(self, name, png_bytes, repeat=True):
-        if not self.doc['samplers']:
-            self.doc['samplers'].append({'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497})
+        wrap = 10497 if repeat else 33071  # REPEAT or CLAMP_TO_EDGE
+        sampler = {'magFilter': 9729, 'minFilter': 9987, 'wrapS': wrap, 'wrapT': wrap}
+        samplers = self.doc['samplers']
+        if sampler not in samplers:
+            samplers.append(sampler)
         self.doc['images'].append({'name': name, 'mimeType': 'image/png', 'bufferView': self._view(png_bytes)})
-        self.doc['textures'].append({'name': name, 'sampler': 0, 'source': len(self.doc['images']) - 1})
+        self.doc['textures'].append({'name': name, 'sampler': samplers.index(sampler), 'source': len(self.doc['images']) - 1})
         return len(self.doc['textures']) - 1
 
     def material(self, name, base_color_texture=None, base_color=(1, 1, 1, 1), metallic=0.0, roughness=0.8,

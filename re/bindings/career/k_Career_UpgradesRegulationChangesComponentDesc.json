@@ -1,0 +1,92 @@
+{
+ "schema": 1,
+ "name": "k_Career_UpgradesRegulationChangesComponentDesc",
+ "table": "globals",
+ "author": "addon-performance",
+ "row": {
+  "addr": "0x146063040",
+  "type": "void *",
+  "level": "L2",
+  "subsystem": "career",
+  "evidence": "decomp:own disasm 0x1412cd376-0x1412cd398 registration writes the class name at desc+8;xref:0x1412cd376,0x140aa8e34",
+  "notes": "static component descriptor of UpgradesRegulationChangesComponent (name at +8), the key the game passes to the championship entity component get, as at 0x140aa8e34; static reading only, not tried in game"
+ },
+ "signature": {
+  "id": "career.upgrades_regulation_changes_component_desc",
+  "section": ".xtls",
+  "pattern": "48 8D 15 ?? ?? ?? ?? FF 50 10 48 89 83 A0 02 00 00",
+  "match": "0x14122058b",
+  "anchor": "0x3",
+  "resolve": {
+   "kind": "riprel",
+   "insn": "0x0",
+   "len": 7
+  },
+  "target": "0x146063040",
+  "kind": "data",
+  "names": [
+   "k_Career_UpgradesRegulationChangesComponentDesc"
+  ],
+  "verified": [
+   {
+    "build": "d873a1c8d2044cef",
+    "date": "2026-12-31",
+    "by": "addon-performance",
+    "how": "static"
+   }
+  ],
+  "used_by": []
+ },
+ "verify": [
+  {
+   "date": "2026-12-31",
+   "verifier": "ae88ee684a77230b6",
+   "kind": "global",
+   "item": "k_Career_UpgradesRegulationChangesComponentDesc",
+   "claimed": "L2",
+   "verdict": "agree",
+   "evidence": "decomp:own disasm 0x1412cd376-0x1412cd37d stores the name UpgradesRegulationChangesComponent at desc+8;xref:0x14122058b,0x140aa8e34",
+   "notes": "gh:ae88ee684a77230b6 agree: component get at 0x14122058b and 0x140aa8d08 passes the descriptor"
+  }
+ ],
+ "proofs": [
+  {
+   "by": "addon-performance",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14122058b",
+    "target": "0x146063040"
+   },
+   "sigcheck": "passed",
+   "digest": "8f3e0244d211a94d601c325d2583136c2ec5d2a1a430cf42112ce9712f221e25"
+  },
+  {
+   "by": "ae88ee684a77230b6",
+   "date": "2026-12-31",
+   "tool": "binding.py verify",
+   "exe": {
+    "sha256": "d873a1c8d2044cef2fd76c99c9d5a97649c5b815d055540995105f46619865ae",
+    "size": 408063872,
+    "pe_timestamp": 1789118616
+   },
+   "result": {
+    "result": "resolved",
+    "method": "scan",
+    "matches": 1,
+    "match": "0x14122058b",
+    "target": "0x146063040"
+   },
+   "sigcheck": "passed",
+   "digest": "8f3e0244d211a94d601c325d2583136c2ec5d2a1a430cf42112ce9712f221e25"
+  }
+ ]
+}

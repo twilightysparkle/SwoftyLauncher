@@ -12,6 +12,7 @@
 #include "core/diagnostics/driver_freeze_logic.hpp"
 #include "core/diagnostics/perf.hpp"
 #include "core/hooks/guard.hpp"
+#include "core/runtime/write_behind.hpp"
 #include "loader/stack_room.h"
 
 namespace runtime {
@@ -507,6 +508,7 @@ void on_exit(const char *fn, UINT code)
     perf::flush(fn);
     perf::stop(EXIT_WRITER_WAIT_MS);
     runtime::session_host_exit();
+    runtime::write_behind::close_at_exit();
     runtime::net_trace_flush();
     runtime::phys_island_exit();
     if (InterlockedExchange(&capture.exited, 1) || !enter())

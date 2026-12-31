@@ -7,6 +7,8 @@ description: The loaded career's player team's cash, resource points, facilities
 
 `swofty/my_team.hpp` reads and changes the economy of the loaded career's player team: the bank balance, the resource points wallet, the facility upgrades, renown and the primary sponsor's loyalty. Writes go through the game's own paths, so Team HQ, the bank history and the save follow them: cash is a My Team reward bank transaction, resource points go through the game's wallet adjust, renown and loyalty are the game's award messages, and a facility is built up by completing its upgrade nodes the way a finished build does. A reward addon pays out for a pole, a challenge addon starts a team with no money, and an editor sets a facility to a Phase.
 
+`my_team::team()` gives the team itself: its stat id and kind (0 a database team, 1 a created team), its car, the career's data group, its name and its colours. A created team's `name` is the one typed in the career's setup, and for a new team `short_name` is that same string; `short_name` is empty for a database team. `has_colours()` says whether `primary_colour`, `secondary_colour` and `menu_colour` (the team's menu colour), each `0xRRGGBB`, were read from the game.
+
 ```cpp [native/src/rewards.cpp]
 #include <swofty/events.hpp>
 #include <swofty/my_team.hpp>

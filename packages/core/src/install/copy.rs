@@ -362,7 +362,7 @@ impl<'a> Installer<'a> {
             .collect();
         if srcs.is_empty() {
             if crate::cache::link::dir(&self.game.dir).exists() {
-                crate::cache::link::remove(&self.game.dir);
+                crate::cache::link::discard(&self.game.dir);
             }
             return LinkCache::default();
         }
